@@ -188,9 +188,7 @@ function CustomsNote({
           "This BOL ships outside Canada. Its commercial invoice for customs shows prices, so someone who can see prices has to print it.",
         ]
       : []),
-    ...(gaps === null
-      ? []
-      : [`${gaps} The page leaves a blank to write in; set them on the item for next time.`]),
+    ...(gaps === null ? [] : [`The commercial invoice prints blanks to write in. ${gaps}`]),
     ...(onBlind
       ? ["The commercial invoice names RL Packaging and gives the prices: keep it for the border."]
       : []),

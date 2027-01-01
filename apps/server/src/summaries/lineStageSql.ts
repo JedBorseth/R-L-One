@@ -3,7 +3,7 @@ import { WHOLE_ITEM_PO } from "../production/outworkSql.ts";
 import { JOB_BOARD_PART } from "../production/rows.ts";
 import { BOARD_FIGURES, boardState } from "../queues/boardSql.ts";
 import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
-import { FREE_STOCK_LEFT } from "../shared/freeStock.ts";
+import { DROP_SHIP_PO, FREE_STOCK_LEFT } from "../shared/freeStock.ts";
 
 /*
  * How far an open order line has got, before any of it ships: one rule for "Orders by stage"
@@ -57,6 +57,10 @@ export const LINE_STAGE_JOINS = `
 /** The `OrderStage` of an open line `l` nothing has shipped of. */
 export const UNSHIPPED_LINE_STAGE = `
   CASE
+    -- The supplier delivers it straight to the customer: ready once they say it went.
+    WHEN (${DROP_SHIP_PO("l.id")}) IS NOT NULL
+      THEN CASE WHEN (SELECT ds.received > 0 FROM direct_supply(l.id) ds) THEN 'ready_to_ship'
+                ELSE 'waiting_materials' END
     WHEN stock.qty >= l.quantity THEN 'ready_to_ship'
     WHEN job.wo_no IS NULL AND l.order_type IN ('sales_and_works', 'works_only')
       THEN 'waiting_production'

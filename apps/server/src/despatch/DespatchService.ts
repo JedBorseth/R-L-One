@@ -16,6 +16,7 @@ import {
   DespatchInvoicePreview,
   DespatchLine,
   DespatchSummary,
+  DropShipSupply,
   dateText,
   type despatchSorts,
   type FreightLineInput,
@@ -33,6 +34,8 @@ import {
   type OrderLinePallets,
   OverShipment,
   originOf,
+  othersPayFreight,
+  othersPayFreightText,
   type PageDespatchesPayload,
   PalletGroup,
   PrintedAddress,
@@ -44,6 +47,7 @@ import {
   ShippingRules,
   shippingRulesFor,
   shippingStop,
+  supplierNotSentText,
   ValidationFailed,
 } from "@rl-one/domain";
 import { quotingSettings } from "@rl-one/domain/quoting";
@@ -62,6 +66,7 @@ import {
 } from "../finance/CreditOverrides.ts";
 import { closedMessage, openPeriodStart, requireOpenDay } from "../finance/periods.ts";
 import { FreightService } from "../freight/FreightService.ts";
+import { billArrived } from "../invoicing/billArrived.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { freeOvers, holdOversAgain } from "../production/madeStock.ts";
 import { pieceMeasures } from "../production/pieceMeasures.ts";
@@ -75,15 +80,17 @@ import { holdAfterCommit } from "../shared/afterCommit.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
-import { DROP_SHIP_PO, FREE_STOCK, FREE_STOCK_CLAIMS } from "../shared/freeStock.ts";
+import {
+  DROP_SHIP_PO,
+  DROP_SHIP_SUPPLY,
+  FREE_STOCK,
+  FREE_STOCK_CLAIMS,
+} from "../shared/freeStock.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { IS_LOT_UNIT, KEPT_QTY, VALUE_TO_SHIP } from "../shared/LineValue.ts";
-
 import { ADDRESS_COUNTRY, LINE_SHIP_TO } from "../shared/lineShipTo.ts";
-
 import { refuseChanged } from "../shared/openedWith.ts";
 import { orderInstructionsSql, ordersOnBol } from "../shared/orderInstructions.ts";
-
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -118,9 +125,12 @@ import {
 } from "./palletGroups.ts";
 import { PROOF_MISSING, PROOF_STATUS } from "./proofStatus.ts";
 
-/** The country BOL `d` ships to: its delivery address's, else its customer's (`c`). */
+/** The country BOL `d` ships to: the address it went to, its delivery address's or its customer's. */
 const SHIPS_TO_COUNTRY = `
-  coalesce((SELECT ${ADDRESS_COUNTRY("sda")} FROM delivery_addresses sda
+  coalesce((SELECT ${ADDRESS_COUNTRY("ska")}
+            FROM jsonb_to_record(d.kept_address) AS ska(country text, region text)
+            WHERE d.kept_address IS NOT NULL),
+           (SELECT ${ADDRESS_COUNTRY("sda")} FROM delivery_addresses sda
             WHERE sda.id = d.delivery_address_id), ${ADDRESS_COUNTRY("c")})`;
 
 /**
@@ -162,6 +172,7 @@ const SUMMARY_COLUMNS = `
   d.despatch_date::text AS "despatchDate", d.narrative, d.haulier,
   d.delivery_method AS "deliveryMethod", d.delivery_window AS "deliveryWindow",
   d.freight_terms AS "freightTerms", d.call_ahead AS "callAhead",
+  supplier_delivers(d.despatch_no) AS "supplierDelivers",
   d.call_ahead_note AS "callAheadNote",
   d.gross_weight::float8 AS "grossWeight", d.net_weight::float8 AS "netWeight",
   d.volume::float8 AS volume,
@@ -315,9 +326,12 @@ const decodePrinted = Schema.decodeUnknownEffect(
       boardTags: Schema.Array(Schema.String),
       palletsBilled: Schema.NullOr(Schema.Number),
       destinationCountry: Schema.String,
+      importerTaxNo: Schema.String,
       freightMethod: Schema.NullOr(FreightLineMethod),
       freightDescription: Schema.NullOr(Schema.String),
       freightAmount: Schema.NullOr(Schema.Number),
+      freightReason: Schema.String,
+      addressChangedSince: Schema.Boolean,
       ...DeliveryFields,
     }),
   ),
@@ -507,7 +521,7 @@ const decodeBilledAhead = Schema.decodeUnknownEffect(
 );
 
 const decodeDropShip = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, poNo: Schema.NullOr(Schema.Int) })),
+  Schema.Array(Schema.Struct({ id: Schema.Int, supply: Schema.NullOr(DropShipSupply) })),
 );
 const decodeTrips = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ status: Schema.String })),
@@ -605,7 +619,7 @@ export class DespatchService extends Context.Service<
     /** Change a confirmed despatch's delivery terms and carrier. */
     readonly setDelivery: (
       input: SetDespatchDeliveryPayload,
-    ) => Effect.Effect<DespatchDetail, NotFound | InvalidState>;
+    ) => Effect.Effect<DespatchDetail, NotFound | InvalidState | ValidationFailed>;
     /**
      * Change or remove the freight line on a despatch's pending invoice; undefined works it
      * out again from the freight settings.
@@ -614,7 +628,8 @@ export class DespatchService extends Context.Service<
       despatchNo: number,
       freight: FreightLineInput | null | undefined,
       opened?: Readonly<Record<string, unknown>>,
-    ) => Effect.Effect<DespatchDetail, NotFound | InvalidState>;
+      reason?: string,
+    ) => Effect.Effect<DespatchDetail, NotFound | InvalidState | ValidationFailed>;
   }
 >()("rl-one/despatch/DespatchService") {
   static readonly layer = Layer.effect(
@@ -727,6 +742,7 @@ export class DespatchService extends Context.Service<
                       AND (NOT ddl.call_off_named
                            OR ddl.call_off_id IS NOT DISTINCT FROM d.call_off_id)) AS "draftNo",
                    (${sql.literal(DROP_SHIP_PO("sol.id"))}) AS "dropShipPoNo",
+                   ${sql.literal(DROP_SHIP_SUPPLY("sol.id"))} AS "dropShipSupply",
                    ${sql.literal(REST_JOB("sol"))} AS "restJobNo",
                    ${sql.literal(REST_PO("sol"))} AS "restPoNo",
                    (SELECT tol.trip_no FROM trip_order_lines tol
@@ -862,15 +878,30 @@ export class DespatchService extends Context.Service<
         const [row] = yield* sql`
           SELECT ${sql.literal(SUMMARY_COLUMNS)},
                  CASE WHEN da.id IS NULL THEN NULL
+                      WHEN d.kept_address IS NOT NULL
+                      THEN json_build_object('id', da.id, 'number', da.number,
+                                             'name', d.kept_address -> 'name',
+                                             'addressLines', d.kept_address -> 'lines',
+                                             'city', d.kept_address -> 'city',
+                                             'region', d.kept_address -> 'region',
+                                             'postcode', d.kept_address -> 'postcode',
+                                             'country', d.kept_address -> 'country',
+                                             'phone', d.kept_address -> 'phone',
+                                             'contactName', d.kept_address -> 'contactName')
                       ELSE json_build_object('id', da.id, 'number', da.number, 'name', da.name,
                                              'addressLines', da.address_lines, 'city', da.city,
                                              'region', da.region, 'postcode', da.postcode,
                                              'country', da.country, 'phone', da.phone,
                                              'contactName', da.contact_name)
                  END AS "deliveryAddress",
-                 json_build_object('name', c.name, 'lines', c.address_lines, 'city', c.city,
-                                   'region', c.region, 'postcode', c.postcode,
-                                   'country', c.country, 'phone', c.phone) AS "invoiceAddress",
+                 -- With no delivery address the goods went to the account's own, so that one is kept.
+                 CASE WHEN da.id IS NULL AND d.kept_address IS NOT NULL THEN d.kept_address::json
+                      ELSE json_build_object('name', c.name, 'lines', c.address_lines,
+                                             'city', c.city, 'region', c.region,
+                                             'postcode', c.postcode, 'country', c.country,
+                                             'phone', c.phone) END AS "invoiceAddress",
+                 d.kept_address IS NOT NULL AS "addressChangedSince",
+                 d.freight_reason AS "freightReason",
                  c.delivery_instructions AS "deliveryInstructions",
                  ${sql.literal(orderInstructionsSql(ordersOnBol("d.despatch_no")))}
                    AS "orderInstructions",
@@ -894,6 +925,7 @@ export class DespatchService extends Context.Service<
                             WHERE il.invoice_id = i.id AND ${sql.literal(IS_PALLETS_LINE)})
                  END AS "palletsBilled",
                  ${sql.literal(SHIPS_TO_COUNTRY)} AS "destinationCountry",
+                 c.tax_number AS "importerTaxNo",
                  ${sql.literal(jsonRows(CUSTOMS_LINES, 'x."despatchLineId"'))} AS "customsLines",
                  d.freight_method AS "freightMethod",
                  d.freight_description AS "freightDescription",
@@ -957,9 +989,12 @@ export class DespatchService extends Context.Service<
                   description: proof.freightDescription ?? "",
                   amount: proof.freightAmount,
                 },
+          freightReason: proof.freightReason,
+          addressChangedSince: proof.addressChangedSince,
           customs: summary!.crossBorder
             ? {
                 destinationCountry: proof.destinationCountry,
+                importerTaxNo: proof.importerTaxNo,
                 // One BOL's orders are in one currency (`create` refuses others).
                 currencyCode: customsLines[0]?.currencyCode ?? "CAD",
                 lines: customsLines.map(({ boughtIn, currencyCode: _, ...l }) => ({
@@ -1730,12 +1765,13 @@ export class DespatchService extends Context.Service<
                 .map((l) => l.salesOrderLineId);
               if (dropShipIds.length > 0) {
                 const pos = yield* sql`
-                  SELECT sol.id, (${sql.literal(DROP_SHIP_PO("sol.id"))}) AS "poNo"
+                  SELECT sol.id, ${sql.literal(DROP_SHIP_SUPPLY("sol.id"))} AS supply
                   FROM sales_order_lines sol WHERE sol.id IN ${sql.in(dropShipIds)}
                 `.pipe(Effect.flatMap(decodeDropShip), Effect.orDie);
                 for (const request of input.lines.filter((l) => l.dropShip === true)) {
                   const line = byId.get(request.salesOrderLineId)!;
-                  if ((pos.find((p) => p.id === line.id)?.poNo ?? null) === null) {
+                  const supply = pos.find((p) => p.id === line.id)?.supply ?? null;
+                  if (supply === null) {
                     return yield* new ValidationFailed({
                       message: `Order line ${line.orderNo}/${line.lineNo} is not on a back-to-back PO delivered to the customer, so the supplier can't ship it direct`,
                     });
@@ -1743,6 +1779,21 @@ export class DespatchService extends Context.Service<
                   if (request.pallets !== undefined) {
                     return yield* new ValidationFailed({
                       message: `Order line ${line.orderNo}/${line.lineNo} ships direct from the supplier: it takes no pallets of ours`,
+                    });
+                  }
+                  if (supply.notSent && input.supplierHasOrder !== true) {
+                    return yield* new ValidationFailed({
+                      message: `${supplierNotSentText(supply)}. Send the PO first, or say that the supplier has the order`,
+                    });
+                  }
+                  // The BOL and the invoice say what went: no more than the supplier delivered.
+                  if (
+                    supply.delivered !== null &&
+                    supply.delivered > 0 &&
+                    cents(request.quantity) > cents(supply.delivered)
+                  ) {
+                    return yield* new ValidationFailed({
+                      message: `The supplier delivered ${supply.delivered} of order line ${line.orderNo}/${line.lineNo} on PO ${supply.poNo}, which is closed: ship ${supply.delivered}, not ${request.quantity}`,
                     });
                   }
                 }
@@ -1947,7 +1998,9 @@ export class DespatchService extends Context.Service<
                                   WHERE sol.order_no = so.order_no AND sol.status = 'open')
               `.pipe(Effect.orDie);
 
-              if (input.tripNo !== undefined) {
+              // What the supplier delivers takes no place on our truck.
+              const oursGoes = input.lines.some((l) => l.dropShip !== true);
+              if (input.tripNo !== undefined && oursGoes) {
                 yield* joinTrip(input.tripNo, despatchNo, terms.deliveryMethod);
               }
 
@@ -1965,7 +2018,10 @@ export class DespatchService extends Context.Service<
                 lotBilled,
               });
               // Freight as given, or what the freight settings give (docs/transport.md).
-              yield* freight.applyToDespatch(despatchNo, input.freight, { creating: true });
+              yield* freight.applyToDespatch(despatchNo, input.freight, {
+                creating: true,
+                ...(input.freightReason === undefined ? {} : { reason: input.freightReason }),
+              });
               return despatchNo;
             }),
           );
@@ -1984,6 +2040,8 @@ export class DespatchService extends Context.Service<
             // Whether they were told yet doesn't change what is billed.
             customerNotified: true,
             invoiceSentFirst: true,
+            supplierHasOrder: true,
+            freightReason: input.freightReason?.trim() || "Preview",
           });
           const [invoice] = yield* sql`
             SELECT i.goods_total::float8 AS "goodsTotal", i.currency_code AS "currencyCode",
@@ -2194,6 +2252,16 @@ export class DespatchService extends Context.Service<
                     narrative = concat_ws(E'\n', nullif(narrative, ''), ${`Cancelled: ${reason}`}::text)
                 WHERE despatch_no = ${despatchNo}
               `.pipe(Effect.orDie);
+              // What the supplier delivered goes to the order lines' other BOLs now.
+              const direct = yield* sql`
+                SELECT DISTINCT sales_order_line_id AS id FROM despatch_lines
+                WHERE despatch_no = ${despatchNo} AND drop_ship
+              `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+              yield* billArrived(
+                sql,
+                invoices,
+                direct.map((line) => line.id),
+              );
             }),
           );
           return yield* get(despatchNo).pipe(Effect.orDie);
@@ -2554,7 +2622,25 @@ export class DespatchService extends Context.Service<
             });
           }
           yield* refuseDespatchChanged(despatchNo, input);
+          const freightReason = fields.freightReason?.trim() ?? "";
+          if (
+            fields.freightTerms !== undefined &&
+            othersPayFreight(fields.freightTerms) &&
+            freightReason === ""
+          ) {
+            const billed = yield* sql`
+              SELECT 1 FROM despatch_notes
+              WHERE despatch_no = ${despatchNo} AND freight_amount > 0 AND freight_reason = ''
+                AND freight_terms <> ${fields.freightTerms}
+            `.pipe(Effect.orDie);
+            if (billed.length > 0) {
+              return yield* new ValidationFailed({
+                message: `${othersPayFreightText(fields.freightTerms)}: remove its freight first, or say why it is billed`,
+              });
+            }
+          }
           const columns = {
+            ...(freightReason === "" ? {} : { freight_reason: freightReason }),
             ...(fields.deliveryMethod === undefined
               ? {}
               : {
@@ -2611,13 +2697,16 @@ export class DespatchService extends Context.Service<
         despatchNo: number,
         line: FreightLineInput | null | undefined,
         opened?: Readonly<Record<string, unknown>>,
+        reason?: string,
       ) =>
         sql`SELECT 1 FROM despatch_notes WHERE despatch_no = ${despatchNo} FOR UPDATE`.pipe(
           Effect.orDie,
           Effect.flatMap((found) =>
             found.length === 0 ? Effect.void : refuseDespatchChanged(despatchNo, { opened }),
           ),
-          Effect.andThen(freight.applyToDespatch(despatchNo, line)),
+          Effect.andThen(
+            freight.applyToDespatch(despatchNo, line, reason === undefined ? {} : { reason }),
+          ),
           sql.withTransaction,
           Effect.catchTag("SqlError", Effect.die),
           Effect.andThen(get(despatchNo)),

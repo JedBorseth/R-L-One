@@ -97,6 +97,7 @@ export const SAVES_ONCE = [
   "markInvoicesSent",
   "mergeCustomers",
   "moveDeposit",
+  "moveRestOfTrip",
   "moveSpecVersionStock",
   "moveToTrim",
   "moveTrimToRack",

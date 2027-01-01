@@ -319,6 +319,11 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   costPrice: Schema.NullOr(Schema.Number),
   /** quantity / unit per-value x price (LOT: price); null without `prices.view`. */
   lineValue: Schema.NullOr(Schema.Number),
+  /**
+   * What is left to ship of it is worth, in the order's currency; 0 once the line is closed. Null
+   * for staff without `prices.view`.
+   */
+  outstandingValue: Schema.NullOr(Schema.Number),
   dueOn: IsoDate,
   /**
    * The day the line's next delivery is due: its earliest call-off not fully shipped, else

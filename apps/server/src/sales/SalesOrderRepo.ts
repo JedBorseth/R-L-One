@@ -145,7 +145,9 @@ const LINE_COLUMNS = `
   l.quantity::float8 AS quantity, so.currency_code AS "currencyCode",
   so.exchange_rate::float8 AS "exchangeRate", l.price::float8 AS price,
   l.price_unit_code AS "priceUnitCode", l.cost_price::float8 AS "costPrice",
-  ${LINE_VALUE}::float8 AS "lineValue", l.due_on::text AS "dueOn", l.plan_on::text AS "planOn",
+  ${LINE_VALUE}::float8 AS "lineValue",
+  (CASE WHEN l.status = 'open' THEN round(${OUTSTANDING_VALUE()}, 2) ELSE 0 END)::float8
+    AS "outstandingValue", l.due_on::text AS "dueOn", l.plan_on::text AS "planOn",
   ${NEXT_DUE}::text AS "nextDueOn",
   so.order_date::text AS "orderDate", l.customer_po AS "customerPo",
   l.delivery_ref AS "deliveryRef", ${OWN_SHIP_TO} AS "shipTo",

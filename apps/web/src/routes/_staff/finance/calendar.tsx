@@ -331,14 +331,14 @@ function MonthEndList({
       <h3 className="font-medium">Before closing it</h3>
       <ul className="grid list-disc gap-1 pl-5">
         <li>
-          <Link to="/invoices" search={{ view: "issue" }} className={link}>
+          <Link to="/invoices" search={{ view: "issue", to: period.endsOn }} className={link}>
             {counted(calendar.pendingInCurrent, "pending sales invoice")}
           </Link>{" "}
           dated up to {date(period.endsOn)}: issue {calendar.pendingInCurrent === 1 ? "it" : "them"}{" "}
           first, or {calendar.pendingInCurrent === 1 ? "it goes" : "they go"} into the next period.
         </li>
         <li>
-          <Link to="/invoices" search={{ view: "post" }} className={link}>
+          <Link to="/invoices" search={{ view: "post", to: period.endsOn }} className={link}>
             {counted(calendar.unpostedInCurrent, "issued invoice")}
           </Link>{" "}
           dated up to {date(period.endsOn)} not marked posted.

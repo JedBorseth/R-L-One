@@ -131,7 +131,18 @@ layer(TestLive)("stock value by the date on the paperwork (B-2)", (it) => {
       // The stock list has them gone already, so it counts no value against its 0 on hand.
       const stock = yield* RpcTest.makeClient(StockRpcs);
       expect((yield* stock.getPart({ id: partId })).physical).toBe(0);
-      expect(yield* stock.stockValuation({ partId })).toMatchObject({ lines: [], totalValue: 0 });
+      expect(yield* stock.stockValuation({ partId })).toMatchObject({
+        lines: [],
+        totalValue: 0,
+        // The day's own value, which the list's tile shows, is the valuation report's.
+        dayEnd: { value: 100 },
+        datedLater: -100,
+      });
+      const reports = yield* RpcTest.makeClient(StockReportRpcs);
+      expect(yield* reports.finishedStockValuation({ customerCode })).toMatchObject({
+        totalValue: 100,
+        datedLater: -100,
+      });
       yield* despatch.cancelDespatch({ despatchNo: ahead.despatchNo, reason: "ZZ" });
       expect(yield* valueAt(partId, daysAgo(0))).toBe(100);
       expect(yield* valueAt(partId, daysAgo(-1))).toBe(100);

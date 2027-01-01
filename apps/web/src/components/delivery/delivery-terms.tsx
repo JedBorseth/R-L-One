@@ -246,7 +246,13 @@ export function DeliveryTermsField({ dense = false }: { readonly dense?: boolean
 }
 
 /** "Our truck", or "Carrier: ZZ Freight" when a carrier is named. */
-export const deliveryMethodText = (method: DeliveryMethod, haulier: string): string => {
+export const deliveryMethodText = (
+  method: DeliveryMethod,
+  haulier: string,
+  /** The supplier ships it straight to the customer, whatever the terms say of our truck. */
+  supplierDelivers = false,
+): string => {
+  if (supplierDelivers && method === "own_truck") return "Supplier delivers";
   const name = haulier.trim();
   if (!name) return DELIVERY_METHOD_LABELS[method];
   return method === "carrier" ? `Carrier: ${name}` : `${DELIVERY_METHOD_LABELS[method]} (${name})`;

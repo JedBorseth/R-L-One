@@ -75,6 +75,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("job margin and gross profit"
         sales: 1500,
         quotedCost: 1000,
         actualCost: 683,
+        noRateMachines: [],
       });
       yield* close(woNo, "2034-03-02", 900);
       expect(yield* margin()).toEqual({
@@ -84,7 +85,26 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("job margin and gross profit"
         sales: 1350,
         quotedCost: 900,
         actualCost: 683,
+        noRateMachines: [],
       });
+
+      // With no rate on the machine its time costs nothing: the job says which machine.
+      const sql = yield* SqlClient.SqlClient;
+      const machines = yield* sql<{ code: string }>`
+        UPDATE machines SET labour_rate = 0
+        WHERE code IN (SELECT machine_code FROM job_operations WHERE wo_no = ${woNo})
+        RETURNING code
+      `.pipe(Effect.orDie);
+      const codes = machines.map((m) => m.code);
+      expect(yield* margin()).toMatchObject({ actualCost: 483, noRateMachines: codes });
+      const profit = yield* client.jobProfit({ from: day("2034-03-02"), to: day("2034-03-02") });
+      expect(profit.find((l) => l.woNo === woNo)).toMatchObject({
+        labour: 0,
+        noRateMachines: codes,
+      });
+      yield* sql`UPDATE machines SET labour_rate = 80 WHERE code = ANY(${codes})`.pipe(
+        Effect.orDie,
+      );
 
       // It takes both prices and costs to see.
       const seen = (role: "sales" | "purchasing" | "accounts") =>

@@ -17,6 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { withPin } from "../shared/addressPin.ts";
 import { References } from "../shared/index.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
@@ -183,7 +184,7 @@ export class DeliveryAddressRepo extends Context.Service<
           const region =
             input.region ?? (input.country === undefined ? undefined : current?.region);
           const columns: Record<string, unknown> = {
-            ...columnsOf(input, ["id", "opened"]),
+            ...columnsOf(withPin(input, current), ["id", "opened"]),
             ...(yield* placeCountry(region, input.country)),
           };
           if (Object.keys(columns).length > 0) {

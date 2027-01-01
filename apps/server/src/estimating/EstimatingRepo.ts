@@ -57,6 +57,8 @@ import { decodeRows, toColumns } from "./sqlSupport.ts";
 
 export interface FlutePatch {
   readonly code: string;
+  /** Refused when the code is taken. */
+  readonly create?: boolean;
   readonly description?: string;
   readonly glueFlap16ths?: number;
   readonly thickness16ths?: number;
@@ -239,7 +241,7 @@ export class EstimatingRepo extends Context.Service<
   EstimatingRepo,
   {
     readonly listFlutes: (includeInactive: boolean) => Effect.Effect<ReadonlyArray<Flute>>;
-    readonly upsertFlute: (input: FlutePatch) => Effect.Effect<Flute>;
+    readonly upsertFlute: (input: FlutePatch) => Effect.Effect<Flute, AlreadyExists>;
 
     readonly listStyles: (query: {
       readonly styleNo?: string;
@@ -384,10 +386,14 @@ export class EstimatingRepo extends Context.Service<
           Object.keys(patch).length === 0
             ? sql`DO NOTHING`
             : sql`DO UPDATE SET ${sql.update(patch)}`;
-        yield* sql`
+        const saved = yield* sql`
           INSERT INTO flutes ${sql.insert({ code: input.code, ...patch })}
-          ON CONFLICT (code) ${onConflict}
+          ON CONFLICT (code) ${input.create ? sql`DO NOTHING` : onConflict}
+          RETURNING code
         `.pipe(Effect.orDie);
+        if (input.create && saved.length === 0) {
+          return yield* new AlreadyExists({ entity: "Flute", key: input.code });
+        }
         const [flute] = yield* decodeFlutes(sql`${fluteSelect} WHERE code = ${input.code}`);
         return flute!;
       });

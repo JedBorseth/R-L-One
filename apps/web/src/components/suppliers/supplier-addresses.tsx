@@ -10,6 +10,7 @@ import {
   LocationText,
   locationOf,
   locationText,
+  movedPin,
 } from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
 import { RegionField, regionCheck } from "@/components/region-field";
@@ -256,6 +257,7 @@ function AddressFields({
             payload: {
               id: address.id,
               ...shared.changes((v) => ({ ...fieldsOf(v), active: v.active })),
+              ...movedPin(value, shared.base),
             },
             reactivityKeys,
           })

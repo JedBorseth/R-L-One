@@ -137,6 +137,8 @@ export const TransportSettings = Schema.Struct({
   stopMinutes: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 240 })),
   /** Back at the plant, loading the next trip. */
   reloadMinutes: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 240 })),
+  /** When trucks should be back: a trip that runs past it is warned of, not refused. */
+  dayEndsAt: TimeOfDay,
 });
 export type TransportSettings = typeof TransportSettings.Type;
 

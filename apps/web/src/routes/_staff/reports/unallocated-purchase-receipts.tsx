@@ -14,8 +14,9 @@ import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import { codeOf, OrderReportPage } from "@/components/report/order-report";
 import { type ReportColumn, type ReportGrouping, sumKnown } from "@/components/report/report";
+import { noExchangeRateNotes, type ReportNote } from "@/components/report/report-notes";
 import { ReportFigure } from "@/components/report/stock-report";
-import { cutText, ReportWarning } from "@/components/report/valuation-notes";
+import { cutText } from "@/components/report/valuation-notes";
 import { boardSize } from "@/components/stock/part-no";
 import { date, formatMoney, formatMoneyIn, formatNumber, qty, todayIso } from "@/lib/format";
 import { day, literal, searchParams, string } from "@/lib/search-params";
@@ -170,7 +171,43 @@ const unmatchedAtoms = (
       },
     ),
   );
-  return { accrual, rows: Atom.make((get) => AsyncResult.map(get(accrual), (a) => a.rows)) };
+  return {
+    accrual,
+    rows: Atom.make((get) => AsyncResult.map(get(accrual), (a) => a.rows)),
+    notes: Atom.make((get) => AsyncResult.map(get(accrual), notesOf)),
+  };
+};
+
+/** What the figures and the table's totals leave out. */
+const notesOf = (accrual: {
+  readonly listed: number;
+  readonly receiptLines: number;
+  readonly billedListed: number;
+  readonly billedLines: number;
+  readonly noPrice: number;
+  readonly noRate: number;
+}): ReadonlyArray<ReportNote> => {
+  const cut =
+    cutText(accrual.listed, accrual.receiptLines, "receipt lines") ??
+    cutText(accrual.billedListed, accrual.billedLines, "invoiced lines");
+  const one = accrual.noPrice === 1;
+  return [
+    ...(cut
+      ? [
+          {
+            text: `${cut}, oldest first. The figures above cover all of them; the totals in the table only what it lists. Pick a supplier to list the rest.`,
+          },
+        ]
+      : []),
+    ...(accrual.noPrice > 0
+      ? [
+          {
+            text: `${one ? "1 receipt line has" : `${qty(accrual.noPrice)} receipt lines have`} no price on the PO, so ${one ? "it counts" : "they count"} as $0.00 and the total is short by what ${one ? "it costs" : "they cost"}. Put the price on the PO line.`,
+          },
+        ]
+      : []),
+    ...noExchangeRateNotes(accrual.noRate, ["row", "rows"]),
+  ];
 };
 
 /** On a US$ PO, say, saved without an exchange rate: what it owes in C$ is not known. */
@@ -301,55 +338,26 @@ function UnallocatedPurchaseReceiptsPage() {
       ]}
       summary={
         <QueryView atom={atoms.accrual} loading={null}>
-          {(accrual) => {
-            const cut =
-              cutText(accrual.listed, accrual.receiptLines, "receipt lines") ??
-              cutText(accrual.billedListed, accrual.billedLines, "invoiced lines");
-            return (
-              <div className="space-y-3">
-                <div className="flex flex-wrap gap-8">
-                  <ReportFigure
-                    label="Received, not invoiced (C$)"
-                    value={formatMoney(accrual.homeTotal)}
-                  />
-                  <ReportFigure label="Receipt lines" value={qty(accrual.receiptLines)} />
-                  {accrual.charges > 0 && (
-                    <ReportFigure label="Charges to be billed" value={qty(accrual.charges)} />
-                  )}
-                  <ReportFigure
-                    label="Invoiced, not received (C$)"
-                    value={formatMoney(accrual.billedTotal)}
-                  />
-                  <ReportFigure label="PO lines" value={qty(accrual.billedLines)} />
-                </div>
-                {cut && (
-                  <ReportWarning>
-                    {cut}, oldest first. The figures above cover all of them; the totals in the
-                    table only what it lists. Pick a supplier to list the rest.
-                  </ReportWarning>
-                )}
-                {accrual.noPrice > 0 && (
-                  <ReportWarning>
-                    {accrual.noPrice === 1
-                      ? "1 receipt line has"
-                      : `${qty(accrual.noPrice)} receipt lines have`}{" "}
-                    no price on the PO, so {accrual.noPrice === 1 ? "it counts" : "they count"} as
-                    $0.00 and the total is short by what {accrual.noPrice === 1 ? "it" : "they"}{" "}
-                    cost. Put the price on the PO line.
-                  </ReportWarning>
-                )}
-                {accrual.noRate > 0 && (
-                  <ReportWarning>
-                    {accrual.noRate === 1 ? "1 row is" : `${qty(accrual.noRate)} rows are`} on a PO
-                    in another currency with no exchange rate, so the C$ total leaves{" "}
-                    {accrual.noRate === 1 ? "it" : "them"} out. Set the rate on the PO.
-                  </ReportWarning>
-                )}
-              </div>
-            );
-          }}
+          {(accrual) => (
+            <div className="flex flex-wrap gap-8">
+              <ReportFigure
+                label="Received, not invoiced (C$)"
+                value={formatMoney(accrual.homeTotal)}
+              />
+              <ReportFigure label="Receipt lines" value={qty(accrual.receiptLines)} />
+              {accrual.charges > 0 && (
+                <ReportFigure label="Charges to be billed" value={qty(accrual.charges)} />
+              )}
+              <ReportFigure
+                label="Invoiced, not received (C$)"
+                value={formatMoney(accrual.billedTotal)}
+              />
+              <ReportFigure label="PO lines" value={qty(accrual.billedLines)} />
+            </div>
+          )}
         </QueryView>
       }
+      notesFrom={atoms.notes}
       empty="Everything received to this day is invoiced, and everything invoiced has come."
       filters={
         <FilterBar>

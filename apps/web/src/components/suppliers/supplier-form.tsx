@@ -20,6 +20,7 @@ import {
   LocationText,
   locationOf,
   locationText,
+  movedPin,
 } from "@/components/delivery/location-field";
 import { useAppForm, useFormDirty, withForm } from "@/components/form";
 import { RegionField, regionCheck } from "@/components/region-field";
@@ -298,7 +299,11 @@ function useSupplierForm({
       const reactivityKeys = [suppliersKey];
       const exit: Exit.Exit<Supplier, unknown> = supplier
         ? await updateSupplier({
-            payload: { code: supplier.code, ...shared.changes(fieldsOf) },
+            payload: {
+              code: supplier.code,
+              ...shared.changes(fieldsOf),
+              ...movedPin(value, shared.base),
+            },
             reactivityKeys,
           })
         : await createSupplier({

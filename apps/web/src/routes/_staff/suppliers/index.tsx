@@ -27,7 +27,7 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
 import { supplierCsvColumns } from "@/components/exports/list-columns";
-import { homeOutstanding, noRateNote, sumValues } from "@/components/purchasing/po-meta";
+import { homeOutstanding, leftOutNote, sumValues } from "@/components/purchasing/po-meta";
 import { NewSupplierDialog } from "@/components/suppliers/supplier-form";
 import { SupplierMark } from "@/components/suppliers/supplier-mark";
 import { Button } from "@/components/ui/button";
@@ -307,7 +307,7 @@ function SuppliersLoaded({
               label="Value on order"
               icon={WalletIcon}
               value={formatMoneyCompact(onOrder)}
-              footer={<span>still to be received, in C${noRateNote(lines)}</span>}
+              footer={<span>still to be received, in C${leftOutNote(lines)}</span>}
             />
           )}
         </div>

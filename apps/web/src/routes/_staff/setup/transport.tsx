@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { Page, Section } from "@/components/page";
@@ -136,7 +137,9 @@ function TransportSetupPage() {
       kind === "truck" ? await setTruckActive(payload) : await setDriverActive(payload);
     if (Exit.isSuccess(exit))
       toast.success(`${row.name} ${row.active ? "retired" : "back in use"}`);
-    else toast.error(describeExit(exit) ?? "Could not change it");
+    // Retiring asks first, and its dialog stays open to say why not.
+    else if (!row.active) toast.error(describeExit(exit) ?? "Could not change it");
+    return exit;
   };
 
   const actions = <T extends { code: string; name: string; active: boolean }>(
@@ -154,14 +157,18 @@ function TransportSetupPage() {
         >
           Edit
         </Button>
-        <Button
+        <ConfirmButton
           variant="ghost"
           size="sm"
           aria-label={`${row.active ? "Retire" : "Reinstate"} ${row.code}`}
-          onClick={() => void toggle(kind, row)}
+          title={`Retire ${row.name}?`}
+          description={`Trips already planned keep it. No new trip can take ${kind === "truck" ? "this truck" : "this driver"} until you reinstate it.`}
+          confirmLabel="Retire"
+          skip={!row.active}
+          onConfirm={() => toggle(kind, row)}
         >
           {row.active ? "Retire" : "Reinstate"}
-        </Button>
+        </ConfirmButton>
       </div>
     ),
   });

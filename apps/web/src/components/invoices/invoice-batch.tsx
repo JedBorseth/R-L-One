@@ -59,6 +59,7 @@ import { formatBatchValue } from "./invoice-table";
 import { BatchTaxWarning } from "./invoice-tax-warning";
 import { TermsMissing } from "./invoice-terms-note";
 import { canMarkSent, MarkSentDialog } from "./mark-sent";
+import { NotDeliveredNote } from "./not-delivered-note";
 import { LeftOutForSignedBol, waitsForSignedBol } from "./signed-bol";
 import { numbersOnCodes } from "./tax-codes";
 
@@ -471,6 +472,7 @@ export function ConfirmBatchDialog({
           </div>
         )}
         <BatchDeliveryWarning rows={rows} />
+        {action === "issue" && <NotDeliveredNote rows={rows} />}
         {action === "issue" && rows.some((r) => r.emailInvoices) && (
           <p className="text-muted-foreground text-sm">Issuing doesn't email anything.</p>
         )}

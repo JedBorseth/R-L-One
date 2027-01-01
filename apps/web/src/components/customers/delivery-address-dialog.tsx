@@ -26,6 +26,7 @@ import {
   LocationText,
   locationOf,
   locationText,
+  movedPin,
 } from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
 import { RegionField, regionCheck } from "@/components/region-field";
@@ -280,6 +281,7 @@ function AddressFields({
               payload: decodeUpdate({
                 id: address.id,
                 ...shared.changes(fieldsOf),
+                ...movedPin(value, shared.base),
                 // One kept as Canadian whatever its state is put right (`valuesOf`).
                 ...(value.country === address.country ? {} : { country: value.country }),
               }),

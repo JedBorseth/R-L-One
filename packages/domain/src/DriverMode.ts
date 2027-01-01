@@ -14,7 +14,7 @@ import {
 import { PROOF_MAX_BYTES } from "./Despatch.ts";
 import { GeoPoint } from "./Geo.ts";
 import { Driver, TransportCode } from "./Transport.ts";
-import { Trip, TripNo } from "./Trip.ts";
+import { MoveRestOfTripPayload, Trip, TripNo } from "./Trip.ts";
 
 /**
  * Driver mode: the driver's phone screen (docs/transport.md, "Driver mode"). A driver signs
@@ -178,6 +178,16 @@ export class DriverRpcs extends RpcGroup.make(
    */
   Rpc.make("recordNotDelivered", {
     payload: RecordNotDeliveredPayload,
+    success: Trip,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * The truck can't finish its trip (it broke down): everything on it not delivered goes on another
+   * trip, planned already or made here. Each is recorded as not delivered on the first, with why.
+   * Gives the trip they go on.
+   */
+  Rpc.make("moveRestOfTrip", {
+    payload: MoveRestOfTripPayload,
     success: Trip,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),

@@ -328,6 +328,8 @@ export class OutsideProcessContract extends Schema.Class<OutsideProcessContract>
 }) {}
 
 export const UpsertOutsideProcessContractInput = Schema.Struct({
+  /** Adding one: refused when the supplier has a contract for the process already. */
+  create: Schema.optionalKey(Schema.Boolean),
   processCode: Code,
   supplierCode: AccountCode,
   cost: NonNegative.check(atMost("price")),
@@ -411,6 +413,14 @@ export const addLeadDays = (from: string, days: number): string => {
   return d.toISOString().slice(0, 10);
 };
 
+/** Records that still take a code: how many, and what they are called. */
+export const ReferenceCodeUse = Schema.Struct({
+  one: Schema.String,
+  many: Schema.String,
+  count: Schema.Int,
+});
+export type ReferenceCodeUse = typeof ReferenceCodeUse.Type;
+
 export class ReferenceRpcs extends RpcGroup.make(
   /**
    * Codes of one kind by sort order, active only unless `includeInactive`. All of them unless
@@ -434,6 +444,8 @@ export class ReferenceRpcs extends RpcGroup.make(
     payload: {
       kind: ReferenceCodeKind,
       code: Code,
+      /** Adding a code: refused when the table has it already, so it can't write over that one. */
+      create: Schema.optionalKey(Schema.Boolean),
       description: Schema.optionalKey(Schema.String),
       attributes: Schema.optionalKey(LooseAttributes),
       /**
@@ -445,6 +457,14 @@ export class ReferenceRpcs extends RpcGroup.make(
     },
     success: ReferenceCode,
     error: Schema.Union([ValidationFailed, Forbidden]),
+  }),
+  /**
+   * What still uses a code, most first, for the warning before it is retired: accounts,
+   * addresses, items, setup and open documents. History isn't counted.
+   */
+  Rpc.make("referenceCodeUses", {
+    payload: { kind: ReferenceCodeKind, code: Code },
+    success: Schema.Array(ReferenceCodeUse),
   }),
   /**
    * Retire (`active: false`) or restore a code. Codes are never deleted. As for

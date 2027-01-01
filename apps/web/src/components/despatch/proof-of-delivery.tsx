@@ -389,12 +389,13 @@ function DeliveryRecord({
     d.tripNo !== null &&
     d.tripDate !== null &&
     d.tripDate <= todayIso();
-  // A carrier's load or a customer pickup has no driver of ours to record it.
+  const ourTruck = d.deliveryMethod === "own_truck" && !d.supplierDelivers;
+  // A carrier's load, a customer pickup or a drop-ship has no driver of ours to record it.
   const mayRecord =
     d.status === "confirmed" &&
     d.delivery === null &&
     d.tripNo === null &&
-    d.deliveryMethod !== "own_truck" &&
+    !ourTruck &&
     canCall("recordDeliveryWithoutTrip");
   const seesSizes = canCall("listPalletSizes");
   const stocked = AsyncResult.getOrElse(
@@ -425,7 +426,7 @@ function DeliveryRecord({
             <span>
               {d.tripNo !== null ? (
                 `Going again on ${tripLabel(d.tripNo)}`
-              ) : d.deliveryMethod === "own_truck" ? (
+              ) : ourTruck ? (
                 <>
                   Waiting for another trip:{" "}
                   <Link to="/trips" className="underline">

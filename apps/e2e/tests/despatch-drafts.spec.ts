@@ -334,6 +334,7 @@ test("ships a back-to-back line straight from the supplier with no stock", async
   await expect(
     dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }),
   ).toHaveValue("250");
+  await dialog.getByRole("checkbox", { name: "The supplier already has this order" }).check();
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
 });

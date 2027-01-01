@@ -20,7 +20,9 @@ import {
   ReportTable,
   roundTo,
 } from "@/components/report/report";
+import { noLabourRateNotes } from "@/components/report/report-notes";
 import { printTable } from "@/components/report/report-print";
+import { ReportNotes } from "@/components/report/valuation-notes";
 import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { boolean, day, literal, searchParams, string } from "@/lib/search-params";
 import { productionValuationQuery } from "@/rpc/production-reports";
@@ -83,7 +85,7 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
   },
   {
     header: "Labour value",
-    value: (l) => l.labourValue,
+    value: (l) => (l.noLabourRate && l.stdLabourHours > 0 ? "No rate" : l.labourValue),
     numeric: true,
     format: formatMoney,
     total: "sum",
@@ -119,6 +121,12 @@ const groupBy: Record<Analysis, ReportGrouping<Line>> = {
 };
 
 const lineKey = (l: Line) => `${l.machineCode}-${l.woNo}`;
+
+const notesOf = (rows: ReadonlyArray<Line>) =>
+  noLabourRateNotes(
+    rows.filter((l) => l.noLabourRate && l.stdLabourHours > 0).map((l) => l.machineCode),
+    "their hours are valued at $0.00 and the totals read too low",
+  );
 
 function ProductionValuationPage() {
   const search = Route.useSearch();
@@ -171,14 +179,17 @@ function ProductionValuationPage() {
         </ProductionReportFilters>
         <QueryView atom={atom}>
           {(rows) => (
-            <ReportTable
-              label="Production valuation"
-              rows={rows}
-              columns={columns}
-              rowKey={lineKey}
-              groupBy={groupBy[by]}
-              empty="Nothing was made on these dates."
-            />
+            <div className="space-y-4">
+              <ReportNotes notes={notesOf(rows)} />
+              <ReportTable
+                label="Production valuation"
+                rows={rows}
+                columns={columns}
+                rowKey={lineKey}
+                groupBy={groupBy[by]}
+                empty="Nothing was made on these dates."
+              />
+            </div>
           )}
         </QueryView>
       </Panel>
@@ -212,6 +223,7 @@ function Actions({
           description:
             "The standard labour and overhead value of what was made, by machine or by job.",
           parameters: facts,
+          notes: notesOf(rows),
           tables: [
             printTable({
               columns,

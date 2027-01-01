@@ -48,13 +48,14 @@ import {
   PlusIcon,
   StickyNoteIcon,
   Trash2Icon,
+  TriangleAlertIcon,
   TruckIcon,
 } from "lucide-react";
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DespatchLink } from "@/components/links";
 import { shownRects } from "@/components/planning/dnd";
-import { boardAutoScroll, grabCard, useCardSensors } from "@/components/planning/sensors";
+import { grabCard, useCardSensors } from "@/components/planning/sensors";
 import { RushTag } from "@/components/rush";
 import {
   AddStopButton,
@@ -83,6 +84,8 @@ import {
   tagsOf,
 } from "@/components/trips/delivery-card-tags";
 import { MoveStopMenu } from "@/components/trips/move-stop-menu";
+import { sidewaysAutoScroll, useVerticalSlide } from "@/components/trips/vertical-slide";
+import { warnOfTrip } from "@/components/trips/warn-of-trip";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -471,6 +474,7 @@ export function DeliveryBoardView({
   const deleteCourier = useAtomSet(deleteCourierTripMutation, { mode: "promiseExit" });
   const [courierAsked, setCourierAsked] = useState<CourierTrip | null>(null);
   const [dragged, setDragged] = useState<DragData | null>(null);
+  useVerticalSlide(dragged !== null);
   const [asked, setAsked] = useState<MoveRequest | null>(null);
   const [noteAsked, setNoteAsked] = useState<NoteRequest | null>(null);
   const [tagsOpen, setTagsOpen] = useState(false);
@@ -597,6 +601,7 @@ export function DeliveryBoardView({
         return;
       }
       target = { ...place, tripNo: made.value.tripNo };
+      warnOfTrip(made.value);
     }
     if (samePlace(target, placeOf(card, daySet))) return;
     const key = cardKey(card);
@@ -769,6 +774,7 @@ export function DeliveryBoardView({
         return;
       }
       target = { ...place, tripNo: made.value.tripNo };
+      warnOfTrip(made.value);
     }
     if (samePlace(target, stopHome(stop, daySet))) return;
     // On a trip it follows the trip's cards, in the trip's order of stops.
@@ -940,11 +946,12 @@ export function DeliveryBoardView({
       payload: { tripDate: date as IsoDate, truckCode },
       reactivityKeys: [tripsKey],
     });
-    if (Exit.isSuccess(exit))
+    if (Exit.isSuccess(exit)) {
       toast.success(
         `${tripLabel(exit.value.tripNo)} added on ${dayText(date)}: ${exit.value.truckName}`,
       );
-    else toast.error(describeExit(exit) ?? "Could not add the trip");
+      warnOfTrip(exit.value);
+    } else toast.error(describeExit(exit) ?? "Could not add the trip");
   };
 
   const context: BoardContextValue = {
@@ -969,7 +976,8 @@ export function DeliveryBoardView({
         payload: { tripNo: trip.tripNo, driverCode },
         reactivityKeys: [tripsKey],
       }).then((exit) => {
-        if (!Exit.isSuccess(exit)) toast.error(describeExit(exit) ?? "Could not change the driver");
+        if (Exit.isSuccess(exit)) warnOfTrip(exit.value);
+        else toast.error(describeExit(exit) ?? "Could not change the driver");
       }),
     onDeleteTrip: (trip) =>
       void deleteTrip({ payload: { tripNo: trip.tripNo }, reactivityKeys: [tripsKey] }).then(
@@ -1032,7 +1040,7 @@ export function DeliveryBoardView({
         onDragEnd={onDragEnd}
         onDragCancel={() => setDragged(null)}
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
-        autoScroll={boardAutoScroll}
+        autoScroll={sidewaysAutoScroll}
         accessibility={{
           announcements,
           screenReaderInstructions: {
@@ -1466,6 +1474,16 @@ function DayLane({
   );
 }
 
+/** Its driver or truck is on another trip then, or it is back after trucks should be. */
+export function TripWarnings({ trip }: { readonly trip: DeliveryBoardTrip }) {
+  return trip.warnings?.map((warning) => (
+    <span key={warning} className="text-warning-ink flex items-start gap-1 px-1 text-[11px]">
+      <TriangleAlertIcon className="mt-px size-3 shrink-0" aria-hidden />
+      {warning}
+    </span>
+  ));
+}
+
 function TripSection({ trip }: { readonly trip: DeliveryBoardTrip }) {
   const board = useBoard();
   const { drop, highlight } = useTarget(`trip:${trip.tripNo}`, tripDrop(trip));
@@ -1519,6 +1537,7 @@ function TripSection({ trip }: { readonly trip: DeliveryBoardTrip }) {
             .join(" · ")}
         </span>
       )}
+      <TripWarnings trip={trip} />
       {board.entriesAt(`day:${trip.tripDate}:${trip.tripNo}`).length === 0 && (
         <span className="text-muted-foreground px-1 py-1 text-[11px]">No order lines on it.</span>
       )}

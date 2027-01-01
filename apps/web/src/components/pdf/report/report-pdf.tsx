@@ -12,6 +12,7 @@ import {
 import { timesSigns } from "@/components/pdf/kit/text";
 import { COLORS, px, textSize } from "@/components/pdf/kit/theme";
 import { type ReportColumn, type ReportGrouping, sumKnown } from "@/components/report/report";
+import { noteText } from "@/components/report/report-notes";
 import {
   type ReportPrint,
   type ReportPrintTable,
@@ -284,6 +285,11 @@ export function ReportPdf({
           <View style={{ marginTop: px(12), marginBottom: px(4) }}>
             <ParametersLine facts={facts} />
           </View>
+          {report.notes?.map((note, i) => (
+            <Text key={i} style={{ ...textSize(px(12), 1.333), fontWeight: 500, marginTop: px(4) }}>
+              {timesSigns(noteText(note))}
+            </Text>
+          ))}
         </View>
         {report.tables.map((table, i) => (
           <ReportTablePdf key={i} table={table} heading={report.tables.length > 1} />

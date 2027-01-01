@@ -66,6 +66,7 @@ import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import {
+  addDays,
   dateTime,
   formatDate,
   formatDue,
@@ -79,7 +80,7 @@ import {
 import { followSearch, number, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import {
-  confirmedDespatchesFromAtom,
+  confirmedDespatchesAtom,
   despatchableLinesAtom,
   noDespatchableLinesAtom,
   noOrderLinesAtom,
@@ -343,8 +344,18 @@ const readyColumns = readyHelper.columns([
     id: "dropShipPo",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Back-to-back PO" />,
     cell: (info) => {
-      const { dropShipPoNo } = info.row.original.line;
-      return dropShipPoNo === null ? dash : <PurchaseOrderLink poNo={dropShipPoNo} />;
+      const { dropShipPoNo, dropShipSupply } = info.row.original.line;
+      if (dropShipPoNo === null) return dash;
+      return (
+        <span className="flex items-center gap-1.5">
+          <PurchaseOrderLink poNo={dropShipPoNo} />
+          {dropShipSupply?.notSent && (
+            <span title="The supplier has not been sent this PO, so nobody has asked them to ship">
+              <StatusBadge tone="warning">Not sent</StatusBadge>
+            </span>
+          )}
+        </span>
+      );
     },
     sortFn: "alphanumeric",
     meta: { label: "Back-to-back PO", priority: 1 },
@@ -943,8 +954,9 @@ function DespatchStats({
   /** Without, the value tiles give pieces instead of money. */
   readonly prices: boolean;
 }) {
-  const weekResult = useAtomValue(confirmedDespatchesFromAtom(weekStart));
-  /** The despatches confirmed this week. */
+  const weekEnd = addDays(weekStart, 6);
+  const weekResult = useAtomValue(confirmedDespatchesAtom(weekStart, weekEnd));
+  /** The shipped BOLs dated this week, as the BOL list it opens has them. */
   const thisWeek = AsyncResult.isSuccess(weekResult) ? weekResult.value : undefined;
   const ready = readyRows?.filter((r) => r.readyQty > 0);
   const totals = ready && readyTotals(ready);
@@ -1001,11 +1013,18 @@ function DespatchStats({
         icon={CalendarClockIcon}
         value={thisWeek === undefined ? <ValueSkeleton /> : formatInteger(thisWeek.length)}
         footer={
-          thisWeekValue === undefined
-            ? undefined
-            : prices
-              ? `${formatMoney(thisWeekValue)} invoiced, in C$, since ${formatDate(weekStart)}`
-              : `since ${formatDate(weekStart)}`
+          thisWeekValue === undefined ? undefined : (
+            <span>
+              {prices && `${formatMoney(thisWeekValue)} invoiced, in C$, `}
+              <Link
+                to="/despatches"
+                search={{ status: "confirmed", from: weekStart, to: weekEnd }}
+                className="underline underline-offset-2"
+              >
+                BOLs dated {formatDate(weekStart)} to {formatDate(weekEnd)}
+              </Link>
+            </span>
+          )
         }
       />
     </div>

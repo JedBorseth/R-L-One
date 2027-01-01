@@ -152,6 +152,11 @@ export const TripStop = Schema.Struct({
    * Nothing prints for it. Missing on a day a phone kept from an older version.
    */
   cancelled: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The supplier delivers all of it straight to the customer (a drop-ship), so it needs no truck of
+   * ours. One put on a trip before that was known stays there until it is taken off.
+   */
+  supplierDelivers: Schema.optionalKey(Schema.Boolean),
 });
 export type TripStop = typeof TripStop.Type;
 
@@ -222,11 +227,14 @@ export type RestrictionProblem = typeof RestrictionProblem.Type;
 export const TripStopOnTrip = Schema.Struct({
   ...TripStop.fields,
   seq: Schema.Int,
-  /** Estimated arrival, HH:MM; null without a location or the plant's. */
+  /**
+   * Estimated arrival, HH:MM; null without a location or the plant's. On a trip that is out it
+   * follows the deliveries recorded so far.
+   */
   arriveAt: Schema.NullOr(Schema.String),
   /** Estimated road km from the previous stop. */
   legKm: Schema.NullOr(Schema.Number),
-  /** Minutes the estimate is after the delivery window closes. */
+  /** Minutes the estimate is after the delivery window closes; 0 once its outcome is recorded. */
   lateMinutes: Schema.Int,
 });
 export type TripStopOnTrip = typeof TripStopOnTrip.Type;
@@ -284,6 +292,24 @@ export const TripPickup = Schema.Struct({
 });
 export type TripPickup = typeof TripPickup.Type;
 
+/**
+ * Another trip of the day that has this one's driver on a different truck, or its truck, while
+ * this one is on the road.
+ */
+export const TripClash = Schema.Struct({
+  kind: Schema.Literals(["driver", "truck"]),
+  /** The driver's or the truck's name. */
+  name: Schema.String,
+  /** The other trip: its number, truck, and when it leaves and is back. */
+  tripNo: TripNo,
+  truckName: Schema.String,
+  leavesAt: Schema.String,
+  backAt: Schema.String,
+  /** It has left already. */
+  out: Schema.Boolean,
+});
+export type TripClash = typeof TripClash.Type;
+
 export const Trip = Schema.Struct({
   tripNo: TripNo,
   tripDate: IsoDate,
@@ -325,14 +351,64 @@ export const Trip = Schema.Struct({
       leavesAt: Schema.String,
       backAt: Schema.String,
       totalKm: Schema.Number,
-      /** Stops that will miss their window. */
+      /** Stops still to be made that will miss their window. */
       lateStops: Schema.Int,
+      /** `backAt` is after midnight. Missing on a day a phone kept from an older version. */
+      backNextDay: Schema.optionalKey(Schema.Boolean),
+      /** When trucks should be back (`TransportSettings.dayEndsAt`), and how far past it this is. */
+      dayEndsAt: Schema.optionalKey(Schema.String),
+      overMinutes: Schema.optionalKey(Schema.Int),
     }),
   ),
+  /**
+   * Trips of the day that want the same driver or truck at the same time. Missing on a day a phone
+   * kept from an older version.
+   */
+  clashes: Schema.optionalKey(Schema.Array(TripClash)),
   dispatchedAt: Schema.NullOr(Schema.Date),
   doneAt: Schema.NullOr(Schema.Date),
 });
 export type Trip = typeof Trip.Type;
+
+/** "2 h 5 min", "45 min". */
+export const minutesText = (minutes: number): string => {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return [...(h > 0 ? [`${h} h`] : []), ...(m > 0 || h === 0 ? [`${m} min`] : [])].join(" ");
+};
+
+/** The warning for a trip back after trucks should be; null for one in time. */
+export const dayEndText = (back: {
+  readonly backAt: string;
+  readonly backNextDay?: boolean | undefined;
+  readonly dayEndsAt?: string | undefined;
+  readonly overMinutes?: number | undefined;
+}): string | null =>
+  !back.overMinutes || back.dayEndsAt === undefined
+    ? null
+    : `Back at ${back.backAt}${back.backNextDay ? " the next day" : ""}, ${minutesText(back.overMinutes)} after trucks should be back (${back.dayEndsAt}).`;
+
+/** The warning for a clash of trip `tripNo` on `truckName`, naming both trips. */
+export const tripClashText = (
+  trip: { readonly tripNo: number; readonly truckName: string },
+  clash: TripClash,
+): string => {
+  const when = clash.out
+    ? `which is out until about ${clash.backAt}`
+    : `${clash.leavesAt} to ${clash.backAt}`;
+  return clash.kind === "driver"
+    ? `${clash.name} is on two trucks at once: ${tripLabel(trip.tripNo)} (${trip.truckName}) and ${tripLabel(clash.tripNo)} (${clash.truckName}, ${when}).`
+    : `${clash.name} is on two trips at once: ${tripLabel(trip.tripNo)} and ${tripLabel(clash.tripNo)} (${when}).`;
+};
+
+/** What is wrong with when a trip runs: its driver or truck is on another, or it is back too late. */
+export const tripWarnings = (trip: Trip): ReadonlyArray<string> => {
+  const late = trip.estimate && trip.status !== "done" ? dayEndText(trip.estimate) : null;
+  return [
+    ...(trip.clashes ?? []).map((clash) => tripClashText(trip, clash)),
+    ...(late === null ? [] : [late]),
+  ];
+};
 
 /** One day: its trips and the own-truck despatches of that date on none. */
 export const TripBoard = Schema.Struct({
@@ -463,6 +539,9 @@ export const PlanTripsPayload = Schema.Struct({
    * day.
    */
   truckCodes: Schema.optionalKey(Schema.Array(TransportCode).check(Schema.isMinLength(1))),
+  /** For this plan alone: when the first trucks leave and should be back; default the settings'. */
+  departAt: Schema.optionalKey(TimeOfDay),
+  dayEndsAt: Schema.optionalKey(TimeOfDay),
   /**
    * Replace the day's planned trips with the plan (`TripPlanResult.replaced`; those in `kept`
    * stay). Trips already out or done stay, and their trucks start again when they are back.
@@ -485,21 +564,62 @@ export const NOT_PLANNED_LABELS: Record<NotPlannedReason, string> = {
   too_big: "Too big for any truck",
 };
 
+/** A stop of a planned trip, with what the plan could not give it. */
+export const PlannedStop = Schema.Struct({
+  despatchNo: RowId,
+  customerName: Schema.String,
+  /** Where it goes, when that is not the customer's own name; the town ("" when not shown). */
+  shipTo: Schema.String,
+  city: Schema.String,
+  customerPos: Schema.Array(Schema.String),
+  /** When it is wanted ("8:00–10:00"); null for any time. */
+  wanted: Schema.NullOr(Schema.String),
+  arriveAt: Schema.NullOr(Schema.String),
+  /** Minutes after its window closes that the truck gets there. */
+  lateMinutes: Schema.Int,
+  /** What its site needs that no truck running has. */
+  unmet: Schema.Array(DeliveryRestriction),
+  /** What its site needs that no truck is checked for, so the office arranges it. */
+  toArrange: Schema.Array(DeliveryRestriction),
+  /** It asks for a call first, and nobody has ticked that they rang. */
+  callFirst: Schema.Boolean,
+});
+export type PlannedStop = typeof PlannedStop.Type;
+
 export const TripPlanResult = Schema.Struct({
+  /** The times the plan was made with. */
+  departAt: TimeOfDay,
+  dayEndsAt: TimeOfDay,
   trips: Schema.Array(
     Schema.Struct({
       truckCode: Schema.String,
       truckName: Schema.String,
-      /** The truck's usual driver, who the trip is given. */
+      /** The truck's usual driver, who the trip is given; null when they are busy (`driverBusy`). */
       driverName: Schema.NullOr(Schema.String),
+      /**
+       * The usual driver is on another trip then, so this one has none yet: who, and the trip they
+       * are on (null for one of this plan's own) with its truck.
+       */
+      driverBusy: Schema.NullOr(
+        Schema.Struct({
+          driverName: Schema.String,
+          tripNo: Schema.NullOr(TripNo),
+          truckName: Schema.String,
+        }),
+      ),
       departAt: TimeOfDay,
+      /** The clock when it is back: the next day's with `backNextDay`. */
       backAt: Schema.String,
+      backNextDay: Schema.Boolean,
+      /** Minutes after `dayEndsAt` that it is back. */
+      overMinutes: Schema.Int,
       totalKm: Schema.Number,
       spots: Schema.Int,
       weightLb: Schema.Number,
       /** Some of `weightLb` is estimated. */
       weightEstimated: Schema.Boolean,
       despatchNos: Schema.Array(RowId),
+      stops: Schema.Array(PlannedStop),
       /** The trip made from it when the plan was applied. */
       tripNo: Schema.NullOr(TripNo),
     }),
@@ -534,6 +654,46 @@ export const TripPlanResult = Schema.Struct({
   ),
 });
 export type TripPlanResult = typeof TripPlanResult.Type;
+
+/**
+ * An address with something to deliver to it on our truck and no place on the map, so its stops
+ * have no times and can't be planned (docs/transport.md, "Locations").
+ */
+export const UnmappedPlace = Schema.Struct({
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  /** The customer's delivery address; null for the account's own. */
+  deliveryAddressId: Schema.NullOr(RowId),
+  deliverTo: PrintedAddress,
+  /** BOLs still to be delivered there, and open order lines that will go there. */
+  bols: Schema.Int,
+  orderLines: Schema.Int,
+  /** The first of them: a BOL's ship date, or when a line is due. */
+  nextOn: IsoDate,
+});
+export type UnmappedPlace = typeof UnmappedPlace.Type;
+
+/** At most this many come back from `listUnmappedPlaces`, the soonest wanted first. */
+export const UNMAPPED_PLACES_LIMIT = 300;
+
+/**
+ * Move what a truck that is out has not delivered to another trip: one planned already, or a new
+ * one on `truckCode`. Each BOL is recorded as not delivered on the first, with the reason.
+ */
+export const MoveRestOfTripPayload = Schema.Struct({
+  tripNo: TripNo,
+  to: Schema.Union([
+    Schema.Struct({ tripNo: TripNo }),
+    Schema.Struct({
+      truckCode: TransportCode,
+      driverCode: Schema.NullOr(TransportCode),
+      departAt: Schema.NullOr(TimeOfDay),
+    }),
+  ]),
+  /** Why: "Truck broke down". */
+  reason: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+});
+export type MoveRestOfTripPayload = typeof MoveRestOfTripPayload.Type;
 
 /** OrderlineBOX's trips summary filter: outstanding is planned or out. */
 export const TripListStatus = Schema.Literals(["outstanding", "planned", "dispatched", "done"]);
@@ -651,6 +811,10 @@ export class TripRpcs extends RpcGroup.make(
     payload: PlanTripsPayload,
     success: TripPlanResult,
     error: ValidationFailed,
+  }),
+  /** Addresses with deliveries of ours to come that are not on the map, the soonest wanted first. */
+  Rpc.make("listUnmappedPlaces", {
+    success: Schema.Array(UnmappedPlace),
   }),
   /** Trips across days (OrderlineBOX's trips summary), by status, truck and driver. */
   Rpc.make("listTrips", {

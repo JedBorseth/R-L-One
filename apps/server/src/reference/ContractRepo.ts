@@ -82,6 +82,17 @@ export class ContractRepo extends Context.Service<
           if (!Number.isFinite(input.cost)) {
             return yield* new ValidationFailed({ message: "Enter the cost per unit." });
           }
+          if (input.create) {
+            const held = yield* sql`
+              SELECT 1 AS ok FROM outside_process_contracts
+              WHERE process_code = ${input.processCode} AND supplier_code = ${input.supplierCode}
+            `;
+            if (held.length > 0) {
+              return yield* new ValidationFailed({
+                message: `${input.supplierCode} already has a contract for ${input.processCode}: use Edit on its row to change it.`,
+              });
+            }
+          }
           const blanketPo = (input.blanketPo ?? "").trim();
           if (input.preferred === true) {
             yield* sql`

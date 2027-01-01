@@ -23,6 +23,9 @@ interface QuotesSearch extends TableSearch {
   /** Only quotes dated from this day, and up to this one. */
   readonly from?: string;
   readonly to?: string;
+  /** Only quotes won from this day, and up to this one: the dashboard's "Quotes won". */
+  readonly wonFrom?: string;
+  readonly wonTo?: string;
   /** On the Lost tab: a lost reason code. */
   readonly reason?: string;
   /** Every quote open to show all its prices. */
@@ -47,6 +50,8 @@ export const Route = createFileRoute("/_staff/quotes/")({
       ...(search.expired === true && canExpire(search.tab) ? { expired: true as const } : {}),
       ...(isDay(search.from) ? { from: search.from } : {}),
       ...(isDay(search.to) ? { to: search.to } : {}),
+      ...(search.tab === "won" && isDay(search.wonFrom) ? { wonFrom: search.wonFrom } : {}),
+      ...(search.tab === "won" && isDay(search.wonTo) ? { wonTo: search.wonTo } : {}),
     };
     if (!quoteTabs.includes(search.tab as QuoteTab) || search.tab === "all") return table;
     const tab = search.tab as QuoteTab;
@@ -135,6 +140,14 @@ function QuotesPage() {
           onDatesChange={(dates) =>
             navigate({
               search: ({ from: _from, to: _to, ...s }) => ({ ...s, ...dates }),
+              replace: true,
+            })
+          }
+          wonFrom={search.wonFrom}
+          wonTo={search.wonTo}
+          onWonDatesClear={() =>
+            navigate({
+              search: ({ wonFrom: _from, wonTo: _to, ...s }) => s,
               replace: true,
             })
           }

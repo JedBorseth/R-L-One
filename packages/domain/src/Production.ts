@@ -424,6 +424,8 @@ export const JobMargin = Schema.Struct({
    * split off it. Null when nothing is recorded yet.
    */
   actualCost: Schema.NullOr(Schema.Number),
+  /** Machines with time booked to them and no labour rate: that time is in `actualCost` at $0.00. */
+  noRateMachines: Schema.optionalKey(Schema.Array(Schema.String)),
   /** The job and any split off it are complete, so `actualCost` should be all in. */
   finished: Schema.optionalKey(Schema.Boolean),
 });

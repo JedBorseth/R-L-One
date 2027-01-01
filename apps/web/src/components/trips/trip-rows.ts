@@ -1,4 +1,4 @@
-import type { Trip, TripPickup } from "@rl-one/domain";
+import { type Trip, type TripPickup, truckPallets } from "@rl-one/domain";
 import { qty } from "@/lib/format";
 import { boardSizeOf, countWord } from "@/lib/units";
 
@@ -69,6 +69,14 @@ export const pickupQtyText = (
   boardSizeOf(line.partNo) !== null && line.unitCode === "EAC"
     ? `${qty(quantity)} ${quantity === 1 ? "sheet" : "sheets"}`
     : `${qty(quantity)} ${countWord(line.unitCode, quantity)}`;
+
+/** "3 of 8 spaces free", "full", or "2 over" of a trip's truck. */
+export const freeSpaces = (trip: Pick<Trip, "spotsUsed" | "floorSpots" | "stackHigh">): string => {
+  const spaces = truckPallets(trip);
+  const free = spaces - trip.spotsUsed;
+  if (free < 0) return `${-free} over`;
+  return free === 0 ? "full" : `${free} of ${spaces} spaces free`;
+};
 
 /** The trip's delivery and collection stops in driving order. */
 export const tripRows = (trip: Trip): ReadonlyArray<TripRow> => {

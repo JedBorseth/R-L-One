@@ -20,7 +20,7 @@ Admin).
 
 Four figures across the top: **Lines ready**, **Value ready** (in Canadian dollars at order prices, stock on hand, each box counted once;
 pieces instead of money without `prices.view`), **Pieces ready**, **Late lines ready** (past
-due date) and **Shipped this week**.
+due date) and **Shipped this week**: the BOLs dated Monday to Sunday of this week, with a link to them.
 [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
 away.
 

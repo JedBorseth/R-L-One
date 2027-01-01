@@ -69,6 +69,8 @@ import { drawingStatusSql, lineDrawingSql } from "../attachments/drawingSql.ts";
 import { containsPattern, partFound } from "../customers/sqlHelpers.ts";
 import { requireOpenDay } from "../finance/periods.ts";
 import { postCodeEntry } from "../freight/postCodeSql.ts";
+import { billArrived, orderLinesOfPo } from "../invoicing/billArrived.ts";
+import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import {
   closedWholeItemJob,
   returnWholeItem,
@@ -132,6 +134,8 @@ export interface ListPurchaseOrderLinesInput extends Page {
   readonly salesOrderNo?: number;
   readonly status?: PurchaseOrderLineStatus;
   readonly outstandingOnly?: boolean;
+  /** Leaves cancelled lines out: nothing was bought on them. */
+  readonly notCancelled?: boolean;
   readonly dueFrom?: IsoDate;
   readonly dueTo?: IsoDate;
   /** Expected (the supplier's last date, else due) from/to, inclusive. */
@@ -587,10 +591,10 @@ export class PurchasingRepo extends Context.Service<
     readonly addPurchaseOrderLine: (
       poNo: number,
       line: PurchaseOrderLineToRaise,
-    ) => Effect.Effect<PurchaseOrderLine, LineErrors>;
+    ) => Effect.Effect<PurchaseOrderLine, LineErrors, CurrentUser>;
     readonly updatePurchaseOrderLine: (
       input: UpdatePurchaseOrderLineInput,
-    ) => Effect.Effect<PurchaseOrderLine, Errors>;
+    ) => Effect.Effect<PurchaseOrderLine, Errors, CurrentUser>;
     readonly completePurchaseOrderLine: (
       id: number,
       /** Ask the supplier for what is missing when it closes well short. Default true. */
@@ -598,7 +602,7 @@ export class PurchasingRepo extends Context.Service<
     ) => Effect.Effect<PurchaseOrderLine, NotFound | InvalidState, CurrentUser>;
     readonly cancelPurchaseOrderLine: (
       id: number,
-    ) => Effect.Effect<PurchaseOrderLine, NotFound | InvalidState>;
+    ) => Effect.Effect<PurchaseOrderLine, NotFound | InvalidState, CurrentUser>;
     /** Cancels every line of a PO; with goods in, `goods` says what becomes of them. */
     readonly cancelPurchaseOrder: (
       poNo: number,
@@ -626,7 +630,7 @@ export class PurchasingRepo extends Context.Service<
     ) => Effect.Effect<PurchaseOrder, NotFound | InvalidState, CurrentUser>;
     readonly cancelLines: (
       ids: ReadonlyArray<number>,
-    ) => Effect.Effect<number, NotFound | InvalidState>;
+    ) => Effect.Effect<number, NotFound | InvalidState, CurrentUser>;
     /**
      * Calls a job step off against an open outwork PO of the supplier (its blanket PO): the
      * line is added whether or not the order is printed, since the blanket is there for it.
@@ -637,7 +641,8 @@ export class PurchasingRepo extends Context.Service<
       readonly line: PurchaseOrderLineToRaise;
     }) => Effect.Effect<
       PurchaseOrder,
-      NotFound | UnknownReference | InvalidState | ValidationFailed
+      NotFound | UnknownReference | InvalidState | ValidationFailed,
+      CurrentUser
     >;
     readonly recordSent: (input: {
       readonly poNo: number;
@@ -688,6 +693,7 @@ export class PurchasingRepo extends Context.Service<
       const sequences = yield* Sequences;
       const ledger = yield* StockLedger;
       const quotingSetup = yield* QuotingSetupRepo;
+      const invoices = yield* InvoiceStore;
 
       // Expressions over `purchase_order_lines l` joined to its unit `u`.
       const perValue = sql`coalesce((u.attributes->>'perValue')::numeric, 1)`;
@@ -1203,6 +1209,7 @@ export class PurchasingRepo extends Context.Service<
           ...(input.salesOrderNo !== undefined ? [sql`lso.order_no = ${input.salesOrderNo}`] : []),
           ...(input.status ? [sql`l.status = ${input.status}`] : []),
           ...(input.outstandingOnly ? [sql`l.status IN ('open', 'part_received')`] : []),
+          ...(input.notCancelled ? [sql`l.status <> 'cancelled'`] : []),
           ...(input.dueFrom ? [sql`l.due_on >= ${input.dueFrom}::date`] : []),
           ...(input.dueTo ? [sql`l.due_on <= ${input.dueTo}::date`] : []),
           ...(input.expectedFrom ? [sql`${expectedOn} >= ${input.expectedFrom}::date`] : []),
@@ -1403,8 +1410,9 @@ export class PurchasingRepo extends Context.Service<
       );
 
       /**
-       * Recompute a PO's status from its lines, and stop asking the supplier for the rest of any
-       * that were cancelled, opened again or have come in full.
+       * Recompute a PO's status from its lines, stop asking the supplier for the rest of any that
+       * were cancelled, opened again or have come in full, and bill what it shipped straight to
+       * the customer for what arrived.
        */
       const refreshStatus = (poNo: number) =>
         sql`
@@ -1416,7 +1424,12 @@ export class PurchasingRepo extends Context.Service<
               ELSE 'open' END
             FROM purchase_order_lines l WHERE l.po_no = po.po_no)
           WHERE po.po_no = ${poNo}
-        `.pipe(Effect.orDie, Effect.andThen(settleShortFollowUps(sql, poNo)));
+        `.pipe(
+          Effect.orDie,
+          Effect.andThen(settleShortFollowUps(sql, poNo)),
+          Effect.andThen(orderLinesOfPo(sql, poNo)),
+          Effect.flatMap((lines) => billArrived(sql, invoices, lines)),
+        );
 
       const checkWorksOrder = Effect.fn("PurchasingRepo.checkWorksOrder")(function* (
         woNo: number | null | undefined,
@@ -2648,7 +2661,8 @@ export class PurchasingRepo extends Context.Service<
             if (askForRest) {
               yield* flagIfShort({
                 ...line,
-                receivedQty: Math.max(line.receivedQty, yield* deliveredDirect(id)),
+                // With no receipt booked, what was shipped direct is all there is to go by.
+                receivedQty: line.receivedQty > 0 ? line.receivedQty : yield* deliveredDirect(id),
                 grnLineId: null,
               });
             }
@@ -3823,5 +3837,10 @@ export class PurchasingRepo extends Context.Service<
         acceptReceivedBoard,
       });
     }),
-  ).pipe(Layer.provide(QuotingSetupRepo.layer.pipe(Layer.provide(QuoteEngines.layer))));
+  ).pipe(
+    Layer.provide([
+      QuotingSetupRepo.layer.pipe(Layer.provide(QuoteEngines.layer)),
+      InvoiceStore.layer,
+    ]),
+  );
 }

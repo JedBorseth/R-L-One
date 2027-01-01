@@ -769,6 +769,9 @@ function AddressCard({
             </StatusBadge>
           )}
           {!a.active && <StatusBadge tone="neutral">Inactive</StatusBadge>}
+          {a.active && a.location === null && (
+            <StatusBadge tone="warning">Not on the map</StatusBadge>
+          )}
           {actions}
         </div>
       </div>

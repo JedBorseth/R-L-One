@@ -273,6 +273,19 @@ export class StockValuationLine extends Schema.Class<StockValuationLine>("StockV
 }) {}
 
 /**
+ * What a valuation as at today (or a day ahead) says of paperwork dated after it: a BOL dated
+ * next week has taken its pallets off the stock list, and they are still in the value until that
+ * day. It is why the two differ.
+ */
+export const DatedLaterField = {
+  /**
+   * The value that documents dated after `asAt` and entered already add (or, below 0, take off).
+   * 0 for a day gone by.
+   */
+  datedLater: Schema.Number,
+} as const;
+
+/**
  * Quantity and value per part at the end of `asAt`, rebuilt from the movement ledger, with the
  * three inventory figures a bank asks for: raw material, work in progress and finished goods.
  */
@@ -296,6 +309,13 @@ export class StockValuation extends Schema.Class<StockValuation>("StockValuation
   ),
   /** Of the lines, those holding stock at no cost (`noCostQty`). */
   noCostLines: Schema.Int,
+  /**
+   * The same stock at the end of `asAt` by the dates on its documents, as the valuation reports
+   * have it. It is `totalValue` when a day was asked for; without one the lines are what is on
+   * hand now, which goods on a BOL dated ahead have already left.
+   */
+  dayEnd: Schema.Struct({ value: Schema.Number, noCostLines: Schema.Int }),
+  ...DatedLaterField,
 }) {}
 
 /** Movements that change what stock is worth with no receipt, job, BOL or return behind them. */

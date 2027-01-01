@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { PartLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
+import { valuationNotes } from "@/components/report/report-notes";
 import {
   PartRangeFilter,
   partRangeCriteria,
@@ -15,13 +16,7 @@ import {
   StockReportPage,
   StockReportResult,
 } from "@/components/report/stock-report";
-import {
-  cutText,
-  noCostCriteria,
-  totalValueText,
-  ValuationNotes,
-  valueText,
-} from "@/components/report/valuation-notes";
+import { NoCostOnlyButton, totalValueText, valueText } from "@/components/report/valuation-notes";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartNo } from "@/components/stock/part-no";
 import { date, label, qty, todayIso } from "@/lib/format";
@@ -227,9 +222,8 @@ function MaterialValuationPage() {
               ...(search.kind ? [label(search.kind)] : []),
               ...partRangeCriteria(search, false),
               ...(search.noCost ? ["Only stock at no cost"] : []),
-              ...noCostCriteria(valuation.noCostLines, search.noCost ?? false),
-              ...[cutText(valuation.lines.length, valuation.lineCount, "parts") ?? []].flat(),
             ]}
+            notes={valuationNotes(valuation, search.noCost ?? false)}
             summary={
               <div className="space-y-2">
                 <div className="flex flex-wrap gap-8">
@@ -237,8 +231,8 @@ function MaterialValuationPage() {
                   <ReportFigure label="Parts" value={qty(valuation.lineCount)} />
                   <ReportFigure label="Parts at no cost" value={qty(valuation.noCostLines)} />
                 </div>
-                <ValuationNotes
-                  valuation={valuation}
+                <NoCostOnlyButton
+                  noCostLines={valuation.noCostLines}
                   noCostOnly={search.noCost ?? false}
                   onNoCostOnly={(only) => setSearch({ noCost: only || undefined })}
                 />

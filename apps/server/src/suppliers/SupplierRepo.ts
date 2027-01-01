@@ -22,6 +22,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { withPin } from "../shared/addressPin.ts";
 import { References } from "../shared/index.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 
@@ -248,7 +249,7 @@ export class SupplierRepo extends Context.Service<
           const current = yield* get(input.code);
           yield* refuseChanged({ entity: "Supplier", key: input.code }, input, current);
           yield* checkCodes(input);
-          const columns = columnsOf(input, ["code", "opened"]);
+          const columns = columnsOf(withPin(input, current), ["code", "opened"]);
           if (Object.keys(columns).length === 0) return current;
           yield* sql`
             UPDATE suppliers SET ${sql.update(columns)}, updated_at = now()
@@ -401,7 +402,7 @@ export class SupplierRepo extends Context.Service<
           if (!address) return yield* notFound("SupplierAddress", input.id);
           const about = { entity: "SupplierAddress", key: String(input.id) };
           yield* refuseChanged(about, input, address);
-          const columns = columnsOf(input, ["id", "opened"]);
+          const columns = columnsOf(withPin(input, address), ["id", "opened"]);
           if (Object.keys(columns).length === 0) return address;
           yield* sql`UPDATE supplier_addresses SET ${sql.update(columns)} WHERE id = ${input.id}`;
           return (yield* findAddress(input.id))!;

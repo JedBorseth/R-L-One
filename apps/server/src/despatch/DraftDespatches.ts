@@ -39,7 +39,7 @@ import { REST_JOB, REST_PO } from "../sales/lineRest.ts";
 import { actorId } from "../shared/Actor.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
-import { DROP_SHIP_PO } from "../shared/freeStock.ts";
+import { DROP_SHIP_PO, DROP_SHIP_SUPPLY } from "../shared/freeStock.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { orderInstructionsSql } from "../shared/orderInstructions.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
@@ -376,6 +376,8 @@ export class DraftDespatches extends Context.Service<
                  ddl.quantity::float8 AS quantity, ddl.pallet_count AS "palletCount",
                  ddl.pallet_groups AS "palletGroups",
                  ddl.complete_line AS "completeLine", ddl.drop_ship AS "dropShip",
+                 CASE WHEN ddl.drop_ship THEN ${sql.literal(DROP_SHIP_SUPPLY("sol.id"))} END
+                   AS "dropShipSupply",
                  greatest(sol.quantity - sol.despatched_qty, 0)::float8 AS outstanding,
                  greatest(${sql.literal(BILLED_AHEAD_LEFT("sol.id"))}, 0)::float8
                    AS "billedAheadQty",
@@ -934,6 +936,9 @@ export class DraftDespatches extends Context.Service<
                 ...(input.invoiceSentFirst === undefined
                   ? {}
                   : { invoiceSentFirst: input.invoiceSentFirst }),
+                ...(input.supplierHasOrder === undefined
+                  ? {}
+                  : { supplierHasOrder: input.supplierHasOrder }),
                 ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
                 lines: lines as CreateDespatchPayload["lines"],
               });

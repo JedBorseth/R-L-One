@@ -20,7 +20,9 @@ import {
   type ReportGrouping,
   ReportTable,
 } from "@/components/report/report";
+import { noLabourRateNotes } from "@/components/report/report-notes";
 import { printTable } from "@/components/report/report-print";
+import { ReportNotes } from "@/components/report/valuation-notes";
 import { useAccess } from "@/lib/access";
 import { date, formatInteger, formatMoney } from "@/lib/format";
 import { day, literal, searchParams, string } from "@/lib/search-params";
@@ -64,7 +66,7 @@ const columnsFor = (showCosts: boolean): ReadonlyArray<ReportColumn<Line>> => [
     ? [
         {
           header: "Cost",
-          value: (l: Line) => l.downCost ?? 0,
+          value: (l: Line) => (l.downCost === 0 && l.noLabourRate ? "No rate" : (l.downCost ?? 0)),
           numeric: true,
           format: formatMoney,
           total: "sum",
@@ -90,6 +92,14 @@ const ranked = (lines: ReadonlyArray<Line>, label: (l: Line) => string) => {
 
 const DESCRIPTION =
   "Down hours booked against jobs, by reason and by machine, biggest first. A correction counts on the day of the booking it corrects, for that booking's reason.";
+
+const notesOf = (lines: ReadonlyArray<Line>, showCosts: boolean) =>
+  showCosts
+    ? noLabourRateNotes(
+        lines.filter((l) => l.noLabourRate).map((l) => l.machineCode),
+        "the cost of their down hours leaves the crew out and reads too low",
+      )
+    : [];
 
 const lineKey = (l: Line) =>
   `${l.day}-${l.machineCode}-${l.reasonCode}-${l.operatorCode}-${l.woNo}-${l.seq}`;
@@ -127,7 +137,14 @@ function DowntimePage() {
               <ReportActions filename="" columns={columns} rows={undefined} print={undefined} />
             }
           >
-            <Actions atom={atom} search={search} facts={facts} by={by} columns={columns} />
+            <Actions
+              atom={atom}
+              search={search}
+              facts={facts}
+              by={by}
+              columns={columns}
+              showCosts={showCosts}
+            />
           </ClientOnly>
         }
       />
@@ -171,6 +188,7 @@ function DowntimePage() {
                     </section>
                   </div>
                 )}
+                <ReportNotes notes={notesOf(lines, showCosts)} />
                 <ReportTable
                   label="Downtime"
                   rows={lines}
@@ -200,6 +218,7 @@ function Actions({
   columns,
   facts,
   by,
+  showCosts,
 }: {
   readonly atom: ReturnType<typeof productionDowntimeQuery>;
   readonly search: ProductionReportSearch;
@@ -207,6 +226,7 @@ function Actions({
   readonly facts: ReadonlyArray<readonly [string, string]>;
   /** How the screen groups the rows, as the print does. */
   readonly by: Grouping;
+  readonly showCosts: boolean;
 }) {
   const result = useAtomValue(atom);
   const lines = AsyncResult.isSuccess(result) ? result.value : undefined;
@@ -221,6 +241,7 @@ function Actions({
           title: "Downtime",
           description: DESCRIPTION,
           parameters: facts,
+          notes: notesOf(lines, showCosts),
           tables: [
             printTable({
               columns,

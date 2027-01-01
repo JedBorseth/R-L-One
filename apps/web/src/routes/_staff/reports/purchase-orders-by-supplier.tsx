@@ -11,6 +11,7 @@ import {
   rangeText,
 } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
+import { purchaseOrderNotes } from "@/components/report/report-notes";
 import { useAccess } from "@/lib/access";
 import { todayIso } from "@/lib/format";
 import { boolean, day, searchParams, string } from "@/lib/search-params";
@@ -83,11 +84,12 @@ function PurchaseOrdersBySupplierPage() {
   return (
     <OrderReportPage
       title="Purchase orders by supplier"
-      description={`Purchase order lines placed over the dates, per supplier.${showCosts ? ` ${PO_TOTALS_NOTE}` : ""}`}
+      description={`Purchase order lines placed over the dates, per supplier. Cancelled lines are left out.${showCosts ? ` ${PO_TOTALS_NOTE}` : ""}`}
       filename="purchase-orders-by-supplier"
       atom={atom}
       columns={columns}
       rowKey={poKey}
+      {...(showCosts ? { notes: purchaseOrderNotes } : {})}
       groupBy={bySupplier}
       parameters={[
         ["Ordered", rangeText(from, to)],
