@@ -559,6 +559,7 @@ describe("custom engine: inputs, rates, describe, item", () => {
       {
         machineKey: "zz_cut",
         label: "CNC cut",
+        words: "CNC cut",
         setupMinutes: 30,
         runPerHour: 100,
         basis: "sheets",
@@ -568,6 +569,7 @@ describe("custom engine: inputs, rates, describe, item", () => {
       {
         machineKey: "zz_hand",
         label: "Assemble",
+        words: "Assemble",
         setupMinutes: 0,
         runPerHour: 50,
         basis: "pieces",
