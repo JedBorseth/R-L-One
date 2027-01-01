@@ -1,14 +1,11 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
 // The lists load several RPCs; a busy dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
-
-/** A made-up code (tests only use codes starting with ZZ). */
-const testCode = () =>
-  `ZZA${Date.now().toString(36).slice(-3)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
 
 /** Calls one RPC the way the web app does (JSON over POST /rpc) and returns its value. */
 async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {

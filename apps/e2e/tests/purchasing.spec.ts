@@ -2,12 +2,9 @@ import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { showEveryColumn } from "./table-helpers.ts";
+import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
-
-/** A made-up supplier code (tests only use codes starting with ZZ). */
-const testCode = () =>
-  `ZZP${Date.now().toString(36).slice(-3)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
 
 /** Calls one RPC the way the web app does (JSON over POST /rpc) and returns its value. */
 async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {

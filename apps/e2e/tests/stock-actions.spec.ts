@@ -1,16 +1,14 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { testCode } from "./test-codes.ts";
 
 // Wide enough for every column of the tables: a narrower screen leaves some out to fit.
 test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 1000 } });
 // The stock screens load several RPCs; a busy dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
-/** A made-up code (tests only use codes starting with ZZ). */
-const testCode = (length = 6) =>
-  `ZZ${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase().slice(-length)}`;
-const testPartNo = () => `ZZE2E-${testCode(8).slice(2)}`;
+const testPartNo = () => `ZZE2E-${testCode("", 10).slice(2)}`;
 
 /** Calls a staff RPC with the signed-in cookies and returns its success value. */
 async function rpc<A = unknown>(
@@ -410,7 +408,7 @@ test("a new pallet takes the pallet type chosen on either Adjust stock form", as
   request,
 }) => {
   // Sorted first, so it is in the list however many pallet types earlier runs left behind.
-  const palletType = testCode(8);
+  const palletType = testCode("", 10);
   await rpc(request, "upsertReferenceCode", {
     kind: "pallet_type",
     code: palletType,
