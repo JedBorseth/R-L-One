@@ -33,6 +33,7 @@ export const ItemRebuildHandlers = ItemRebuildRpcs.toLayer(
               ({ sight }) =>
                 sight === null || user.can(sight === "costs" ? "costs.view" : "prices.view"),
             ),
+            breaks: user.can("costs.view") && user.can("prices.view") ? preview.breaks : [],
           });
         }),
       applyItemRebuild: (input) =>

@@ -7,6 +7,7 @@ import {
   type ConversionBoardChoice,
   ConversionInnerBoard,
   ConversionPiece,
+  type ConversionPricedBy,
   type ConvertQuoteInput,
   ConvertQuoteResult,
   type CurrentUser,
@@ -233,9 +234,28 @@ const BoardRow = Schema.Struct({
 });
 type BoardRow = typeof BoardRow.Type;
 const decodeBoards = Schema.decodeUnknownEffect(Schema.Array(BoardRow));
-const decodeSupplier = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ supplierCode: Schema.NullOr(Schema.String) })),
+const decodeBookSuppliers = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ code: Schema.String, supplierCode: Schema.NullOr(Schema.String) })),
 );
+/** The board list, and the supplier on file each board price book goes with. */
+interface BoardList {
+  readonly rows: ReadonlyArray<BoardRow>;
+  readonly books: ReadonlyMap<string, string | null>;
+}
+const noBoards: BoardList = { rows: [], books: new Map() };
+/** A supplier's name without its case, punctuation or "Ltd", to match a price list's by. */
+const plainName = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, " ")
+    .replace(/\b(ltd|limited|inc|corp|co)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+/** The supplier a quoted board was priced on; its code is null when none on file goes with it. */
+interface PricedOn {
+  readonly supplier: string;
+  readonly supplierCode: string | null;
+}
 /** The requirements page as plain text lines, for the spec's special requirements. */
 const requirementsText = (doc: unknown): string => {
   const blocks = decodeNoteBlocks(doc);
@@ -627,7 +647,7 @@ export class ConvertQuote extends Context.Service<
 
       /** Every active board: supplier grades and stock board parts. */
       const loadBoards = Effect.fn("ConvertQuote.loadBoards")(function* () {
-        return yield* sql`
+        const rows = yield* sql`
           SELECT 'supplier' AS kind, sm.id, m.grade, m.flute_code AS "fluteCode",
                  su.code AS "supplierCode", su.name AS "supplierName",
                  NULL::text AS "partNo", NULL::int AS "deckle16ths", NULL::int AS "chop16ths"
@@ -642,7 +662,36 @@ export class ConvertQuote extends Context.Service<
           WHERE p.kind = 'board' AND p.is_stock_board AND p.active
           ORDER BY grade, kind DESC, "supplierName", "partNo"
         `.pipe(Effect.flatMap(decodeBoards), Effect.orDie);
+        const books = yield* sql`
+          SELECT code, supplier_code AS "supplierCode" FROM board_price_books
+        `.pipe(Effect.flatMap(decodeBookSuppliers), Effect.orDie);
+        return { rows, books: new Map(books.map((b) => [b.code, b.supplierCode])) };
       });
+
+      /**
+       * Whose price a quoted board was worked out on, null for none. A price book that names no
+       * supplier goes by its name, so the board's own supplier is found under it.
+       */
+      const pricedOn = (
+        { rows, books }: BoardList,
+        board: BoardSpec,
+        priced: PricedAt,
+      ): PricedOn | null => {
+        const from = priced.ctx.board.resolve(board, priced.msf);
+        if (!from.ok || from.supplier === "") return null;
+        const linked = board.custom
+          ? (board.custom.supplierCode ?? null)
+          : from.bookCode === null
+            ? null
+            : (books.get(from.bookCode) ?? null);
+        if (linked !== null) return { supplier: from.supplier, supplierCode: linked };
+        const named = plainName(from.supplier);
+        const found =
+          named === ""
+            ? undefined
+            : rows.find((r) => r.supplierName !== null && plainName(r.supplierName) === named);
+        return { supplier: from.supplier, supplierCode: found?.supplierCode ?? null };
+      };
 
       /** Whether an RL One board is the quote's board: same grade, flute and liner. */
       const matcherFor = (board: BoardSpec | null) => {
@@ -657,17 +706,17 @@ export class ConvertQuote extends Context.Service<
       /**
        * The board to use for a quoted board: a stock sheet of the size it is cut from, when RL
        * One stocks that size in that grade; else the grade from the price book's supplier, else
-       * from anyone. Null when nothing matches. `quotedSupplier` names the supplier the quote was
-       * priced at when the board is another's.
+       * from anyone. Null when nothing matches.
        */
-      const suggestFor = Effect.fn("ConvertQuote.suggestFor")(function* (
-        rows: ReadonlyArray<BoardRow>,
+      const suggestFor = (
+        list: BoardList,
         board: BoardSpec | null,
         stockSheet: { readonly w: number; readonly l: number } | undefined,
         priced: PricedAt,
         /** The board of the item the quote rebuilds, which it keeps while the quote is of it. */
         own: OwnBoard | null = null,
-      ) {
+      ): { readonly kind: BoardRow["kind"]; readonly id: number } | null => {
+        const { rows } = list;
         const mine =
           own === null
             ? undefined
@@ -675,10 +724,7 @@ export class ConvertQuote extends Context.Service<
                 (r) =>
                   r.id === (r.kind === "stock" ? own.stockBoardPartId : own.supplierMaterialId),
               );
-        if (board === null)
-          return mine === undefined
-            ? null
-            : { board: { kind: mine.kind, id: mine.id }, quotedSupplier: null };
+        if (board === null) return mine === undefined ? null : { kind: mine.kind, id: mine.id };
         const matches = matcherFor(board);
         const kept = mine !== undefined && matches(mine) ? mine : undefined;
         const stock = stockSheet
@@ -688,44 +734,40 @@ export class ConvertQuote extends Context.Service<
           : undefined;
         // A board typed on the quote names its supplier; otherwise the price book does, the one
         // Auto priced it from included.
-        const from = priced.ctx.board.resolve(board, priced.msf);
-        const [book] = board.custom
-          ? [{ supplierCode: board.custom.supplierCode ?? null }]
-          : from.bookCode === null
-            ? []
-            : yield* sql`
-                SELECT supplier_code AS "supplierCode" FROM board_price_books
-                WHERE code = ${from.bookCode}
-              `.pipe(Effect.flatMap(decodeSupplier), Effect.orDie);
-        const isQuoted = (r: BoardRow) =>
-          book?.supplierCode
-            ? r.supplierCode === book.supplierCode
-            : r.supplierName === from.supplier;
-        // A price book that names no supplier on file may be of the board's own under another
-        // name, so only a known supplier, or one typed as not on file, is said to be another.
-        const known = Boolean(book?.supplierCode) || board.custom !== undefined;
+        const from = pricedOn(list, board, priced);
         const supplier = rows.filter((r) => r.kind === "supplier" && matches(r));
         const pick =
           stock ??
           supplier.find((r) => r.id === kept?.id && kept.kind === "supplier") ??
-          supplier.find(isQuoted) ??
+          supplier.find(
+            (r) => from?.supplierCode != null && r.supplierCode === from.supplierCode,
+          ) ??
           supplier[0];
-        return pick
-          ? {
-              board: { kind: pick.kind, id: pick.id },
-              // An item that is rebuilt keeps its own board, whoever the quote was priced on.
-              quotedSupplier:
-                pick.kind === "supplier" &&
-                pick.id !== kept?.id &&
-                from.ok &&
-                from.supplier !== "" &&
-                known &&
-                !isQuoted(pick)
-                  ? from.supplier
-                  : null,
-            }
-          : null;
-      });
+        return pick ? { kind: pick.kind, id: pick.id } : null;
+      };
+
+      /** Who each of a quote's quantities was priced on, and the board that goes with it. */
+      const pricedByOf = (
+        list: BoardList,
+        board: BoardSpec | null,
+        stockSheet: { readonly w: number; readonly l: number } | undefined,
+        columns: ReadonlyArray<{ readonly seq: number; readonly priced: PricedAt }>,
+        own: OwnBoard | null = null,
+      ): ReadonlyArray<ConversionPricedBy> =>
+        board === null
+          ? []
+          : columns.flatMap(({ seq, priced }) => {
+              const from = pricedOn(list, board, priced);
+              return from === null
+                ? []
+                : [
+                    {
+                      seq,
+                      ...from,
+                      suggestedBoard: suggestFor(list, board, stockSheet, priced, own),
+                    },
+                  ];
+            });
 
       /** The board list's own entry for roll stock that has no roll grade: a supplier's first. */
       const listedRollStock = (rows: ReadonlyArray<BoardRow>, quoted: string) => {
@@ -734,17 +776,14 @@ export class ConvertQuote extends Context.Service<
         return pick ? { kind: pick.kind, id: pick.id } : null;
       };
 
-      /** A roll's grade has one supplier, so it is never another's than the quote's. */
-      const offRoll = (board: ReturnType<typeof listedRollStock>) =>
-        board === null ? null : { board, quotedSupplier: null };
-
       /** Every active board, those matching the quote's board first, and the one to use. */
       const boardsFor = Effect.fn("ConvertQuote.boardsFor")(function* (
         draft: SpecDraft | null,
         priced: PricedAt,
         old: SpecWithoutHistory | null,
       ) {
-        const rows = yield* loadBoards();
+        const list = yield* loadBoards();
+        const { rows } = list;
         const quoted = draft?.rollGrade;
         const roll = quoted === undefined ? null : yield* rollGradeNamed(sql, quoted);
         const sameBoard = matcherFor(draft?.board ?? null);
@@ -770,14 +809,12 @@ export class ConvertQuote extends Context.Service<
         );
         const suggested =
           quoted === undefined
-            ? yield* suggestFor(rows, draft?.board ?? null, draft?.stockSheet, priced, old)
-            : offRoll(
-                roll === null
-                  ? listedRollStock(rows, quoted)
-                  : roll.supplierMaterialId === null
-                    ? null
-                    : { kind: "supplier" as const, id: roll.supplierMaterialId },
-              );
+            ? suggestFor(list, draft?.board ?? null, draft?.stockSheet, priced, old)
+            : roll === null
+              ? listedRollStock(rows, quoted)
+              : roll.supplierMaterialId === null
+                ? null
+                : { kind: "supplier" as const, id: roll.supplierMaterialId };
         const sorted = [...boards].sort((a, b) => Number(b.matches) - Number(a.matches));
         const rollGrade =
           quoted === undefined
@@ -788,22 +825,23 @@ export class ConvertQuote extends Context.Service<
                 supplierCode: roll?.supplierCode ?? null,
                 adds: roll?.canAdd ?? false,
               };
-        return { boards: sorted, suggested, rows, rollGrade };
+        return { boards: sorted, suggested, list, rollGrade };
       });
 
       /** A quoted board's matches and suggestion, for a piece or an inner sleeve. */
-      const boardChoices = Effect.fn("ConvertQuote.boardChoices")(function* (
-        rows: ReadonlyArray<BoardRow>,
+      const boardChoices = (
+        list: BoardList,
         board: BoardSpec | null,
         stockSheet: { readonly w: number; readonly l: number } | undefined,
         priced: PricedAt,
+        columns: ReadonlyArray<{ readonly seq: number; readonly priced: PricedAt }>,
         own: OwnBoard | null = null,
-      ) {
-        const matches = matcherFor(board);
-        return {
-          matchingBoards: rows.filter(matches).map((r) => ({ kind: r.kind, id: r.id })),
-          suggestedBoard: (yield* suggestFor(rows, board, stockSheet, priced, own))?.board ?? null,
-        };
+      ) => ({
+        matchingBoards: list.rows
+          .filter(matcherFor(board))
+          .map((r) => ({ kind: r.kind, id: r.id })),
+        suggestedBoard: suggestFor(list, board, stockSheet, priced, own),
+        pricedBy: pricedByOf(list, board, stockSheet, columns, own),
       });
 
       const styleFor = Effect.fn("ConvertQuote.styleFor")(function* (
@@ -875,12 +913,16 @@ export class ConvertQuote extends Context.Service<
         const old = saved.rebuild
           ? yield* specs.getWithoutHistory(saved.rebuild).pipe(Effect.orDie)
           : null;
-        const { boards, suggested, rows, rollGrade } = yield* boardsFor(a.draft, priced, old);
+        const { boards, suggested, list, rollGrade } = yield* boardsFor(a.draft, priced, old);
+        const columns = storedResult(quote.results).columns;
+        const perBreak = quote.breaks.flatMap(({ seq }) =>
+          columns[seq - 1] === undefined ? [] : [{ seq, priced: pricedAt(ctx, columns[seq - 1]) }],
+        );
         const style = yield* styleFor(quoteType, a.draft, old);
         const palletSize = palletSizeOf(a.run, quote.copy.palletSize);
         const pieces: Array<ConversionPiece> = [];
         for (const p of piecesOf(a.draft)) {
-          const choices = yield* boardChoices(rows, p.board, p.stockSheet, priced);
+          const choices = boardChoices(list, p.board, p.stockSheet, priced, perBreak);
           pieces.push(
             new ConversionPiece({
               key: p.key,
@@ -901,13 +943,14 @@ export class ConvertQuote extends Context.Service<
           ? new ConversionInnerBoard({
               boardLabel: inner.boardLabel,
               board: inner.board,
-              ...(yield* boardChoices(
-                rows,
+              ...boardChoices(
+                list,
                 inner.board,
                 inner.stockSheet,
                 priced,
+                perBreak,
                 innerBoardOf(old),
-              )),
+              ),
             })
           : null;
         return new QuoteConversionPreview({
@@ -918,8 +961,11 @@ export class ConvertQuote extends Context.Service<
           board: a.draft?.board ?? null,
           rollGrade,
           boards,
-          suggestedBoard: suggested?.board ?? null,
-          quotedSupplier: suggested?.quotedSupplier ?? null,
+          suggestedBoard: suggested,
+          pricedBy:
+            rollGrade === null
+              ? pricedByOf(list, a.draft?.board ?? null, a.draft?.stockSheet, perBreak, old)
+              : [],
           style: a.draft?.style ?? "",
           suggestedStyle:
             style === null
@@ -1296,7 +1342,8 @@ export class ConvertQuote extends Context.Service<
 
           // Boards: as picked, else the one matching what the quote priced. A bought-in
           // product is not made here, so it needs none.
-          const rows = boughtIn === undefined ? yield* loadBoards() : [];
+          const boardList = boughtIn === undefined ? yield* loadBoards() : noBoards;
+          const { rows } = boardList;
           const topChoice: ConversionBoardChoice | undefined =
             input.supplierMaterialId !== undefined || input.stockBoardPartId !== undefined
               ? {
@@ -1324,9 +1371,13 @@ export class ConvertQuote extends Context.Service<
             let supplierMaterialId = choice?.supplierMaterialId ?? null;
             let stockBoardPartId = choice?.stockBoardPartId ?? null;
             if (supplierMaterialId === null && stockBoardPartId === null) {
-              const suggested =
-                (yield* suggestFor(rows, board, stockSheet, pricedAt(ctx, column), own))?.board ??
-                null;
+              const suggested = suggestFor(
+                boardList,
+                board,
+                stockSheet,
+                pricedAt(ctx, column),
+                own,
+              );
               if (suggested?.kind === "supplier") supplierMaterialId = suggested.id;
               if (suggested?.kind === "stock") stockBoardPartId = suggested.id;
               if (suggested === null && board !== null) {
@@ -2026,9 +2077,10 @@ export class ConvertQuote extends Context.Service<
                 })}
               `.pipe(Effect.orDie);
             }
-            // The truck freight worked out beside the price, for the pieces ordered.
+            // The truck freight worked out beside the price, for the pieces ordered: part of what
+            // was quoted, so it is billed unless whoever converts says not to.
             const freight = freightEach(row.results, (priceBreak ?? orderBreak).seq);
-            if (freight !== null && (input.order.chargeFreight ?? row.showDelivered)) {
+            if (freight !== null && input.order.chargeFreight !== false) {
               yield* sql`
                 INSERT INTO sales_order_charges ${sql.insert({
                   order_no: orderNo,

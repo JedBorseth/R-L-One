@@ -1,8 +1,17 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import { boardOnFile, newCustomer, newQuote, openQuote, rpc, testCode } from "./quotes-helpers.ts";
+import {
+  boardOnFile,
+  newCustomer,
+  newQuote,
+  openQuote,
+  pricePanel,
+  rpc,
+  testCode,
+} from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -607,6 +616,10 @@ test("says when it opens what a quote is missing, asks where it ships, and bills
     priceOverrides: { "1000": 1.25, "2500": 1.1 },
   });
   await openQuote(page, quote);
+  // The freight is said beside the prices it is not in, before it is ever billed.
+  await expect(pricePanel(page)).toContainText(
+    /\$400\.00 at 1,000.*, charged with the order, not in the prices above/,
+  );
   await page.getByRole("button", { name: "Convert to order" }).click();
   await dialog.getByRole("checkbox", { name: "Convert at the typed prices" }).click();
   await dialog.getByRole("combobox", { name: "Board" }).click();
@@ -615,7 +628,10 @@ test("says when it opens what a quote is missing, asks where it ships, and bills
   await expect(dialog.getByRole("alert")).toContainText("Pick where the order ships.");
   await dialog.getByRole("combobox", { name: "Delivery address" }).click();
   await page.getByRole("option", { name: /ZZ South dock/ }).click();
-  await dialog.getByRole("checkbox", { name: /^Charge the quote's truck freight/ }).click();
+  // Part of the quote, so it is billed unless somebody says not to.
+  await expect(
+    dialog.getByRole("checkbox", { name: /^Charge the quote's truck freight/ }),
+  ).toBeChecked();
   await dialog.getByRole("button", { name: "Create order" }).click();
   await expect(dialog).toHaveCount(0);
 
@@ -625,6 +641,87 @@ test("says when it opens what a quote is missing, asks where it ships, and bills
   await page.goto(`/orders/${salesOrderNo}`);
   await expect(page.getByText(/ZZ South dock/).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/^Freight for /).first()).toBeVisible();
+
+  // And the customer's copy says it.
+  await page.goto(`/quotes/${quote.quoteNo}/print`);
+  const { text } = await downloadPdf(page);
+  expect(text).toMatch(/Freight, not in the prices: \$400\.00 at 1,000/);
+});
+
+test("converting says when the board is another supplier's than the one priced, and lets one be picked", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const priced = testCode(10);
+  await rpc(request, "createSupplier", { code: priced, name: `ZZ Mill ${priced}` });
+  // The only board on the list comes from a mill that is not the one whose prices were used.
+  const { grade, book, mill, materialId, supplierMaterialId } = await boardOnFile(request, priced);
+  const customer = await newCustomer(request);
+  const quote = await slottedQuote(request, customer.code, book, grade);
+
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
+  const warning = dialog.getByRole("note", { name: "Not the board priced" });
+  const picker = dialog.getByRole("combobox", { name: "Board" });
+  await openQuote(page, quote);
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  // Said without opening "Change", with the list beside it.
+  await expect(warning).toContainText(
+    `priced on ZZ Mill ${priced}, and this buys from ZZ Mill ${mill}`,
+  );
+  await expect(picker).toContainText(`ZZ Mill ${mill}`);
+
+  // Once the mill that was priced sells it too, the item takes that one, and the line says so.
+  await rpc(request, "upsertSupplierMaterial", {
+    materialId,
+    supplierCode: priced,
+    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 120 }],
+  });
+  await openQuote(page, quote);
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  await expect(dialog.getByTestId("convert-board")).toHaveText(
+    `Board: bought from ZZ Mill ${priced}; the quote was priced on ZZ Mill ${priced}.`,
+  );
+  await expect(warning).toHaveCount(0);
+
+  // The other can still be picked, and is what the item is set up with.
+  await dialog.getByRole("button", { name: "Change", exact: true }).click();
+  await picker.click();
+  await page.getByPlaceholder("Search grade, supplier or part…").fill(mill);
+  await page.getByRole("option", { name: new RegExp(`ZZ Mill ${mill}`) }).click();
+  await expect(warning).toContainText(`this buys from ZZ Mill ${mill}`);
+  await dialog.getByRole("checkbox", { name: "Also raise a sales order" }).uncheck();
+  await dialog.getByRole("button", { name: "Create item" }).click();
+  await expect(dialog).toHaveCount(0);
+  const { specNo } = await rpc<{ specNo: string }>(request, "getQuote", { quoteNo: quote.quoteNo });
+  const spec = await rpc<{ supplierMaterialId: number }>(request, "getSpec", { specNo });
+  expect(spec.supplierMaterialId).toBe(supplierMaterialId);
+});
+
+test("a sheet quote converts to an item of the sheet's own size", async ({ page, request }) => {
+  const customer = await newCustomer(request);
+  const quote = await newQuote(request, {
+    quoteType: "sheeter",
+    customerCode: customer.code,
+    title: "ZZ chipboard sheet",
+  });
+  const { inputs } = await rpc<{ inputs: object }>(request, "getQuote", { quoteNo: quote.quoteNo });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: { ...inputs, sheetW: 38, sheetL: 46.5, costPerTon: 1000, weightPerMSF: 110 },
+  });
+  await openQuote(page, quote);
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
+  await dialog.getByRole("button", { name: "Change", exact: true }).click();
+  await dialog.getByRole("checkbox", { name: "Also raise a sales order" }).uncheck();
+  await dialog.getByRole("button", { name: "Create item" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+\./);
+  await banner.getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/specs\/[A-Z]{2,5}\d+$/);
+  await expect(page.getByText(/^Blank 46\.5″ × 38″/)).toBeVisible({ timeout: 15_000 });
 });
 
 test("an expired draft is dated today before it is sent", async ({ page, request }) => {

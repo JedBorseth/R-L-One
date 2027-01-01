@@ -1,4 +1,4 @@
-import { priceBreaks, r2, roundUnitPrice } from "./common.ts";
+import { num, priceBreaks, r2, roundUnitPrice } from "./common.ts";
 import type { CalcColumn, CalcResult } from "./types.ts";
 
 /**
@@ -79,7 +79,10 @@ export const resultAsSaved = (
       values: {
         ...col.values,
         minApplied: minimum ? 1 : 0,
-        ...(freight === null ? {} : { freightPc: freight }),
+        // The saved delivered price is to 3 decimals: today's freight stands when it is the same.
+        ...(freight === null || Math.abs(freight - num(col.values.freightPc as number)) < 0.001
+          ? {}
+          : { freightPc: freight }),
       },
     };
   }),

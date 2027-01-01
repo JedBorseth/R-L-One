@@ -51,9 +51,9 @@ checking.
      an approver approved it without that cost). The item's cost then leaves the material out.
    - **Delivery address**, when the customer has several and none is the default: pick where the
      order ships.
-   - **Charge the quote's truck freight**, when the quote works out freight beside its price. Ticked, it goes on the
-     order as a charge for the quantity ordered. It starts ticked when the customer's copy shows the
-     delivered price.
+   - **Charge the quote's truck freight**, when the quote has freight beside its price. It starts ticked:
+     the freight goes on the order as a charge for the quantity ordered. Untick it if the customer
+     isn't to pay it.
    - **Expired** quote: **Re-date to today** (a draft) or **Requote from today** (a sent quote,
      which makes a new version) gives it today's date; or carry on.
    - **Which price the customer took**, when a partition was priced both ways: assembled or
@@ -67,9 +67,10 @@ checking.
      doesn't change. Can't add boards? The dialog says who to ask and what for. Mark the quote
      **Won** meanwhile: it waits under **To convert**. The same goes for the **Inner sleeve board** of a laminated quote and for the
      board of each piece of a kit.
-     The board starts as the one from the supplier the quote was priced on, the one **Auto** took
-     included. When the board list doesn't have the grade from that supplier, a note under **From
-     the quote** names both: if they are two companies, check the other's price before you order.
+     The board starts as the one from the supplier the quantity ordered was priced on, the one **Auto**
+     took included. The **Board** line names who it is bought from and who was priced. If the two
+     differ, or it isn't the board quoted, the dialog says so and opens the list: pick the right one, or
+     check the other supplier's price before you order.
    - **Pallet type**, when none on Setup › Code tables matches the quote's pallet size: without it
      the item's jobs are left out of [Pallets to order](../purchasing-stock/empty-pallets.md).
    - **Supply**, when the quote has no board and no steps: say whether it is made here or bought in.

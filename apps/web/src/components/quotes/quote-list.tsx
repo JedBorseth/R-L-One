@@ -476,7 +476,10 @@ export function QuoteList({
       ...(author ? { authors: author } : {}),
       ...(query.sort && (sorts as ReadonlyArray<string>).includes(query.sort.by)
         ? { sort: query.sort as { by: QuoteSort; desc: boolean } }
-        : {}),
+        : tab === "approval"
+          ? // The one that has waited longest is answered first.
+            { sort: { by: "quoteDate" as const, desc: false } }
+          : {}),
     };
   }, [tab, mine, expired, from, to, lostReason, query, sorts]);
   useRememberRecordList("pageQuotes", payload);

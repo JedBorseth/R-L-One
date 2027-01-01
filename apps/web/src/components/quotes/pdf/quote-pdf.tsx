@@ -550,6 +550,14 @@ function PriceRow({
       return (
         <View style={s.row}>{columns.map((c, i) => cell(i, row[c.key as "quantity"] ?? ""))}</View>
       );
+    case "freight":
+      return (
+        <View style={s.row}>
+          <View style={[s.cell, cellBox(span(0, last), false)]}>
+            <Text>{row.text}</Text>
+          </View>
+        </View>
+      );
     case "span":
       return (
         <View style={s.row}>

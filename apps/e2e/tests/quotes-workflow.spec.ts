@@ -331,7 +331,13 @@ test.describe("approval", () => {
         customerCode: customer.code,
       });
       await rpc(author.request, "submitQuote", { quoteNo: second.quoteNo, note: "ZZ second" });
-      await page.goto("/quotes?tab=approval");
+      const third = await newQuote(author.request, {
+        quoteType: "partition",
+        customerCode: customer.code,
+      });
+      await rpc(author.request, "submitQuote", { quoteNo: third.quoteNo, note: "ZZ third" });
+      // Only this customer's two, whatever else waits.
+      await page.goto(`/quotes?tab=approval&q=${customer.code}`);
       const waiting = page.getByRole("row").filter({ hasText: second.reference });
       await waiting.getByRole("link").first().click();
       await expect(page).toHaveURL(new RegExp(`quote=${second.quoteNo}`));
@@ -340,9 +346,15 @@ test.describe("approval", () => {
       await expect(drawerBar).toContainText("ZZ second");
       await expect(drawer.getByRole("link", { name: "Open full quote" })).toBeVisible();
       await drawerBar.getByRole("button", { name: "Approve" }).click();
-      await expect(drawerBar).toContainText("Approved by");
+      // Answering it opens the next one; the last one stays, and says who approved it.
+      const next = page.getByRole("dialog", { name: `Quote ${third.reference}` });
+      const nextBar = next.getByRole("region", { name: "Approval" });
+      await expect(nextBar).toContainText("ZZ third");
+      await expect(page).toHaveURL(new RegExp(`quote=${third.quoteNo}`));
+      await nextBar.getByRole("button", { name: "Approve" }).click();
+      await expect(nextBar).toContainText("Approved by");
       await page.keyboard.press("Escape");
-      await expect(drawer).toBeHidden();
+      await expect(next).toBeHidden();
       await expect(waiting).toHaveCount(0);
 
       // One with no cost yet: the words in its margin box stop neither a save nor a submit.

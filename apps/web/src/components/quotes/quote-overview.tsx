@@ -16,6 +16,7 @@ import { useAccess } from "@/lib/access";
 import { useQuoteCurrency } from "@/lib/customer-currency";
 import { formatCadIn, formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { AlsoBilled } from "./also-billed";
 import { ApprovalBar } from "./approval-bar";
 import {
   ApprovalBadge,
@@ -189,35 +190,38 @@ export function QuotePrices({ quote }: { readonly quote: Quote }) {
     return <p className="text-muted-foreground text-sm">No quantities priced yet.</p>;
   }
   return (
-    <div className="overflow-x-auto rounded-md border">
-      <table className={cn("w-full text-sm", condensedTable)}>
-        <thead className="text-muted-foreground bg-muted/50 text-xs">
-          <tr>
-            <th className="px-3 py-2 text-right font-medium">Quantity</th>
-            {seePrices && (
-              <>
-                <th className="px-3 py-2 text-right font-medium">Unit price</th>
-                <th className="px-3 py-2 text-right font-medium">Total</th>
-              </>
-            )}
-          </tr>
-        </thead>
-        <tbody className="tabular-nums">
-          {breaks.map((b) => (
-            <tr key={b.seq} className="border-t">
-              <td className="px-3 py-1.5 text-right">{formatInteger(b.quantity)}</td>
+    <div className="space-y-3">
+      <div className="overflow-x-auto rounded-md border">
+        <table className={cn("w-full text-sm", condensedTable)}>
+          <thead className="text-muted-foreground bg-muted/50 text-xs">
+            <tr>
+              <th className="px-3 py-2 text-right font-medium">Quantity</th>
               {seePrices && (
                 <>
-                  <td className="px-3 py-1.5 text-right">
-                    {formatCadIn(b.unitPrice, currency, unitPriceText)}
-                  </td>
-                  <td className="px-3 py-1.5 text-right">{formatBreakTotalIn(b, currency)}</td>
+                  <th className="px-3 py-2 text-right font-medium">Unit price</th>
+                  <th className="px-3 py-2 text-right font-medium">Total</th>
                 </>
               )}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="tabular-nums">
+            {breaks.map((b) => (
+              <tr key={b.seq} className="border-t">
+                <td className="px-3 py-1.5 text-right">{formatInteger(b.quantity)}</td>
+                {seePrices && (
+                  <>
+                    <td className="px-3 py-1.5 text-right">
+                      {formatCadIn(b.unitPrice, currency, unitPriceText)}
+                    </td>
+                    <td className="px-3 py-1.5 text-right">{formatBreakTotalIn(b, currency)}</td>
+                  </>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <AlsoBilled quote={quote} />
     </div>
   );
 }

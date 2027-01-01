@@ -47,6 +47,7 @@ import {
 import { companyAddressLines } from "@/lib/company-address";
 import { date, formatInteger } from "@/lib/format";
 import { countPallets } from "@/lib/pallet-charge";
+import { freightWords } from "../freight-text";
 
 /**
  * What the customer's copy of one or more quotes prints, worked out to the last word and number
@@ -123,6 +124,8 @@ export type PdfRow =
     }
   /** Spans from Quantity to the end: "Pallets included", "No prices on this quote yet." */
   | { readonly kind: "span"; readonly text: string; readonly muted: boolean }
+  /** The freight beside the prices, when no delivered price prints: "Freight, not in the prices: $250.00 at 500". */
+  | { readonly kind: "freight"; readonly text: string }
   | {
       readonly kind: "pallet";
       readonly label: string;
@@ -260,6 +263,18 @@ export const itemRows = (
       );
     }
   }
+  const freight = delivered
+    ? []
+    : (item.freight ?? []).filter((f) =>
+        breaks.some((b) => Math.abs(b.quantity - f.quantity) < 0.005),
+      );
+  if (freight.length > 0) {
+    const words = freightWords(
+      freight,
+      (total) => `${cadTotal(total)}${showUsd ? ` CAD (${usdTotal(r2(total / usdSell))})` : ""}`,
+    );
+    rows.push({ kind: "freight", text: `Freight, not in the prices: ${words}` });
+  }
   if (palletPrice === 0) rows.push({ kind: "span", text: "Pallets included", muted: false });
   if (palletPrice !== null && palletPrice > 0) {
     rows.push({
@@ -364,8 +379,9 @@ export const partRows = (
         : null;
   if (noPrice !== null) {
     const unpriced = { ...item, otherPrice: null };
+    // An included part's freight is in the row of the part it is included in.
     const rows = itemRows(unpriced, showDelivered, showUsd, usdSell).filter(
-      (r) => r.kind !== "break",
+      (r) => r.kind !== "break" && !(r.kind === "freight" && part.includedIn !== null),
     );
     return { letter, lines, rows: [{ kind: "span", text: noPrice, muted: false }, ...rows] };
   }
@@ -398,7 +414,21 @@ export const partRows = (
       ),
     });
   });
-  const raised = { ...item, quote: { ...item.quote, breaks } };
+  const freight = item.quote.breaks.flatMap((b) => {
+    const at = (of: PdfDocItem | undefined, quantity: number) =>
+      of?.freight?.find((f) => Math.abs(f.quantity - quantity) < 0.005)?.total ?? 0;
+    const total = included.reduce(
+      (sum, p) =>
+        sum +
+        at(
+          items.find((i) => i.quote.quoteNo === p.quoteNo),
+          (b.quantity / part.perSet) * p.perSet,
+        ),
+      at(item, b.quantity),
+    );
+    return total > 0 ? [{ quantity: b.quantity, each: total / b.quantity, total }] : [];
+  });
+  const raised = { ...item, freight, quote: { ...item.quote, breaks } };
   return { letter, lines, rows: itemRows(raised, showDelivered, showUsd, usdSell) };
 };
 
@@ -583,7 +613,7 @@ export const quotePdfData = (input: QuotePdfInput): QuotePdfData | null => {
           title,
           lines: [...lines, ...(part?.lines ?? []), ...orderingLines(q)],
           customerNotes: q.customerNotes.trim() !== "" ? q.customerNotes : "",
-          join: q.copy.join,
+          join: q.copy.join || (item.description?.join ?? ""),
           printed: q.copy.printed || printedText(item.description),
           rows: part?.rows ?? itemRows(item, anyDelivered, showUsd, usdSellOf(q, settings)),
         };

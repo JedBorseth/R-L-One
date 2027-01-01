@@ -75,6 +75,8 @@ import { startingHint } from "./starting-rate.tsx";
 
 /** Inches to four places: a size from millimetres or a cell falls between sixteenths. */
 const inText = (v: number) => String(r4(v));
+/** A price per MSF worked out from another one, as money is shown. */
+const toCents = (v: number) => Math.round(v * 100) / 100;
 /** A size field on the Partition line: room for about 7 characters, narrower when it must. */
 const SIZE_FIELD = "min-w-[5rem] max-w-32 flex-[1_1_5.5rem]";
 /**
@@ -495,7 +497,7 @@ export function PartitionForm({
                 <NumberInput
                   key={b}
                   label={`${b} sq ft`}
-                  value={I.chipPrices[i] ?? 0}
+                  value={toCents(I.chipPrices[i] ?? 0)}
                   prefix="$"
                   min={0}
                   onChange={(v) =>
@@ -1539,7 +1541,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
               key={b}
               label={`${b} sq ft`}
               hint={startingHint(R.chip.prices[i], D.chip.prices[i])}
-              value={R.chip.prices[i] ?? 0}
+              value={toCents(R.chip.prices[i] ?? 0)}
               prefix="$"
               suffix="/MSF"
               min={0}

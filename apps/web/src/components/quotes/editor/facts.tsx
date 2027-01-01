@@ -8,10 +8,12 @@ import {
   otherUnitPrice,
   perPalletOfResult,
   priceBreaks,
+  quoteFreight,
   unitPriceText,
 } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
 import { addDays, formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { freightWords } from "../freight-text";
 import { PalletChargeText } from "./pallet-price";
 
 /**
@@ -51,7 +53,7 @@ const boardPrices = (result: CalcResult) =>
       : null,
   );
 
-/** "$1.600 each at 250, $0.040 at 10,000"; null with no freight in the prices. */
+/** "$1.600 each at 250, $0.040 at 10,000"; null with no freight on the quote. */
 export const freightText = (result: CalcResult): string | null => {
   const each = byQuantity(result, ({ values: { freightPc } }) =>
     typeof freightPc === "number" && freightPc > 0 ? unitPriceText(freightPc) : null,
@@ -125,7 +127,9 @@ export function QuoteFacts({
   const typedPerPallet = pallet ? null : perPalletOfResult(result);
   // One-time charges are prices: staff without `prices.view` don't see them.
   const once = showPrices ? result.oneTime : [];
-  const freight = showPrices ? freightText(result) : null;
+  const freight = showPrices ? freightWords(quoteFreight(result), formatMoney) : "";
+  // The die cutter's own line on a die cut quote, every machine's on a box.
+  const fits = line(result, /^Fits the machines?$/);
   const other = result.otherPrice;
   return (
     <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2.5 gap-y-1 text-[13px] leading-5 compact:gap-y-0.5">
@@ -144,6 +148,11 @@ export function QuoteFacts({
           ))}
         </Fact>
       )}
+      {fits && (
+        <Fact label="Machine limits">
+          <span className={/^Yes/.test(fits) ? undefined : "text-warning-ink"}>{fits}</span>
+        </Fact>
+      )}
       {board && (
         <Fact label="Board price" action="Compare" onAction={onCompareBoard}>
           {boards.length < 2
@@ -160,13 +169,19 @@ export function QuoteFacts({
           {pallet.perPallet > 0
             ? `${intText(pallet.perPallet)} per pallet, ${inchesText(pallet.load.pallet.w)} × ${inchesText(pallet.load.pallet.l)} in`
             : "—"}
-          {freight === null ? "" : `, freight ${freight}`}
         </Fact>
       )}
       {typedPerPallet !== null && (
         <Fact label="Pallet" action="Edit pieces per pallet" onAction={onEditShipping}>
           {intText(typedPerPallet)} per pallet
-          {freight === null ? "" : `, freight ${freight}`}
+        </Fact>
+      )}
+      {freight !== "" && (
+        <Fact label="Freight" action="Edit freight" onAction={onEditShipping}>
+          {freight}
+          <span className="text-muted-foreground">
+            , charged with the order, not in the prices above
+          </span>
         </Fact>
       )}
       {showPrices && palletPrice !== null && (

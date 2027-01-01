@@ -154,6 +154,10 @@ export const itemRebuildSuite = () =>
           expect(row("Die number")).toMatchObject({ before: "ZZ-D7", state: "same" });
           expect(row("Customer ref")).toMatchObject({ before: "ZZ-REF 9", state: "same" });
           expect(row("Price each")).toMatchObject({ state: "same" });
+          // The item's own prices beside what it would cost now, for who sees both.
+          const sells = preview.breaks;
+          expect(sells.map((b) => b.quantity)).toEqual([500, 1000]);
+          expect(sells.every((b) => b.priceEach !== null && b.totalCostPer1000! > 0)).toBe(true);
           expect(row("Sheet")).toMatchObject({ before: "", state: "added" });
           expect(row("Steps, set-up and speed")?.state).toBe("changed");
           // Looking saved nothing.

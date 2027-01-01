@@ -10,6 +10,7 @@ import {
   seedItemRebuild,
 } from "../../src/quoting/item-rebuild.ts";
 import type { BoxesInputs } from "../../src/quoting/types/boxes/inputs.ts";
+import type { CustomInputs } from "../../src/quoting/types/custom.ts";
 import type { PartitionInputs } from "../../src/quoting/types/partition.ts";
 import type { QuotingContext } from "../../src/quoting/types.ts";
 
@@ -281,5 +282,57 @@ describe("the board of an old item", () => {
     expect(notes).toContain("C flute 32 ECT is filled in and is not the item's");
     const custom = seedItemRebuild("custom", facts({ grade: "ZZ SBS" }), QUOTE_ENGINES, ctx);
     expect(custom.notes.join("\n")).toContain('"ZZ SBS"');
+  });
+
+  it("gives a Custom quote the item's own machines and style", () => {
+    const shop = {
+      ...ctx,
+      machines: [
+        { code: "ZZHAND", description: "ZZ Hand Die Cutter" },
+        { code: "ZZGLUE", description: "ZZ Gluer" },
+      ].map((m) => ({
+        ...m,
+        labourRate: 30,
+        variableRate: 0,
+        fixedRate: 0,
+        operators: 1,
+        setupMinutes: 20,
+        runSpeed: 400,
+      })),
+    } as unknown as QuotingContext;
+    const item = facts({
+      styleText: "Telescopic Base & Lid",
+      routeMachineCodes: ["ZZHAND", "ZZGLUE"],
+    });
+    const steps = ({ inputs }: { readonly inputs: unknown }) =>
+      (inputs as CustomInputs).ops.map((op) => [op.desc, op.setupMin, op.runPerHr]);
+    const seeded = seedItemRebuild("custom", item, QUOTE_ENGINES, shop);
+    expect(steps(seeded)).toEqual([
+      ["ZZ Hand Die Cutter", 20, 400],
+      ["ZZ Gluer", 20, 400],
+    ]);
+
+    // Its old costing named neither step: they keep their times and take the route's machines.
+    const nameless = { desc: "", basis: "units", boardIdx: null, crew: null, workcenterId: "" };
+    const costed = QUOTE_ENGINES.custom.normalize(
+      {
+        ...QUOTE_ENGINES.custom.defaults(shop),
+        style: "One-piece tray",
+        ops: [
+          { ...nameless, setupMin: 7, runPerHr: 90 },
+          { ...nameless, setupMin: 0, runPerHr: 0 },
+        ],
+      },
+      shop,
+    );
+    const now = costingAsItemIs("custom", costed, item, QUOTE_ENGINES, shop);
+    expect(steps(now)).toEqual([
+      ["ZZ Hand Die Cutter", 7, 90],
+      ["ZZ Gluer", 20, 400],
+    ]);
+    expect(now.inputs).toMatchObject({ style: "Telescopic Base & Lid" });
+    expect(now.notes.join()).toContain("machines from its route: ZZ Hand Die Cutter, ZZ Gluer");
+    // Filled in as the item is, there is nothing to say the second time.
+    expect(costingAsItemIs("custom", now.inputs, item, QUOTE_ENGINES, shop).notes).toEqual([]);
   });
 });

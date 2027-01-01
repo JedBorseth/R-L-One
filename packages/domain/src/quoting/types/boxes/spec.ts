@@ -106,6 +106,7 @@ export const describeBoxes = (
     lines.push(`${inp.style === "pad" ? "Scores / slots" : "Extra scores"}: ${note}`);
   }
   if (inp.style === "pad" && inp.band) lines.push("Counted and banded");
+  const closed = boxPacking(inp, 0, 0);
   // As the spec counts them (boxesToSpec): a die cut box prints on its cutter, else on the Jumbo.
   const printed = st.dieCut
     ? inp.dcPrinted && !strippedByHand(inp.dcMachine)
@@ -118,6 +119,8 @@ export const describeBoxes = (
     boardLabel,
     colours: printed ? (priced ? colours : 1) : 0,
     ...(printed && priced && inks ? { inks } : {}),
+    ...(closed.closure === "glue" ? { join: "Glued" } : {}),
+    ...(closed.closure === "stitch" ? { join: "Stitched" } : {}),
   };
 };
 
