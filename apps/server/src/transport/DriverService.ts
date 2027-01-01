@@ -68,6 +68,19 @@ const decodeSizes = Schema.decodeUnknownEffect(
 /** How far ahead of RL One's clock an office computer's may run, in ms. */
 const CLOCK_SLACK = 5 * 60_000;
 
+/**
+ * When something recorded at the door happened, on RL One's clock: as long ago as the phone says
+ * it was when it sent it. A phone's clock may be wrong, but it still counts the minutes a delivery
+ * waited for a signal. An older page doesn't say when it sent it: the phone's word is taken.
+ */
+export const happenedAt = (
+  { capturedAt, sentAt }: { readonly capturedAt: Date; readonly sentAt?: Date | undefined },
+  now: Date = new Date(),
+): Date =>
+  sentAt === undefined
+    ? capturedAt
+    : new Date(now.getTime() - Math.max(0, sentAt.getTime() - capturedAt.getTime()));
+
 const isJpeg = (data: Uint8Array) => data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
 
 /**
@@ -166,12 +179,7 @@ export class DriverService extends Context.Service<
           driver = yield* ownDriver();
         }
         if (!driver) return { date, driver: null, trips: [], collectionTrips: [] };
-        const board = yield* trips.board(date);
-        const collectionTrips = yield* collections.list({
-          from: date,
-          to: date,
-          driverCode: driver.code,
-        });
+        const collectionTrips = yield* collections.driverTrips(date, driver.code);
         const palletSizes = yield* sql`
           SELECT c.code, c.description
           FROM empty_pallet_sizes e
@@ -182,9 +190,10 @@ export class DriverService extends Context.Service<
         `.pipe(Effect.flatMap(decodeSizes), Effect.orDie);
         return {
           date,
+          now: new Date(),
           driver,
           palletSizes,
-          trips: board.trips.filter((t) => t.driverCode === driver.code),
+          trips: yield* trips.driverTrips(date, driver.code),
           collectionTrips,
         };
       });
@@ -323,7 +332,7 @@ export class DriverService extends Context.Service<
                 shortLines: input.shortLines,
                 emptyPallets: input.emptyPallets,
                 location: input.location,
-                capturedAt: input.capturedAt,
+                capturedAt: happenedAt(input),
                 recordedBy: user.id,
                 idempotencyKey: input.idempotencyKey,
               });
@@ -393,7 +402,7 @@ export class DriverService extends Context.Service<
                 tripNo: input.tripNo,
                 reason,
                 location: input.location,
-                capturedAt: input.capturedAt,
+                capturedAt: happenedAt(input),
                 recordedBy: user.id,
                 idempotencyKey: input.idempotencyKey,
               });
@@ -444,8 +453,14 @@ export class DriverService extends Context.Service<
               yield* stopDone(input.tripNo);
               if ("tripNo" in input.to)
                 return yield* trips.addStops({ tripNo: input.to.tripNo, despatchNos });
+              // A truck that left on an earlier day breaks down today: another takes its load today.
               const { tripDate } = yield* trips.get(input.tripNo);
-              return yield* trips.create({ tripDate, ...input.to, despatchNos });
+              const gone = tripDate < businessDate();
+              return yield* trips.create({
+                tripDate: gone ? businessDate() : tripDate,
+                ...input.to,
+                despatchNos,
+              });
             }),
           )
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));

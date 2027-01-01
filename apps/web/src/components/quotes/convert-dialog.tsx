@@ -36,7 +36,11 @@ import { toast } from "sonner";
 import { CreditStatusBadge, creditStatusHint } from "@/components/customers/customer-meta";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
-import { DuplicatePoWarning, RequiredPoWarning } from "@/components/orders/po-warnings";
+import {
+  ClosedDayHint,
+  DuplicatePoWarning,
+  RequiredPoWarning,
+} from "@/components/orders/po-warnings";
 import { PriceInput } from "@/components/price-input";
 import { formatBreakTotalIn } from "@/components/quotes/break-total";
 import { Refusal } from "@/components/refusal";
@@ -1264,6 +1268,7 @@ function ConvertForm({
                 Neither the quote nor Setup has a lead time, so this is today: type the date.
               </p>
             )}
+            <ClosedDayHint dueOn={requiredDate} />
           </div>
           {quote.customerCode !== null && (
             <OrderPicker

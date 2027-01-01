@@ -171,6 +171,102 @@ layer(
     ),
   );
 
+  it.effect("names the next year's first and last day before it is made", () =>
+    withoutCalendar(
+      Effect.gen(function* () {
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        expect((yield* finance.getAccountingCalendar()).nextYear).toBeNull();
+        const weeks = yield* finance.createAccountingYear(thisYear());
+        const named = weeks.nextYear!;
+        expect(named).toEqual({
+          yearNo: 2728,
+          beginsOn: plusDays(weeks.years[0]!.endsOn, 1),
+          endsOn: plusDays(weeks.years[0]!.endsOn, 52 * 7),
+        });
+        // What is made is what was named.
+        const made = yield* finance.createNextAccountingYear({ yearNo: named.yearNo });
+        expect(made.years[1]).toMatchObject(named);
+      }),
+    ),
+  );
+
+  it.effect("names a next year of calendar months over a leap day", () =>
+    withoutCalendar(
+      Effect.gen(function* () {
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        const months = yield* finance.createAccountingYear({
+          yearNo: 2223,
+          structure: "months",
+          beginsOn: day("2022-03-01"),
+        });
+        expect(months.nextYear).toEqual({
+          yearNo: 2324,
+          beginsOn: "2023-03-01",
+          endsOn: "2024-02-29",
+        });
+      }),
+    ),
+  );
+
+  it.effect("keeps a document dated after the last year out of the current period", () =>
+    withoutCalendar(
+      Effect.gen(function* () {
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+        const customerCode = yield* customer();
+        // One year of two four-week periods; today is in the first.
+        const { years } = yield* finance.createAccountingYear({
+          ...thisYear(),
+          periodWeeks: [4, 4],
+        });
+        const after = day(plusDays(years[0]!.endsOn, 1));
+        const noPeriod = { periodYearNo: null, periodNo: null };
+        const find = (invoiceNo: number) => invoices.getInvoice({ invoiceNo });
+
+        // An invoice dated by hand, a credit note, and one whose date is corrected later.
+        const dated = yield* invoices.createManualInvoice({
+          customerCode,
+          invoiceDate: after,
+          lines: [{ description: "ZZ boxes", quantity: 100, price: 2 }],
+        });
+        yield* invoices.issueInvoices({ invoiceNos: [dated.invoiceNo] });
+        expect(yield* find(dated.invoiceNo)).toMatchObject(noPeriod);
+
+        const credit = yield* invoices.createCreditOnAccount({
+          customerCode,
+          creditDate: after,
+          narrative: "ZZ credit",
+          lines: [{ description: "ZZ credit", quantity: 1, price: 10 }],
+        });
+        yield* invoices.issueInvoices({ invoiceNos: [credit.invoiceNo] });
+        expect(yield* find(credit.invoiceNo)).toMatchObject(noPeriod);
+
+        const moved = yield* issuedInvoice(customerCode);
+        expect(moved).toMatchObject({ periodYearNo: 2627, periodNo: 1 });
+        yield* finance.amendIssuedInvoice({
+          invoiceNo: moved.invoiceNo,
+          reason: "ZZ wrong date",
+          invoiceDate: after,
+        });
+        expect(yield* find(moved.invoiceNo)).toMatchObject(noPeriod);
+
+        // One put in the current period for want of a year, as they used to be.
+        const misfiled = yield* issuedInvoice(customerCode);
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`UPDATE invoices SET invoice_date = ${after}::date
+                   WHERE invoice_no = ${misfiled.invoiceNo}`;
+        const stays = yield* issuedInvoice(customerCode);
+
+        // The next year, once made, takes them all.
+        yield* finance.createNextAccountingYear({});
+        for (const { invoiceNo } of [dated, credit, moved, misfiled]) {
+          expect(yield* find(invoiceNo)).toMatchObject({ periodYearNo: 2728, periodNo: 1 });
+        }
+        expect(yield* find(stays.invoiceNo)).toMatchObject({ periodYearNo: 2627, periodNo: 1 });
+      }),
+    ),
+  );
+
   it.effect("closing the last period needs next year's calendar", () =>
     withoutCalendar(
       Effect.gen(function* () {

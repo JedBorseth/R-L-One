@@ -63,7 +63,7 @@ finish. Press **Save buffer**.
 order gave no board date, [Board to order](../purchasing-stock/board-to-order.md) and
 [Board decisions](../purchasing-stock/decide-where-board-comes-from.md) show its **Board needed
 by** as this many of the plant's working days before the customer's due date, marked
-"(estimate)". Catch-up days and days the plant is closed (the company's calendar, not a
+"(estimate)". Catch-up days and days the plant is closed (the company's calendar or most machines', not one
 machine's) don't count. 3 to start with. Press **Save board lead**. Needs `production.edit`.
 
 ## Due dates RL One proposes
@@ -71,8 +71,9 @@ machine's) don't count. 3 to start with. Press **Save board lead**. Needs `produ
 The due date filled in on a new order line, a converted quote, a stock job or a PO line is never a day
 the whole plant is closed: it moves to the next day it is open (a catch-up day counts as open). A closed day or holiday set
 here for the whole plant isn't counted in the sales [lead time](../general/lead-times.md) either, so
-set shutdowns as soon as they are known. One machine's days don't count, and a date you type yourself
-is never moved.
+set shutdowns as soon as they are known. A day most machines are closed on counts as the plant's, as the
+holidays brought over from the old system are; one machine's days don't. A date you type yourself is never
+moved, but the order screens say "The plant is closed that day".
 
 ## Good to know
 

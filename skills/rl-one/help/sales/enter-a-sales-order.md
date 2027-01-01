@@ -38,6 +38,8 @@ Value, Last ordered.
    **Order date**, in the row below, is the day the customer placed the order: today by default, and
    prices are as of it. Leave it on today unless the order came in earlier. A date after today shows a
    warning, and so does a **Required by** or a line's due date that has already passed; you can still save.
+   "The plant is closed that day" is a hint that the date is a weekend, a holiday or another closed day,
+   with the next day it is open. Keep the date if the customer wants it.
 4. **Deliver to**: starts as the customer's default delivery address, else the billing
    (account) address. Each choice shows its street and town; pick another of its delivery addresses if needed (the pin button beside
    it, **New address**, adds one). An address with its own price list is priced from that list.

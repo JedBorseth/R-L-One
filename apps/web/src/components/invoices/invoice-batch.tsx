@@ -19,7 +19,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { useMayEmail } from "@/components/email/email-access";
-import { ClosedDateNote, inClosedPeriod } from "@/components/finance/closed-date";
+import { ClosedDateNote, inClosedPeriod, NoPeriodNote } from "@/components/finance/closed-date";
 import { downloadInvoiceExport } from "@/components/finance/invoice-export";
 import { SetupGaps } from "@/components/finance/setup-gaps";
 import { Refusal } from "@/components/refusal";
@@ -496,6 +496,13 @@ export function ConfirmBatchDialog({
               onChange={(e) => setInvoiceDate(e.target.value)}
             />
             <ClosedDateNote date={invoiceDate} />
+            <NoPeriodNote
+              dates={
+                invoiceDate !== ""
+                  ? [invoiceDate]
+                  : rows.map((r) => (late.includes(r) ? newDate : (r.invoiceDate ?? todayIso())))
+              }
+            />
             <p className="text-muted-foreground text-xs">
               Leave blank to keep each one's own date (a shipment invoice is dated the day it
               shipped).

@@ -128,6 +128,7 @@ export function LinesEditor({
                 {...(orderNo === undefined ? {} : { orderNo })}
                 deliveryAddressId={deliveryAddressId}
                 orderDate={orderDate}
+                orderDueOn={orderNo === undefined ? entry.proposedDue : undefined}
                 orderPo={orderPo}
                 columns={columns}
                 focus={line.key === picked}

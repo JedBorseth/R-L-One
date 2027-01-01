@@ -15,7 +15,7 @@ import { ScheduleRow } from "./DeliverySchedule.ts";
 import { GeoPoint } from "./Geo.ts";
 import { PurchaseOrderType } from "./Purchasing.ts";
 import { TimeOfDay } from "./Transport.ts";
-import { RouteStop, TripNo, TripPickupKind, TripStatus } from "./Trip.ts";
+import { LeftFromDay, RouteStop, TripNo, TripPickupKind, TripStatus } from "./Trip.ts";
 
 /**
  * The delivery board (Trello card 62; docs/transport.md, "Delivery board"): the delivery
@@ -355,6 +355,8 @@ export const DeliveryBoard = Schema.Struct({
   cameBack: Schema.Array(CameBackBol),
   /** BOLs shipped, not on a trip: taken off one and on no other yet, whatever the week shown. */
   offTrip: Schema.Array(OffTripBol),
+  /** What the days before today left behind, latest first, whatever the week shown. */
+  left: Schema.Array(LeftFromDay),
   /** Each delivery trip's BOLs, in its order: a shipped delivery is no longer a card. */
   shipped: Schema.Array(
     Schema.Struct({

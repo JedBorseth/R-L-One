@@ -725,7 +725,7 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `orderDeposits` | An order's deposits (billed, taken off, credited, left and its tax), the value a percentage is of, and the most a new one can be. |
 | `listBilledNotShipped` | What customers were billed for that will not ship: goods billed ahead on order lines closed or cancelled since, and deposits left on orders no longer open, each with the invoice line to credit. |
 | `markInvoicesSent` | Record that issued invoices went to their customers: how, to whom, and whether the signed BOL went too. Each time is kept. |
-| `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (optionally dated; given the accounting period it is issued in; one dated in a closed period is dated today), posted (to accounting; optionally only those issued in the current period, the old system's 'Only Update Where Period Matches'). Issuing is refused while one is on a price hold, lacks a PO its customer requires and no `withoutPoReason` is given, or has a customer who requires a signed BOL and none on file for the shipment. |
+| `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (optionally dated; given the open accounting period its date is in, none when no year covers it yet; one dated in a closed period is dated today), posted (to accounting; optionally only those issued in the current period, the old system's 'Only Update Where Period Matches'). Issuing is refused while one is on a price hold, lacks a PO its customer requires and no `withoutPoReason` is given, or has a customer who requires a signed BOL and none on file for the shipment. |
 | `undoInvoicesPosted` | Take back a "Mark posted" made by mistake, with a reason: the documents are issued again, waiting for posting, their posting reference cleared. Kept with their amendments. |
 | `markInvoicesExported` | Record that accounting is given these (the export file does it) and which file had them, so an amendment or void after it sets `changedSinceExport`. With `corrected`, that QuickBooks has been corrected too, which clears it. |
 | `setInvoicePriceHold` | Put a pending invoice on hold for a price dispute, with a reason, or clear it. |
@@ -738,7 +738,7 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 
 | RPC | What it does |
 | --- | --- |
-| `getAccountingCalendar` | The account years with their periods (closed, current, future; who closed each and the sales and supplier invoices not posted in it), the current and next period, the last closed one, who closed and reopened what, the pending sales invoices and unposted supplier invoices dated up to the current period's last day, and the next year's proposed number. |
+| `getAccountingCalendar` | The account years with their periods (closed, current, future; who closed each and the sales and supplier invoices not posted in it), the current and next period, the last closed one, who closed and reopened what, the pending sales invoices and unposted supplier invoices dated up to the current period's last day, and the next year's proposed number, first day and last. |
 | `createAccountingYear`, `updateAccountingYear` | An account year (2627) of up to 13 periods of whole weeks, or twelve calendar months; the first names its first open period (`firstOpenPeriodNo`, else its first one) and how many periods that closes (`closes`), refused when it would close another number. A year with a closed period no longer changes. |
 | `createNextAccountingYear` | The next year, shaped like the last and starting the day after it. |
 | `closeAccountingPeriod` | Period end: close the current period (named) and move to the next; needs the next year's calendar to close a year's last period. Recorded with who closed it and how many sales invoices were pending or unposted and supplier invoices unposted. |
@@ -800,7 +800,7 @@ List rows carry `flagIds`, read with the SQL function `item_flag_ids(spec_id, it
 
 | RPC | What it does |
 | --- | --- |
-| `getTripBoard` | One day: its trips, with load, estimated times and the trips that want the same driver or truck at the same time, and the own-truck despatches waiting for one (never a BOL the supplier delivers). |
+| `getTripBoard` | One day: its trips, with load, estimated times and the trips that want the same driver or truck at the same time, and the own-truck despatches waiting for one (never a BOL the supplier delivers). Today's also counts what each earlier day left behind: loads never on a trip, and trips still out. |
 | `getTrip` | One trip with its stops in order. |
 | `createTrip` | A trip on a truck, with the truck's usual driver unless another is given, and stops if given. |
 | `updateTrip` | Change a planned trip's truck, driver, departure time or notes. |
@@ -872,8 +872,8 @@ reaches any driver's.
 
 | RPC | What it does |
 | --- | --- |
-| `getDriverDay` | A driver's trips for a day with their stops, and their collection trips with what to pick up; the signed-in driver's own unless despatch staff name another. |
-| `recordDelivery` | Who signed (nobody need be named when it was refused), how it went (all good, short, damaged, refused), a note, how many of each line arrived when short, the empty pallets collected (which go into stock), where the phone was, and the receipt image, which becomes the proof of delivery unless one was uploaded by hand, plus the customer's copy (the signature without the photo, the location or the note). Once saved, an all-good delivery to a customer switched on to Email proof of delivery emails them that copy. Retries with the same key record it once, and email nothing more. |
+| `getDriverDay` | A driver's trips for a day with their stops, and their collection trips with what to pick up; the signed-in driver's own unless despatch staff name another. Today has the trips of earlier days still out as well. |
+| `recordDelivery` | Who signed (nobody need be named when it was refused), how it went (all good, short, damaged, refused), a note, how many of each line arrived when short, the empty pallets collected (which go into stock), where the phone was, and the receipt image, which becomes the proof of delivery unless one was uploaded by hand, plus the customer's copy (the signature without the photo, the location or the note). Once saved, an all-good delivery to a customer switched on to Email proof of delivery emails them that copy. Retries with the same key record it once, and email nothing more. Stamped by RL One's clock, less the time it waited on the phone. |
 | `recordNotDelivered` | A stop's load came back, with the reason: the stop counts as done on its trip and the BOL may go on another. For the trip's driver, or `despatch.edit`. Retries with the same key record it once. |
 | `changeDelivery` | Change what was recorded for a BOL (outcome, who received it, note, counts), keeping the record as it was. The driver who recorded it for 30 minutes; `despatch.edit` at any time. Emails nobody. |
 | `moveRestOfTrip` | What a truck that is out has not delivered goes on another trip, planned already or new, in one save; on the first each is not delivered, with the reason. For `despatch.edit`. Runs once however often it is sent. |

@@ -27,7 +27,9 @@ Admin).
 4. **Invoice date**: leave blank to keep each one's own date (a shipment invoice is dated the
    day it shipped), or set one date for all. If an invoice is dated in a
    [closed month](close-a-period.md#after-it-is-closed), the box names it: it is issued dated today
-   instead, and its due date follows.
+   instead, and its due date follows. "There is no accounting period for January 2027" means next year
+   hasn't been made yet ([Accounting periods](accounting-periods.md#next-year)): you can issue, and it
+   counts in no month until somebody makes it.
 5. If a **Tax warning** names invoices whose tax code may be wrong for where the goods went,
    check those first ([Correct a pending invoice](correct-a-pending-invoice.md)). You can issue
    them all the same. "PST was added to … because its goods went to BC" asks one thing: is that

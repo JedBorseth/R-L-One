@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SearchFilter } from "@/components/filters";
-import { ClosedDateNote } from "@/components/finance/closed-date";
+import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
@@ -614,6 +614,7 @@ function AllocateInvoicePage() {
               onChange={(e) => setInvoiceDate(e.target.value)}
             />
             <ClosedDateNote date={invoiceDate} supplier />
+            <NoPeriodNote dates={[invoiceDate]} />
           </Field>
           <Field>
             <FieldLabel htmlFor={`${id}-due`}>Due date</FieldLabel>

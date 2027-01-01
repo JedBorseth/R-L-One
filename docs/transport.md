@@ -234,7 +234,8 @@ one after another (`apps/web/src/lib/save-in-turn.ts`). Reordering still sends t
   nothing; neither do two runs of one truck with no leaving time on either, which nobody has timed
   yet. A trip with no estimate counts as its stops' minutes, an hour at least.  Collection trips count too.
 - **The end of the day.** A trip back after the trip settings' **Trucks back by** says how far past
-  it is, and "the next day" when it is after midnight.
+  it is, and "the next day" when it is after midnight. A time no later than **First trucks leave** is
+  the next morning's (leaving at 20:00, back by 01:00): `dayEndMinute`, for the plan as well.
 - **Google Maps.** The trip opens in Google Maps from the plant through its stops and back,
   in legs of at most nine waypoints. A stop not on the map goes by its address. The route
   (`tripRoute`, `routeLinks` in the domain) is its BOLs with the stops that are not drops
@@ -253,7 +254,7 @@ one after another (`apps/web/src/lib/save-in-turn.ts`). Reordering still sends t
 - **Moving the rest of a trip.** A truck that breaks down can't finish. **Move what's left to
   another truck** on a trip that is out (`moveRestOfTrip`, `despatch.edit`) puts every stop with no
   outcome yet on another trip planned that day, or a new one on the truck, driver and time given, in the
-  order they were. On the first trip each is [not delivered](#not-delivered) with the reason, so what
+  order they were. The new one is for the same day, or today when that day is over. On the first trip each is [not delivered](#not-delivered) with the reason, so what
   happened stays on record. It is one save: all of them move or none.
 - **Call ahead.** A stop whose despatch says to call ahead has a tick for when the customer
   was rung.
@@ -397,7 +398,7 @@ today (`overdue` in the payload, the *Overdue too* filter). Picking a date leave
 
 **By day** (`/trips/by-day`, `deliveryScheduleByDay`) is the old system's Delivery Schedule By
 Day (PCKe016): ten of the plant's working days from a date (a day works when the plant
-calendar, else the company's week, gives it hours), one table with a heading and totals a day: due date,
+calendar, else the company's week, gives it hours, and most machines aren't closed), one table with a heading and totals a day: due date,
 order, customer, zone, customer PO, item, quantity, pallets, where the job is and the late and board flags; a line stock covers is shaded. A line due on a
 day the plant is shut shows on the working day before.
 
@@ -555,6 +556,19 @@ rule in `packages/domain/src/DeliveryPlan.ts` (server and browser use the same f
   show the time and the tags; the BOL and draft BOL print the time only, since the receiver keeps
   them. The estimated arrival counts as late against the same window.
 
+### Left from earlier days
+
+Each day's board starts empty, so a load or a truck from the day before could go out of sight at
+midnight. Today's day board and the delivery board say what earlier days left behind, a line a day
+with a link to it ("From 12/31/26: 3 loads not on a trip, 2 trips still out"; `TripBoard.left`,
+`DeliveryBoard.left`, read by `leftBefore` in `earlierDays.ts`):
+
+- **Loads not on a trip**: BOLs shipped that day on our own truck that never went on one, with no
+  delivery and no signed copy, up to 14 days back (`LEFT_LOADS_DAYS`; an older one is taken as
+  delivered). They are counted, not listed among today's: Plan the day would take them all. One that
+  came back or was taken off a trip is in today's list already, so it isn't counted.
+- **Trips still out**: trips of that day not back, however long ago.
+
 ### Shipped, not on a trip
 
 A BOL that comes off a trip after it shipped (taken off, moved with `moveTripStop`, its trip
@@ -586,6 +600,19 @@ phone (375 px wide) first.
   who to ask for there, delivery window, call-ahead note and delivery instructions, pallets and weight. No prices,
   no other screens. "Navigate" opens Google Maps to the stop, "Call" rings its phone, and the
   call-ahead tick is the same one the office sees on the trip.
+- **Over midnight.** A trip that is out stays on the phone until it is done, whatever the date: today
+  has the trips of earlier days still out, first, saying which day each is from, and keeps one just
+  done for the 30 minutes its deliveries can be changed (`tripsToDrive`). The phone asks for
+  "today" and RL One says which day that is, so the screen stays the same one at midnight and a
+  form that is open stays open. It says a BOL has come off its trip only when the trip is there without
+  it or has gone from its own day (`saysOffTrip`). A time on another day than the trip's has its
+  date, here and on the day board.
+- **A phone with a wrong clock.** A delivery is stamped by RL One's clock: the phone sends when it
+  was recorded and when it is sending it (`capturedAt`, `sentAt`), and RL One takes the time between
+  the two off its own clock. So one sent at once is stamped now, and one that waited for a signal
+  is stamped as long ago as it waited, even on a phone that is hours out. The receipt says the same
+  time once the phone has loaded a day (`DriverDay.now`). When a record reached the office more than
+  15 minutes after it was signed, the BOL says when.
 - **At the door.** The driver records who received it, whether it was all good, short,
   damaged or refused (anything but all good needs a note), a finger signature, a photo if
   they want one, and the phone's location if it gives one. The phone draws these onto one
