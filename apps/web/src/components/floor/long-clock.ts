@@ -5,8 +5,8 @@ import { businessDate } from "@rl-one/domain";
 export const FORGOTTEN_SECONDS = 12 * 3600;
 /** Never asked about under this: a hard job runs over, and a question every time is not read. */
 const NORMAL_SECONDS = 2 * 3600;
-/** A run on a machine with no speed set has no plan to go by: a full day's running. */
-const UNPLANNED_RUN_SECONDS = 8 * 3600;
+/** A full day's running, for a run with no speed to plan by; also a whole night shift. */
+const SHIFT_SECONDS = 8 * 3600;
 /** This many times what was planned is no longer a slow setup or run. */
 const FAR_OVER = 3;
 
@@ -30,8 +30,8 @@ const plannedMinutes = (
 
 /**
  * A clock that looks forgotten when it is stopped, so its time is asked about before it is
- * booked: far past what was planned, past a shift, or left on from an earlier day. Null for a
- * clock that looks right.
+ * booked: far past what was planned, past a shift, or left on overnight. A night shift works
+ * across midnight, so a new date alone says nothing. Null for a clock that looks right.
  */
 export const longClock = (clock: {
   readonly timer: Pick<ProductionTimer, "kind" | "startedAt">;
@@ -50,10 +50,11 @@ export const longClock = (clock: {
       : timer.kind === "setup"
         ? NORMAL_SECONDS
         : timer.kind === "run"
-          ? UNPLANNED_RUN_SECONDS
+          ? SHIFT_SECONDS
           : FORGOTTEN_SECONDS;
-  const overnight = seconds > 3600 && businessDate(timer.startedAt) < businessDate(now);
-  return seconds > expected || seconds + pausedFor > FORGOTTEN_SECONDS || overnight
+  const on = seconds + pausedFor;
+  const overnight = on > SHIFT_SECONDS && businessDate(timer.startedAt) < businessDate(now);
+  return seconds > expected || on > FORGOTTEN_SECONDS || overnight
     ? { plannedMinutes: planned === null ? null : Math.round(planned) }
     : null;
 };

@@ -10,13 +10,14 @@ const ask = (
   seconds: number,
   job: { setupMinutes?: number; runSpeed?: number; remainingQty?: number } | null = {},
   pausedFor = 0,
+  at = now,
 ) =>
   longClock({
-    timer: { kind, startedAt: new Date(now.getTime() - (seconds + pausedFor) * 1000) },
+    timer: { kind, startedAt: new Date(at.getTime() - (seconds + pausedFor) * 1000) },
     job: job && { setupMinutes: 0, runSpeed: 0, remainingQty: 0, ...job },
     seconds,
     pausedFor,
-    now,
+    now: at,
   });
 
 describe("a clock that looks forgotten", () => {
@@ -41,6 +42,27 @@ describe("a clock that looks forgotten", () => {
     // 20:00 UTC is 1 p.m. in the plant: 14 hours before is the day before.
     expect(ask("setup", hours(1.5), { setupMinutes: 60 }, hours(13))).not.toBeNull();
     expect(ask("run", 1800, { runSpeed: 1, remainingQty: 100 })).toBeNull();
+    // Started at 9 p.m. and still on at 6:30 a.m., when the day shift comes in.
+    const morning = new Date("2027-01-01T13:30:00Z");
+    const long = { runSpeed: 1000, remainingQty: 5000 };
+    expect(ask("run", hours(9.5), long, 0, morning)).toEqual({ plannedMinutes: 300 });
+    expect(ask("down", hours(9.5), null, 0, morning)).not.toBeNull();
+  });
+
+  it("is not one that only ran past midnight, on a night shift", () => {
+    // 07:12 UTC is 12:12 a.m. in the plant, and 1 a.m. is 08:00.
+    const justAfter = new Date("2027-01-01T07:12:00Z");
+    expect(
+      ask("run", hours(1) + 5, { runSpeed: 1000, remainingQty: 1000 }, 0, justAfter),
+    ).toBeNull();
+    expect(ask("run", hours(1) + 5, {}, 0, justAfter)).toBeNull();
+    expect(ask("down", hours(1.5), null, 0, justAfter)).toBeNull();
+    const atSix = new Date("2027-01-01T13:00:00Z");
+    expect(ask("run", hours(7.5), { runSpeed: 1000, remainingQty: 5000 }, 0, atSix)).toBeNull();
+    // What was planned still says when it is far over.
+    expect(ask("setup", hours(3), { setupMinutes: 30 }, 0, justAfter)).toEqual({
+      plannedMinutes: 30,
+    });
   });
 });
 
