@@ -20,8 +20,8 @@ Production → **Bookings**, then the **Batch bookings** button. Needs `producti
    - type a **Job no.** and press **Add job**.
 2. Pick the batch's **Operator** (who ran it) and **Made on**: the day the work was done. It is
    today unless you change it. For yesterday's sheets, pick yesterday: every report counts the
-   lines on that day. A day in the future is refused, and a day before a line's job was raised is
-   asked about.
+   lines on that day. A day in the future is refused, and a day more than a week before a line's
+   job was raised is asked about.
 3. On each line type **Good**, **Scrap**, **Setup h**, **Run h**, **Down h**. Change the line's
    **Operator** if someone else ran it. **Complete** ticks itself when
    you enter a good quantity: untick it for a partial run.

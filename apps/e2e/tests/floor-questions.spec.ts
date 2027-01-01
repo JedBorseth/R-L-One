@@ -157,13 +157,13 @@ test("the office is asked before a clock is made, or booked, far too long", asyn
   // A year back is no start at all; yesterday's might be.
   await row.getByRole("button", { name: "Correct" }).click({ timeout: 30_000 });
   await dialog.getByLabel("Started at").fill(typed(hoursAgo(365 * 24)));
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(question).toContainText("hours ago: check the date and the year");
   await dialog.getByLabel("Started at").fill(typed(hoursAgo(20)));
   await expect(dialog).toContainText(/The clock then reads 20 h/);
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(question).toContainText(/That is 20 h.* of setup/);
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toBeVisible();
   await question.getByRole("button", { name: "Yes, save it" }).click();
   await expect(dialog).toBeHidden();
@@ -206,7 +206,7 @@ test("a start put back over hours already booked there is asked about", async ({
   const dialog = page.getByRole("dialog");
   await row.getByRole("button", { name: "Correct" }).click({ timeout: 30_000 });
   await dialog.getByLabel("Started at").fill(typed(hoursAgo(1.5)));
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText(
     `counted after that start, on job ${woNo}: those hours would be booked twice.`,
   );

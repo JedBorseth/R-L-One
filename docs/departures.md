@@ -2637,8 +2637,8 @@ Stop books the hours, the operator is picked each time and downtime must have a 
 - A correction's `booked_at` is that of the booking it corrects, everywhere; `created_at` says when
   it was made. No clock books more than 1,000 hours, a stop in the future is refused, and the office is
   asked about a long clock by the tablet's rule (`clock-hours.ts`), about a start put back over time
-  other clocks counted on the machine (`updateTimer.overBooked`), and about work made before its job
-  was raised (`madeOnDoubt`).
+  other clocks counted on the machine (`updateTimer.overBooked`), and about work made more than a
+  week before its job was raised (`madeOnDoubt`; rush work is often run a day or two before).
 - A clock that looks forgotten (over three times what was planned and over two hours; a run with
   no speed over eight hours; any clock over twelve hours, or over eight and on since an earlier
   day, so a night shift isn't asked at midnight) shows the time it is about to book and takes a

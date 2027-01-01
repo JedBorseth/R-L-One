@@ -36,7 +36,8 @@ On the job → **Book production**, or **Book** on a step of the route. Needs `p
 10. On the last step with **Operation complete** ticked, **Into stock** opens below (see next).
 11. **Made on**: the day the work was done, today unless you change it. Typing in yesterday's
     paper this morning? Pick yesterday, and every report counts it on that day. A day in the
-    future is refused, and a day before the job was raised is asked about: check the year.
+    future is refused, and a day more than a week before the job was raised is asked about:
+    check the year.
 12. **Notes** (optional), then **Book**.
 
 ## Booking the last step into stock

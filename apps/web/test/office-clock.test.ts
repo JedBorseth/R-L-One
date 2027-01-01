@@ -83,15 +83,18 @@ describe("the day work was made, and the day it was put right", () => {
     vi.useRealTimers();
   });
 
-  it("asks about a day before the job was raised", () => {
+  it("asks about a day long before the job was raised, not one just before", () => {
     const job = { woNo: 90001, raisedOn: "2026-12-30" };
     expect(madeOnDoubt("2026-12-31", [job])).toBeNull();
-    expect(madeOnDoubt("2026-12-30", [job])).toBeNull();
+    // Run yesterday, or last week, and its job raised after.
+    expect(madeOnDoubt("2026-12-29", [job])).toBeNull();
+    expect(madeOnDoubt("2026-12-23", [job])).toBeNull();
+    expect(madeOnDoubt("2026-12-22", [job])).toContain("before job 90001 was raised");
     expect(madeOnProblem("2026-01-01")).toBeNull();
     expect(madeOnDoubt("2026-01-01", [job])).toBe(
       "Made on 01/01/26 is before job 90001 was raised, on 12/30/26.",
     );
-    expect(madeOnDoubt("2026-12-30", [job, { woNo: 90002, raisedOn: "2026-12-31" }])).toContain(
+    expect(madeOnDoubt("2026-12-23", [job, { woNo: 90002, raisedOn: "2026-12-31" }])).toContain(
       "job 90002",
     );
     expect(madeOnDoubt("2026-01-01", [job, job, { woNo: 90002, raisedOn: "2026-12-31" }])).toBe(

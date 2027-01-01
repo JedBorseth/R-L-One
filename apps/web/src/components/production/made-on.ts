@@ -1,5 +1,5 @@
 import { plantNoon } from "@rl-one/domain";
-import { formatDate, todayIso } from "@/lib/format";
+import { daysBetween, formatDate, todayIso } from "@/lib/format";
 
 /**
  * The day a booking's work was done: yesterday's paper typed in this morning counts on
@@ -20,8 +20,11 @@ export const madeOnProblem = (madeOn: string): string | null =>
       ? "The day it was made can't be in the future."
       : null;
 
+/** Rush work is often run first and its job raised a few days later: that is never asked about. */
+const RAISED_LATE_DAYS = 7;
+
 /**
- * Why a "Made on" date looks wrong: the work would be on a day before its job was raised, most
+ * Why a "Made on" date looks wrong: the work would be on a day long before its job was raised, most
  * often last year's date typed in January. Null when it looks right.
  */
 export const madeOnDoubt = (
@@ -30,7 +33,9 @@ export const madeOnDoubt = (
 ): string | null => {
   const early = new Map(
     jobs.flatMap((j) =>
-      j.raisedOn !== undefined && madeOn < j.raisedOn ? [[j.woNo, j.raisedOn] as const] : [],
+      j.raisedOn !== undefined && daysBetween(madeOn, j.raisedOn) > RAISED_LATE_DAYS
+        ? [[j.woNo, j.raisedOn] as const]
+        : [],
     ),
   );
   const [first] = early;
