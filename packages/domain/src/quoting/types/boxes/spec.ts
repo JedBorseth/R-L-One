@@ -1,7 +1,7 @@
 import { CUSTOMER_BOARD_TEXT } from "../../board.ts";
 import { inchesText, intText, num, sheetOrder } from "../../common.ts";
 import { isFreeTooling } from "../../one-time.ts";
-import { COUNT_AND_BAND } from "../../route-notes.ts";
+import { COUNT_AND_BAND, extraFloorNotes, suppliedBoardNote } from "../../route-notes.ts";
 import type {
   CalcColumn,
   OrderSheet,
@@ -377,7 +377,7 @@ export const boxesToSpec = (
     route,
     sheets: [os],
     jobNotes: notes,
-    ...floorNotesOf(inp, sl, g.blanks),
+    ...floorNotesOf(inp, sl, g.blanks, boardLabel, R),
     ...(sl
       ? {
           scores: {
@@ -402,8 +402,16 @@ const floorNotesOf = (
   inp: BoxesInputs,
   sl: ScoreLayout | null,
   blanks: number,
+  boardLabel: string,
+  R: BoxesRates,
 ): Pick<SpecDraft, "floorNotes"> => {
+  const note = inp.scoreNote.trim();
   const notes = [
+    ...(inp.boardSupplied ? [suppliedBoardNote(boardLabel)] : []),
+    ...(note ? [`${inp.style === "pad" ? "Scores / slots" : "Extra scores"}: ${note}`] : []),
+    ...(BOX_STYLES[inp.style].extras
+      ? extraFloorNotes((key) => inp.extras[key] === true, R.extras)
+      : []),
     ...(inp.style === "pad" && inp.band ? [COUNT_AND_BAND] : []),
     ...(inp.boxType === "two-piece" && sl && blanks === 1
       ? [

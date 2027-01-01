@@ -1,4 +1,4 @@
-import type { JobSheet } from "@rl-one/domain";
+import { inchesText, type JobSheet } from "@rl-one/domain";
 import { inchText, sizeInches } from "@/lib/units";
 
 /**
@@ -90,16 +90,35 @@ export const dieText = (sheet: JobSheet): string =>
     ? `${sheet.dieRef}, ${sheet.die.numberOutDeckle * sheet.die.numberOutChop} out`
     : sheet.dieRef;
 
+/**
+ * The size of a partition's dies, which it keeps with the sheets they cut: one for whole
+ * partitions, or one for each piece. Null for anything else, and for one cut without a die.
+ */
+const partitionDieText = (sheet: JobSheet): string | null => {
+  const dies = (sheet.partition?.sheets ?? []).flatMap((x) =>
+    x.dieWidthIn !== null && x.dieLengthIn !== null
+      ? [{ label: x.label, size: `${inchesText(x.dieWidthIn)} × ${inchesText(x.dieLengthIn)}″` }]
+      : [],
+  );
+  return dies.length === 0
+    ? null
+    : dies.length === 1
+      ? dies[0]!.size
+      : dies.map((d) => `${d.label.toLowerCase()} ${d.size}`).join(", ");
+};
+
 /** The DIE CUT band's sizes, width × length; inches only, to keep the band to one line. */
 export const dieSheetFacts = (sheet: JobSheet): ReadonlyArray<DieSheetFact> => {
-  if (!hasDieSheet(sheet)) return [{ label: "Blank", value: "0.5″ perimeter all round" }];
+  const partitionDie = partitionDieText(sheet);
+  if (!hasDieSheet(sheet) && partitionDie === null)
+    return [{ label: "Blank", value: "0.5″ perimeter all round" }];
   const lay = dieOnSheet(sheet);
   const w = sheet.board?.sheetDeckle16ths ?? 0;
   const l = sheet.board?.sheetChop16ths ?? 0;
   return [
     {
       label: "Die size (W × L)",
-      value: sheet.die ? sizeInches([sheet.die.width16ths, sheet.die.length16ths]) : null,
+      value: sheet.die ? sizeInches([sheet.die.width16ths, sheet.die.length16ths]) : partitionDie,
       missing: "Not on the item",
     },
     ...(w > 0 && l > 0

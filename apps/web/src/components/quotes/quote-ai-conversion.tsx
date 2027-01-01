@@ -6,6 +6,7 @@ import { AiConversionNotice } from "@/components/app/ai-conversion";
 import { OpenOriginalQuote } from "@/components/app/original-quote";
 import { useAccess } from "@/lib/access";
 import { markQuoteAiReviewedAtom, quoteWorkflowKeys } from "@/rpc/quote-workflow";
+import { noPriceRead } from "./list-prices";
 
 /** Where a quote converted by AI came from, and marking it checked. */
 export function QuoteAiConversion({
@@ -17,7 +18,10 @@ export function QuoteAiConversion({
 }) {
   const { canCall } = useAccess();
   const mark = useAtomSet(markQuoteAiReviewedAtom, { mode: "promiseExit" });
-  return (
+  const notRead =
+    quote.aiConversion?.reviewedAt === null &&
+    noPriceRead({ aiUnreviewed: true, breaks: quote.breaks });
+  const notice = (
     <AiConversionNotice
       conversion={quote.aiConversion}
       what="quote"
@@ -44,5 +48,16 @@ export function QuoteAiConversion({
         return exit;
       }}
     />
+  );
+  return notRead ? (
+    <div className="space-y-2">
+      {notice}
+      <p className="text-warning-ink px-4 text-sm font-medium">
+        No price was read from the original. The prices on this quote are RL One's own calculation,
+        with the minimum order charge in them where it applies: type what the customer was quoted.
+      </p>
+    </div>
+  ) : (
+    notice
   );
 }

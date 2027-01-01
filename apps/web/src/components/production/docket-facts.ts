@@ -163,7 +163,8 @@ export const docketTitle = (docket: DocketType, sheet: JobSheet) => {
 /**
  * What each step of the route does, by its number. A partition's long and short pieces are cut
  * in two steps on one machine, long first (the quote's order), and the machine's operation is
- * the same for both or blank: they are told apart by the pieces.
+ * the same for both or blank: they are told apart by the pieces. A supplier's step stands on one of
+ * our machines until it is brought in-house, and what that machine does is not the work.
  */
 export const operationTexts = (
   sheet: Pick<JobSheet, "operations" | "partition">,
@@ -180,11 +181,44 @@ export const operationTexts = (
           ? pieces[same.indexOf(op)]?.label
           : undefined;
       // A machine with no operation of its own (a packing table) says what it is.
-      const text = [does, piece].filter(Boolean).join(" · ") || op.machineDescription;
+      const text =
+        [does, piece].filter(Boolean).join(" · ") ||
+        (op.outsideProcess === null ? op.machineDescription : "Done by a supplier");
       return [op.seq, text || "—"];
     }),
   );
 };
+
+/**
+ * The band under the heading of a product made of several of the blank drawn: a two-piece box, or
+ * a flat piece laminated from two sheets.
+ */
+export const twoPieceBand = (sheet: JobSheet, docket: DocketType) => {
+  const n = sheet.piecesPerBox;
+  return docket === "laminated" && sheet.depth16ths <= 0
+    ? {
+        label: "Laminated",
+        note: `Each finished piece is ${n} of the sheet drawn below, glued face to face.`,
+        each: "Sheets per piece",
+        toMake: "Sheets to cut",
+        units: "Finished pieces",
+      }
+    : {
+        label: "Two piece",
+        note: `Each box is ${n} of the piece drawn below, glued at the corners.`,
+        each: "Pieces per box",
+        toMake: "Pieces to make",
+        units: "Boxes",
+      };
+};
+
+/** The PRINTED band's instruction: the print comes from the CAD, and what to check against it. */
+export const printBandNote = (sheet: JobSheet) =>
+  `See the CAD for the print. Check the ${
+    sheet.crossScores16ths.length > 0 || sheet.millScores16ths.length > 0
+      ? "scores match"
+      : "blank size matches"
+  } the CAD before running or the print won't line up.`;
 
 /** The item's style is one flute and the board the job runs on another; null when they agree. */
 export const sheetFluteMismatch = (sheet: Pick<JobSheet, "fluteCode" | "styleFluteCode">) =>

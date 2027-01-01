@@ -1342,6 +1342,7 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
     return {
       machineKey: op.workcenterId,
       label: op.desc || w?.name || `Step ${i + 1}`,
+      ...(op.desc.trim() && op.desc.trim() !== w?.name ? { words: op.desc.trim() } : {}),
       setupMinutes: op.setupMin,
       runPerHour: op.runPerHr,
       basis: op.basis === "sheets" ? "sheets" : "pieces",

@@ -125,9 +125,13 @@ export const routeOpOf = (
 
 /** Work done on the sheet before anything of ours. */
 const FIRST: ReadonlyArray<string> = ["PRINT", "LAMINATE"];
-/** What a cut blank goes on to, and what a finished box does: a step of either comes after. */
+/**
+ * What a cut blank goes on to, and what a finished box does: a step of either comes after. Whole
+ * words: the AOpack makes the box, it does not pack it.
+ */
 const AFTER_CUTTING = /glu|stitch|tap(e|ing)|assembl|strip|insert|fold/i;
-const PACKING = /pack|band|bundl|pallet|wrap|ship/i;
+const PACKING =
+  /\b(?<!\bAO[- ])((hand|re)?pack(s|ed|ing)?|band(s|ed|ing)?|bundl(e|es|ed|ing)|pallet\w*|(stretch|shrink)[- ]?wrap\w*|wrap(ped|ping)|ship(s|ped|ping)?)\b/i;
 
 /**
  * A quote's route with its outside work in it, as steps a supplier does (docs/quoting.md, "Outside

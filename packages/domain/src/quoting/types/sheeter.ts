@@ -624,6 +624,9 @@ const sheeterToSpec = (I: SheeterInputs, column: CalcColumn, ctx: QuotingContext
       `Quantity: ${intText(column.qty)}${I.laminate ? " pieces" : " sheets"}`,
       `Roll stock: ${intText(lbs)} lb (${(Math.round((lbs / 2000) * 1000) / 1000).toString()} tons)`,
     ].filter(Boolean),
+    ...(I.laminate
+      ? { floorNotes: ["Laminated: 2 sheets glued face to face make one piece"] }
+      : {}),
   };
 };
 
