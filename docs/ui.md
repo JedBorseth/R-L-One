@@ -336,8 +336,8 @@ in a `Dialog` or `Sheet` opened from the page header.
 
 **A refused save.** Show why with `<Refusal message={error} />` (`components/refusal.tsx`) by the
 form's buttons, `plain` where a coloured bar is too much. It goes as soon as anything on the form
-is typed, ticked or chosen, and comes back if the next save is refused too, scrolling itself into
-view each time. What a form works out as it is filled in (blanks that don't fit the sheet) is no
+is typed, ticked or chosen, and comes back if the next save is refused too, scrolling itself
+and the form's buttons into view each time. What a form works out as it is filled in (blanks that don't fit the sheet) is no
 refusal: it stays until it is put right.
 
 **What isn't a number.** A number box says so itself (`"abc" isn't a number. Type one like …`), and

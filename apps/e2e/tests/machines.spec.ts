@@ -55,7 +55,11 @@ test("adds a machine, changes it and retires it", async ({ page }) => {
   await expect(row).toHaveCount(0);
 });
 
-test("refuses a machine code that is taken", async ({ page }) => {
+test("refuses a machine code that is taken, with the reason and the buttons in sight", async ({
+  page,
+}) => {
+  // A laptop: the form is longer than the window, and its buttons scroll with it.
+  await page.setViewportSize({ width: 1366, height: 768 });
   const code = testCode(6);
   await page.goto("/setup/machines");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
@@ -66,7 +70,19 @@ test("refuses a machine code that is taken", async ({ page }) => {
     await dialog.getByLabel("Description").fill(`ZZ duplicate ${attempt}`);
     await dialog.getByRole("button", { name: "Add machine" }).click();
   }
-  await expect(dialog.getByRole("alert")).toContainText(`Machine ${code} already exists`);
+  const refusal = dialog.getByRole("alert").filter({ hasText: `Machine ${code} already exists` });
+  const add = dialog.getByRole("button", { name: "Add machine" });
+  const inSight = async () => {
+    await expect(refusal).toBeInViewport({ ratio: 1 });
+    await expect(add).toBeInViewport({ ratio: 1 });
+  };
+  await inSight();
+
+  // Changed, it goes; refused again, both are back.
+  await dialog.getByLabel("Description").fill("ZZ duplicate again");
+  await expect(refusal).toHaveCount(0);
+  await add.click();
+  await inSight();
 });
 
 test("asks before a click outside throws away a half-filled machine", async ({ page }) => {
