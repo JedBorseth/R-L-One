@@ -17,8 +17,11 @@ export const ADDRESS_COUNTRY = (a: string) =>
   `(CASE WHEN ${a}.country = 'CA' AND ${a}.region IN (${[...usStates].map((c) => `'${c}'`).join(", ")})
          THEN 'US' ELSE ${a}.country END)`;
 
+/** An address kept in column `kept`, a `PrintedAddress` with account `c`'s name or phone for none. */
+export const keptShipTo = (kept: string) => `
+  (${kept} || jsonb_build_object(
+     'name', coalesce(nullif(${kept} ->> 'name', ''), c.name),
+     'phone', coalesce(nullif(${kept} ->> 'phone', ''), c.phone)))`;
+
 /** Where BOL `d` went, a `PrintedAddress`, when its address (or account `c`'s) changed since. */
-export const KEPT_SHIP_TO = `
-  (d.kept_address || jsonb_build_object(
-     'name', coalesce(nullif(d.kept_address ->> 'name', ''), c.name),
-     'phone', coalesce(nullif(d.kept_address ->> 'phone', ''), c.phone)))`;
+export const KEPT_SHIP_TO = keptShipTo("d.kept_address");

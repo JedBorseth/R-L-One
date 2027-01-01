@@ -1,4 +1,4 @@
-import { KEPT_SHIP_TO } from "../shared/lineShipTo.ts";
+import { KEPT_SHIP_TO, keptShipTo } from "../shared/lineShipTo.ts";
 
 /**
  * SQL the trips and the delivery schedule share, so a planned line counts the same pallets
@@ -44,6 +44,27 @@ export const SHIP_TO_ADDRESS = `
                               'contactName', da.contact_name)
   END`;
 
-/** `SHIP_TO_ADDRESS` of BOL `d`: the address it went to, when that has changed since. */
-export const BOL_SHIP_TO = `
-  CASE WHEN d.kept_address IS NOT NULL THEN ${KEPT_SHIP_TO}::json ELSE (${SHIP_TO_ADDRESS}) END`;
+/**
+ * The place on the map of `SHIP_TO_ADDRESS`. A delivery address not on the map has none: the
+ * account's would send the truck to the wrong place.
+ */
+export const SHIP_TO_LOCATION = `
+  CASE WHEN da.id IS NOT NULL AND da.latitude IS NOT NULL
+         THEN json_build_object('lat', da.latitude::float8, 'lng', da.longitude::float8)
+       WHEN da.id IS NULL AND c.latitude IS NOT NULL
+         THEN json_build_object('lat', c.latitude::float8, 'lng', c.longitude::float8)
+  END`;
+
+/**
+ * `SHIP_TO_ADDRESS` and `SHIP_TO_LOCATION` of BOL `d` on trip stop `ts`: where the stop was sent,
+ * else where the BOL went, when that has changed since (docs/transport.md, "The address a load went
+ * to"). Always the two together, or a driver would read one address and be sent to another.
+ */
+export const STOP_SHIP_TO = `
+  CASE WHEN ts.sent_address IS NOT NULL THEN ${keptShipTo("ts.sent_address")}::json
+       WHEN d.kept_address IS NOT NULL THEN ${KEPT_SHIP_TO}::json
+       ELSE (${SHIP_TO_ADDRESS}) END`;
+export const STOP_LOCATION = `
+  CASE WHEN ts.sent_address IS NOT NULL THEN ts.sent_location::json
+       WHEN d.kept_address IS NOT NULL THEN d.kept_location::json
+       ELSE (${SHIP_TO_LOCATION}) END`;

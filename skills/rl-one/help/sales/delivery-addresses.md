@@ -62,14 +62,15 @@ customer](add-a-customer.md)).
 
 ## Change an address
 
-A change goes onto every BOL still to go. One that has shipped, was delivered or was signed for keeps
-the address it went to, on its page, its paper and its invoice, and its page says the address has
-changed since.
+A change goes onto every BOL that hasn't gone out yet, with the new place on the map. One whose
+truck has left, or that was delivered (by us or the supplier) or signed for, keeps the address it
+went to, on its page, its paper and its invoice, and its page says the address has changed since. The
+driver's page, **Navigate** and the trip's distance and times stay with the old address too.
 
 Each address card has a **…** menu:
 
-- **Edit**: the same form; press **Save**. Orders already going there keep it, and the changes
-  show on their next BOL.
+- **Edit**: the same form; press **Save**. BOLs that haven't gone out yet follow the
+  change; one already out keeps where it was sent.
 - **Make default**: new orders go here.
 - **Deactivate**: it is no longer offered for new orders (and stops being the default). It stays
   on file, greyed, at the end of the list.
