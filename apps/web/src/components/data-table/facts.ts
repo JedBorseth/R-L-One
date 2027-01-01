@@ -47,16 +47,21 @@ export const factLength = (text: string, as?: SetAs): number => {
 /** On an element that is a fact and nothing else: `styles.css` keeps it from shrinking. */
 const FACT = "data-fact";
 
-/** What `el`'s own text is set as, in `cell`, whose heading says whether the column is of words. */
+/** Whether the heading of the column `cell` is in says it is one of words. */
+export const isWorded = (cell: Element) => {
+  const rows = cell.closest("table")?.tHead?.rows;
+  const heading = rows?.[rows.length - 1]?.cells[(cell as HTMLTableCellElement).cellIndex];
+  return WORDED.test(heading?.textContent ?? "");
+};
+
+/** What `el`'s own text is set as, in `cell`. */
 const setAs = (el: Element, cell: Element): SetAs => {
   const font = el.closest(".font-mono, .font-sans, td");
   // A customer's PO in an order's reference is drawn like our number beside it, but may be words.
   const theirs = el.closest("[data-ref] > :first-child") !== null;
   if (!theirs && font && font !== cell && font.matches(".font-mono")) return "code";
   if (el.matches("[data-name]")) return "words";
-  const row = cell.closest("table")?.tHead?.rows;
-  const heading = row?.[row.length - 1]?.cells[(cell as HTMLTableCellElement).cellIndex];
-  return WORDED.test(heading?.textContent ?? "") ? "words" : undefined;
+  return isWorded(cell) ? "words" : undefined;
 };
 
 /**

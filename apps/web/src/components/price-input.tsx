@@ -47,7 +47,7 @@ export function PriceInput({
         <Input
           {...props}
           ref={own}
-          className={cn(className, "min-w-28 pl-9")}
+          className={cn(className, "min-w-30 pr-1.5 pl-8")}
           onChange={(e) => {
             // Typed here: a price the second box could not read no longer stands.
             if (!crossing.current) setDraft(null);
@@ -70,7 +70,7 @@ export function PriceInput({
           title={twinRateText(twin)}
           data-cell={twinCell}
           placeholder={convertedPrice(props.placeholder, twin.per, beside)}
-          className={cn(className, "min-w-28 pl-9")}
+          className={cn(className, "min-w-30 pr-1.5 pl-8")}
           value={draft ?? convertedPrice(props.value, twin.per, beside, least)}
           onFocus={() => tell("focusin")}
           onChange={(e) => {
@@ -102,7 +102,7 @@ export function PriceInput({
 
 function Boxed({ sign, children }: { readonly sign: string; readonly children: ReactNode }) {
   return (
-    <span className="relative flex min-w-28 flex-1 items-center">
+    <span className="relative flex min-w-30 flex-1 items-center">
       <span className="text-muted-foreground pointer-events-none absolute left-2 text-xs">
         {sign}
       </span>

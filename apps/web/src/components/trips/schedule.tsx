@@ -137,7 +137,11 @@ function TripSelect({
         else toast.error(describeExit(exit) ?? "Could not plan it");
       }}
     >
-      <SelectTrigger size="sm" className="h-8 w-32" aria-label={`Trip for order ${orderText(row)}`}>
+      <SelectTrigger
+        size="sm"
+        className="h-8 w-32 in-data-fit-tight:w-30"
+        aria-label={`Trip for order ${orderText(row)}`}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

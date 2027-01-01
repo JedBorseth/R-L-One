@@ -587,6 +587,15 @@
 [data-fit-tight] th {
   white-space: normal;
 }
+/* And its cells give up some of the room around their words first. */
+@media screen {
+  [data-fit-tight] {
+    --row-px: 0.5rem;
+  }
+  html[data-density="compact"] [data-fit-tight] {
+    --row-px: 0.375rem;
+  }
+}
 [data-fit-tight] th > button {
   height: auto;
   min-height: 1.75rem;
