@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
+  atMost,
   InvalidState,
   IsoDate,
   ListPage,
@@ -12,6 +13,7 @@ import {
   PositiveInt,
   RowId,
   ValidationFailed,
+  within,
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { portalRequestKinds, portalRequestStatuses } from "./literals.ts";
@@ -210,11 +212,13 @@ export type AcceptQuoteRequestInput = typeof AcceptQuoteRequestInput.Type;
  */
 export const AcceptOrderRequestInput = Schema.Struct({
   id: RowId,
-  quantity: Schema.optionalKey(PositiveInt),
+  quantity: Schema.optionalKey(PositiveInt.check(atMost("quantity"))),
   dueOn: Schema.optionalKey(IsoDate),
   customerPo: Schema.optionalKey(Schema.String),
   /** The price staff accepted; omit for the proposed one. */
-  price: Schema.optionalKey(Schema.Number.check(Schema.isGreaterThanOrEqualTo(0))),
+  price: Schema.optionalKey(
+    Schema.Number.check(within("price")).check(Schema.isGreaterThanOrEqualTo(0)),
+  ),
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
   reply: Reply,
 });

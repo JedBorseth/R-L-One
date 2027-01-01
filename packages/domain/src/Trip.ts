@@ -7,12 +7,14 @@ import {
   AccountCode,
   InvalidState,
   IsoDate,
+  LIMITS,
   ListPage,
   NotFound,
   PageRequest,
   PrintedAddress,
   RowId,
   ValidationFailed,
+  within,
 } from "./Common.ts";
 import { DeliveryRestriction } from "./Customer.ts";
 import { DeliveryOutcome, DeliveryWindow, OrderInstructions, StopDelivery } from "./Delivery.ts";
@@ -390,7 +392,7 @@ export const SetTripStopsPayload = Schema.Struct({
     Schema.Array(
       Schema.Struct({
         pickupId: RowId,
-        afterStops: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+        afterStops: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: LIMITS.few })),
       }),
     ),
   ),
@@ -438,12 +440,16 @@ export const SaveTripPickupPayload = Schema.Struct({
   /** Null or left out: the supplier's own address. */
   supplierAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   /** A new stop: after this many delivery stops; default after the last. */
-  afterStops: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  afterStops: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: LIMITS.few })),
+  ),
   notes: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
   collections: Schema.Array(
     Schema.Struct({
       poLineId: RowId,
-      quantity: Schema.optionalKey(Schema.NullOr(Schema.Number.check(Schema.isGreaterThan(0)))),
+      quantity: Schema.optionalKey(
+        Schema.NullOr(Schema.Number.check(within("quantity")).check(Schema.isGreaterThan(0))),
+      ),
       pallets: Schema.optionalKey(Schema.NullOr(PickupPallets)),
     }),
   ).check(Schema.isMinLength(1), Schema.isMaxLength(200)),

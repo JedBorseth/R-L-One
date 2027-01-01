@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  atMost,
   Code,
   InsufficientStock,
   InvalidState,
@@ -553,13 +554,13 @@ export const ManualInvoiceLineInput = Schema.Struct({
    * `deliveryRef`. Defaults to the order line's.
    */
   deliveryRef: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   /**
    * Omit with a part to take the price `manualInvoiceLineDefaults` gives (the spec's
    * quantity break, else the customer's price); required without a part, or when neither
    * has a price.
    */
-  price: Schema.optionalKey(NonNegative),
+  price: Schema.optionalKey(NonNegative.check(atMost("price"))),
   /**
    * Defaults to the part's spec price unit with a part, else EAC (each). A `price` per area,
    * weight or pallet is saved as one per 1,000 pieces from the part's size, weight or pallet
@@ -583,17 +584,17 @@ export const ManualInvoiceLineInput = Schema.Struct({
    * Defaults to the part's cost. Required for a part that has none ('ENTER COST PRICE');
    * 0 for a line without a part.
    */
-  costPrice: Schema.optionalKey(NonNegative),
-  plussagePct: Schema.optionalKey(NonNegative),
+  costPrice: Schema.optionalKey(NonNegative.check(atMost("price"))),
+  plussagePct: Schema.optionalKey(NonNegative.check(atMost("percent"))),
   discountPct: Schema.optionalKey(Percent),
   /**
    * Not invoice-only: the free pallets of the line's part to issue from, adding up to the
    * quantity. Omit to issue from the part's free pallets, oldest first.
    */
   pallets: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ palletId: RowId, quantity: Positive })).check(
-      Schema.isMinLength(1),
-    ),
+    Schema.Array(
+      Schema.Struct({ palletId: RowId, quantity: Positive.check(atMost("pallets")) }),
+    ).check(Schema.isMinLength(1)),
   ),
 });
 export type ManualInvoiceLineInput = typeof ManualInvoiceLineInput.Type;
@@ -686,13 +687,13 @@ export type InvoiceableOrder = typeof InvoiceableOrder.Type;
 
 export const CreditNoteLineInput = Schema.Struct({
   invoiceLineId: RowId,
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   /**
    * Credit `quantity` at this price (per the invoice line's price unit) instead of the
    * invoiced price: a price credit, e.g. for an overcharge. It does not use up the quantity
    * left to credit; its value cannot exceed the line's value left to credit.
    */
-  price: Schema.optionalKey(NonNegative),
+  price: Schema.optionalKey(NonNegative.check(atMost("price"))),
 });
 export type CreditNoteLineInput = typeof CreditNoteLineInput.Type;
 
@@ -700,7 +701,7 @@ export type CreditNoteLineInput = typeof CreditNoteLineInput.Type;
 export const TaxCreditLineInput = Schema.Struct({
   invoiceLineId: RowId,
   /** The tax to take off, up to what credit notes left of it. */
-  taxValue: Positive,
+  taxValue: Positive.check(atMost("amount")),
   /**
    * Which tax, by its name in the line's `taxParts` ("PST" alone of GST and PST). Omitted: the
    * line's tax as a whole.
@@ -750,8 +751,8 @@ export const CreditOnAccountLineInput = Schema.Struct({
     Schema.isMinLength(1),
     Schema.isMaxLength(200),
   ),
-  quantity: Positive,
-  price: Positive,
+  quantity: Positive.check(atMost("quantity")),
+  price: Positive.check(atMost("price")),
   /** Per a number of pieces, or a lot price; defaults to EAC (each). */
   priceUnitCode: Schema.optionalKey(Code),
   /** Defaults to the customer's tax code. */
@@ -793,7 +794,7 @@ export const CreateDepositPayload = Schema.Struct({
   salesOrderNo: RowId,
   /** Before tax: an amount, or a percentage of the order's value (its lines and charges). */
   of: Schema.Union([
-    Schema.Struct({ amount: Positive }),
+    Schema.Struct({ amount: Positive.check(atMost("amount")) }),
     Schema.Struct({ percent: Positive.check(Schema.isLessThanOrEqualTo(100)) }),
   ]),
   /** Defaults to "Deposit on order N". */
@@ -876,9 +877,9 @@ export const PendingInvoiceLineChange = Schema.Struct({
    * shipped (a short delivery), which needs a `quantityReason`. More than was shipped is refused,
    * and so is a line of goods that is on no BOL.
    */
-  quantity: Schema.optionalKey(NonNegative),
+  quantity: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
   /** Per the line's price unit; the goods and tax are worked out again. */
-  price: Schema.optionalKey(NonNegative),
+  price: Schema.optionalKey(NonNegative.check(atMost("price"))),
   /** The line's tax code; its rate is read from the code. */
   taxCode: Schema.optionalKey(Code),
   customerPo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
@@ -898,9 +899,9 @@ export const PendingInvoiceNewLine = Schema.Struct({
   chargeType: Schema.optionalKey(Code),
   /** Required, unless a charge item gives it. */
   description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   /** For one; required unless the charge item has a price. */
-  price: Schema.optionalKey(NonNegative),
+  price: Schema.optionalKey(NonNegative.check(atMost("price"))),
   /** Defaults to the charge item's, else the delivery address's or its province's, else the customer's. */
   taxCode: Schema.optionalKey(Code),
   /** Defaults to the charge item's, else the default income account. */
@@ -936,7 +937,7 @@ export type UpdatePendingInvoicePayload = typeof UpdatePendingInvoicePayload.Typ
 export const ManualInvoiceLineDefaultsPayload = Schema.Struct({
   customerCode: AccountCode,
   partId: RowId,
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   /** Prices as they stood on this date; defaults to today. */
   invoiceDate: Schema.optionalKey(IsoDate),
   /** A deliver-to price for this address wins over the customer's default list. */

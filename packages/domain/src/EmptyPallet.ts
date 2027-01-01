@@ -5,6 +5,7 @@ import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
   AlreadyExists,
+  atMost,
   Code,
   InsufficientStock,
   InvalidState,
@@ -111,10 +112,10 @@ export const UpsertPalletSizeInput = Schema.Struct({
   stocked: Schema.Boolean,
   supplierCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
   /** The supplier's price per pallet, kept on file (needs a supplier and `costs.view`). */
-  price: Schema.optionalKey(Schema.NullOr(NonNegative)),
+  price: Schema.optionalKey(Schema.NullOr(NonNegative.check(atMost("price")))),
   minStock: Schema.optionalKey(PalletCount),
   orderQty: Schema.optionalKey(PalletCount),
-  weightKg: Schema.optionalKey(Schema.NullOr(NonNegative)),
+  weightKg: Schema.optionalKey(Schema.NullOr(NonNegative.check(atMost("weight")))),
   /** False retires the size. */
   active: Schema.optionalKey(Schema.Boolean),
 });
@@ -204,7 +205,7 @@ export const RaisePalletOrderInput = Schema.Struct({
       partId: RowId,
       quantity: PalletQuantity,
       /** Defaults to the supplier's price on file. */
-      price: Schema.optionalKey(NonNegative),
+      price: Schema.optionalKey(NonNegative.check(atMost("price"))),
     }),
   ).pipe(Schema.check(Schema.isMinLength(1))),
   dueOn: Schema.optionalKey(IsoDate),

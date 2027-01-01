@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  atMost,
   Code,
   dateText,
   InvalidState,
@@ -16,6 +17,7 @@ import {
   RowId,
   UnknownReference,
   ValidationFailed,
+  within,
 } from "./Common.ts";
 import { InvoiceDetail, InvoiceNo, InvoiceStatus, InvoiceType } from "./Invoice.ts";
 import { AccountingExport, PostingTotals } from "./PostingTotals.ts";
@@ -226,7 +228,7 @@ export type SaveAccountingYearPayload = typeof SaveAccountingYearPayload.Type;
 export const CreateAccountingYearPayload = Schema.Struct({
   ...SaveAccountingYearPayload.fields,
   firstOpenPeriodNo: Schema.optionalKey(PeriodNo),
-  closes: Schema.optionalKey(Schema.Int),
+  closes: Schema.optionalKey(Schema.Int.check(within("few"))),
 });
 export type CreateAccountingYearPayload = typeof CreateAccountingYearPayload.Type;
 
@@ -547,16 +549,16 @@ export type InvoiceAmendmentField = typeof InvoiceAmendmentField.Type;
 export const IssuedInvoiceLineChange = Schema.Struct({
   invoiceLineId: RowId,
   /** The quantity billed, to 2 decimals. The BOL, the order and stock keep theirs. */
-  quantity: Schema.optionalKey(NonNegative),
+  quantity: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
   /** To 3 decimals, per `priceUnitCode` (else the line's unit). */
-  price: Schema.optionalKey(NonNegative),
+  price: Schema.optionalKey(NonNegative.check(atMost("price"))),
   /**
    * Per area, weight or pallet, the price is saved as one per 1,000 pieces from the part's
    * size, weight or pallet quantity; refused when that is not on file.
    */
   priceUnitCode: Schema.optionalKey(Code),
   taxCode: Schema.optionalKey(Code),
-  costPrice: Schema.optionalKey(NonNegative),
+  costPrice: Schema.optionalKey(NonNegative.check(atMost("price"))),
   customerPo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
   /** The income account the line is charged to (an active `income_account` code). */
   incomeAccount: Schema.optionalKey(Code),

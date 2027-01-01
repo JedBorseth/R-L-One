@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
+  atMost,
   Code,
   InvalidState,
   IsoDate,
@@ -131,7 +132,7 @@ export class SupplierRequest extends Schema.Class<SupplierRequest>("SupplierRequ
 }) {}
 
 export const SupplierRequestBreakInput = Schema.Struct({
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   /** Default each (EAC). */
   unitCode: Schema.optionalKey(Code),
   /** Default `unitCode`, or MSF for board. */
@@ -154,7 +155,11 @@ export const SupplierRequestItemInput = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   /** Not with an item number. The description defaults to the grade and size. */
   board: Schema.optionalKey(
-    Schema.Struct({ materialId: RowId, width16ths: PositiveInt, length16ths: PositiveInt }),
+    Schema.Struct({
+      materialId: RowId,
+      width16ths: PositiveInt.check(atMost("sixteenths")),
+      length16ths: PositiveInt.check(atMost("sixteenths")),
+    }),
   ),
   breaks: Breaks,
 });
@@ -324,7 +329,9 @@ export class SupplierRequestRpcs extends RpcGroup.make(
     payload: {
       requestNo: PositiveInt,
       repliedOn: Schema.optionalKey(IsoDate),
-      prices: Schema.Array(Schema.Struct({ seq: PositiveInt, price: NonNegative })),
+      prices: Schema.Array(
+        Schema.Struct({ seq: PositiveInt, price: NonNegative.check(atMost("price")) }),
+      ),
       note: Schema.optionalKey(Schema.String),
     },
     success: SupplierRequest,
@@ -357,7 +364,7 @@ export class SupplierRequestRpcs extends RpcGroup.make(
         Schema.Struct({
           seq: PositiveInt,
           /** Another quantity than the one priced, counted as it was. */
-          quantity: Schema.optionalKey(Positive),
+          quantity: Schema.optionalKey(Positive.check(atMost("quantity"))),
         }),
       ),
       dueOn: Schema.optionalKey(IsoDate),

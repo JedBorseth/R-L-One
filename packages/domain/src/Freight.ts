@@ -6,6 +6,7 @@ import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
   AlreadyExists,
+  atMost,
   Code,
   NonNegative,
   NonNegativeUpTo,
@@ -14,6 +15,7 @@ import {
   RowId,
   UnknownReference,
   ValidationFailed,
+  within,
 } from "./Common.ts";
 import { FREIGHT_SERVICES } from "./FreightRates.ts";
 
@@ -59,7 +61,7 @@ const FreightDescription = Schema.String.check(Schema.isMinLength(1), Schema.isM
 /** Freight typed by staff: what the invoice line says and its amount. */
 export const FreightLineInput = Schema.Struct({
   description: FreightDescription,
-  amount: NonNegative,
+  amount: NonNegative.check(atMost("amount")),
 });
 export type FreightLineInput = typeof FreightLineInput.Type;
 
@@ -96,12 +98,16 @@ export const ProposeDespatchFreightPayload = Schema.Struct({
   lines: Schema.Array(
     Schema.Struct({
       salesOrderLineId: RowId,
-      quantity: Positive,
-      palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+      quantity: Positive.check(atMost("quantity")),
+      palletCount: Schema.optionalKey(
+        Schema.Int.check(within("pallets")).check(Schema.isGreaterThanOrEqualTo(0)),
+      ),
     }),
   ).check(Schema.isMinLength(1)),
   /** Pallets on the whole despatch; defaults to the lines' pallets. */
-  palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  palletCount: Schema.optionalKey(
+    Schema.Int.check(within("pallets")).check(Schema.isGreaterThanOrEqualTo(0)),
+  ),
   grossWeight: Schema.optionalKey(NonNegative),
   volume: Schema.optionalKey(NonNegative),
 });
@@ -252,7 +258,9 @@ export const ProposeFreightPayload = Schema.Struct({
    * address. Left out: its default delivery address, else the account's own.
    */
   deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
-  pallets: Schema.optionalKey(Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))),
+  pallets: Schema.optionalKey(
+    Schema.NullOr(Schema.Int.check(within("pallets")).check(Schema.isGreaterThanOrEqualTo(0))),
+  ),
   service: Schema.optionalKey(ServiceLevel),
 });
 export type ProposeFreightPayload = typeof ProposeFreightPayload.Type;

@@ -8,6 +8,7 @@ import {
   AddressPlace,
   AddressPlaceInput,
   AlreadyExists,
+  atMost,
   Code,
   InvalidState,
   ListPage,
@@ -90,8 +91,8 @@ const SupplierFields = {
   currencyCode: Schema.optionalKey(Code),
   taxCode: Schema.optionalKey(Schema.NullOr(Code)),
   isOutworker: Schema.optionalKey(Schema.Boolean),
-  boardMinMsf: Schema.optionalKey(NonNegative),
-  boardSmallOrderPremium: Schema.optionalKey(Schema.NullOr(NonNegative)),
+  boardMinMsf: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
+  boardSmallOrderPremium: Schema.optionalKey(Schema.NullOr(NonNegative.check(atMost("price")))),
   boardTolerancePct: Schema.optionalKey(
     NonNegative.pipe(Schema.check(Schema.isLessThanOrEqualTo(100))),
   ),

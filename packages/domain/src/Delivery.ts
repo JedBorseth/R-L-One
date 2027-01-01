@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { NonNegative, PositiveInt, RowId } from "./Common.ts";
+import { atMost, NonNegative, PositiveInt, RowId } from "./Common.ts";
 import { GeoPoint } from "./Geo.ts";
 
 /**
@@ -283,7 +283,7 @@ export const RECEIPT_NOTE_MAX = 500;
 /** What arrived of a BOL line that came up short: less than was shipped, 0 for none of it. */
 export const ShortLine = Schema.Struct({
   despatchLineId: RowId,
-  delivered: NonNegative,
+  delivered: NonNegative.check(atMost("quantity")),
 });
 export type ShortLine = typeof ShortLine.Type;
 

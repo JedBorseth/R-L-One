@@ -5,6 +5,7 @@ import * as Struct from "effect/Struct";
 import { Authentication } from "./Auth.ts";
 import {
   AlreadyExists,
+  atMost,
   Code,
   InvalidState,
   NotFound,
@@ -53,10 +54,7 @@ export const SaveDriverPayload = Schema.Struct({
 });
 export type SaveDriverPayload = typeof SaveDriverPayload.Type;
 
-const WeightLb = Schema.Number.check(
-  Schema.isGreaterThan(0),
-  Schema.isLessThanOrEqualTo(999_999_999),
-);
+const WeightLb = Schema.Number.check(Schema.isGreaterThan(0), atMost("weight"));
 const PalletInches = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }));
 
 /** The pallets a truck takes: its floor spots times how many high they stack. */

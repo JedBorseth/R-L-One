@@ -5,6 +5,7 @@ import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
   AlreadyExists,
+  atMost,
   InvalidState,
   IsoDate,
   NonNegative,
@@ -95,9 +96,9 @@ export const DEFAULT_TRUCK_ROLLS = 22;
 
 export const SetRollSupplierRuleInput = Schema.Struct({
   supplierCode: AccountCode,
-  minRolls: PositiveInt,
-  maxRolls: Schema.optionalKey(Schema.NullOr(PositiveInt)),
-  maxLbs: Schema.optionalKey(Schema.NullOr(Positive)),
+  minRolls: PositiveInt.check(atMost("pallets")),
+  maxRolls: Schema.optionalKey(Schema.NullOr(PositiveInt.check(atMost("pallets")))),
+  maxLbs: Schema.optionalKey(Schema.NullOr(Positive.check(atMost("quantity")))),
 });
 export type SetRollSupplierRuleInput = typeof SetRollSupplierRuleInput.Type;
 
@@ -307,7 +308,7 @@ export const PlanJobRollInput = Schema.Struct({
   /** Change this plan's roll instead of adding one. */
   planId: Schema.optionalKey(RowId),
   /** Linear feet to plan; null or omitted = work them out from the job. */
-  linFt: Schema.optionalKey(Schema.NullOr(Positive)),
+  linFt: Schema.optionalKey(Schema.NullOr(Positive.check(atMost("quantity")))),
 });
 export type PlanJobRollInput = typeof PlanJobRollInput.Type;
 
@@ -362,14 +363,14 @@ export const RaiseRollStockOrderInput = Schema.Struct({
   lines: Schema.Array(
     Schema.Struct({
       grade: GradeCode,
-      widthIn: Positive,
-      rolls: PositiveInt,
+      widthIn: Positive.check(atMost("inches")),
+      rolls: PositiveInt.check(atMost("pallets")),
       /** Pounds to order; default rolls x the width's full-roll weight. */
-      lbs: Schema.optionalKey(Positive),
+      lbs: Schema.optionalKey(Positive.check(atMost("quantity"))),
     }),
   ).pipe(Schema.check(Schema.isMinLength(1))),
   /** In the supplier's currency; defaults to the last price paid for each roll, else 0. */
-  pricePerTon: Schema.optionalKey(NonNegative),
+  pricePerTon: Schema.optionalKey(NonNegative.check(atMost("price"))),
   dueOn: Schema.optionalKey(IsoDate),
   notes: Schema.optionalKey(Schema.String),
 });
@@ -431,7 +432,7 @@ export class RollStockRpcs extends RpcGroup.make(
   }),
   /** Sets a job's set-up waste, linear feet added to its first roll. */
   Rpc.make("setJobRollWaste", {
-    payload: { woNo: PositiveInt, wasteLinFt: NonNegative },
+    payload: { woNo: PositiveInt, wasteLinFt: NonNegative.check(atMost("quantity")) },
     success: JobRolls,
     error: Schema.Union([NotFound, InvalidState]),
   }),

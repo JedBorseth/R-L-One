@@ -3,6 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
+  atMost,
   Code,
   InsufficientStock,
   InvalidState,
@@ -443,10 +444,10 @@ export class JobCloseOut extends Schema.Class<JobCloseOut>("JobCloseOut")({
 /** Leftovers of a job moved to trim as it is reconciled. */
 export const CloseOutTrimInput = Schema.Struct({
   materialId: RowId,
-  width16ths: PositiveInt,
-  length16ths: PositiveInt,
-  quantity: PositiveInt,
-  fromSheets: Schema.optionalKey(Positive),
+  width16ths: PositiveInt.check(atMost("sixteenths")),
+  length16ths: PositiveInt.check(atMost("sixteenths")),
+  quantity: PositiveInt.check(atMost("quantity")),
+  fromSheets: Schema.optionalKey(Positive.check(atMost("quantity"))),
   poRef: Schema.NullOr(Schema.String.check(Schema.isMaxLength(40))),
   acceptBelowCutOff: Schema.optionalKey(Schema.Boolean),
 });
@@ -457,15 +458,15 @@ export const CloseOutJobInput = Schema.Struct({
   /** The board really run (a board part); null when the job needs none. */
   boardPartId: Schema.NullOr(RowId),
   /** Sheets of it really used. */
-  sheets: NonNegative,
+  sheets: NonNegative.check(atMost("quantity")),
   /** Blanks out of a sheet of it, when it differs from what its size works out. */
-  numberUp: Schema.optionalKey(Positive),
+  numberUp: Schema.optionalKey(Positive.check(atMost("few"))),
   /** Good boxes really made: in stock, or made for a sample. */
-  goodQty: NonNegative,
+  goodQty: NonNegative.check(atMost("quantity")),
   /** Scrap and damaged, all steps. */
-  scrapQty: NonNegative,
+  scrapQty: NonNegative.check(atMost("quantity")),
   /** Pallets really made up. */
-  pallets: NonNegativeInt,
+  pallets: NonNegativeInt.check(atMost("pallets")),
   lastOffInitials: Schema.optionalKey(LastOffInitials),
   /**
    * Who ran the job's last step (an `operator` code): needed when good or scrap is booked on

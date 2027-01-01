@@ -4,11 +4,13 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  atMost,
   FlagIds,
   FollowFilters,
   InsufficientStock,
   InvalidState,
   IsoDate,
+  LIMITS,
   ListPage,
   ListSort,
   NonNegative,
@@ -21,6 +23,7 @@ import {
   PrintedAddress,
   RowId,
   ValidationFailed,
+  within,
 } from "./Common.ts";
 import { CreditStatus, CustomerCode, CustomerNotFound, DeliveryAddress } from "./Customer.ts";
 import { DespatchCustoms } from "./Customs.ts";
@@ -263,7 +266,7 @@ export const PageDespatchableLinesPayload = Schema.Struct({
 
 export const DespatchPalletInput = Schema.Struct({
   palletId: RowId,
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
 });
 
 /** Pallets of one size in a consignment: `pallets` pallets of `quantity` each. */
@@ -273,9 +276,15 @@ export const PalletGroup = Schema.Struct({
 });
 export type PalletGroup = typeof PalletGroup.Type;
 
+/** Pallets as they are typed: no more than there can be (`LIMITS`). */
+const TypedPalletGroup = Schema.Struct({
+  pallets: PositiveInt.check(atMost("pallets")),
+  quantity: Positive.check(atMost("quantity")),
+});
+
 export const DespatchLineInput = Schema.Struct({
   salesOrderLineId: RowId,
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   /** Close the order line even if less than outstanding ships. */
   completeLine: Schema.optionalKey(Schema.Boolean),
   /**
@@ -289,9 +298,11 @@ export const DespatchLineInput = Schema.Struct({
    */
   pallets: Schema.optionalKey(Schema.Array(DespatchPalletInput).check(Schema.isMinLength(1))),
   /** How many pallets the line went on (`nopallets`). Defaults to `palletGroups`' pallets. */
-  palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  palletCount: Schema.optionalKey(
+    Schema.Int.check(within("pallets")).check(Schema.isGreaterThanOrEqualTo(0)),
+  ),
   /** The line's pallets by size: they must hold its quantity, and make its `palletCount`. */
-  palletGroups: Schema.optionalKey(Schema.Array(PalletGroup)),
+  palletGroups: Schema.optionalKey(Schema.Array(TypedPalletGroup)),
   /**
    * The supplier ships it straight to the customer (a back-to-back despatch): no stock is
    * taken. Only for a line bought on a back-to-back PO that delivers to the customer.
@@ -346,12 +357,14 @@ export const CreateDespatchPayload = Schema.Struct({
   netWeight: Schema.optionalKey(ShipmentMeasure),
   volume: Schema.optionalKey(ShipmentMeasure),
   /** How many pallets the consignment went on. Defaults to the groups' or the lines' pallets. */
-  palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  palletCount: Schema.optionalKey(
+    Schema.Int.check(within("pallets")).check(Schema.isGreaterThanOrEqualTo(0)),
+  ),
   /**
    * The pallets by size. Their pallets times quantity must add up to the quantity despatched,
    * and their pallets to `palletCount` when both are given.
    */
-  palletGroups: Schema.optionalKey(Schema.Array(PalletGroup)),
+  palletGroups: Schema.optionalKey(Schema.Array(TypedPalletGroup)),
   /** A retried request with the same key returns the despatch already made. */
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
   /**
@@ -672,7 +685,9 @@ export const DespatchDetail = Schema.Struct({
 });
 export type DespatchDetail = typeof DespatchDetail.Type;
 
-const palletCountInput = Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)));
+const palletCountInput = Schema.NullOr(
+  Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: LIMITS.pallets })),
+);
 
 /**
  * What was typed wrong on a BOL, put right without cancelling it (docs/transport.md,
@@ -899,14 +914,16 @@ export type DraftDespatchStatus = typeof DraftDespatchStatus.Type;
 /** A line of a draft: what is to ship against one order line, without choosing pallets. */
 export const DraftDespatchLineInput = Schema.Struct({
   salesOrderLineId: RowId,
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   /** Close the order line on confirming even if less than outstanding ships. */
   completeLine: Schema.optionalKey(Schema.Boolean),
   /** As on `createDespatch`: omit for the earliest instalment owed, null for none. */
   callOffId: Schema.optionalKey(Schema.NullOr(RowId)),
-  palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  palletCount: Schema.optionalKey(
+    Schema.Int.check(within("pallets")).check(Schema.isGreaterThanOrEqualTo(0)),
+  ),
   /** As on `createDespatch`: the line's pallets by size. */
-  palletGroups: Schema.optionalKey(Schema.Array(PalletGroup)),
+  palletGroups: Schema.optionalKey(Schema.Array(TypedPalletGroup)),
   /** The supplier ships it straight to the customer (back-to-back). */
   dropShip: Schema.optionalKey(Schema.Boolean),
   /** As on `createDespatch`: the customer's PO for a line that has none, saved straight away. */
@@ -934,8 +951,10 @@ export const CreateDraftDespatchPayload = Schema.Struct({
   grossWeight: Schema.optionalKey(ShipmentMeasure),
   netWeight: Schema.optionalKey(ShipmentMeasure),
   volume: Schema.optionalKey(ShipmentMeasure),
-  palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
-  palletGroups: Schema.optionalKey(Schema.Array(PalletGroup)),
+  palletCount: Schema.optionalKey(
+    Schema.Int.check(within("pallets")).check(Schema.isGreaterThanOrEqualTo(0)),
+  ),
+  palletGroups: Schema.optionalKey(Schema.Array(TypedPalletGroup)),
   /** The trip whose drops it prepares; the BOL joins the trip when the draft is confirmed. */
   tripNo: Schema.optionalKey(RowId),
   /** As on `createDespatch`. */
@@ -1075,8 +1094,10 @@ export const ConfirmDraftDespatchPayload = Schema.Struct({
     Schema.Array(
       Schema.Struct({
         salesOrderLineId: RowId,
-        quantity: Positive,
-        palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+        quantity: Positive.check(atMost("quantity")),
+        palletCount: Schema.optionalKey(
+          Schema.Int.check(within("pallets")).check(Schema.isGreaterThanOrEqualTo(0)),
+        ),
         completeLine: Schema.optionalKey(Schema.Boolean),
         /** As on `createDespatch`: the customer's PO for a line that has none. */
         customerPo: Schema.optionalKey(Schema.String),
@@ -1085,7 +1106,9 @@ export const ConfirmDraftDespatchPayload = Schema.Struct({
   ),
   grossWeight: Schema.optionalKey(ShipmentMeasure),
   netWeight: Schema.optionalKey(ShipmentMeasure),
-  palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  palletCount: Schema.optionalKey(
+    Schema.Int.check(within("pallets")).check(Schema.isGreaterThanOrEqualTo(0)),
+  ),
   ...ShippingAnswers,
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });

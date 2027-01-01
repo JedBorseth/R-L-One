@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  atMost,
   InsufficientStock,
   InvalidState,
   IsoDate,
@@ -337,7 +338,7 @@ export const UseStockBoardInput = Schema.Struct({
   woNo: PositiveInt,
   stockPartId: RowId,
   /** Sheets the job takes from stock, with no overs (issuing adds any overage). */
-  sheets: PositiveInt,
+  sheets: PositiveInt.check(atMost("quantity")),
   note: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(1000)))),
 });
 export type UseStockBoardInput = typeof UseStockBoardInput.Type;
@@ -347,11 +348,11 @@ export const DecideBoardSourcingInput = Schema.Struct({
   id: RowId,
   choice: BoardDecisionChoice,
   /** Sheets to use from stock, or to order. */
-  sheets: PositiveInt,
+  sheets: PositiveInt.check(atMost("quantity")),
   stockPartId: Schema.optionalKey(RowId),
   supplierCode: Schema.optionalKey(AccountCode),
   /** Order: defaults to the supplier's band price for the area when the PO is raised. */
-  pricePerMsf: Schema.optionalKey(NonNegative),
+  pricePerMsf: Schema.optionalKey(NonNegative.check(atMost("price"))),
   /** Order: defaults to the job's board required date. */
   dueOn: Schema.optionalKey(IsoDate),
   /** Order, when the item has mill scores: order the sheets with them (the default) or plain. */
@@ -370,7 +371,7 @@ export type DecideBoardSourcingInput = typeof DecideBoardSourcingInput.Type;
 /** The stock sheets to issue as a decision is processed: `IssueMaterialInput`'s own rules. */
 export const IssueDecidedBoardInput = Schema.Struct({
   /** Sheets issued to the job. */
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   /**
    * The decision's `decidedAt` when the user opened it: refused if it was decided again since, on
    * other sheets than the ones they saw.

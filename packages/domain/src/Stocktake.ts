@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  atMost,
   Code,
   InvalidState,
   NonNegative,
@@ -260,7 +261,7 @@ export class StocktakeOverlap extends Schema.TaggedError<StocktakeOverlap>()("St
 /** One row of an imported count file. */
 export const StocktakeImportRow = Schema.Struct({
   code: Schema.String,
-  quantity: NonNegative,
+  quantity: NonNegative.check(atMost("quantity")),
   locationCode: Schema.optionalKey(Code),
   /**
    * The quantity is the line's whole count, as in the exported count list, not one more pallet
@@ -361,7 +362,7 @@ export class StocktakeRpcs extends RpcGroup.make(
        */
       locationCode: Schema.optionalKey(Code),
       /** Added to the line's count: count each pallet or stack as you go. */
-      quantity: NonNegative,
+      quantity: NonNegative.check(atMost("quantity")),
       /**
        * It has a count already (`AlreadyCounted`): take this one instead of the earlier ones,
        * or as well.
@@ -415,7 +416,7 @@ export class StocktakeRpcs extends RpcGroup.make(
   }),
   /** Correct how many a count says. Its time stays, as the stock was counted then. */
   Rpc.make("changeStocktakeCount", {
-    payload: { id: RowId, quantity: NonNegative },
+    payload: { id: RowId, quantity: NonNegative.check(atMost("quantity")) },
     success: StocktakeCount,
     error: Schema.Union([NotFound, InvalidState]),
   }),

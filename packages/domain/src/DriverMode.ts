@@ -3,7 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { CollectionTrip } from "./CollectionTrip.ts";
-import { InvalidState, IsoDate, NotFound, RowId, ValidationFailed } from "./Common.ts";
+import { InvalidState, IsoDate, NotFound, RowId, ValidationFailed, within } from "./Common.ts";
 import {
   DeliveryCounts,
   DeliveryOutcome,
@@ -212,7 +212,9 @@ export class DriverRpcs extends RpcGroup.make(
       tripNo: TripNo,
       poLineId: RowId,
       collected: Schema.Boolean,
-      quantity: Schema.optionalKey(Schema.Number.check(Schema.isGreaterThan(0))),
+      quantity: Schema.optionalKey(
+        Schema.Number.check(within("quantity")).check(Schema.isGreaterThan(0)),
+      ),
     },
     success: CollectionTrip,
     error: Schema.Union([NotFound, ValidationFailed]),
