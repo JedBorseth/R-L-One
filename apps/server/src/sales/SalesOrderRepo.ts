@@ -98,6 +98,7 @@ import { OrderLineAmendments, repriceNote } from "./OrderLineAmendments.ts";
 import { OrderPriceCuts } from "./OrderPriceCuts.ts";
 import { type LinePricing, OrderPricing, type PriceOnFile } from "./OrderPricing.ts";
 import { ORDER_QUOTES } from "./orderQuotes.ts";
+import { orderTaken } from "./orderTaken.ts";
 import { PART_PAID, PREPAYMENT_DUE, PREPAYMENT_JSON } from "./prepayment.ts";
 import { asPieceUnit, typedLinePrice } from "./priceUnits.ts";
 
@@ -959,6 +960,7 @@ export class SalesOrderRepo extends Context.Service<
                  OR ${customerMatches(sql, "so.customer_code", pattern)})`,
           );
         }
+        if (input.taken) where.push(sql.literal(orderTaken()));
         if (input.statuses?.length) where.push(sql`so.status IN ${sql.in(input.statuses)}`);
         if (input.acknowledgements?.length) {
           where.push(sql`so.acknowledgement IN ${sql.in(input.acknowledgements)}`);

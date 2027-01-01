@@ -16,8 +16,13 @@ import { taxProblemOptions } from "@/components/customers/customer-meta";
 import { signedValue } from "@/components/invoices/invoice-meta";
 import { orderStageLabel } from "@/components/orders/order-stage";
 import { orderStatusText } from "@/components/orders/order-status";
-import { poCategoryLabels, poSendStateLabels, poTypeLabels } from "@/components/purchasing/po-meta";
-import type { PoRow } from "@/components/purchasing/po-table";
+import {
+  NO_PRICE,
+  poCategoryLabels,
+  poSendStateLabels,
+  poTypeLabels,
+} from "@/components/purchasing/po-meta";
+import { nothingPriced, type PoRow } from "@/components/purchasing/po-table";
 import { statusText } from "@/components/status-badge";
 import { categoryLabels, levelLabels, type StockLevel } from "@/components/stock/model";
 import { type CsvColumn, cents, yesNo } from "@/lib/csv";
@@ -251,8 +256,13 @@ export const purchaseOrderCsvColumns: ReadonlyArray<CsvColumn<PoRow>> = [
   { header: "Open lines", value: (p) => p.openLines },
   { header: "Overdue lines", value: (p) => p.overdueLines },
   { header: "Follow-ups", value: (p) => p.openFollowUps },
-  { header: "Value", value: (p) => cents(p.totalValue) },
-  { header: "Still to come", value: (p) => cents(p.outstandingValue) },
+  { header: "Value", value: (p) => (nothingPriced(p) ? NO_PRICE : cents(p.totalValue)) },
+  {
+    header: "Still to come",
+    value: (p) =>
+      p.outstandingValue === 0 && p.outstandingNoPrice > 0 ? NO_PRICE : cents(p.outstandingValue),
+  },
+  { header: "Lines with no price", value: (p) => p.noPriceLines },
   { header: "Currency", value: (p) => p.currencyCode },
 ];
 

@@ -113,7 +113,7 @@ test("late jobs and orders taken lead to the lists behind them", async ({ page, 
 
   await page.goto("/");
   await page.getByRole("link", { name: /^Today: / }).click();
-  await expect(page).toHaveURL(/\/orders\?.*range=today/);
+  await expect(page).toHaveURL(/\/orders\?view=taken&range=today/);
   await page.getByRole("textbox", { name: "Search" }).fill(code);
   await expect(page.getByRole("row").filter({ hasText: String(orderNo) })).toBeVisible();
 
@@ -122,6 +122,31 @@ test("late jobs and orders taken lead to the lists behind them", async ({ page, 
   await expect(page).toHaveURL(/\/order-lines\?dueTo=/);
   await pickCustomer(page, code);
   await expect(page.getByRole("row").filter({ hasText: `${orderNo}/1` })).toBeVisible();
+});
+
+test("the on-time figure opens the deliveries it counts, late ones not shipped included", async ({
+  page,
+  request,
+}) => {
+  const { code, orderNo } = await lateOrderToday(request);
+  await openDashboard(page);
+  await page.getByRole("link", { name: /^On-time shipping, this week/ }).click();
+  await expect(page).toHaveURL(/\/reports\/on-time-shipping\?from=.*to=/);
+  await expect(page.getByRole("heading", { level: 1, name: "On-time shipping" })).toBeVisible();
+  await expect(page.getByTestId("on-time-share")).toContainText(/\d+ of \d+ on or before due/, {
+    timeout: 30_000,
+  });
+
+  // One line, due and never shipped: on no BOL, and late all the same, once.
+  const url = new URL(page.url());
+  url.searchParams.set("customer", code);
+  await page.goto(url.pathname + url.search);
+  await expect(page.getByTestId("on-time-share")).toHaveText("0% · 0 of 1 on or before due", {
+    timeout: 30_000,
+  });
+  const row = page.getByRole("row").filter({ hasText: `${orderNo}/1` });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Late, not all shipped");
 });
 
 test("the At risk panel lists the jobs and orders that are late", async ({ page, request }) => {

@@ -47,7 +47,8 @@ On **Details**:
   hover), **Description**, **Due**, **Expected** (the ETA from [Expected
   deliveries](expected-deliveries.md), when it is not the due date) and **When** (how late or how
   soon it is expected), **Received** against ordered, **Price** (per MSF for board, per ton for rolls, per unit
-  otherwise), **Value** and **Status**. The rest have a column only when a line on the PO uses
+  otherwise), **Value** (a line nobody has priced says **No price** in both, and the Summary says how
+  many lines its value leaves out) and **Status**. The rest have a column only when a line on the PO uses
   them: **Job** (and its step, for outwork), **For order**, **Customer** and **Item** (what the
   goods are for, all links), **Supplier's PO**, **Mill scores**, **Supplier ref**, **Pack**,
   **Charge to** (expense coding), **Weight and length** and **Per MSF** (rolls), **Sent out**,

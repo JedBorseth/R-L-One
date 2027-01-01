@@ -55,10 +55,12 @@ export function PageHeader({
 }) {
   return (
     <header className="flex flex-col gap-4 compact:items-center compact:gap-x-4 compact:gap-y-2 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
-      <div className="min-w-0 space-y-1 compact:flex compact:flex-wrap compact:items-baseline compact:gap-x-3 compact:space-y-0 sm:flex-1 sm:basis-64">
+      {/* No wider than the page: in a column its items are as wide as what is in them. */}
+      <div className="max-w-full min-w-0 space-y-1 compact:flex compact:flex-wrap compact:items-baseline compact:gap-x-3 compact:space-y-0 sm:flex-1 sm:basis-64">
         <DashboardBackLink className="compact:basis-full" />
         {eyebrow && <div className="text-muted-foreground text-xs font-medium">{eyebrow}</div>}
-        <h1 className="text-foreground truncate text-2xl font-semibold tracking-[-0.02em] compact:max-w-full compact:text-lg">
+        {/* On a phone a long title takes more lines: there is no hovering over it for the rest. */}
+        <h1 className="text-foreground text-2xl max-sm:wrap-anywhere sm:truncate font-semibold tracking-[-0.02em] compact:max-w-full compact:text-lg">
           {title}
         </h1>
         {description && (
@@ -132,6 +134,7 @@ export type Trend = "up" | "down" | "flat";
  */
 export function StatCard({
   label,
+  link,
   value,
   icon: Icon,
   delta,
@@ -142,6 +145,8 @@ export function StatCard({
   className,
 }: {
   readonly label: string;
+  /** The list of what it counts, opened by a click anywhere on it. */
+  readonly link?: LinkProps;
   readonly value: ReactNode;
   readonly icon?: ComponentType<{ className?: string }>;
   readonly delta?: { readonly value: string; readonly trend: Trend } | undefined;
@@ -163,12 +168,19 @@ export function StatCard({
     <section
       className={cn(
         "bg-card text-card-foreground shadow-card relative flex flex-col overflow-hidden rounded-xl p-5 compact:rounded-md compact:flex-row compact:flex-wrap compact:content-start compact:items-baseline compact:gap-x-2 compact:gap-y-0.5 compact:px-3 compact:py-2",
+        link && "hover:bg-muted/60 transition-colors",
         className,
       )}
     >
       <div className="text-muted-foreground flex items-center gap-2 text-[13px] font-medium compact:basis-full compact:text-xs">
         {Icon && <Icon className="size-4" />}
-        {label}
+        {link ? (
+          <Link {...link} className="after:absolute after:inset-0">
+            {label}
+          </Link>
+        ) : (
+          label
+        )}
       </div>
       <div className="mt-3 flex items-end justify-between gap-3 compact:mt-0">
         <div className="text-[1.75rem] leading-none font-semibold tracking-[-0.03em] compact:text-lg compact:leading-6">

@@ -967,6 +967,7 @@ export const RPC_PERMISSIONS = {
   getProofOfDelivery: "despatch.view",
   getPastReceipt: "despatch.view",
   listDespatchHistory: "despatch.view",
+  onTimeDeliveries: "despatch.view",
   pageDespatchHistory: "despatch.view",
   despatchTimingCounts: "despatch.view",
   // Delivery requirements (SOPe017): despatch staff and Production move due dates and note

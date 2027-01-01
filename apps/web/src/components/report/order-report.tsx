@@ -17,7 +17,7 @@ import {
   SupplierLink,
 } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-import { hasNoPrice, homeValue, outstandingValue } from "@/components/purchasing/po-meta";
+import { hasNoPrice, homeValue, NO_PRICE, outstandingValue } from "@/components/purchasing/po-meta";
 import { QueryView } from "@/components/query-view";
 import {
   date,
@@ -310,9 +310,6 @@ const homeTotal = (value: (l: PoLine) => number | null) => (lines: ReadonlyArray
 
 /** Said by the reports that total `poColumns`' money; `purchaseOrderNotes` says what is left out. */
 export const PO_TOTALS_NOTE = "Totals are in C$ at each PO's exchange rate.";
-
-/** A line nobody has put a price on yet: not known, and no $0.00. */
-const NO_PRICE = "No price";
 
 export const poColumns = {
   po: {

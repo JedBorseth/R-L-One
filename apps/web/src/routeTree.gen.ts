@@ -110,6 +110,7 @@ import { Route as StaffReportsMaterialStockRouteImport } from './routes/_staff/r
 import { Route as StaffReportsMaterialStockValuationRouteImport } from './routes/_staff/reports/material-stock-valuation'
 import { Route as StaffReportsMinimumStockRouteImport } from './routes/_staff/reports/minimum-stock'
 import { Route as StaffReportsOeeRouteImport } from './routes/_staff/reports/oee'
+import { Route as StaffReportsOnTimeShippingRouteImport } from './routes/_staff/reports/on-time-shipping'
 import { Route as StaffReportsOrdersDueRouteImport } from './routes/_staff/reports/orders-due'
 import { Route as StaffReportsOutstandingOrdersRouteImport } from './routes/_staff/reports/outstanding-orders'
 import { Route as StaffReportsOutstandingOrdersByCustomerRouteImport } from './routes/_staff/reports/outstanding-orders-by-customer'
@@ -744,6 +745,12 @@ const StaffReportsOeeRoute = StaffReportsOeeRouteImport.update({
   path: '/reports/oee',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffReportsOnTimeShippingRoute =
+  StaffReportsOnTimeShippingRouteImport.update({
+    id: '/reports/on-time-shipping',
+    path: '/reports/on-time-shipping',
+    getParentRoute: () => StaffRoute,
+  } as any)
 const StaffReportsOrdersDueRoute = StaffReportsOrdersDueRouteImport.update({
   id: '/reports/orders-due',
   path: '/reports/orders-due',
@@ -1395,6 +1402,7 @@ export interface FileRoutesByFullPath {
   '/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
   '/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
   '/reports/oee': typeof StaffReportsOeeRoute
+  '/reports/on-time-shipping': typeof StaffReportsOnTimeShippingRoute
   '/reports/orders-due': typeof StaffReportsOrdersDueRoute
   '/reports/outstanding-orders': typeof StaffReportsOutstandingOrdersRoute
   '/reports/outstanding-orders-by-customer': typeof StaffReportsOutstandingOrdersByCustomerRoute
@@ -1603,6 +1611,7 @@ export interface FileRoutesByTo {
   '/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
   '/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
   '/reports/oee': typeof StaffReportsOeeRoute
+  '/reports/on-time-shipping': typeof StaffReportsOnTimeShippingRoute
   '/reports/orders-due': typeof StaffReportsOrdersDueRoute
   '/reports/outstanding-orders': typeof StaffReportsOutstandingOrdersRoute
   '/reports/outstanding-orders-by-customer': typeof StaffReportsOutstandingOrdersByCustomerRoute
@@ -1813,6 +1822,7 @@ export interface FileRoutesById {
   '/_staff/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
   '/_staff/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
   '/_staff/reports/oee': typeof StaffReportsOeeRoute
+  '/_staff/reports/on-time-shipping': typeof StaffReportsOnTimeShippingRoute
   '/_staff/reports/orders-due': typeof StaffReportsOrdersDueRoute
   '/_staff/reports/outstanding-orders': typeof StaffReportsOutstandingOrdersRoute
   '/_staff/reports/outstanding-orders-by-customer': typeof StaffReportsOutstandingOrdersByCustomerRoute
@@ -2023,6 +2033,7 @@ export interface FileRouteTypes {
     | '/reports/material-stock-valuation'
     | '/reports/minimum-stock'
     | '/reports/oee'
+    | '/reports/on-time-shipping'
     | '/reports/orders-due'
     | '/reports/outstanding-orders'
     | '/reports/outstanding-orders-by-customer'
@@ -2231,6 +2242,7 @@ export interface FileRouteTypes {
     | '/reports/material-stock-valuation'
     | '/reports/minimum-stock'
     | '/reports/oee'
+    | '/reports/on-time-shipping'
     | '/reports/orders-due'
     | '/reports/outstanding-orders'
     | '/reports/outstanding-orders-by-customer'
@@ -2440,6 +2452,7 @@ export interface FileRouteTypes {
     | '/_staff/reports/material-stock-valuation'
     | '/_staff/reports/minimum-stock'
     | '/_staff/reports/oee'
+    | '/_staff/reports/on-time-shipping'
     | '/_staff/reports/orders-due'
     | '/_staff/reports/outstanding-orders'
     | '/_staff/reports/outstanding-orders-by-customer'
@@ -3295,6 +3308,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffReportsOeeRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/reports/on-time-shipping': {
+      id: '/_staff/reports/on-time-shipping'
+      path: '/reports/on-time-shipping'
+      fullPath: '/reports/on-time-shipping'
+      preLoaderRoute: typeof StaffReportsOnTimeShippingRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/reports/orders-due': {
       id: '/_staff/reports/orders-due'
       path: '/reports/orders-due'
@@ -4112,6 +4132,7 @@ interface StaffRouteChildren {
   StaffReportsMaterialStockValuationRoute: typeof StaffReportsMaterialStockValuationRoute
   StaffReportsMinimumStockRoute: typeof StaffReportsMinimumStockRoute
   StaffReportsOeeRoute: typeof StaffReportsOeeRoute
+  StaffReportsOnTimeShippingRoute: typeof StaffReportsOnTimeShippingRoute
   StaffReportsOrdersDueRoute: typeof StaffReportsOrdersDueRoute
   StaffReportsOutstandingOrdersRoute: typeof StaffReportsOutstandingOrdersRoute
   StaffReportsOutstandingOrdersByCustomerRoute: typeof StaffReportsOutstandingOrdersByCustomerRoute
@@ -4307,6 +4328,7 @@ const StaffRouteChildren: StaffRouteChildren = {
     StaffReportsMaterialStockValuationRoute,
   StaffReportsMinimumStockRoute: StaffReportsMinimumStockRoute,
   StaffReportsOeeRoute: StaffReportsOeeRoute,
+  StaffReportsOnTimeShippingRoute: StaffReportsOnTimeShippingRoute,
   StaffReportsOrdersDueRoute: StaffReportsOrdersDueRoute,
   StaffReportsOutstandingOrdersRoute: StaffReportsOutstandingOrdersRoute,
   StaffReportsOutstandingOrdersByCustomerRoute:

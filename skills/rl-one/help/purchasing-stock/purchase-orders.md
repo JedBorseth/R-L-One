@@ -30,6 +30,8 @@ Purchasing → **Purchase orders** (type `po` in the command menu). Needs `purch
   tiles and charts away.
 - The table: **PO**, **Supplier**, **Type**, **Ordered**, **Expected**, **Status**, **Sent**,
   **Lines**, **Value** (costs only). **Account** (the supplier code) can be switched on.
+- **Value** says **No price** while nobody has put a price on any of the order's lines, and "+ 1
+  with no price" after the value of one that is priced in part.
 - **Sent** shows **Sent** and the date it was last marked sent, **Printed** and the date (marked
   printed from [Print board orders](print-board-orders.md), never marked sent), **Changed since
   sent** (unlocked and changed after it was sent, so the supplier has the old one), or **Not sent**.

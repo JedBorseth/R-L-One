@@ -167,7 +167,7 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
         title={
           <span className="flex items-center gap-3">
             <SupplierMark name={supplier.name} outworker={supplier.isOutworker} size="lg" />
-            <span className="min-w-0 truncate">{supplier.name}</span>
+            <span className="min-w-0 sm:truncate">{supplier.name}</span>
           </span>
         }
         description={

@@ -23,7 +23,7 @@ or remove panels with **Customize** ([Your dashboard](dashboard.md)).
 | Supplier on-time | Which suppliers deliver by the due date, worst first, and how long each takes (below) | Overview, Purchasing |
 | Late | Open jobs and order lines past their due date, most overdue first (jobs only on Shop floor) | Overview, Sales, Production, Shop floor, Purchasing |
 | At risk | Jobs that **will be late** (the last step is planned after the due date), so there is time to act, and jobs **already late** with the machine each is at. Order lines nobody is making are in both lists too: goods on a PO expected after the line is due, and any line past its date, with its PO and when that is expected, "Made, not shipped" or "No job or PO". Click a job's **due date** to give it a new one, with why. **Runs before its goods are in** lists jobs planned before their board, or their work back from a supplier, is due. **Later than promised** lists every order line given a later date than the customer was promised, made here, bought in or from stock: customers who don't know yet first, with whom to call and **Mark told**, then the **Next step** and whose job it is: click it, or **Set**, to change it. In a narrow panel the job, the promised date and whom to call are in the tooltips. The same list is under the planning board, and is what Claude gives when asked what needs attention. Needs `production.view` | Overview, Sales, Production |
-| Orders taken | Orders received today, this week and this month (cancelled left out) and the open order book | Overview, Sales, Quoting |
+| Orders taken | Orders received today, this week and this month (cancelled left out) and the open order book; each opens the orders it counts | Overview, Sales, Quoting |
 | Sales this month, Jobs in production, To issue | Headline figures | Overview (Accounts: sales and to issue) |
 | Net sales | Invoiced goods less credit notes, by month, last 12 months | Overview, Accounts |
 | Top customers | Net sales by customer, last 12 months | Overview, Accounts |
@@ -139,8 +139,8 @@ The owner's daily figures, under the work queues:
 - **On-time shipping**, this week and this month: deliveries shipped on or before their due date
   ("3 of 4 on or before due"). When we moved a date, the day first promised counts, not the new
   one, unless the customer asked for it or the first date was a mistake. A delivery that is late now
-  and not all shipped counts as late too, however old, by the date it is due now. It opens the lines
-  shipped this week.
+  and not all shipped counts as late too, however old, by the date it is due now. It opens
+  [On-time shipping](../despatch-finance/report-on-time-shipping.md), which lists them.
 - **Downtime** this week, with the top reason and the machine with most down hours.
 - **Quotes won** this week and this month, and their value. It opens the quotes the customer accepted
   this week.

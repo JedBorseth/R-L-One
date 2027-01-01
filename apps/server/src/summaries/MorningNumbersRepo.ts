@@ -4,6 +4,8 @@ import {
   efficiencyOf,
   type IsoDate,
   type MorningNumbers,
+  type OnTimeDeliveriesInput,
+  OnTimeDelivery,
   type WeekDowntime,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -11,11 +13,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { ARRIVAL, ARRIVAL_JOINS, ARRIVED_ON } from "../despatch/onTime.ts";
+import { onTimeDeliveries } from "../despatch/onTimeDeliveries.ts";
 import { addDays } from "../production/Calendar.ts";
 import { ProductionReportRepo } from "../production/ProductionReportRepo.ts";
 import { wonBetween } from "../quoting/wonSql.ts";
-import { outstandingDeliveries, shipmentPromisedOn } from "../sales/deliveries.ts";
 import { monthOf, weekStart } from "./SummaryRepo.ts";
 
 const round = (value: number, places: number) => {
@@ -65,6 +66,8 @@ export const weekDowntime = (from: IsoDate, lines: ReadonlyArray<DowntimeLine>):
   ),
 });
 
+const decodeDeliveries = Schema.decodeUnknownEffect(Schema.Array(OnTimeDelivery));
+
 const Counts = Schema.Struct({ delivered: Schema.Int, onTime: Schema.Int });
 const Won = Schema.Struct({ count: Schema.Int, value: Schema.Number });
 const decodeRow = Schema.decodeUnknownEffect(
@@ -88,6 +91,8 @@ export class MorningNumbersRepo extends Context.Service<
   MorningNumbersRepo,
   {
     readonly get: (input: DashboardSummaryInput) => Effect.Effect<MorningNumbers>;
+    /** The deliveries its on-time shipping counts, one by one, the earliest due first. */
+    readonly onTime: (input: OnTimeDeliveriesInput) => Effect.Effect<ReadonlyArray<OnTimeDelivery>>;
   }
 >()("rl-one/summaries/MorningNumbersRepo") {
   static readonly layer = Layer.effect(
@@ -96,6 +101,37 @@ export class MorningNumbersRepo extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const reports = yield* ProductionReportRepo;
 
+      const listOnTime = Effect.fn("MorningNumbersRepo.onTime")(function* ({
+        from,
+        to,
+        customerCode,
+      }: OnTimeDeliveriesInput) {
+        return yield* sql`
+          WITH ${onTimeDeliveries(sql, from, to)}
+          SELECT j.line_id AS "salesOrderLineId", j.call_off_id AS "callOffId",
+                 co.seq AS "callOffSeq", l.order_no AS "orderNo", l.line_no AS "lineNo",
+                 coalesce(nullif(l.customer_po, ''), so.customer_po) AS "customerPo",
+                 so.customer_code AS "customerCode", c.name AS "customerName",
+                 p.part_no AS "partNo",
+                 coalesce(nullif(l.description, ''), p.description) AS description,
+                 j.due_on::text AS "dueOn", j.last_on::text AS "shippedOn",
+                 j.despatch_no AS "despatchNo",
+                 CASE WHEN NOT j.on_its_way THEN j.arrived_on::text END AS "deliveredOn",
+                 j.to_ship::float8 AS "toShip", j.result,
+                 CASE j.result WHEN 'not_shipped' THEN ${to}::date - j.due_on
+                               WHEN 'not_delivered' THEN NULL
+                               ELSE j.arrived_on - j.due_on END AS "daysLate"
+          FROM judged j
+          JOIN sales_order_lines l ON l.id = j.line_id
+          JOIN sales_orders so ON so.order_no = l.order_no
+          JOIN customers c ON c.code = so.customer_code
+          JOIN parts p ON p.id = l.part_id
+          LEFT JOIN sales_order_call_offs co ON co.id = j.call_off_id
+          WHERE ${customerCode === undefined ? sql`true` : sql`so.customer_code = ${customerCode}`}
+          ORDER BY j.due_on, l.order_no, l.line_no, co.seq
+        `.pipe(Effect.flatMap(decodeDeliveries), Effect.orDie);
+      });
+
       const get = Effect.fn("MorningNumbersRepo.get")(function* (input: DashboardSummaryInput) {
         const asOf = input.asOf;
         const week = weekStart(asOf);
@@ -103,77 +139,28 @@ export class MorningNumbersRepo extends Context.Service<
         const since = [week, month].sort()[0] ?? month;
         const effFrom = addDays(asOf, -6);
         const numbers = sql`
-          WITH recent AS (
-            -- Order lines with a despatch since the earlier period start: the only ones whose
-            -- latest despatch can fall in either period, read through the despatch date index.
-            SELECT DISTINCT dl.sales_order_line_id AS id
-            FROM despatch_notes d
-            JOIN despatch_lines dl ON dl.despatch_no = d.despatch_no
-            WHERE d.status <> 'cancelled'
-              AND d.despatch_date >= ${since}::date AND d.despatch_date <= ${asOf}::date
-          ),
-          deliveries AS (
-            -- An order line, or an instalment of one, at its latest despatch up to asOf: on time
-            -- when the last of it arrived by the day it was due. One still on its way counts once
-            -- that day has passed.
-            SELECT x.sales_order_line_id AS line_id, x.call_off_id,
-                   max(x.despatch_date) AS last_on,
-                   coalesce(max(x.arrived_on) FILTER (WHERE x.arrival = 'arrived')
-                              <= min(x.due_on)
-                            AND NOT bool_or(x.arrival = 'open'), false) AS on_time
-            FROM (
-              SELECT dl.sales_order_line_id, dl.call_off_id, d.despatch_date,
-                     ${sql.literal(ARRIVAL)} AS arrival, ${sql.literal(ARRIVED_ON)} AS arrived_on,
-                     ${sql.literal(shipmentPromisedOn("l", "co"))} AS due_on
-              FROM recent r
-              JOIN despatch_lines dl ON dl.sales_order_line_id = r.id
-              JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
-              JOIN sales_order_lines l ON l.id = dl.sales_order_line_id
-              LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id
-              ${sql.literal(ARRIVAL_JOINS)}
-              WHERE d.status <> 'cancelled' AND d.despatch_date <= ${asOf}::date
-            ) x
-            GROUP BY x.sales_order_line_id, x.call_off_id
-            HAVING max(x.despatch_date) >= ${since}::date
-              AND NOT (bool_or(x.arrival = 'open') AND max(x.arrived_on) <= min(x.due_on))
-          ),
+          WITH ${onTimeDeliveries(sql, since, asOf)},
           won AS (
             SELECT q.decided_at::date AS day,
                    coalesce((SELECT max(qb.total) FROM quote_breaks qb WHERE qb.quote_id = q.id),
                             0)::float8 AS value
             FROM quotes q
             WHERE ${wonBetween(sql, since, asOf)}
-          ),
-          overdue AS (
-            -- Late now with some still to ship, as the late order lines count them.
-            SELECT l.id AS line_id, d.call_off_id
-            FROM sales_order_lines l
-            JOIN sales_orders so ON so.order_no = l.order_no
-            CROSS JOIN LATERAL (${sql.literal(outstandingDeliveries("l"))}) d
-            WHERE l.status = 'open' AND so.status = 'open' AND l.quantity > l.despatched_qty
-              AND d.due_on < ${asOf}::date
-          ),
-          shipped AS (
-            -- One part shipped and late with the rest is late, once.
-            SELECT * FROM deliveries s
-            WHERE NOT EXISTS (SELECT 1 FROM overdue o
-                              WHERE o.line_id = s.line_id
-                                AND o.call_off_id IS NOT DISTINCT FROM s.call_off_id)
           )
           SELECT
             (SELECT json_build_object(
                       'delivered', count(*)::int,
-                      'onTime', (count(*) FILTER (WHERE on_time))::int)
-             FROM shipped WHERE last_on >= ${week}::date) AS "onTimeWeek",
+                      'onTime', (count(*) FILTER (WHERE result = 'on_time'))::int)
+             FROM judged WHERE last_on >= ${week}::date) AS "onTimeWeek",
             (SELECT json_build_object(
                       'delivered', count(*)::int,
-                      'onTime', (count(*) FILTER (WHERE on_time))::int)
-             FROM shipped WHERE last_on >= ${month}::date) AS "onTimeMonth",
+                      'onTime', (count(*) FILTER (WHERE result = 'on_time'))::int)
+             FROM judged WHERE last_on >= ${month}::date) AS "onTimeMonth",
             (SELECT json_build_object('count', count(*)::int, 'value', coalesce(sum(value), 0))
              FROM won WHERE day >= ${week}::date) AS "wonWeek",
             (SELECT json_build_object('count', count(*)::int, 'value', coalesce(sum(value), 0))
              FROM won WHERE day >= ${month}::date) AS "wonMonth",
-            (SELECT count(*)::int FROM overdue) AS overdue,
+            (SELECT count(*)::int FROM judged WHERE result = 'not_shipped') AS overdue,
             -- In Canadian dollars: a US dollar invoice at its order's rate.
             (SELECT coalesce(sum(CASE WHEN i.type = 'credit_note' THEN -1 ELSE 1 END
                                  * i.goods_total * coalesce(i.exchange_rate, 1)), 0)::float8
@@ -248,7 +235,7 @@ export class MorningNumbersRepo extends Context.Service<
         };
       });
 
-      return MorningNumbersRepo.of({ get });
+      return MorningNumbersRepo.of({ get, onTime: listOnTime });
     }),
   );
 }
