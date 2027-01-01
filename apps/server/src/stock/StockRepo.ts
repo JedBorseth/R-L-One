@@ -46,6 +46,7 @@ import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { specCostEach } from "../shared/specCost.ts";
+import { partPieceText, requireWhole } from "../shared/wholePieces.ts";
 import { OVERRUN_PALLET, PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
 import { rollNeeds } from "./rollDemand.ts";
@@ -771,6 +772,7 @@ export class StockRepo extends Context.Service<
                 message: `Pallet ${pallet.id} holds part ${pallet.partNo}, not ${part.partNo}`,
               });
             }
+            yield* requireWhole(part, input.quantityDelta, pallet.quantity);
             if (input.quantityDelta < 0) {
               yield* ledger.take({
                 ...note,
@@ -793,6 +795,7 @@ export class StockRepo extends Context.Service<
               message: "Removing stock needs the pallet to take it from",
             });
           }
+          yield* requireWhole(part, input.quantityDelta);
           if (input.worksOrderNo !== undefined) yield* checkOpenJob(input.worksOrderNo);
           const reference = input.reference?.trim();
           const palletId = yield* ledger.receive({
@@ -862,6 +865,8 @@ export class StockRepo extends Context.Service<
               }
               const delta = Math.round((changes[i]!.quantity - pallet.quantity) * 100) / 100;
               if (delta === 0) return Effect.succeed(null);
+              const parted = partPieceText(part, changes[i]!.quantity);
+              if (parted !== null) return Effect.fail(new ValidationFailed({ message: parted }));
               changed++;
               return Effect.succeed({
                 ...note,
@@ -871,6 +876,7 @@ export class StockRepo extends Context.Service<
             },
           );
           if (add) {
+            yield* requireWhole(part, add.quantity);
             if (add.worksOrderNo !== undefined) yield* checkOpenJob(add.worksOrderNo);
             const reference = add.reference?.trim();
             const unitCost = add.unitCost ?? (yield* newPalletCost(part, add.quantity));
@@ -992,6 +998,7 @@ export class StockRepo extends Context.Service<
               message: `Cannot transfer ${from.kind} stock to a ${to.kind} part`,
             });
           }
+          yield* requireWhole(from, input.quantity, pallet.quantity);
           yield* holdsPart(sql, input.locationCode ?? pallet.locationCode, to);
           yield* ledger.take({
             type: "transfer_out",
@@ -1113,6 +1120,11 @@ export class StockRepo extends Context.Service<
               message: `Split off more than 0 and less than the ${pallet.quantity} on pallet ${pallet.id}`,
             });
           }
+          yield* requireWhole(
+            { kind: pallet.partKind, partNo: pallet.partNo },
+            quantity,
+            pallet.quantity,
+          );
           const [root] = yield* sql<{ root: number }>`
             SELECT coalesce(split_from, id) AS root FROM pallets WHERE id = ${pallet.id}
           `.pipe(Effect.orDie);

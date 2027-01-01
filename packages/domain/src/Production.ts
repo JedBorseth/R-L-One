@@ -19,6 +19,7 @@ import {
   Opened,
   PageRequest,
   Paging,
+  PieceCount,
   Positive,
   PositiveInt,
   PrintedAddress,
@@ -1768,15 +1769,15 @@ export const CopyWeekCrewInput = Schema.Struct({
 export type CopyWeekCrewInput = typeof CopyWeekCrewInput.Type;
 
 export const BookingPalletInput = Schema.Struct({
-  quantity: Positive.check(atMost("quantity")),
+  quantity: PieceCount.check(Schema.isGreaterThan(0)),
   palletTypeCode: Schema.optionalKey(Code),
 });
 export type BookingPalletInput = typeof BookingPalletInput.Type;
 
 export const BookProductionInput = Schema.Struct({
   operationId: RowId,
-  goodQty: NonNegative.check(atMost("quantity")),
-  scrapQty: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
+  goodQty: PieceCount,
+  scrapQty: Schema.optionalKey(PieceCount),
   setupHours: Schema.optionalKey(NonNegative.check(atMost("hours"))),
   runHours: Schema.optionalKey(NonNegative.check(atMost("hours"))),
   downHours: Schema.optionalKey(NonNegative.check(atMost("hours"))),
@@ -1824,7 +1825,7 @@ export type BookProductionInput = typeof BookProductionInput.Type;
 
 export const BookToStockInput = Schema.Struct({
   woNo: PositiveInt,
-  quantity: Positive.check(atMost("quantity")),
+  quantity: PieceCount.check(Schema.isGreaterThan(0)),
   /** How the quantity is palletised (sum = quantity). Default one pallet. */
   pallets: Schema.optionalKey(Schema.Array(BookingPalletInput)),
   receivedAt: Schema.optionalKey(Schema.Date),
@@ -1883,7 +1884,7 @@ export const AmendJobReceiptInput = Schema.Struct({
    * its pallets, from the first pallet on; more adds it to its last pallet still in stock (a
    * new pallet when none is). 0 takes all its stock back.
    */
-  quantity: NonNegative.check(atMost("quantity")),
+  quantity: PieceCount,
   /** Why it is amended. */
   reason: Schema.NonEmptyString,
 });

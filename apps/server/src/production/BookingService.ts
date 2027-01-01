@@ -20,6 +20,7 @@ import {
   ProductionToStock,
   poRefText,
   type ReverseMaterialIssueInput,
+  StockPartKind,
   stockBookingWarnings,
   type UnknownReference,
   ValidationFailed,
@@ -36,6 +37,7 @@ import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { useEmptyPallets } from "../shared/EmptyPalletUse.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { requireWhole } from "../shared/wholePieces.ts";
 import { markRollUsed, rollsToUse } from "../stock/jobRolls.ts";
 import { readJobCheckFacts } from "./checkFacts.ts";
 import { JOB_STOCK_UNIT_COST, STOCK_SHEET_COST } from "./jobBoardCosting.ts";
@@ -138,6 +140,8 @@ const IssueRow = Schema.Struct({
   partId: Schema.Int,
   unitCost: Schema.Number,
   reversalOf: Schema.NullOr(Schema.Int),
+  kind: StockPartKind,
+  partNo: Schema.String,
 });
 const decodeIssueRows = Schema.decodeUnknownEffect(Schema.Array(IssueRow));
 const decodeReturnable = Schema.decodeUnknownEffect(
@@ -157,7 +161,7 @@ const JobBoard = Schema.Struct({
 const decodeJobBoards = Schema.decodeUnknownEffect(Schema.Array(JobBoard));
 
 const PalletPart = Schema.Struct({
-  kind: Schema.String,
+  kind: StockPartKind,
   materialId: Schema.NullOr(Schema.Int),
   partNo: Schema.String,
 });
@@ -661,6 +665,17 @@ export class BookingService extends Context.Service<
               });
             }
           }
+          // A correction may take a fraction off, never leave one.
+          for (const [change, total] of [
+            [delta.good, totals[0][1]],
+            [delta.scrap, totals[1][1]],
+          ] as const) {
+            if (change !== 0 && cents(total) % 100 !== 0) {
+              return yield* new ValidationFailed({
+                message: `Good and scrap are counted whole: this would leave the step at ${cents(total) / 100}`,
+              });
+            }
+          }
           const inserted = yield* sql`
             INSERT INTO production_bookings ${sql.insert({
               job_operation_id: op.id,
@@ -772,6 +787,8 @@ export class BookingService extends Context.Service<
 
           // The pallets to take from, and how much off each.
           const takes: Array<{ readonly palletId: number; readonly quantity: number }> = [];
+          // What the pallets it may come off hold.
+          let held: ReadonlyArray<number>;
           let partId: number;
           if (input.palletId !== undefined) {
             const pallet = yield* ledger.lockPallet(input.palletId);
@@ -794,6 +811,7 @@ export class BookingService extends Context.Service<
               });
             }
             partId = pallet.partId;
+            held = [pallet.quantity];
             takes.push({ palletId: pallet.id, quantity: input.quantity });
           } else {
             partId = input.partId!;
@@ -816,6 +834,7 @@ export class BookingService extends Context.Service<
               ORDER BY (pa.works_order_no IS NULL), pa.created_at, pa.id
               FOR UPDATE OF pa
             `.pipe(Effect.flatMap(decodeCandidates));
+            held = candidates.map((pallet) => pallet.quantity);
             let remaining = cents(input.quantity);
             for (const pallet of candidates) {
               if (remaining === 0) break;
@@ -845,6 +864,11 @@ export class BookingService extends Context.Service<
             FROM parts WHERE id = ${partId}
           `.pipe(Effect.flatMap(decodePalletParts));
           if (!part) return yield* new NotFound({ entity: "Part", key: String(partId) });
+          yield* requireWhole(
+            part,
+            input.quantity,
+            held.find((quantity) => !Number.isInteger(quantity)),
+          );
           const board = yield* jobBoard(job.woNo);
           const substitute =
             part.kind === "board" &&
@@ -936,9 +960,11 @@ export class BookingService extends Context.Service<
         const id = yield* Effect.gen(function* () {
           const rows = yield* sql`
             SELECT i.id, i.wo_no AS "woNo", i.pallet_id AS "palletId", i.part_id AS "partId",
-                   i.unit_cost::float8 AS "unitCost", i.reversal_of AS "reversalOf"
-            FROM material_issues i WHERE i.id = ${input.issueId}
-            FOR UPDATE
+                   i.unit_cost::float8 AS "unitCost", i.reversal_of AS "reversalOf",
+                   p.kind, p.part_no AS "partNo"
+            FROM material_issues i JOIN parts p ON p.id = i.part_id
+            WHERE i.id = ${input.issueId}
+            FOR UPDATE OF i
           `.pipe(Effect.flatMap(decodeIssueRows));
           const [original] = rows;
           if (!original) {
@@ -975,6 +1001,7 @@ export class BookingService extends Context.Service<
               message: `at most ${returnable} can be returned`,
             });
           }
+          yield* requireWhole(original, quantity, returnable);
           yield* ledger.addToPallet({
             type: "material_return",
             palletId: original.palletId,

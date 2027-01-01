@@ -444,7 +444,7 @@ export class StocktakeRpcs extends RpcGroup.make(
   Rpc.make("changeStocktakeCount", {
     payload: { id: RowId, quantity: NonNegative.check(atMost("quantity")) },
     success: StocktakeCount,
-    error: Schema.Union([NotFound, InvalidState]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   Rpc.make("deleteStocktakeCount", {
     payload: { id: RowId },

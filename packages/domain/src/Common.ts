@@ -204,6 +204,15 @@ export const within = (kind: Limit) =>
     { expected: `a number from -${limitText(kind)} to ${limitText(kind)}` },
   );
 
+/** Pieces, sheets or boxes as they are counted: whole, and no more than there can be. */
+export const PieceCount = Schema.Number.check(
+  Schema.isInt({ expected: "a whole number" }),
+  Schema.isBetween(
+    { minimum: 0, maximum: LIMITS.quantity },
+    { expected: `a number from 0 to ${limitText("quantity")}` },
+  ),
+);
+
 /** The largest number anywhere in a value, whichever way from 0; NaN when one isn't a number. */
 const largestIn = (value: unknown): number => {
   if (typeof value === "number") return Math.abs(value);

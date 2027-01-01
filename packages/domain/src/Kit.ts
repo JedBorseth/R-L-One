@@ -11,6 +11,7 @@ import {
   IsoDate,
   NonNegative,
   NotFound,
+  PieceCount,
   Positive,
   PositiveInt,
   RowId,
@@ -237,7 +238,7 @@ export const AssembleKitsInput = Schema.Struct({
   /** The kit job. */
   woNo: PositiveInt,
   /** Kits assembled. */
-  quantity: Positive.check(atMost("quantity")),
+  quantity: PieceCount.check(Schema.isGreaterThan(0)),
   /** The operator leading the crew: every booking names its operator (questionnaire P5). */
   crewLeadCode: Code,
   /**

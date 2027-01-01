@@ -10,6 +10,7 @@ import {
   IsoDate,
   NonNegative,
   NotFound,
+  PieceCount,
   PositiveInt,
   RowId,
   StaffEmail,
@@ -365,8 +366,8 @@ export type SetTimerHelpersInput = typeof SetTimerHelpersInput.Type;
 export const StopTimerInput = Schema.Struct({
   timerId: RowId,
   /** Required to stop a run (0 when none); refused on setup and downtime. */
-  goodQty: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
-  scrapQty: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
+  goodQty: Schema.optionalKey(PieceCount),
+  scrapQty: Schema.optionalKey(PieceCount),
   /** Only with a scrap quantity. Optional. */
   wasteReasonCode: Schema.optionalKey(Code),
   /** As on `bookProduction`: omitted, the last operation completes once its quantity is made. */

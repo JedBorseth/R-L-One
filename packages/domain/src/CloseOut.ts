@@ -7,9 +7,9 @@ import {
   Code,
   InsufficientStock,
   InvalidState,
-  NonNegative,
   NonNegativeInt,
   NotFound,
+  PieceCount,
   Positive,
   PositiveInt,
   RowId,
@@ -458,13 +458,13 @@ export const CloseOutJobInput = Schema.Struct({
   /** The board really run (a board part); null when the job needs none. */
   boardPartId: Schema.NullOr(RowId),
   /** Sheets of it really used. */
-  sheets: NonNegative.check(atMost("quantity")),
+  sheets: PieceCount,
   /** Blanks out of a sheet of it, when it differs from what its size works out. */
   numberUp: Schema.optionalKey(Positive.check(atMost("few"))),
   /** Good boxes really made: in stock, or made for a sample. */
-  goodQty: NonNegative.check(atMost("quantity")),
+  goodQty: PieceCount,
   /** Scrap and damaged, all steps. */
-  scrapQty: NonNegative.check(atMost("quantity")),
+  scrapQty: PieceCount,
   /** Pallets really made up. */
   pallets: NonNegativeInt.check(atMost("pallets")),
   lastOffInitials: Schema.optionalKey(LastOffInitials),
