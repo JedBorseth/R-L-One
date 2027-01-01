@@ -34,7 +34,10 @@ export const printMethodText = (sheet: JobSheet) =>
 /**
  * The numbers the machines are set to, for the printed job sheet and the shop-floor tablet;
  * which ones depends on the docket. The job sheet prints the die and plate in bands of their
- * own (`tooling: false`); the tablet lists them here.
+ * own (`tooling: false`), which a labour docket has no room for; the tablet lists them here.
+ *
+ * Whatever the docket, what the item says is done to the product is listed (`doneFacts`): a layout
+ * that leaves one out sends the job out without it.
  */
 export const specFacts = (
   sheet: JobSheet,
@@ -71,6 +74,7 @@ export const specFacts = (
           : undefined,
         wide: true,
       },
+      ...doneFacts(sheet, tooling || labour),
     ];
   }
   const pieces = shape === "partition" ? partitionPieces(sheet) : null;
@@ -90,6 +94,7 @@ export const specFacts = (
       },
       ...pieceFacts(pieces.long, pieces.cellsAlong),
       ...pieceFacts(pieces.short, pieces.cellsAcross),
+      ...doneFacts(sheet, tooling || labour),
     ];
   }
   // A pad or strip with no product size on the spec is its blank, as its drawing shows.
@@ -178,12 +183,6 @@ export const specFacts = (
         .join(" · "),
     });
   }
-  if (sheet.handHoles !== "none" && !labour) {
-    facts.push({ key: "handholes", label: "Hand holes", value: handHolesLabel[sheet.handHoles] });
-  }
-  if (tooling && sheet.dieCut) {
-    facts.push({ key: "die", label: "Die", value: sheet.dieRef || "Die ref not on the item" });
-  }
   if (Math.max(numberUp, sheetUp) > 1 && !labour) {
     // Across and down only when they are known to fit the sheet: an item from the old system
     // often has "1 × 30" for 30 on a sheet however they lie.
@@ -204,15 +203,34 @@ export const specFacts = (
   if (docket === "laminated" && !hasInner && !isKit(sheet) && !sheet.kitOf) {
     facts.push({ key: "inner", label: "Inner", value: "Not on the item" });
   }
-  if (sheet.printed && (tooling || labour)) {
-    facts.push({
-      key: "print",
-      label: `Print${tooling && sheet.printRef ? ` · plate ${sheet.printRef}` : ""}`,
-      value: printMethodText(sheet),
-      detail: (tooling && sheet.colours.join(", ")) || undefined,
-    });
-  }
-  return facts;
+  return [...facts, ...doneFacts(sheet, tooling || labour)];
+};
+
+/** Hand holes on any docket, as its facts grid says them; null for none. */
+export const handHolesFact = (sheet: Pick<JobSheet, "handHoles">): SpecFact | null =>
+  sheet.handHoles === "none"
+    ? null
+    : { key: "handholes", label: "Hand holes", value: handHolesLabel[sheet.handHoles] };
+
+/** What is done to the product on every docket: hand holes, and the die and print with `tooling`. */
+const doneFacts = (sheet: JobSheet, tooling: boolean): ReadonlyArray<SpecFact> => {
+  const holes = handHolesFact(sheet);
+  return [
+    ...(holes ? [holes] : []),
+    ...(tooling && sheet.dieCut
+      ? [{ key: "die", label: "Die", value: sheet.dieRef || "Die ref not on the item" }]
+      : []),
+    ...(tooling && sheet.printed
+      ? [
+          {
+            key: "print",
+            label: `Print${sheet.printRef ? ` · plate ${sheet.printRef}` : ""}`,
+            value: printMethodText(sheet),
+            detail: sheet.colours.join(", ") || undefined,
+          },
+        ]
+      : []),
+  ];
 };
 
 /**

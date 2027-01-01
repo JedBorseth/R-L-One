@@ -925,7 +925,9 @@ flute whose letters are the same (OrderlineBOX's D is BC), else one of the same 
 style RL One has in no flute is added with typed sizes. A flute with no record is added too. The
 dialog shows the style and says when it will be added; staff can change it. It is blank only when
 someone picks "None". A one-piece **Tray** is its own style (`TRAY`), never the telescope box (300),
-which is a base and a lid.
+which is a base and a lid. Solid board and hex take a style that names their thickness or none at
+all, never "Pad 10pt" for a 40pt pad; the job sheet leaves another thickness off an older item's
+style (`styleNameFor`).
 
 **Machines for quoted steps** (`route-machines.ts`, `conversionRoute.ts`). A route step takes the
 RL One machine its rate names (`machineCode`). Migration `quoting_machines` filled the blank ones
@@ -1941,12 +1943,23 @@ A supplier's prices by quantity stay by quantity (`PriceExtra.costs`, smallest f
 the price of the largest quantity it reaches. The quote warns when a break is under the smallest one
 priced, or when a price for the lot is used at another quantity.
 
+**On the job sheet.** What a quote says is done to the product has to be on the job sheet, not only
+on the item: hand holes, colours and the die are fields the docket prints on every layout
+(`doneFacts`, `spec-facts.ts`), and what the item has no field for is a job note
+(`SpecDraft.floorNotes`): count & band and any other extra on the rates, scores typed in words, board
+the customer supplies, a partition that ships flat or was quoted in millimetres, a laminated sheet's
+two sheets, and a typed step ("ZZ fold and fill") whose machine doesn't say it. Two tests fail when
+something is left out: one converts every quote type with every extra
+(`quote-conversion.suite.ts`), one prints every docket with everything set
+(`docket-says-everything.test.ts`). A new extra or field goes in both.
+
 Outside work is a step of the job, too. `PriceExtra.process` is the outside process (Setup › Codes);
 left out, it is read from the label (`outsideProcessOf`: "Litho print" is `PRINT`, freight and duty are
 no step, anything unknown is `OTHER`). Converting puts printing and laminating before our own steps,
 die cutting before gluing and assembly, and the rest before packing, and keeps what each was priced
 at on the item (`spec_versions.outside_work`, `QuotedOutsideWork`), which its purchase order starts
-from at the job's quantity (`listOutwork`'s `quoted`). A quote converted before this has job notes only.
+from at the job's quantity (`listOutwork`'s `quoted`) and the job's step is called by: "Other outside
+work" on one of our machines says nothing (`OUTSIDE_WORK`, `production/rows.ts`). A quote converted before this has job notes only.
 
 The rows show in the cost breakdown. The customer's copy names a line only when it is ticked
 (`printed`: "Includes: …"), never its cost; a Custom quote with no board, only a bought-in part, is

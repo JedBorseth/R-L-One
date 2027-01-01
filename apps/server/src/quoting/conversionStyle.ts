@@ -1,4 +1,4 @@
-import { StyleBlankLayout } from "@rl-one/domain";
+import { pointsOf, StyleBlankLayout, withoutPoints } from "@rl-one/domain";
 import { fluteWall, layoutOfStyle } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -123,21 +123,26 @@ const isSameFlute = (flutes: ReadonlyArray<FluteRow>, code: string, wanted: stri
 /**
  * The style for a quote's style words in the flute it is quoted in (null: no corrugated board, as
  * a chipboard partition or a kit has). Without a flute it is never a style of some flute: the
- * item and its job sheet would name one the job is not made in. Null only when the quote names
- * no style.
+ * item and its job sheet would name one the job is not made in, nor one of another thickness than
+ * `material` ("40pt chipboard"). Null only when the quote names no style.
  */
 export const chooseStyle = (
   styles: ReadonlyArray<StyleRow>,
   flutes: ReadonlyArray<FluteRow>,
   quoteStyle: string,
   flute: string | null,
+  material: string | null = null,
 ): ConversionStyleChoice | null => {
   const text = quoteStyle.trim().toUpperCase();
   if (text === "") return null;
   const word = WORDS.find((w) => w.is.test(text)) ?? OTHER;
   const wanted = flute?.trim().toUpperCase() || null;
-  return inFlute(styles, flutes, stylesOf(styles, word), word.own, wanted);
+  return inFlute(styles, flutes, stylesOf(styles, word), word.own, wanted, material);
 };
+
+/** The thickness a style is for, in points: in its name, or filed as its flute ("40"). */
+const stylePoints = (st: StyleRow) =>
+  pointsOf(st.description) ?? (/^\d{2,3}$/.test(st.fluteCode) ? Number(st.fluteCode) : null);
 
 /** The one of a style's flutes (`siblings`) that is in `wanted`, or that one to be added. */
 const inFlute = (
@@ -146,6 +151,7 @@ const inFlute = (
   siblings: ReadonlyArray<StyleRow>,
   [ownNo, ownName]: Word["own"],
   wanted: string | null,
+  material: string | null,
 ): ConversionStyleChoice => {
   const use = (st: StyleRow): ConversionStyleChoice => ({
     id: st.id,
@@ -155,7 +161,11 @@ const inFlute = (
     copyOf: null,
   });
   if (wanted === null) {
-    const plain = siblings.find((st) => st.nonCorrugated);
+    const solid = siblings.filter((st) => st.nonCorrugated);
+    const points = pointsOf(material);
+    const plain =
+      (points === null ? undefined : solid.find((st) => stylePoints(st) === points)) ??
+      solid.find((st) => stylePoints(st) === null);
     if (plain) return use(plain);
   }
   const fluteCode = wanted ?? NO_FLUTE;
@@ -182,7 +192,8 @@ const inFlute = (
     fluteCode,
     description: named
       ? [...(wanted === null ? [] : [fluteCode]), ...rest].join(" ")
-      : from.description,
+      : // Nor of the thickness it is copied from: a hex pad is not "Pad 10pt Flute".
+        withoutPoints(from.description),
     copyOf: from.id,
   };
 };
@@ -203,11 +214,12 @@ export const keptStyle = (
   quoteStyle: string | undefined,
   flute: string | null,
   asItIs: boolean,
+  material: string | null = null,
 ): ConversionStyleChoice | null => {
   const own = styles.find((st) => st.id === styleId);
   if (own === undefined) return null;
   const wanted = flute?.trim().toUpperCase() || null;
-  const chosen = quoteStyle ? chooseStyle(styles, flutes, quoteStyle, flute) : null;
+  const chosen = quoteStyle ? chooseStyle(styles, flutes, quoteStyle, flute, material) : null;
   const like =
     chosen === null
       ? undefined
@@ -222,9 +234,12 @@ export const keptStyle = (
     (like !== undefined && ownLayout !== null && layoutOfStyle(like) === ownLayout) ||
     (asItIs && !BY_FLAPS.test(quoteStyle.trim().toUpperCase()));
   if (!same) return null;
-  if (wanted !== null && !isSameFlute(flutes, own.fluteCode, wanted)) {
+  const points = pointsOf(material);
+  const otherThickness =
+    wanted === null && points !== null && ![null, points].includes(stylePoints(own));
+  if (otherThickness || (wanted !== null && !isSameFlute(flutes, own.fluteCode, wanted))) {
     const siblings = styles.filter((st) => st.styleNo === own.styleNo);
-    return inFlute(styles, flutes, siblings, [own.styleNo, own.description], wanted);
+    return inFlute(styles, flutes, siblings, [own.styleNo, own.description], wanted, material);
   }
   return {
     id: own.id,

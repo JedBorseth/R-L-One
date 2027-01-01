@@ -28,6 +28,7 @@ import {
 } from "../common.ts";
 import { refreshFigures, setupFiguresPart } from "../copied-rates.ts";
 import { isFreeTooling, oneTimeAmountText, oneTimeCharge, toolingStatusIf } from "../one-time.ts";
+import { SHIP_FLAT, suppliedBoardNote } from "../route-notes.ts";
 import type {
   Alternative,
   CalcColumn,
@@ -319,6 +320,8 @@ const airText = (g: PartitionGeometry): string =>
 
 /** Inches to four places: a size from millimetres or a cell falls between sixteenths. */
 const inText = (v: number) => String(r4(num(v)));
+/** An inch size worked out from millimetres, as a person reads it: the mm are the exact ones. */
+const nearInches = (v: number) => String(Math.round(num(v) * 100) / 100);
 const div = (a: number, b: number) => (b && Number.isFinite(b) ? a / b : 0);
 const money2Format = new Intl.NumberFormat("en-CA", {
   minimumFractionDigits: 2,
@@ -1931,18 +1934,27 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
 // ---------------------------------------------------------------------------------------
 // Describe and spec
 
+/** The size as the customer gave it in millimetres; null on a partition quoted in inches. */
+const partitionMmText = (I: PartitionInputs) =>
+  I.metric ? `${[I.mmL, I.mmW, I.mmH].map(num).join(" × ")} mm` : null;
+
 const partitionDescribe = (I: PartitionInputs, ctx: QuotingContext): QuoteDescription => {
   const R = partitionRates(ctx);
   const g = partitionGeometry(I, R);
   const material = `${plainBoardLabel(I, ctx)}${I.boardSupplied ? ", supplied by you" : ""}`;
+  // A size given in millimetres is the customer's own, with the inches it makes beside it.
+  const mm = partitionMmText(I);
+  const size = mm
+    ? `${mm} (${[g.L, g.W, g.H].map(nearInches).join(" × ")} in)`
+    : `${[g.L, g.W, g.H].map(inText).join(" × ")} in`;
   return {
     title: g.cell.pad
-      ? `Pad ${inText(g.L)} × ${inText(g.W)}`
-      : `${g.cell.name} partition ${inText(g.L)} × ${inText(g.W)} × ${inText(g.H)}`,
+      ? `Pad ${I.metric ? `${num(I.mmL)} × ${num(I.mmW)} mm` : `${inText(g.L)} × ${inText(g.W)}`}`
+      : `${g.cell.name} partition ${mm ?? [g.L, g.W, g.H].map(inText).join(" × ")}`,
     dims: { length: d3n(g.L), width: d3n(g.W), depth: d3n(g.H) },
     dimsAre: "ID",
     lines: [
-      `${g.cell.name}${g.cell.pad ? "" : ` partition (${g.cellsAlong} × ${g.cellsAcross} cells${airText(g)})`}, ${inText(g.L)} × ${inText(g.W)} × ${inText(g.H)} in`,
+      `${g.cell.name}${g.cell.pad ? "" : ` partition (${g.cellsAlong} × ${g.cellsAcross} cells${airText(g)})`}, ${size}`,
       material,
       I.assembly ? "Assembled" : "Shipped knocked down (unassembled)",
     ],
@@ -2147,7 +2159,7 @@ const partitionToSpec = (
               }`;
             });
   if (I.cutting) layTxt.unshift(partitionCuttingText(I, g, C.dieN));
-  if (!I.assembly) layTxt.push("Ship knocked down (unassembled)");
+  if (!I.assembly) layTxt.push(SHIP_FLAT);
   const pallet = C.pallet;
   const perPallet = Math.round(pallet?.facts.perPallet ?? 0);
   if (pallet !== null && perPallet > 0) layTxt.push(`Pallet: ${partitionPalletText(pallet)}`);
@@ -2209,6 +2221,12 @@ const partitionToSpec = (
     ...orderTxt,
   ].filter(Boolean);
   const desc = partitionDescribe(I, ctx);
+  const mm = partitionMmText(I);
+  const floorNotes = [
+    ...(mm ? [`Size as the customer gave it: ${mm}`] : []),
+    ...(I.boardSupplied ? [suppliedBoardNote(plainBoardLabel(I, ctx))] : []),
+    ...(I.assembly || g.cell.pad ? [] : [SHIP_FLAT]),
+  ];
   const board = I.material === "board" && !I.boardSupplied ? clone(I.board) : null;
   const together = setsLayoutOf(I, g.cell);
   const stock = g.mode === "stock";
@@ -2288,6 +2306,7 @@ const partitionToSpec = (
     sheets,
     ...(rolls.length > 0 ? { rolls } : {}),
     jobNotes,
+    ...(floorNotes.length > 0 ? { floorNotes } : {}),
     // Separately: the item's blank is one of the long pieces, and a partition takes that many.
     ...(!together && first && !g.cell.pad ? { piecesPerUnit: first.ppu } : {}),
     ...(secondPart && secondSheet

@@ -9,6 +9,7 @@ import {
   type Quote,
   QuoteRpcs,
   type QuoteTypeId,
+  QuoteTypeId as QuoteTypeIds,
   RollStockRpcs,
   SalesOrderRpcs,
   SpecCostingRpcs,
@@ -16,10 +17,12 @@ import {
   StockRpcs,
 } from "@rl-one/domain";
 import {
+  type BaseInputs,
   BOUGHT_TO_SIZE,
   otherUnitPrice,
   roundUnitPrice,
   storedOtherPrice,
+  withExtraTick,
 } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -613,6 +616,173 @@ export const quoteConversionSuite = () =>
           }
         }).pipe(withQuoting({})),
       60_000,
+    );
+
+    it.effect(
+      "every extra and every note a quote of any type carries reaches the job sheet",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const production = yield* RpcTest.makeClient(ProductionRpcs);
+          const sql = yield* SqlClient.SqlClient;
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          yield* material(`${grade} C`, [mill]);
+          const b = quoteBoard(grade, book);
+          const ao = yield* machine;
+          type Fields = Record<string, unknown>;
+          const on = (d: unknown, name: string, ...keys: ReadonlyArray<string>) => ({
+            ...((d as Fields)[name] as Fields),
+            ...Object.fromEntries(keys.map((key) => [key, true])),
+          });
+          const line = (d: unknown, name: string) =>
+            ((d as Fields)[name] as Array<Fields>)[0] ?? {};
+
+          // What each type has that the others don't, and the words it must put on the sheet. A
+          // new quote type does not compile until it is here.
+          const cases: Record<
+            QuoteTypeId,
+            {
+              readonly inputs: (d: unknown) => object;
+              readonly says?: ReadonlyArray<string>;
+            }
+          > = {
+            slotted: {
+              inputs: (d) => ({ machines: on(d, "machines", "jumbo"), scoreNote: "ZZ score 2 in" }),
+              says: ["Extra scores: ZZ score 2 in"],
+            },
+            pad: {
+              inputs: () => ({ L: 40, W: 48, scoreNote: "ZZ slot 3 in" }),
+              says: ["Scores / slots: ZZ slot 3 in"],
+            },
+            tray: {
+              inputs: (d) => ({
+                L: 15,
+                W: 11,
+                D: 3,
+                machines: on(d, "machines", "aopack", "jumbo"),
+              }),
+            },
+            wrap: {
+              inputs: (d) => ({
+                L: 24,
+                W: 16,
+                D: 6,
+                machines: on(d, "machines", "aopack", "jumbo"),
+              }),
+            },
+            specialty: { inputs: (d) => ({ machines: on(d, "machines", "jumbo") }) },
+            diecut: {
+              inputs: () => ({
+                L: 10,
+                W: 8,
+                D: 3,
+                dcShape: "mailer",
+                die: { cost: 0, number: "ZZDIE7" },
+              }),
+            },
+            partition: {
+              inputs: () => ({
+                material: "chip",
+                metric: true,
+                mmL: 400,
+                mmW: 300.5,
+                mmH: 250,
+                assembly: false,
+                diecut: true,
+                slotter: false,
+              }),
+              says: ["400 × 300.5 × 250 mm", "Ship knocked down"],
+            },
+            sheeter: { inputs: () => ({ laminate: true }), says: ["2 sheets glued face to face"] },
+            lamination: { inputs: () => ({}) },
+            custom_lamination: {
+              inputs: () => {
+                const layer = { board: b, msfOverride: null, machine: "none" };
+                return { blankW: 40, blankL: 48, layers: [layer, layer] };
+              },
+            },
+            kitting: {
+              inputs: (d) => ({ lines: [{ ...line(d, "lines"), task: "ZZ fold and fill" }] }),
+              says: ["ZZ fold and fill"],
+            },
+            custom: {
+              inputs: (d) => ({
+                board: [{ ...line(d, "board"), sheetW: 22, sheetL: 32, board: b }],
+                blank: { w: 20, l: 30 },
+              }),
+            },
+          };
+          const extras = [
+            {
+              kind: "outside",
+              label: "ZZ wax coating",
+              cost: 0.1,
+              per: "piece",
+              markup: true,
+              supplier: "ZZ Coater",
+            },
+            { kind: "bought_in", label: "ZZ handle", cost: 0.2, per: "piece", markup: true },
+          ];
+
+          // The slotted box, made first, goes in the kitted quote's kit.
+          let box = "";
+          const check = Effect.fn(function* (type: QuoteTypeId) {
+            const c = cases[type];
+            const { quote } = yield* quoteFor(type, (d) => {
+              let inputs = {
+                ...(withBoard(d, b) as object),
+                ...c.inputs(d),
+                priceExtras: extras,
+              } as unknown as BaseInputs;
+              for (const key of ["handholes", "band"]) {
+                inputs = withExtraTick(type, inputs, key, true);
+              }
+              return inputs;
+            });
+            const result = yield* quotes.convertQuote({
+              quoteNo: quote.quoteNo,
+              order: { breakSeq: 1, customerOrderRef: `ZZ-${type}` },
+              ...(type === "kitting"
+                ? { components: [{ componentSpecNo: box as never, qtyPerKit: 1 }] }
+                : {}),
+            });
+            if (type === "slotted") box = result.specNo;
+            const items = [result.specNo, ...result.pieceSpecNos];
+            const jobs = yield* sql<{ woNo: number; piece: boolean }>`
+              SELECT w.wo_no AS "woNo", s.item_no <> ${result.specNo} AS piece
+              FROM works_orders w JOIN parts p ON p.id = w.part_id
+              JOIN spec_versions v ON v.id = p.spec_version_id JOIN specs s ON s.id = v.spec_id
+              WHERE s.item_no IN ${sql.in(items)}
+              ORDER BY piece, w.wo_no
+            `;
+            expect(jobs.length, type).toBe(items.length);
+            const sheet = yield* production.getJobSheet({ woNo: jobs[0]!.woNo });
+            const notes = sheet.jobNotes;
+            for (const words of [
+              "Count and band",
+              "ZZ handle",
+              "ZZ wax coating",
+              ...(c.says ?? []),
+            ]) {
+              expect(notes, `${type}: ${words}`).toContain(words);
+            }
+            for (const job of jobs) {
+              const its = yield* production.getJobSheet({ woNo: job.woNo });
+              expect(its.handHoles, type).toBe("full_cut");
+            }
+            // A supplier's step says what the work is, and comes once the product is made.
+            const steps = sheet.operations.map((op) => op.outsideProcess);
+            expect(steps, type).toContain("ZZ wax coating");
+            expect(steps.indexOf("ZZ wax coating"), type).toBe(steps.length - 1);
+            if (type === "tray" || type === "wrap") {
+              expect(sheet.operations[0]!.machineCode, type).toBe(ao);
+            }
+          });
+          yield* Effect.forEach(QuoteTypeIds.literals, check).pipe(withQuoting({ aopack: ao }));
+        }),
+      120_000,
     );
 
     it.effect(

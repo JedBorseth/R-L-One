@@ -14,21 +14,63 @@ import { useQuotingSetup } from "./use-quoting";
  */
 
 type Break = QuoteSummary["breaks"][number];
+/** With `notRead`, what RL One worked the price out at, when nobody was ever quoted it. */
+type ListedBreak = Pick<Break, "seq" | "quantity" | "unitPrice" | "marginPct" | "total"> & {
+  readonly unitCost: Break["unitCost"];
+  readonly notRead?: number;
+};
+
+/**
+ * No price could be read from the original of a quote converted by AI, and nobody has checked it
+ * or typed one since (docs/quote-import.md, "Prices"). What it holds is RL One's own calculation,
+ * often no more than the minimum order charge over the quantity.
+ */
+export const noPriceRead = (q: Pick<QuoteSummary, "aiUnreviewed" | "breaks">): boolean =>
+  q.aiUnreviewed &&
+  q.breaks.some((b) => b.unitPrice !== null && b.unitPrice > 0) &&
+  !q.breaks.some((b) => b.priceOverride);
+
+const listed = (q: QuoteSummary): ReadonlyArray<ListedBreak> => {
+  const breaks = breaksByQuantity(q.breaks);
+  return noPriceRead(q)
+    ? breaks.map((b) => ({
+        seq: b.seq,
+        quantity: b.quantity,
+        unitCost: b.unitCost,
+        unitPrice: null,
+        marginPct: null,
+        total: null,
+        ...(b.unitPrice === null ? {} : { notRead: b.unitPrice }),
+      }))
+    : breaks;
+};
 
 /** The price a closed row shows: the one at the smallest quantity. */
-export const minBreak = (q: QuoteSummary): Break | undefined => breaksByQuantity(q.breaks)[0];
+export const minBreak = (q: QuoteSummary): ListedBreak | undefined => listed(q)[0];
 
 /** The others, up from there. */
-export const otherBreaks = (q: QuoteSummary) => breaksByQuantity(q.breaks).slice(1);
+export const otherBreaks = (q: QuoteSummary) => listed(q).slice(1);
 
 const dash = <span className="text-muted-foreground/50">—</span>;
 
 export const priceCells = {
-  quantity: (b: Break | undefined) => (b && b.quantity > 0 ? formatInteger(b.quantity) : dash),
-  unitPrice: (b: Break | undefined) =>
-    b?.unitPrice != null && b.unitPrice > 0 ? unitPriceText(b.unitPrice) : dash,
+  quantity: (b: ListedBreak | undefined) =>
+    b && b.quantity > 0 ? formatInteger(b.quantity) : dash,
+  unitPrice: (b: ListedBreak | undefined) =>
+    b?.notRead !== undefined ? (
+      <span
+        className="text-warning-ink text-xs"
+        title={`No price was read from the original quote. RL One works out ${unitPriceText(b.notRead)}.`}
+      >
+        Not read
+      </span>
+    ) : b?.unitPrice != null && b.unitPrice > 0 ? (
+      unitPriceText(b.unitPrice)
+    ) : (
+      dash
+    ),
   /** Coloured against the approval minimum, as on the quote. A price not worked out has none. */
-  margin: (b: Break | undefined, minMarginPct: number) =>
+  margin: (b: ListedBreak | undefined, minMarginPct: number) =>
     b?.marginPct != null && b.unitPrice !== null && b.unitPrice > 0 ? (
       <span
         className={cn(
@@ -41,7 +83,8 @@ export const priceCells = {
     ) : (
       dash
     ),
-  total: (b: Break | undefined) => (b?.total != null && b.total > 0 ? formatMoney(b.total) : dash),
+  total: (b: ListedBreak | undefined) =>
+    b?.total != null && b.total > 0 ? formatMoney(b.total) : dash,
 };
 
 /** The margin a price needs a second look under (Setup › Quoting); 0 when none is set. */
@@ -77,7 +120,7 @@ export function LowMarginFlag({
   readonly quote: QuoteSummary;
   readonly minMarginPct: number;
 }) {
-  const low = breaksByQuantity(quote.breaks).filter(
+  const low = listed(quote).filter(
     (b) =>
       b.marginPct !== null &&
       b.unitPrice !== null &&

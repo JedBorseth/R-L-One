@@ -508,7 +508,14 @@ export const rollPadToSpec = (
         ? `Pallet: ${perPalletText(pallet)} · ${shipsText(pallet)} · load ${loadText(pallet)}`
         : "",
     ].filter(Boolean),
-    ...(inp.band ? { floorNotes: [COUNT_AND_BAND] } : {}),
+    ...(note || inp.band
+      ? {
+          floorNotes: [
+            ...(note ? [`Scores / slots: ${note}`] : []),
+            ...(inp.band ? [COUNT_AND_BAND] : []),
+          ],
+        }
+      : {}),
   };
 };
 

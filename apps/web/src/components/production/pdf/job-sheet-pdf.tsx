@@ -33,9 +33,11 @@ import {
   operationTexts,
   orderNote,
   ourOrderText,
+  printBandNote,
   restBoardText,
   sheetFluteMismatch,
   toIssueOf,
+  twoPieceBand,
 } from "@/components/production/docket-facts";
 import { sampleText } from "@/components/production/job-sample";
 import {
@@ -44,7 +46,7 @@ import {
   outerOperations,
 } from "@/components/production/laminate-inner";
 import { sheetChecks } from "@/components/production/sheet-gaps";
-import { printMethodText, specFacts } from "@/components/production/spec-facts";
+import { handHolesFact, printMethodText, specFacts } from "@/components/production/spec-facts";
 import { packingText } from "@/components/specs/spec-detail";
 import { formatDate, formatInteger, formatNumber } from "@/lib/format";
 import { inchText, scoresInches, scoresMm, sizeInches, sizeMm } from "@/lib/units";
@@ -285,7 +287,7 @@ function DocketPage({
         <PartitionBand s={s} sheet={sheet} />
       ) : (
         <>
-          {sheet.piecesPerBox > 1 && <TwoPieceBand s={s} sheet={sheet} />}
+          {sheet.piecesPerBox > 1 && <TwoPieceBand s={s} sheet={sheet} docket={docket} />}
           {sheet.secondComponent && <SecondComponentBand s={s} sheet={sheet} />}
         </>
       )}
@@ -393,6 +395,7 @@ function InnerSleevePage({
   const cross = sleeve ? sleeve.crossScores16ths : [];
   const glueTab = sleeve?.crossScores16ths[0] ?? 0;
   const { figures, sleeveMissing } = innerSleeveFigures(sheet, inner);
+  const holes = handHolesFact(sheet);
   return (
     <DocketSheet fit={fit} probe={probe}>
       <DocketHeader
@@ -444,6 +447,7 @@ function InnerSleevePage({
         </View>
         {sleeve && (
           <FactsGrid s={s} topGap={8}>
+            {holes && <Size s={s} label={`${holes.label}, as the outer's`} inches={holes.value} />}
             <Size s={s} label="Blank (H × L)" inches={sizeInches(blank)} mm={sizeMm(blank)} />
             <Size
               s={s}
@@ -1018,15 +1022,7 @@ function ToolingBands({ s, sheet }: { readonly s: Scale; readonly sheet: JobShee
         </Band>
       )}
       {sheet.printed && (
-        <Band
-          s={s}
-          label="Printed"
-          note={`See the CAD for the print. Check the ${
-            sheet.crossScores16ths.length > 0 || sheet.millScores16ths.length > 0
-              ? "scores"
-              : "blank size"
-          } match the CAD before running or the print won't line up.`}
-        >
+        <Band s={s} label="Printed" note={printBandNote(sheet)}>
           <BandFact s={s} label="Plate" missing={!sheet.printRef}>
             {sheet.printRef || "Plate ref not on the item"}
           </BandFact>
@@ -1042,20 +1038,25 @@ function ToolingBands({ s, sheet }: { readonly s: Scale; readonly sheet: JobShee
   );
 }
 
-function TwoPieceBand({ s, sheet }: { readonly s: Scale; readonly sheet: JobSheet }) {
+function TwoPieceBand({
+  s,
+  sheet,
+  docket,
+}: {
+  readonly s: Scale;
+  readonly sheet: JobSheet;
+  readonly docket: DocketType;
+}) {
+  const band = twoPieceBand(sheet, docket);
   return (
-    <Band
-      s={s}
-      label="Two piece"
-      note={`Each box is ${sheet.piecesPerBox} of the piece drawn below, glued at the corners.`}
-    >
-      <BandFact s={s} label="Pieces per box">
+    <Band s={s} label={band.label} note={band.note}>
+      <BandFact s={s} label={band.each}>
         {String(sheet.piecesPerBox)}
       </BandFact>
-      <BandFact s={s} label="Pieces to make">
+      <BandFact s={s} label={band.toMake}>
         {formatInteger(sheet.quantity * sheet.piecesPerBox)}
       </BandFact>
-      <BandFact s={s} label="Boxes">
+      <BandFact s={s} label={band.units}>
         {formatInteger(sheet.quantity)}
       </BandFact>
     </Band>

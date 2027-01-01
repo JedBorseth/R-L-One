@@ -10,6 +10,7 @@ import {
   quoteEngine,
   quoteEngines,
   runQuote,
+  typedSteps,
   withExtraTick,
 } from "../../src/quoting/index.ts";
 
@@ -217,6 +218,39 @@ describe("the extras with a rate", () => {
         );
       }
     }
+  });
+
+  it("an extra the item has no field for, and board the customer sends, are notes for the floor", () => {
+    const rates = boxesRates(undefined);
+    const extras = { ...rates.extras, zz: { label: "ZZ corner cut", perPc: 1, setupMin: 0 } };
+    const own = makeQuotingContext(
+      { settings: {}, rates: { boxes: { ...rates, extras } }, books: [] },
+      "2026-12-01",
+    );
+    for (const type of ["slotted", "pad", "sheeter"] as const) {
+      const e = quoteEngine(type);
+      const run = runQuote(type, withExtraTick(type, e.defaults(own), "zz", true), own);
+      const spec = e.toSpec(run.inputs, run.result.columns[0]!, own);
+      expect(spec.floorNotes, type).toContain("ZZ corner cut");
+    }
+    for (const type of ["slotted", "pad", "partition"] as const) {
+      const e = quoteEngine(type);
+      const inputs = { ...e.defaults(ctx), material: "board", boardSupplied: true };
+      const run = runQuote(type, inputs, ctx);
+      const spec = e.toSpec(run.inputs, run.result.columns[0]!, ctx);
+      expect(spec.floorNotes?.join("\n"), type).toContain("supplied by the customer");
+    }
+  });
+
+  it("a step somebody named says so once, without the money typed in it", () => {
+    expect(
+      typedSteps([
+        { machineCode: "ZZ1", words: "Pack 12 to a carton at $0.10 each" },
+        { machineCode: "ZZ2", words: "Fold" },
+        { machineCode: "ZZ2", words: "Glue" },
+        { machineCode: "ZZ3" },
+      ]),
+    ).toEqual(["ZZ1: Pack 12 to a carton"]);
   });
 
   it("charge a pad what they charge a box, with the set-up spread over the run", () => {

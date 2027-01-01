@@ -160,7 +160,8 @@ checked or submits it: then it is theirs ([quoting.md](quoting.md), "Approval").
 - **Prices.** The letter's current price per quantity becomes a manual price on the quote at
   that quantity, each or per thousand, to the fourth decimal: what the customer was quoted, not
   what RL One works out today. Prices in US dollars or another unit are left off, and the notes
-  say the prices shown are RL One's own. Every dated price on the letter, and the letter's own
+  say the prices shown are RL One's own. So do the lists: until somebody checks the quote or types a
+  price, they say "Not read" in place of one nobody was quoted (`noPriceRead`). Every dated price on the letter, and the letter's own
   date for its current price, goes into the price history (`spec_price_history.quote_id`), which
   the quote's History tab shows with the customer's increases since, and which its item gets too.
 - **AI notes.** What has no field of its own goes into the quote's AI notes for the person
