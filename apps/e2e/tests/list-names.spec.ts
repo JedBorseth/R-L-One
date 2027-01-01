@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { tableFaults } from "./one-line.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { createTestMachine, newJob, rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -37,15 +37,43 @@ test("the delivery schedule shows who an order is for and where it goes, a line 
   request,
 }) => {
   test.setTimeout(90_000);
-  const { code } = await newJob(request);
+  // A day of its own: every test's jobs are due in 10 days, and their rows would set the widths.
+  const due = businessDaysFromToday(167);
+  const { code, specNo } = await newJob(request);
   const name = `ZZ Northfield Organic Produce ${code}`;
   await rpc(request, "updateCustomer", { code, name });
-  const due = businessDaysFromToday(10);
+  const { line } = await rpc<{ line: { worksOrderNo: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 12_500,
+    price: 1.5,
+    dueOn: due,
+    customerPo: `PO-${code}-R2`,
+  });
+  // As wide as a row gets: the job has been on a machine, whose code is never cut.
+  const machineCode = await createTestMachine(request, { description: "ZZ test press" });
+  const operatorCode = `ZZOP${code.slice(-4)}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operator",
+    code: operatorCode,
+    description: `ZZ Operator ${code}`,
+  });
+  const step = await rpc<{ id: number }>(request, "addJobOperation", {
+    woNo: line.worksOrderNo,
+    seq: 10,
+    machineCode,
+  });
+  await rpc(request, "bookProduction", {
+    operationId: step.id,
+    goodQty: 500,
+    operatorCode,
+    completeOperation: false,
+  });
   for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 720 });
     await page.goto(`/trips/schedule?from=${due}&to=${due}`);
     const names = page.getByRole("row").filter({ hasText: name }).locator("[data-name]");
     await expect(names).toHaveCount(2, { timeout: 30_000 });
+    await expect(names.first().locator("xpath=ancestor::tr")).toContainText(machineCode);
     await expect.poll(() => nameIn(page, name, name)).toEqual(READS);
     expect(await tableFaults(page)).toEqual([]);
   }
