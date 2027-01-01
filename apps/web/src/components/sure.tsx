@@ -13,24 +13,24 @@ import { Button } from "@/components/ui/button";
  * the boxes are not in the notice's own form, `sure.drop()` when one is edited.
  */
 export function useSure() {
-  const [question, setQuestion] = useState<string | null>(null);
+  // Each asking is one of its own, so the same question asked again shows again.
+  const [asked, setAsked] = useState<{ readonly question: string } | null>(null);
   const answered = useRef<string | null>(null);
-  const drop = () => setQuestion(null);
+  const drop = () => setAsked(null);
   return {
     /** Whether to go on: nothing to ask, or this very question was answered. */
     ask: (next: string | null): boolean => {
       const goOn = next === null || next === answered.current;
-      setQuestion(goOn ? null : next);
+      setAsked(goOn ? null : { question: next });
       return goOn;
     },
     drop,
     notice:
-      question === null ? null : (
+      asked === null ? null : (
         <Question
-          question={question}
-          onEdit={drop}
+          asked={asked}
           onYes={() => {
-            answered.current = question;
+            answered.current = asked.question;
           }}
         />
       ),
@@ -38,26 +38,26 @@ export function useSure() {
 }
 
 function Question({
-  question,
-  onEdit,
+  asked,
   onYes,
 }: {
-  readonly question: string;
-  readonly onEdit: () => void;
+  readonly asked: { readonly question: string };
   /** Before the form is sent again. */
   readonly onYes: () => void;
 }) {
   const note = useRef<HTMLDivElement>(null);
-  const edited = useRef(onEdit);
-  edited.current = onEdit;
+  // Kept here, as a `Refusal` keeps it. The edit is heard before React hears it: were the form
+  // drawn again now, its boxes would go back to what they held and the edit would be lost.
+  const [edited, setEdited] = useState<typeof asked | null>(null);
   useLayoutEffect(() => {
     if (note.current === null) return;
     return watchEdits(
       areaOf(note.current),
-      () => edited.current(),
+      () => setEdited(asked),
       () => {},
     );
-  }, []);
+  }, [asked]);
+  if (edited === asked) return null;
   return (
     <div
       ref={note}
@@ -66,7 +66,7 @@ function Question({
     >
       <TriangleAlertIcon className="size-4 shrink-0" />
       <p className="min-w-0 flex-1 basis-48">
-        {question} <span className="font-medium">Is that right?</span>
+        {asked.question} <span className="font-medium">Is that right?</span>
       </p>
       <Button
         type="button"

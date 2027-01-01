@@ -166,6 +166,7 @@ test("the office is asked before a clock is made, or booked, far too long", asyn
   await expect(question).toContainText(/That is 20 h.* of setup/);
   // The question is about that date: it goes with it, and so does the time the clock would read.
   await dialog.getByLabel("Started at").fill("13/45");
+  await expect(dialog.getByLabel("Started at")).toHaveValue("13/45");
   await expect(question).toBeHidden();
   await expect(dialog).not.toContainText("The clock then reads");
   await fillMoment(dialog, "Started at", typed(hoursAgo(20)));
