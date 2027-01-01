@@ -106,8 +106,11 @@ straight to the tablet's default printer.
   it is cut, each piece with how many the job makes, and each sheet with its number up, its die
   and the sheets the job takes, and the working under them ("6 partitions a sheet (3 rows of 2
   long + 4 short). 1,000 ÷ 6 = 167 sheets") so the cutter can check it. On stock sheets chosen for the job it counts the
-  sheets chosen, and then its own board for the rest, as the board block does. A laminated box's inner sleeve page shows the
-  sleeve board's MSF.
+  sheets chosen, and then its own board for the rest, as the board block does. Beside its
+  pieces is a drawing of the sheet with every piece where it is cut, long pieces shaded; with a sheet
+  for each kind of piece, both sheets. A laminated box's inner sleeve page shows the sleeve board's MSF.
+- A partition's sizes in millimetres are the ones it was given in (400 × 300.5 × 250 mm), not worked
+  back from the nearest sixteenth.
 - **Check the flute**, in a black border, when the item's style is for one flute and the board is
   another: ask the office before running it.
 - The machine route with write-ins for good quantity and initials (a partition's two steps on one

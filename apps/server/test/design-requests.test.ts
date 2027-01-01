@@ -37,7 +37,10 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("design requests", (it) => {
         client.listNotifications({}).pipe(
           as(user),
           Effect.map((page) =>
-            page.notifications.filter((n) => n.readAt === null).map((n) => [n.kind, n.excerpt]),
+            page.notifications
+              // Of design requests: other test files' news for everyone in Sales comes here too.
+              .filter((n) => n.recordKind === "designRequest" && n.readAt === null)
+              .map((n) => [n.kind, n.excerpt]),
           ),
         );
 

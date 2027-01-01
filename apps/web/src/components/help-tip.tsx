@@ -16,6 +16,7 @@ export function HelpTip({
       <PopoverTrigger asChild>
         <button
           type="button"
+          data-slot="help-tip"
           aria-label={`Help: ${label}`}
           className="text-muted-foreground/70 hover:text-foreground focus-visible:ring-ring/50 relative flex size-5 shrink-0 items-center justify-center rounded-full outline-none after:absolute after:-inset-1.5 focus-visible:ring-[3px]"
         >

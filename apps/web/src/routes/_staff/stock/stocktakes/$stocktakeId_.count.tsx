@@ -373,6 +373,8 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
       </div>
 
       <form
+        // The next part is scanned while this count saves.
+        data-next-at-once=""
         className="bg-card space-y-4 rounded-xl border p-4"
         onSubmit={(event) => {
           event.preventDefault();

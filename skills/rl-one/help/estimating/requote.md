@@ -52,7 +52,8 @@ it is still a draft (the quote links to it).
   and status; the one the customer approved is marked "Approved by customer".
 - A won or lost quote is requoted the same way; it is never reopened.
 - **Requote with the increase** on the "Price increase since this quote" banner opens this dialog
-  with the increase already picked.
+  with the increase already picked. On an old quote whose price was not read, the banner says so
+  instead of giving a price quoted and what a reorder would cost.
 - A requote keeps the win chance, the customer's copy settings and the files on the **Documents**
   tab (artwork, drawings, the customer's emails).
 - A requote won on an item already made becomes that item's next version.
