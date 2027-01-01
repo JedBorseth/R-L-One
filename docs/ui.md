@@ -392,7 +392,14 @@ deliberate choice and closes without asking.
 
 **While it saves.** A dialog's `SubmitButton` keeps the dialog open until the save is answered,
 so a refusal is not lost behind an Escape. A dialog that saves without one calls
-`useSavingDialog(saving)`.
+`useSavingDialog(saving)` (or puts `<KeepOpen while={saving} />` inside its content). Until then no
+box takes typing, which would show and not be saved.
+
+**Enter in a long form.** Enter in a plain box of a dialog's form doesn't save it once the form has
+6 boxes or more (`lib/long-form.ts`): it would go half filled. Ctrl+Enter (⌘+Enter) saves from any
+box, and a short form still saves on Enter. A form that is a page of its own gets this, and the
+rule above, from `{...useLongForm(saving)}` on its `<form>`; it asks before it is left with
+`LeaveGuard`.
 
 **Confirming destructive actions.** Deleting, cancelling, removing or replacing something
 goes through `ConfirmButton` (a button that opens the confirmation) or `ConfirmDialog` (when

@@ -19,6 +19,7 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { MadeStockChoice } from "@/components/orders/cancel-line-dialog";
+import { savedPriceText } from "@/components/orders/entry/line-draft";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { MoveReasonFields, NO_ANSWER, WhyNotSaved } from "@/components/orders/new-date";
 import { OtherLines, repricedText } from "@/components/orders/other-lines";
@@ -498,6 +499,10 @@ function AmendForm({
               inputMode="decimal"
               value={priceText}
               onChange={(e) => setPriceText(e.target.value)}
+              // As the line will save it; one nobody has changed stays as it is.
+              onBlur={() =>
+                priceText !== String(line.price ?? "") && setPriceText(savedPriceText(priceText))
+              }
               aria-invalid={!priceValid}
               className="w-40"
             />

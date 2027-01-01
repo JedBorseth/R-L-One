@@ -27,6 +27,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
+import { holdBoxes, keepLongForm } from "@/lib/long-form";
 
 /** What a confirmation says and does. */
 interface ConfirmOptions {
@@ -248,7 +249,8 @@ function WhileOpen({
  * Cancel button still closes without asking. Text typed into a `<form>` inside counts without
  * the form saying so: a box that no longer holds what it held when it was first entered.
  * `dirty` and `useDirtyDialog` add what that can't see (a select, a tick, rows added). While a save is under way
- * (`useSavingDialog`) they do nothing. `close` is a hidden Radix Close the guard clicks once the
+ * (`useSavingDialog`) they do nothing, and no box takes typing that the save would miss. Enter in a
+ * long form doesn't save it (`keepLongForm`). `close` is a hidden Radix Close the guard clicks once the
  * user chooses to discard, so the dialog's `onOpenChange` runs as usual.
  */
 export function useDirtyGuard<OutsideEvent extends Event>(
@@ -260,6 +262,7 @@ export function useDirtyGuard<OutsideEvent extends Event>(
 ) {
   const [asking, setAsking] = useState(false);
   const [reported, setReported] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
   /**
    * What the guard asks when a key is pressed, kept where it can be read at once. Radix holds
    * the Escape handler from a render or two ago, and a form's report (`useDirtyDialog`) reaches
@@ -272,12 +275,16 @@ export function useDirtyGuard<OutsideEvent extends Event>(
     now.current.reported = on;
     setReported(on);
   }, []);
+  /** Lets go of the boxes held while a save is under way. */
+  const release = useRef<(() => void) | null>(null);
   const reportSaving = useCallback((on: boolean) => {
     now.current.saving = on;
+    release.current?.();
+    const content = on ? closeRef.current?.parentElement : null;
+    release.current = content ? holdBoxes(content) : null;
   }, []);
   /** Text has been typed since it opened. Only for telling others: closing asks `isDirty`. */
   const [typed, setTyped] = useState(false);
-  const closeRef = useRef<HTMLButtonElement>(null);
   /** The boxes entered, and what each held then. */
   const entered = useRef(new Map<TextBox, string>());
   const isDirty = () =>
@@ -312,6 +319,7 @@ export function useDirtyGuard<OutsideEvent extends Event>(
         if (!(box instanceof Element) || !isTextBox(box)) return;
         if (event.currentTarget.contains(box) && box.closest("form")) setTyped(true);
       },
+      onKeyDown: keepLongForm,
       onEscapeKeyDown: (event: KeyboardEvent) => {
         handlers.onEscapeKeyDown?.(event);
         guard(event);
@@ -393,8 +401,14 @@ export function useDirtyDialog(dirty: boolean) {
 
 /**
  * Keeps the enclosing dialog or sheet open while `saving`: Escape, a click outside and the
- * corner × do nothing until the save has answered. A form's `SubmitButton` does this by itself.
+ * corner × do nothing, and its boxes stay as they are, until the save has answered. A form's `SubmitButton` does this by itself.
  */
 export function useSavingDialog(saving: boolean) {
   useReport(useContext(SavingContext), saving);
+}
+
+/** `useSavingDialog` for a dialog whose save is kept outside its content: goes inside it. */
+export function KeepOpen({ while: saving }: { readonly while: boolean }) {
+  useSavingDialog(saving);
+  return null;
 }

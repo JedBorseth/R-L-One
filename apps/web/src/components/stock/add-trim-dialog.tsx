@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useSavingDialog } from "@/components/confirm";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -60,6 +61,7 @@ function AddTrimBody({ onDone }: { readonly onDone: () => void }) {
   const [anyway, setAnyway] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  useSavingDialog(saving);
 
   const width16ths = inchesTo16ths(width);
   const length16ths = inchesTo16ths(length);

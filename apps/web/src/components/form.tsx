@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-form";
 import { Loader2Icon } from "lucide-react";
 import { type ComponentProps, type ReactNode, useCallback, useState } from "react";
-import { useSavingDialog } from "@/components/confirm";
+import { KeepOpen } from "@/components/confirm";
 import { PriceInput } from "@/components/price-input";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
@@ -315,12 +315,6 @@ function CheckboxField({
       </FieldContent>
     </Field>
   );
-}
-
-/** Keeps the dialog the form is in open until its save has answered. */
-function KeepOpen({ while: saving }: { readonly while: boolean }) {
-  useSavingDialog(saving);
-  return null;
 }
 
 /**

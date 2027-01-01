@@ -6,7 +6,7 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
-import { ConfirmDialog, useDirtyDialog } from "@/components/confirm";
+import { ConfirmDialog, useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, DespatchLink, InvoiceLink, OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -263,6 +263,7 @@ function AddOverrideForm({
   const [kind, setKind] = useState<CreditOverrideKind>("order");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  useSavingDialog(busy);
   const [error, setError] = useState<string | null>(null);
 
   useDirtyDialog(customerCode !== startCode || kind !== "order" || reason.trim() !== "");

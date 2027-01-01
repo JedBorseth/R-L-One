@@ -69,6 +69,7 @@ import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
+import { useLongForm } from "@/lib/long-form";
 import { uploadAttachmentFile } from "@/rpc/attachments";
 import { complaintsKey, linkComplaintAtom } from "@/rpc/complaints";
 import { customerAtom } from "@/rpc/customers";
@@ -376,6 +377,7 @@ function OrderDetails({
   /** Undefined until someone picks one: the default address, else the first spec's usual one. */
   const [picked, setPicked] = useState<number | null | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  const longForm = useLongForm(pending);
   /** Saving once with no PO for a customer that requires one warns; saving again goes ahead. */
   const [poWarned, setPoWarned] = useState(false);
   // The first customer picked opens the rest of the form, and the picker it was picked in goes:
@@ -451,6 +453,7 @@ function OrderDetails({
 
   return (
     <form
+      {...longForm}
       noValidate
       className="grid max-w-[60rem] gap-2"
       onSubmit={(e) => {

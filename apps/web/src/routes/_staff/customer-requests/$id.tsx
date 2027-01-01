@@ -14,6 +14,7 @@ import { ArrowLeftIcon, CalculatorIcon, ShoppingCartIcon, XIcon } from "lucide-r
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Page as AppPage, PageHeader, Panel } from "@/components/app/page";
+import { KeepOpen } from "@/components/confirm";
 import { kindLabel, RequestStatusBadge } from "@/components/customer-requests/model";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, OrderLink, QuoteLink, SpecLink } from "@/components/links";
@@ -365,6 +366,7 @@ function AcceptOrderDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
+        <KeepOpen while={pending} />
         <DialogHeader>
           <DialogTitle>Create an order from request {request.id}</DialogTitle>
           <DialogDescription>

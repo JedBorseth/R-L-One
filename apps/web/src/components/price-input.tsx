@@ -1,7 +1,8 @@
+import { HOME_CURRENCY } from "@rl-one/domain";
 import { type ComponentProps, type ReactNode, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { typeInto } from "@/components/ui/plain-input";
-import { readNumber } from "@/lib/format";
+import { CAD_DECIMALS, readNumber } from "@/lib/format";
 import { convertedPrice, currencySign, type PriceTwin, twinRateText } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +36,8 @@ export function PriceInput({
     own.current?.dispatchEvent(new FocusEvent(type, { bubbles: true }));
   const label = props["aria-label"];
   const other = currencySign(twin.other);
+  // A Canadian price beside a US one is worked out from it: 3 decimals say enough.
+  const beside = twin.other === HOME_CURRENCY ? Math.min(decimals, CAD_DECIMALS) : decimals;
   return (
     <span className={cn("flex min-w-0 gap-1.5", stacked ? "w-fit flex-col gap-1" : "flex-wrap")}>
       <Boxed sign={currencySign(twin.own)}>
@@ -62,9 +65,9 @@ export function PriceInput({
           aria-invalid={props["aria-invalid"]}
           aria-label={label ? `${label}, in ${other}` : `The same price in ${other}`}
           title={twinRateText(twin)}
-          placeholder={convertedPrice(props.placeholder, twin.per, decimals)}
+          placeholder={convertedPrice(props.placeholder, twin.per, beside)}
           className={cn(className, "min-w-28 pl-9")}
-          value={draft ?? convertedPrice(props.value, twin.per, decimals)}
+          value={draft ?? convertedPrice(props.value, twin.per, beside)}
           onFocus={() => tell("focusin")}
           onChange={(e) => {
             const text = e.target.value;

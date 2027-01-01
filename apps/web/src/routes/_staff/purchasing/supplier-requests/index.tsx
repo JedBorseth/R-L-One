@@ -14,6 +14,7 @@ import { Loader2Icon, PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Page, PageHeader, Panel } from "@/components/app/page";
+import { KeepOpen } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { SpecLink } from "@/components/links";
@@ -359,6 +360,7 @@ function NewRequestDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <KeepOpen while={busy} />
         <DialogHeader>
           <DialogTitle>New quote request</DialogTitle>
           <DialogDescription>
