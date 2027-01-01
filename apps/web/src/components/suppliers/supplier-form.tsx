@@ -38,6 +38,7 @@ import {
   WideFormFooter,
   WideFormHeader,
 } from "@/components/wide-form";
+import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeCause } from "@/lib/errors";
 import { cadTwin } from "@/lib/price-twin";
@@ -367,6 +368,7 @@ const SupplierFields = withForm({
     const buyers = codeOptions(useAtomValue(buyersAtom));
     const AppField = form.AppField;
     const { buying } = useCadRates();
+    const seesCosts = useAccess().can("costs.view");
 
     return (
       <WideFormBody>
@@ -571,21 +573,23 @@ const SupplierFields = withForm({
                   <f.TextField label="Board minimum (MSF)" inputMode="decimal" autoComplete="off" />
                 )}
               </AppField>
-              <form.Subscribe selector={(s) => s.values.currencyCode}>
-                {(currencyCode) => (
-                  <AppField name="boardSmallOrderPremium">
-                    {(f) => (
-                      <f.TextField
-                        label="Small-order premium ($)"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        twin={cadTwin(buying({ currencyCode }))}
-                        decimals={2}
-                      />
-                    )}
-                  </AppField>
-                )}
-              </form.Subscribe>
+              {seesCosts && (
+                <form.Subscribe selector={(s) => s.values.currencyCode}>
+                  {(currencyCode) => (
+                    <AppField name="boardSmallOrderPremium">
+                      {(f) => (
+                        <f.TextField
+                          label="Small-order premium ($)"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          twin={cadTwin(buying({ currencyCode }))}
+                          decimals={2}
+                        />
+                      )}
+                    </AppField>
+                  )}
+                </form.Subscribe>
+              )}
               <AppField name="boardTolerancePct">
                 {(f) => (
                   <f.TextField

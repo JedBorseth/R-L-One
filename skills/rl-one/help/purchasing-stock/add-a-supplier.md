@@ -25,6 +25,7 @@ Purchasing → Suppliers → **New supplier**; on a supplier's page, **Edit**. N
 5. **Board orders**:
    - **Board minimum (MSF)**: the smallest board order without a premium.
    - **Small-order premium ($)**: charged per order under the minimum; blank if not known.
+     Only people who see costs have this box.
    - **Shipping tolerance (±%)**: how far a delivery may be over or under before goods in
      queries it.
    - **Board lead time (days)**: from ordering board to it arriving; blank for the company's

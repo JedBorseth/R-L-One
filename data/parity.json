@@ -244,7 +244,8 @@
         "apps/e2e/tests/change-history.spec.ts",
         "apps/e2e/tests/house-account.spec.ts",
         "apps/e2e/tests/usd-orders.spec.ts",
-        "apps/e2e/tests/customer-delivery-code.spec.ts"
+        "apps/e2e/tests/customer-delivery-code.spec.ts",
+        "apps/e2e/tests/rough-input.spec.ts"
       ],
       "gaps": [
         "The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later).",
@@ -519,7 +520,8 @@
       "gaps": [],
       "e2e": [
         "apps/e2e/tests/suppliers.spec.ts",
-        "apps/e2e/tests/record-files.spec.ts"
+        "apps/e2e/tests/record-files.spec.ts",
+        "apps/e2e/tests/rough-input.spec.ts"
       ],
       "notes": "A supplier's page has a Files panel for its documents (docs/attachments.md), shared with the other record pages and browser-tested there. The supplier form takes the fax number and the country (two letters; in Canada and the US it follows the province or state and may not disagree with it, and any other country keeps its province as typed), and so does an order address's country, so a US or other import supplier's printed PO address gives its country."
     },
@@ -1315,7 +1317,8 @@
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/finance.spec.ts",
-        "apps/e2e/tests/invoices-by-part.spec.ts"
+        "apps/e2e/tests/invoices-by-part.spec.ts",
+        "apps/e2e/tests/rough-input.spec.ts"
       ],
       "notes": "An issued invoice's customer PO is amended with a reason (amendIssuedInvoice, invoices.amend), recorded in its history; the owner has not said RL wants this. Invoices are looked up by part from the part's page: its Invoices button opens the register for that part only (/invoices?part=, `listInvoices` `partId`), the old invoice lookup's list by part. The register shows the last 12 months and, by date, anything older (`pageInvoices`). An issued invoice keeps the address, terms, tax number and rep it was issued with (docs/departures.md, \"An issued invoice keeps the account's details\"). The by-part list shows the newest 500 and says so when a part has more; the button is on the part's full page only, not on the Inventory sheet or the item page."
     },
@@ -4111,7 +4114,8 @@
         "apps/e2e/tests/purchasing-access.spec.ts",
         "apps/e2e/tests/warehouse-use.spec.ts",
         "apps/e2e/tests/board-trim.spec.ts",
-        "apps/e2e/tests/ink.spec.ts"
+        "apps/e2e/tests/ink.spec.ts",
+        "apps/e2e/tests/rough-input.spec.ts"
       ],
       "gaps": [],
       "notes": "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval: the owner does not want approval of stock adjustments (go-live questionnaire K6, 2026-12-14). Adjust stock is on every inventory screen (Inventory audit, Finished stock, Inventory by location, Board inventory, the material and finished stock reports) and in the command menu; without stock.adjust the stock screens say who may adjust instead of hiding it (Trello card #27). Stock RL's own warehouse team uses comes out with Used in warehouse (recordWarehouseUse, stock.adjust) as warehouse_use movements, apart from adjustments; parts used in our warehouse are flagged on Edit part and listed under Inventory's Warehouse use tab (docs/departures.md, \"Warehouse use is its own stock movement\"). A new pallet added on Adjust stock with no cost typed takes a finished part's item cost (the break at or below the pallet quantity, else the smallest break), else the part's unit cost, as the old system fills the cost in from the spec; the one-pallet dialog has Cost per unit for staff who see costs. A new pallet added on Adjust stock can be given a pallet type (old newpallettype): both dialogs have Pallet type, shown once pallet types are set up and choosing from those in use; an unknown or retired type is refused. A pallet's type shows on the part's page (not a board part's, which lists sheets by PO), Finished stock, the part's sheet and the Adjust pallet stock list. Ink is counted on Ink to order (countInk, docs/ink.md \"Counting ink\"): the count replaces on hand through adjustment movements whose reason gives the old and new amounts, and is kept as the ink's last count."
