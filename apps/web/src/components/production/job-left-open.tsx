@@ -14,7 +14,7 @@ import { CancelJobDialog } from "./job-plan-dialogs";
 
 /*
  * An order line set to be made can ship from stock instead. Its job then has nothing to make, but
- * stays open, on the planning board, with its board still to buy, until somebody cancels it. These
+ * stays open, on the planning board, with its board bought or not, until somebody cancels it. These
  * say so as it ships and afterwards, and offer to cancel it; nothing is cancelled by itself,
  * as the goods may still be wanted for stock.
  */
@@ -26,7 +26,7 @@ const untouched = (job: OrderLineJob) => job.status === "open";
 const boardLeft = (job: OrderLineJob): string | null => {
   switch (job.boardState) {
     case "to_order":
-      return "its board is still on the list to buy";
+      return "its board has not been ordered: once its order has shipped, Board to order leaves it out";
     case "ordered":
     case "late":
       return "its board is still on order";

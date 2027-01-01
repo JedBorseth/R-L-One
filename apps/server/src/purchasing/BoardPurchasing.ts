@@ -104,6 +104,11 @@ const decodePaid = Schema.decodeUnknownEffect(
     }),
   ),
 );
+const decodeSupplying = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({ woNo: Schema.Int, materialId: Schema.Int, supplierCode: Schema.String }),
+  ),
+);
 const decodeUnsent = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({ poNo: Schema.Int, supplierCode: Schema.String, unsent: Schema.Boolean }),
@@ -123,7 +128,6 @@ const JobRow = Schema.Struct({
   description: Schema.String,
   jobQuantity: Schema.Number,
   jobDueOn: Schema.String,
-  orderShipped: Schema.Boolean,
   requiredBy: Schema.String,
   requiredByEstimated: Schema.Boolean,
   runsOn: Schema.NullOr(Schema.String),
@@ -224,7 +228,6 @@ const NoBoardRow = Schema.Struct({
   description: Schema.String,
   jobQuantity: Schema.Number,
   jobDueOn: Schema.String,
-  orderShipped: Schema.Boolean,
 });
 const SupplierRow = Schema.Struct({
   materialId: Schema.Int,
@@ -785,7 +788,6 @@ export class BoardPurchasing extends Context.Service<
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description)
                    AS description,
                  w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn",
-                 ${sql.literal(ORDER_SHIPPED)} AS "orderShipped",
                  ${sql.literal(BOARD_NEEDED_BY)}::text AS "requiredBy",
                  ${sql.literal(BOARD_NEEDED_ESTIMATED)} AS "requiredByEstimated",
                  ${sql.literal(JOB_RUNS_ON)}::text AS "runsOn",
@@ -867,6 +869,8 @@ export class BoardPurchasing extends Context.Service<
             ${woNos === undefined ? sql`AND NOT ${sql.literal(RACK_TRIM)}` : sql``}
             -- Nor is one with a roll planned or issued to it (docs/roll-stock.md).
             ${woNos === undefined ? sql`AND NOT ${sql.literal(ROLL_FOR_JOB)}` : sql``}
+            -- Nobody needs the board of an order that has gone.
+            ${woNos === undefined ? sql`AND NOT ${sql.literal(ORDER_SHIPPED)}` : sql``}
           ORDER BY "requiredBy", w.wo_no
         `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
         if (jobs.length === 0) return [];
@@ -907,7 +911,11 @@ export class BoardPurchasing extends Context.Service<
         // (Setup › Board prices), as a stock sheet and a line added to the PO are.
         const fromBooks = suppliers.some((s) => s.bands.length === 0 && s.priceBookCode !== null);
         const bookBands = fromBooks ? priceBookBands(yield* quotingSetup.get()) : null;
-        const lastPaidTo = (supplierCode: string, materialId: number, price: number | null) => {
+        const lastPaidTo = (
+          supplierCode: string,
+          materialId: number,
+          price: number | null,
+        ): Pick<BoardSupplierOption, "lastPaid"> => {
           const last = paid.find(
             (x) => x.supplierCode === supplierCode && x.materialId === materialId,
           );
@@ -954,6 +962,20 @@ export class BoardPurchasing extends Context.Service<
             AND po.currency_code = su.currency_code
           ORDER BY bp.material_id, po.supplier_code, po.order_date DESC, po.po_no DESC, ol.id DESC
         `.pipe(Effect.flatMap(decodePaid), Effect.orDie);
+
+        // Who each job's board was last bought from: more of it is asked of them first.
+        const supplying = yield* sql`
+          SELECT DISTINCT ON (ol.works_order_no, bp.material_id)
+                 ol.works_order_no AS "woNo", bp.material_id AS "materialId",
+                 po.supplier_code AS "supplierCode"
+          FROM purchase_order_lines ol
+          JOIN purchase_orders po ON po.po_no = ol.po_no
+          JOIN parts bp ON bp.id = ol.part_id AND bp.kind = 'board'
+          WHERE ol.works_order_no IN ${sql.in(jobs.map((j) => j.worksOrderNo))}
+            AND ol.job_operation_id IS NULL AND ol.status <> 'cancelled'
+            AND bp.material_id IN ${sql.in(materialIds)}
+          ORDER BY ol.works_order_no, bp.material_id, po.order_date DESC, po.po_no DESC
+        `.pipe(Effect.flatMap(decodeSupplying), Effect.orDie);
 
         const boardParts = yield* sql`
           SELECT id, part_no AS "partNo", material_id AS "materialId",
@@ -1050,8 +1072,15 @@ export class BoardPurchasing extends Context.Service<
               },
               (code) => terms.some((t) => t.supplierCode === code),
             );
-            // The grade's preferred supplier (Setup > Board grades), else the item's own.
-            const firstSupplier = ruleSupplier ?? c.preferredSupplierCode;
+            const supplier = supplying.find(
+              (s) =>
+                s.woNo === job.worksOrderNo &&
+                s.materialId === c.materialId &&
+                terms.some((t) => t.supplierCode === s.supplierCode),
+            )?.supplierCode;
+            // A top-up's: whoever supplied the rest. Else the grade's preferred supplier (Setup >
+            // Board grades), else the item's own.
+            const firstSupplier = supplier ?? ruleSupplier ?? c.preferredSupplierCode;
             const tolerancePct =
               terms.find((s) => s.supplierCode === firstSupplier)?.tolerancePct ??
               RECEIPT_TOLERANCE_PCT;
@@ -1124,6 +1153,9 @@ export class BoardPurchasing extends Context.Service<
               : terms.length === 0
                 ? `No active supplier sells ${c.grade}: add a supplier price on Materials.`
                 : null;
+            const paidLast =
+              chosen &&
+              lastPaidTo(chosen.terms.supplierCode, c.materialId, chosen.pricePerMsf).lastPaid;
             const hints =
               problem === null
                 ? boardOrderHints({
@@ -1135,6 +1167,7 @@ export class BoardPurchasing extends Context.Service<
                     rotate: c.rotate,
                     partition,
                     supplier: chosen?.terms,
+                    pricePerMsf: paidLast?.pricePerMsf ?? null,
                     suppliers: terms,
                     stockSheets,
                   })
@@ -1158,7 +1191,6 @@ export class BoardPurchasing extends Context.Service<
               description: job.description,
               jobQuantity: job.jobQuantity,
               jobDueOn: job.jobDueOn as IsoDate,
-              orderShipped: job.orderShipped,
               requiredBy: job.requiredBy as IsoDate,
               requiredByEstimated: job.requiredByEstimated,
               runsOn: job.runsOn as IsoDate | null,
@@ -1200,6 +1232,7 @@ export class BoardPurchasing extends Context.Service<
                     tolerancePct: p.terms.tolerancePct,
                     pricePerMsf: p.pricePerMsf,
                     value: p.value,
+                    ...(p.terms.supplierCode === supplier ? { supplying: true } : {}),
                     ...(p.terms.priceBook ? { priceBook: p.terms.priceBook } : {}),
                     priceBookCode: p.terms.priceBookCode,
                     ...lastPaidTo(p.terms.supplierCode, c.materialId, p.pricePerMsf),
@@ -1237,8 +1270,7 @@ export class BoardPurchasing extends Context.Service<
                  s.item_no AS "specNo", v.version_no AS "versionNo", p.part_no AS "partNo",
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description)
                    AS description,
-                 w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn",
-                 ${sql.literal(ORDER_SHIPPED)} AS "orderShipped"
+                 w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn"
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
           JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
@@ -1258,6 +1290,7 @@ export class BoardPurchasing extends Context.Service<
             AND cover."orderedSheets" + cover."heldSheets" + cover."issuedSheets" <= 0
             AND NOT ${sql.literal(RACK_TRIM)}
             AND NOT ${sql.literal(ROLL_FOR_JOB)}
+            AND NOT ${sql.literal(ORDER_SHIPPED)}
           ORDER BY w.due_on, w.wo_no
         `.pipe(Effect.flatMap(decodeNoBoard), Effect.orDie);
         return rows.map((r) => new JobWithoutBoard({ ...r, jobDueOn: r.jobDueOn as IsoDate }));
@@ -1396,8 +1429,11 @@ export class BoardPurchasing extends Context.Service<
               });
             }
             tolerance.set(option.supplierCode, option.tolerancePct);
+            // As the Board to order screen fills it in, whoever raises it (order entry types none).
             const pricePerMsf =
-              line.pricePerMsf ?? boardQuote(option, line.quantity, proposal.sheetFt2).pricePerMsf;
+              line.pricePerMsf ??
+              boardQuote(option, line.quantity, proposal.sheetFt2).pricePerMsf ??
+              option.lastPaid?.pricePerMsf;
             const partId = yield* boardPartOf(proposal);
             const group = groups.get(line.supplierCode) ?? {
               lines: [],

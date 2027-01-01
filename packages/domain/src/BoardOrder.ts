@@ -99,7 +99,10 @@ export interface BoardHintInput {
   readonly partition?: SpecPartition | null;
   /** The line's supplier; undefined when none is chosen. */
   readonly supplier: BoardSupplierTerms | undefined;
-  /** Price per MSF on the line; defaults to the supplier's price for the quantity. */
+  /**
+   * Price per MSF on the line (typed, or the last one paid); defaults to the supplier's price for
+   * the quantity. The line has no price only when there is neither.
+   */
   readonly pricePerMsf?: number | null;
   /** Every supplier that sells the grade. */
   readonly suppliers: ReadonlyArray<BoardSupplierTerms>;
@@ -226,7 +229,7 @@ export const boardOrderHints = (input: BoardHintInput): ReadonlyArray<BoardHint>
   const own = (v: number) => moneyText(v, supplier ?? undefined);
   const valueCad = value === null ? null : inCad(value);
 
-  if (supplier && listPrice === null) {
+  if (supplier && price === null) {
     hints.push(
       hint({
         kind: "no_price",

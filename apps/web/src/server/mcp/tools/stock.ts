@@ -50,7 +50,7 @@ export const STOCK_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "Parts with a minimum or re-order level that are due a re-order, by part number, with " +
       "physical, free, on order for stock (not for a job), what open orders or jobs need " +
-      "(required) and the shortfall. mode picks the figure checked: available (free plus on order, unless you say), " +
+      "(required) and the shortfall. mode picks the figure checked: available (free plus on order, and for board less what open jobs still need; used unless you say), " +
       "physical, or availableLessOrders (less what is required with no stock held or on order for it); all lists every part with a " +
       "level, due or not. Filter by kind, customerCode, styleNo, or partFrom and partTo. For " +
       "board sheets listStockBoard adds suppliers and prices.",
@@ -58,8 +58,10 @@ export const STOCK_TOOLS: ReadonlyArray<McpTool> = [
   readTool("listStockBoard", {
     title: "List stock sheets to re-order",
     description:
-      "Board sheet sizes kept in stock for any job that are due a re-order: on hand, " +
-      "allocated, on order for stock, available against the minimum and re-order level, level " +
+      "Board sheet sizes kept in stock for any job that are due a re-order: on hand, set aside, " +
+      "allocated, on order, required by open jobs, available (on hand plus on order less " +
+      "required; below 0 open jobs are short, shortFor says which, and a custom size is listed " +
+      "too) against the minimum and re-order level, level " +
       "(below_min or reorder), the sheets to order to get back up (reorderSheets), and each " +
       "supplier's price for them with the one proposed (suppliers is empty for someone who may " +
       "not see costs). Sizes are in sixteenths of an inch. " +

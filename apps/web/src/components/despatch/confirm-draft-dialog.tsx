@@ -156,7 +156,10 @@ export function ConfirmDraftBody({
     draft.lines.flatMap((l) => (l.dropShip || l.closed ? [] : [l.salesOrderLineId])),
   );
   const linePallets = useAtomValue(
-    useMemo(() => (stocked.length > 0 ? linePalletsAtom(stocked) : noLinePalletsAtom), [stocked]),
+    useMemo(
+      () => (stocked.length > 0 ? linePalletsAtom(stocked, draft.draftNo) : noLinePalletsAtom),
+      [stocked, draft.draftNo],
+    ),
   );
   const loads = loadsOf(
     draft.lines.map((l, i) => ({

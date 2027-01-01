@@ -321,7 +321,7 @@ export type StockAdjustmentTotal = typeof StockAdjustmentTotal.Type;
 /**
  * Which parts the minimum stock list shows (`PCKp042`): `all` = every part with a minimum;
  * `physical` = physical stock below it; `available` = free stock plus on order for stock below
- * it; `availableLessOrders` = that less the open requirements no stock is held or on order for.
+ * it, board always less what open jobs still need, as Board inventory shows it; `availableLessOrders` = that less the open requirements no stock is held or on order for.
  */
 export const MinimumStockMode = Schema.Literals(minimumStockModes);
 export type MinimumStockMode = typeof MinimumStockMode.Type;

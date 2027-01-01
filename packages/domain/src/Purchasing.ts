@@ -313,7 +313,10 @@ export const ToolingLineInput = Schema.Struct({
    * is changed, the line keeps what it was.
    */
   repair: Schema.optionalKey(Schema.Boolean),
-  /** A new tool's number; blank while the maker has not given one. Ignored with `toolingId`. */
+  /**
+   * A new tool's number; blank while the maker has not given one. Ignored with `toolingId`. A die
+   * added with none for a need takes the number its item has, when no die in use has it.
+   */
   number: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(30)))),
   dieType: Schema.optionalKey(Schema.NullOr(DieType)),
   colours: Schema.optionalKey(ToolingColours),
@@ -1139,6 +1142,8 @@ export class BoardSupplierOption extends Schema.Class<BoardSupplierOption>("Boar
   preferred: Schema.Boolean,
   /** The grade's preferred supplier for the sheet (Setup > Board grades): proposed first. */
   byRule: Schema.Boolean,
+  /** The job's board of the grade was last bought from them, so a top-up is proposed to them. */
+  supplying: Schema.optionalKey(Schema.Boolean),
   supplierRef: Schema.String,
   /** The supplier's own currency, which its POs are in: every price here is in it. */
   currencyCode: Schema.String,
@@ -1221,8 +1226,6 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   partNo: Schema.String,
   description: Schema.String,
   jobQuantity: Schema.Number,
-  /** The order line the job is for has shipped in full: cancel the job rather than buy for it. */
-  orderShipped: Schema.optionalKey(Schema.Boolean),
   jobDueOn: IsoDate,
   /** The customer's due date: the order line's, else the job's for a job with no order. */
   customerDueOn: IsoDate,
@@ -1337,8 +1340,6 @@ export class JobWithoutBoard extends Schema.Class<JobWithoutBoard>("JobWithoutBo
   description: Schema.String,
   jobQuantity: Schema.Number,
   jobDueOn: IsoDate,
-  /** The order line the job is for has shipped in full: cancel the job rather than buy for it. */
-  orderShipped: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 /** One line of a back-to-back order: the item sold, and what the supplier is paid for it. */

@@ -356,8 +356,9 @@ layer(TestLive, { timeout: "60 seconds" })("a week of buying", (it) => {
       const { purchasing } = yield* clients;
       const supplierCode = yield* fixtures.supplier();
       const customer = yield* fixtures.customer();
-      // The sheet the item's blank is ordered as.
+      // The sheet the item's blank is ordered as: a custom one, bought for its job.
       const board = yield* fixtures.boardPart(zz("G"), 293, 736);
+      yield* sql`UPDATE parts SET is_stock_board = false WHERE id = ${board.partId}`;
       const supplierMaterialId = yield* fixtures.supplies(supplierCode, board.materialId);
       const { specVersionId } = yield* fixtures.spec(customer);
       yield* sql`
@@ -375,6 +376,11 @@ layer(TestLive, { timeout: "60 seconds" })("a week of buying", (it) => {
           .materialStockList({ kind: "board", show: "all" })
           .pipe(Effect.map((rows) => rows.find((r) => r.partId === board.partId)!));
       expect(yield* line()).toMatchObject({ required: 1000, available: -1000 });
+      // Kept in stock too, the size is not what the job is short of: its board is bought for it,
+      // and Board to order lists it.
+      yield* sql`UPDATE parts SET is_stock_board = true WHERE id = ${board.partId}`;
+      expect(yield* line()).toMatchObject({ required: 0, available: 0 });
+      yield* sql`UPDATE parts SET is_stock_board = false WHERE id = ${board.partId}`;
 
       const po = yield* purchasing.createPurchaseOrder({
         type: "board",
@@ -405,7 +411,15 @@ layer(TestLive, { timeout: "60 seconds" })("a week of buying", (it) => {
       expect(proposal?.suppliers[0]).toMatchObject({
         pricePerMsf: null,
         lastPaid: { pricePerMsf: 98.25, poNo: po.poNo },
+        // And proposed first, as the one supplying the job.
+        supplying: true,
       });
+      // The line has a price, so nothing says it has none, and raised with none typed it is used.
+      expect(proposal?.hints.map((h) => h.kind)).not.toContain("no_price");
+      const [topUp] = yield* purchasing.raiseJobBoardPurchaseOrders({
+        lines: [{ worksOrderNo: job!.woNo as never, supplierCode, quantity: 100 }],
+      });
+      expect(topUp!.lines[0]!.price).toBe(98.25);
     }),
   );
 });
