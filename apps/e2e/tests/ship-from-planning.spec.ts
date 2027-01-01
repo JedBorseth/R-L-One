@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessToday } from "./dates.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { restFollows } from "./shipping-helpers.ts";
 
 test.use({ storageState: STAFF_STATE, viewport: { width: 1600, height: 1000 } });
 test.describe.configure({ timeout: 180_000 });
@@ -57,6 +58,7 @@ test("ships part of a trip's planned line from the trips day page, onto the trip
     // One line to ship: straight to the BOL, with its quantity to change for a part load.
     const dialog = page.getByRole("dialog", { name: "Create BOL" });
     await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
+    await restFollows(dialog, ref);
     await dialog.getByRole("button", { name: "Ship and invoice" }).click();
     await expect(dialog).toBeHidden({ timeout: 30_000 });
 
@@ -120,6 +122,7 @@ test("warns before Truck has left while a trip has no stops or lines not shipped
     await expect(warning).toBeHidden();
     const dialog = page.getByRole("dialog", { name: "Create BOL" });
     await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
+    await restFollows(dialog, ref);
     await dialog.getByRole("button", { name: "Ship and invoice" }).click();
     await expect(dialog).toBeHidden({ timeout: 30_000 });
     await expect(page.getByRole("dialog", { name: /^BOL \d+$/ })).toBeVisible();

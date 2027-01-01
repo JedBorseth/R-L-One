@@ -218,6 +218,7 @@ export function LinesEditor({
               label={`${count} line${count === 1 ? "" : "s"}`}
               value={entry.goods}
               currency={currency}
+              working={entry.pricing}
             />
             {entry.chargesValue !== 0 && (
               <Total label="Charges" value={entry.chargesValue} currency={currency} />
@@ -226,6 +227,7 @@ export function LinesEditor({
               label="Total before tax"
               value={entry.goods + entry.chargesValue}
               currency={currency}
+              working={entry.pricing}
               strong
             />
           </dl>
@@ -303,17 +305,24 @@ function Total({
   value,
   currency,
   strong = false,
+  working = false,
 }: {
   readonly label: string;
   readonly value: number;
   readonly currency: PriceCurrency;
   readonly strong?: boolean;
+  /** A line is still being priced, so the sum so far is not the total. */
+  readonly working?: boolean;
 }) {
   return (
     <div className="flex items-baseline gap-2">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className={strong ? "font-semibold tabular" : "tabular"}>
-        {formatMoneyIn(value, currency)}
+        {working ? (
+          <span className="text-muted-foreground font-normal">Working out…</span>
+        ) : (
+          formatMoneyIn(value, currency)
+        )}
       </dd>
     </div>
   );

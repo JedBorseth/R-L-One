@@ -63,9 +63,11 @@ import {
 import { closedMessage, openPeriodStart, requireOpenDay } from "../finance/periods.ts";
 import { FreightService } from "../freight/FreightService.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
+import { freeOvers, holdOversAgain } from "../production/madeStock.ts";
 import { pieceMeasures } from "../production/pieceMeasures.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { hasSchedule, outstandingDeliveries, shipmentDueOn } from "../sales/deliveries.ts";
+import { REST_JOB, REST_PO } from "../sales/lineRest.ts";
 import { OpenOrderIncreases } from "../sales/OpenOrderIncreases.ts";
 import { PART_PAID, PREPAYMENT_DUE } from "../sales/prepayment.ts";
 import { actorId } from "../shared/Actor.ts";
@@ -549,6 +551,9 @@ const shipLimitCents = (quantity: number, overUnderPct: number) => {
   return Math.floor(limit / step + 1e-6) * step;
 };
 
+/** On the movement that frees what a job made over, once BOL `despatchNo` closes its line. */
+const oversFreedBy = (despatchNo: number) => `BOL ${despatchNo}: made over the order`;
+
 /** What may still ship against a line: its limit less what has shipped, never below 0. */
 export const maxQuantityFor = (quantity: number, despatchedQty: number, overUnderPct: number) =>
   Math.max(0, shipLimitCents(quantity, overUnderPct) - cents(despatchedQty)) / 100;
@@ -711,10 +716,6 @@ export class DespatchService extends Context.Service<
                    v.pallet_type_code AS "palletTypeCode",
                    pm.weight_lb::float8 AS "unitWeightLb", pm.no_weight AS "noWeight",
                    nullif(pm.board, '') AS "board", pm.pallet_qty AS "piecesPerPallet",
-                   (SELECT max(pa.quantity) FROM pallets pa
-                    WHERE pa.part_id = sol.part_id AND pa.quantity > 0
-                      AND (pa.works_order_no IS NULL OR pa.works_order_no = wo.wo_no)
-                      AND NOT ${atCustomerLocation(sql, "pa")})::float8 AS "largestPallet",
                    ${sql.literal(VALUE_TO_SHIP("coalesce(d.quantity, 0)", "sol"))}::float8
                      AS "outstandingValue",
                    (SELECT count(*) FROM sales_order_notes n
@@ -726,6 +727,8 @@ export class DespatchService extends Context.Service<
                       AND (NOT ddl.call_off_named
                            OR ddl.call_off_id IS NOT DISTINCT FROM d.call_off_id)) AS "draftNo",
                    (${sql.literal(DROP_SHIP_PO("sol.id"))}) AS "dropShipPoNo",
+                   ${sql.literal(REST_JOB("sol"))} AS "restJobNo",
+                   ${sql.literal(REST_PO("sol"))} AS "restPoNo",
                    (SELECT tol.trip_no FROM trip_order_lines tol
                     WHERE tol.sales_order_line_id = sol.id) AS "tripNo",
                    ${sql.literal(LAST_CARRIER("sol.order_no", LINE_SHIP_TO()))} AS "lastCarrier",
@@ -1928,6 +1931,12 @@ export class DespatchService extends Context.Service<
                 `.pipe(Effect.orDie);
               }
 
+              // What a finished job made over an order line now done with is anyone's to use.
+              yield* freeOvers(sql, ledger, {
+                of: { lineIds: ids },
+                reference: oversFreedBy(despatchNo),
+              });
+
               const orderNos = [...new Set(shipped.map((s) => s.line.orderNo))].sort(
                 (a, b) => a - b,
               );
@@ -2143,6 +2152,11 @@ export class DespatchService extends Context.Service<
                   WHERE sol.id = live.id
                 `.pipe(Effect.orDie);
               }
+              yield* holdOversAgain(sql, ledger, {
+                lineIds,
+                freedBy: oversFreedBy(despatchNo),
+                reference,
+              });
               const orderNos = [...new Set(lines.map((line) => line.orderNo))];
               if (orderNos.length > 0) {
                 yield* sql`

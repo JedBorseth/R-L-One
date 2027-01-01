@@ -256,7 +256,8 @@ one after another (`apps/web/src/lib/save-in-turn.ts`). Reordering still sends t
 - **Pallets when a planned line ships.** A planned line counts its quantity over the item's per
   pallet; a BOL counts the stock pallets it takes. Stock booked in as one lump of more than a
   pallet holds would turn five pallets into one, so Create BOL starts that line's Pallets at the
-  planned number (`plannedPallets`, from `DespatchableLine.largestPallet`), for staff to change.
+  planned number (`plannedPallets`), for staff to change. That is only for a pallet holding more than
+  the item's per pallet; otherwise the BOL counts the stock pallets it lists, a part one included.
 
 **All trips** (`/trips/list`, `listTrips`) lists trips across days, as the old system's trips
 summary does: outstanding (planned or out) by default, or any status, by truck and driver,

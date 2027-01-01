@@ -15,6 +15,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { returnEmptyPallets, useEmptyPallets } from "../shared/EmptyPalletUse.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { freeOvers } from "./madeStock.ts";
 import { decodeReceipts, RECEIPT_COLUMNS, receiptReference } from "./rows.ts";
 
 const ReceiptLock = Schema.Struct({
@@ -313,6 +314,10 @@ export class StockReceipts extends Context.Service<
               });
               // A new pallet takes an empty one off stock (docs/empty-pallets.md).
               yield* useEmptyPallets(sql, ledger, [palletId], { reference });
+              yield* freeOvers(sql, ledger, {
+                of: { woNo: receipt.woNo },
+                reference: `WO ${receipt.woNo}: made over the order`,
+              });
             }
           }
           return amendment!.id;

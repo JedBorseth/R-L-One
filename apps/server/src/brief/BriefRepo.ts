@@ -32,7 +32,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { addDays, ProductionCalendar } from "../production/Calendar.ts";
 import { JOB_BOARD_JSON } from "../production/jobBoardSql.ts";
 import { lateArrivalsSql } from "../production/lateArrivals.ts";
-import { IN_HOUSE } from "../production/outworkSql.ts";
+import { LAST_STEP_AFTER_DUE, STEP_TO_DO } from "../production/lateSteps.ts";
 import { ESTIMATED_HOURS, JOB_RUSH, MADE_QTY, WORKS_ORDER_JOINS } from "../production/rows.ts";
 import { ON_PLAN } from "../production/shippedOut.ts";
 import { NEXT_PLACE } from "../production/stepSql.ts";
@@ -43,12 +43,6 @@ import { ScheduleRepo } from "../transport/ScheduleRepo.ts";
 
 /** Job `w` is outstanding. */
 const OUTSTANDING = "w.status IN ('open', 'in_progress')";
-
-/**
- * Operation `o` of outstanding job `w` is work still to do on our machines: what the planning
- * board puts on its rows (`WorksOrderRepo.schedule`) and in Arrears.
- */
-const STEP_TO_DO = `(o.completed_at IS NULL AND ${IN_HOUSE})`;
 
 /** Earliest planned day of a step of job `w` still to do, as the Production list shows it. */
 const PLANNED_ON = `(
@@ -230,11 +224,7 @@ export class BriefRepo extends Context.Service<
             SELECT w.wo_no, f.planned_on, f.machine_code, f.planned_on - w.due_on AS days,
                    w.due_on < ${asOf}::date AS overdue, count(*) OVER ()::int AS total
             FROM works_orders w
-            CROSS JOIN LATERAL (
-              SELECT o.planned_on, o.machine_code FROM job_operations o
-              WHERE o.wo_no = w.wo_no AND o.planned_on > w.due_on AND ${sql.literal(STEP_TO_DO)}
-              ORDER BY o.planned_on DESC, o.seq DESC LIMIT 1
-            ) f
+            CROSS JOIN LATERAL ${sql.literal(LAST_STEP_AFTER_DUE)} f
             WHERE ${sql.literal(ON_PLAN)}
               ${notYetDue ? sql`AND w.due_on >= ${asOf}::date` : sql``}
             ORDER BY overdue, days DESC, w.wo_no LIMIT ${limit}

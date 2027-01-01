@@ -160,6 +160,10 @@ got, so "where's my order?" can be answered without opening the job:
   12/20/26, Board late, Board in, not issued, or Board issued. A dash shows for a job that needs
   no board. **Board 01/25/27, after it is due** in red means the board is expected after the line's
   due date, and the top of the order says so too: agree a new date or press the supplier.
+- **Planned late**: when a job's last step is planned after the line is due, the top of the order says
+  "Line 1 is due 01/08/27, but job … is planned to finish on Gluer 01/12/27", and so does the page you
+  get on entering the order. The same jobs are on **At risk**. A due date on a holiday, or a day the
+  plant is closed, is said there too.
 
 A kit line shows its kit job, with a line of its own under it for each component's job. A line
 from stock or bought in has no job and shows a dash in these columns.

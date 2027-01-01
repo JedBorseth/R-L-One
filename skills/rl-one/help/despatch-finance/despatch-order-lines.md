@@ -25,8 +25,8 @@ that order alone with its lines ticked, so go straight to step 2.
    1 and 2).
 2. Click **Create shipment…** in the bar at the bottom. The **Create BOL** dialog opens.
 3. Check each line's **Ship** quantity (it starts at what is in stock, up to what is
-   outstanding, shown beside it; when lines share an item, at what the lines above leave) and, if you know them, its **Pallets**. Shipping less for good? Tick
-   [**Close … short**](part-shipments-and-over-under.md).
+   outstanding, shown beside it; when lines share an item, at what the lines above leave) and, if you know them, its **Pallets**. Shipping less than is owed? Say
+   whether [the rest will follow or the line closes short](part-shipments-and-over-under.md).
    Under the line are the pallets it comes off, with their locations: change any that differ from
    what was loaded ([Which pallets went](draft-despatch-notes.md#which-pallets-went)).
    The customer's PO is under each line. If the order came without one, type it there: it is

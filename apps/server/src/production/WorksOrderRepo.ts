@@ -103,6 +103,8 @@ import { completeJob, reopenJob } from "./jobCompletion.ts";
 import { JOB_MARGIN_JSON, LANDED_COST, MATERIAL_COST } from "./jobProfitSql.ts";
 import { liveSplits } from "./jobSplitSql.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
+import { LATE_FINISH_JSON } from "./lateSteps.ts";
+import { freeOvers } from "./madeStock.ts";
 import { operationFlags, outsideProcessOf } from "./operationFlags.ts";
 import { outsideMachine } from "./outsideMachine.ts";
 import { dueBack, IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS, WHOLE_ITEM_PO } from "./outworkSql.ts";
@@ -261,6 +263,7 @@ const DETAIL_LISTS = `
      GROUP BY pl.source_grn_line_id, gl.grn_no, ol.po_no, ap.part_no`,
     `x."grnLineId"`,
   )} AS "setAsideBoard",
+  ${LATE_FINISH_JSON} AS "lateFinish",
   ${NEEDS_BOARD} AS "needsBoard",
   ${JOB_BOARD_PART} AS "boardPartId",
   coalesce(v.pallet_qty, 0) AS "palletQty", v.pallet_type_code AS "palletTypeCode",
@@ -672,6 +675,10 @@ export class WorksOrderRepo extends Context.Service<
       input: UpdateWorksOrderInput,
     ) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
     readonly markPrinted: (woNo: number) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
+    /** `markPrinted` for several, in one save; those it can't be done for are named. */
+    readonly markManyPrinted: (woNos: ReadonlyArray<number>) => Effect.Effect<{
+      readonly refused: ReadonlyArray<{ readonly woNo: number; readonly message: string }>;
+    }>;
     /** Puts an open job on hold, or changes why it is: no timer is started on it. */
     readonly hold: (
       input: HoldWorksOrderInput,
@@ -731,7 +738,7 @@ export class WorksOrderRepo extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<MachineJob>, NotFound>;
     readonly completeOperation: (
       input: CompleteOperationInput,
-    ) => Effect.Effect<JobOperation, NotFound | InvalidState>;
+    ) => Effect.Effect<JobOperation, NotFound | InvalidState, CurrentUser>;
     readonly complete: (
       input: CompleteWorksOrderInput,
     ) => Effect.Effect<WorksOrder, NotFound | InvalidState | ValidationFailed, CurrentUser>;
@@ -1161,6 +1168,32 @@ export class WorksOrderRepo extends Context.Service<
           yield* sql`UPDATE works_orders SET job_sheet_printed_at = now() WHERE wo_no = ${woNo}`;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* Effect.orDie(get(woNo));
+      });
+
+      const markManyPrinted = Effect.fn("WorksOrderRepo.markManyPrinted")(function* (
+        woNos: ReadonlyArray<number>,
+      ) {
+        return yield* Effect.gen(function* () {
+          // Locked lowest number first, as everything that takes several jobs does.
+          const found = yield* sql<{ woNo: number; status: string }>`
+            SELECT wo_no AS "woNo", status FROM works_orders
+            WHERE ${sql.in("wo_no", [...new Set(woNos)])} ORDER BY wo_no FOR UPDATE
+          `;
+          const live = found.filter((j) => j.status !== "cancelled").map((j) => j.woNo);
+          if (live.length > 0) {
+            yield* sql`
+              UPDATE works_orders SET job_sheet_printed_at = now() WHERE ${sql.in("wo_no", live)}
+            `;
+          }
+          return {
+            refused: woNos
+              .filter((woNo) => !live.includes(woNo))
+              .map((woNo) => ({
+                woNo,
+                message: found.some((j) => j.woNo === woNo) ? "it is cancelled" : "it is gone",
+              })),
+          };
+        }).pipe(sql.withTransaction, Effect.orDie);
       });
 
       const hold = Effect.fn("WorksOrderRepo.hold")(function* (input: HoldWorksOrderInput) {
@@ -2549,7 +2582,13 @@ export class WorksOrderRepo extends Context.Service<
             // Ticking the last operation complete completes the job, as booking it complete
             // does (questionnaire P8): every operation ticked, the order line left to staff.
             // A kit job is complete once its kits are in stock.
-            if (op.last && !op.isKit) yield* completeJob(sql, op.woNo);
+            if (op.last && !op.isKit) {
+              yield* completeJob(sql, op.woNo);
+              yield* freeOvers(sql, ledger, {
+                of: { woNo: op.woNo },
+                reference: `WO ${op.woNo}: made over the order`,
+              });
+            }
           } else {
             if (op.jobStatus === "complete") {
               return yield* opState(op.id, "the job is complete: reopen it first");
@@ -2798,6 +2837,7 @@ export class WorksOrderRepo extends Context.Service<
         createStock,
         update,
         markPrinted,
+        markManyPrinted,
         hold,
         release,
         setCadReady,

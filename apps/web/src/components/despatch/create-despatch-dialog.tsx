@@ -103,7 +103,6 @@ import { productionKey } from "@/rpc/production";
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
-import { BilledAheadShort } from "./billed-ahead-short";
 import { LoadedPallets, loadsOf, palletsToSend } from "./loaded-pallets";
 import {
   canShipBlind,
@@ -121,6 +120,7 @@ import {
   palletWeightHint,
 } from "./pallet-weight";
 import { answersFor, NOT_ANSWERED, ShippingStops } from "./shipping-stops";
+import { type Rest, restUnanswered, ShortChoice } from "./short-choice";
 import { useDespatchCustomer } from "./use-despatch-customer";
 
 /** Pallet types and what each weighs empty, for the gross weight hint. */
@@ -248,9 +248,9 @@ export function CreateDespatchBody({
   const [dropShips, setDropShips] = useState<ReadonlyArray<boolean>>(() =>
     rows.map((r) => r.dropShip),
   );
-  // Lines to close although less than is outstanding ships (PCKt009's complete tick).
+  // What becomes of the rest of a line that ships short (PCKt009's complete tick), once said.
   // By row id: the rows are a live list, so a line someone else ships can leave it.
-  const [closeShort, setCloseShort] = useState<Readonly<Record<string, boolean>>>({});
+  const [rests, setRests] = useState<Readonly<Record<string, Rest>>>({});
   // The customer's PO for lines that came with none (PCKt009's `custorder`).
   const [customerPos, setCustomerPos] = useState<Readonly<Record<string, string>>>({});
   // The pallets said to be loaded, by row id: until then, the ones the server would take.
@@ -365,7 +365,7 @@ export function CreateDespatchBody({
     );
   /**
    * Each line's pallets: the count typed (null: cleared), else its own breakdown's, else what it
-   * was planned on when its stock is one lump. Planned counts give way to a count or breakdown of
+   * comes off when its stock is one lump. Those give way to a count or breakdown of
    * the whole shipment that they don't add up to.
    */
   const palletsByLine = (
@@ -377,10 +377,10 @@ export function CreateDespatchBody({
       const own = groupsFor(r.id);
       return own.length > 0 ? { count: own.reduce((n, g) => n + g.pallets, 0) } : null;
     });
+    const loads = loadsFor(value.quantities);
     const planned = rows.map((r, i) => {
       const line = given[i];
-      if (line) return line.count;
-      return dropShips[i] ? undefined : plannedPallets(r.line, value.quantities[i]);
+      return line ? line.count : plannedPallets(r.line.piecesPerPallet, loads[i]?.takes ?? []);
     });
     const shared = groupsFor("");
     const total =
@@ -462,7 +462,8 @@ export function CreateDespatchBody({
     },
     onSubmit: async ({ value }) => {
       setServerError(null);
-      const problem = problemWith(value) ?? shippingStop(rules, answers);
+      const problem =
+        problemWith(value) ?? restUnsaid(value.quantities) ?? shippingStop(rules, answers);
       if (problem !== null) {
         setServerError(problem);
         return;
@@ -558,7 +559,7 @@ export function CreateDespatchBody({
       shipping.set(id, {
         row,
         quantity: sum.quantity + (quantities[i] ?? 0),
-        closes: sum.closes || (closeShort[row.id] === true && shipsShort(row, quantities[i])),
+        closes: sum.closes || (rests[row.id] === "closed" && shipsShort(row, quantities[i])),
       });
     }
     const byOrder = new Map<number, ReadonlyArray<number>>();
@@ -567,6 +568,14 @@ export function CreateDespatchBody({
       byOrder.set(row.line.orderNo, [...(byOrder.get(row.line.orderNo) ?? []), id]);
     }
     return byOrder;
+  };
+
+  /** The first line shipping short with nobody saying what becomes of the rest; null when none. */
+  const restUnsaid = (quantities: ReadonlyArray<number | undefined>): string | null => {
+    const i = rows.findIndex(
+      (r, n) => !gone.has(r.id) && shipsShort(r, quantities[n]) && rests[r.id] === undefined,
+    );
+    return i < 0 ? null : restUnanswered(rows[i]!.orderRef, shortBy(rows[i]!, quantities[i]));
   };
 
   /** What stops these lines shipping as entered, checked before the server is asked. */
@@ -671,7 +680,7 @@ export function CreateDespatchBody({
                 ...(pallets[i] !== undefined ? { palletCount: pallets[i] } : {}),
                 ...(groupsFor(r.id).length > 0 ? { palletGroups: plain(groupsFor(r.id)) } : {}),
                 ...(dropShips[i] ? { dropShip: true } : {}),
-                ...(closeShort[r.id] && shipsShort(r, value.quantities[i])
+                ...(rests[r.id] === "closed" && shipsShort(r, value.quantities[i])
                   ? { completeLine: true }
                   : {}),
                 ...keyedPo(r),
@@ -965,34 +974,6 @@ export function CreateDespatchBody({
                             );
                           }}
                         </form.Field>
-                        <form.Subscribe selector={(state) => state.values.quantities[i]}>
-                          {(quantity) =>
-                            shipsShort(r, quantity) && (
-                              <Label className="mt-1 justify-end text-xs font-normal">
-                                <Checkbox
-                                  checked={closeShort[r.id] ?? false}
-                                  onCheckedChange={(v) =>
-                                    setCloseShort((prev) => ({ ...prev, [r.id]: v === true }))
-                                  }
-                                  aria-label={`Close line ${r.orderRef} short`}
-                                />
-                                Close {formatNumber(shortBy(r, quantity))} short
-                              </Label>
-                            )
-                          }
-                        </form.Subscribe>
-                        {closeShort[r.id] && (
-                          <form.Subscribe selector={(state) => state.values.quantities[i]}>
-                            {(quantity) =>
-                              shipsShort(r, quantity) && (
-                                <BilledAheadShort
-                                  billedAhead={r.line.billedAheadQty}
-                                  shipping={quantity ?? 0}
-                                />
-                              )
-                            }
-                          </form.Subscribe>
-                        )}
                       </td>
                       <td className="text-right">
                         <form.Field name={`linePallets[${i}]`}>
@@ -1040,6 +1021,29 @@ export function CreateDespatchBody({
                         </>
                       )}
                     </tr>
+                    <form.Subscribe selector={(state) => state.values.quantities[i]}>
+                      {(quantity) =>
+                        shipsShort(r, quantity) && (
+                          <tr>
+                            <td colSpan={8} className="px-3 pb-3 max-sm:px-2">
+                              <ShortChoice
+                                lineRef={r.orderRef}
+                                source={{
+                                  short: shortBy(r, quantity),
+                                  inStock: dropShips[i] ? 0 : r.available - (quantity ?? 0),
+                                  jobNo: r.line.restJobNo ?? null,
+                                  poNo: r.line.restPoNo ?? null,
+                                }}
+                                value={rests[r.id]}
+                                onChange={(rest) => setRests((prev) => ({ ...prev, [r.id]: rest }))}
+                                billedAhead={r.line.billedAheadQty}
+                                shipping={quantity ?? 0}
+                              />
+                            </td>
+                          </tr>
+                        )
+                      }
+                    </form.Subscribe>
                     {!dropShips[i] && (
                       <form.Subscribe selector={(state) => state.values.quantities}>
                         {(quantities) => {

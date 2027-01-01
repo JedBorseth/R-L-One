@@ -1,9 +1,10 @@
 import { expect, layer } from "@effect/vitest";
-import { type IsoDate, ProductionRpcs, SalesOrderRpcs, StaffUser } from "@rl-one/domain";
+import { BriefRpcs, type IsoDate, ProductionRpcs, SalesOrderRpcs, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
+import { BriefHandlers } from "../src/brief/handlers.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { as, asRoles, fixtures, testLayer, testUser } from "./support.ts";
@@ -39,7 +40,7 @@ const orderWithJob = Effect.gen(function* () {
   return { sql, orders, production, order, line, woNo: line.worksOrderNo!, m1, m2 };
 });
 
-layer(testLayer(Layer.mergeAll(SalesOrderHandlers, ProductionHandlers)))(
+layer(testLayer(Layer.mergeAll(SalesOrderHandlers, ProductionHandlers, BriefHandlers)))(
   "jobs seen from a sales order",
   (it) => {
     it.effect("lists each line's job with where it is, what is made and its sheet", () =>
@@ -152,6 +153,58 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, ProductionHandlers)))(
         // The line is due 12/24/33: the last of the board counts, not the first.
         expect(yield* boardAfterLineDue("2033-12-24")).toBeNull();
         expect(yield* boardAfterLineDue("2033-12-28")).toBe("2033-12-28");
+      }),
+    );
+
+    it.effect(
+      "says when a job is planned past its due date, on the order, the job and At risk",
+      () =>
+        Effect.gen(function* () {
+          const { sql, production, order, woNo, m1, m2 } = yield* orderWithJob;
+          const brief = yield* RpcTest.makeClient(BriefRpcs);
+          const asOf = day("2033-12-01");
+          const seen = Effect.gen(function* () {
+            const [job] = yield* production.listOrderLineJobs({ orderNo: order.orderNo, asOf });
+            const { willBeLate } = yield* brief.jobsAtRisk({ asOf });
+            return {
+              order: job!.lateFinish,
+              job: (yield* production.getWorksOrder({ woNo })).lateFinish,
+              atRisk: willBeLate.rows.some((r) => r.woNo === woNo),
+            };
+          });
+          const plan = (machine: string, on: string) => sql`
+          UPDATE job_operations SET planned_on = ${on}::date
+          WHERE wo_no = ${woNo} AND machine_code = ${machine}`;
+          yield* plan(m1, "2033-12-22");
+          yield* plan(m2, "2033-12-24");
+          // Finishing on the day it is due is in time.
+          expect(yield* seen).toEqual({ order: null, job: null, atRisk: false });
+
+          yield* plan(m1, "2033-12-27");
+          yield* plan(m2, "2033-12-28");
+          yield* sql`UPDATE machines SET description = 'ZZ Gluer' WHERE code = ${m2}`;
+          const late = { on: "2033-12-28", machineCode: m2, machineName: "ZZ Gluer" };
+          expect(yield* seen).toEqual({ order: late, job: late, atRisk: true });
+
+          yield* sql`UPDATE job_operations SET completed_at = now() WHERE wo_no = ${woNo}`;
+          expect(yield* seen).toEqual({ order: null, job: null, atRisk: false });
+        }),
+    );
+
+    it.effect("marks a stack of job sheets printed in one go, and says which it could not", () =>
+      Effect.gen(function* () {
+        const { sql, production, woNo } = yield* orderWithJob;
+        const other = yield* orderWithJob;
+        const cancelled = yield* orderWithJob;
+        yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${cancelled.woNo}`;
+        const { refused } = yield* production.markJobSheetsPrinted({
+          woNos: [woNo, cancelled.woNo, other.woNo],
+        });
+        expect(refused).toEqual([{ woNo: cancelled.woNo, message: "it is cancelled" }]);
+        for (const printed of [woNo, other.woNo]) {
+          const job = yield* production.getWorksOrder({ woNo: printed });
+          expect(job.jobSheetPrintedAt).not.toBeNull();
+        }
       }),
     );
 

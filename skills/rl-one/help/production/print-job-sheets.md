@@ -37,7 +37,7 @@ the page opens, makes one PDF and opens the print dialog by itself.
 - Complete and cancelled jobs are left out.
 - Jobs already printed print again, as reprints. The button counts them ("3, 1 printed before");
   hover it, or read the note on the print page, for which ones.
-- Each job is marked printed, as when you print it alone, and that releases it to the floor.
+- Every job is marked printed together as you press Print, and that releases them to the floor.
 - The button isn't there when the order has no open job, or for staff who can't release jobs.
 
 ## From the shop floor tablet
@@ -71,7 +71,9 @@ straight to the tablet's default printer.
 - Title and job barcode on the top line; customer and customer PO large under it. No logo.
 - The item's [item flags](../estimating/item-flags.md), by name with their colour dots (flags
   can share a colour, and the sheet may print in black and white).
-- A to-scale drawing of the finished product and its flat blank, with scores, in inches.
+- A to-scale drawing of the finished product and its flat blank, with scores, in inches. Scores marked
+  **as drawn** are listed left to right as on the drawing, which can be the other way round from the
+  board PO and the item: same sheet, same scores.
   A half-slotted box is drawn with its open top and flaps on one side. When the item has no blank,
   or a partition no pieces, a dashed box says **No blank on file** or **This partition has no pieces
   on file** and the sheets say **Not known**: ask the office before cutting

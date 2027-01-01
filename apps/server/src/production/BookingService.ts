@@ -40,6 +40,7 @@ import { markRollUsed, rollsToUse } from "../stock/jobRolls.ts";
 import { readJobCheckFacts } from "./checkFacts.ts";
 import { JOB_STOCK_UNIT_COST, STOCK_SHEET_COST } from "./jobBoardCosting.ts";
 import { completeJob, reopenJob, startJob } from "./jobCompletion.ts";
+import { freeOvers } from "./madeStock.ts";
 import { WHOLE_ITEM_PO } from "./outworkSql.ts";
 import {
   BOARD_KINDS,
@@ -544,6 +545,10 @@ export class BookingService extends Context.Service<
             yield* sql`UPDATE job_operations SET completed_at = now() WHERE id = ${op.id}`;
             if (op.last) {
               yield* completeJob(sql, op.woNo, { auto: input.completeOperation === undefined });
+              yield* freeOvers(sql, ledger, {
+                of: { woNo: op.woNo },
+                reference: `WO ${op.woNo}: made over the order`,
+              });
             }
           }
           return bookingId;
@@ -1139,6 +1144,11 @@ export class BookingService extends Context.Service<
           // The empty pallets the goods went on come off stock (docs/empty-pallets.md).
           yield* useEmptyPallets(sql, ledger, palletIds, { reference, movedOn });
           yield* markStarted(job.woNo);
+          // Booked in after the job finished and its order line was done with: nobody's.
+          yield* freeOvers(sql, ledger, {
+            of: { woNo: job.woNo },
+            reference: `WO ${job.woNo}: made over the order`,
+          });
           return receiptId;
         }).pipe(
           sql.withTransaction,

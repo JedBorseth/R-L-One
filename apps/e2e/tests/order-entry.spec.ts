@@ -2,6 +2,7 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
+import { createTestMachine } from "./print-helpers.ts";
 import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -177,6 +178,19 @@ test("enters a two-line order with different due dates from the order book", asy
   await expect(page.getByRole("link", { name: "Print 2 job sheets" })).toHaveAttribute(
     "href",
     new RegExp(`/production/print\\?wos=.*${jobs[0]}.*${jobs[1]}`),
+  );
+
+  // Planned to finish after its line is due, a job says so here, before the order is left.
+  const machineCode = await createTestMachine(request, { description: "ZZ entry press" });
+  const { id: operationId } = await rpc<{ id: number }>(request, "addJobOperation", {
+    woNo: jobs[0],
+    seq: 10,
+    machineCode,
+  });
+  await rpc(request, "planOperation", { operationId, plannedOn: businessDaysFromToday(40) });
+  await expect(page.getByTestId("planned-after-due")).toContainText(
+    `but job ${jobs[0]} is planned to finish on ZZ entry press`,
+    { timeout: 30_000 },
   );
 
   await page.getByRole("link", { name: "Order acknowledgement" }).click();
