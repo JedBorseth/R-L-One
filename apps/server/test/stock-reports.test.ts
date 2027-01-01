@@ -213,7 +213,8 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
         const find = (lines: ReadonlyArray<{ partId: number; shortfall: number }>) =>
           lines.find((l) => l.partId === boardId);
         expect(find(yield* stock.minimumStockList({ mode: "physical" }))?.shortfall).toBe(500);
-        expect(find(yield* stock.minimumStockList({}))?.shortfall).toBe(500);
+        // Board is always less what jobs need, as Board inventory shows it.
+        expect(find(yield* stock.minimumStockList({}))?.shortfall).toBe(1000);
         const lessOrders = find(yield* stock.minimumStockList({ mode: "availableLessOrders" }));
         expect(lessOrders).toMatchObject({ shortfall: 1000, required: 500 });
         yield* stock.adjustStock({
@@ -223,7 +224,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
           reasonText: "delivery",
         });
         expect(find(yield* stock.minimumStockList({ mode: "physical" }))).toBeUndefined();
-        expect(find(yield* stock.minimumStockList({ mode: "all" }))?.shortfall).toBe(-100);
+        expect(find(yield* stock.minimumStockList({ mode: "all" }))?.shortfall).toBe(400);
       }),
     );
 

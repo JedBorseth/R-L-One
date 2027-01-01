@@ -94,6 +94,8 @@ layer(TestLive)("board stock", (it) => {
     expect(stockBoardLevel({ available: 100, minStock: 100, reorderLevel: 0 })).toBe("ok");
     expect(stockBoardLevel({ available: 150, minStock: 100, reorderLevel: 150 })).toBe("reorder");
     expect(stockBoardLevel({ available: 0, minStock: 0, reorderLevel: 0 })).toBe("ok");
+    // Open jobs need more than there is: due whatever its minimum.
+    expect(stockBoardLevel({ available: -1, minStock: 0, reorderLevel: 0 })).toBe("below_min");
     // Back up to the higher of the minimum and the re-order level.
     expect(stockBoardReorderSheets({ available: 30, minStock: 100, reorderLevel: 150 })).toBe(120);
     expect(stockBoardReorderSheets({ available: 150, minStock: 100, reorderLevel: 150 })).toBe(1);
@@ -133,6 +135,76 @@ layer(TestLive)("board stock", (it) => {
         supplierA,
       ]);
     }),
+  );
+
+  it.effect("is short of a sheet open jobs need more of, on every screen, and can be bought", () =>
+    inSnapshot(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const reports = yield* RpcTest.makeClient(StockReportRpcs);
+        const boards = yield* RpcTest.makeClient(StockBoardRpcs);
+        const queues = yield* RpcTest.makeClient(QueueRpcs);
+        const today = new Date().toISOString().slice(0, 10) as never;
+        const toReorder = queues
+          .workQueues({ asOf: today })
+          .pipe(Effect.map((q) => q.stockBoardToReorder));
+        const before = (yield* toReorder)!;
+        // 434 free sheets, no minimum: nothing to buy until jobs want them.
+        const { materialId, partId } = yield* fixtures.boardPart(zz("G"));
+        const supplierCode = yield* fixtures.supplier();
+        yield* fixtures.supplies(supplierCode, materialId);
+        yield* sql`INSERT INTO pallets (part_id, quantity) VALUES (${partId}, 434)`;
+        expect(yield* lineOf(partId)).toMatchObject({ available: 434, level: "ok", shortFor: [] });
+        expect(yield* toReorder).toBe(before);
+
+        const customer = yield* fixtures.customer();
+        const { specVersionId } = yield* fixtures.spec(customer);
+        yield* sql`
+          UPDATE spec_versions SET stock_board_part_id = ${partId} WHERE id = ${specVersionId}
+        `;
+        const finished = yield* fixtures.finishedPart(specVersionId, customer);
+        const jobs: Array<number> = [];
+        for (const quantity of [221, 525]) {
+          jobs.push(
+            yield* firstId(sql`
+              INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+              VALUES (next_number('sales_order'), ${finished}, ${quantity}, current_date + 14)
+              RETURNING wo_no AS id
+            `),
+          );
+        }
+        const short = { onHand: 434, onOrder: 0, required: 746, available: -312 };
+        const line = yield* lineOf(partId);
+        expect(line).toMatchObject({
+          ...short,
+          level: "below_min",
+          reorderSheets: 312,
+          shortFor: [
+            { woNo: jobs[0], sheets: 221 },
+            { woNo: jobs[1], sheets: 525 },
+          ],
+        });
+        const report = (yield* reports.materialStockList({ kind: "board" })).find(
+          (l) => l.partId === partId,
+        );
+        expect(report).toMatchObject({ physical: 434, required: 746, available: -312 });
+        expect(yield* toReorder).toBe(before + 1);
+
+        // A custom size jobs are cut from is on the same list while they are short of it, and is
+        // bought there; covered, it is off it, and refused.
+        yield* sql`UPDATE parts SET is_stock_board = false WHERE id = ${partId}`;
+        expect(yield* lineOf(partId)).toMatchObject({ ...short, isStockBoard: false });
+        expect(yield* toReorder).toBe(before + 1);
+        const order = {
+          lines: [{ partId, supplierCode, quantity: 312, pricePerMsf: 80 }],
+        };
+        yield* boards.raiseStockBoardPurchaseOrders(order);
+        expect(yield* lineOf(partId)).toBeUndefined();
+        expect(yield* toReorder).toBe(before);
+        const again = yield* boards.raiseStockBoardPurchaseOrders(order).pipe(Effect.flip);
+        expect(again._tag).toBe("InvalidState");
+      }),
+    ),
   );
 
   it.effect("lists the board a two-piece item's second sheet needs", () =>

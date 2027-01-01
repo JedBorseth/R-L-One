@@ -2602,7 +2602,8 @@
       "e2e": [
         "apps/e2e/tests/record-panels.spec.ts",
         "apps/e2e/tests/purchasing.spec.ts",
-        "apps/e2e/tests/purchasing-parity.spec.ts"
+        "apps/e2e/tests/purchasing-parity.spec.ts",
+        "apps/e2e/tests/board-decisions.spec.ts"
       ]
     },
     "PCKt008": {

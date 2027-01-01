@@ -35,7 +35,8 @@ export const sizeProblem = (text: string): string | undefined => {
     return `That is over ${formatNumber(LIMITS.inches)} inches: check the size`;
   }
   const inches = parseInches(text);
-  if (Math.abs(inches - sixteenths / 16) <= CUT_SHORT) return undefined;
+  const gone = sixteenths === 0 && inches > 0;
+  if (!gone && Math.abs(inches - sixteenths / 16) <= CUT_SHORT) return undefined;
   const under = Math.floor(inches * 16);
   return `Sizes are kept to 1/16 of an inch: enter ${under === 0 ? "" : `${inchText(under)} or `}${inchText(under + 1)}`;
 };

@@ -1044,7 +1044,8 @@ function LineOptions({
                 }
               />
               <Label htmlFor={`${id}-order-board`} className="font-normal">
-                Order the board now: the item's board supplier, the sheets the job needs, its price
+                Order the board now: the item's board supplier, the sheets the job needs, at the
+                price on file or the last one paid
               </Label>
             </div>
           )}

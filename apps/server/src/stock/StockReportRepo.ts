@@ -27,6 +27,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { partFound } from "../customers/sqlHelpers.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
+import { coveredFor } from "../production/boardPromises.ts";
 import { millBoardNeeds } from "../production/millBoardNeeds.ts";
 import { nextDueOn } from "../sales/deliveries.ts";
 import { PART_CATEGORY } from "./categories.ts";
@@ -190,10 +191,9 @@ export class StockReportRepo extends Context.Service<
         );
         return yield* sql`
           WITH mill AS MATERIALIZED (
-            SELECT x."materialId" AS material_id, x.width, x.length, sum(x.sheets) AS sheets
+            SELECT x."materialId" AS material_id, x.width, x.length, x."woNo" AS wo_no, x.sheets
             FROM jsonb_to_recordset(${mill}::text::jsonb)
-              AS x("materialId" int, width int, length int, sheets numeric)
-            GROUP BY 1, 2, 3)
+              AS x("materialId" int, width int, length int, "woNo" int, sheets numeric))
           SELECT p.id AS "partId", p.part_no AS "partNo", p.kind,
                  ${sql.literal(PART_CATEGORY)} AS category, p.description,
                  coalesce(m.grade, p.roll_grade) AS grade, p.unit_code AS "unitCode",
@@ -201,16 +201,22 @@ export class StockReportRepo extends Context.Service<
                  s.allocated::float8 AS allocated, s.free::float8 AS free,
                  s.set_aside::float8 AS "setAside",
                  o.on_order::float8 AS "onOrder", n.required::float8 AS required,
-                 (s.physical - s.set_aside + o.on_order - n.required)::float8 AS available,
+                 (av.available - n.uncovered)::float8 AS available,
                  p.min_stock::float8 AS "minStock"
           FROM parts p
           LEFT JOIN materials m ON m.id = p.material_id
           ${partFigures(sql, rolls)}
           CROSS JOIN LATERAL (
-            SELECT r.required + coalesce((
-              SELECT mill.sheets FROM mill
-              WHERE p.kind = 'board' AND NOT p.is_trim AND mill.material_id = p.material_id
-                AND mill.width = p.deckle_16ths AND mill.length = p.chop_16ths), 0) AS required
+            -- What jobs need of a sheet bought for them, and what of it is not held or on order.
+            -- A stock sheet of the same size is left out: those jobs' board is bought for them,
+            -- so it comes off no stock and Board inventory does not count it either.
+            SELECT r.required + coalesce(sum(mill.sheets), 0) AS required,
+                   coalesce(sum(greatest(mill.sheets - ${sql.literal(coveredFor("mill.wo_no"))}, 0)), 0)
+                     AS uncovered
+            FROM mill
+            WHERE p.kind = 'board' AND NOT p.is_trim AND NOT p.is_stock_board
+              AND mill.material_id = p.material_id AND mill.width = p.deckle_16ths
+              AND mill.length = p.chop_16ths
           ) n
           WHERE ${sql.and(where)}
           ORDER BY p.kind, p.part_no

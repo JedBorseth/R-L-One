@@ -51,6 +51,7 @@ import {
   receiptPallets,
   refusesBeyondOverReceiptTolerance,
   roundPrice,
+  StockPartKind,
   type ToolingLineInput,
   type ToolingReceiptInput,
   type UnknownReference,
@@ -85,6 +86,7 @@ import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { type ReceiveInput, StockLedger } from "../shared/StockLedger.ts";
+import { requireWhole } from "../shared/wholePieces.ts";
 import {
   attachNeeds,
   type ResolvedToolingLine,
@@ -409,7 +411,7 @@ const LineLockRow = Schema.Struct({
   printedAt: Schema.NullOr(Schema.String),
   millScores16ths: Schema.Array(Schema.Int),
   /** The part's kind: board is received as one lot of sheets per receipt. */
-  partKind: Schema.NullOr(Schema.String),
+  partKind: Schema.NullOr(StockPartKind),
   palletQty: Schema.NullOr(Schema.Int),
 });
 const IdRow = Schema.Struct({ id: Schema.Int });
@@ -2836,6 +2838,15 @@ export class PurchasingRepo extends Context.Service<
               key: String(line.id),
               message: `Line ${line.lineNo} is already complete: confirm to receive against it anyway`,
             });
+          }
+          // What is still to come is the order's: part of a sheet on it, as some old POs have, may
+          // be received.
+          if (line.partKind !== null && line.jobOperationId === null) {
+            yield* requireWhole(
+              { kind: line.partKind, partNo: `Line ${line.lineNo}` },
+              request.quantity,
+              qty(line.quantity - line.receivedQty),
+            );
           }
           const total = line.receivedQty + request.quantity;
           // Whole rolls are never refused; beyond the tolerance they need the same confirmation.

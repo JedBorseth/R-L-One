@@ -51,7 +51,7 @@ import { condensedTable } from "@/components/data-table/condensed";
 import { TableFrame } from "@/components/data-table/frozen";
 import { useGrowingRows } from "@/components/data-table/growing";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
-import { PartLink, PurchaseOrderLink } from "@/components/links";
+import { JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
@@ -133,8 +133,15 @@ const levelTone: Record<StockBoardLevel, Tone> = {
 const sizeText = (l: { readonly width16ths: number; readonly length16ths: number }) =>
   sheetSizeText(l.width16ths, l.length16ths);
 
+/** Open jobs need more of it than is free or on order for stock. */
+const isShort = (l: StockBoardLine) => l.available < 0;
+
 const statusText = (l: StockBoardLine) =>
-  l.level === "ok" && l.onHand <= 0 ? "No stock" : levelLabel[l.level];
+  isShort(l)
+    ? "Short for jobs"
+    : l.level === "ok" && l.onHand <= 0
+      ? "No stock"
+      : levelLabel[l.level];
 
 const standardSupplier = (l: StockBoardLine) => {
   const standard = standardOrderOf(l);
@@ -147,6 +154,7 @@ const boardColumns: ReadonlyArray<ReportColumn<StockBoardLine>> = [
   { header: "Test", value: (l) => boardTestLabel(l) },
   { header: "Width × Length (in)", value: sizeText },
   { header: "On hand", value: (l) => l.onHand, numeric: true },
+  { header: "Set aside", value: (l) => l.setAside || null, numeric: true },
   { header: "Allocated", value: (l) => l.allocated, numeric: true },
   { header: "On order", value: (l) => l.onOrder, numeric: true },
   { header: "Required", value: (l) => l.required, numeric: true },
@@ -181,7 +189,7 @@ const exportColumns = (
 ];
 
 /** Left out of a narrower screen; the CSV and print keep them. */
-const wideOnly = new Set(["Allocated", "Required", "Standard value", "Standard supplier"]);
+const wideOnly = new Set(["Allocated", "Re-order", "Standard value", "Standard supplier"]);
 
 interface BoardSort {
   readonly header: string;
@@ -264,15 +272,16 @@ const draftOf = (l: StockBoardLine): Draft => ({
     l.suppliers.find((s) => s.supplierCode === l.standardOrderSupplierCode)?.supplierCode ??
     l.supplierCode ??
     "",
-  // The standard order; else back to the minimum or re-order level when due, else what usage
-  // suggests.
+  // The standard order, unless jobs need more than it; else back to the minimum or re-order level
+  // when due, else what usage suggests.
   sheets:
-    l.standardOrderSheets ??
-    (l.reorderSheets > 0
-      ? l.reorderSheets
-      : l.suggestedSheets !== null && l.suggestedSheets > 0
-        ? l.suggestedSheets
-        : undefined),
+    l.standardOrderSheets !== null && l.available + l.standardOrderSheets >= 0
+      ? l.standardOrderSheets
+      : l.reorderSheets > 0
+        ? l.reorderSheets
+        : l.suggestedSheets !== null && l.suggestedSheets > 0
+          ? l.suggestedSheets
+          : undefined,
   price: undefined,
   dueOn: "",
 });
@@ -290,7 +299,7 @@ function BoardStockPage() {
       {search.reorder && <ToOrderTabs current="stockSheets" />}
       <PageHeader
         title="Board inventory"
-        description="Stock sheet sizes kept for any job, by grade, with sheets on hand, held for jobs and on order against each size's minimum. Tick the sizes that are short and raise the board POs."
+        description="Stock sheet sizes kept for any job, by grade, with sheets on hand, on order and needed by open jobs against each size's minimum. Tick the sizes that are short and raise the board POs."
         actions={
           <>
             <Button variant="outline" asChild>
@@ -398,6 +407,27 @@ function BoardStockContent({
     .render();
 }
 
+/** A size open jobs are short of, and the jobs waiting for it. */
+function ShortForJobs({ line: { shortFor = [] } }: { readonly line: StockBoardLine }) {
+  const shown = shortFor.slice(0, 2);
+  return (
+    <span
+      className="flex flex-wrap items-center gap-x-1.5"
+      title={shortFor.map((j) => `Job ${j.woNo} needs ${formatNumber(j.sheets)}`).join("\n")}
+    >
+      <StatusBadge tone="critical">Short for jobs</StatusBadge>
+      {shown.map((j) => (
+        <JobLink key={j.woNo} woNo={j.woNo} />
+      ))}
+      {shortFor.length > shown.length && (
+        <span className="text-muted-foreground text-xs">
+          +{formatInteger(shortFor.length - shown.length)}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function BoardStockLoaded({
   lines,
   q,
@@ -435,10 +465,16 @@ function BoardStockLoaded({
         (ofSize(l) || has(l.grade) || has(l.partNo) || has(l.description) || has(sizeText(l))),
     );
   }, [lines, q, onHandOnly, reorderOnly]);
+  /** Sheets set aside get a column only when there are some to look at. */
+  const anySetAside = found.some((l) => (l.setAside ?? 0) > 0);
   const [sort, setSort] = useState<BoardSort | null>(null);
   const listColumns = useMemo(
-    () => boardColumns.filter((c) => showMoney || c.header !== "Standard value"),
-    [showMoney],
+    () =>
+      boardColumns.filter(
+        (c) =>
+          (showMoney || c.header !== "Standard value") && (anySetAside || c.header !== "Set aside"),
+      ),
+    [showMoney, anySetAside],
   );
   const shown = useMemo(() => sortBoard(found, sort), [found, sort]);
   // With sizes ticked, Re-order is under the table: more rows then wait for Load more.
@@ -448,7 +484,8 @@ function BoardStockLoaded({
     className: "px-5 py-2",
   });
   const byId = useMemo(() => new Map(lines.map((l) => [l.partId, l])), [lines]);
-  const orderable = (l: StockBoardLine) => l.isStockBoard && l.active;
+  // A custom size is bought here only when jobs cut from it are short.
+  const orderable = (l: StockBoardLine) => (l.isStockBoard || isShort(l)) && l.active;
   const due = lines.filter((l) => l.level !== "ok" && orderable(l));
 
   const toggle = (l: StockBoardLine, on: boolean) =>
@@ -570,7 +607,8 @@ function BoardStockLoaded({
     }
   };
 
-  const belowMin = lines.filter((l) => l.level === "below_min").length;
+  const short = lines.filter(isShort).length;
+  const belowMin = lines.filter((l) => l.level === "below_min" && !isShort(l)).length;
   const atReorder = lines.filter((l) => l.level === "reorder").length;
   const onOrder = lines.reduce((s, l) => s + l.onOrder, 0);
 
@@ -584,7 +622,11 @@ function BoardStockLoaded({
             icon={AlertTriangleIcon}
             value={formatInteger(belowMin)}
             footer={
-              belowMin === 0 ? (
+              short > 0 ? (
+                <StatusBadge tone="critical">
+                  {formatInteger(short)} more short for jobs
+                </StatusBadge>
+              ) : belowMin === 0 ? (
                 <StatusBadge tone="success">Every size covered</StatusBadge>
               ) : undefined
             }
@@ -616,7 +658,7 @@ function BoardStockLoaded({
 
       <Panel
         title="Sheet sizes"
-        description="Available is on hand less what is held for jobs, plus what is on order for stock. A size is below its minimum when available is under it, and due a re-order at or under its re-order level."
+        description="Available is what is on hand and on order, less what open jobs need. Below 0 the size is short for jobs; it is below its minimum when available is under it, and due a re-order at or under its re-order level. Sheets set aside because they are not what was ordered are not on hand."
         action={
           <div className="flex flex-wrap justify-end gap-2">
             {canRaise && due.length > 0 && (
@@ -725,6 +767,7 @@ function BoardStockLoaded({
                       className={cn(
                         "border-b last:border-b-0",
                         l.level === "below_min" && "bg-warning-soft/40",
+                        isShort(l) && "bg-critical-soft/40",
                         drafts.has(l.partId) && "bg-primary/5",
                       )}
                     >
@@ -767,19 +810,25 @@ function BoardStockLoaded({
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap tabular">{sizeText(l)}</td>
                       <td className="px-3 py-2 text-right tabular">{formatNumber(l.onHand)}</td>
+                      {anySetAside && (
+                        <td className="text-warning-ink px-3 py-2 text-right tabular">
+                          {l.setAside ? formatNumber(l.setAside) : "—"}
+                        </td>
+                      )}
                       <td className="text-muted-foreground hidden px-3 py-2 text-right tabular 2xl:table-cell">
                         {formatNumber(l.allocated)}
                       </td>
                       <td className="text-muted-foreground px-3 py-2 text-right tabular">
                         {formatNumber(l.onOrder)}
                       </td>
-                      <td className="text-muted-foreground hidden px-3 py-2 text-right tabular 2xl:table-cell">
+                      <td className="text-muted-foreground px-3 py-2 text-right tabular">
                         {formatNumber(l.required)}
                       </td>
                       <td
                         className={cn(
                           "px-3 py-2 text-right font-medium tabular",
                           l.level === "below_min" && "text-warning-ink",
+                          isShort(l) && "text-critical-ink",
                         )}
                       >
                         {formatNumber(l.available)}
@@ -787,7 +836,7 @@ function BoardStockLoaded({
                       <td className="text-muted-foreground px-3 py-2 text-right tabular">
                         {l.minStock > 0 ? formatNumber(l.minStock) : "—"}
                       </td>
-                      <td className="text-muted-foreground px-3 py-2 text-right tabular">
+                      <td className="text-muted-foreground hidden px-3 py-2 text-right tabular 2xl:table-cell">
                         {l.reorderLevel > 0 ? formatNumber(l.reorderLevel) : "—"}
                       </td>
                       <td className="text-muted-foreground px-3 py-2 text-right tabular">
@@ -804,7 +853,9 @@ function BoardStockLoaded({
                         {l.usage.weeksOfCover === null ? "—" : formatNumber(l.usage.weeksOfCover)}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap">
-                        {l.level === "ok" && l.onHand <= 0 ? (
+                        {isShort(l) ? (
+                          <ShortForJobs line={l} />
+                        ) : l.level === "ok" && l.onHand <= 0 ? (
                           <StatusBadge tone="neutral">No stock</StatusBadge>
                         ) : (
                           <StatusBadge tone={levelTone[l.level]}>{levelLabel[l.level]}</StatusBadge>
@@ -868,7 +919,7 @@ function BoardStockLoaded({
       {canRaise && ticked.length > 0 && (
         <Panel
           title="Re-order"
-          description="One board PO per supplier, to general stock. Each size starts from its standard order when it has one; else the sheets bring it back up to its re-order level or minimum, whichever is higher (else what its usage suggests), from the supplier it was last ordered from, else the cheapest. Type the quantity in sheets or in MSF. Each size shows its price, usage and cover, the quantity its usage suggests and the next price break."
+          description="One board PO per supplier, to general stock. Each size starts from its standard order when it has one that covers the jobs short of it; else the sheets bring it back up to its re-order level or minimum, whichever is higher (else what its usage suggests), from the supplier it was last ordered from, else the cheapest. Type the quantity in sheets or in MSF. Each size shows its price, usage and cover, the quantity its usage suggests and the next price break."
           contentClassName="grid gap-3"
         >
           <ReorderTable

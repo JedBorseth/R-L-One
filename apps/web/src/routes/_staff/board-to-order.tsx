@@ -48,7 +48,6 @@ import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
 import { JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
-import { ShippedBadge } from "@/components/production/status";
 import {
   BoardDecisionStatusBadge,
   decisionText,
@@ -74,6 +73,7 @@ import {
   type StockSheetUse,
   StockShortfall,
 } from "@/components/purchasing/stock-board-picker";
+import { supplierNote } from "@/components/purchasing/supplier-note";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { lacksPieces } from "@/components/specs/item-gaps-note";
 import { PartitionWorking } from "@/components/specs/spec-partition";
@@ -201,8 +201,8 @@ function BoardToOrderPage() {
       />
       <DueRangeFilter />
       <ClientOnly fallback={<LoadingState />}>
-        <JobsWithoutBoardPanel />
         <BoardToOrderContent />
+        <JobsWithoutBoardPanel />
         <KitPartsToOrder />
         <BoughtInLinesToOrder />
         <BoardStockPanel />
@@ -240,11 +240,12 @@ function BoardStockPanel() {
   return (
     <Panel
       title="Board inventory"
-      description="Each board grade and sheet size: sheets in stock, on order and still needed by every open job, and what is left. Sheets set aside because they are not what was ordered are not counted as available. Negative is short."
+      description="Each board grade and sheet size: sheets on hand, on order and still needed by every open job, and what is left, the same figures as Inventory › Board inventory. Sheets set aside because they are not what was ordered are not on hand. Below 0 is short: order stock sheets on Re-order stock sheets, and a job's own board above."
       action={
         <div className="flex items-center gap-3">
           <Link
             to="/stock/board"
+            search={{ reorder: true }}
             className="text-sm font-medium underline-offset-4 hover:underline"
           >
             Re-order stock sheets
@@ -306,10 +307,10 @@ const boardStockColumns: ReadonlyArray<Column<MaterialStockLine>> = [
   },
   { header: "Grade", priority: 2, cell: (r) => r.grade ?? "—", sort: (r) => r.grade },
   {
-    header: "Stock",
+    header: "On hand",
     numeric: true,
-    cell: (r) => formatNumber(r.physical),
-    sort: (r) => r.physical,
+    cell: (r) => formatNumber(r.physical - r.setAside),
+    sort: (r) => r.physical - r.setAside,
   },
   {
     header: "Set aside",
@@ -374,7 +375,7 @@ function JobsWithoutBoardList() {
   return (
     <Panel
       title="Jobs with no board on the item"
-      description={`These jobs need board, but their item names no grade or stock sheet, so none can be proposed here. ${
+      description={`These jobs need board, but their item names no grade or stock sheet, so none can be proposed above. ${
         canSetBoard
           ? "Set the board on the item"
           : `${whoCan("estimating.edit")} can set the board on the item`
@@ -455,8 +456,7 @@ const withoutBoardColumns: ReadonlyArray<Column<JobWithoutBoard>> = [
     header: "Job",
     cell: (j) => (
       <span className="font-medium">
-        <JobLink woNo={j.worksOrderNo}>{j.worksOrderNo}</JobLink>{" "}
-        {j.orderShipped && <ShippedBadge />}
+        <JobLink woNo={j.worksOrderNo}>{j.worksOrderNo}</JobLink>
       </span>
     ),
     sort: (j) => j.worksOrderNo,
@@ -657,13 +657,10 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
                   setDrafts(
                     (m) =>
                       new Map(
-                        // Nobody needs the board of an order that has gone.
-                        orderable
-                          .filter((p) => !p.orderShipped)
-                          .map((p) => [
-                            keyOf(p),
-                            { ...(m.get(keyOf(p)) ?? draftOf(p)), ticked: true },
-                          ]),
+                        orderable.map((p) => [
+                          keyOf(p),
+                          { ...(m.get(keyOf(p)) ?? draftOf(p)), ticked: true },
+                        ]),
                       ),
                   )
                 }
@@ -873,7 +870,8 @@ function CoveredText({ proposal: p }: { readonly proposal: BoardProposal }) {
  * The board RL One proposes, one row a line: what the job needs, what the buyer orders of it, and
  * in "Check" what to look at first. A row opens to the hints in full, with their buttons,
  * whether its sheets are ordered with mill scores, and on a laptop its price and due date. A
- * laptop also has the sheet size under the board, and what is covered under what is needed.
+ * laptop also has the customer and order under the job, the sheet size under the board, and what
+ * is covered under what is needed.
  */
 function ProposalTable({
   lines,
@@ -907,7 +905,7 @@ function ProposalTable({
       header: "Job",
       cell: ({ proposal: p }) => {
         const badge = componentLabel(p);
-        return (
+        const job = (
           <span className="flex flex-wrap items-baseline gap-x-1.5">
             <span className="font-medium">
               <JobLink woNo={p.worksOrderNo}>{p.worksOrderNo}</JobLink>
@@ -917,7 +915,6 @@ function ProposalTable({
                 {badge}
               </span>
             )}
-            {p.orderShipped && <ShippedBadge />}
             {covered(p) > 0 && (
               <span
                 data-whole=""
@@ -928,10 +925,38 @@ function ProposalTable({
             )}
           </span>
         );
+        if (wide) return job;
+        return (
+          <>
+            {job}
+            <OneLine text={p.customerName ?? p.customerCode} className="max-w-40 text-xs" />
+            {p.salesOrderNo !== null && (
+              <OneLine
+                text={orderText({
+                  customerPo: p.customerPo,
+                  orderNo: p.salesOrderNo,
+                  lineNo: p.lineNo,
+                })}
+                className="text-muted-foreground max-w-40 text-xs"
+              >
+                <OrderRef
+                  link
+                  customerPo={p.customerPo}
+                  orderNo={p.salesOrderNo}
+                  lineNo={p.lineNo}
+                />
+              </OneLine>
+            )}
+          </>
+        );
       },
       sort: (l) => l.proposal.worksOrderNo,
     },
-    ...[orderColumn<BoardProposal>(), ...itemColumns<BoardProposal>()].map(ofProposal),
+    // A laptop has no room for these columns: whose job it is goes under its number.
+    ...(wide
+      ? [orderColumn<BoardProposal>(), ...itemColumns<BoardProposal>()]
+      : itemColumns<BoardProposal>().filter((c) => c.header !== "Customer")
+    ).map(ofProposal),
     {
       header: "Board",
       cell: ({ proposal: p }) =>
@@ -1024,7 +1049,7 @@ function ProposalTable({
               {p.suppliers.map((s) => (
                 <SelectItem key={s.supplierCode} value={s.supplierCode}>
                   {s.supplierName}
-                  {s.byRule ? " (preferred supplier)" : s.preferred ? " (item's supplier)" : ""}
+                  {supplierNote(s)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -1297,12 +1322,15 @@ function ProposalDetail({
         </div>
       )}
       {canOrder(p) && lastPaid && (
-        <p className="text-info-ink">
-          {line.option?.supplierName} has no price on file for this grade, so the last price paid is
-          used: {moneyOf(line, lastPaid.pricePerMsf)} per MSF on{" "}
-          <PurchaseOrderLink poNo={lastPaid.poNo}>PO {lastPaid.poNo}</PurchaseOrderLink>,{" "}
-          {date(lastPaid.on)}. Type another to change it.
-        </p>
+        <div className="text-info-ink flex flex-wrap items-center gap-2">
+          <p>
+            {line.option?.supplierName} has no price on file for this grade, so the last price paid
+            is used: {moneyOf(line, lastPaid.pricePerMsf)} per MSF on{" "}
+            <PurchaseOrderLink poNo={lastPaid.poNo}>PO {lastPaid.poNo}</PurchaseOrderLink>,{" "}
+            {date(lastPaid.on)}. Type another to change it.
+          </p>
+          <BoardPricesButton />
+        </div>
       )}
       {!wide && canOrder(p) && (
         <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
