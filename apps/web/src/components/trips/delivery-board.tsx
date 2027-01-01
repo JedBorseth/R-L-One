@@ -83,6 +83,7 @@ import {
   TagChip,
   tagsOf,
 } from "@/components/trips/delivery-card-tags";
+import { LeftFromEarlier } from "@/components/trips/left-from-earlier";
 import { MoveStopMenu } from "@/components/trips/move-stop-menu";
 import { sidewaysAutoScroll, useVerticalSlide } from "@/components/trips/vertical-slide";
 import { warnOfTrip } from "@/components/trips/warn-of-trip";
@@ -1051,6 +1052,11 @@ export function DeliveryBoardView({
       >
         <CameBackSection bols={board.cameBack} canEdit={canEdit} />
         <OffTripSection bols={board.offTrip} />
+        {board.left.length > 0 && (
+          <div className="mb-3">
+            <LeftFromEarlier left={board.left} />
+          </div>
+        )}
         {layout ? (
           layout()
         ) : (

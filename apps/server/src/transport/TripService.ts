@@ -6,6 +6,7 @@ import {
   type CreateTripPayload,
   type CurrentUser,
   DeliveryWindow,
+  dayEndMinute,
   deliveryPlanOf,
   deliveryTimeRange,
   deliveryTimeText,
@@ -65,6 +66,7 @@ import type { PageBounds } from "../shared/Paging.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { OWED_BOARD_MARKS } from "./boardMarks.ts";
 import { CollectionTripService, type TripPickupRow } from "./CollectionTripService.ts";
+import { leftBefore, tripsToDrive } from "./earlierDays.ts";
 import {
   estimatedPallets,
   estimatedWeight,
@@ -558,7 +560,7 @@ const buildTrip = (
       timeline && calls.some((c) => c.location !== null)
         ? {
             leavesAt: timeOfDay(timeline.startMin),
-            ...backTimes(timeline.endMin, timeline.startMin, settings.dayEndsAt),
+            ...backTimes(timeline.endMin, timeline.startMin, settings),
             ...(row.status === "done" ? { overMinutes: 0 } : {}),
             dayEndsAt: settings.dayEndsAt,
             totalKm: planned!.totalKm,
@@ -578,6 +580,11 @@ export class TripService extends Context.Service<
   TripService,
   {
     readonly board: (date: IsoDate) => Effect.Effect<TripBoard>;
+    /**
+     * The trips `driverCode` has to make on `date`. Today's come after those of earlier days still
+     * out, and those done so lately that the driver may still change what they recorded.
+     */
+    readonly driverTrips: (date: IsoDate, driverCode: string) => Effect.Effect<ReadonlyArray<Trip>>;
     readonly get: (tripNo: number) => Effect.Effect<Trip, NotFound>;
     readonly create: (
       input: CreateTripPayload,
@@ -764,12 +771,21 @@ export class TripService extends Context.Service<
         );
 
       const board = Effect.fn("TripService.board")(function* (date: IsoDate) {
-        const [trips, stops] = yield* Effect.all(
-          [tripsWhere(sql`r.trip_date = ${date}::date`), waiting(date)],
+        const [trips, stops, left] = yield* Effect.all(
+          [
+            tripsWhere(sql`r.trip_date = ${date}::date`),
+            waiting(date),
+            date === businessDate() ? leftBefore(sql, date) : Effect.succeed([]),
+          ],
           { concurrency: "unbounded" },
         );
-        return { date, trips, waiting: stops };
+        return { date, trips, waiting: stops, left };
       });
+
+      const driverTrips = (date: IsoDate, driverCode: string) =>
+        tripsWhere(
+          sql`r.driver_code = ${driverCode} AND ${tripsToDrive(sql, date, businessDate())}`,
+        );
 
       const get = Effect.fn("TripService.get")(function* (tripNo: number) {
         const [trip] = yield* tripsWhere(sql`r.trip_no = ${tripNo}`);
@@ -1296,7 +1312,7 @@ export class TripService extends Context.Service<
           trucks: fleet.map((t) => ({ ...t, floorSpots: truckPallets(t) })),
           timing,
           startMin: minutesOfDay(settings.departAt),
-          endMin: minutesOfDay(settings.dayEndsAt),
+          endMin: dayEndMinute(settings),
           freeAt,
         });
         const byNo = new Map(stops.map((s) => [s.despatchNo, s]));
@@ -1365,7 +1381,7 @@ export class TripService extends Context.Service<
               };
             }),
             departAt: timeOfDay(t.startMin),
-            ...backTimes(t.timeline.endMin, t.startMin, settings.dayEndsAt),
+            ...backTimes(t.timeline.endMin, t.startMin, settings),
             totalKm: t.timeline.totalKm,
             spots: on.reduce((n, s) => n + s.spots, 0),
             weightLb: round1(on.reduce((n, s) => n + (s.weightLb ?? 0), 0)),
@@ -1690,6 +1706,7 @@ export class TripService extends Context.Service<
         planLines,
         sheet,
         board,
+        driverTrips,
         get,
         create,
         update,

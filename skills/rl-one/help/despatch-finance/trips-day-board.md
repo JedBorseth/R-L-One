@@ -33,6 +33,10 @@ at the top switch between **Day board**, **All trips**, **Delivery schedule**, *
   trip**: a planned trip of this day, or **New trip**. One planned for a trip shows "Planned for
   RT-…". Each trip in these menus says how many pallet spaces it has free. A BOL the supplier
   delivers straight to the customer (a drop-ship) never waits here.
+- **Left from earlier days**, on today's board, only when there is something: a line for each day
+  ("From 12/31/26: 3 loads not on a trip, 2 trips still out"). Click the day to open it: put each load
+  on a trip with **Add to trip**, or press **Truck is back** on a trip that is. Loads are counted for
+  14 days; a trip until it is back.
 - **Trips**: a card per trip. Buttons **Plan the day** and **New trip** at the top. A trip
   number clicked elsewhere (an order, a BOL, the delivery schedule) opens the board on its day
   with its card outlined and scrolled to.
@@ -58,7 +62,7 @@ at the top switch between **Day board**, **All trips**, **Delivery schedule**, *
   customer was rung, the spots the stop takes, up and down arrows, **Move** (to another planned trip, today's or a later day's) and a button to take it off. The
   appointment or morning/afternoon window and the tags set on the
   [delivery board](delivery-board.md) show on it. "Not on the map" when the ship-to has no
-  location. Once a delivery is recorded, the stop shows when, who received it and how many, and the
+  location. Once a delivery is recorded, the stop shows when (with the date, when it isn't the trip's day), who received it and how many, and the
   ETAs of the stops after it move.
 - **Move what's left to another truck**, on a trip that is out: when the truck can't finish
   ([details](trip-status.md)).

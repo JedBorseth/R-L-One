@@ -80,6 +80,18 @@ export const minutesOfDay = (time: string): number => {
 
 const DAY = 24 * 60;
 
+/**
+ * When trucks leaving from `departAt` should be back by `dayEndsAt`, in minutes after midnight on
+ * the day they leave: a time no later than the leaving time is the next morning's.
+ */
+export const dayEndMinute = (times: {
+  readonly departAt: string;
+  readonly dayEndsAt: string;
+}): number => {
+  const end = minutesOfDay(times.dayEndsAt);
+  return end > minutesOfDay(times.departAt) ? end : end + DAY;
+};
+
 /** Whether a time in minutes after midnight is on a later day than the trip's. */
 export const isNextDay = (minutes: number): boolean => Math.round(minutes) >= DAY;
 

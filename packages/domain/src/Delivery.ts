@@ -357,7 +357,7 @@ export const StopDelivery = Schema.Struct({
   note: Schema.String,
   /** Where the phone was when it was signed; null without a fix. */
   location: Schema.NullOr(GeoPoint),
-  /** When it was signed (or given up), by the phone's clock. */
+  /** When it was signed (or given up). */
   capturedAt: Schema.Date,
   /** When it reached RL One, later than `capturedAt` without signal. */
   recordedAt: Schema.Date,

@@ -22,6 +22,7 @@ import { ShipProvider } from "@/components/despatch/ship-line-dialog";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { FreeSpaces } from "@/components/trips/free-spaces";
+import { LeftFromEarlier } from "@/components/trips/left-from-earlier";
 import { MoveStopMenu } from "@/components/trips/move-stop-menu";
 import { StopSummary, TripCard } from "@/components/trips/trip-card";
 import { PlanDialog, TripDialog, type TripTarget } from "@/components/trips/trip-dialogs";
@@ -254,6 +255,7 @@ function BoardView({
 
   return (
     <div className="grid gap-4">
+      <LeftFromEarlier left={board.left} />
       {board.waiting.length > 0 && (
         <Section
           title={`Waiting for a trip (${board.waiting.length})`}
