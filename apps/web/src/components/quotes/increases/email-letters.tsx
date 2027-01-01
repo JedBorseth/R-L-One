@@ -1,12 +1,11 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { CompanySettings, PriceIncreaseLetter } from "@rl-one/domain";
+import type { PriceIncreaseLetter } from "@rl-one/domain";
 import { MailIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { type EmailStep, EmailSteps } from "@/components/email/email-steps";
-import { signOff } from "@/components/email/sign-off";
 import { useMadePdf } from "@/components/pdf/kit/pdf-frame";
 import { useLetterhead } from "@/components/pdf/use-letterhead";
 import { Button } from "@/components/ui/button";
@@ -14,7 +13,7 @@ import { useAccess } from "@/lib/access";
 import { todayIso } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
 import { documentEmailKeys, emailPriceLetterMutation } from "@/rpc/document-emails";
-import { letterHeading, longDate } from "./letter-wording";
+import { letterEmailText, letterHeading } from "./letter-wording";
 import { makeLettersPdf } from "./pdf/use-letter-pdf";
 
 /**
@@ -45,24 +44,6 @@ export function EmailLettersButton({
     </>
   );
 }
-
-/** What the email says; the letter itself is the PDF. */
-export const letterEmailText = (
-  letter: PriceIncreaseLetter,
-  senderName: string,
-  company: CompanySettings | null,
-): string =>
-  [
-    "Hello,",
-    "",
-    `Attached is our letter about a price adjustment effective ${longDate(letter.effectiveDate)}${
-      letter.items.length > 0 ? ", with your new prices" : ""
-    }.`,
-    "",
-    "If you have any questions, please reply to this email or give us a call.",
-    "",
-    signOff(senderName, company),
-  ].join("\n");
 
 function EmailLetter({
   letter,

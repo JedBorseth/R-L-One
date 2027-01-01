@@ -15,7 +15,6 @@ import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
 import { useMayEmail } from "@/components/email/email-access";
 import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/email-steps";
 import { PickedBar, PickedNotice } from "@/components/email/picked";
-import { signOff } from "@/components/email/sign-off";
 import { useMadePdf } from "@/components/pdf/kit/pdf-frame";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -29,7 +28,7 @@ import { companySettingsAtom } from "@/rpc/invoices";
 import { purchaseOrdersToPrintAtom } from "@/rpc/purchasing";
 import { makePurchaseOrdersPdf, usePoPdfInputs } from "./pdf/use-po-pdf";
 import { MissingDrawings } from "./po-actions";
-import { orderPoRef } from "./po-wording";
+import { orderPoRef, posEmailText } from "./po-wording";
 import { filesToSend } from "./tooling-po";
 
 /**
@@ -187,19 +186,7 @@ function EmailPos({
       numbers={numbers}
       name={several ? `${orders.length} POs` : `PO ${only?.poNo}`}
       subject={several ? emailedPurchaseOrdersName(numbers) : `Purchase order ${ref}`}
-      body={[
-        "Hello,",
-        "",
-        ...(several
-          ? [
-              `Attached are our ${orders.length} purchase orders, in one PDF:`,
-              ...orders.map((o) => `- ${orderPoRef(o)}`),
-            ]
-          : [`Attached is our purchase order ${ref}.`]),
-        ...(going.length > 0 ? [`With it: ${going.map((f) => f.fileName).join(", ")}.`] : []),
-        "",
-        signOff(user.name, company),
-      ].join("\n")}
+      body={posEmailText(orders, going, user.name, company)}
       pdf={pdf}
       pdfName={emailedPurchaseOrdersName(numbers)}
       files={going}

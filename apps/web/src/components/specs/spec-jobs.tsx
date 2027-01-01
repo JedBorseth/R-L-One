@@ -96,7 +96,7 @@ const jobColumns: ReadonlyArray<Column<WorksOrderSummary>> = [
     cell: (job) => (
       <span className="inline-flex items-center gap-1.5">
         <WorksOrderStatusBadge status={job.status} />
-        {job.shippedInFull && <ShippedBadge />}
+        {job.shippedInFull && <ShippedBadge closedShort={job.orderClosedShort} />}
       </span>
     ),
     sort: (job) => job.status,

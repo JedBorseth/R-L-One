@@ -6,6 +6,7 @@ import {
   DRIVER_CHANGE_MINUTES,
   type DriverDay,
   deliveryTimeText,
+  dialled,
   type GeoPoint,
   type IsoDate,
   type MapStop,
@@ -22,6 +23,7 @@ import {
   type TripCollection,
   type TripPickup,
   type TripStopOnTrip,
+  telHref,
   tripLabel,
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
@@ -41,7 +43,7 @@ import {
   RefreshCwIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { restrictionLabels } from "@/components/customers/delivery-restrictions";
 import {
@@ -141,7 +143,16 @@ const REFUSALS = new Set(["NotFound", "InvalidState", "ValidationFailed", "Forbi
 
 const OUTCOMES = SignedOutcome.literals;
 
-const telHref = (phone: string) => `tel:${phone.replace(/[^0-9+]/g, "")}`;
+/** Calls the stop. The extension is dialled after a pause, and said, in case nobody hears it. */
+function CallLink({ phone, ...link }: ComponentProps<"a"> & { readonly phone: string }) {
+  const { ext } = dialled(phone);
+  return (
+    <a {...link} href={telHref(phone)}>
+      <PhoneIcon />
+      Call{ext !== "" && ` ext. ${ext}`}
+    </a>
+  );
+}
 
 const newKey = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -877,10 +888,7 @@ function TripStops({
                   )}
                   {stop.deliverTo.phone && (
                     <Button variant="outline" size="lg" className="h-12" asChild>
-                      <a href={telHref(stop.deliverTo.phone)}>
-                        <PhoneIcon />
-                        Call
-                      </a>
+                      <CallLink phone={stop.deliverTo.phone} />
                     </Button>
                   )}
                   <Button
@@ -1106,10 +1114,7 @@ function PickupStop({
           )}
           {pickup.collectFrom.phone && (
             <Button variant="outline" size="lg" className="h-12" asChild>
-              <a href={telHref(pickup.collectFrom.phone)}>
-                <PhoneIcon />
-                Call
-              </a>
+              <CallLink phone={pickup.collectFrom.phone} />
             </Button>
           )}
         </div>
@@ -1206,10 +1211,7 @@ function QuickStop({
           )}
           {stop.collectFrom.phone && (
             <Button variant="outline" size="lg" className="h-12" asChild>
-              <a href={telHref(stop.collectFrom.phone)}>
-                <PhoneIcon />
-                Call
-              </a>
+              <CallLink phone={stop.collectFrom.phone} />
             </Button>
           )}
           <Button
@@ -1343,10 +1345,7 @@ function CollectionLines({
                 )}
                 {!atStop && c.collectFrom.phone && (
                   <Button variant="outline" size="lg" className="h-12" asChild>
-                    <a href={telHref(c.collectFrom.phone)}>
-                      <PhoneIcon />
-                      Call
-                    </a>
+                    <CallLink phone={c.collectFrom.phone} />
                   </Button>
                 )}
                 <Button

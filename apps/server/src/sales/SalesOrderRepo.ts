@@ -903,6 +903,7 @@ export class SalesOrderRepo extends Context.Service<
                  ${sql.literal(PART_PAID("so"))} AS "partPaid", t.cross_border AS "crossBorder",
                  so.status = 'complete'
                    AND EXISTS (${sql.literal(orderUndelivered("so.order_no"))}) AS undelivered,
+                 so.status = 'complete' AND t.closed_short AS "closedShort",
                  CASE WHEN so.status = 'open' THEN ${sql.literal(ORDER_STAGE("so.order_no"))} END
                    AS stage
           FROM (
@@ -928,7 +929,9 @@ export class SalesOrderRepo extends Context.Service<
                    (min(${sql.literal(NEXT_DUE)}) FILTER (WHERE l.status = 'open'))::text
                      AS next_due_on,
                    coalesce(bool_or(${sql.literal(SHIP_TO_COUNTRY)} <> 'CA')
-                              FILTER (WHERE l.status <> 'cancelled'), false) AS cross_border
+                              FILTER (WHERE l.status <> 'cancelled'), false) AS cross_border,
+                   coalesce(bool_or(l.status = 'complete' AND l.despatched_qty < l.quantity), false)
+                     AS closed_short
             FROM sales_order_lines l WHERE l.order_no = so.order_no
           ) t
           ORDER BY ${orderBy}

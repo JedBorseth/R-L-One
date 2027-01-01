@@ -201,7 +201,8 @@ in RL One is still credited from the invoice, where the amount left is checked
 the tax, or one tax (PST and not GST), by line, up to what is left of it. The line keeps how its
 tax splits (`invoice_lines.tax_split`), so the printed credit note, the invoice's tax summary and
 the export file put it under the right tax. Goods credited later on that line take the tax that is
-left in proportion, never more.
+left in proportion, never more. Their credit note prints each tax on the goods it comes to at its rate
+(`printedBases`), so the line multiplies out; the tax return still counts all the goods.
 
 ## Percentage credits
 
@@ -212,7 +213,8 @@ it. It is stored as a price credit, so the goods stay billed and their quantity 
 ## Goods back
 
 A credit note that credits a quantity of a part says what became of the goods (`invoices.goods_back`):
-not returned, restocked (on new pallets, at the line's cost) or scrapped (no stock moves). A credit
+not returned, restocked (on new pallets, at what they cost when they left) or scrapped (no stock moves).
+No more comes back of a BOL's line than it shipped, returns and credit notes together (`goodsOnCredit`). A credit
 note raised from a customer return, or linked to one, reads `on_return`: the return says so line by
 line and moved the stock. Goods billed ahead never went with the invoice, so nothing is asked.
 

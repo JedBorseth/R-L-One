@@ -15,6 +15,7 @@ import {
   sizeSearch,
   type Tooling,
   type ToolingLineInput,
+  unitsOnce,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { inchesText, parseInches } from "@rl-one/domain/quoting";
@@ -881,8 +882,8 @@ function LineForm({
   const unitOptions: ReadonlyArray<Pick<ReferenceCode, "code" | "description">> = units.some(
     (u) => u.code === draft.unitCode,
   )
-    ? units
-    : [...units, { code: draft.unitCode, description: "" }];
+    ? unitsOnce(units, draft.unitCode)
+    : [...unitsOnce(units), { code: draft.unitCode, description: "" }];
 
   const priceLabel = kind === "board" ? "Price / MSF" : kind === "roll" ? "Price / ton" : "Price";
   const quantityLabel =

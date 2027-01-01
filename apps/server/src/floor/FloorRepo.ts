@@ -102,6 +102,10 @@ const FLOOR_JOB_COLUMNS = `
   o.run_hours::float8 AS "runHours", o.down_hours::float8 AS "downHours",
   o.setup_minutes AS "setupMinutes", o.run_speed::float8 AS "runSpeed",
   ${BOARD_JOB_COLUMNS}, ${shippedOut("w")} AS "shippedInFull",
+  coalesce((SELECT cl.status = 'complete' AND cl.despatched_qty < cl.quantity
+            FROM sales_order_lines cl
+            WHERE cl.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)), false)
+    AS "orderClosedShort",
   CASE WHEN coalesce(v.die_cut, false) THEN coalesce(v.die_ref, '') ELSE '' END AS "dieRef",
   coalesce(v.print_ref, '') AS "printRef", coalesce(v.colours, '{}') AS colours,
   w.job_notes AS "jobNotes", w.special_requirements AS "specialRequirements",

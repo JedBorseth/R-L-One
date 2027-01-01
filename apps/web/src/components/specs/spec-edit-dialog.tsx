@@ -23,6 +23,7 @@ import {
   trimFor,
   trimSidesLabel,
   trimSidesOf,
+  unitsOnce,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { QUOTE_ENGINES, type SpecBlankCalc, specBlankOf } from "@rl-one/domain/quoting";
@@ -1055,7 +1056,9 @@ function SpecDesignFields({
                   <f.SelectField
                     label="Selling price unit"
                     options={codeOptions(
-                      units.filter((u) => isPieceUnit(priceUnitOf(u))),
+                      unitsOnce(units, spec.priceUnitCode).filter((u) =>
+                        isPieceUnit(priceUnitOf(u)),
+                      ),
                       spec.priceUnitCode,
                     )}
                   />

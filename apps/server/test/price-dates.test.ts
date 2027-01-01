@@ -275,7 +275,9 @@ layer(testLayer(Layer.merge(RpcHandlers, DuePrices.live)), { timeout: 30_000 })(
         const client = yield* rpc;
         const ect = yield* freeEct;
         const code = zz("PB");
-        const customerCode = yield* fixtures.customer();
+        // A name of its own: its quotes take letters from it, and the snapshot can't see the ones
+        // another file's "Test Customer" takes meanwhile, so both would save the same.
+        const customerCode = yield* fixtures.customer(zz("C"), { name: "Umber Yarrow Kites" });
         yield* client.upsertPriceBook(book(code, { body: body(100, ect) }));
 
         const onBoard = (inputs: unknown, grade = `ECT${ect}`) => {

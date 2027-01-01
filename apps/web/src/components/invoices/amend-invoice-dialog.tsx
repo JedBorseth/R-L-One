@@ -1,6 +1,15 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { InvoiceDetail, InvoiceLine, IsoDate } from "@rl-one/domain";
-import { isPieceUnit, measureOf, priceUnitOf, roundLinePrice, roundMoney } from "@rl-one/domain";
+import {
+  type InvoiceDetail,
+  type InvoiceLine,
+  type IsoDate,
+  isPieceUnit,
+  measureOf,
+  priceUnitOf,
+  roundLinePrice,
+  roundMoney,
+  unitsOnce,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon } from "lucide-react";
@@ -186,7 +195,7 @@ function AmendForm({
    * area, weight or pallet, which the server saves as a price per 1,000.
    */
   const unitsFor = (line: InvoiceDetail["lines"][number]) =>
-    units.filter((row) => {
+    unitsOnce(units, line.priceUnitCode).filter((row) => {
       const unit = priceUnitOf(row);
       return (
         row.code === line.priceUnitCode ||

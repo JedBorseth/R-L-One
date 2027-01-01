@@ -20,6 +20,7 @@ import {
   signed,
 } from "@/components/stock/stocktake-sheets";
 import { dateTime, money, price, qty } from "@/lib/format";
+import { countWord } from "@/lib/units";
 import { BODY, contentPx, ListPage } from "./page";
 
 /**
@@ -72,7 +73,7 @@ const lineColumns = (
   ...(showRefs
     ? [{ header: "Customer ref", cell: (l: StocktakeLine) => l.customerRef ?? "" }]
     : []),
-  { header: "Unit", cell: (l) => l.unitCode },
+  { header: "Unit", cell: (l) => countWord(l.unitCode) },
   { header: "Book", align: "right", cell: (l) => qty(l.bookQty) },
   {
     header: "Now",

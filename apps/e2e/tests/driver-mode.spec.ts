@@ -69,7 +69,7 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     request,
     date,
     { lat: 49.2, lng: -122.4 },
-    { site: { name: "ZZ Dock", phone: "604-555-0143", contactName: "ZZ Dana Dock" } },
+    { site: { name: "ZZ Dock", phone: "604-555-0143 313", contactName: "ZZ Dana Dock" } },
   );
   const trip = await rpc<{ tripNo: number }>(request, "createTrip", {
     tripDate: today(),
@@ -103,9 +103,10 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     // A site with its own contact says who to ask for, and Call rings the site.
     const stop2 = tripSection.getByRole("listitem", { name: `Stop 2: ${second.name}` });
     await expect(stop2).toContainText("Ask for ZZ Dana Dock");
-    await expect(stop2.getByRole("link", { name: "Call" })).toHaveAttribute(
+    // The extension is dialled after a pause, and said on the button.
+    await expect(stop2.getByRole("link", { name: "Call ext. 313" })).toHaveAttribute(
       "href",
-      "tel:6045550143",
+      "tel:6045550143,313",
     );
     // A tick that never reached the office does not stay on screen as if it had.
     const called = stop1.getByRole("checkbox", { name: `Called ${first.name}` });

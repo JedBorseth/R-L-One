@@ -41,9 +41,10 @@ The **Shipping** button goes to the [Shipping screen](despatch-screen.md).
   loaded. The printed list has its own columns: Due, Notes (how many the order has),
   Order, Customer PO, Customer, Del no (the delivery address's number), Deliver to, Post code,
   Customer ref, Item, Draft note, Quantity and Pallets, and Value when **Show order value** is
-  ticked. Value has no total: each order's value is in its own currency.
+  ticked. Value has no total: each order's value is in its own currency, and a US dollar one says USD
+  with the Canadian beside it.
 - **Export CSV** saves every row that matches as a file Excel opens, with each of those fields
-  in its own column, and a call-off's number and reference. Value is left out without `prices.view`.
+  in its own column, and a call-off's number and reference. Value and its currency are left out without `prices.view`.
 
 Every row that matches is listed. Print list and Export CSV wait until all have loaded.
 

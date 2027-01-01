@@ -5,6 +5,7 @@ import {
   type PurchasablePart,
   type ReferenceCode,
   type SupplierPartPrice,
+  unitsOnce,
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -392,8 +393,8 @@ function PriceForm({
   const unitOptions: ReadonlyArray<Pick<ReferenceCode, "code" | "description">> = units.some(
     (u) => u.code === unitCode,
   )
-    ? units
-    : [...units, { code: unitCode, description: "" }];
+    ? unitsOnce(units, unitCode)
+    : [...unitsOnce(units), { code: unitCode, description: "" }];
 
   return (
     <div className="grid min-w-0 gap-5">

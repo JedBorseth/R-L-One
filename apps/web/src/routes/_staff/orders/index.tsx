@@ -467,6 +467,7 @@ const columns = columnHelper.columns([
           status={info.getValue()}
           late={isLate(info.row.original.nextDueOn)}
           undelivered={info.row.original.undelivered}
+          closedShort={info.row.original.closedShort}
         />
         {info.row.original.crossBorder && <CrossBorderBadge />}
       </span>

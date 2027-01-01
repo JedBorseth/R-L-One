@@ -28,6 +28,7 @@ import {
   label,
   todayIso,
 } from "@/lib/format";
+import { countWord, perWord } from "@/lib/units";
 import { ReportActions, type ReportColumn, type ReportGrouping, ReportTable } from "./report";
 import type { ReportNote } from "./report-notes";
 import { printTable, type ReportPrint } from "./report-print";
@@ -371,7 +372,7 @@ export const poColumns = {
     numeric: true,
     format: qtyFormat,
   },
-  unit: { header: "Unit", priority: 3, value: (l) => l.unitCode },
+  unit: { header: "Unit", priority: 3, value: (l) => countWord(l.unitCode) },
   // The line's price and what it is for (OrderlineBOX `PCKe007` lists "price and unit").
   price: {
     header: "Price",
@@ -384,7 +385,7 @@ export const poColumns = {
     header: "Per",
     priority: 2,
     value: (l) =>
-      l.priceBasis === "per_msf" ? "MSF" : l.priceBasis === "per_ton" ? "ton" : l.unitCode,
+      l.priceBasis === "per_msf" ? "MSF" : l.priceBasis === "per_ton" ? "ton" : perWord(l.unitCode),
   },
   discount: {
     header: "Disc %",

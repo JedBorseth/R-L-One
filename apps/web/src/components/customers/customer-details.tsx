@@ -1,4 +1,4 @@
-import type { Customer } from "@rl-one/domain";
+import { type Customer, telHref } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import { Panel } from "@/components/app/page";
 import { useDeliveryCodeOptions, useTaxCodeOptions } from "@/components/customers/code-choices";
@@ -80,7 +80,7 @@ function AccountPanel({ customer: c }: { readonly customer: Customer }) {
       <Facts>
         <Fact label="Phone">
           {c.phone ? (
-            <a href={`tel:${c.phone}`} className="tabular hover:underline">
+            <a href={telHref(c.phone)} className="tabular hover:underline">
               {c.phone}
             </a>
           ) : null}
