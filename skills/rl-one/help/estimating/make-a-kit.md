@@ -32,6 +32,8 @@ kit). Needs `estimating.edit`, on the latest version while pending or unapproved
 The panel then lists each component, one line each, with its quantity per kit and free stock
 (and, for a kit with bought-in parts, its supply, supplier, cost each, minimum, overs and
 set-up), and (with `costs.view`) a **Kit cost** table: components and assembly labour per kit at each break.
+Assembly labour there is at the machine's own labour rate (**Setup › Machines**), not the quote's. A machine
+with no rate is named under the table, and its labour counts as nothing until one is set.
 
 ## Good to know
 

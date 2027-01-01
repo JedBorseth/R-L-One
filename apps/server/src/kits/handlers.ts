@@ -28,6 +28,7 @@ const visible = <E, R>(effect: Effect.Effect<SpecKit, E, R>) =>
       : new SpecKit({
           ...kit,
           costs: [],
+          unratedMachines: [],
           components: kit.components.map(
             (c) => new SpecComponent({ ...c, unitCost: null, setupCost: null }),
           ),
