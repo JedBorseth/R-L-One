@@ -197,7 +197,7 @@ export function InkFields({
             <PlusIcon />
             Add a colour
           </Button>
-          <div className="flex flex-wrap items-end gap-x-3 gap-y-1 [&>div]:w-32">
+          <div className="flex flex-wrap items-end gap-x-3 gap-y-1 [&>div]:w-28">
             <NumberInput
               label="Ink coverage"
               suffix="%"

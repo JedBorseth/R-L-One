@@ -267,17 +267,17 @@ test("a slotted box quote fits a 1440 × 900 screen in compact view", async ({
 /**
  * The same promise for a quote like the real ones: four quantities, each at a board price of its
  * own off two suppliers' lists, freight, a pallet charge, machines with no sheet limits, an item
- * of the same size and two warnings. What is promised is the whole of "Quantities and prices" on
- * the screen, with nothing in it to scroll to.
+ * of the same size and two warnings. What is promised is the whole of the inputs and of "Quantities
+ * and prices" on the screen, with nothing in either to scroll to. The screen is 15 px narrower than
+ * 1440, which is what a page's scrollbar takes: the browser here draws none.
  *
  * Deliberately not promised:
  * - a banner over the tabs (Needs approval, Filled in from an item…) pushes the panel down by its
  *   own height, and the panel then follows the page as it scrolls;
- * - the foot of the inputs on the left: a listed board's price and notes stand under the picker;
  * - what only some quotes have: a changed exchange rate, a fifth quantity, one-time charges, a
  *   quantity worth adding, or another way to make it.
  */
-test("the prices of a quote like the real ones fit a 1440 × 900 screen in compact view", async ({
+test("a slotted box quote like the real ones fits a 1440 × 900 screen in compact view", async ({
   browser,
   request,
 }) => {
@@ -314,6 +314,8 @@ test("the prices of a quote like the real ones fit a 1440 × 900 screen in compa
             flutes: ["C"],
             liner: "kraft",
             mediums: 1,
+            code: "ZZ32ECT",
+            combo: "35-26-30",
             prices,
           },
         ],
@@ -361,7 +363,7 @@ test("the prices of a quote like the real ones fit a 1440 × 900 screen in compa
   const page = await pageAs(browser, ["admin", "estimating"]);
   try {
     await rpc(page.request, "setCompactView", { compact: true });
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setViewportSize({ width: 1425, height: 900 });
     await openQuote(page, quote);
     await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
     const panel = pricePanel(page);
@@ -378,18 +380,36 @@ test("the prices of a quote like the real ones fit a 1440 × 900 screen in compa
     await expect(warnings).toHaveCount(2);
     await expect(page.getByText("Needs approval before it goes to the customer")).toHaveCount(0);
 
+    // The inputs too, under a board whose price list has the long note, cut to its line.
+    const board = page.getByRole("status").filter({ has: page.getByTestId("board-made-of") });
+    await expect(board).toContainText("$151.00/MSF");
+    await expect(board).toContainText(note);
+    const whole = board.getByRole("button", { name: "Show all of this" });
+    await expect(whole).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "+ Add a board that isn't listed" }),
+    ).toBeVisible();
+    const last = page.locator('[data-slot="quote-section"]').last();
+    await expect(last).toContainText("Customer's copy");
+    const foot = () => last.evaluate((el) => el.getBoundingClientRect().bottom);
+    expect(await foot()).toBeLessThanOrEqual(900);
+    const cut = await foot();
+    await whole.click();
+    expect(await foot()).toBeGreaterThan(cut);
+    await board.getByRole("button", { name: "Show less of this" }).click();
+
     // All of it on the screen, none of it behind a scroll bar of its own.
     await expect(panel).toBeInViewport({ ratio: 1 });
     expect(await panel.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
 
     // A warning cut to its line opens to all of it.
     const long = warnings.filter({ hasText: note });
-    const whole = long.getByRole("button", { name: "Show all of this" });
+    const all = long.getByRole("button", { name: "Show all of this" });
     const cutHeight = (await long.boundingBox())!.height;
-    await whole.click();
+    await all.click();
     expect((await long.boundingBox())!.height).toBeGreaterThan(cutHeight);
     await long.getByRole("button", { name: "Show less of this" }).click();
-    await expect(whole).toBeVisible();
+    await expect(all).toBeVisible();
 
     // A changed rate says so, with the way back, on its own line.
     const rates = panel.getByRole("region", { name: "Exchange rates", exact: true });

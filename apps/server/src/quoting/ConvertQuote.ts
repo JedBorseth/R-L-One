@@ -64,6 +64,7 @@ import {
   type SpecDraft,
   type SpecPieceDraft,
   type SpecRouteDraft,
+  savedAtMinimum,
   saysPalletSize,
   sheetText,
   stockBoardMatches,
@@ -119,6 +120,12 @@ import { soldTheOtherWay } from "./secondPrice.ts";
 
 /** A spec holds at most this many quantity breaks. */
 const MAX_SPEC_BREAKS = 10;
+
+/**
+ * How far (in dollars) an order line's price each, to 4 decimals, may leave it from the minimum its
+ * quantity was quoted at before the line is a lot at that amount instead.
+ */
+const LOT_IF_OFF_BY = 0.05;
 
 const isBoardCombination = Schema.is(BoardCombination);
 
@@ -509,7 +516,6 @@ const decodeToday = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ day:
 const decodeAccountCurrency = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ currencyCode: Schema.String })),
 );
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeAddresses = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, onFile: Schema.Int, usual: Schema.Boolean })),
 );
@@ -2097,14 +2103,34 @@ export class ConvertQuote extends Context.Service<
               isForeign(todays) && ctx.settings.usdSell > 0
                 ? { ...todays, rate: ctx.settings.usdSell }
                 : todays;
-            const eachPrice = piecePriceIn(raised((priceBreak ?? orderBreak).unitPrice), currency);
+            const sold = priceBreak ?? orderBreak;
+            // Billed at a minimum, the amount is what was agreed and the price each only follows from
+            // it. Too many pieces for 4 decimals to come back to it (US$113.64 for 160,000) are
+            // ordered as one lot at the amount.
+            const minimumEach =
+              other === null &&
+              sold.quantity > 0 &&
+              savedAtMinimum(row.results, row.priceOverrides, sold)
+                ? ((sold.total / sold.quantity) * (since?.factor ?? 1)) / (currency.rate ?? 1)
+                : null;
+            const eachPrice =
+              minimumEach !== null && isForeign(currency)
+                ? minimumEach
+                : piecePriceIn(raised(sold.unitPrice), currency);
+            const linePrice = perThousand ? toUnitPrice(eachPrice, 1000, orderQty) : r4(eachPrice);
+            const comesTo = r2((linePrice * orderQty) / (perThousand ? 1000 : 1));
+            const lot = minimumEach === null ? null : r2(minimumEach * orderQty);
+            const asLot =
+              lot !== null &&
+              Math.abs(comesTo - lot) > LOT_IF_OFF_BY &&
+              (yield* activeCodes("unit")).some((u) => u.code === "LOT");
             // The numbers it takes are held from the start of the transaction (`holdNumbers` above).
             const placed = yield* orders
               .placeLine(
                 {
                   ...specRef,
                   quantity: orderQty,
-                  price: perThousand ? toUnitPrice(eachPrice, 1000, orderQty) : r4(eachPrice),
+                  ...(asLot ? { price: lot, priceUnitCode: "LOT" } : { price: linePrice }),
                   // The quoted price is what was agreed, whatever break the item carries.
                   acceptBelowMinimum: true,
                   dueOn: input.order.requiredDate ?? (today!.day as IsoDate),

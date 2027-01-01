@@ -74,6 +74,7 @@ import {
   r2,
   ratesOfQuote,
   roundUnitPrice,
+  savedAtMinimum,
   sentPriceOverrides,
   setupRates,
   storedOtherPrice,
@@ -1435,6 +1436,10 @@ export class QuoteRepo extends Context.Service<
             : yield* increaseSince(row!.customerCode, row!.quoteDate);
         return yield* decodeQuote({
           ...summary,
+          breaks: summary.breaks.map((b) => ({
+            ...b,
+            atMinimum: savedAtMinimum(row!.results, row!.priceOverrides, b),
+          })),
           // An imported quote nobody has taken on has no one to name.
           author:
             row!.createdBy === null || row!.createdBy === IMPORT_USER.id
@@ -3593,7 +3598,12 @@ export class QuoteRepo extends Context.Service<
                 ? {}
                 : carriedPrices(
                     factor === 1
-                      ? sentPriceOverrides(breaks)
+                      ? sentPriceOverrides(
+                          breaks.map((b) => ({
+                            ...b,
+                            atMinimum: savedAtMinimum(source.results, source.priceOverrides, b),
+                          })),
+                        )
                       : Object.fromEntries(
                           breaks.map((b) => [
                             String(Math.round(b.quantity * 100) / 100),

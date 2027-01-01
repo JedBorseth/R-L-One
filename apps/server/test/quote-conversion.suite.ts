@@ -1475,6 +1475,52 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "an order for a quantity quoted at the minimum comes to the minimum, in either currency",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+          const grade = freshGrade();
+          const book = yield* priceBook(grade, yield* fixtures.supplier());
+          yield* sql`
+            UPDATE quoting_settings
+            SET value = value || '{"usdSell": 1.32, "minBreakValue": 1000001}'::jsonb WHERE id = 1
+          `;
+          // 4 decimals each would leave 160,000 dollars out, so they are one lot.
+          for (const [currencyCode, amount, breakSeq, priceUnitCode] of [
+            ["CAD", 1_000_001, 1, "EAC"],
+            ["CAD", 1_000_001, 2, "LOT"],
+            ["USD", 757_576.52, 1, "EAC"],
+            ["USD", 757_576.52, 2, "LOT"],
+          ] as const) {
+            const { quote, customerCode } = yield* quoteFor("slotted", (d) => ({
+              ...(d as object),
+              board: quoteBoard(grade, book),
+              columns: { mode: "qty", values: [500, 160_000] },
+            }));
+            expect(quote.breaks.map((b) => [b.total, b.atMinimum])).toEqual([
+              [1_000_001, true],
+              [1_000_001, true],
+            ]);
+            yield* sql`
+              UPDATE customers SET currency_code = ${currencyCode} WHERE code = ${customerCode}
+            `;
+            const { salesOrderNo } = yield* quotes.convertQuote({
+              quoteNo: quote.quoteNo,
+              boughtIn: "receive_to_stock",
+              order: { breakSeq },
+            });
+            const line = (yield* orders.getSalesOrder({ orderNo: salesOrderNo! })).lines[0]!;
+            expect(line).toMatchObject({ currencyCode, priceUnitCode });
+            const off = Math.abs(line.lineValue! - amount);
+            expect(off).toBeLessThanOrEqual(priceUnitCode === "LOT" ? 0 : 0.05);
+          }
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
       "an account on stop gets its item but no order",
       () =>
         Effect.gen(function* () {

@@ -235,7 +235,8 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     and its job sheet. The customer never sees which inks are custom. An older quote shows as many
     unnamed colours as it was priced with; its prices don't change.
 - **Board**: Flute, Grade, Liner, Supplier (**Auto — preferred, or cheapest** starts at the grade's [preferred supplier](board-grades.md#preferred-suppliers) for this customer, sheet and MSF, and says when another is cheaper; with none it picks the cheapest price
-  book that makes it) and Upgrades. **+ Add a board that isn't listed** takes one the
+  book that makes it) and Upgrades. A long note from the price list is cut to one line under the
+  board's price: hover it, or press its arrow, for the rest. **+ Add a board that isn't listed**, above Grade, takes one the
   price books don't have ([how](use-a-board-that-isnt-listed.md)). There is no single wall /
   double wall switch: every flute the price books list is a button in one row, single-wall
   flutes (B, C, E, F…) first, then double-wall ones (BC, EB…), and clicking a flute picks its
@@ -399,7 +400,8 @@ On the right, always in view. One row per quantity:
   in, over the labour hours, set-up included. It needs `costs.view`.
 - For a customer in US dollars, **Price each** has a box in each currency, CA$ first and US$ beside
   it. Type in either one and the other follows; both are to 3 decimals. The totals are under them. The US$ total is the US$ price, to 3 decimals, times the quantity, as on the customer's copy
-  and the order.
+  and the order. A quantity billed at the minimum order value is the other way round: its US$ total
+  is the minimum in US dollars, however little that is each.
 - **Board price** under the rows is the board's price per MSF. When the quantities buy at different
   prices it is **Board $/MSF**, a line for each supplier's price list, with the quantities each
   price is for: a bigger run can buy its board at a cheaper tier. Point at a price for its tier, or
