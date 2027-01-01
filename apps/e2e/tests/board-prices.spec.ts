@@ -206,4 +206,30 @@ test("keeps a grade's sheet limits on the book (Adjust Material Prices)", async 
     .getByRole("tabpanel", { name: "Sheet limits" })
     .getByRole("textbox", { name: "ZZ 32 Min width (in)" });
   await expect(deckle).toHaveValue("20");
+
+  // What can't be read stays in its box, unsaved: neither another tab nor a save goes past it.
+  const stopped = page.getByText("Check ZZ 32 Min width (in) first");
+  await deckle.fill("abc");
+  await expect(unsaved).toBeVisible();
+  await page.getByRole("tab", { name: "Base prices" }).click();
+  await expect(stopped).toBeVisible();
+  await expect(deckle).toBeFocused();
+  await expect(deckle).toHaveValue("abc");
+  await expect(stopped).toHaveCount(0, { timeout: 10_000 });
+  await unsaved.getByRole("button", { name: "Save prices" }).click();
+  await expect(stopped).toBeVisible();
+  await expect(save).toBeHidden();
+  await unsaved.getByRole("button", { name: "Discard" }).click();
+  await expect(deckle).toHaveValue("20");
+  await expect(unsaved).toBeHidden();
+
+  // So does a price below zero, which used to go back to the old one by itself.
+  await page.getByRole("tab", { name: "Base prices" }).click();
+  const price = page.getByRole("textbox", { name: "ZZ 32 0-10 MSF" });
+  await price.fill("-5");
+  await price.blur();
+  await expect(price).toHaveValue("-5");
+  await expect(unsaved).toBeVisible();
+  await price.fill("200");
+  await expect(unsaved).toBeHidden();
 });

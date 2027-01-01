@@ -27,6 +27,9 @@ costing use it. Needs `rates.edit` (Quoting, Manager, Admin).
    and **Save prices** (with a reason) if you change them.
 
 Typing instead of pasting works the same way: change the cells on **Base prices** and save.
+A cell you typed something in that can't be read, or a price below zero, turns red and keeps what you
+typed. **Save prices** and the book's other tabs then go to that cell and say what is wrong with it,
+until you put it right or press **Discard**.
 
 ## Prices that start later
 
