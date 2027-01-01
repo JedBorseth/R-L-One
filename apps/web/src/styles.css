@@ -369,17 +369,6 @@
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
-  @media screen {
-    /* The page keeps its width whether or not it is long enough to scroll. */
-    html {
-      scrollbar-gutter: stable;
-    }
-    /* An open dialog or menu stops the page scrolling and pads it by the scrollbar's width, which
-       the gutter above already keeps. */
-    html body[data-scroll-locked] {
-      margin-right: 0 !important;
-    }
-  }
   /* The shop-floor screen grows with the display, so a 15-inch tablet reads from further away. */
   html:has([data-floor]) {
     font-size: clamp(1rem, min(1.25vw, 1.9vh), 1.5rem);

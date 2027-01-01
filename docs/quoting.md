@@ -106,7 +106,7 @@ tabs, so moving between them keeps unsaved changes and the leave guard lets it t
   box quote fits 1440 × 900 in compact view without scrolling (`quote-layout.spec.ts` holds it to
   that), so anything new on it earns its height. A quote like the real ones (four quantities at
   board prices of their own, warnings, freight, a price list's long note) fits too, with the page's
-  scrollbar showing (`scrollbar-gutter` keeps its room on every page). Under the board a price
+  scrollbar showing. Under the board a price
   list's note is a line that opens. The panel says a board price
   once for the quantities that share it, a line for each price list, and a warning once however many
   quantities it is for, the worst first, each cut to a line that opens (`editor/panel-lines.ts`).
