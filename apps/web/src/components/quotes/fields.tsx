@@ -272,19 +272,26 @@ export function NumberInput({
   const entered = useRef(value);
   const [refused, setRefused] = useState<string | null>(null);
   const kind = whole ? "whole number" : "number";
-  const problem =
-    refused !== null && refused === text
-      ? (readTyped(text, whole ? "whole" : "number")?.problem ??
-        (min === undefined
-          ? `Enter a ${kind}`
-          : max === undefined
-            ? `Enter a ${kind}, ${showNumber(min)} or more`
-            : `Enter a ${kind} from ${showNumber(min)} to ${showNumber(max)}`))
-      : null;
+  // What can't be read at all says so; a number out of range says the range.
+  const wanted =
+    readTyped(text, whole ? "whole" : "number")?.problem ??
+    (min === undefined
+      ? `Enter a ${kind}`
+      : max === undefined
+        ? `Enter a ${kind}, ${showNumber(min)} or more`
+        : `Enter a ${kind} from ${showNumber(min)} to ${showNumber(max)}`);
+  const problem = refused !== null && refused === text ? wanted : null;
   const fits = (n: number) =>
     (min === undefined || n >= min) &&
     (max === undefined || n <= max) &&
     (!whole || Number.isInteger(n));
+  const isUsable = (t: string) => {
+    const n = readNumber(t);
+    return t.trim() === "" ? allowBlank : n !== null && fits(n);
+  };
+  // Said beside the box once it is left, but it stops a save (Ctrl+S) before that too.
+  const unread =
+    text !== (value === null ? "" : showNumber(value)) && !isUsable(text) ? wanted : problem;
   const input = (
     <div className="relative flex items-center">
       {prefix && twin === null && (
@@ -311,7 +318,7 @@ export function NumberInput({
         placeholder={placeholder}
         aria-invalid={problem !== null || undefined}
         title={problem ?? undefined}
-        data-unread={problem ?? undefined}
+        data-unread={unread ?? undefined}
         value={text}
         onFocus={() => {
           if (problem === null) entered.current = value;
@@ -333,9 +340,7 @@ export function NumberInput({
           }
         }}
         onBlur={() => {
-          const n = readNumber(text);
-          const usable = text.trim() === "" ? allowBlank : n !== null && fits(n);
-          if (usable) {
+          if (isUsable(text)) {
             setText(value === null ? "" : showNumber(value));
             return;
           }

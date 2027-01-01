@@ -5,6 +5,7 @@ import {
   newCustomer,
   newQuote,
   openQuote,
+  openQuoteTab,
   priceOf,
   pricePanel,
   priceRow,
@@ -114,6 +115,71 @@ test("saves a quote with no cost, and says which box stops a save", async ({ pag
   await margin.fill("30");
   await save.click();
   await expect(saved).toBeDisabled();
+});
+
+test("counts a box that can't be read as unsaved, and keeps it until it is put right", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+  await openQuote(page, quote);
+  const panel = pricePanel(page);
+  const margin = marginOf(page, "1,000");
+  const unsaved = page.getByText("Unsaved changes");
+  const save = page.getByRole("button", { name: /^Save\b/ });
+  const saved = page.getByRole("button", { name: "Saved", exact: true });
+  const stopped = page.getByText("Check Margin, 1,000 first");
+  await expect(priceOf(page, "1,000")).toHaveValue(/^\$\d/);
+  await expect(saved).toBeDisabled();
+
+  // The only change on the quote, in each kind of number box: it is said, and Discard undoes it.
+  for (const box of [
+    priceOf(page, "1,000"),
+    panel.getByRole("textbox", { name: "Quantity 1", exact: true }),
+    panel.getByRole("textbox", { name: "Gross profit, all breaks" }),
+    page.getByRole("textbox", { name: "Partition height" }),
+    margin,
+  ]) {
+    const was = await box.inputValue();
+    await box.fill("abc");
+    await box.blur();
+    await expect(unsaved).toBeVisible();
+    await expect(save).toBeEnabled();
+    await page.getByRole("button", { name: "Discard", exact: true }).click();
+    await expect(box).toHaveValue(was);
+    await expect(unsaved).toHaveCount(0);
+    await expect(saved).toBeDisabled();
+  }
+
+  // Ctrl+S says what Save does, though nothing else on the quote has changed.
+  await margin.fill("abc");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(stopped).toBeVisible();
+  await expect(margin).toBeFocused();
+  await expect(stopped).toHaveCount(0, { timeout: 10_000 });
+
+  // Another tab neither loses it nor saves around it: Save goes back to the box.
+  await openQuoteTab(page, "Board and costing");
+  await expect(margin).toBeHidden();
+  await expect(unsaved).toBeVisible();
+  await save.click();
+  await expect(stopped).toBeVisible();
+  await expect(margin).toBeFocused();
+  await expect(margin).toHaveValue("abc");
+
+  // Leaving asks, and doesn't offer a save that can't happen.
+  await page.getByRole("link", { name: "All quotes" }).click();
+  const leave = page.getByRole("dialog", { name: "Leave without saving?" });
+  await expect(leave).toContainText("can't be used");
+  await expect(leave.getByRole("button", { name: "Save and leave" })).toHaveCount(0);
+  await leave.getByRole("button", { name: "Stay" }).click();
+  await expect(leave).toHaveCount(0);
+
+  await margin.fill("35");
+  await save.click();
+  await expect(saved).toBeDisabled();
+  await expect(unsaved).toHaveCount(0);
 });
 
 test("refuses a number a box can't have, and leaves the prices as they were", async ({

@@ -1210,7 +1210,10 @@ and never refuses; what a quote can't be sent without is still the server's to s
 
 A number box never changes what was typed. Half a box, a margin over 95% or coverage over 100% is
 refused beside the box, stays as typed, stops the save, and the quote goes back to what it had when
-the box was entered, so the "2" on the way to "2.5" is not left as the quantity.
+the box was entered, so the "2" on the way to "2.5" is not left as the quantity. Such text is never in
+the draft, so the editor asks the boxes as well (`useUnreadBoxes`): one counts as an unsaved change,
+stops everything that saves first (Save, Ctrl+S, Send, Print, Convert) and keeps its tab drawn, out of
+sight, while another is open. Only Discard, or leaving the quote after being asked, drops it.
 
 **The old price beside the new one.** A requote knows the prices of the version it was made from
 (`EarlierPrices`): the editor's price table and the approver's margins show each quantity's old price
