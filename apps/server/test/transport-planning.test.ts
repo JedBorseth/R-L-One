@@ -281,16 +281,19 @@ layer(
           truckCode: lifter.code,
         });
         const range = { from: date, to: plusDays(date, 7) as IsoDate };
+        // Other test files commit trips, and one may fall in these days: only this test's count.
+        const ours = new Set<number>([trip.tripNo, other.tripNo, later.tripNo]);
         const all = yield* rpc.listTrips(range);
-        expect(all.map((t) => t.tripNo).sort()).toEqual(
-          [trip.tripNo, other.tripNo, later.tripNo].sort(),
-        );
+        expect(new Set(all.map((t) => t.tripNo).filter((no) => ours.has(no)))).toEqual(ours);
         const outstanding = yield* rpc.listTrips({ ...range, status: "outstanding" });
-        expect(outstanding.map((t) => t.tripNo).sort()).toEqual(
-          [other.tripNo, later.tripNo].sort(),
-        );
+        expect(
+          outstanding
+            .map((t) => t.tripNo)
+            .filter((no) => ours.has(no))
+            .sort(),
+        ).toEqual([other.tripNo, later.tripNo].sort());
         const done = yield* rpc.listTrips({ ...range, status: "done" });
-        expect(done.map((t) => t.tripNo)).toEqual([trip.tripNo]);
+        expect(done.map((t) => t.tripNo).filter((no) => ours.has(no))).toEqual([trip.tripNo]);
         const byTruck = yield* rpc.listTrips({ ...range, truckCode: lifter.code });
         expect(byTruck.map((t) => t.tripNo).sort()).toEqual([trip.tripNo, later.tripNo].sort());
         // The first trip kept its driver when it changed truck.

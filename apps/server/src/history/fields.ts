@@ -378,6 +378,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       id despatch_no sales_order_line_id part_id quantity complete_line call_off_id pallet_count
       drop_ship prebilled_qty pallet_groups
     `),
+    price: fields("raised_from"),
   },
   despatch_pallets: {
     open: fields("despatch_line_id pallet_id quantity"),

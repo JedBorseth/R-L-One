@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useSavingDialog } from "@/components/confirm";
 import {
   CheckChip,
   ChipRow,
@@ -91,6 +92,7 @@ function SupplierIncreaseForm({
   const [name, setName] = useState(increase?.name ?? "");
   const [notes, setNotes] = useState(increase?.notes ?? "");
   const [busy, setBusy] = useState(false);
+  useSavingDialog(busy);
   const [error, setError] = useState<string | null>(null);
 
   const book = books.find((b) => b.code === bookCode);
@@ -310,6 +312,7 @@ function NewCustomerIncreaseForm({
   const [pct, setPct] = useState<number | null>(null);
   const [recordOnly, setRecordOnly] = useState(false);
   const [busy, setBusy] = useState(false);
+  useSavingDialog(busy);
   const [error, setError] = useState<string | null>(null);
   const valid = name.trim() !== "" && effectiveDate !== "" && pctOk(pct);
 

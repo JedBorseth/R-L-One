@@ -20,7 +20,7 @@ import * as Schema from "effect/Schema";
 import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { useDirtyDialog } from "@/components/confirm";
+import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
@@ -143,6 +143,7 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
   const [opened] = useState(lines);
   useDirtyDialog(supplierCode !== "" || dueOn !== "" || lines !== opened);
   const [busy, setBusy] = useState(false);
+  useSavingDialog(busy);
   const [error, setError] = useState<string | null>(null);
 
   const setLine = (key: number, patch: Partial<DraftLine>) =>

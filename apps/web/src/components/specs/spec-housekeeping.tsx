@@ -234,7 +234,7 @@ function CopyForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
         />
         <p className="text-muted-foreground text-xs">
           {other
-            ? "For another customer: the delivery address and contact are left blank."
+            ? "For another customer, what is this customer's is left blank: references, delivery address, contact, print plate, special requirements, notes, and fixed prices and pallet quantity. Check the description and job notes for anything else of theirs."
             : "Same customer: a variant of this design under a new number."}
         </p>
       </div>

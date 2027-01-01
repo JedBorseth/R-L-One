@@ -59,7 +59,7 @@ an order line already closed, stay as they are.
 - Once the job is complete and its order line has closed, boxes still on its pallets were made over the
   order: they become free stock by themselves.
 - Completing or closing out puts board still held for the job back to free stock.
-- If the order shipped in full but the job is open, the page says so. It is off the plan already. A
+- If the order shipped in full or was closed short but the job is open, the page says so. It is off the plan already. A
   job nobody started: **Cancel job**, which also frees its board or asks what to do with board on
   order. A started one: complete it. Either way it leaves Production and the tablets. Leave it open
   only when the goods are still wanted for stock: the tablets go on listing it, last.

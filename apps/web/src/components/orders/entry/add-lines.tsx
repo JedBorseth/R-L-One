@@ -10,6 +10,7 @@ import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { useReportEditing } from "@/lib/editing";
 import { todayIso } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
+import { useLongForm } from "@/lib/long-form";
 import { addSalesOrderLinesAtom, orderEntryKeys } from "@/rpc/order-entry";
 import { LinesEditor } from "./lines-editor";
 import { sharedDueDate } from "./shared-due-date";
@@ -31,6 +32,7 @@ export function AddLines({
   const entry = useEntryLines(undefined, { requiredBy: dueOn });
   const add = useAtomSet(addSalesOrderLinesAtom, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
+  const longForm = useLongForm(pending);
   const [repriceOthers, setRepriceOthers] = useState(true);
   const [discarding, setDiscarding] = useState(false);
   const address = useDeliveryAddresses(order.customerCode)?.find(
@@ -64,6 +66,7 @@ export function AddLines({
   useHoldLiveUpdates(entry.dirty);
   return (
     <form
+      {...longForm}
       noValidate
       aria-label="Add lines"
       className="grid gap-2"

@@ -151,14 +151,47 @@ export const changesOf = (d: QuoteDraft, saved: QuoteDraft): Changes => {
   if (d.ordering !== saved.ordering && stableJson(d.ordering) !== stableJson(saved.ordering)) {
     out.ordering = d.ordering;
   }
-  if (d.copy !== saved.copy) {
-    const patch: Record<string, unknown> = {};
+  // A change of customer blanks these on the server unless the save says what they are now.
+  const newCustomer = out.customerCode !== undefined && s.customerCode !== null;
+  if (newCustomer) out.ownTerms = d.ownTerms;
+  if (d.copy !== saved.copy || newCustomer) {
+    const patch: Record<string, unknown> = newCustomer
+      ? { yourRef: d.copy.yourRef, attention: d.copy.attention }
+      : {};
     for (const key of Object.keys(d.copy) as Array<keyof QuoteCopyValue>) {
       if (stableJson(d.copy[key]) !== stableJson(saved.copy[key])) patch[key] = d.copy[key];
     }
     if (Object.keys(patch).length > 0) out.copy = patch as QuoteCopyPatch;
   }
   return out;
+};
+
+/**
+ * `d` given to another customer: the old customer's contact, reference, buyer, delivery address
+ * and terms come off it. Giving it back to the customer it is saved with brings back theirs.
+ */
+export const withCustomer = (
+  d: QuoteDraft,
+  saved: QuoteDraft,
+  header: Partial<QuoteDraft["header"]>,
+): QuoteDraft => {
+  const next = { ...d, header: { ...d.header, ...header } };
+  if (next.header.customerCode === d.header.customerCode) return next;
+  if (next.header.customerCode === saved.header.customerCode) {
+    const { yourRef, attention, shipToAddressId } = saved.copy;
+    return {
+      ...next,
+      header: { ...next.header, contactId: saved.header.contactId },
+      copy: { ...d.copy, yourRef, attention, shipToAddressId },
+      ownTerms: saved.ownTerms,
+    };
+  }
+  if (d.header.customerCode === null) return next;
+  return {
+    ...next,
+    copy: { ...d.copy, yourRef: "", attention: "", shipToAddressId: null },
+    ownTerms: null,
+  };
 };
 
 /** Whether the changes touch what an approval covers (inputs, prices and exchange rates). */

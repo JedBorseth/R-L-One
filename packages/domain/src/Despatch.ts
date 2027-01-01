@@ -415,6 +415,11 @@ export const DespatchPallet = Schema.Struct({
 
 export const DespatchLine = Schema.Struct({
   id: RowId,
+  /**
+   * How many of `quantity` credit notes took back themselves, into stock or to scrap: no longer there
+   * to return. Not what its returns took back.
+   */
+  backOnCredits: Schema.optionalKey(Schema.Number),
   salesOrderLineId: RowId,
   orderNo: RowId,
   lineNo: RowId,

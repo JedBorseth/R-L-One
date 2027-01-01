@@ -27,6 +27,7 @@ import {
   priceCredit,
   quantityCredit,
 } from "../invoicing/creditValues.ts";
+import { goodsOnCredit, holdShipment } from "../invoicing/goodsOnCredit.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { typedLinePrice } from "../sales/priceUnits.ts";
 import { actorId } from "../shared/Actor.ts";
@@ -37,6 +38,7 @@ const HeaderRow = Schema.Struct({
   customerPo: Schema.String,
   narrative: Schema.String,
   invoiceDate: Schema.String,
+  goodsBack: Schema.NullOr(Schema.String),
 });
 /** The account's details an issued invoice keeps, an address as one line of text. */
 const AccountRow = Schema.Struct({
@@ -237,7 +239,10 @@ export class InvoiceAmendments extends Context.Service<
                 FROM invoices i JOIN invoices ci ON ci.id = i.credited_invoice_id
                 WHERE i.invoice_no = ${input.invoiceNo}
               `.pipe(Effect.flatMap(decodeCredited), Effect.orDie);
-              if (credits) yield* store.lock(credits.invoiceNo);
+              if (credits) {
+                yield* holdShipment(sql, credits.invoiceNo);
+                yield* store.lock(credits.invoiceNo);
+              }
               const invoice = yield* store.lock(input.invoiceNo);
               const key = String(invoice.invoiceNo);
               const document = invoice.type === "credit_note" ? "Credit note" : "Invoice";
@@ -252,7 +257,8 @@ export class InvoiceAmendments extends Context.Service<
                 return yield* new InvalidState({ entity: "Invoice", key, message });
               }
               const [header] = yield* sql`
-                SELECT customer_po AS "customerPo", narrative, invoice_date::text AS "invoiceDate"
+                SELECT customer_po AS "customerPo", narrative, invoice_date::text AS "invoiceDate",
+                       goods_back AS "goodsBack"
                 FROM invoices WHERE id = ${invoice.id}
               `.pipe(Effect.flatMap(decodeHeaders), Effect.orDie);
               const lines = yield* sql`
@@ -435,6 +441,21 @@ export class InvoiceAmendments extends Context.Service<
                     message: `Order line ${rebilled.orderNo}/${rebilled.lineNo} has a lot price, billed again on invoice ${rebilled.invoiceNo} since this credit, so its quantities stay as credited`,
                   });
                 }
+              }
+
+              // Goods scrapped on it came back: no more of them than the BOL shipped.
+              if (credits && header_.goodsBack === "scrapped") {
+                const more = saved.flatMap((change) => {
+                  const line = byId.get(change.invoiceLineId)!;
+                  const quantity = billedQuantity(change.quantity) ?? line.quantity;
+                  return line.partId !== null &&
+                    line.creditedLineId !== null &&
+                    !line.priceCredit &&
+                    quantity > line.quantity
+                    ? [{ invoiceLineId: line.creditedLineId, lineNo: line.lineNo, quantity }]
+                    : [];
+                });
+                yield* goodsOnCredit(sql, invoice.invoiceNo, more, invoice.id);
               }
 
               for (const change of saved) {

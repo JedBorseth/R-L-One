@@ -37,7 +37,7 @@ export function OrderStatusBadge({
   readonly late?: boolean;
   /** Not all that shipped arrived (`SalesOrder.undelivered`). */
   readonly undelivered?: boolean;
-  /** The line ended with some of it never to ship (`isClosedShort`). */
+  /** The line, or one of the order's, ended with some of it never to ship (`isClosedShort`). */
   readonly closedShort?: boolean;
 }) {
   if (status === "complete" && undelivered) {
@@ -63,10 +63,13 @@ export const isLateLine = (line: {
 export const orderStatusText = (order: {
   readonly status: SalesOrderStatus;
   readonly undelivered: boolean;
+  readonly closedShort: boolean;
 }) =>
   order.status === "complete" && order.undelivered
     ? NOT_ALL_DELIVERED
-    : orderStatusLabel[order.status];
+    : order.closedShort
+      ? CLOSED_SHORT
+      : orderStatusLabel[order.status];
 
 interface ShippedLine {
   readonly status: SalesOrderStatus;

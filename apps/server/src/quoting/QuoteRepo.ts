@@ -741,6 +741,17 @@ const copyOf = (row: QuoteRow) => ({
   palletSize: row.palletSize,
 });
 
+/** The parts of a customer's copy that are that customer's, blank for a copy to another. */
+const NOBODYS = {
+  ourRef: "",
+  yourRef: "",
+  shipToAddressId: null,
+  note: "",
+  attention: "",
+  specialInstructions: "",
+  approvedBy: "",
+} satisfies QuoteCopyPatch;
+
 /** How often and in what quantity the item is ordered, as the quote has it. */
 const orderingOf = (row: QuoteRow): ItemOrdering => ({
   minQty: row.minOrderQty,
@@ -3022,6 +3033,10 @@ export class QuoteRepo extends Context.Service<
                 }),
               );
             }
+            if (row.customerCode !== null && customerCode !== row.customerCode) {
+              // The old customer's reference, buyer and terms; the save may bring the new one's.
+              Object.assign(patch, { your_ref: "", copy_attention: "", own_terms: null });
+            }
             if (input.copy !== undefined) Object.assign(patch, copyColumns(input.copy));
             if (input.ownTerms !== undefined) patch.own_terms = input.ownTerms;
             if (input.ordering !== undefined) {
@@ -3138,6 +3153,8 @@ export class QuoteRepo extends Context.Service<
             }
             const source = yield* findRow(quoteNo);
             const customer = customerCode === undefined ? source.customerCode : customerCode;
+            // For another customer than the quote's. One with none yet holds nothing of anybody's.
+            const theirs = source.customerCode !== null && customer !== source.customerCode;
             if (customer !== null) {
               const rows = yield* sql`SELECT 1 FROM customers WHERE code = ${customer}`.pipe(
                 Effect.orDie,
@@ -3166,17 +3183,22 @@ export class QuoteRepo extends Context.Service<
               contactId: customer === source.customerCode ? source.contactId : null,
               title: `Copy of ${source.title || `quote ${source.reference}`}`,
               validDays: source.validDays,
-              customerNotes: source.customerNotes,
-              internalNotes: source.internalNotes,
+              // What was written for or about one customer isn't said to another.
+              customerNotes: theirs ? "" : source.customerNotes,
+              internalNotes: theirs ? "" : source.internalNotes,
               tooling: toolingToMake(source, paid),
-              notesDoc: Array.isArray(source.notesDoc)
-                ? (source.notesDoc as ReadonlyArray<QuoteNoteBlock>)
-                : [],
-              // For another customer, its ship-to and attention stay with the original.
-              copy:
-                customer === source.customerCode
-                  ? copyOf(source)
-                  : { ...copyOf(source), shipToAddressId: null, attention: "" },
+              notesDoc:
+                theirs || !Array.isArray(source.notesDoc)
+                  ? []
+                  : (source.notesDoc as ReadonlyArray<QuoteNoteBlock>),
+              copy: theirs
+                ? {
+                    ...copyOf(source),
+                    ...NOBODYS,
+                    palletPrice: defaultPalletPrice(ctx.settings.palletPrices),
+                    palletSize: defaultPalletSize(ctx.settings.palletPrices),
+                  }
+                : copyOf(source),
               copyOf: source,
               requestNo: requestNo ?? null,
               // What was agreed with one customer stays with them.

@@ -20,6 +20,7 @@ import {
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Panel } from "@/components/app/page";
+import { useSavingDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -341,6 +342,7 @@ function PriceForm({
     },
   });
   const [busy, setBusy] = useState(false);
+  useSavingDialog(busy);
   const [error, setError] = useState<string | null>(null);
 
   const pick = (p: PurchasablePart) => {

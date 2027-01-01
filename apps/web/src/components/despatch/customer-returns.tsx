@@ -82,7 +82,10 @@ export const returnHandling = (r: CustomerReturn) =>
     .map((d) => CUSTOMER_RETURN_DISPOSITION_LABELS[d])
     .join(", ");
 
-/** What is left of each line of a despatch to come back, after the returns already made. */
+/**
+ * What is left of each line of a despatch to come back, after the returns already made and the
+ * goods credit notes took back themselves.
+ */
 const returnable = (d: DespatchDetail, returns: ReadonlyArray<CustomerReturn>) => {
   const back = new Map<number, number>();
   for (const r of returns)
@@ -90,7 +93,11 @@ const returnable = (d: DespatchDetail, returns: ReadonlyArray<CustomerReturn>) =
       back.set(l.despatchLineId, (back.get(l.despatchLineId) ?? 0) + l.quantity);
   return d.lines.map((line) => ({
     line,
-    left: Math.max(Math.round((line.quantity - (back.get(line.id) ?? 0)) * 100) / 100, 0),
+    left: Math.max(
+      Math.round((line.quantity - (back.get(line.id) ?? 0) - (line.backOnCredits ?? 0)) * 100) /
+        100,
+      0,
+    ),
   }));
 };
 
@@ -175,7 +182,12 @@ export function RecordReturnDialog({
     const over = chosen.find(({ draft, left }) => Number(draft.quantity) > left);
     const tiny = chosen.find(({ draft }) => Number(draft.quantity) < 0.01);
     if (tiny) return setError(`Enter at least 0.01 of ${tiny.line.partNo}, or leave it blank.`);
-    if (over) return setError(`Only ${qty(over.left)} of ${over.line.partNo} is left to return.`);
+    if (over) {
+      const credited = over.line.backOnCredits ?? 0;
+      return setError(
+        `Only ${qty(over.left)} of ${over.line.partNo} is left to return${credited > 0 ? `: a credit note already took ${qty(credited)} back` : ""}.`,
+      );
+    }
     if (reason === "") return setError("Pick why the goods came back.");
     if (returnedOn !== "" && returnedOn < d.despatchDate) {
       return setError(`Pick a return date on or after the ship date, ${date(d.despatchDate)}.`);
@@ -290,7 +302,14 @@ export function RecordReturnDialog({
                         </OneLine>
                       </td>
                       <td className="tabular px-3 py-2 text-right">{qty(line.quantity)}</td>
-                      <td className="tabular px-3 py-2 text-right">{qty(left)}</td>
+                      <td className="tabular px-3 py-2 text-right">
+                        {qty(left)}
+                        {(line.backOnCredits ?? 0) > 0 && (
+                          <p className="text-muted-foreground text-xs whitespace-nowrap">
+                            {qty(line.backOnCredits)} back on a credit note
+                          </p>
+                        )}
+                      </td>
                       <td className="px-3 py-2">
                         <Input
                           aria-label={`Quantity returned of ${line.partNo}`}

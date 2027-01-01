@@ -14,6 +14,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { AskStaff } from "@/components/asks/ask-staff";
+import { useSavingDialog } from "@/components/confirm";
 import { NONE } from "@/components/estimating/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -324,6 +325,7 @@ function NewVersionForm({
   const current = spec.versions.find((v) => v.versionNo === spec.versionNo);
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
+  useSavingDialog(pending);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {

@@ -16,8 +16,17 @@ archiving old items in bulk and deleting items for good, which only managers and
 
 On the item page, **Copy**. Pick the **Customer** (the same or another) and click **Copy item**.
 The copy gets a new item number and starts **Pending**, with this version's design, route, price
-breaks and charges. Customer prices, stock and orders stay with the original. For another
-customer the delivery address and contact are left blank.
+breaks and charges. Customer prices, stock and orders stay with the original.
+
+A copy for **another** customer leaves behind what is the first customer's:
+
+- **Blank**: their references (the "Your ref" on paperwork), delivery address, contact, print
+  plate, special requirements, internal and external notes.
+- **Off**: fixed prices, minimum order values, a pallet quantity they fixed, labels per pallet and
+  their maximum pallet height. A pallet charge goes to the default price.
+- **Kept**: the description, sizes, board, die, print colours, job notes, packing, route, price breaks at
+  today's prices and charges. Read the description and job notes for anything that names them, and
+  check the prices before approving it.
 
 ## Move an item to another customer
 
