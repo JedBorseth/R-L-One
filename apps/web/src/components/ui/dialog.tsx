@@ -46,6 +46,7 @@ function DialogContent({
   children,
   showCloseButton = true,
   dirty = false,
+  onOpenAutoFocus,
   onEscapeKeyDown,
   onInteractOutside,
   ...props
@@ -54,7 +55,7 @@ function DialogContent({
   /** Unsaved changes: Escape, a click outside and × ask before closing (`useDirtyGuard`). */
   dirty?: boolean;
 }) {
-  const guard = useDirtyGuard(dirty, { onEscapeKeyDown, onInteractOutside });
+  const guard = useDirtyGuard(dirty, { onOpenAutoFocus, onEscapeKeyDown, onInteractOutside });
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -77,6 +78,7 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
+            data-corner-close=""
             onClick={guard.onCloseClick}
             className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >

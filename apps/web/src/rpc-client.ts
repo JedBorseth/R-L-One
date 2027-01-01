@@ -12,7 +12,8 @@ import * as AtomRpc from "effect/reactivity/AtomRpc";
 import { type Rpc, RpcClient, type RpcGroup, RpcSerialization } from "effect/rpc";
 import { askIsThatRight } from "@/lib/is-that-right";
 import { liveChangedAt, pokeLiveQueries, registerLiveQuery } from "@/lib/live-queries";
-import { noteLookup, stopSave, watchPresses } from "@/lib/pressed-button";
+import { watchEnter } from "@/lib/long-form";
+import { holdForSave, noteLookup, stopSave, watchPresses } from "@/lib/pressed-button";
 import { saveAnswered, saveKeyFor } from "@/lib/save-keys";
 import {
   clearCachedSessionUser,
@@ -110,15 +111,19 @@ const onUnauthorized = (quietOn: string | undefined, saving: boolean) => {
   return undefined;
 };
 
-/** Notes the end of `call` as the last write when `tag` is a mutation. */
+/** Holds the form a mutation saves until it is answered, and notes its end as the last write. */
 const trackWrites = <A, E, R>(tag: string, call: Effect.Effect<A, E, R>) =>
   mutationTags.has(tag)
-    ? Effect.ensuring(
-        call,
-        Effect.sync(() => {
-          lastWriteAt = Date.now();
-        }),
-      )
+    ? Effect.suspend(() => {
+        const answered = holdForSave(tag);
+        return Effect.ensuring(
+          call,
+          Effect.sync(() => {
+            lastWriteAt = Date.now();
+            answered();
+          }),
+        );
+      })
     : call;
 
 const hasTag = (error: unknown, tag: string): boolean =>
@@ -151,7 +156,10 @@ const answering = (
     },
   );
 
-if (typeof document !== "undefined") watchPresses(document);
+if (typeof document !== "undefined") {
+  watchPresses(document);
+  watchEnter(window);
+}
 
 const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
   Effect.map(
