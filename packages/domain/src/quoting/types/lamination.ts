@@ -16,6 +16,7 @@ import {
 } from "../common.ts";
 import { refreshFigures, type SetupFigures, setupFiguresPart } from "../copied-rates.ts";
 import { oneTimeAmountText, oneTimeCharge } from "../one-time.ts";
+import { suppliedBoardNote } from "../route-notes.ts";
 import type {
   CalcColumn,
   CalcResult,
@@ -1043,8 +1044,20 @@ const laminatorStep = (I: LaminationInputs, R: LaminationRateTable): SpecRouteDr
 const pieceBoardLabel = (I: LaminationInputs, which: LaminationPieceKey, ctx: QuotingContext) =>
   `${ctx.board.label(I[which].board) || "—"}${I[which].boardSupplied ? ` (${CUSTOMER_BOARD_TEXT})` : ""}`;
 
+/** The board the customer sends for either piece, said on the job sheet: the item has none. */
+const suppliedPieces = (
+  I: LaminationInputs,
+  ctx: QuotingContext,
+): Pick<SpecDraft, "floorNotes"> => {
+  const notes = LAMINATION_PIECES.filter(({ key }) => I[key].boardSupplied).map(
+    ({ key, label }) => `${label}: ${suppliedBoardNote(ctx.board.label(I[key].board))}`,
+  );
+  return notes.length > 0 ? { floorNotes: notes } : {};
+};
+
 /** The inner sleeve's board and how many of each piece one box takes. */
 const laminationSpecPieces = (I: LaminationInputs, ctx: QuotingContext): Partial<SpecDraft> => ({
+  ...suppliedPieces(I, ctx),
   ...(I.outer.twoSheets ? { piecesPerUnit: 2 } : {}),
   ...(I.inner.twoSheets ? { innerPieces: 2 } : {}),
   // Board the customer sends is not on the item, so none is bought for it.

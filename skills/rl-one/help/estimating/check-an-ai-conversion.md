@@ -53,6 +53,10 @@ it is on your **Mine** tab and its follow-ups come to you.
 
 - An old quote whose style, size or board wasn't all in the files is a **Custom** quote, and the
   banner says what could not be read. To quote it properly, start a new quote of the right type.
+- When no price could be read from the letter, the quotes list says **Not read** for the price and
+  the quote says so under the banner: the prices on it are RL One's own calculation (often only the
+  minimum order charge), not what the customer was quoted. Type the right ones before marking it
+  checked.
 - Its prices are the ones on the old letter, set as manual prices. **Price history** on the
   quote's **History** tab has every dated price, and what the latest is worth with the customer's
   increases since.

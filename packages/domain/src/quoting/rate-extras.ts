@@ -1,5 +1,6 @@
 import type { QuoteTypeId } from "../Quote.ts";
 import { num, unitPriceText } from "./common.ts";
+import { COUNT_AND_BAND, extraFloorNotes } from "./route-notes.ts";
 import { machineCalc } from "./types/boxes/rates.ts";
 import { boxesRatesOf } from "./types/boxes.ts";
 import type { BaseInputs, PriceExtra, QuotingContext } from "./types.ts";
@@ -118,6 +119,18 @@ export const rateExtraWords = (inputs: BaseInputs, ctx: QuotingContext): Readonl
     ...(ticked.includes(BAND_EXTRA) ? ["Counted and banded"] : []),
   ];
 };
+
+/**
+ * What the ticks (`BaseInputs.rateExtras`) tell the floor. Hand holes are left out: the item has a
+ * field for them. Any other extra on the rates has none, so a note is all that says it.
+ */
+export const tickedFloorNotes = (
+  ticked: ReadonlyArray<string>,
+  ctx: QuotingContext,
+): ReadonlyArray<string> => [
+  ...extraFloorNotes((key) => ticked.includes(key), boxesRatesOf(ctx).extras),
+  ...(ticked.includes(BAND_EXTRA) ? [COUNT_AND_BAND] : []),
+];
 
 /** One of the extras as the quote's form shows it. */
 export interface ExtraTick {

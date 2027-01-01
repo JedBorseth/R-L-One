@@ -69,6 +69,7 @@ import {
   stockBoardMatches,
   stockBoardQuery,
   storedOtherPrice,
+  typedSteps,
   unpricedBoardMessage,
   unpricedBreaks,
   unroutedNote,
@@ -870,6 +871,7 @@ export class ConvertQuote extends Context.Service<
         const board = draft?.board ?? draft?.suppliedBoard;
         // A board with no flute picked prices in the wall's default, so that is what it is made in.
         const flute = board ? (board.flute ?? DEFAULT_BOARD_FLUTE[board.wall]) : null;
+        const material = draft?.rollGrade ?? draft?.boardLabel ?? null;
         const its = styles.find((st) => st.id === old?.styleId);
         const own =
           old === null || its === undefined
@@ -894,9 +896,10 @@ export class ConvertQuote extends Context.Service<
                   },
                   null,
                 ) === quoteType,
+                material,
               );
         if (own !== null || !draft?.style) return own;
-        return chooseStyle(styles, flutes, draft.style, flute);
+        return chooseStyle(styles, flutes, draft.style, flute, material);
       });
 
       const preview = Effect.fn("ConvertQuote.preview")(function* (
@@ -1569,14 +1572,24 @@ export class ConvertQuote extends Context.Service<
                   stripping,
                 ),
               }));
-          const runsOf = (drafts: ReadonlyArray<SpecRouteDraft>) =>
-            repeatedMachines(
-              drafts.flatMap((r) =>
-                isRouted(r, known) && r.machineCode !== null && !r.piece
-                  ? [{ machineCode: r.machineCode, label: r.label }]
-                  : [],
-              ),
+          const runsOf = (drafts: ReadonlyArray<SpecRouteDraft>) => {
+            const steps = drafts.flatMap((r) =>
+              isRouted(r, known) && r.machineCode !== null && !r.piece
+                ? [{ ...r, machineCode: r.machineCode }]
+                : [],
             );
+            // A supplier's step is on a machine only standing in for the work.
+            const outside = steps.filter((s) => s.outsideProcessCode);
+            return [
+              ...repeatedMachines(steps),
+              ...typedSteps(steps.filter((s) => !outside.includes(s))),
+              ...outsideNotes(
+                outside.flatMap((s) =>
+                  s.words ? [{ kind: "outside" as const, label: s.words }] : [],
+                ),
+              ),
+            ];
+          };
           const numberUp = Math.max(
             1,
             Number.isFinite(draft?.numberUp) ? Math.round(draft!.numberUp) : 1,
@@ -1956,6 +1969,7 @@ export class ConvertQuote extends Context.Service<
               ...pieceBlank,
               dieCut: p.dieCut,
               dieRef: p.dieCut ? dieRef : "",
+              ...(p.handHoles ? { handHoles: p.handHoles } : {}),
               joint: "none",
               closure: "none",
               ...pieceBoards[i]!,

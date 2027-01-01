@@ -231,6 +231,8 @@ export interface SpecRouteDraft {
   readonly outsideProcessCode?: string;
   /** A laminated box's step that makes the inner sleeve (default: the outer). */
   readonly piece?: "outer" | "inner";
+  /** What somebody typed the step is, where its machine does not say it. */
+  readonly words?: string;
 }
 
 /** What converting a quote writes to the spec and the job. */
@@ -450,6 +452,8 @@ export interface SpecPieceDraft {
   readonly dieSize?: SpecDieSize;
   readonly stockSheet?: { readonly w: number; readonly l: number };
   readonly dieCut: boolean;
+  /** Hand holes cut in the piece itself. */
+  readonly handHoles?: SpecHandHoles;
   /** What is printed on the piece: how many colours and which. Left out for a plain piece. */
   readonly print?: { readonly colours: number; readonly inks?: ReadonlyArray<PrintInk> };
   readonly board: BoardSpec | null;

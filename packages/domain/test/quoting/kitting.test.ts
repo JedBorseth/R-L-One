@@ -171,6 +171,7 @@ describe("kitting engine", () => {
       {
         machineKey: "assembly",
         label: "Pack — 2 people",
+        words: "Pack",
         setupMinutes: 15,
         runPerHour: 60,
         basis: "pieces",
@@ -180,6 +181,7 @@ describe("kitting engine", () => {
       {
         machineKey: "assembly",
         label: "Seal — 3 people",
+        words: "Seal",
         setupMinutes: 15,
         runPerHour: 180,
         basis: "pieces",

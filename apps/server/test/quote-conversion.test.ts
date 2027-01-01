@@ -89,4 +89,29 @@ describe("chooseStyle", () => {
     expect(pick("Kit", null)).toMatchObject({ id: null, styleNo: "KIT" });
     expect(pick("", "C")).toBeNull();
   });
+
+  it("never calls a board by another's thickness", () => {
+    const solid = (id: number, styleNo: string, fluteCode: string, description: string) => ({
+      ...style(id, styleNo, fluteCode, description),
+      nonCorrugated: true,
+    });
+    const pads = [style(1, "0901", "C", "C Pad"), solid(2, "0901", "A", "0901 Pad 10pt Flute")];
+    const pad = (words: string, flute: string | null, material: string) =>
+      chooseStyle(pads, flutes, words, flute, material);
+    expect(pad("Pad", null, "10pt liner")).toMatchObject({ id: 2 });
+    // A 40pt pad, a chipboard sheet and a hex pad each get a pad style that names none.
+    for (const choice of [
+      pad("Pad", null, "40pt chipboard"),
+      pad("Sheet", null, "40pt chipboard"),
+      chooseStyle(pads.slice(1), flutes, "Pad", "HC", '0.5" hex'),
+    ]) {
+      expect(choice?.id).toBeNull();
+      expect(choice?.description).not.toMatch(/pt/);
+      expect(choice?.description).toContain("Pad");
+    }
+    // One of its own thickness comes first, and then one that names none.
+    const more = [...pads, solid(3, "0901", "NA", "Pad"), solid(4, "0901", "40", "0901 Pad")];
+    expect(chooseStyle(more, flutes, "Pad", null, "40pt chipboard")).toMatchObject({ id: 4 });
+    expect(chooseStyle(more, flutes, "Pad", null, "24pt chipboard")).toMatchObject({ id: 3 });
+  });
 });

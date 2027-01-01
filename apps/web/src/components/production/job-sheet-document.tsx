@@ -30,9 +30,11 @@ import {
   operationTexts,
   orderNote,
   ourOrderText,
+  printBandNote,
   restBoardText,
   sheetFluteMismatch,
   toIssueOf,
+  twoPieceBand,
 } from "@/components/production/docket-facts";
 import {
   type LaminatedInner,
@@ -40,7 +42,7 @@ import {
   outerOperations,
 } from "@/components/production/laminate-inner";
 import { sheetChecks } from "@/components/production/sheet-gaps";
-import { printMethodText, specFacts } from "@/components/production/spec-facts";
+import { handHolesFact, printMethodText, specFacts } from "@/components/production/spec-facts";
 import { packingText } from "@/components/specs/spec-detail";
 import { formatDate, formatInteger, formatNumber } from "@/lib/format";
 import { inchText, scoresInches, scoresMm, sizeInches, sizeMm } from "@/lib/units";
@@ -176,7 +178,7 @@ function DocketPage({
         <PartitionBand sheet={sheet} />
       ) : (
         <>
-          {sheet.piecesPerBox > 1 && <TwoPieceBand sheet={sheet} />}
+          {sheet.piecesPerBox > 1 && <TwoPieceBand sheet={sheet} docket={docket} />}
           {sheet.secondComponent && <SecondComponentBand sheet={sheet} />}
         </>
       )}
@@ -277,6 +279,7 @@ function InnerSleevePage({
   // read in the order they are stored (glue tab first), the mirror of page 1's.
   const cross = sleeve ? sleeve.crossScores16ths : [];
   const glueTab = sleeve?.crossScores16ths[0] ?? 0;
+  const holes = handHolesFact(sheet);
   return (
     <PrintSheet
       label={`Job sheet ${sheet.woNo}, inner sleeve`}
@@ -310,6 +313,7 @@ function InnerSleevePage({
         </div>
         {sleeve ? (
           <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">
+            {holes && <Size label={`${holes.label}, as the outer's`} inches={holes.value} />}
             <Size label="Blank (H × L)" inches={sizeInches(blank)} mm={sizeMm(blank)} />
             <Size
               label="Cross scores (glue tab, panels)"
@@ -676,14 +680,7 @@ function ToolingBands({ sheet }: { readonly sheet: JobSheet }) {
         </Band>
       )}
       {sheet.printed && (
-        <Band
-          label="Printed"
-          note={`See the CAD for the print. Check the ${
-            sheet.crossScores16ths.length > 0 || sheet.millScores16ths.length > 0
-              ? "scores"
-              : "blank size"
-          } match the CAD before running or the print won't line up.`}
-        >
+        <Band label="Printed" note={printBandNote(sheet)}>
           <BandFact label="Plate">
             {sheet.printRef || <Missing>Plate ref not on the item</Missing>}
           </BandFact>
@@ -701,19 +698,22 @@ function ToolingBands({ sheet }: { readonly sheet: JobSheet }) {
 
 /**
  * TWO PIECE under the heading of a two-piece box: each box is two of the piece drawn, glued at
- * the corners, so the floor makes twice the quantity in pieces.
+ * the corners, so the floor makes twice the quantity in pieces. LAMINATED, the same for a flat
+ * piece of two sheets.
  */
-function TwoPieceBand({ sheet }: { readonly sheet: JobSheet }) {
+function TwoPieceBand({
+  sheet,
+  docket,
+}: {
+  readonly sheet: JobSheet;
+  readonly docket: DocketType;
+}) {
+  const band = twoPieceBand(sheet, docket);
   return (
-    <Band
-      label="Two piece"
-      note={`Each box is ${sheet.piecesPerBox} of the piece drawn below, glued at the corners.`}
-    >
-      <BandFact label="Pieces per box">{sheet.piecesPerBox}</BandFact>
-      <BandFact label="Pieces to make">
-        {formatInteger(sheet.quantity * sheet.piecesPerBox)}
-      </BandFact>
-      <BandFact label="Boxes">{formatInteger(sheet.quantity)}</BandFact>
+    <Band label={band.label} note={band.note}>
+      <BandFact label={band.each}>{sheet.piecesPerBox}</BandFact>
+      <BandFact label={band.toMake}>{formatInteger(sheet.quantity * sheet.piecesPerBox)}</BandFact>
+      <BandFact label={band.units}>{formatInteger(sheet.quantity)}</BandFact>
     </Band>
   );
 }

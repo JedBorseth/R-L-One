@@ -294,3 +294,59 @@ test("sells a partition at its second price, on the copy and when converted", as
     dialog.getByRole("combobox", { name: "Which price the customer took" }),
   ).toContainText("Shipped unassembled");
 });
+
+test("a metric partition's millimetres, hand holes and outside work reach the copy and the job sheet", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const customer = await newCustomer(request);
+  const quote = await newQuote(request, {
+    quoteType: "partition",
+    customerCode: customer.code,
+    title: "ZZ metric partition",
+  });
+  const { inputs } = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+    quoteNo: quote.quoteNo,
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...inputs,
+      material: "chip",
+      metric: true,
+      mmL: 400,
+      mmW: 300.5,
+      mmH: 250,
+      priceExtras: [
+        { kind: "outside", label: "ZZ wax coating", cost: 0.1, per: "piece", markup: true },
+      ],
+      columns: { mode: "qty", values: [1000] },
+    },
+  });
+  await openQuote(page, quote);
+  await page.getByRole("checkbox", { name: /^Handholes/ }).check();
+  await page.getByRole("button", { name: /^Save\b/ }).click();
+  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
+
+  await page.goto(`/quotes/${quote.quoteNo}/print`);
+  const copy = await downloadPdf(page);
+  expect(copy.text).toContain("400 × 300.5 × 250 mm");
+  expect(copy.text).toContain("15.75 × 11.83 × 9.84 in");
+
+  const converted = await rpc<{ salesOrderNo: number }>(request, "convertQuote", {
+    quoteNo: quote.quoteNo,
+    order: { breakSeq: 1 },
+  });
+  const order = await rpc<{ lines: ReadonlyArray<{ worksOrderNo: number | null }> }>(
+    request,
+    "getSalesOrder",
+    { orderNo: converted.salesOrderNo },
+  );
+  await page.goto(`/production/${order.lines[0]?.worksOrderNo}/print`);
+  const sheet = await downloadPdf(page);
+  expect(sheet.text).toContain("Hand holes");
+  expect(sheet.text).toContain("Full cut");
+  expect(sheet.text).toContain("400 × 300.5 × 250 mm");
+  expect(sheet.text).toContain("Outwork: ZZ wax coating");
+});

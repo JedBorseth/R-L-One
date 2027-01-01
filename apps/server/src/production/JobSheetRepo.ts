@@ -13,6 +13,7 @@ import {
   pressSheetsPerOrderSheet,
   SpecPartition,
   sheetFt2Of,
+  styleNameFor,
 } from "@rl-one/domain";
 import { isHandWork } from "@rl-one/domain/literals";
 import { floorNotes, parseStockGrade, shopFloorNotes } from "@rl-one/domain/quoting";
@@ -33,7 +34,7 @@ import {
   JOB_RUSH,
   JOB_SAMPLE_JSON,
   JOB_SAMPLE_NOTES,
-  OUTSIDE_PROCESS,
+  OUTSIDE_WORK,
   PALLET_COLUMNS,
 } from "./rows.ts";
 
@@ -381,7 +382,7 @@ export class JobSheetRepo extends Context.Service<
                  ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours",
                  o.completed_at AS "completedAt", o.piece,
                  coalesce(mc.capabilities, '{}') AS capabilities,
-                 ${sql.literal(OUTSIDE_PROCESS)} AS "outsideProcess"
+                 ${sql.literal(OUTSIDE_WORK)} AS "outsideProcess"
           FROM job_operations o
           LEFT JOIN machines mc ON mc.code = o.machine_code
           LEFT JOIN reference_codes oc ON oc.kind = 'operation_code' AND oc.code = o.operation_code
@@ -683,6 +684,11 @@ export class JobSheetRepo extends Context.Service<
         return yield* decodeJobSheet({
           ...fields,
           fluteCode,
+          styleDescription: styleNameFor(facts.styleDescription, [
+            runsOn?.grade ?? "",
+            facts.description,
+            String(header.jobNotes),
+          ]),
           jobNotes: floorNotes(shopFloorNotes(String(header.jobNotes)), operationFacts),
           ...(decidedFit && !decidedFit.turned && decidedFit.up > 0
             ? { numberOutDeckle: decidedFit.across, numberOutChop: decidedFit.down }
