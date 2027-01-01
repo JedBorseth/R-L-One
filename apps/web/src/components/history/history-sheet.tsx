@@ -9,6 +9,7 @@ import {
   type HistoryKind,
   historyFieldLabel,
   historyTableLabel,
+  unitChoice,
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowRightIcon, HistoryIcon } from "lucide-react";
@@ -237,8 +238,12 @@ function HistoryEntry({
   );
 }
 
-/** A recorded value as staff read it: a day or a time as everywhere else, not as it is stored. */
-export const historyText = (value: string) => {
+/** The columns that keep a unit by its code. */
+const UNIT_FIELDS: ReadonlySet<string> = new Set(["unit_code", "price_unit_code", "price_unit"]);
+
+/** A recorded value as staff read it: a day, a time or a unit as everywhere else, not as stored. */
+export const historyText = (value: string, field = "") => {
+  if (UNIT_FIELDS.has(field)) return unitChoice(value);
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDate(value);
   if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}(:?\d{2})?)$/.test(value)) {
     const at = new Date(value);
@@ -265,7 +270,7 @@ function FieldList({ fields }: { readonly fields: ReadonlyArray<FieldChange> }) 
                 {f.before !== null && (
                   <>
                     <span className="text-muted-foreground min-w-0 line-through">
-                      {historyText(f.before)}
+                      {historyText(f.before, f.field)}
                     </span>
                     {f.after !== null && (
                       <ArrowRightIcon className="text-muted-foreground size-3" />
@@ -273,7 +278,7 @@ function FieldList({ fields }: { readonly fields: ReadonlyArray<FieldChange> }) 
                   </>
                 )}
                 {f.after !== null ? (
-                  <span className="min-w-0">{historyText(f.after)}</span>
+                  <span className="min-w-0">{historyText(f.after, f.field)}</span>
                 ) : (
                   f.before === null && <span>—</span>
                 )}

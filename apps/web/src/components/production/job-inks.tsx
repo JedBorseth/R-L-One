@@ -1,5 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { Ink, JobInk, JobInkState, JobInks, WorksOrderStatus } from "@rl-one/domain";
+import {
+  type Ink,
+  type JobInk,
+  type JobInkState,
+  type JobInks,
+  unitCount,
+  type WorksOrderStatus,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { DropletIcon } from "lucide-react";
@@ -63,7 +70,7 @@ export const jobInkText = (ink: Pick<JobInk, "state" | "dueOn" | "bookedQty" | "
     case "to_order":
       return "Ink to order";
     case "booked":
-      return `${formatNumber(ink.bookedQty)} ${ink.unitCode} used`;
+      return `${formatNumber(ink.bookedQty)} ${unitCount(ink.unitCode, ink.bookedQty)} used`;
   }
 };
 
@@ -126,7 +133,7 @@ function LoadedJobInks({
               <tr key={ink.partId} className="border-b last:border-0">
                 <td className="py-1.5 pr-3 font-medium">{ink.colour}</td>
                 <td className="text-muted-foreground hidden py-1.5 pr-3 whitespace-nowrap sm:table-cell">
-                  {formatNumber(ink.free)} {ink.unitCode} free
+                  {formatNumber(ink.free)} {unitCount(ink.unitCode, ink.free)} free
                 </td>
                 <td className="py-1.5 text-right whitespace-nowrap">
                   <StatusBadge tone={jobInkTone[ink.state]}>{jobInkText(ink)}</StatusBadge>
@@ -219,7 +226,7 @@ function BookInkForm({ job, onDone }: { readonly job: JobInks; readonly onDone: 
     if (!picked) return setError("Choose the ink");
     const amount = Number(quantity.replace(/,/g, ""));
     if (!(Number.isFinite(amount) && amount > 0)) {
-      return setError(`Enter how much was used, in ${picked.unitCode}`);
+      return setError(`Enter how much was used, in ${unitCount(picked.unitCode)}`);
     }
     setBusy(true);
     const exit = await issue({
@@ -235,7 +242,7 @@ function BookInkForm({ job, onDone }: { readonly job: JobInks; readonly onDone: 
     setBusy(false);
     if (Exit.isSuccess(exit)) {
       toast.success(
-        `${formatNumber(amount)} ${picked.unitCode} of ${picked.label} booked to job ${job.woNo}`,
+        `${formatNumber(amount)} ${unitCount(picked.unitCode, amount)} of ${picked.label} booked to job ${job.woNo}`,
       );
       onDone();
     } else {
@@ -275,7 +282,7 @@ function BookInkForm({ job, onDone }: { readonly job: JobInks; readonly onDone: 
         </Select>
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-qty`}>Used ({picked?.unitCode ?? "LTR"})</Label>
+        <Label htmlFor={`${id}-qty`}>Used ({unitCount(picked?.unitCode ?? "LTR")})</Label>
         <Input
           id={`${id}-qty`}
           value={quantity}

@@ -1,4 +1,4 @@
-import type { IsoDate, PurchaseVariance } from "@rl-one/domain";
+import { type IsoDate, type PurchaseVariance, unitCount } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
@@ -98,7 +98,10 @@ const columns: ReadonlyArray<ReportColumn<PurchaseVariance>> = [
     header: "Quantity",
     priority: 3,
     value: (r) => (r.kind === "price" ? r.quantity : ""),
-    cell: (r) => (r.kind !== "price" ? "—" : `${formatNumber(r.quantity)} ${r.unitCode ?? ""}`),
+    cell: (r) =>
+      r.kind !== "price"
+        ? "—"
+        : `${formatNumber(r.quantity)} ${unitCount(r.unitCode ?? "", r.quantity)}`,
     numeric: true,
   },
   {

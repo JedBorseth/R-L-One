@@ -1,4 +1,4 @@
-import { ValidationFailed } from "@rl-one/domain";
+import { unitCount, ValidationFailed } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -33,8 +33,8 @@ export const checkUnitChange = Effect.fn("checkUnitChange")(function* (
   `.pipe(Effect.flatMap(decodeUse), Effect.orDie);
   if (!part || part.unitCode === unitCode || !(part.inStock || part.onOrder)) return;
   return yield* new ValidationFailed({
-    message: `${part.partNo} is counted in ${part.unitCode} and ${
+    message: `${part.partNo} is counted in ${unitCount(part.unitCode)} and ${
       part.inStock ? "has stock" : "is on order"
-    }: take it to 0 first, or add a new one in ${unitCode}`,
+    }: take it to 0 first, or add a new one in ${unitCount(unitCode)}`,
   });
 });

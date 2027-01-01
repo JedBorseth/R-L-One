@@ -1,5 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { InvoiceDetail, InvoiceLine, InvoiceSummary, PriceCurrency } from "@rl-one/domain";
+import {
+  type InvoiceDetail,
+  type InvoiceLine,
+  type InvoiceSummary,
+  type PriceCurrency,
+  unitPer,
+} from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -413,7 +419,7 @@ function Lines({
                         currency={currency}
                       />
                       <span className="text-muted-foreground ml-1 text-xs">
-                        /{line.priceUnitCode}
+                        {unitPer(line.priceUnitCode)}
                       </span>
                     </>
                   )}

@@ -1,4 +1,4 @@
-import type { MinimumStockLine, MinimumStockMode } from "@rl-one/domain";
+import { type MinimumStockLine, type MinimumStockMode, unitCount } from "@rl-one/domain";
 import { minimumStockModes, stockPartKinds } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { CustomerFilter } from "@/components/account-filter";
@@ -64,7 +64,7 @@ const columns: ReadonlyArray<StockReportColumn<MinimumStockLine>> = [
     value: (l) => [l.customerCode, l.customerName].filter(Boolean).join(" ") || null,
     cell: (l) => <CustomerCell code={l.customerCode} name={l.customerName} />,
   },
-  { header: "Unit", value: (l) => l.unitCode },
+  { header: "Unit", value: (l) => l.unitCode, cell: (l) => unitCount(l.unitCode) },
   { header: "Minimum", value: (l) => l.minStock, format: "qty" },
   { header: "Re-order level", value: (l) => l.reorderLevel, format: "qty" },
   { header: "Physical", value: (l) => l.physical, format: "qty" },

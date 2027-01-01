@@ -420,7 +420,7 @@ layer(TestLive)("ink", (it) => {
           ["adjustment", 40, 40, "Ink count"],
         ]);
         expect(moves[0]!.reasonText).toBe(
-          "Ink count: was 40 LTR, counted 10 LTR. Pail found empty",
+          "Ink count: was 40 litres, counted 10 litres. Pail found empty",
         );
         expect(moves[1]!.unitCost).toBe(3);
 

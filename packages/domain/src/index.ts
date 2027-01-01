@@ -127,4 +127,5 @@ export * from "./Tooling.ts";
 export * from "./Transport.ts";
 export * from "./Trip.ts";
 export * from "./TripPlanner.ts";
+export * from "./UnitWords.ts";
 export * from "./Watch.ts";

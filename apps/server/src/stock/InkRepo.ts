@@ -23,6 +23,7 @@ import {
   type SetPlateInksInput,
   UnknownReference,
   type UpsertInkInput,
+  unitCount,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -788,12 +789,12 @@ export class InkRepo extends Context.Service<
             return yield* new InvalidState({
               entity: "Ink",
               key: part.partNo,
-              message: `${part.colour} now has ${amountText(onHand)} ${part.unitCode} on hand, not ${amountText(input.was)}: stock moved since the count was typed. Check it and save the count again`,
+              message: `${part.colour} now has ${amountText(onHand)} ${unitCount(part.unitCode, onHand)} on hand, not ${amountText(input.was)}: stock moved since the count was typed. Check it and save the count again`,
             });
           }
           const note = input.note?.trim() ?? "";
           const reasonText = [
-            `Ink count: was ${amountText(onHand)} ${part.unitCode}, counted ${amountText(counted)} ${part.unitCode}`,
+            `Ink count: was ${amountText(onHand)} ${unitCount(part.unitCode, onHand)}, counted ${amountText(counted)} ${unitCount(part.unitCode, counted)}`,
             ...(note ? [note] : []),
           ].join(". ");
           const movement = { reference: "Ink count", reasonText, type: "adjustment" as const };

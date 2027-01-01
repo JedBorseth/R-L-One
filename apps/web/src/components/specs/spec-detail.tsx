@@ -1,15 +1,18 @@
-import type {
-  SpecCharge,
-  SpecClosure,
-  SpecDetail,
-  SpecHandHoles,
-  SpecJoint,
-  SpecRouteOp,
-  SpecShroud,
-  SpecSummary,
-  SpecVersionSummary,
+import {
+  combinationText,
+  dieCutTypeLabel,
+  type SpecCharge,
+  type SpecClosure,
+  type SpecDetail,
+  type SpecHandHoles,
+  type SpecJoint,
+  type SpecRouteOp,
+  type SpecShroud,
+  type SpecSummary,
+  type SpecVersionSummary,
+  unitChoice,
+  unitPer,
 } from "@rl-one/domain";
-import { combinationText, dieCutTypeLabel } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { itemColoursText } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
@@ -89,13 +92,6 @@ export const packingText = (p: {
   ]
     .filter(Boolean)
     .join(" · ");
-
-/** What the common selling price units mean; others show their code alone. */
-const priceUnitLabel: Partial<Record<string, string>> = {
-  EAC: "each",
-  THO: "per thousand",
-  LOT: "per order",
-};
 
 export const printLabel = {
   flexo: "Flexo",
@@ -302,12 +298,7 @@ export function SpecFacts({
       <Fact label="Classification">
         {spec.classificationCode ? <Code>{spec.classificationCode}</Code> : <None />}
       </Fact>
-      <Fact label="Price unit">
-        <Code>{spec.priceUnitCode}</Code>
-        {priceUnitLabel[spec.priceUnitCode] && (
-          <span className="text-muted-foreground"> · {priceUnitLabel[spec.priceUnitCode]}</span>
-        )}
-      </Fact>
+      <Fact label="Price unit">{unitChoice(spec.priceUnitCode)}</Fact>
       <Fact label="Deliver to">
         {spec.deliveryAddressId === null ? (
           <None>Invoice address</None>
@@ -552,7 +543,7 @@ export function SpecCharges({
               <span className="font-medium tabular">
                 {formatCadIn(c.price, currency)}{" "}
                 <span className="text-muted-foreground text-xs font-normal">
-                  {c.unitCode === "LOT" ? "once" : c.unitCode === "EAC" ? "each" : c.unitCode}
+                  {c.unitCode === "LOT" ? "once" : unitPer(c.unitCode)}
                 </span>
               </span>
             )}
