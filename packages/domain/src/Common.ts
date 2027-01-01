@@ -204,6 +204,13 @@ export const within = (kind: Limit) =>
     { expected: `a number from -${limitText(kind)} to ${limitText(kind)}` },
   );
 
+/** The longest name of a customer, a supplier or a place goods go to. */
+export const MAX_NAME = 120;
+/** A name as a save takes it. A record saved before the limit can still be opened. */
+export const NewName = Schema.NonEmptyString.check(
+  Schema.isMaxLength(MAX_NAME, { expected: `${MAX_NAME} characters or fewer` }),
+);
+
 /** Pieces, sheets or boxes as they are counted: whole, and no more than there can be. */
 export const PieceCount = Schema.Number.check(
   Schema.isInt({ expected: "a whole number" }),

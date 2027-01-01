@@ -12,6 +12,7 @@ import {
   IsoDate,
   ListPage,
   ListSort,
+  NewName,
   NonNegative,
   NotFound,
   Opened,
@@ -342,7 +343,7 @@ const CustomerFields = {
  */
 export const NewShipToAddress = Schema.Struct({
   /** The site or consignee; a blind BOL shows only this name and the address. */
-  name: Schema.NonEmptyString,
+  name: NewName,
   addressLines: Schema.optionalKey(AddressLines(4)),
   ...AddressPlaceInput,
   postcode: Schema.optionalKey(Schema.String),
@@ -365,7 +366,7 @@ export type NewBuyer = typeof NewBuyer.Type;
 
 export const CreateCustomerInput = Schema.Struct({
   code: CustomerCode,
-  name: Schema.NonEmptyString,
+  name: NewName,
   /** Defaults to `customer`. */
   accountType: Schema.optionalKey(CustomerAccountType),
   ...CustomerFields,
@@ -381,7 +382,7 @@ export type CreateCustomerInput = typeof CreateCustomerInput.Type;
 
 export const UpdateCustomerInput = Schema.Struct({
   code: CustomerCode,
-  name: Schema.optionalKey(Schema.NonEmptyString),
+  name: Schema.optionalKey(NewName),
   ...CustomerFields,
   /**
    * Make the account the house account, or stop it being one. Needs `setup.edit`

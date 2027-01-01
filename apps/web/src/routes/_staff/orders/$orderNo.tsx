@@ -146,6 +146,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { type PriceUnits, usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import {
   dateTime,
   daysBetween,
@@ -159,6 +160,7 @@ import {
   todayIso,
 } from "@/lib/format";
 import { palletLines, palletPriceText, palletSumText } from "@/lib/pallet-charge";
+import { recordNo } from "@/lib/record-no";
 import { boolean, recordTab, searchParams } from "@/lib/search-params";
 import { purchaseLineText } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -176,7 +178,7 @@ export const Route = createFileRoute("/_staff/orders/$orderNo")({
 
 function OrderPage() {
   const { orderNo } = Route.useParams();
-  const parsed = Number(orderNo);
+  const parsed = recordNo(orderNo);
   if (!Number.isInteger(parsed) || parsed <= 0) return <OrderNotFound orderNo={orderNo} />;
   return (
     <ClientOnly fallback={<OrderSkeleton />}>
@@ -196,13 +198,13 @@ function OrderView({ orderNo }: { readonly orderNo: number }) {
   return AsyncResult.builder(result)
     .onInitial(() => <OrderSkeleton />)
     .onErrorTag("NotFound", () => <OrderNotFound orderNo={String(orderNo)} />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Page>
         <Panel>
           <EmptyMessage
             icon={FileTextIcon}
             title="Couldn't load this order"
-            description="The server did not answer. Check your connection and reload the page."
+            description={describeCause(cause)}
           />
         </Panel>
       </Page>

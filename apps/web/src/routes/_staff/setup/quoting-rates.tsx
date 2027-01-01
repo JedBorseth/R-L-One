@@ -12,6 +12,7 @@ import { RatesCard } from "@/components/quotes/settings/rates-card";
 import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-quoting";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { whoCan } from "@/lib/who-can";
 
 export const Route = createFileRoute("/_staff/setup/quoting-rates")({
@@ -62,12 +63,12 @@ function QuotingRatesLoader() {
   const result = useQuotingSetup();
   return AsyncResult.builder(result)
     .onInitial(() => <LoadingState />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Panel>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load the quoting settings"
-          description="Check your connection and reload the page."
+          description={describeCause(cause)}
         />
       </Panel>
     ))

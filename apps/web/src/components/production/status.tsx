@@ -4,7 +4,7 @@ import * as Exit from "effect/Exit";
 import * as Result from "effect/Result";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
-import { describeError, entityName } from "@/lib/errors";
+import { describeCause, describeError, entityName } from "@/lib/errors";
 import { daysBetween, formatDue, todayIso } from "@/lib/format";
 import { describePartNo } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -164,7 +164,7 @@ export const describeFailure = (exit: Exit.Exit<unknown, unknown>): string => {
         return `Only ${String(e.available)} of ${describePartNo(String(e.partNo))} is free (asked for ${String(e.requested)}).`;
     }
   }
-  return "Something went wrong saving that. Check your connection and try again.";
+  return describeCause(exit.cause);
 };
 
 const capitalise = (s: string) => (s ? s[0]?.toUpperCase() + s.slice(1) : s);

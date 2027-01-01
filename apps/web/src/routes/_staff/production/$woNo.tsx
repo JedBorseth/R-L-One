@@ -153,6 +153,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, price } from "@/lib/format";
 import { jobCostGap } from "@/lib/job-cost-gap";
+import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { inchText } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -181,7 +182,7 @@ export const Route = createFileRoute("/_staff/production/$woNo")({
 
 function JobPage() {
   const { woNo } = Route.useParams();
-  const number = Number(woNo);
+  const number = recordNo(woNo);
   const valid = Number.isInteger(number) && number > 0;
   return (
     <Page>

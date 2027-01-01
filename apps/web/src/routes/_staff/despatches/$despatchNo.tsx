@@ -50,6 +50,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, formatMoney, formatMoneyIn, formatPlace, qty, text } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
+import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
 import { despatchAtom } from "@/rpc/despatch";
@@ -170,7 +171,7 @@ const missing = (no: string | number) => ({
 
 function DespatchNotePage() {
   const { despatchNo } = Route.useParams();
-  const no = Number(despatchNo);
+  const no = recordNo(despatchNo);
   if (!Number.isInteger(no) || no <= 0) {
     return <RecordNotFound {...missing(despatchNo)} />;
   }

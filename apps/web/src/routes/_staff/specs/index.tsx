@@ -520,7 +520,7 @@ function SpecQuickLook({
         </div>
       </>
     ))
-    .onFailure(() => (
+    .onFailure((cause) => (
       <>
         <SheetHeader className="border-b p-5">
           <SheetTitle className="font-mono">{specNo}</SheetTitle>
@@ -529,7 +529,7 @@ function SpecQuickLook({
         <EmptyMessage
           icon={RulerIcon}
           title={`Item ${specNo} couldn't be loaded`}
-          description="It may not exist, or the server did not answer."
+          description={describeCause(cause)}
         />
       </>
     ))

@@ -75,7 +75,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { keepDriverPage } from "@/lib/driver-page";
-import { describeExit } from "@/lib/errors";
+import { describeCause, describeExit, wasAnswered } from "@/lib/errors";
 import { dateTime, formatNumber, formatPlace, timeOfDay, todayIso } from "@/lib/format";
 import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -219,7 +219,10 @@ export function DriverScreen({
   }, [live, account, cacheKey]);
   useCatchUp(atom, { tellOffline: true });
   const slow = useSlow(AsyncResult.isInitial(result));
-  const offline = AsyncResult.isFailure(result) || slow;
+  // The server said no: another driver's day, or no such driver. The connection is fine.
+  const refused =
+    AsyncResult.isFailure(result) && wasAnswered(result.cause) ? describeCause(result.cause) : null;
+  const offline = (AsyncResult.isFailure(result) && refused === null) || slow;
   const kept = useMemo(
     () => (offline ? cachedDay(account, cacheKey) : null),
     [offline, account, cacheKey],
@@ -467,7 +470,16 @@ export function DriverScreen({
         )}
 
         {screen.kind === "list" &&
-          (day === null ? (
+          (refused !== null ? (
+            <div className="bg-card space-y-3 rounded-xl p-6 text-sm">
+              <p role="alert">{refused}</p>
+              {driverParam !== undefined && (
+                <Button variant="outline" onClick={() => onDriverChange(undefined)}>
+                  Show my own stops
+                </Button>
+              )}
+            </div>
+          ) : day === null ? (
             <p className="text-muted-foreground p-6 text-center text-sm">
               {offline
                 ? "This phone has no stops kept for this day. They load once there is signal."

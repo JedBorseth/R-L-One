@@ -37,6 +37,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { customerQuotesQuery } from "@/rpc/quote-workflow";
@@ -243,12 +244,12 @@ export function CustomerQuotes({ code }: { readonly code: string }) {
         <Skeleton className="h-40" />
       </Panel>
     ))
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Panel>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load the quotes"
-          description="Check your connection and reload the page."
+          description={describeCause(cause)}
         />
       </Panel>
     ))

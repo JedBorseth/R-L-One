@@ -53,6 +53,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import {
   formatDate,
   formatInteger,
@@ -137,12 +138,12 @@ function CustomerRecord({ code }: { readonly code: CustomerCode }) {
   return AsyncResult.builder(result)
     .onInitial(() => <RecordSkeleton />)
     .onErrorTag("CustomerNotFound", () => <NotFound code={code} />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Panel>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load this customer"
-          description="The server didn't answer. Reload the page to try again."
+          description={describeCause(cause)}
         />
       </Panel>
     ))

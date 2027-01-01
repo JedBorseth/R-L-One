@@ -30,6 +30,7 @@ import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
+import { describeCause } from "@/lib/errors";
 import {
   date,
   dateTime,
@@ -333,11 +334,11 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
   const list = useInfiniteList("pageDespatches", payload, despatchHistoryPaging);
   return AsyncResult.builder(list.result)
     .onInitial(() => <LoadingRows />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <EmptyMessage
         icon={CircleAlertIcon}
         title="Couldn't load the BOLs"
-        description="The server did not answer. Check your connection and reload the page."
+        description={describeCause(cause)}
       />
     ))
     .onSuccess(({ rows }) => (

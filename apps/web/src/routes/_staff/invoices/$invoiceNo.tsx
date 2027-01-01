@@ -45,6 +45,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, formatMoneyIn, formatRate, label, money, qty, text } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { queryIf } from "@/rpc/allowed";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
@@ -257,7 +258,7 @@ const missing = (no: string | number) => ({
 
 function InvoicePage() {
   const { invoiceNo } = Route.useParams();
-  const no = Number(invoiceNo);
+  const no = recordNo(invoiceNo);
   if (!Number.isInteger(no) || no <= 0) {
     return <RecordNotFound {...missing(invoiceNo)} />;
   }

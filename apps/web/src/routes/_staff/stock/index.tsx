@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { rollFigures } from "@rl-one/domain";
 import { stockCategories } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import type * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   AlertTriangleIcon,
@@ -61,6 +62,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import {
   formatInteger,
   formatMoney,
@@ -508,7 +510,7 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
         <Panel contentClassName="space-y-4">
           {AsyncResult.builder(partsResult)
             .onInitial(() => <DataTableSkeleton columns={8} />)
-            .onFailure(() => <FailedMessage what="parts" />)
+            .onFailure((cause) => <FailedMessage cause={cause} what="parts" />)
             .onSuccess(() => (
               <>
                 <ListHead className="space-y-3">
@@ -663,7 +665,7 @@ function StockFigures({
         >
           {AsyncResult.builder(minimumResult)
             .onInitial(() => <ListSkeleton />)
-            .onFailure(() => <FailedMessage what="the minimum stock list" />)
+            .onFailure((cause) => <FailedMessage cause={cause} what="the minimum stock list" />)
             .onSuccess(() => <BelowMinimumList lines={minimum ?? []} onSelect={onSelectPart} />)
             .render()}
         </Panel>
@@ -851,12 +853,18 @@ function ListSkeleton() {
   );
 }
 
-function FailedMessage({ what }: { readonly what: string }) {
+function FailedMessage({
+  what,
+  cause,
+}: {
+  readonly what: string;
+  readonly cause: Cause.Cause<unknown>;
+}) {
   return (
     <EmptyMessage
       icon={AlertTriangleIcon}
       title={`Couldn't load ${what}`}
-      description="Check your connection and reload the page."
+      description={describeCause(cause)}
     />
   );
 }

@@ -39,6 +39,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, money, qty, text } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { customerReturnAtom } from "@/rpc/customer-returns";
 
@@ -89,7 +90,7 @@ const lineColumns = (costs: boolean): ReadonlyArray<Column<CustomerReturnLine>> 
 
 function CustomerReturnPage() {
   const { returnNo } = Route.useParams();
-  const no = Number(returnNo);
+  const no = recordNo(returnNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <Page title="Return">

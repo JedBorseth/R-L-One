@@ -67,6 +67,7 @@ import {
   stockReference,
   text,
 } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { sheetSizeText } from "@/lib/units";
 import { partDetailAtom, partMovementsAtom } from "@/rpc/stock";
 
@@ -260,7 +261,7 @@ const movementColumns: ReadonlyArray<Column<StockMovement>> = [
 
 function PartPage() {
   const { partId } = Route.useParams();
-  const id = Number(partId);
+  const id = recordNo(partId);
   if (!Number.isInteger(id) || id <= 0) {
     return (
       <Page title="Part">

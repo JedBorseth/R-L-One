@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   knowsRegionsOf,
+  MAX_NAME,
   type ReferenceCode,
   regionCountryMismatch,
   regionToSave,
@@ -85,6 +86,7 @@ const SupplierFormValues = Schema.Struct({
   ),
   name: Schema.String.pipe(
     Schema.check(Schema.isPattern(/\S/, { message: "Enter the supplier's name" })),
+    Schema.check(Schema.isMaxLength(MAX_NAME, { message: `At most ${MAX_NAME} characters` })),
   ),
   kind: Schema.Literals(["supplier", "outworker"]),
   status: Schema.Literals(["active", "inactive"]),

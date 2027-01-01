@@ -3,6 +3,7 @@ import {
   type CreditStatus,
   type Customer,
   type HomeOrExport,
+  MAX_NAME,
   type PipelineStage,
   regionCountryMismatch,
   regionToSave,
@@ -95,6 +96,7 @@ const optionalEmail = Schema.String.check(
 const EditCustomerForm = Schema.Struct({
   name: Schema.String.check(
     Schema.makeFilter((s: string) => s.trim() !== "", { message: "Enter a name" }),
+    Schema.isMaxLength(MAX_NAME, { message: `At most ${MAX_NAME} characters` }),
   ),
   address: Schema.String.check(
     Schema.makeFilter((s: string) => s.split("\n").filter((l) => l.trim()).length <= 4, {

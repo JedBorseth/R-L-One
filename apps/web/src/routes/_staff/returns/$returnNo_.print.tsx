@@ -18,6 +18,7 @@ import {
   SectionHeading,
 } from "@/components/print/print-page";
 import { formatDate, formatNumber } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { customerReturnAtom } from "@/rpc/customer-returns";
 
 /**
@@ -46,7 +47,7 @@ function BackToReturn({ returnNo }: { readonly returnNo: number | null }) {
 
 function ReturnsNotePrintPage() {
   const { returnNo } = Route.useParams();
-  const no = Number(returnNo);
+  const no = recordNo(returnNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <PrintShell title="Returns note" back={<BackToReturn returnNo={null} />}>

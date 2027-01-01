@@ -33,6 +33,7 @@ import { SupplierMark } from "@/components/suppliers/supplier-mark";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { formatInteger, formatMoney, formatMoneyCompact } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { outstandingLinesAtom, outstandingPurchaseOrdersAtom } from "@/rpc/purchasing";
@@ -234,12 +235,12 @@ function SuppliersContent({ onCreate }: { readonly onCreate: (() => void) | unde
 
   return AsyncResult.builder(AsyncResult.all([suppliers, orders, lines]))
     .onInitial(() => <LoadingState />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Panel>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load suppliers"
-          description="Check your connection and reload the page."
+          description={describeCause(cause)}
         />
       </Panel>
     ))

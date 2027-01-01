@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { addDays, dateTime, formatDate, todayIso } from "@/lib/format";
 import {
   createStatusLinkAtom,
@@ -431,7 +432,7 @@ function ReplaceDialog({
           ? `The ${error.message}.`
           : error?._tag === "NotFound"
             ? "It no longer exists."
-            : "The server did not answer.",
+            : describeCause(exit.cause),
     });
   };
   return (
@@ -488,7 +489,7 @@ function RevokeDialog({
       onOpenChange(false);
       return;
     }
-    toast.error("Couldn't revoke the link", { description: "The server did not answer." });
+    toast.error("Couldn't revoke the link", { description: describeCause(exit.cause) });
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

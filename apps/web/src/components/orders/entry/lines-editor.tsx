@@ -229,7 +229,10 @@ export function LinesEditor({
               strong
             />
           </dl>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
+            {count + entry.waiting.length === 0 && !pending && !blocked && (
+              <p className="text-muted-foreground text-sm">Add a line first.</p>
+            )}
             <Button type="button" variant="ghost" onClick={onCancel} disabled={pending}>
               Cancel
             </Button>

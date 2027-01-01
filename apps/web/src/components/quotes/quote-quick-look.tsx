@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { quoteQuery } from "@/rpc/quotes";
 import { ApprovalBar } from "./approval-bar";
@@ -89,7 +90,7 @@ function QuoteQuickLookBody({ quoteNo }: { readonly quoteNo: number }) {
         </div>
       </>
     ))
-    .onFailure(() => (
+    .onFailure((cause) => (
       <>
         <SheetHeader className="border-b p-5">
           <SheetTitle>Quote</SheetTitle>
@@ -98,7 +99,7 @@ function QuoteQuickLookBody({ quoteNo }: { readonly quoteNo: number }) {
         <EmptyMessage
           icon={CalculatorIcon}
           title="This quote couldn't be loaded"
-          description="It may have been deleted, or the server did not answer."
+          description={describeCause(cause)}
         />
       </>
     ))

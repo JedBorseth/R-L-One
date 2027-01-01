@@ -612,6 +612,19 @@ export class StocktakeRepo extends Context.Service<
             WHERE ${sql.and(where)}
             GROUP BY pl.part_id, pl.location_code
           `.pipe(Effect.orDie);
+          // A place the books have as empty is still counted, for what may be found there.
+          if (!input.locationCode) {
+            const [listed] = yield* sql`
+              SELECT stocktake_id AS id FROM stocktake_lines WHERE stocktake_id = ${id} LIMIT 1
+            `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+            if (!listed) {
+              return yield* new ValidationFailed({
+                message: input.customerCode
+                  ? `Customer ${input.customerCode} has no stock on the books, so there is nothing to count`
+                  : "There is no such stock on the books, so there is nothing to count",
+              });
+            }
+          }
           // A part and location is counted on one open stocktake at a time.
           const elsewhere = sql`
             FROM stocktake_lines l

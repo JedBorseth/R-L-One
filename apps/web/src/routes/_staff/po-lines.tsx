@@ -37,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { type RateFor, useCadRates } from "@/lib/cad-rates";
 import { cents, downloadCsv, toCsv } from "@/lib/csv";
+import { describeCause } from "@/lib/errors";
 import { date, formatMoneyIn, label, money, price, qty, rowsSoFar } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { boolean, day, literal, searchParams, string } from "@/lib/search-params";
@@ -563,11 +564,11 @@ function OrderBookLines({
 
   return AsyncResult.builder(list.result)
     .onInitial(() => <LoadingRows />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <EmptyMessage
         icon={CircleAlertIcon}
         title="Couldn't load the order book"
-        description="The server did not answer. Check your connection and reload the page."
+        description={describeCause(cause)}
       />
     ))
     .onSuccess(({ rows }) => (

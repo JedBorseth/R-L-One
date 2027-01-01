@@ -12,6 +12,7 @@ import {
   Code,
   InvalidState,
   ListPage,
+  NewName,
   NonNegative,
   NotFound,
   Opened,
@@ -123,14 +124,14 @@ const SupplierFields = {
 
 export const CreateSupplierInput = Schema.Struct({
   code: SupplierCode,
-  name: Schema.NonEmptyString,
+  name: NewName,
   ...SupplierFields,
 });
 export type CreateSupplierInput = typeof CreateSupplierInput.Type;
 
 export const UpdateSupplierInput = Schema.Struct({
   code: SupplierCode,
-  name: Schema.optionalKey(Schema.NonEmptyString),
+  name: Schema.optionalKey(NewName),
   ...SupplierFields,
   ...Opened,
 });

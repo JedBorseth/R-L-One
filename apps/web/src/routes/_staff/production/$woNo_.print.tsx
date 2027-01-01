@@ -3,6 +3,7 @@ import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { BackToJob, JobSheetsPrint } from "@/components/production/job-sheet-print";
 import { isDocketType } from "@/components/production/job-sheet-search";
+import { recordNo } from "@/lib/record-no";
 import { onlyParams } from "@/lib/search-params";
 
 /**
@@ -30,7 +31,7 @@ function JobSheetPrintPage() {
   const { woNo } = Route.useParams();
   const { docket, from } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const no = Number(woNo);
+  const no = recordNo(woNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <PrintShell title="Job sheet" back={<BackToJob woNo={null} />}>

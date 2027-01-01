@@ -6,6 +6,7 @@ import { ArrowLeftIcon, FactoryIcon, TriangleAlertIcon } from "lucide-react";
 import { EmptyMessage } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { describeCause } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { runningTimersAtom } from "@/rpc/floor";
 import { machinesAtom } from "@/rpc/production";
@@ -59,7 +60,7 @@ export function MachinePicker({
         <EmptyMessage
           icon={TriangleAlertIcon}
           title="Couldn't load the machines"
-          description="Check the connection and reload the page."
+          description={describeCause(machines.cause)}
         />
       ) : !AsyncResult.isSuccess(machines) ? (
         <Skeleton className="h-80 rounded-xl" />

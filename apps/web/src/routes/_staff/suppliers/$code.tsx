@@ -59,6 +59,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
+import { describeCause } from "@/lib/errors";
 import {
   formatDate,
   formatInteger,
@@ -137,7 +138,7 @@ function SupplierContent({ code }: { readonly code: string }) {
       errorTag(cause) === "NotFound" ? (
         <SupplierNotFound code={code} />
       ) : (
-        <LoadFailed what="this supplier" onRetry={refresh} />
+        <LoadFailed what="this supplier" why={describeCause(cause)} onRetry={refresh} />
       ),
     )
     .onSuccess((supplier) => <SupplierView supplier={supplier} />)

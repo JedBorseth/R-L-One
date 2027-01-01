@@ -71,6 +71,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import {
   formatDate,
   each as formatEach,
@@ -117,13 +118,13 @@ function SpecView({ specNo }: { readonly specNo: string }) {
   return AsyncResult.builder(result)
     .onInitial(() => <SpecSkeleton />)
     .onErrorTag("NotFound", () => <SpecNotFound specNo={specNo} />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Page>
         <Panel>
           <EmptyMessage
             icon={SearchXIcon}
             title="Couldn't load this item"
-            description="The server did not answer. Check your connection and reload the page."
+            description={describeCause(cause)}
           />
         </Panel>
       </Page>

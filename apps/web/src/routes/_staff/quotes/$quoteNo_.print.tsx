@@ -17,6 +17,7 @@ import {
   WithQuotingContext,
 } from "@/components/quotes/workflow/print-page";
 import { Button } from "@/components/ui/button";
+import { recordNo } from "@/lib/record-no";
 import { customerQuotesQuery } from "@/rpc/quote-workflow";
 
 /**
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/_staff/quotes/$quoteNo_/print")({
 
 function QuotePrintPage() {
   const { quoteNo } = Route.useParams();
-  const no = Number(quoteNo);
+  const no = recordNo(quoteNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <PrintShell title="Customer copy" back={<BackToQuotes />}>

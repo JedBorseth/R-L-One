@@ -100,7 +100,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
+import { describeCause, describeExit } from "@/lib/errors";
 import {
   dateTime,
   formatDate,
@@ -111,6 +111,7 @@ import {
   formatPercent,
   price,
 } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { perWord, purchaseLineGrade, purchaseLineText, purchaseUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -131,7 +132,7 @@ export const Route = createFileRoute("/_staff/purchasing/$poNo")({
 
 function PurchaseOrderPage() {
   const { poNo } = Route.useParams();
-  const n = Number(poNo);
+  const n = recordNo(poNo);
   return (
     <ClientOnly fallback={<LoadingState />}>
       {Number.isInteger(n) && n > 0 ? <PurchaseOrderContent poNo={n} /> : <Missing poNo={poNo} />}
@@ -193,7 +194,7 @@ function PurchaseOrderContent({ poNo }: { readonly poNo: number }) {
             <EmptyMessage
               icon={CircleAlertIcon}
               title="Couldn't load this purchase order"
-              description="Check your connection and reload the page."
+              description={describeCause(cause)}
             />
           </Panel>
         </Page>

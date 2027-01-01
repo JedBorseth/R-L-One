@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { dateTime, formatDate, formatMoneyIn, formatNumber, formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { invoiceAtom } from "@/rpc/invoices";
@@ -96,13 +97,13 @@ function InvoiceSheetBody({
         />
       </>
     ))
-    .onFailure(() => (
+    .onFailure((cause) => (
       <>
         <SheetTitle className="sr-only">Invoice {invoiceNo}</SheetTitle>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load this invoice"
-          description="The server didn't answer. Check your connection and try again."
+          description={describeCause(cause)}
         />
       </>
     ))

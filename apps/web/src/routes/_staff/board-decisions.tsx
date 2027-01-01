@@ -8,6 +8,7 @@ import { BoardDecisionTable } from "@/components/purchasing/board-decisions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { literal, searchParams } from "@/lib/search-params";
 import { boardDecisionsAtom, openBoardDecisionsAtom } from "@/rpc/board-decisions";
 
@@ -107,12 +108,12 @@ function DecisionList({ view }: { readonly view: View }) {
   const result = useAtomValue(boardDecisionsAtom(views[view].status));
   return AsyncResult.builder(result)
     .onInitial(() => <Skeleton className="h-48 rounded-xl" />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Panel>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load the board decisions"
-          description="Check your connection and reload the page."
+          description={describeCause(cause)}
         />
       </Panel>
     ))
