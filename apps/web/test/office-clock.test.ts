@@ -2,7 +2,7 @@ import { plantInstant } from "@rl-one/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { correctedText } from "@/components/production/booked-by";
 import { clockDoubt, clockText, type OfficeClock } from "@/components/production/clock-hours";
-import { madeOnDoubt, madeOnProblem } from "@/components/production/made-on";
+import { bookingDoubt, madeOnDoubt, madeOnProblem } from "@/components/production/made-on";
 
 const at = (text: string) => plantInstant(text)!;
 
@@ -65,6 +65,10 @@ describe("what the office's stop books", () => {
     expect(clockDoubt(clock("2026-12-31T12:00", "2027-01-01T08:00"), true, planned)).toBe(
       "That is 20 h of run, on since 12/31/26 12:00 p.m., and 2 h was planned.",
     );
+    // The time ends in a full stop of its own.
+    expect(clockDoubt(clock("2026-12-31T12:00", "2027-01-01T08:00"), true, null)).toBe(
+      "That is 20 h of run, on since 12/31/26 12:00 p.m.",
+    );
     expect(
       clockDoubt(clock("2026-12-31T08:00", "2026-12-31T12:00", { kind: "setup" }), true, null),
     ).toContain("That is 4 h of setup");
@@ -101,6 +105,24 @@ describe("the day work was made, and the day it was put right", () => {
       "Made on 01/01/26 is before 2 of these jobs were raised: 90001, 90002.",
     );
     expect(madeOnDoubt("2026-01-01", [{ woNo: 90003 }])).toBeNull();
+  });
+
+  it("asks about more than a day's hours on a new booking, as on a correction", () => {
+    const job = { woNo: 90001, raisedOn: "2026-12-30" };
+    const line = (run: number | undefined, woNo = 90001) => ({ ...job, woNo, hours: [1, run] });
+    expect(bookingDoubt("2026-12-31", [line(undefined)])).toBeNull();
+    expect(bookingDoubt("2026-12-31", [line(24)])).toBeNull();
+    expect(bookingDoubt("2026-12-31", [line(999)])).toBe("999 hours is more than a day.");
+    // In a batch it says whose.
+    expect(bookingDoubt("2026-12-31", [line(8), line(80, 90002)])).toBe(
+      "Job 90002: 80 hours is more than a day.",
+    );
+    expect(bookingDoubt("2026-12-31", [line(80), line(80, 90002)])).toBe(
+      "2 of these lines have more than a day's hours: job 90001, 90002.",
+    );
+    expect(bookingDoubt("2026-01-01", [line(80)])).toBe(
+      "Made on 01/01/26 is before job 90001 was raised, on 12/30/26. 80 hours is more than a day.",
+    );
   });
 
   it("says when a correction was made, where that was another day", () => {

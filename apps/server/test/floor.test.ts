@@ -18,7 +18,7 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { FloorHandlers } from "../src/floor/handlers.ts";
-import { countedUntil } from "../src/floor/TimerService.ts";
+import { countedUntil, overBookedText } from "../src/floor/TimerService.ts";
 import { OutworkHandlers } from "../src/outwork/handlers.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { ProductionReportHandlers } from "../src/production/reportHandlers.ts";
@@ -1319,10 +1319,60 @@ layer(
         workedMinutes: 90,
       });
       expect(daysOf((yield* reload()).bookings)).toEqual([
-        { operator: operatorCode, on: "2026-01-01", hours: 1.5, good: 10 },
+        // The hours on the day it ran, the count on the day somebody stopped it.
+        { operator: operatorCode, on: "2026-01-01", hours: 1.5, good: 0 },
+        { operator: operatorCode, on: "2026-12-31", hours: 0, good: 10 },
       ]);
     }),
   );
+
+  it.effect("counts a clock left on overnight on the day it is stopped, and its hours before", () =>
+    Effect.gen(function* () {
+      const { floor, m1, op, operatorCode, reload } = yield* newJob();
+      const left = (kind: "setup" | "run") =>
+        Effect.gen(function* () {
+          const timer = yield* floor.startTimer({
+            machineCode: m1,
+            operationId: op(m1),
+            kind,
+            operatorCode,
+          });
+          yield* clock(timer.id, "2026-12-30T22:00");
+          return timer.id;
+        });
+      const stoppedAt = at("2026-12-31T09:00");
+      // A setup makes nothing, so all there is to book is on the day it ran.
+      const setup = yield* floor.stopTimer({
+        timerId: yield* left("setup"),
+        stoppedAt,
+        workedMinutes: 30,
+      });
+      expect(businessDate(setup.booking!.bookedAt)).toBe("2026-12-30");
+      // Three hours from 10 p.m. were worked past midnight: the count is with the hour after it.
+      const run = yield* floor.stopTimer({
+        timerId: yield* left("run"),
+        goodQty: 40,
+        stoppedAt,
+        workedMinutes: 180,
+      });
+      expect(run.booking).toMatchObject({ goodQty: 40, runHours: 1 });
+      expect(run.timer.bookingId).toBe(run.booking!.id);
+      expect(daysOf((yield* reload()).bookings)).toEqual([
+        { operator: operatorCode, on: "2026-12-30", hours: 2, good: 0 },
+        { operator: operatorCode, on: "2026-12-30", hours: 0.5, good: 0 },
+        { operator: operatorCode, on: "2026-12-31", hours: 1, good: 40 },
+      ]);
+    }),
+  );
+
+  it("names three of the jobs a start would be booked twice over, and counts the rest", () => {
+    expect(overBookedText("ZZM1", 30, [90001])).toBe(
+      "ZZM1 already has 30 min counted after that start, on job 90001: those hours would be booked twice.",
+    );
+    expect(overBookedText("ZZM1", 120, [90001, 90002, 90003, 90004, 90005])).toContain(
+      "already has 2 h counted after that start, on jobs 90001, 90002, 90003 and 2 more:",
+    );
+  });
 
   it.effect("asks before a start goes back over time another clock counted there", () =>
     Effect.gen(function* () {

@@ -25,7 +25,8 @@ Production → **Bookings**, then the **Batch bookings** button. Needs `producti
 3. On each line type **Good**, **Scrap**, **Setup h**, **Run h**, **Down h**. Change the line's
    **Operator** if someone else ran it. **Complete** ticks itself when
    you enter a good quantity: untick it for a partial run.
-4. Press **Book 5 lines** (it counts the lines with figures).
+4. Press **Book 5 lines** (it counts the lines with figures). A line with more than 24 setup, run
+   or down hours is asked about first: **Is that right?** Put it right, or press **Yes, save it**.
 
 ## Good to know
 

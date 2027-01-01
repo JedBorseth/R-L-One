@@ -1,4 +1,4 @@
-import { plantNoon } from "@rl-one/domain";
+import { longHours, plantNoon } from "@rl-one/domain";
 import { daysBetween, formatDate, todayIso } from "@/lib/format";
 
 /**
@@ -45,4 +45,37 @@ export const madeOnDoubt = (
     : `Made on ${formatDate(madeOn)} is before ${early.size} of these jobs were raised: ${[
         ...early.keys(),
       ].join(", ")}.`;
+};
+
+/** A new booking as typed: its job, and its setup, run and down hours. */
+export interface BookingToDoubt {
+  readonly woNo: number;
+  readonly raisedOn?: string | undefined;
+  readonly hours: ReadonlyArray<number | undefined>;
+}
+
+/**
+ * Why a booking typed by hand, or a batch of them, looks wrong: its day (`madeOnDoubt`), or more
+ * than a day's hours, which a correction is asked about too. Null when it looks right.
+ */
+export const bookingDoubt = (
+  madeOn: string,
+  lines: ReadonlyArray<BookingToDoubt>,
+): string | null => {
+  const long = lines.flatMap((line) => {
+    const said = longHours(Math.max(0, ...line.hours.map((h) => h ?? 0)));
+    return said === null ? [] : [{ woNo: line.woNo, said }];
+  });
+  const [first] = long;
+  const hours =
+    first === undefined
+      ? null
+      : lines.length === 1
+        ? first.said
+        : long.length === 1
+          ? `Job ${first.woNo}: ${first.said}`
+          : `${long.length} of these lines have more than a day's hours: job ${[
+              ...new Set(long.map((l) => l.woNo)),
+            ].join(", ")}.`;
+  return [madeOnDoubt(madeOn, lines), hours].filter((said) => said !== null).join(" ") || null;
 };

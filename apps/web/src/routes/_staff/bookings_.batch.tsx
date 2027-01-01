@@ -18,7 +18,7 @@ import {
   bookingWarningText,
 } from "@/components/production/booking-warning";
 import {
-  madeOnDoubt,
+  bookingDoubt,
   madeOnPayload,
   madeOnProblem,
   madeOnText,
@@ -232,10 +232,13 @@ function BatchBookingsPage() {
     else setJobNo("");
   };
 
-  const change = (operationId: number, patch: Partial<Line>) =>
+  const sure = useSure();
+  const change = (operationId: number, patch: Partial<Line>) => {
+    sure.drop();
     setLines((rows) =>
       rows.map((l) => (l.operationId === operationId ? { ...l, ...patch, error: null } : l)),
     );
+  };
 
   // Booked in step order: a job's last step completes the job, and its other lines would then be
   // refused.
@@ -244,7 +247,6 @@ function BatchBookingsPage() {
   const invalid = filled.some(badNumber);
   const wrongDay = madeOnProblem(madeOn);
 
-  const sure = useSure();
   const submit = async () => {
     const bookings: Array<BookProductionInput> = filled.map((l) => ({
       operationId: l.operationId,
@@ -260,7 +262,11 @@ function BatchBookingsPage() {
     }));
     const [first, ...rest] = bookings;
     if (first === undefined) return;
-    if (!sure.ask(madeOnDoubt(madeOn, filled))) return;
+    const typed = filled.map((l) => ({
+      ...l,
+      hours: [l.setup, l.run, l.down].map(numberOf),
+    }));
+    if (!sure.ask(bookingDoubt(madeOn, typed))) return;
     setBusy(true);
     const exit = await book({
       payload: { bookings: [first, ...rest] },
@@ -384,7 +390,10 @@ function BatchBookingsPage() {
               className="w-40"
               max={todayIso()}
               value={madeOn}
-              onChange={(e) => setMadeOn(e.target.value)}
+              onChange={(e) => {
+                sure.drop();
+                setMadeOn(e.target.value);
+              }}
             />
           </div>
           <div className="grid gap-1.5">
@@ -572,9 +581,10 @@ function BatchBookingsPage() {
                         variant="ghost"
                         size="icon"
                         aria-label={`Remove ${name}`}
-                        onClick={() =>
-                          setLines((rows) => rows.filter((r) => r.operationId !== l.operationId))
-                        }
+                        onClick={() => {
+                          sure.drop();
+                          setLines((rows) => rows.filter((r) => r.operationId !== l.operationId));
+                        }}
                       >
                         <XIcon />
                       </Button>

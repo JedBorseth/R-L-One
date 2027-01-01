@@ -32,7 +32,7 @@ how long. "left running?" means it has run longer than a shift.
    not ticked for a setup or downtime timer, or when Good is 0. Add **Notes**.
 5. Press **Stop and book**. It becomes a booking on the job. If the time is far longer than
    planned, or longer than a shift, it asks first: **Is that right?** Put **Stopped at** right, or
-   press **Yes, save it**.
+   press **Yes, save it**. The question goes as soon as you change something.
 
 ## Correct a timer
 
@@ -55,7 +55,8 @@ Press **Discard** → **Discard**. The timer stops and nothing is booked to the 
 
 - Paused time is never booked.
 - A clock that ran past midnight makes one booking for each day, each with that day's hours. The
-  count goes on the day it stopped.
+  count goes on the day it stopped: the day in **Stopped at** here, or the day the operator
+  pressed stop on the tablet.
 - Hours typed in with **Book** have no start or stop, so a start put back over them is not asked
   about.
 - If a run is short of the plan, the form says by how much. You can still book it complete.

@@ -164,6 +164,14 @@ test("the office is asked before a clock is made, or booked, far too long", asyn
   await expect(dialog).toContainText(/The clock then reads 20 h/);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(question).toContainText(/That is 20 h.* of setup/);
+  // The question is about that date: it goes with it, and so does the time the clock would read.
+  await dialog.getByLabel("Started at").fill("13/45");
+  await expect(question).toBeHidden();
+  await expect(dialog).not.toContainText("The clock then reads");
+  await fillMoment(dialog, "Started at", typed(hoursAgo(20)));
+  await expect(dialog).toContainText(/The clock then reads 20 h/);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(question).toContainText(/That is 20 h.* of setup/);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toBeVisible();
   await question.getByRole("button", { name: "Yes, save it" }).click();
@@ -172,17 +180,27 @@ test("the office is asked before a clock is made, or booked, far too long", asyn
 
   // Stopping it says what it books, and asks; a stop next year is refused.
   await row.getByRole("button", { name: "Stop" }).click();
-  await expect(dialog.getByRole("status", { name: "Time to book" })).toContainText(/^Books 20 h/);
+  await expect(dialog.getByRole("status", { name: "Time on the clock" })).toContainText(
+    /^Books 20 h/,
+  );
   await dialog.getByRole("button", { name: "Stop and book" }).click();
   await expect(question).toContainText(/That is 20 h.* of setup/);
   await fillMoment(dialog, "Stopped at", typed(hoursAgo(-365 * 24)));
   await dialog.getByRole("button", { name: "Stop and book" }).click();
   await expect(question).toContainText("cannot stop in the future");
+  // A date it can't read: what was said of the one before goes, and no time is shown for it.
+  await dialog.getByLabel("Stopped at").fill("13/45");
+  await expect(question).toBeHidden();
+  await expect(dialog.getByRole("status", { name: "Time on the clock" })).toBeHidden();
+  await dialog.getByRole("button", { name: "Stop and book" }).click();
+  await expect(question).toContainText("There is no month 13");
   expect((await jobOf(request, woNo)).bookings).toHaveLength(0);
 
   // It really ended an hour after it started.
   await fillMoment(dialog, "Stopped at", typed(hoursAgo(19)));
-  await expect(dialog.getByRole("status", { name: "Time to book" })).toContainText(/^Books 1 h/);
+  await expect(dialog.getByRole("status", { name: "Time on the clock" })).toContainText(
+    /^Books 1 h/,
+  );
   await dialog.getByRole("button", { name: "Stop and book" }).click();
   await expect(dialog).toBeHidden();
   const { bookings } = await jobOf(request, woNo);
@@ -216,7 +234,10 @@ test("a start put back over hours already booked there is asked about", async ({
   await expect(row.getByRole("timer")).toHaveText(/^1:3\d:\d\d$/);
 });
 
-test("work made before its job was raised is asked about", async ({ page, request }) => {
+test("work made before its job was raised, or for more than a day, is asked about", async ({
+  page,
+  request,
+}) => {
   const { woNo, code } = await newJob(request);
   await rpc(request, "upsertReferenceCode", {
     kind: "operator",
@@ -234,6 +255,13 @@ test("work made before its job was raised is asked about", async ({ page, reques
   await dialog.getByLabel("Made on").fill(typed(hoursAgo(365 * 24)).slice(0, 10));
   await dialog.getByRole("button", { name: "Book", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText(`is before job ${woNo} was raised`);
+  expect((await jobOf(request, woNo)).bookings).toHaveLength(0);
+  // More than a day's hours is asked about too, once the day is right.
+  await dialog.getByLabel("Made on").fill(typed(new Date()).slice(0, 10));
+  await expect(dialog.getByRole("alert")).toBeHidden();
+  await dialog.getByRole("spinbutton", { name: "Run hours" }).fill("80");
+  await dialog.getByRole("button", { name: "Book", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("80 hours is more than a day.");
   expect((await jobOf(request, woNo)).bookings).toHaveLength(0);
   await dialog.getByRole("button", { name: "Yes, save it" }).click();
   await expect(dialog).toBeHidden();

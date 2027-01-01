@@ -3,6 +3,7 @@ import { kindLabel } from "@/components/floor/kinds";
 import { longClock } from "@/components/floor/long-clock";
 import { minutesText } from "@/components/floor/pace";
 import { dateTime, formatDate } from "@/lib/format";
+import { endOn } from "@/lib/sentence";
 
 /** A clock as the office is about to leave it: when it started, and when it stops or is read. */
 export interface OfficeClock {
@@ -78,5 +79,7 @@ export const clockDoubt = (
   const what = kindLabel[clock.kind].toLowerCase();
   const planned =
     long.plannedMinutes === null ? "" : `, and ${minutesText(long.plannedMinutes)} was planned`;
-  return `That is ${totalText(count)} of ${what}, on since ${dateTime(clock.startedAt)}${planned}.`;
+  return endOn(
+    `That is ${totalText(count)} of ${what}, on since ${dateTime(clock.startedAt)}${planned}`,
+  );
 };

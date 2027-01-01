@@ -1,5 +1,6 @@
 import {
   BOOKED_TIME,
+  businessDate,
   type ClockDay,
   type CurrentUser,
   clockDays,
@@ -124,6 +125,20 @@ interface Piece extends ClockDay {
   readonly operatorCode: string;
   readonly last: boolean;
 }
+
+/** What a start put back over time already counted there is asked about: how long, and whose. */
+export const overBookedText = (
+  machineCode: string,
+  minutes: number,
+  woNos: ReadonlyArray<number>,
+) => {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  const time = [h > 0 && `${h} h`, (m > 0 || h === 0) && `${m} min`].filter(Boolean).join(" ");
+  const more = woNos.length - 3;
+  const jobs = `${woNos.slice(0, 3).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  return `${machineCode} already has ${time} counted after that start, on ${woNos.length === 1 ? "job" : "jobs"} ${jobs}: those hours would be booked twice.`;
+};
 
 const hoursText = (seconds: number) => Math.round(seconds / 3600).toLocaleString("en-CA");
 
@@ -507,6 +522,7 @@ export class TimerService extends Context.Service<
                   input.workedMinutes * 60,
                   pressedAt,
                 );
+          const pressedDay = businessDate(pressedAt);
           const goodQty = input.goodQty ?? 0;
           // Stopped first: completing the job below must not find this timer still running.
           yield* close(timer, stoppedAt, { held: false, key: input.idempotencyKey });
@@ -523,12 +539,18 @@ export class TimerService extends Context.Service<
           const pauses = yield* pausesOf(times.map((t) => t.id));
           const pieces = times.flatMap((t): ReadonlyArray<Piece> => {
             const days = clockDays({ ...t, pauses: pauses.filter((p) => p.timerId === t.id) });
-            return days.map((d, i) => ({
+            // Its count is on the day the button was pressed, which has none of a forgotten
+            // clock's hours: those stay on the day it ran.
+            const left =
+              t.id === timer.id && days.at(-1)!.day < pressedDay
+                ? [{ day: pressedDay, seconds: 0, until: pressedAt }]
+                : [];
+            return [...days, ...left].map((d, i, all) => ({
               ...d,
               timerId: t.id,
               kind: t.kind,
               operatorCode: t.operatorCode,
-              last: i === days.length - 1,
+              last: i === all.length - 1,
             }));
           });
           yield* requireBelievable(pieces.filter((p) => p.timerId === timer.id));
@@ -545,7 +567,7 @@ export class TimerService extends Context.Service<
           const shiftOf = (p: Piece) => `${p.operatorCode} ${p.day}`;
           const mine = pieces.filter((p) => shiftOf(p) === shiftOf(own));
           const others = [...new Set(pieces.map(shiftOf))].filter((key) => key !== shiftOf(own));
-          /** What this timer ran before midnight, booked on that day. */
+          /** What this timer ran before the day of its count, booked on that day. */
           let before: ProductionBooking | null = null;
           for (const key of others) {
             const shift = pieces.filter((p) => shiftOf(p) === key);
@@ -578,7 +600,7 @@ export class TimerService extends Context.Service<
                   ? `timer:${end.timerId}`
                   : `timer:${end.timerId}:${end.day}`,
                 notes: ofThis
-                  ? `Before midnight; it stopped on ${dateText(own.day)}`
+                  ? `${stoppedAt < pressedAt ? "Left running" : "Before midnight"}; it stopped on ${dateText(own.day)}`
                   : "Stopped for now",
               },
               part === undefined ? {} : { timerId: part.timerId },
@@ -606,7 +628,7 @@ export class TimerService extends Context.Service<
                 operationId: timer.operationId,
                 operatorCode: timer.operatorCode,
                 goodQty,
-                bookedAt: stoppedAt,
+                bookedAt: own.until,
                 idempotencyKey: `timer:${timer.id}`,
                 ...(scrapQty > 0 ? { scrapQty } : {}),
                 ...(input.wasteReasonCode !== undefined
@@ -687,11 +709,14 @@ export class TimerService extends Context.Service<
         const minutes = Math.round(over.reduce((sum, row) => sum + row.seconds, 0) / 60);
         // A start is typed to the minute, so it may touch the clock before it.
         if (minutes < 2) return;
-        const jobs = over.map((row) => row.woNo).join(", ");
         return yield* new InvalidState({
           entity: BOOKED_TIME,
           key: String(timer.id),
-          message: `${line.code} already has ${Math.floor(minutes / 60)} h ${minutes % 60} min counted after that start, on job ${jobs}: those hours would be booked twice.`,
+          message: overBookedText(
+            line.code,
+            minutes,
+            over.map((row) => row.woNo),
+          ),
         });
       });
 
