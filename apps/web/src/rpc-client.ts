@@ -12,8 +12,14 @@ import * as AtomRpc from "effect/reactivity/AtomRpc";
 import { type Rpc, RpcClient, type RpcGroup, RpcSerialization } from "effect/rpc";
 import { askIsThatRight } from "@/lib/is-that-right";
 import { liveChangedAt, pokeLiveQueries, registerLiveQuery } from "@/lib/live-queries";
-import { watchEnter } from "@/lib/long-form";
-import { holdForSave, noteLookup, stopSave, watchPresses } from "@/lib/pressed-button";
+import { noteCall, watchEnter } from "@/lib/long-form";
+import {
+  holdForSave,
+  holdPageForSave,
+  noteLookup,
+  stopSave,
+  watchPresses,
+} from "@/lib/pressed-button";
 import { saveAnswered, saveKeyFor } from "@/lib/save-keys";
 import {
   clearCachedSessionUser,
@@ -111,16 +117,21 @@ const onUnauthorized = (quietOn: string | undefined, saving: boolean) => {
   return undefined;
 };
 
-/** Holds the form a mutation saves until it is answered, and notes its end as the last write. */
+/**
+ * Holds the form a mutation saves until it is answered, and the page from being closed on it, and
+ * notes its end as the last write.
+ */
 const trackWrites = <A, E, R>(tag: string, call: Effect.Effect<A, E, R>) =>
   mutationTags.has(tag)
     ? Effect.suspend(() => {
         const answered = holdForSave(tag);
+        const letLeave = holdPageForSave(tag);
         return Effect.ensuring(
           call,
           Effect.sync(() => {
             lastWriteAt = Date.now();
             answered();
+            letLeave();
           }),
         );
       })
@@ -198,8 +209,10 @@ const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
             hasTag(error, "Forbidden") ? Effect.sync(handleForbidden) : Effect.void,
           ),
         );
-        if (!lookupTags.has(tag)) return trackWrites(tag, call);
-        return Effect.suspend(() => Effect.ensuring(call, Effect.sync(noteLookup(tag))));
+        // A button greyed out meanwhile may be waiting for this one (`pressSave`).
+        const noted = Effect.suspend(() => Effect.ensuring(call, Effect.sync(noteCall())));
+        if (!lookupTags.has(tag)) return trackWrites(tag, noted);
+        return Effect.suspend(() => Effect.ensuring(noted, Effect.sync(noteLookup(tag))));
       }) as typeof client,
   ),
 );

@@ -10,7 +10,7 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalendarDaysIcon, SearchIcon, UserIcon, UserPenIcon, WifiOffIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { EmptyMessage } from "@/components/app/page";
 import { BoardStatusProvider } from "@/components/production/board-status";
 import { describeFailure } from "@/components/production/status";
@@ -112,6 +112,12 @@ function MachineScreen({
   const [searching, setSearching] = useState(false);
   const [calendar, setCalendar] = useState(false);
   const [railRequest, setRailRequest] = useState<RailRequest | null>(null);
+  // Heard from the start: a job sheet scanned while the machine is still loading opens once it is.
+  const [scanned, setScanned] = useState<string | null>(null);
+  useScanner((text) => {
+    // With a dialog open the scan is not for picking a job.
+    if (document.querySelector("[role=dialog]") === null) setScanned(text);
+  });
   const timers = line?.timers ?? [];
   // Shift change: nobody hands over to themselves.
   const canHandOver =
@@ -226,6 +232,8 @@ function MachineScreen({
           onSearched={() => setSearching(false)}
           railRequest={railRequest}
           onRailRequest={setRailRequest}
+          scanned={scanned}
+          onScanTaken={() => setScanned(null)}
         />
       ) : AsyncResult.isFailure(result) ? (
         <EmptyMessage
@@ -380,6 +388,8 @@ function MachineBody({
   onSearched,
   railRequest,
   onRailRequest,
+  scanned,
+  onScanTaken,
 }: {
   readonly machine: FloorMachine;
   readonly fetchedAt: number;
@@ -390,6 +400,9 @@ function MachineBody({
   /** A dialog the clock's controls are asked to open. */
   readonly railRequest: RailRequest | null;
   readonly onRailRequest: (request: RailRequest | null) => void;
+  /** What was just scanned, until it is taken. */
+  readonly scanned: string | null;
+  readonly onScanTaken: () => void;
 }) {
   const find = useAtomSet(findFloorJobAtom, { mode: "promiseExit" });
   const start = useAtomSet(startTimerAtom, { mode: "promiseExit" });
@@ -534,10 +547,13 @@ function MachineBody({
       woNo === null ? `"${text.trim().slice(0, 30)}" is not a job number.` : await openNumber(woNo),
     );
   };
-  // With a dialog open the scan is not for picking a job.
-  useScanner((text) => {
-    if (document.querySelector("[role=dialog]") === null) void onScan(text);
+  const takeScan = useEffectEvent((text: string) => {
+    onScanTaken();
+    void onScan(text);
   });
+  useEffect(() => {
+    if (scanned !== null) takeScan(scanned);
+  }, [scanned]);
 
   const begin = async (target: FloorJob, kind: TimerKind, reason: string | null, code: string) => {
     setBusy(true);
