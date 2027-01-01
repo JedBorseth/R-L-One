@@ -184,6 +184,11 @@ layer(testLayer(Layer.mergeAll(FinanceHandlers, InvoiceHandlers)))(
           ["GST", 4.5],
           ["PST", 3.5],
         ]);
+        // PST prints on the goods it comes to at its rate; GST on all of them, as charged.
+        expect(goods.taxes.map((t) => [t.name, t.goodsValue])).toEqual([
+          ["GST", 90],
+          ["PST", 50],
+        ]);
         const rest = yield* credit(invoice.invoiceNo, [{ invoiceLineId: boxes!.id, quantity: 60 }]);
         expect(rest.total).toBe(63);
         const gone = yield* credit(invoice.invoiceNo, [

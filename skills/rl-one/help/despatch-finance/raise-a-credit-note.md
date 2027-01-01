@@ -46,13 +46,18 @@ invoice. It is listed under **Credit notes against this invoice**.
 Asked whenever a quantity of an item is credited, and kept on the credit note as **Goods back**:
 
 - **Not returned**: the customer has them, or they were lost.
-- **Back in stock**: each credited item goes on a new pallet in the warehouse, at its cost.
+- **Back in stock**: each credited item goes on a new pallet in the warehouse, at what it
+  cost when it shipped.
 - **Returned and scrapped**: they came back and were thrown out. No stock is added.
 
 For goods back from a BOL, [record a return](record-a-customer-return.md) on the BOL instead: it can
 also reopen the order line, and raises the credit note for you. That credit note reads "On a return
 against its BOL". Goods [billed ahead](raise-a-manual-invoice.md#invoice-from-an-open-order) never
 went with the invoice, so nothing is asked about them.
+
+No more can come back than the BOL shipped, counting returns and credit notes together. When a return
+on the BOL still waits for its credit, this window names it: credit it from there. Until then the
+credit note can't say its goods came back too, as they are most likely the same boxes.
 
 ## A percentage
 
@@ -76,7 +81,8 @@ For tax charged by mistake, such as PST to a customer who is exempt. The goods s
 4. Give the **Reason** and click **Raise credit note**.
 
 The lines read "Tax only" with the tax they credit. Goods credited later on the same line take only
-the tax that is left.
+the tax that is left, and their credit note prints the amount that tax is charged on, which is then
+less than the goods credited.
 
 ## The wrong customer was billed
 

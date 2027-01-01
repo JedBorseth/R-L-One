@@ -28,6 +28,7 @@ import { activeWith, canOpen, staffWhere } from "../notifications/recipients.ts"
 import { JobFactory } from "../production/JobFactory.ts";
 import { actorId } from "../shared/Actor.ts";
 import { withoutContacts } from "../shared/Contacts.ts";
+import { BACK_ON_CREDITS, CAME_BACK, COST_SHIPPED, palletCost } from "../shared/GoodsBack.ts";
 import { References } from "../shared/References.ts";
 import { findRecords } from "../shared/recordNames.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
@@ -66,7 +67,9 @@ const ReturnableRow = Schema.Struct({
   lineNo: Schema.Int,
   partId: Schema.Int,
   quantity: Schema.Number,
+  /** What has come back of it, `onCredits` of that on credit notes. */
   returned: Schema.Number,
+  onCredits: Schema.Number,
   unitCost: Schema.Number,
   lineStatus: Schema.String,
 });
@@ -397,23 +400,15 @@ export class CustomerReturns extends Context.Service<
               });
             }
           }
-          // Each line with what is left of it to return and what it cost when it went out: its
-          // pallets' cost, else (a drop-shipped line) the cost on its invoice line.
+          // Each line with what has come back of it, on returns and on credit notes that took
+          // goods back themselves, and what it cost when it went out.
           const rows = yield* sql`
             SELECT dl.id, dl.sales_order_line_id AS "salesOrderLineId",
                    sol.order_no AS "orderNo", sol.line_no AS "lineNo", dl.part_id AS "partId",
                    dl.quantity::float8 AS quantity,
-                   (SELECT coalesce(sum(rl.quantity), 0) FROM customer_return_lines rl
-                    JOIN customer_returns r ON r.id = rl.return_id
-                    WHERE rl.despatch_line_id = dl.id AND r.cancelled_at IS NULL)::float8
-                     AS returned,
-                   coalesce(
-                     (SELECT sum(dp.quantity * p.unit_cost) / nullif(sum(dp.quantity), 0)
-                      FROM despatch_pallets dp JOIN pallets p ON p.id = dp.pallet_id
-                      WHERE dp.despatch_line_id = dl.id),
-                     (SELECT max(il.cost_price) FROM invoice_lines il
-                      WHERE il.despatch_line_id = dl.id AND NOT il.is_charge),
-                     0)::float8 AS "unitCost",
+                   ${sql.literal(CAME_BACK("dl"))}::float8 AS returned,
+                   ${sql.literal(BACK_ON_CREDITS("dl"))}::float8 AS "onCredits",
+                   coalesce(${sql.literal(COST_SHIPPED("dl"))}, 0)::float8 AS "unitCost",
                    sol.status AS "lineStatus"
             FROM despatch_lines dl
             JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
@@ -441,10 +436,14 @@ export class CustomerReturns extends Context.Service<
               });
             }
             if (qty(line.quantity) > left) {
+              const credited =
+                row.onCredits > 0
+                  ? `: a credit note already took ${qty(row.onCredits)} back. Void it first if this return is for the same goods`
+                  : "";
               return yield* refuse(
                 left > 0
-                  ? `Only ${left} of order ${row.orderNo}/${row.lineNo} on BOL ${input.despatchNo} is left to return`
-                  : `Everything order ${row.orderNo}/${row.lineNo} shipped on BOL ${input.despatchNo} has come back`,
+                  ? `Only ${left} of order ${row.orderNo}/${row.lineNo} on BOL ${input.despatchNo} is left to return${credited}`
+                  : `Everything order ${row.orderNo}/${row.lineNo} shipped on BOL ${input.despatchNo} has come back${credited}`,
               );
             }
             if (reopen && row.lineStatus === "cancelled") {
@@ -468,7 +467,7 @@ export class CustomerReturns extends Context.Service<
           for (const line of input.lines) {
             const row = byId.get(line.despatchLineId)!;
             const quantity = qty(line.quantity);
-            const unitCost = Math.round(row.unitCost * 1e8) / 1e8;
+            const unitCost = palletCost(row.unitCost);
             const palletId =
               line.disposition === "restock"
                 ? yield* ledger.receive({

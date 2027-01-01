@@ -335,6 +335,38 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("empty pallets collected", (i
     }),
   );
 
+  it.effect("ask for no credit once their BOL is cancelled", () =>
+    Effect.gen(function* () {
+      const client = yield* makeClient;
+      const { customerCode, order } = yield* customerWithStock;
+      const { lineId } = yield* order;
+      const size = yield* fixtures.referenceCode("pallet_type", zz("PT"), {});
+      const { despatchNo } = yield* client.createDespatch({
+        customerCode,
+        deliveryMethod: "carrier",
+        palletCount: 2,
+        lines: [{ salesOrderLineId: lineId, quantity: 10 }],
+      });
+      yield* client.recordDeliveryWithoutTrip({
+        despatchNo,
+        outcome: "delivered",
+        receiverName: "ZZ",
+        note: "",
+        capturedAt: new Date(),
+        idempotencyKey: `zz-cancelled-pallets-${despatchNo}`,
+        emptyPallets: [{ code: size, quantity: 3 }],
+      });
+      const waiting = client
+        .pagePalletCollections({ customerCode, waiting: true })
+        .pipe(Effect.map((page) => page.rows.length));
+      expect(yield* waiting).toBe(1);
+      yield* client.cancelDespatch({ despatchNo, reason: "ZZ never went" });
+      expect(yield* waiting).toBe(0);
+      const [balance] = yield* client.listPalletBalances({ customerCode });
+      expect(balance?.toCredit ?? 0).toBe(0);
+    }),
+  );
+
   it.effect("earn what the customer was billed for them, and nothing past that", () =>
     Effect.gen(function* () {
       const client = yield* makeClient;

@@ -76,12 +76,13 @@ export const CustomsLine = Schema.Struct({
   /** Null when it is not known (a bought-in item nobody has set). */
   originCountry: Schema.NullOr(Country),
   /**
-   * The price of one piece: what the BOL's invoice bills, or the order's price without one; a
-   * lot's is its value over the pieces (`lotUnitValue`). Null for staff without `prices.view`.
+   * What one piece is billed at, surcharge and discount included, or the order's price when no
+   * invoice bills it; where no one price fits, as for a lot, the value over the pieces
+   * (`lotUnitValue`). Null for staff without `prices.view`.
    */
   unitValue: Schema.NullOr(Schema.Number),
   /**
-   * What the goods shipped are worth at that price; a lot price counts by the share of the lot
+   * What the customer is billed for the goods shipped; a lot price counts by the share of the lot
    * shipped. Null for staff without `prices.view`.
    */
   value: Schema.NullOr(Schema.Number),

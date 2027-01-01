@@ -376,6 +376,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
               status={order.status}
               late={late}
               undelivered={order.undelivered.length > 0}
+              closedShort={order.status === "complete" && live.some(isClosedShort)}
             />
             {order.prepayment?.due && <StatusBadge tone="warning">To be paid</StatusBadge>}
             {order.priceHold !== null && <StatusBadge tone="warning">Price hold</StatusBadge>}
@@ -472,7 +473,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           {nextDue ? (
             <span className={cn(late && "text-warning-ink")}>{formatDue(nextDue)}</span>
           ) : order.undelivered.length > 0 ? (
-            "all shipped, not all delivered"
+            `${live.some(isClosedShort) ? "closed short" : "all shipped"}, not all delivered`
           ) : (
             "nothing left to ship"
           )}

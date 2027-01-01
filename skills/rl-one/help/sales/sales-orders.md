@@ -53,7 +53,7 @@ To check a rep's week: **Due this week**, then pick the rep (or My orders), and 
 | Rep | The customer's sales rep. |
 | Ordered | The order date. |
 | Next due | The earliest date still to ship. |
-| Status | Open, **Late** (open and past its next due date), Complete or Cancelled. Complete means all shipped; **Shipped, not all delivered** replaces it while a load was short, refused or came back. |
+| Status | Open, **Late** (open and past its next due date), Complete or Cancelled. Complete means all shipped; **Closed short** replaces it when a line was closed before all of it shipped, and **Shipped, not all delivered** while a load was short, refused or came back. |
 | Production | How far an open order has got: Waiting for materials, Waiting for production, In production, Ready to ship or Part shipped, as [Orders by stage](../general/dashboard-panels.md#orders-by-stage) decides. Blank once the order is closed. |
 | Acknowledgement | Not sent, Sent, or Changed since sent. Blank on a complete order, and on a cancelled one the customer was never sent one for. |
 | Price check | **Price typed** (an open line at a price nothing on file gives) **On price hold** (held for a price dispute) and **Waiting for payment** ([paid for before it ships](orders-paid-before-shipping.md)). |

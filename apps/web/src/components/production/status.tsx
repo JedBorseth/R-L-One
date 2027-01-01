@@ -42,13 +42,19 @@ export function WorksOrderStatusBadge({ status }: { readonly status: WorksOrderS
 }
 
 /**
- * An unfinished job whose order line has shipped in full, from stock or another job: there is
- * nothing to make, only to complete.
+ * An unfinished job whose order line has shipped in full, from stock or another job, or was closed
+ * short: there is nothing to make, only to complete.
  */
-export function ShippedBadge() {
+export function ShippedBadge({
+  closedShort = false,
+}: {
+  readonly closedShort?: boolean | undefined;
+}) {
   return (
-    <span title="Its order has shipped in full. Open the job to cancel it, or to complete it, so it leaves Production.">
-      <StatusBadge tone="info">Order shipped</StatusBadge>
+    <span
+      title={`Its order ${closedShort ? "was closed short" : "has shipped in full"}. Open the job to cancel it, or to complete it, so it leaves Production.`}
+    >
+      <StatusBadge tone="info">{closedShort ? "Order closed short" : "Order shipped"}</StatusBadge>
     </span>
   );
 }
@@ -59,7 +65,7 @@ export function OrderShippedTag({ shipped }: { readonly shipped: boolean | undef
   return (
     <span
       data-whole=""
-      title="Its order has shipped in full. Open the job to cancel it, or to complete it."
+      title="Nothing is left to ship on its order. Open the job to cancel it, or to complete it."
       className="bg-info-soft text-info-ink shrink-0 rounded px-1 text-[10px] font-semibold"
     >
       Shipped
