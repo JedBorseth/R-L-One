@@ -134,7 +134,7 @@ test("keeps which step is next on a late job, on the office's smaller screens", 
   page,
   request,
 }) => {
-  const { woNo, press } = await newJob(request);
+  const { woNo } = await newJob(request);
   const { operations } = await rpc<{
     operations: ReadonlyArray<{ id: number; machineCode: string }>;
   }>(request, "getWorksOrder", { woNo });
@@ -151,10 +151,9 @@ test("keeps which step is next on a late job, on the office's smaller screens", 
     await page.setViewportSize(size);
     await page.goto(`/production/${woNo}`);
     const status = page.getByRole("table", { name: "Job status" });
-    await expect(status.locator("tr[data-row]").filter({ hasText: press })).toContainText(
-      "Current step",
-      { timeout: 30_000 },
-    );
+    // By place: the gluer's row names the press too, as the step it waits for.
+    const press = status.locator("tr[data-row]").nth(1);
+    await expect(press).toContainText("Current step", { timeout: 30_000 });
     await expect(status.getByRole("columnheader", { name: "Turn", exact: true })).toBeVisible();
     const over = () =>
       status.evaluate((el) => {
