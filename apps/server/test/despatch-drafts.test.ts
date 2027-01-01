@@ -605,6 +605,16 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
           [first.id, printed.draftNo],
         ]);
 
+        // Confirming the printed draft, its own pallets are on no other list, and come first.
+        const [own] = yield* client.listLinePallets({
+          salesOrderLineIds: [line.lineId],
+          draftNo: printed.draftNo,
+        });
+        expect(own!.pallets.map((p) => [p.palletId, p.onDraftNo])).toEqual([
+          [first.id, null],
+          [other.id, null],
+        ]);
+
         // An older pallet turning up changes nothing on the list in the picker's hand.
         const older = yield* palletAt(line.partId, 50, 0);
         yield* sql`
