@@ -240,6 +240,23 @@ export class AlreadyCounted extends Schema.TaggedError<AlreadyCounted>()("Alread
   earlier: Schema.Array(EarlierCount),
 }) {}
 
+/**
+ * The pallet counted is in another location by the books. Nothing is saved until the counter says
+ * whether it is moved to where they are counting (a move in the books, not a loss there and a gain
+ * here) or counted where the books have it (`elsewhere.act`).
+ */
+export class PalletElsewhere extends Schema.TaggedError<PalletElsewhere>()("PalletElsewhere", {
+  palletId: RowId,
+  partNo: Schema.String,
+  /** Where the books have it, and how many on it: 0 for a pallet they have as empty. */
+  locationCode: Schema.String,
+  quantity: Schema.Number,
+  /** Where it was counted. */
+  at: Schema.String,
+  /** It can be counted where the books have it: this stocktake counts that location too. */
+  canLeave: Schema.Boolean,
+}) {}
+
 /** Another stocktake still being counted, and how many lines of a new one it already has. */
 export const OpenStocktake = Schema.Struct({
   id: RowId,
@@ -379,6 +396,14 @@ export class StocktakeRpcs extends RpcGroup.make(
        * location than stock in two places.
        */
       foundHere: Schema.optionalKey(Schema.Boolean),
+      /**
+       * For a pallet number: the location being counted, and what to do when the books have the
+       * pallet in another. `ask` refuses it (`PalletElsewhere`); `move` moves it here and counts
+       * it; `leave` counts it where the books have it, as leaving this out does.
+       */
+      elsewhere: Schema.optionalKey(
+        Schema.Struct({ at: Code, act: Schema.Literals(["ask", "move", "leave"]) }),
+      ),
     },
     success: StocktakeCountResult,
     error: Schema.Union([
@@ -387,6 +412,7 @@ export class StocktakeRpcs extends RpcGroup.make(
       ValidationFailed,
       UnknownReference,
       AlreadyCounted,
+      PalletElsewhere,
     ]),
   }),
   /**

@@ -31,7 +31,8 @@ sidebar, or **Jump to…** in the top bar.
   order or item starts for that customer. You only see the ones your roles allow.
 - **Records** by number, name or reference: customers, sales orders, jobs, quotes, items,
   purchase orders, BOLs, invoices, suppliers, stock parts, contacts, goods received,
-  supplier invoices, dies and printing plates, trips and collection trips, customer and supplier
+  supplier invoices, pallets (by the number on the load tag: it says where the pallet is), dies and
+  printing plates, trips and collection trips, customer and supplier
   returns, samples, customer requests, quote requests, supplier quote requests and complaints. Type at least two characters, or one digit. `#300123` is read as 300123.
   Two characters find a code or number typed in full anywhere, but anything else only among
   the newest records of each kind; type a third to search them all. What a customer calls an
@@ -69,6 +70,7 @@ Start with a kind's word and a space:
 | `inv 500100`, `invoice …` | Invoices and supplier invoices |
 | `d …`, `dn …`, `bol …`, `despatch …` | BOLs |
 | `grn …` | Goods received |
+| `pallet 274` | A pallet |
 | `c zzacme`, `customer zzacme` | Customers |
 | `sup …`, `supplier …` | Suppliers |
 | `part …` | Stock parts |

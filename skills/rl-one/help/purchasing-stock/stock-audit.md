@@ -27,10 +27,12 @@ it the page says so). See [Adjust stock](adjust-stock.md); the adjustment then s
 Filter by **Type**, **From** / **To** dates (by **Date**) and part.
 
 Columns: **Date** (the day it happened, from its receipt, BOL, issue or adjustment; stock value at a
-date goes by it), **Keyed** (when it was entered), **Part**, **Pallet**, **Type**, **Unit cost** (costs only), **Reference**,
+date goes by it), **Keyed** (when it was entered), **Part**, **Pallet**, **Location** (where the stock
+left or came to), **Type**, **Unit cost** (costs only), **Reference**,
 **Reason code**, **Reason**, **By** (who made the movement; blank for imported history),
-**Adjustment** (how much the movement added or took away, whatever its type) and **Stock on hand**
-(the part's stock after the movement).
+**Adjustment** (how much the movement added or took away, whatever its type), **Value** (that much at
+its unit cost; costs only) and **Stock on hand** (the part's stock after the movement). The CSV has
+them all; a narrow screen leaves some out.
 
 Stock our own warehouse team used is a **Warehouse use** movement, not an **Adjustment**: see
 [Used in warehouse](used-in-warehouse.md).

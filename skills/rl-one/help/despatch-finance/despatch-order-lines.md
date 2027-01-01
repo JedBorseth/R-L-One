@@ -27,6 +27,8 @@ that order alone with its lines ticked, so go straight to step 2.
 3. Check each line's **Ship** quantity (it starts at what is in stock, up to what is
    outstanding, shown beside it; when lines share an item, at what the lines above leave) and, if you know them, its **Pallets**. Shipping less for good? Tick
    [**Close … short**](part-shipments-and-over-under.md).
+   Under the line are the pallets it comes off, with their locations: change any that differ from
+   what was loaded ([Which pallets went](draft-despatch-notes.md#which-pallets-went)).
    The customer's PO is under each line. If the order came without one, type it there: it is
    saved on the order line and prints on the BOL and the invoice. A warning names the lines
    without one when the customer wants a PO on every order: they can ship, but the invoice can't

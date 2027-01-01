@@ -202,12 +202,99 @@ test("the forklift driver puts a pallet away by its number", async ({ page, requ
   await dialog.getByLabel("Pallet number").press("Enter");
   const found = page.getByRole("dialog", { name: `Move pallet #${pallet!.id}` });
   await expect(found).toContainText(`40 of ${finished}`);
+  await expect(found).toContainText(`Now at ${location}`);
   await found.getByPlaceholder("Location code or name").fill(bay);
   await found.getByRole("button", { name: bay }).click();
-  await expect(found).toBeHidden();
+  // Ready for the next pallet, without closing.
+  await expect(dialog.getByRole("status")).toContainText(`Pallet #${pallet!.id} is at ${bay}`);
+  await expect(dialog.getByLabel("Pallet number")).toHaveValue("");
 
-  await page.goto(`/stock/pallets?location=${bay}`);
+  // A location is found however it is typed.
+  await page.goto(`/stock/pallets?location=${bay.toLowerCase()}`);
   await expect(page.getByRole("row").filter({ hasText: finished })).toBeVisible({
     timeout: 30_000,
   });
+});
+
+/** Three pallets of a ZZ customer's box on one bay, and an empty bay to move them to. */
+async function threePallets(request: APIRequestContext) {
+  const { code, location } = await stockAtOneBay(request);
+  const [part] = await rpc<Array<{ id: number }>>(request, "listParts", {
+    customerCode: code,
+    kind: "finished",
+  });
+  for (const quantityDelta of [25, 30]) {
+    await rpc(request, "adjustStock", {
+      partId: part?.id,
+      quantityDelta,
+      locationCode: location,
+      reasonText: "ZZ e2e more pallets",
+    });
+  }
+  const pallets = await rpc<Array<{ id: number }>>(request, "listPallets", { partId: part?.id });
+  const bay = testCode("FT", 10);
+  await rpc(request, "upsertReferenceCode", {
+    kind: "location",
+    code: bay,
+    description: `ZZ e2e bay ${bay}`,
+  });
+  /** Where each pallet is now, by location. */
+  const whereabouts = async () =>
+    (await rpc<Array<{ locationCode: string }>>(request, "listPallets", { partId: part?.id })).map(
+      (p) => p.locationCode,
+    );
+  return { code, location, bay, ids: pallets.map((p) => p.id), whereabouts };
+}
+
+test("moves the ticked pallets together, and puts them back with Undo", async ({
+  page,
+  request,
+}) => {
+  const { code, location, bay, whereabouts } = await threePallets(request);
+  await page.goto(`/stock/pallets?customer=${code}`);
+  await settled(page);
+  await page.getByRole("checkbox", { name: "Tick every pallet shown" }).check({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Move 3 pallets" }).click();
+  const dialog = page.getByRole("dialog", { name: "Move 3 pallets" });
+  await dialog.getByPlaceholder("Location code or name").fill(bay);
+  await dialog.getByRole("button", { name: bay }).click();
+  await expect(dialog).toBeHidden();
+  expect(await whereabouts()).toEqual([bay, bay, bay]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText(/put back$/)).toBeVisible();
+  expect(await whereabouts()).toEqual([location, location, location]);
+});
+
+test("says a pallet has moved since it was looked at, and where it is now", async ({
+  page,
+  request,
+}) => {
+  const { location, bay, ids } = await threePallets(request);
+  const yard = testCode("FY", 10);
+  await rpc(request, "upsertReferenceCode", {
+    kind: "location",
+    code: yard,
+    description: `ZZ e2e yard ${yard}`,
+  });
+  // Found by its number, wherever it is.
+  await page.goto(`/stock/pallets?pallet=${ids[0]}`);
+  await page.getByRole("button", { name: `Move pallet ${ids[0]}` }).click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: `Move pallet #${ids[0]}` });
+  await expect(dialog).toContainText(`now at ${location}`);
+  // Somebody else takes it to the yard while this is open.
+  await rpc(request, "movePallet", { palletId: ids[0], locationCode: yard });
+
+  await dialog.getByPlaceholder("Location code or name").fill(bay);
+  await dialog.getByRole("button", { name: bay }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    `Pallet #${ids[0]} has moved since you opened it: it is now at ${yard}`,
+  );
+  const at = async () =>
+    (await rpc<Array<{ locationCode: string }>>(request, "listPallets", { palletId: ids[0] }))[0]
+      ?.locationCode;
+  expect(await at()).toBe(yard);
+  // Told where it is, moving it from there goes ahead.
+  await dialog.getByRole("button", { name: bay }).click();
+  await expect(dialog).toBeHidden();
+  expect(await at()).toBe(bay);
 });

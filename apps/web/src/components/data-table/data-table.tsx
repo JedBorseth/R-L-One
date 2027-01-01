@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { sizedFinder, wordsFinder } from "@rl-one/domain";
 import {
   Link,
   type LinkProps,
@@ -84,6 +85,12 @@ type DataTableColumns<TData extends RowData> = ReadonlyArray<
 
 const emptyRows: never[] = [];
 
+/** What the search box holds, ready to look for. */
+interface TextSearch {
+  readonly asTyped: (text: string) => boolean;
+  readonly anyOrder: (text: string) => boolean;
+}
+
 /** Rows a list shows at a time when the user has no "Rows to load at a time" preference. */
 const DEFAULT_ROWS = 50;
 
@@ -125,6 +132,7 @@ export function useDataTable<TData extends RowData>({
   initialState,
   getRowId,
   urlState = false,
+  searchText,
   server,
 }: {
   readonly data: ReadonlyArray<TData> | undefined;
@@ -133,6 +141,11 @@ export function useDataTable<TData extends RowData>({
   readonly initialState?: Partial<TableState<DataTableFeatures>>;
   readonly getRowId?: (row: TData) => string;
   readonly urlState?: boolean;
+  /**
+   * All a row can be found by. The search box then also finds a row that has the words typed in
+   * any order, wherever in this text each is; without it, they must stand as typed in one column.
+   */
+  readonly searchText?: (row: TData) => string;
   /**
    * The server searches, filters and sorts the list and sends it a page at a time
    * (`useInfiniteList`): the table shows every row loaded, in the order they came, and its
@@ -180,12 +193,24 @@ export function useDataTable<TData extends RowData>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
+  const byWords = useMemo(() => {
+    if (searchText === undefined) return undefined;
+    const filter = (row: Row<DataTableFeatures, TData>, id: string, found: TextSearch) =>
+      found.asTyped(String(row.getValue(id) ?? "")) || found.anyOrder(searchText(row.original));
+    return Object.assign(filter, {
+      resolveFilterValue: (value: unknown): TextSearch => ({
+        asTyped: sizedFinder(String(value ?? "")),
+        anyOrder: wordsFinder(String(value ?? "")),
+      }),
+      autoRemove: (value: unknown) => String(value ?? "").trim() === "",
+    });
+  }, [searchText]);
   const table = useTable({
     features: dataTableFeatures,
     columns: columns as Array<ColumnDef<DataTableFeatures, TData, unknown>>,
     data: rows,
     initialState: initial,
-    globalFilterFn: "searchText",
+    globalFilterFn: byWords ?? "searchText",
     ...(server ? { manualFiltering: true, manualSorting: true, manualPagination: true } : {}),
     ...(getRowId ? { getRowId: (row: TData) => getRowId(row) } : {}),
   });

@@ -293,8 +293,9 @@ export const DespatchLineInput = Schema.Struct({
    */
   callOffId: Schema.optionalKey(Schema.NullOr(RowId)),
   /**
-   * Pallets to take the stock from; their quantities must add up to `quantity`. Omit to
-   * take the line's job pallets first, then free pallets of the part, oldest first.
+   * The pallets loaded; their quantities must add up to `quantity`, and the stock leaves them
+   * where they stand. Omit to take those on the line's printed pick list, then its job pallets,
+   * then free pallets of the part, oldest first. The shipping screens always say which.
    */
   pallets: Schema.optionalKey(Schema.Array(DespatchPalletInput).check(Schema.isMinLength(1))),
   /** How many pallets the line went on (`nopallets`). Defaults to `palletGroups`' pallets. */
@@ -971,6 +972,67 @@ export const DraftPick = Schema.Struct({
 });
 export type DraftPick = typeof DraftPick.Type;
 
+/** A pallet an order line can ship from. */
+export const LinePallet = Schema.Struct({
+  palletId: RowId,
+  /** What is on it now. */
+  quantity: Schema.Number,
+  locationCode: Schema.String,
+  /** The job it is held for: the line's own. Null for free stock. */
+  worksOrderNo: Schema.NullOr(RowId),
+  /** Its place in walking order: by location (Setup's order), then pallet number. */
+  walk: Schema.Int,
+  /** The other open draft whose printed pick list names it; null when none does. */
+  onDraftNo: Schema.NullOr(DraftNo),
+});
+export type LinePallet = typeof LinePallet.Type;
+
+/** An order line's pallets, in the order stock is taken when nobody says which were loaded. */
+export const OrderLinePallets = Schema.Struct({
+  salesOrderLineId: RowId,
+  pallets: Schema.Array(LinePallet),
+});
+export type OrderLinePallets = typeof OrderLinePallets.Type;
+
+/** What is taken off a pallet. */
+export interface PalletTake {
+  readonly palletId: number;
+  readonly quantity: number;
+}
+
+const hundredths = (value: number) => Math.round(value * 100);
+
+/**
+ * `quantity` off a line's pallets: what `chosen` takes first, cut or topped up from the end, then
+ * `pallets` in their order. `taken` is what other lines take of the same pallets. Comes to less
+ * than `quantity` when the pallets hold less.
+ */
+export const takePallets = (
+  pallets: ReadonlyArray<Pick<LinePallet, "palletId" | "quantity">>,
+  quantity: number,
+  options: {
+    readonly chosen?: ReadonlyArray<PalletTake>;
+    readonly taken?: ReadonlyMap<number, number>;
+  } = {},
+): ReadonlyArray<PalletTake> => {
+  let left = hundredths(quantity);
+  const takes = new Map<number, number>();
+  const take = (palletId: number, most: number) => {
+    const pallet = pallets.find((p) => p.palletId === palletId);
+    if (pallet === undefined || left <= 0) return;
+    const already = takes.get(palletId) ?? 0;
+    const free =
+      hundredths(pallet.quantity) - hundredths(options.taken?.get(palletId) ?? 0) - already;
+    const amount = Math.min(left, free, most);
+    if (amount <= 0) return;
+    takes.set(palletId, already + amount);
+    left -= amount;
+  };
+  for (const c of options.chosen ?? []) take(c.palletId, hundredths(c.quantity));
+  for (const p of pallets) take(p.palletId, Number.POSITIVE_INFINITY);
+  return [...takes].map(([palletId, amount]) => ({ palletId, quantity: amount / 100 }));
+};
+
 export const DraftDespatchLine = Schema.Struct({
   salesOrderLineId: RowId,
   orderNo: RowId,
@@ -1007,8 +1069,9 @@ export const DraftDespatchLine = Schema.Struct({
    */
   inStock: Schema.Number,
   /**
-   * The pallets confirming it now would take the goods from, in that order, for the picker; none
-   * once the draft is closed, or for goods the supplier ships direct.
+   * The pallets to pick it from, in walking order (by location, then pallet number); none once the
+   * draft is closed, or for goods the supplier ships direct. Which pallets: the ones its pick list
+   * was printed with, else the line's job pallets, then the oldest free ones.
    */
   picks: Schema.Array(DraftPick),
   /** The order line is no longer open (shipped, closed or cancelled since). */
@@ -1098,6 +1161,8 @@ export const ConfirmDraftDespatchPayload = Schema.Struct({
         palletCount: Schema.optionalKey(
           Schema.Int.check(within("pallets")).check(Schema.isGreaterThanOrEqualTo(0)),
         ),
+        /** The pallets loaded, as on `createDespatch`. Omit for the ones on the pick list. */
+        pallets: Schema.optionalKey(Schema.Array(DespatchPalletInput).check(Schema.isMinLength(1))),
         completeLine: Schema.optionalKey(Schema.Boolean),
         /** As on `createDespatch`: the customer's PO for a line that has none. */
         customerPo: Schema.optionalKey(Schema.String),
@@ -1338,6 +1403,13 @@ export class DespatchRpcs extends RpcGroup.make(
     },
     success: OrderNote,
     error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  /** The pallets each order line can ship from, for whoever says which were loaded. */
+  Rpc.make("listLinePallets", {
+    payload: {
+      salesOrderLineIds: Schema.Array(RowId).check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+    },
+    success: Schema.Array(OrderLinePallets),
   }),
   Rpc.make("createDraftDespatch", {
     payload: CreateDraftDespatchPayload,

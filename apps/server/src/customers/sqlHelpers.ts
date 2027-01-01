@@ -61,7 +61,9 @@ export const partFound = (
       ? [
           sql`(p.deckle_16ths = ${size.width16ths}
                AND trim_scale(p.chop_16ths / 16.0)::text LIKE ${startsPattern(size.length)}
-               AND p.part_no ILIKE ${containsPattern(size.rest)})`,
+               -- "ECT 32 C" is the grade "ECT32 C".
+               AND replace(p.part_no, ' ', '')
+                     ILIKE ${containsPattern(size.rest.replace(/\s+/g, ""))})`,
         ]
       : []),
   ]);

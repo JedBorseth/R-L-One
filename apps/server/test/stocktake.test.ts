@@ -1107,4 +1107,89 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       expect(refused).toMatchObject({ _tag: "Forbidden", permission: "stock.view" });
     }),
   );
+
+  it.effect("counts a pallet found in another location by moving it there", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const client = yield* RpcTest.makeClient(StocktakeRpcs);
+      const [here, there] = [yield* location(), yield* location()];
+      const part = yield* stock.createPart({ kind: "other", partNo: zz("M") });
+      const found = (quantityDelta: number, locationCode: string) =>
+        stock.adjustStock({
+          confirmSharedStock: true,
+          partId: part.id,
+          quantityDelta,
+          reasonText: "opening",
+          locationCode,
+        });
+      yield* found(10, here);
+      const stray = yield* found(25, there);
+      const take = yield* client.createStocktake({ scope: "material", locationCode: here });
+      const count = (act: "ask" | "move") =>
+        client.recordStocktakeCount({
+          stocktakeId: take.id,
+          code: `P${stray.id}`,
+          quantity: 24,
+          elsewhere: { at: here, act },
+        });
+
+      // Asked first: nothing is saved or moved.
+      expect(yield* count("ask").pipe(Effect.flip)).toMatchObject({
+        _tag: "PalletElsewhere",
+        palletId: stray.id,
+        locationCode: there,
+        quantity: 25,
+        at: here,
+        canLeave: false,
+      });
+      expect((yield* stock.listPallets({ palletId: stray.id }))[0]!.locationCode).toBe(there);
+
+      yield* count("move");
+      expect((yield* stock.listPallets({ palletId: stray.id }))[0]).toMatchObject({
+        locationCode: here,
+        quantity: 25,
+      });
+      yield* client.recordStocktakeCount({
+        stocktakeId: take.id,
+        lineId: take.lines[0]!.id,
+        quantity: 10,
+        ifCounted: "add",
+        countsSeen: (yield* client.listStocktakeCounts({ stocktakeId: take.id })).map((c) => c.id),
+      });
+      yield* client.postStocktake({ id: take.id });
+      const moves = yield* stock.listStockMovements({ partId: part.id });
+      // A move, and the one missing: not 25 lost there and 24 gained here.
+      expect(
+        moves
+          .filter((m) => m.reasonText !== "opening")
+          .map((m) => [m.type, m.quantityDelta, m.locationCode])
+          .reverse(),
+      ).toEqual([
+        ["transfer_out", -25, there],
+        ["transfer_in", 25, here],
+        ["stocktake", -1, here],
+      ]);
+    }),
+  );
+
+  it.effect("moves an empty pallet found with goods on it", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const client = yield* RpcTest.makeClient(StocktakeRpcs);
+      const [here, there] = [yield* location(), yield* location()];
+      const part = yield* stock.createPart({ kind: "other", partNo: zz("M") });
+      const adjust = { confirmSharedStock: true, partId: part.id, reasonText: "opening" };
+      yield* stock.adjustStock({ ...adjust, quantityDelta: 10, locationCode: here });
+      const gone = yield* stock.adjustStock({ ...adjust, quantityDelta: 5, locationCode: there });
+      yield* stock.adjustStock({ ...adjust, quantityDelta: -5, palletId: gone.id });
+      const take = yield* client.createStocktake({ scope: "material", locationCode: here });
+      const counted = yield* client.recordStocktakeCount({
+        stocktakeId: take.id,
+        code: String(gone.id),
+        quantity: 5,
+        elsewhere: { at: here, act: "move" },
+      });
+      expect(counted.line).toMatchObject({ partId: part.id, locationCode: here });
+    }),
+  );
 });

@@ -202,6 +202,7 @@ describe("reading the typed text", () => {
     ["sup 7", "supplier"],
     ["supplier 7", "supplier"],
     ["part 7", "part"],
+    ["pallet 274", "pallet"],
     ["sample ZZP1000", "sample"],
     ["complaint 7", "complaint"],
   ])("“%s” looks for one kind", (text, kind) => {

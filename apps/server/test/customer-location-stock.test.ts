@@ -298,6 +298,66 @@ layer(
     }),
   );
 
+  it.effect("moves several pallets at once, and tells the second mover where one has gone", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const { partId } = yield* customerWithPart();
+      const stem = zz("L").slice(0, 8);
+      const [dock, rack, yard] = [
+        yield* fixtures.referenceCode("location", `${stem}-D`),
+        yield* fixtures.referenceCode("location", `${stem}-R`),
+        yield* fixtures.referenceCode("location", `${stem}-Y`),
+      ];
+      const pallets = [5, 6, 7].map((quantityDelta) =>
+        stock.adjustStock({ partId, quantityDelta, reasonText: "found", locationCode: dock }),
+      );
+      const ids = (yield* Effect.all(pallets)).map((p) => p.id);
+      const move = (moved: ReadonlyArray<number>, from: string, to: string) =>
+        stock.movePallets({ moves: moved.map((palletId) => ({ palletId, from, to })) });
+      const whereabouts = Effect.map(stock.listPallets({ partId }), (all) =>
+        ids.map((id) => all.find((p) => p.id === id)!.locationCode),
+      );
+
+      const moved = yield* move(ids, dock, rack);
+      expect(moved.map((p) => [p.id, p.locationCode])).toEqual(ids.map((id) => [id, rack]));
+      // Undone: the same moves the other way round.
+      yield* move(ids, rack, dock);
+      expect(yield* whereabouts).toEqual([dock, dock, dock]);
+
+      // Somebody else takes one to the yard; whoever still sees it on the dock is told.
+      yield* stock.movePallet({ palletId: ids[0]!, from: dock, locationCode: yard });
+      const told = yield* move(ids, dock, rack).pipe(Effect.flip);
+      expect(told).toMatchObject({
+        _tag: "PalletsMoved",
+        pallets: [{ palletId: ids[0], from: dock, locationCode: yard, movedBy: "ZZ Test" }],
+      });
+      expect(yield* whereabouts).toEqual([yard, dock, dock]);
+      // Already where it was going: there is nothing to tell.
+      yield* move(ids, dock, yard);
+      expect(yield* whereabouts).toEqual([yard, yard, yard]);
+
+      // A location is found however it is typed, a pallet by its number, and the audit says where.
+      const typed = `${stem.toLowerCase()}-y `;
+      expect(yield* stock.listPallets({ partId, locationCode: typed })).toHaveLength(3);
+      expect((yield* stock.listPallets({ palletId: ids[1]! })).map((p) => p.quantity)).toEqual([6]);
+      const audit = yield* stock.listStockMovements({ partId });
+      expect(
+        audit
+          .filter((m) => m.palletId === ids[0])
+          .map((m) => [m.quantityDelta, m.locationCode])
+          .reverse(),
+      ).toEqual([
+        [5, dock],
+        [-5, dock],
+        [5, rack],
+        [-5, rack],
+        [5, dock],
+        [-5, dock],
+        [5, yard],
+      ]);
+    }),
+  );
+
   it.effect("pages the location reports with no cap, every row once and in order", () =>
     Effect.gen(function* () {
       const stock = yield* RpcTest.makeClient(StockRpcs);

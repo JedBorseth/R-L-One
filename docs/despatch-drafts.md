@@ -24,6 +24,19 @@ drafts are listed on the Shipping screen's "Draft notes" tab.
 
 An order line (or one call-off instalment) is on one open draft at a time.
 
+### The pick list
+
+The note names the pallets to fetch: number, location and quantity, in walking order (by
+location in the order Setup lists them, then pallet number). *Which* pallets is another rule:
+the line's job pallets first, then free pallets of the part, those bought for the line before
+the oldest, and those named on another open draft's printed list last.
+
+Printing keeps the pallets (`draft_despatch_picks`), so what the picker carries and what
+confirming takes are the same however the stock moves in between; a pallet used up since is made
+up from the rest. Confirming shows them under each line, each with the quantity that went: change
+one for a short pick, or open **other pallets** and say which went instead. The stock leaves the
+pallets named, where they stand. Create BOL shows and takes them the same way.
+
 Printing a draft note from its print page records when and by whom (`printed_at`,
 `printed_by`; `markDraftDespatchPrinted`); the draft's page shows it. The delivery board's
 **Print BOL** makes and prints drafts from the board ([transport.md](transport.md), "Delivery

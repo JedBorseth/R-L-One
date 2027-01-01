@@ -83,6 +83,8 @@ const parseQuery = (query: string) => {
      * anything up ("zz", "a b"), so only a kind's newest documents are searched for them.
      */
     short: !words.some((w) => /[\p{L}\p{N}]{3}/u.test(w)),
+    /** The pallet a number names, as its load tag has it: "274" or "#274". */
+    palletId: /^#?\d{1,9}$/.test(text) ? Number(text.replace("#", "")) : null,
     /** The digits of something punctuated like a phone number. */
     phone: digits.length >= 7 && /^[\d\s()+./-]+$/.test(text) ? digits : null,
     /** Numbers that count as exact: all of it, any word, and 0042 as 42 (a quote's number). */
@@ -242,8 +244,26 @@ export class SearchRepo extends Context.Service<
               : sql`${fromIndex(sql`NOT k.phones AND`, allWords)} ${fromIndex(sql`k.phones AND`, phone)}`
           }`;
 
+        // Pallets are no documents: they change with every movement, and are only ever looked for
+        // by the whole number on their load tag. Board is kept by the sheet, not by pallet.
+        const pallet =
+          query.palletId === null || !kinds.includes("pallet")
+            ? sql``
+            : sql`
+              UNION ALL
+              SELECT ${kinds.indexOf("pallet")}::int, 0, 'pallet', pa.id::text, '#' || pa.id,
+                     concat_ws(' · ', p.part_no, nullif(p.description, '')),
+                     CASE WHEN pa.quantity > 0
+                          THEN concat_ws(' · ', 'At ' || pa.location_code,
+                                         trim_scale(pa.quantity)::text || ' on it',
+                                         'job ' || pa.works_order_no)
+                          ELSE 'Used up; last at ' || pa.location_code END,
+                     p.customer_code, '', pa.quantity > 0, NULL::date, pa.id::bigint
+              FROM pallets pa JOIN parts p ON p.id = pa.part_id
+              WHERE pa.id = ${query.palletId}::int AND p.kind <> 'board'`;
+
         return sql`
-            WITH found AS (
+            WITH documents AS (
               SELECT DISTINCT ON (k.ord, d.key) k.ord, d.rank, ${columns}
               FROM ${kindRows(kinds)}
               CROSS JOIN LATERAL (
@@ -251,6 +271,7 @@ export class SearchRepo extends Context.Service<
               ) d
               ORDER BY k.ord, d.key, d.rank
             ),
+            found AS (SELECT * FROM documents ${pallet}),
             placed AS (
               SELECT *, min(rank) OVER (PARTITION BY ord) AS best,
                      row_number() OVER (PARTITION BY ord ORDER BY rank, ${newestFirst}) AS place

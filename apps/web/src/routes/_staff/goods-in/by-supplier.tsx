@@ -23,6 +23,11 @@ import { Page, Section } from "@/components/page";
 import type { PalletRow } from "@/components/production/pallet-quantities";
 import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
 import { LinePallets, takesPallets, typedPallets } from "@/components/purchasing/receipt-pallets";
+import {
+  ReceivingLocationField,
+  takesLocation,
+  useReceivingLocation,
+} from "@/components/purchasing/receiving-location";
 import { QueryView } from "@/components/query-view";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { Button } from "@/components/ui/button";
@@ -156,6 +161,7 @@ function DeliveryForm({
   const canReceive = useAccess().can("goods.receive");
   const goodsReceived = useGoodsReceived();
   const receive = useAtomSet(receiveSupplierDeliveryAtom, { mode: "promiseExit" });
+  const putIn = useReceivingLocation();
   const [adviceNo, setAdviceNo] = useState("");
   const [receivedOn, setReceivedOn] = useState(todayIso());
   const [entries, setEntries] = useState<Record<number, Entry>>({});
@@ -241,6 +247,7 @@ function DeliveryForm({
         poLineId: row.id,
         quantity,
         ...(pallets ? { pallets } : {}),
+        ...(putIn.code && takesLocation(row.poType, row) ? { locationCode: putIn.code } : {}),
         ...(entry.close ? { markComplete: true } : {}),
         ...(isOver ? { acceptOverReceipt: true } : {}),
       });
@@ -485,6 +492,9 @@ function DeliveryForm({
               onChange={(e) => setReceivedOn(e.target.value)}
             />
           </div>
+          {rows.some((row) => takesLocation(row.poType, row)) && (
+            <ReceivingLocationField id="delivery-put-in" location={putIn} />
+          )}
         </div>
       )}
       <DataTable rows={rows} columns={columns} rowKey={(row) => row.id} />

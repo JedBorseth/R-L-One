@@ -17,6 +17,7 @@ export const SEARCH_KINDS = [
   "invoice",
   "supplier",
   "part",
+  "pallet",
   "contact",
   "supplier_contact",
   "goods_receipt",
@@ -53,6 +54,7 @@ export const SEARCH_KIND_PERMISSIONS: { readonly [Kind in SearchKind]: Permissio
   invoice: "invoicing.view",
   supplier: "purchasing.view",
   part: "stock.view",
+  pallet: "stock.view",
   contact: "sales.view",
   supplier_contact: "purchasing.view",
   goods_receipt: "purchasing.view",
@@ -78,7 +80,7 @@ export const SearchHit = Schema.Struct({
   kind: SearchKind,
   /**
    * What the record's page is opened by: its document number, its account code, or the id
-   * of a part, contact, tool, supplier invoice, return, sample, request or complaint.
+   * of a part, pallet, contact, tool, supplier invoice, return, sample, request or complaint.
    */
   key: Schema.String,
   /** The number or code people know it by ("1042", "ZZACME", a part number, a sample's item); "" for a contact. */
