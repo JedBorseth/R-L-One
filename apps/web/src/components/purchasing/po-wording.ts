@@ -14,7 +14,7 @@ import {
 import { gradeLiner, HEX_FLUTE, parseStockGrade } from "@rl-one/domain/quoting";
 import { drawingLabel } from "@/components/app/drawing-badge";
 import type { AddressLike } from "@/components/print/print-page";
-import { formatMoney, formatNumber, price } from "@/lib/format";
+import { formatMoney, formatNumber, linePrice } from "@/lib/format";
 import { describePartNo, parseBoardPartNo, sizeInches } from "@/lib/units";
 
 /**
@@ -53,15 +53,14 @@ export const formatAmount = (value: number | null, currency = "CAD") => {
 };
 
 /**
- * A unit price as it was entered, two decimals to four ("$61.255"): rounded to the cent, the
- * supplier's total would not come from the price they read.
+ * A unit price as it was entered, up to four decimals ("$61.255"): rounded to the cent, the
+ * supplier's total would not come from the price they read. A price each has at least three
+ * ("$1.050"), as on our other documents; one per MSF, 100 or 1,000 at least two.
  */
-export const formatUnitPrice = (value: number | null, currency = "CAD") => {
-  if (value === null) return "—";
-  const cents = Math.round(value * 100) / 100;
-  if (Math.abs(value - cents) < 0.00005) return formatAmount(value, currency);
-  return formatAmount(value, currency).replace(/[\d,]+\.\d+/, price(value));
-};
+export const formatUnitPrice = (value: number | null, currency = "CAD", each = false) =>
+  value === null
+    ? "—"
+    : formatAmount(value, currency).replace(/[\d,]+\.\d+/, linePrice(value, each ? 1 : 0));
 
 /** How a unit reads to a supplier: one, several, and what a price is for. */
 const UNIT_WORDS: Readonly<
@@ -179,10 +178,11 @@ export const isUnpriced = (line: PurchaseOrderLine) =>
  * A line's price as the supplier reads it, "$61.255 / MSF". A line with no price says so: at
  * "$0.00" the supplier may take it as the price agreed.
  */
-export const linePriceText = (line: PurchaseOrderLine, currency: string) =>
-  isUnpriced(line)
-    ? "Price to be confirmed"
-    : `${formatUnitPrice(line.price, currency)} ${priceBasisText(line)}`;
+export const linePriceText = (line: PurchaseOrderLine, currency: string) => {
+  if (isUnpriced(line)) return "Price to be confirmed";
+  const basis = priceBasisText(line);
+  return `${formatUnitPrice(line.price, currency, basis === "each")} ${basis}`;
+};
 
 /** The order's total; an order with nothing priced yet has none to print. */
 export const totalText = (order: PurchaseOrder) =>

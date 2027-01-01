@@ -29,6 +29,7 @@ import {
   type ListDespatchableLinesPayload,
   type ListDespatchesPayload,
   laterDate,
+  lotUnitValue,
   NotFound,
   OrderInstructions,
   type OrderLinePallets,
@@ -57,6 +58,7 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern, customerMatches } from "../customers/sqlHelpers.ts";
 import {
@@ -135,8 +137,10 @@ const SHIPS_TO_COUNTRY = `
             WHERE sda.id = d.delivery_address_id), ${ADDRESS_COUNTRY("c")})`;
 
 /**
- * The goods of BOL `d` for its commercial invoice (`DespatchCustoms`), at the orders' prices:
- * goods made without invoicing are worth what they are worth to customs too.
+ * The goods of BOL `d` for its commercial invoice (`DespatchCustoms`), at the price its invoice
+ * `i` bills, which may have been corrected since the order. Goods it doesn't price (made without
+ * invoicing, billed ahead) are at the order's: they are worth that to customs too. So is a lot,
+ * which the invoice bills whole on the first shipment.
  */
 const CUSTOMS_LINES = `
   SELECT dl.id AS "despatchLineId",
@@ -147,9 +151,14 @@ const CUSTOMS_LINES = `
          (sol.order_type = 'bought_in'
           OR coalesce((dl.kept_item ->> 'boughtIn')::boolean, cv.bought_in, true)) AS "boughtIn",
          so.currency_code AS "currencyCode",
-         round(CASE WHEN ${IS_LOT_UNIT("sol.price_unit_code")}
+         CASE WHEN NOT lot.priced
+              THEN priced_value(1, coalesce(il.price, sol.price),
+                                coalesce(il.price_unit_code, sol.price_unit_code))
+         END::float8 AS "priceEach",
+         round(CASE WHEN lot.priced
                     THEN sol.price * dl.quantity / greatest(sol.quantity, dl.quantity)
-                    ELSE priced_value(dl.quantity, sol.price, sol.price_unit_code)
+                    ELSE priced_value(dl.quantity, coalesce(il.price, sol.price),
+                                      coalesce(il.price_unit_code, sol.price_unit_code))
                END, 2)::float8 AS value
   FROM despatch_lines dl
   JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
@@ -157,6 +166,13 @@ const CUSTOMS_LINES = `
   JOIN parts p ON p.id = dl.part_id
   LEFT JOIN spec_versions cv ON cv.id = p.spec_version_id
   LEFT JOIN specs cs ON cs.id = cv.spec_id
+  LEFT JOIN LATERAL (
+    SELECT l.price, l.price_unit_code FROM invoice_lines l
+    WHERE l.invoice_id = i.id AND i.status <> 'void' AND l.despatch_line_id = dl.id
+      AND NOT l.is_charge AND l.price > 0 AND NOT ${IS_LOT_UNIT("l.price_unit_code")}
+    ORDER BY l.id LIMIT 1) il ON true
+  CROSS JOIN LATERAL (
+    SELECT il.price IS NULL AND ${IS_LOT_UNIT("sol.price_unit_code")} AS priced) lot
   WHERE dl.despatch_no = d.despatch_no`;
 
 /** A despatch note's summary columns over `SUMMARY_FROM`. */
@@ -301,8 +317,10 @@ const decodeSummaries = Schema.decodeUnknownEffect(
 const decodeJsonLines = decodeJsonRows(DespatchLine);
 const decodeCustomsLines = decodeJsonRows(
   Schema.Struct({
-    ...CustomsLine.fields,
+    ...Struct.omit(CustomsLine.fields, ["unitValue"]),
     value: Schema.Number,
+    /** Null for a lot. */
+    priceEach: Schema.NullOr(Schema.Number),
     boughtIn: Schema.Boolean,
     currencyCode: Schema.String,
   }),
@@ -1001,8 +1019,9 @@ export class DespatchService extends Context.Service<
                 importerTaxNo: proof.importerTaxNo,
                 // One BOL's orders are in one currency (`create` refuses others).
                 currencyCode: customsLines[0]?.currencyCode ?? "CAD",
-                lines: customsLines.map(({ boughtIn, currencyCode: _, ...l }) => ({
+                lines: customsLines.map(({ boughtIn, currencyCode: _, priceEach, ...l }) => ({
                   ...l,
+                  unitValue: priceEach ?? lotUnitValue(l.value, l.quantity),
                   originCountry: originOf({ originCountry: l.originCountry, boughtIn }),
                 })),
                 total: Math.round(customsLines.reduce((sum, l) => sum + l.value * 100, 0)) / 100,

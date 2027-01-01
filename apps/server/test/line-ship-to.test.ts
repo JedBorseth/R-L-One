@@ -186,17 +186,32 @@ layer(
         currencyCode: "CAD",
         // A quarter of the lot shipped is worth a quarter of its price at the border.
         lines: [
-          { quantity: 250, hsCode: "4819.10", originCountry: "CA", value: 500 },
-          { quantity: 100, hsCode: "", originCountry: "CA", value: 225 },
+          { quantity: 250, hsCode: "4819.10", originCountry: "CA", unitValue: 2, value: 500 },
+          { quantity: 100, hsCode: "", originCountry: "CA", unitValue: 2.25, value: 225 },
         ],
         total: 725,
+      });
+      // Its invoice's price was corrected: customs reads what the customer is billed.
+      yield* sql`
+        UPDATE invoice_lines SET price = 1.0525 WHERE despatch_line_id = ${bol.lines[0]!.id}
+      `;
+      const corrected = yield* despatches.getDespatch({ despatchNo: bol.despatchNo });
+      expect(corrected.customs).toMatchObject({
+        lines: [
+          { quantity: 250, unitValue: 1.0525, value: 263.13 },
+          { quantity: 100, unitValue: 2.25, value: 225 },
+        ],
+        total: 488.13,
       });
       const floor = yield* despatches
         .getDespatch({ despatchNo: bol.despatchNo })
         .pipe(asRoles(["shopfloor"]));
       expect(floor.customs).toMatchObject({
         total: null,
-        lines: [{ value: null }, { value: null }],
+        lines: [
+          { unitValue: null, value: null },
+          { unitValue: null, value: null },
+        ],
       });
 
       const local = yield* despatches.createDespatch({
