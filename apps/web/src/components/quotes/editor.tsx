@@ -1,5 +1,11 @@
 import { useAtomSet } from "@effect/atom-react";
-import { awaitsConversion, type ConvertQuoteResult, partLetter, type Quote } from "@rl-one/domain";
+import {
+  awaitsConversion,
+  type ConvertQuoteResult,
+  type CustomerCode,
+  partLetter,
+  type Quote,
+} from "@rl-one/domain";
 import {
   type Alternative,
   type BaseInputs,
@@ -114,6 +120,7 @@ import { BoardCompareOff } from "./board-picker";
 import { ChangeQuoteTypeDialog } from "./change-type-dialog";
 import { ConvertQuoteDialog } from "./convert-dialog";
 import { CustomerCopyFields } from "./copy-fields";
+import { DuplicateForOtherDialog } from "./duplicate-for-other-dialog";
 import { earlierPricesOf, requoteInHand } from "./earlier-prices";
 import { ApprovalBadge, approvalBesideStatus, isExpired } from "./editor/badges";
 import {
@@ -132,6 +139,7 @@ import {
   type QuoteDraft,
   repricedBy,
   withBreaks,
+  withCustomer,
   withToolingTicks,
 } from "./editor/draft";
 import { ExchangeRatesField } from "./editor/exchange-rates";
@@ -234,6 +242,7 @@ export function QuoteEditor({
     | "submit"
     | "type"
     | "takeBack"
+    | "copy"
     | null
   >(() => {
     if (opens === "requote") {
@@ -525,7 +534,16 @@ export function QuoteEditor({
 
   const [requoteWithIncrease, setRequoteWithIncrease] = useState(false);
   const openDialog = async (
-    which: "won" | "lost" | "convert" | "send" | "requote" | "submit" | "type" | "takeBack",
+    which:
+      | "won"
+      | "lost"
+      | "convert"
+      | "send"
+      | "requote"
+      | "submit"
+      | "type"
+      | "takeBack"
+      | "copy",
     withIncrease = false,
   ) => {
     setRequoteWithIncrease(withIncrease);
@@ -539,7 +557,11 @@ export function QuoteEditor({
     else if (action !== "approve") void openDialog(action);
   };
 
-  const duplicate = async (keepRates: boolean, requestNo?: number) => {
+  const duplicate = async (
+    keepRates: boolean,
+    requestNo?: number,
+    forCustomer?: CustomerCode,
+  ): Promise<void> => {
     if (!(await ensureSaved())) return;
     setBusy("duplicate");
     const exit = await duplicateQuote({
@@ -547,6 +569,7 @@ export function QuoteEditor({
         quoteNo,
         ...(keepRates ? { keepRates } : {}),
         ...(requestNo === undefined ? {} : { requestNo }),
+        ...(forCustomer === undefined ? {} : { customerCode: forCustomer }),
       },
       reactivityKeys: requestNo === undefined ? [quotesKey] : [quotesKey, quoteRequestsKey],
     });
@@ -672,12 +695,7 @@ export function QuoteEditor({
     customerCode: draft.header.customerCode,
   };
   const setHeaderFields = (patch: Partial<QuoteHeaderValue>) =>
-    edit((d) => ({
-      ...d,
-      header: { ...d.header, ...patch },
-      // The address is the old customer's.
-      ...(patch.customerCode === undefined ? {} : { copy: { ...d.copy, shipToAddressId: null } }),
-    }));
+    edit((d) => withCustomer(d, baseline, patch));
   const setCopy = (patch: Partial<QuoteDraft["copy"]>) =>
     edit((d) => ({ ...d, copy: { ...d.copy, ...patch } }));
   const noteIds = { customer: useId(), internal: useId() };
@@ -1149,6 +1167,7 @@ export function QuoteEditor({
               onSubmit={maySubmitAnyway ? () => void openDialog("submit") : undefined}
               onPrint={print}
               onDuplicate={duplicate}
+              onDuplicateForOther={() => void openDialog("copy")}
               onChangeType={() => openDialog("type")}
               ownRates={ownRates}
               onDelete={() => setDialog("delete")}
@@ -1571,6 +1590,15 @@ export function QuoteEditor({
         onOpenChange={(o) => setDialog(o ? "type" : null)}
         onDone={(q) => q && accept(q)}
       />
+      <DuplicateForOtherDialog
+        open={dialog === "copy"}
+        onOpenChange={(o) => setDialog(o ? "copy" : null)}
+        quote={saved}
+        onPick={async (code) => {
+          await duplicate(false, undefined, code);
+          setDialog(null);
+        }}
+      />
       <Dialog open={dialog === "delete"} onOpenChange={(o) => setDialog(o ? "delete" : null)}>
         <DialogContent>
           <DialogHeader>
@@ -1619,6 +1647,7 @@ function EditorActions({
   onSubmit,
   onPrint,
   onDuplicate,
+  onDuplicateForOther,
   onChangeType,
   ownRates,
   onDelete,
@@ -1644,6 +1673,8 @@ function EditorActions({
    * the quote request named.
    */
   readonly onDuplicate: (keepRates: boolean, requestNo?: number) => void;
+  /** Asks which other customer a copy is for. */
+  readonly onDuplicateForOther: () => void;
   /** Moves a Custom quote to the type it really is. */
   readonly onChangeType: () => void;
   /** The saved quote's exchange rates when they are not Setup's; null when they are. */
@@ -1750,6 +1781,12 @@ function EditorActions({
               <DropdownMenuItem onSelect={() => onDuplicate(false)}>
                 <CopyIcon />
                 Duplicate
+              </DropdownMenuItem>
+            )}
+            {canDuplicate && quote.customerCode !== null && (
+              <DropdownMenuItem onSelect={onDuplicateForOther}>
+                <CopyIcon />
+                Duplicate for another customer
               </DropdownMenuItem>
             )}
             {canDuplicate && quote.quoteRequestNo !== null && (

@@ -6,6 +6,7 @@ import type {
   LinePriceOption,
   OrderLinePreview,
   PreviewOrderLineInput,
+  PriceCurrency,
   SalesOrderEntryType,
 } from "@rl-one/domain";
 import { fluteMismatch, palletEstimate } from "@rl-one/domain";
@@ -65,6 +66,7 @@ import {
   parseQuantity,
   priceNote,
   rollBackOf,
+  savedPriceText,
 } from "./line-draft";
 import { lineElementId } from "./use-entry-lines";
 
@@ -168,6 +170,7 @@ export function LineCard({
   otherQuantity = 0,
   focus = false,
   columns,
+  currency,
   problem,
   onChange,
   onRemove,
@@ -191,6 +194,8 @@ export function LineCard({
   readonly focus?: boolean;
   /** `lineColumns` of the order's currency. */
   readonly columns: string;
+  /** What the order is in, for the price box to show before the line's first price arrives. */
+  readonly currency: PriceCurrency;
   readonly problem: string | null;
   readonly onChange: (key: number, patch: Partial<LineDraft>) => void;
   readonly onRemove: (key: number) => void;
@@ -266,8 +271,11 @@ export function LineCard({
   ]
     .filter(Boolean)
     .join(" · ");
+  // The same box from the start: one that gained its C$ box with the first price would be a new
+  // box, and whoever was typing in it would lose their place.
+  const pricedIn = shown ?? currency;
   const unitText = `${priceUnit(units, item.priceUnitCode)}${
-    shown && shown.currencyCode !== "CAD" ? ` (${shown.currencyCode})` : ""
+    pricedIn.currencyCode === "CAD" ? "" : ` (${pricedIn.currencyCode})`
   }`;
 
   return (
@@ -335,7 +343,7 @@ export function LineCard({
           className={CELL_FIELD}
         >
           <PriceInput
-            twin={shown ? cadTwin(shown) : null}
+            twin={cadTwin(pricedIn)}
             stacked
             id={`${id}-price`}
             inputMode="decimal"
@@ -351,8 +359,12 @@ export function LineCard({
                 : (line.priceText ?? (shown?.proposed ? String(shown.proposed.price) : ""))
             }
             onChange={(e) => change({ priceText: e.target.value, acceptBelowMinimum: false })}
-            // Emptied: back to the price on file.
-            onBlur={() => line.priceText?.trim() === "" && change({ priceText: null })}
+            onBlur={() => {
+              if (line.priceText === null) return;
+              // Emptied: back to the price on file. Else it shows what the order will save.
+              const kept = line.priceText.trim() === "" ? null : savedPriceText(line.priceText);
+              if (kept !== line.priceText) change({ priceText: kept });
+            }}
           />
           {shown && (
             <span className="sr-only">

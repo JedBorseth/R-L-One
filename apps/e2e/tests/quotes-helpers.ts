@@ -150,7 +150,7 @@ export interface QuoteRef {
 /** A quote made through the RPC (a partition prices without a board price book). */
 export async function newQuote(
   request: APIRequestContext,
-  input: { quoteType: string; customerCode?: string; title?: string },
+  input: { quoteType: string; customerCode?: string; title?: string; yourRef?: string },
 ) {
   return rpc<QuoteRef & { title: string }>(request, "createQuote", input);
 }

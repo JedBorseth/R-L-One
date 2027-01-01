@@ -1,6 +1,7 @@
 import type { PriceBook } from "@rl-one/domain";
 import { DEFAULT_BOARD_GRADE, gradeLabel } from "@rl-one/domain/quoting";
 import { type ReactNode, useId, useState } from "react";
+import { KeepOpen } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -71,6 +72,7 @@ export function SaveDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
+        <KeepOpen while={saving} />
         <form
           className="space-y-4"
           onSubmit={(e) => {
@@ -347,6 +349,7 @@ export function NewBookDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
+        <KeepOpen while={saving} />
         <form
           className="space-y-4"
           onSubmit={(e) => {

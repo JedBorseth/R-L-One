@@ -309,8 +309,10 @@ backup taken first. Neither leaves a record of what it did.
 
 - *Copy* (`cloneSpec`) makes a new pending spec from a version, for the same customer or
   another: the design, route, quantity breaks and charges. Customer prices, parts, orders and
-  stock stay with the original. For another customer the delivery address and contact are
-  left blank.
+  stock stay with the original. For another customer, whatever is the first customer's is left
+  behind (`SpecRepo.leaveCustomerBehind`): their references, address, contact, print plate,
+  special requirements, notes, fixed prices and minimums, the pallet they fixed and what it
+  costs, and tooling their order paid for. What the box is and how it is made is kept.
 - *Move* (`moveSpec`) refuses a spec that has an open order line, an open works order, an
   open purchase order line or stock on any version, rather than moving them with it. When it
   goes ahead, every version moves; its parts move with it, so repeat orders and stock are the

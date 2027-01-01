@@ -5,7 +5,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
-import { useDirtyDialog } from "@/components/confirm";
+import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { MAX_JOB_QUANTITY } from "@/components/production/job-lifecycle-dialogs";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -73,6 +73,7 @@ function NewStockJobFields({
   const dueOn = duePicked ?? proposedDue ?? "";
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
+  useSavingDialog(busy);
   const [error, setError] = useState<string | null>(null);
   const qty = Number(quantity);
   const tooMany = qty > MAX_JOB_QUANTITY;

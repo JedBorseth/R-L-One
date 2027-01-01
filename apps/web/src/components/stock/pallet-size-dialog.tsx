@@ -3,6 +3,7 @@ import { type EmptyPalletSize, kgToLb, lbToKg } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
+import { useSavingDialog } from "@/components/confirm";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
@@ -112,6 +113,7 @@ function PalletSizeForm({
   const [active, setActive] = useState(size?.active ?? true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useSavingDialog(busy);
   const shownCode = size ? size.code : codeTyped ? code : codeFrom(description);
 
   const save = async () => {

@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema";
 import { CheckIcon, EllipsisIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/confirm";
+import { ConfirmDialog, useSavingDialog } from "@/components/confirm";
 import { describeCustomerError, failureOf } from "@/components/customers/customer-meta";
 import { useAppForm } from "@/components/form";
 import { CustomerPicker } from "@/components/quotes/quote-header";
@@ -653,6 +653,7 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
   );
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  useSavingDialog(saving);
   const id = useId();
 
   const submit = async () => {

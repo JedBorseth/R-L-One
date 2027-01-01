@@ -7,6 +7,7 @@ import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { QueryView } from "@/components/query-view";
+import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { QField } from "@/components/quotes/fields";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { QuoteTypePicker } from "@/components/quotes/type-picker";
@@ -98,6 +99,8 @@ function NewQuoteForm({ request }: { readonly request?: QuoteRequest }) {
   const [yourRef, setYourRef] = useState("");
   const [pending, setPending] = useState<QuoteTypeId | null>(null);
   const pendingRef = useRef(false);
+  /** Set while this screen opens the quote it has made, which loses nothing. */
+  const leaving = useRef(false);
   const ids = { customer: useId(), title: useId(), yourRef: useId() };
 
   const pick = async (quoteType: QuoteTypeId) => {
@@ -116,6 +119,7 @@ function NewQuoteForm({ request }: { readonly request?: QuoteRequest }) {
       reactivityKeys: [quotesKey, quoteRequestsKey],
     });
     if (Exit.isSuccess(exit)) {
+      leaving.current = true;
       await navigate({
         to: "/quotes/$quoteNo",
         params: { quoteNo: String(exit.value.quoteNo) },
@@ -170,6 +174,15 @@ function NewQuoteForm({ request }: { readonly request?: QuoteRequest }) {
         </div>
       </Panel>
       <QuoteTypePicker onPick={pick} pending={pending} />
+      <LeaveGuard
+        shouldBlock={() =>
+          !leaving.current &&
+          (title.trim() !== (request?.title ?? "").trim() ||
+            yourRef.trim() !== "" ||
+            customerCode !== (request?.customerCode ?? search.customer ?? null))
+        }
+        description="This quote has not been started. Leaving now throws away what you have typed."
+      />
     </>
   );
 }

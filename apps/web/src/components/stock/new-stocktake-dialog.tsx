@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 import { ClipboardCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { KeepOpen } from "@/components/confirm";
 import { Refusal } from "@/components/refusal";
 import { accountCode, LocationFilter } from "@/components/report/stock-filters";
 import { Button } from "@/components/ui/button";
@@ -98,6 +99,7 @@ export function NewStocktakeDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[480px]">
+        <KeepOpen while={saving} />
         <form
           className="grid gap-4"
           onSubmit={(event) => {

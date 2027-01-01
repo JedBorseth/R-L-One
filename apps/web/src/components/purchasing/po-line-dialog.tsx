@@ -33,7 +33,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
-import { useDirtyDialog } from "@/components/confirm";
+import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
@@ -438,6 +438,7 @@ function JobOfLine({
   const was = opened === undefined ? line.worksOrderNo : opened;
   const [job, setJob] = useState(was === null ? "" : String(was));
   const [busy, setBusy] = useState(false);
+  useSavingDialog(busy);
   const [error, setError] = useState<string | null>(null);
   const changed = job.trim() !== (was === null ? "" : String(was));
   useDirtyDialog(changed);
@@ -684,6 +685,7 @@ function LineForm({
   });
   useDirtyDialog(part !== null || board !== null || edit.dirty);
   const [busy, setBusy] = useState(false);
+  useSavingDialog(busy);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const older = part?.specNo != null && (part.versionNo ?? 0) < (part.latestVersionNo ?? 0);
