@@ -7,6 +7,7 @@ import {
   InvoiceRpcs,
   type IsoDate,
   notOnTimeText,
+  onTimeStarted,
   ProductionReportRpcs,
   ProductionRpcs,
   SummaryRpcs,
@@ -457,7 +458,7 @@ layer(
               from: figure.from,
               to: asOf,
             });
-            expect(share).toEqual({
+            expect(share).toMatchObject({
               onTime: figure.onTime,
               counted: figure.delivered + figure.overdue,
             });
@@ -504,7 +505,7 @@ layer(
           despatches
             .despatchTimingCounts({ customerCode, from: day(mon), to: asOf, ...input })
             .pipe(Effect.map((counts) => counts.share));
-        expect(yield* shareOf({})).toEqual({ onTime: 1, counted: 3 });
+        expect(yield* shareOf({})).toMatchObject({ onTime: 1, counted: 3 });
         expect(yield* shareOf({ lateOnly: true })).toBeNull();
         expect(yield* shareOf({ despatchNo: carried.despatchNo })).toBeNull();
 
@@ -563,7 +564,7 @@ layer(
             from: on(-1),
             to,
           });
-          expect(share).toEqual({ onTime: 1, counted: 2 });
+          expect(share).toEqual({ onTime: 1, counted: 2, started: true });
         }
 
         // So does the tile: asked ahead, no more is late than today, and the report agrees.
@@ -572,6 +573,43 @@ layer(
         expect(ahead.month).toMatchObject({ delivered: 0, overdue: now.month.overdue });
         const report = yield* summaries.onTimeDeliveries({ from: ahead.month.from, to: on(40) });
         expect(report.length).toBe(ahead.month.overdue);
+      }),
+    ),
+  );
+
+  it.effect("gives no share for days that haven't started, and still lists what is late", () =>
+    inSnapshot(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const summaries = yield* RpcTest.makeClient(SummaryRpcs);
+        const despatches = yield* RpcTest.makeClient(DespatchRpcs);
+        const [{ today } = { today: "" }] = yield* sql<{ today: string }>`
+          SELECT current_date::text AS today
+        `.pipe(Effect.orDie);
+        const on = (days: number) => day(addDays(today, days));
+        const customerCode = yield* fixtures.customer();
+        const spec = yield* fixtures.spec(customerCode);
+        const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+        const short = yield* orderLine(customerCode, partId, on(-1));
+
+        // From today on there is a share, with one late and none on time; from tomorrow there is none.
+        for (const [from, started] of [
+          [on(0), true],
+          [on(1), false],
+        ] as const) {
+          const input = { customerCode, from, to: on(9) };
+          const { share } = yield* despatches.despatchTimingCounts(input);
+          expect(share).toEqual({ onTime: 0, counted: 1, started });
+          expect(onTimeStarted(from)).toBe(started);
+          const rows = yield* summaries.onTimeDeliveries(input);
+          expect(rows.map((r) => [r.salesOrderLineId, r.result])).toEqual([[short, "not_shipped"]]);
+        }
+
+        // Asked for a day whose week and month are both ahead, the tile has neither share.
+        const { week, month } = (yield* summaries.morningNumbers({ asOf: on(40) })).onTime!;
+        expect([week.overdue > 0, week.rate, month.rate]).toEqual([true, null, null]);
+        const now = (yield* summaries.morningNumbers({ asOf: on(0) })).onTime!;
+        expect(now.week.rate).not.toBeNull();
       }),
     ),
   );

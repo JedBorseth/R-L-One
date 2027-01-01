@@ -242,14 +242,16 @@ function TimingSummary({ search }: { readonly search: BolsSearch }) {
   if (!AsyncResult.isSuccess(result)) return null;
   const { early, onTime, late, notDelivered, share } = result.value;
   const total = early + onTime + late + notDelivered;
-  if (total === 0) return null;
+  if (total === 0 && share?.started !== false) return null;
   return (
     <div className="text-muted-foreground min-w-0 flex-1 basis-80 space-y-0.5 text-sm">
-      <p data-testid="timing-summary">
-        {formatInteger(total)} {total === 1 ? "line" : "lines"}: {formatInteger(early)} early,{" "}
-        {formatInteger(onTime)} on time, {formatInteger(late)} late
-        {notDelivered > 0 && `, ${formatInteger(notDelivered)} not delivered`}
-      </p>
+      {total > 0 && (
+        <p data-testid="timing-summary">
+          {formatInteger(total)} {total === 1 ? "line" : "lines"}: {formatInteger(early)} early,{" "}
+          {formatInteger(onTime)} on time, {formatInteger(late)} late
+          {notDelivered > 0 && `, ${formatInteger(notDelivered)} not delivered`}
+        </p>
+      )}
       {share && (
         <OnTimeShare {...share} to={search.to}>
           , counted as On-time shipping does: each order line once, late ones not shipped too, and

@@ -269,6 +269,13 @@ test("a load that came back is warned about on its invoice, and its order says i
       await expect(share).toHaveText(says, { timeout: 30_000 });
     }
     await reads("Due", "Delivered", "Off by", "Result");
+    // Dates that haven't started have no percentage, with nothing shipped on them to count either.
+    const ahead = `customer=${code}&from=2099-01-01&to=2099-01-31`;
+    const notStarted = "These dates haven't started yet, so there is no on-time figure.";
+    for (const path of ["/despatches?view=lines&", "/reports/on-time-shipping?"]) {
+      await page.goto(`${path}${ahead}`);
+      await expect(share).toHaveText(notStarted, { timeout: 30_000 });
+    }
     await page.goto(`/orders/${orderNo}`);
 
     await rpc(request, "recordDelivery", {

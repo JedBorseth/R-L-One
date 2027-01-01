@@ -884,10 +884,17 @@ export const DespatchTimingCounts = Schema.Struct({
   /**
    * How many deliveries were on time, of those On-time shipping counts for the same dates (up to
    * today at most), customer, order and items: each order line or call-off once, and not
-   * before it is due (`OnTimeDelivery`). Null for one BOL, or the late ones alone.
+   * before it is due (`OnTimeDelivery`). Null for one BOL, or the late ones alone. While `started`
+   * is false (`onTimeStarted`) the counts are only of what is late now: not a share to show.
    */
   share: Schema.optionalKey(
-    Schema.NullOr(Schema.Struct({ onTime: Schema.Int, counted: Schema.Int })),
+    Schema.NullOr(
+      Schema.Struct({
+        onTime: Schema.Int,
+        counted: Schema.Int,
+        started: Schema.optionalKey(Schema.Boolean),
+      }),
+    ),
   ),
 });
 export type DespatchTimingCounts = typeof DespatchTimingCounts.Type;

@@ -115,7 +115,9 @@ export const OVERVIEW_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "The deliveries behind morningNumbers' on-time shipping for the days from to to, a row " +
       "each: an order line, or one call-off of it, last shipped then, and every one late now " +
-      "with some still to ship. Nothing after today counts: a later to stops at today. result is on_time, late (arrived after its due date, or still on " +
+      "with some still to ship. Nothing after today counts: a later to stops at today, and " +
+      "with a from after today only what is late now is listed, which is no on-time rate. " +
+      "result is on_time, late (arrived after its due date, or still on " +
       "its way past it), not_delivered (refused or brought back) or not_shipped (late, toShip " +
       "left). daysLate is negative when early. customerCode narrows it to one customer.",
   }),
