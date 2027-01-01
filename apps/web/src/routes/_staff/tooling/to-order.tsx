@@ -111,6 +111,10 @@ const whatOf = (need: ToolingNeed) =>
     ? "New cutting die"
     : `New print plates${need.colours.length > 0 ? ` (${need.colours.join(", ")})` : ""}`;
 
+/** The same with a new die's number when its quote or item gives one. */
+const whatWithNumber = (need: ToolingNeed) =>
+  [whatOf(need), need.dieNumber].filter(Boolean).join(" ");
+
 /** When a tooling PO went to its supplier. */
 const sentText = (po: { readonly poSentAt: Date | null }) =>
   po.poSentAt ? formatDate(po.poSentAt) : "Not sent";
@@ -172,7 +176,7 @@ function ToolingToOrderPage() {
       : []),
     {
       header: "Tooling",
-      cell: (n) => <OneLine>{[whatOf(n), n.dieNumber].filter(Boolean).join(" ")}</OneLine>,
+      cell: (n) => <OneLine>{whatWithNumber(n)}</OneLine>,
       sort: whatOf,
     },
     { header: "Item", cell: (n) => <SpecLink specNo={n.specNo} />, sort: (n) => n.specNo },
@@ -573,7 +577,7 @@ function RaiseBody({
         <tbody>
           {needs.map((n) => (
             <tr key={n.id} className="border-t">
-              <td>{whatOf(n)}</td>
+              <td>{whatWithNumber(n)}</td>
               <td>{n.specNo}</td>
               <td>
                 <OneLine className="max-w-52">{n.itemDescription}</OneLine>
@@ -1191,7 +1195,7 @@ function NeedFilePicker({
     <div className="grid gap-2 rounded-lg border p-3" data-testid="raise-need-files">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm font-medium">
-          {whatOf(need)} for {need.specNo}
+          {whatWithNumber(need)} for {need.specNo}
         </span>
         <input
           ref={input}

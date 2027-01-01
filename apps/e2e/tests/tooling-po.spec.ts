@@ -11,8 +11,8 @@ import { rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
-/** A made-up customer's item and a proposal to buy it a new die charged at 300. */
-async function dieToOrder() {
+/** A made-up customer's item, naming its die or not, and a proposal to buy one charged at 300. */
+async function dieToOrder(dieRef = "") {
   const customerCode = testCode(8);
   await sql("INSERT INTO customers (code, name) VALUES ($1, $2)", [
     customerCode,
@@ -25,9 +25,9 @@ async function dieToOrder() {
     [customerCode],
   );
   await sql(
-    `INSERT INTO spec_versions (spec_id, version_no, status, description)
-     VALUES ($1, 1, 'approved', 'ZZ die-cut tray')`,
-    [spec!.id],
+    `INSERT INTO spec_versions (spec_id, version_no, status, description, die_ref)
+     VALUES ($1, 1, 'approved', 'ZZ die-cut tray', $2)`,
+    [spec!.id, dieRef],
   );
   await sql("INSERT INTO tooling_needs (kind, spec_id, charge) VALUES ('die', $1, 300)", [
     spec!.id,
@@ -122,7 +122,8 @@ test("creates a PO from one row with its supplier on file, and opens a blank too
   request,
 }) => {
   test.skip(!canSeedSql, "seeds with SQL: local stack only");
-  const specNo = await dieToOrder();
+  const dieNumber = testCode(9);
+  const specNo = await dieToOrder(dieNumber);
   const supplierCode = testCode(8);
   const supplierName = `ZZ Die Maker ${supplierCode}`;
   await rpc(request, "createSupplier", { code: supplierCode, name: supplierName });
@@ -151,6 +152,10 @@ test("creates a PO from one row with its supplier on file, and opens a blank too
   const raise = page.getByRole("dialog", { name: "Raise tooling PO" });
   await expect(raise.getByRole("combobox", { name: "Supplier" })).toContainText(supplierName);
   await expect(raise).toContainText(`Last bought from ${supplierName}`);
+  // The die is named by its number, as on the list, beside its price.
+  await expect(raise.getByRole("row").filter({ hasText: specNo })).toContainText(
+    `New cutting die ${dieNumber}`,
+  );
   await raise.getByLabel(`Price for New cutting die for ${specNo}`).fill("275");
   await raise.getByRole("button", { name: "Raise PO" }).click();
 

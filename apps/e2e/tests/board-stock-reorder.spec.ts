@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { cellUnder } from "./long-table.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -95,10 +96,9 @@ test("re-orders a stock sheet with its usage, price breaks and the supplier's mi
   await page.goto(`/stock/board?q=${encodeURIComponent(grade)}`);
   const row = page.getByTestId(`board-${partId}`);
   await expect(row).toBeVisible({ timeout: 30_000 });
-  // Usage and weeks of cover sit beside the minimum (Allocated and Required are left out at
-  // this width).
-  await expect(row.getByRole("cell").nth(9)).not.toHaveText("—"); // use / week
-  await expect(row.getByRole("cell").nth(10)).not.toHaveText("—"); // weeks cover
+  // Usage and weeks of cover sit beside the minimum.
+  await expect(await cellUnder(page, "Board inventory", row, "Use / week")).not.toHaveText("—");
+  await expect(await cellUnder(page, "Board inventory", row, "Weeks cover")).not.toHaveText("—");
 
   await row.getByRole("checkbox", { name: `Order ${label}` }).check();
   const size = page.getByTestId(`reorder-${partId}`);
