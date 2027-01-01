@@ -40,7 +40,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKe010` | Customer Order History By Spec | `phase-1` | `done` | 6 |  |
 | `PCKe008d` | My CRM | `phase-1` | `done` | 23 |  |
 | `PCKt030` | Batch Order Entry | `phase-1` | `done` | 7 |  |
-| `PCKt014` | Sales Order | `phase-1` | `e2e` | 38 | The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open). |
+| `PCKt014` | Sales Order | `phase-1` | `e2e` | 39 | The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open). |
 | `PCKt022` | Customer Quote Requests | `phase-1` | `e2e` | 7 | Accepting, declining or replying to a quote request does not email the customer (RL One has no email service); they see the outcome and reply on their status page. |
 | `PCKt023` | Customer Order Requests | `phase-1` | `e2e` | 7 | Accepting, declining or replying to an order request does not email the customer (RL One has no email service); they see the outcome and reply on their status page. |
 | `PCKp033` | Order Acknowledgements | `phase-1` | `done` | 6 |  |
@@ -84,12 +84,12 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `WIPm016` | Production Calendar / Maintain Prod Calendar | `phase-1` | `done` | 11 |  |
 | `WIPm019` | Operators / Maintain Operators | `phase-1` | `done` | 7 |  |
 | `WIPm004` | Reasons / Maintain Reasons | `phase-1` | `done` | 3 |  |
-| `PCKe002` | Outstanding Job Sheets | `phase-1` | `done` | 5 |  |
+| `PCKe002` | Outstanding Job Sheets | `phase-1` | `done` | 6 |  |
 | `PCKe003` | Job Status | `phase-1` | `done` | 6 |  |
 | `PCKe026` | Production Plan / Production Planning | `phase-1` | `e2e` | 5 | The Production plan has no option to include completed jobs. The old screen has a `comporders` box, read as completed orders when the tracker was checked against the code; the screen dump does not say what it does, so the owner should confirm. The RPC takes `includeComplete`, but the screen does not send it (the Production list shows completed jobs, without the plan's due range, supplier and board PO columns). |
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
-| `PCKt024` | Job Status | `phase-1` | `e2e` | 39 | The job sheet prints from the browser; no PDF is stored with the job. |
+| `PCKt024` | Job Status | `phase-1` | `e2e` | 40 | The job sheet prints from the browser; no PDF is stored with the job. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 41 |  |
 | `PCKt011` | Issue Material | `phase-1` | `done` | 11 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `done` | 12 |  |

@@ -33,6 +33,8 @@ Production → **Production**, then press a job. Or type the job number in the s
   red **Die ZZ-101 needs repair** warning when the die or plates its item uses are flagged for
   repair ([Flag a die or plate for repair](die-or-plate-repairs.md)). A
   sample's job shows the request's notes, and **See the request** opens Samples.
+  - **Due …, but planned to finish on …** (red): its last step is planned after the job is due. Plan
+    it sooner, or ask sales for another date.
   - **Reprint needed — earlier copy void** (red): the job changed after its sheet was
     printed (its item, quantity, due date or the order line's instructions); it says what. Press **Print job sheet** and take the old copy off the
     floor. It goes once the sheet is printed again.

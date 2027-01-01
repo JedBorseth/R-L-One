@@ -287,6 +287,68 @@ layer(testLayer(handlers))("order line amendments and multi-line orders", (it) =
     }),
   );
 
+  it.effect("closes a part-shipped line short, leaving its quantity, and ends its job", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { specNo } = yield* setup;
+      const { line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 1000,
+        dueOn: day("2033-06-01"),
+      });
+      const woNo = line.worksOrderNo!;
+      const nothing = yield* client.closeOrderLineShort({ lineId: line.id }).pipe(Effect.flip);
+      expect(nothing).toMatchObject({ _tag: "InvalidState" });
+
+      yield* sql`UPDATE sales_order_lines SET despatched_qty = 800 WHERE id = ${line.id}`;
+      yield* sql`UPDATE job_operations SET booked_qty = 800 WHERE wo_no = ${woNo}`;
+      const closed = yield* client.closeOrderLineShort({ lineId: line.id });
+      expect(closed.status).toBe("complete");
+      expect(closed.lines[0]).toMatchObject({
+        status: "complete",
+        quantity: 1000,
+        despatchedQty: 800,
+      });
+      expect(closed.amendments[0]).toMatchObject({
+        oldQuantity: 1000,
+        newQuantity: 1000,
+        note: "Closed 200 short of 1,000",
+      });
+      // No one makes the rest.
+      const [job] = yield* rows(sql<{ status: string }>`
+        SELECT status FROM works_orders WHERE wo_no = ${woNo}`);
+      expect(job!.status).not.toBe("open");
+      const twice = yield* client.closeOrderLineShort({ lineId: line.id }).pipe(Effect.flip);
+      expect(twice).toMatchObject({ _tag: "InvalidState" });
+    }),
+  );
+
+  it.effect("asks where the boxes left over go before it closes a line short", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const { specNo } = yield* setup;
+      const { line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 1000,
+        dueOn: day("2033-06-01"),
+      });
+      const woNo = line.worksOrderNo!;
+      yield* production.bookToStock({ woNo, quantity: 50, reason: "ZZ counted" });
+      yield* sql`UPDATE sales_order_lines SET despatched_qty = 800 WHERE id = ${line.id}`;
+      const asked = yield* client.closeOrderLineShort({ lineId: line.id }).pipe(Effect.flip);
+      expect(asked._tag).toBe("ValidationFailed");
+      yield* client.closeOrderLineShort({ lineId: line.id, madeStock: "stock" });
+      const [stock] = yield* rows(sql<{ free: number }>`
+        SELECT coalesce(sum(pl.quantity), 0)::float8 AS free
+        FROM pallets pl JOIN sales_order_lines l ON l.part_id = pl.part_id
+        WHERE l.id = ${line.id} AND pl.works_order_no IS NULL`);
+      expect(stock!.free).toBe(50);
+    }),
+  );
+
   it.effect("does not cut a line below its call-off schedule", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

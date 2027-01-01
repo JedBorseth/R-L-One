@@ -77,6 +77,8 @@ export const recordCustomerToldAtom = RlOneClient.mutation("recordCustomerTold")
 /** What happens next about a line due later than promised, and whose job it is. */
 export const setLateOrderStepAtom = RlOneClient.mutation("setLateOrderStep");
 export const cancelOrderLineAtom = RlOneClient.mutation("cancelOrderLine");
+/** Closes a part shipped line with the rest never to ship, and its job with it. */
+export const closeOrderLineShortAtom = RlOneClient.mutation("closeOrderLineShort");
 
 /** Cancels every open line of an order, all or none. */
 export const cancelSalesOrderAtom = RlOneClient.mutation("cancelSalesOrder");

@@ -655,6 +655,7 @@ describe("order-status progress and ETA", () => {
     started: true,
     waitingForMaterials: false,
     planned: true,
+    moreComing: true,
     boughtIn: false,
     readyOn: null,
     stockOnHand: 0,
@@ -715,6 +716,14 @@ describe("order-status progress and ETA", () => {
     expect(eta({ despatchedQty: 1000 })).toBeNull();
     // Finished early but planned late: the plan no longer matters.
     expect(eta({ readyOn: day("2033-03-20"), stockOnHand: 1000 })).toBe("2033-03-04");
+  });
+
+  it("promises no day for a rest that nothing is behind", () => {
+    const short = { despatchedQty: 980, jobStatus: "complete", moreComing: false };
+    expect([progress(short), eta(short)]).toEqual(["part_shipped", null]);
+    // In stock, or another job or PO still to bring it: the day stands.
+    expect(eta({ ...short, stockOnHand: 20 })).toBe("2033-03-04");
+    expect(eta({ ...short, moreComing: true })).toBe("2033-03-04");
   });
 
   it("takes a line with call-offs by its next unshipped one", () => {

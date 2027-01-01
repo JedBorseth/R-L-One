@@ -142,7 +142,7 @@ const statusColumns = (facts: StatusFacts): ReadonlyArray<StatusColumn> => [
   { id: "good", label: "Good booked", align: "right" },
   { id: "scrap", label: "Scrap", align: "right" },
   { id: "status", label: "Status" },
-  ...(facts.late ? ([{ id: "late", label: "Late", priority: 2 }] as const) : []),
+  ...(facts.late ? ([{ id: "late", label: "Late", priority: 1 }] as const) : []),
   ...(facts.turns ? ([{ id: "turn", label: "Turn", priority: 1 }] as const) : []),
   ...(facts.completed ? ([{ id: "completed", label: "Completed", priority: 3 }] as const) : []),
   { id: "done", label: "Done", align: "center" },

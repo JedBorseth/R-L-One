@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { newJob, rpc } from "./print-helpers.ts";
+import { restChoice, restFollows } from "./shipping-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
@@ -78,6 +79,7 @@ test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed ba
   await expect(dialog.getByTestId("despatch-blocked-reason")).toContainText("Use this date anyway");
   await dialog.getByRole("checkbox", { name: `Use ${shownDate(yesterday)} anyway` }).check();
   await expect(submit).toBeEnabled();
+  await restFollows(dialog, ref);
   await submit.click();
   await expect(dialog).toBeHidden();
 
@@ -108,7 +110,7 @@ test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed ba
 });
 
 test("closes a line short and adds the customer's PO the order came without", async ({ page }) => {
-  const { code, orderNo, line } = await readyLine(page, 950);
+  const { code, orderNo, woNo, line } = await readyLine(page, 950);
   await rpc(page.request, "updateSalesOrder", { orderNo, customerPo: "" });
   const ref = `${line.orderNo}/${line.lineNo}`;
   const dialog = await openDialog(page, code, ref);
@@ -116,9 +118,19 @@ test("closes a line short and adds the customer's PO the order came without", as
 
   await dialog.getByLabel(`Customer PO for line ${ref}`).fill(po);
   // 950 of the 1,000 is all there is: nothing more will be made.
-  await expect(dialog.getByText("Close 50 short")).toBeVisible();
-  await dialog.getByRole("checkbox", { name: `Close line ${ref} short` }).check();
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
+  const choice = restChoice(dialog, ref);
+  const ship = dialog.getByRole("button", { name: "Ship and invoice" });
+  // Neither answer is picked for the shipper, and it does not ship without one.
+  await expect(choice.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(choice).toContainText(`The rest will follow: job ${woNo} is still open`);
+  await ship.click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    `Line ${ref} ships 50 short: say whether the rest will follow or the line closes.`,
+  );
+  await choice
+    .getByRole("radio", { name: "Close the line 50 short: the rest never ships" })
+    .click();
+  await ship.click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
 
   const order = await rpc<{
@@ -140,6 +152,7 @@ test("ships to another delivery address and moves the order there", async ({ pag
   });
   const dialog = await openDialog(page, code, `${line.orderNo}/${line.lineNo}`);
   await dialog.getByRole("spinbutton", { name: /Quantity to ship/ }).fill("100");
+  await restFollows(dialog, `${line.orderNo}/${line.lineNo}`);
   await dialog.getByRole("combobox", { name: "Deliver to" }).click();
   await page.getByRole("option", { name: /ZZ New Site/ }).click();
   const submit = dialog.getByRole("button", { name: "Ship and invoice" });

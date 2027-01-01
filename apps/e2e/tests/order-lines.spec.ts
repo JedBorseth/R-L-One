@@ -3,6 +3,7 @@ import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
+import { restFollows } from "./shipping-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 // Several RPCs and two despatches; a busy dev server can take a while.
@@ -71,7 +72,7 @@ async function despatch(
   page: Page,
   orderNo: number,
   date: string,
-  lines: ReadonlyArray<{ lineNo: number; quantity: number }>,
+  lines: ReadonlyArray<{ lineNo: number; quantity: number; short?: boolean }>,
 ) {
   await openDespatch(page, orderNo);
   for (const line of lines) {
@@ -83,6 +84,7 @@ async function despatch(
     await dialog
       .getByRole("spinbutton", { name: `Quantity to ship for line ${orderNo}/${line.lineNo}` })
       .fill(String(line.quantity));
+    if (line.short) await restFollows(dialog, `${orderNo}/${line.lineNo}`);
   }
   await dialog.getByLabel("Ship date").fill(date);
   // A date other than today has to be confirmed: the invoice takes it too.
@@ -121,7 +123,7 @@ test("one order's lines are made, shipped and invoiced separately, on different 
 
   const dayOne = businessDaysFromToday(-2);
   const dayTwo = businessDaysFromToday(0);
-  await despatch(page, orderNo, dayOne, [{ lineNo: 1, quantity: 400 }]);
+  await despatch(page, orderNo, dayOne, [{ lineNo: 1, quantity: 400, short: true }]);
   await despatch(page, orderNo, dayTwo, [
     { lineNo: 1, quantity: 600 },
     { lineNo: 2, quantity: 500 },
