@@ -77,6 +77,7 @@ test("nothing typed in a line's windows while they save is lost", async ({ page,
     const words = dialog.getByLabel(box, { exact: true });
     await words.fill(typed);
     const release = await holdBack(page, tag);
+    // With a new quantity its price is still being looked up: the save waits for it.
     await words.press("Control+Enter");
     await expect(dialog.locator("form")).toHaveAttribute("data-saving", "");
     await words.pressSequentially(" and more");
@@ -93,6 +94,10 @@ test("Enter is never a dead key: a short window with no form, a picked list, one
 }) => {
   const specNo = await newItem(request);
   await page.goto("/purchasing");
+  // The list renders in the browser only: once it shows, the page is interactive.
+  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
+    timeout: 30_000,
+  });
   await page.getByRole("button", { name: "New PO", exact: true }).click();
   const po = page.getByRole("dialog", { name: "New purchase order" });
   const type = po.getByRole("combobox", { name: "Type" });

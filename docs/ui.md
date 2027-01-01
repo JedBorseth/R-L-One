@@ -404,7 +404,8 @@ or asks or uploads first, adds `{...useLongForm(saving)}` to what holds its boxe
 form saves, as the browser does it. Where Enter would save a form half filled (6 boxes or more, or
 boxes in the rows of a table) or do nothing (the save button is greyed out, or there is no `<form>`),
 it goes on to the next box, as Tab does, and from the last to the button that saves. Ctrl+Enter
-(⌘+Enter) saves from any box. After a pick from a drop-down Enter goes on too, instead of opening it
+(⌘+Enter) saves from any box; with the button greyed out while a price is looked up, it waits a moment
+for it. After a pick from a drop-down Enter goes on too, instead of opening it
 again. A note and a box that searches keep their own Enter. On a page with no `<form>`, put
 `useLongForm` on it and mark the button that saves with `data-save`; a form that is a page of its own
 asks before it is left with `LeaveGuard`.

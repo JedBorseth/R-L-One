@@ -82,6 +82,16 @@ const goTo = (to: HTMLElement | undefined) => {
   if (to instanceof HTMLInputElement && !isTick(to)) to.select();
 };
 
+/** With the save greyed out: to what says why, else to a box still empty, else round to the first. */
+const goToMissing = (root: HTMLElement, box: HTMLElement) => {
+  const boxes = boxesIn(root);
+  goTo(
+    root.querySelector<HTMLElement>("[data-why-not]") ??
+      boxes.find((b) => b !== box && b instanceof HTMLInputElement && !isTick(b) && !b.value) ??
+      boxes[0],
+  );
+};
+
 /** On from `box`: to the next one, and from the last to the button that saves. */
 const moveOn = (root: HTMLElement, box: HTMLElement) => {
   const boxes = boxesIn(root);
@@ -89,12 +99,56 @@ const moveOn = (root: HTMLElement, box: HTMLElement) => {
   if (next !== undefined) return goTo(next);
   const save = saveIn(root);
   if (save !== undefined && !save.disabled) return goTo(save);
-  // Greyed out: to what says why, else to a box still empty, else round to the first.
-  goTo(
-    root.querySelector<HTMLElement>("[data-why-not]") ??
-      boxes.find((b) => b !== box && b instanceof HTMLInputElement && !isTick(b) && !b.value) ??
-      boxes[0],
-  );
+  goToMissing(root, box);
+};
+
+/** How long a save asked for waits for a button that is greyed out while a price is looked up. */
+const READY_MS = 1500;
+let stopWaiting = () => {};
+
+/**
+ * Presses the button that saves `root`. Greyed out, it may only be working something out from what
+ * was typed just before (a new quantity's price): it is pressed as soon as it can be, unless
+ * something else is done first. Still greyed out after that, it goes to what is missing.
+ */
+const pressSave = (root: HTMLElement, box: HTMLElement) => {
+  stopWaiting();
+  const ready = () => {
+    const save = root.isConnected ? saveIn(root) : undefined;
+    if (save === undefined || save.disabled) return false;
+    stopWaiting();
+    save.click();
+    return true;
+  };
+  if (ready() || saveIn(root) === undefined) return;
+  const changes = new MutationObserver(ready);
+  const onAnythingElse = (event: Event) => {
+    if (!event.isTrusted) return;
+    if (
+      event instanceof globalThis.KeyboardEvent &&
+      (event.repeat || ["Control", "Meta", "Shift", "Alt"].includes(event.key))
+    )
+      return;
+    stopWaiting();
+  };
+  const kinds = ["keydown", "pointerdown", "input"] as const;
+  const giveUp = setTimeout(() => {
+    stopWaiting();
+    if (root.isConnected) goToMissing(root, box);
+  }, READY_MS);
+  stopWaiting = () => {
+    stopWaiting = () => {};
+    clearTimeout(giveUp);
+    changes.disconnect();
+    for (const kind of kinds) window.removeEventListener(kind, onAnythingElse, true);
+  };
+  // The whole page: a form's button may be outside it.
+  changes.observe(document.body, {
+    subtree: true,
+    childList: true,
+    attributeFilter: ["disabled"],
+  });
+  for (const kind of kinds) window.addEventListener(kind, onAnythingElse, true);
 };
 
 const CONTENT = '[data-slot="dialog-content"], [data-slot="sheet-content"]';
@@ -106,8 +160,8 @@ const formOf = (box: HTMLElement) =>
  * Enter in a box, in any form: a short one (a name and a code) saves, as the browser does it. Where
  * it would save a long form half filled, or do nothing (the save button is greyed out, or there is no
  * `<form>`), it goes on to the next box, as Tab does, and from the last to the button that saves,
- * where Enter presses it. Ctrl+Enter (⌘+Enter) saves from every box. A note of several lines, an
- * open list and a box that searches keep their own Enter.
+ * where Enter presses it. Ctrl+Enter (⌘+Enter) saves from every box (`pressSave`). A
+ * note of several lines, an open list and a box that searches keep their own Enter.
  */
 const onEnter = (event: KeyboardEvent) => {
   const box = event.target;
@@ -122,7 +176,7 @@ const onEnter = (event: KeyboardEvent) => {
   if (event.ctrlKey || event.metaKey) {
     if (!plain && !isTick(box) && !(box instanceof HTMLTextAreaElement)) return;
     event.preventDefault();
-    if (!event.repeat) saveIn(root)?.click();
+    if (!event.repeat) pressSave(root, box);
     return;
   }
   // Held down, it stops at the next box, and never runs on into the button that saves.

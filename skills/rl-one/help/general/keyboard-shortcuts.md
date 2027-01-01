@@ -18,7 +18,7 @@ On Windows, use Ctrl wherever this page says ⌘.
 | Enter or Space | lists that open a side panel | Open the focused row |
 | ↑ ↓, Enter | pickers (staff, codes, customers) | Move through suggestions, pick one |
 | ⌘S | quote editor | Save the quote |
-| ⌘Enter | forms and dialogs | Save, from any box |
+| ⌘Enter | forms and dialogs | Save, from any box. While a price is still being worked out, it waits a moment for it |
 | Enter | short forms | Save. Where it can't save yet, it goes on to the next box |
 | Enter | long forms (6 boxes or more, such as **New customer** and **New order**), forms with rows of boxes, such as **Price breaks**, and **New purchase order** | Go on to the next box; from the last box, to the save button, where Enter saves. In a note of several lines or a search box it does what it always does there |
 | Enter | drop-downs | Open the list, then pick from it. After a pick, Enter goes on to the next box |
