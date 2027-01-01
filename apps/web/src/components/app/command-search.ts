@@ -27,6 +27,7 @@ const kindPrefixes: ReadonlyMap<string, ReadonlyArray<SearchKind>> = new Map(
       [["c", "customer"], ["customer"]],
       [["sup", "supplier"], ["supplier"]],
       [["part"], ["part"]],
+      [["pallet"], ["pallet"]],
       [["contact"], ["contact", "supplier_contact"]],
       [
         ["trip", "rt"],

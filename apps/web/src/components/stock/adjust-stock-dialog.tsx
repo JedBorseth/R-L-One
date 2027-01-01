@@ -352,6 +352,7 @@ function AdjustStockFormBody({
           {(f) => (
             <f.TextareaField
               label="Reason"
+              description="Needed before you can save: it goes into the inventory audit."
               placeholder="e.g. Stock count found 40 more on the pallet"
               rows={2}
             />
@@ -424,7 +425,7 @@ function PalletField({
     ...(direction === "add" ? [{ value: NEW_PALLET, label: "New pallet" }] : []),
     ...pallets.map((p) => ({
       value: String(p.id),
-      label: `#${p.id} · ${formatNumber(p.quantity)}${p.worksOrderNo ? ` · Job ${p.worksOrderNo}` : ""}`,
+      label: `#${p.id} · ${formatNumber(p.quantity)} · ${p.locationCode}${p.worksOrderNo ? ` · Job ${p.worksOrderNo}` : ""}`,
     })),
   ];
   return (

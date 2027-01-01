@@ -41,6 +41,10 @@ started is cleared: enter it again after. It asks when:
 
 - **the part is on the list at another location** than the one you tapped, or at several and you
   tapped none: pick where you counted it, or say it is at this location too;
+- **the pallet is at another location in the books**: press **It is here: move it to … and count it**
+  when you are standing at it. The books then show a move, not a loss there and a gain here. If it
+  is counted at that other location instead, press **It is at …: count it there** (only when this
+  stocktake counts that location);
 - **it is already counted**: the same pallet, the same part by its number, or a part by its number
   when its pallets were counted (and the other way round). It shows who counted how many and when.
   Press **Replace 140 with 104** if yours is the right count, or **Add 104 more** if it is stock

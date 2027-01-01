@@ -9,6 +9,7 @@ import {
   FactoryIcon,
   FileCheckIcon,
   FlaskConicalIcon,
+  ForkliftIcon,
   InboxIcon,
   type LucideIcon,
   MessageSquareQuoteIcon,
@@ -110,6 +111,13 @@ export const recordKinds: { readonly [Kind in SearchKind]: RecordKind } = {
     heading: "Inventory parts",
     icon: WarehouseIcon,
     open: (navigate, { key }) => navigate({ to: "/stock/$partId", params: { partId: key } }),
+  },
+  // A pallet has no page: Finished stock lists it alone, with where it is.
+  pallet: {
+    heading: "Pallets",
+    icon: ForkliftIcon,
+    open: (navigate, { key }) =>
+      navigate({ to: "/stock/pallets", search: { pallet: Number(key) } }),
   },
   // A contact has no page of its own: its account's page lists it.
   contact: {

@@ -30,7 +30,9 @@ goods, and can [ask them](../general/ask-a-colleague.md) from the purchase order
 5. **Pallets** says how a stocked line goes in, from the item's pallet quantity ("2 pallets of 100
    and 1 of 50"). If it came differently, click it, type the pallets and press **Use these
    pallets**.
-6. Click **Book delivery**. If a line is over what was ordered you are asked to confirm
+6. **Put in** is the location the pallets go to; it starts on the main one. One choice covers the
+   whole delivery: move a pallet that goes somewhere else afterwards.
+7. Click **Book delivery**. If a line is over what was ordered you are asked to confirm
    (**Receive the extra**).
 
 ## Good to know

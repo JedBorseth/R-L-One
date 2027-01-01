@@ -4,12 +4,14 @@ import type {
   DespatchableLine,
   DespatchSummary,
   IsoDate,
+  OrderLinePallets,
   SalesOrderLine,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { type PagedPayload, wholeListAtom } from "@/lib/paged-list";
+import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -67,6 +69,19 @@ export const confirmedDespatchesFromAtom = (from: string) =>
     { from: from as IsoDate, statuses: ["confirmed"] },
     despatchHistoryPaging,
   );
+
+/** The pallets these order lines can ship from, and where each is. */
+export const linePalletsAtom = (salesOrderLineIds: ReadonlyArray<number>) =>
+  RlOneClient.query(
+    "listLinePallets",
+    { salesOrderLineIds: [...new Set(salesOrderLineIds)] },
+    { reactivityKeys: [despatchKey, stockKey] },
+  );
+
+/** Stands in for `linePalletsAtom` where no line ships from stock: no request. */
+export const noLinePalletsAtom: Atom.Atom<
+  AsyncResult.AsyncResult<ReadonlyArray<OrderLinePallets>, never>
+> = Atom.make(AsyncResult.success([]));
 
 /** One despatch note with its lines and delivery address. */
 export const despatchAtom = (despatchNo: number) =>

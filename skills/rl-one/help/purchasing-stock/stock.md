@@ -54,6 +54,8 @@ whole part, with an **overrun** badge and **Overrun** against those pallets.
   with **Pounds**, **MSF** and **Linear ft** beside them.
 - Search parts; filter by Type, Customer and Status. A size finds the sheet however you type it:
   `48x96`, `48 x 96`, `48 X 96` or `48 1/2 x 96`, width first. So does every other list's search box.
+  Here the words can be in any order (`ECT32 48x96`), and a finished box is also found by what its
+  customer calls it.
 - Click a row to open the part's sheet: its figures (**On hand**, **Allocated**, **Free**, **On
   order**, **Minimum**, Value), **Pallets** and **Recent movements** (with who made each), with
   **Open full page**, **Adjust stock**, **Used in warehouse** (Finish stock and parts used in our

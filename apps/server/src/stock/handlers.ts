@@ -44,8 +44,14 @@ export const StockHandlers = StockRpcs.toLayer(
         repo.recordWarehouseUse(input).pipe(withCosts(blankPartDetail)),
       transferStock: (input) => repo.transferStock(input).pipe(withCosts(blankTransfer)),
       splitPallet: (input) => repo.splitPallet(input).pipe(withCosts(blankTransfer)),
-      movePallet: ({ palletId, locationCode }) =>
-        repo.movePallet(palletId, locationCode).pipe(withCosts(blankPallet)),
+      movePallet: ({ palletId, locationCode, from }) =>
+        repo
+          .movePallets([{ palletId, to: locationCode, ...(from === undefined ? {} : { from }) }])
+          .pipe(
+            Effect.map(([pallet]) => pallet!),
+            withCosts(blankPallet),
+          ),
+      movePallets: ({ moves }) => repo.movePallets(moves).pipe(withCosts(eachOf(blankPallet))),
       listLoadTags: ({ palletIds }) => loadTags(sql, palletIds),
       allocatePallet: ({ palletId, worksOrderNo }) =>
         repo.allocatePallet(palletId, worksOrderNo).pipe(withCosts(blankPallet)),

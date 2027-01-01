@@ -38,7 +38,8 @@ On the part: **Edit part** (Inventory, a part's page, or Board inventory). Needs
 
 - Board on order for a job does not count towards a board size's minimum.
 - Nothing is ordered automatically: for board, Board inventory proposes the order; for other items,
-  [raise a PO](raise-a-purchase-order.md).
+  [raise a PO](raise-a-purchase-order.md). Tape, wrap and other parts of the kind Other go on a
+  **Stocked products** PO.
 
 ## Related
 
