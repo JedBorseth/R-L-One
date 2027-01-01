@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * The row of a staff table that says `text`. A table draws its first 100 rows and the rest as it
@@ -15,4 +15,15 @@ export async function drawnRow(page: Page, text: string) {
     await expect(row).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
   return row;
+}
+
+/**
+ * A row's cell under the heading `column` of the table named `table`. Found by its heading: a
+ * screen leaves columns out to fit, which moves the ones after them.
+ */
+export async function cellUnder(page: Page, table: string, row: Locator, column: string) {
+  const headings = page.getByRole("table", { name: table, exact: true }).getByRole("columnheader");
+  const at = (await headings.allTextContents()).indexOf(column);
+  expect(at, `the ${column} column of ${table}`).toBeGreaterThanOrEqual(0);
+  return row.getByRole("cell").nth(at);
 }
