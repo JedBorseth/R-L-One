@@ -75,7 +75,7 @@ import { formatDate, formatNumber } from "@/lib/format";
 import { noteLiveChange } from "@/lib/live-queries";
 import { cadTwin } from "@/lib/price-twin";
 import { openedWith, sameValue } from "@/lib/shared-edit";
-import { boardSheetOf, describePart, purchaseUnit } from "@/lib/units";
+import { boardSheetOf, describePart, pricedByTheCount, purchaseUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { productionKey } from "@/rpc/production";
@@ -972,6 +972,9 @@ function LineForm({
             value={draft.quantity}
             onChange={(e) => set({ quantity: e.target.value })}
           />
+          {!fixedUnit && pricedByTheCount(draft.unitCode) && (
+            <FieldDescription>In pieces.</FieldDescription>
+          )}
         </Field>
         {!line &&
           kind === "board" &&

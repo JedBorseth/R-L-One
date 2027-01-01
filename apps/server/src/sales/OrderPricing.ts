@@ -284,12 +284,9 @@ export class OrderPricing extends Context.Service<
 
       const first = (rows: ReadonlyArray<PricedRow>) => rows[0] ?? null;
 
-      /** A unit's `perValue`; an unknown unit counts as each, as in `priced_value`. */
+      /** How many one price covers (`unit_per`); an unknown unit counts as each. */
       const perValue = (priceUnitCode: string) =>
-        sql`
-          SELECT coalesce((SELECT (attributes->>'perValue')::float8 FROM reference_codes
-                           WHERE kind = 'unit' AND code = ${priceUnitCode}), 1)::float8 AS value
-        `.pipe(
+        sql`SELECT unit_per(${priceUnitCode})::float8 AS value`.pipe(
           Effect.flatMap(decodeNumbers),
           Effect.map((rows) => rows[0]?.value ?? 1),
           Effect.orDie,

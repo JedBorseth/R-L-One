@@ -443,7 +443,7 @@ export class FreightService extends Context.Service<
             ? []
             : yield* sql`
                 SELECT code, description, attributes->>'unitType' AS "unitType",
-                       (attributes->>'perValue')::float8 AS "perValue"
+                       unit_per(code)::float8 AS "perValue"
                 FROM reference_codes WHERE kind = 'unit' AND code = ${unitCode}
               `.pipe(Effect.flatMap(decodeUnits), Effect.orDie);
         const per = `${money(price)}${unit ? ` per ${unit.description || unit.code}` : ""}`;

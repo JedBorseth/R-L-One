@@ -6,6 +6,7 @@ import { MIN_SCALE as PO_MIN_SCALE } from "@/components/purchasing/pdf/po-pdf-fi
 import { formatUnitPrice, unitQuantity } from "@/components/purchasing/po-wording";
 import { lettersPdfFile } from "@/components/quotes/increases/pdf/letter-pdf-file";
 import { MIN_SCALE as LETTER_MIN_SCALE } from "@/components/quotes/increases/pdf/letter-pdf-fit";
+import { purchaseUnit } from "@/lib/units";
 import { company } from "../scripts/pdf/invoice-fixtures.ts";
 import { letterFixtures } from "../scripts/pdf/letter-fixtures.ts";
 import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
@@ -160,6 +161,11 @@ it("prints a unit price as it was entered, so it comes to the line's value", () 
   expect(formatUnitPrice(0.0425, "CAD", true)).toBe("$0.0425");
   expect(unitQuantity(12, "CAS")).toBe("12 cases");
   expect(unitQuantity(1, "ROL")).toBe("1 roll");
+  expect(unitQuantity(5, "TNE")).toBe("5 tonnes");
+  // A price per 10,000 is for pieces, and so is the quantity: on screen as on paper.
+  expect(unitQuantity(5000, "TTH")).toBe("5,000 pcs");
+  expect(purchaseUnit({ unitCode: "TTH", priceBasis: "per_unit" })).toBe("pcs");
+  expect(purchaseUnit({ unitCode: "TNE", priceBasis: "per_unit" })).toBe("TNE");
 });
 
 describe("the price increase letter's page rule", () => {

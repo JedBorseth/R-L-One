@@ -284,8 +284,7 @@ export class OrderLineAmendments extends Context.Service<
                  l.quantity::float8 AS quantity, l.despatched_qty::float8 AS "despatchedQty",
                  l.price::float8 AS price, l.price_source AS "priceSource",
                  l.price_unit_code AS "priceUnitCode",
-                 coalesce((SELECT (u.attributes->>'perValue')::float8 FROM reference_codes u
-                           WHERE u.kind = 'unit' AND u.code = l.price_unit_code), 1) AS "unitPer",
+                 unit_per(l.price_unit_code)::float8 AS "unitPer",
                  l.cost_price::float8 AS "costPrice", l.due_on::text AS "dueOn",
                  so.order_date::text AS "orderDate", ${sql.literal(LINE_SHIP_TO("l"))} AS "deliveryAddressId",
                  so.currency_code AS "currencyCode", so.exchange_rate::float8 AS "exchangeRate",
