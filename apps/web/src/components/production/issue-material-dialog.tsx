@@ -14,7 +14,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
@@ -202,6 +202,9 @@ export function IssueMaterialDialog({
     </Dialog>
   );
 }
+
+/** The name of every line's box for its sheets. */
+const SHEETS_BOX = "sheets";
 
 /** A board (or roll) the job can be issued, with what it can have of it. */
 interface BoardChoice {
@@ -443,6 +446,15 @@ function IssueMaterialForm({
   const touched = useRef(false);
   // A sample's stock sheet picker waits for this line, so its own first pick doesn't race it.
   const [started, setStarted] = useState(false);
+  // Filling in the sheets under someone already in the box unmarks the number there, and 200
+  // typed then would be added to it. Marked again, what they type replaces it.
+  const filledIn = useRef(false);
+  useLayoutEffect(() => {
+    if (!filledIn.current) return;
+    filledIn.current = false;
+    const box = document.activeElement;
+    if (box instanceof HTMLInputElement && box.name === SHEETS_BOX) box.select();
+  }, [lines]);
   useEffect(() => {
     if (loaded) setStarted(true);
     if (touched.current || !loaded || choices === null) return;
@@ -457,6 +469,7 @@ function IssueMaterialForm({
       choices.find((c) => c.isJobBoard) ??
       choices.find((c) => c.held > 0 && c.kind === "board") ??
       null;
+    filledIn.current = true;
     setLines((current) =>
       current.length === 1 && current[0]
         ? [
@@ -1006,6 +1019,7 @@ function LineRow({
           </span>
           <Input
             type="number"
+            name={SHEETS_BOX}
             inputMode="numeric"
             min={0}
             step="1"
