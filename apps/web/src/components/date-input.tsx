@@ -1,14 +1,11 @@
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 
-/** A day somebody can mean: while the year is typed the box passes through 0002, 0020 and 0202. */
-const isWholeDate = (text: string) => /^[12]\d{3}-\d{2}-\d{2}$/.test(text);
-
 /**
- * A date box whose value lives in the page's address. What is being typed is kept here, so the
- * address catching up never wipes a half-typed date; `onChange` gets whole dates only, and
- * undefined once the box is emptied. `wait` holds a typed date back that many milliseconds
- * (or until Enter, or leaving the box), for a page that starts afresh on each day.
+ * A date box whose value lives in the page's address. The date typed is kept here, so the
+ * address catching up never puts the old one back; `onChange` gets undefined once the box is
+ * emptied. `wait` holds a typed date back that many milliseconds (or until Enter, or leaving the
+ * box), for a page that starts afresh on each day.
  */
 export function DateInput({
   value,
@@ -23,10 +20,10 @@ export function DateInput({
   readonly wait?: number;
 }) {
   const box = useRef<HTMLInputElement>(null);
-  const [draft, setDraft] = useState(value ?? "");
+  const [typed, setTyped] = useState(value ?? "");
   const pending = useRef<{ readonly timer: number; readonly send: () => void } | null>(null);
   useEffect(() => {
-    if (document.activeElement !== box.current) setDraft(value ?? "");
+    if (document.activeElement !== box.current) setTyped(value ?? "");
   }, [value]);
   useEffect(() => () => window.clearTimeout(pending.current?.timer), []);
 
@@ -49,13 +46,11 @@ export function DateInput({
     <Input
       ref={box}
       type="date"
-      value={draft}
+      value={typed}
       onChange={(event) => {
-        const typed = event.target;
-        setDraft(typed.value);
-        if (isWholeDate(typed.value)) take(typed.value);
-        // Empty while part of it is typed is not a cleared box.
-        else if (typed.value === "" && !typed.validity.badInput) take(undefined);
+        const next = event.currentTarget.value;
+        setTyped(next);
+        take(next === "" ? undefined : next);
       }}
       onKeyDown={(event) => {
         if (event.key === "Enter") flush();
@@ -63,14 +58,8 @@ export function DateInput({
       }}
       onBlur={(event) => {
         flush();
-        const left = event.currentTarget.value;
-        if (
-          !isWholeDate(left) &&
-          value !== undefined &&
-          (left !== "" || event.currentTarget.validity.badInput)
-        ) {
-          setDraft(value);
-        }
+        // A page that is always on some day keeps it when the box is emptied.
+        if (typed === "") setTyped(value ?? "");
         onBlur?.(event);
       }}
       {...props}

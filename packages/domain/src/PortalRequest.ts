@@ -20,6 +20,7 @@ import { portalRequestKinds, portalRequestStatuses } from "./literals.ts";
 import { OrderLineRefused } from "./OrderEntry.ts";
 import { QuoteTypeId } from "./Quote.ts";
 import { StatusLinkInvalid } from "./StatusLink.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * Customer quote and order requests (OrderlineBOX PCKt022 and PCKt023; docs/auth.md,
@@ -253,7 +254,14 @@ export class CustomerRequestRpcs extends RpcGroup.make(
   Rpc.make("acceptOrderRequest", {
     payload: AcceptOrderRequestInput,
     success: CustomerRequest,
-    error: Schema.Union([Forbidden, NotFound, InvalidState, ValidationFailed, OrderLineRefused]),
+    error: Schema.Union([
+      NeedsConfirming,
+      Forbidden,
+      NotFound,
+      InvalidState,
+      ValidationFailed,
+      OrderLineRefused,
+    ]),
   }),
   Rpc.make("declineCustomerRequest", {
     payload: { id: RowId, reply: Text(1000) },

@@ -19,6 +19,7 @@ import { useAccess } from "@/lib/access";
 import { dateTime, formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { describePartNo } from "@/lib/units";
 import { cn } from "@/lib/utils";
+import { correctedText } from "./booked-by";
 import { AmendReceiptDialog, ReverseReceiptDialog } from "./reverse-receipt-dialog";
 
 /** When it happened, "12/11/26 2:05 p.m.". */
@@ -159,7 +160,7 @@ const bookingColumns = bookingHelper.columns([
       b.operatorCode === null ? (
         b.correctedBy ? (
           <span data-whole="" className="text-muted-foreground text-xs whitespace-nowrap">
-            Corrected by {b.correctedBy}
+            {correctedText(b)}
           </span>
         ) : (
           "—"

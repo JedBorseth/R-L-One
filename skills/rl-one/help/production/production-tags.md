@@ -17,7 +17,7 @@ says **Work in process · not for shipping**, and a black **Next** box.
 ## Where
 
 - On the shop floor tablet, on an open job: **Print production tag**.
-- After you stop a run and book good boxes, the tablet offers **Print tag** for 15 seconds, with
+- After you stop a run and book good boxes, the tablet offers **Print tag** for 30 seconds, with
   the quantity you just booked filled in.
 
 ## Steps

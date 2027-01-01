@@ -144,7 +144,7 @@ export const BOOKING_COLUMNS = `
   ARRAY(SELECT coalesce(nullif(h.description, ''), h.code)
         FROM reference_codes h
         WHERE h.kind = 'operator' AND h.code IN (
-          SELECT unnest(ht.helper_codes) FROM production_timers ht WHERE ht.booking_id = b.id)
+          SELECT unnest(ht.helper_codes) FROM production_timers ht WHERE ht.booking_id = b.id OR ht.id = b.timer_id)
         ORDER BY 1, h.code) AS "helperNames",
   b.crew_size AS "crewSize",
   (CASE WHEN b.crew_size IS NOT NULL THEN round(${CREW_HOURS}, 4) END)::float8
@@ -417,6 +417,13 @@ export const ORDER_SHIPPED = `
                                  WHERE parent.wo_no = coalesce(w.kit_wo_no, w.split_from_wo_no)))
             AND l.status <> 'cancelled' AND ${LINE_OUTSTANDING} <= 0)`;
 
+/**
+ * The day job `w` was raised, or its order `so` was taken when that is earlier: a job brought
+ * over from OrderlineBOX was entered here long after it was raised there.
+ */
+export const JOB_RAISED_ON = `least((w.created_at AT TIME ZONE '${BUSINESS_TIME_ZONE}')::date,
+  so.order_date)::text`;
+
 /** Select list for `works_orders w` with `WORKS_ORDER_JOINS`. */
 export const WORKS_ORDER_COLUMNS = `
   w.wo_no AS "woNo", l.id AS "salesOrderLineId", l.order_no AS "orderNo",
@@ -441,7 +448,8 @@ export const WORKS_ORDER_COLUMNS = `
     AS "issuedQty",
   w.kit_wo_no AS "kitWoNo", ${JOB_SAMPLE_JSON} AS sample,
   ${JOB_HOLD_JSON} AS hold, ${JOB_CAD_READY_JSON} AS "cadReady", ${JOB_RUSH} AS rush,
-  ${KIT_ORDER_NO} AS "kitOrderNo", w.created_at AS "createdAt", w.job_notes AS "jobNotes",
+  ${KIT_ORDER_NO} AS "kitOrderNo", w.created_at AS "createdAt",
+  ${JOB_RAISED_ON} AS "raisedOn", w.job_notes AS "jobNotes",
   w.special_requirements AS "specialRequirements", item_flag_ids(s.id) AS "flagIds"`;
 
 /**

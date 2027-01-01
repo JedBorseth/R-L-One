@@ -107,6 +107,58 @@ export const plantNoon = (day: string): Date => {
   return at;
 };
 
+/** One plant day of a clock's time. */
+export interface ClockDay {
+  readonly day: IsoDate;
+  readonly seconds: number;
+  /** When it ended that day: its stop, or the last moment before midnight. */
+  readonly until: Date;
+}
+
+/**
+ * What a clock counted on each day at the plant, its pauses left out: one that ran from 9 p.m. to
+ * 2 a.m. counted three hours on the first day and two on the second. Oldest day first; the day it
+ * stopped is always last, and a day it only stood paused is left out. This is the one rule for
+ * which day worked time belongs to: each day is booked by itself, so every report agrees.
+ */
+export const clockDays = (clock: {
+  readonly startedAt: Date;
+  readonly stoppedAt: Date;
+  readonly pauses: ReadonlyArray<{ readonly startedAt: Date; readonly endedAt: Date | null }>;
+}): readonly [ClockDay, ...Array<ClockDay>] => {
+  const stop = clock.stoppedAt.getTime();
+  const counted = (from: number, to: number) =>
+    clock.pauses.reduce(
+      (left, pause) =>
+        left -
+        Math.max(
+          0,
+          Math.min(to, pause.endedAt?.getTime() ?? stop) -
+            Math.max(from, pause.startedAt.getTime()),
+        ),
+      to - from,
+    ) / 1000;
+  const days: Array<ClockDay> = [];
+  let from = Math.min(clock.startedAt.getTime(), stop);
+  let day = businessDate(new Date(from));
+  const last = businessDate(clock.stoppedAt);
+  while (day < last) {
+    const next = new Date(`${day}T00:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    const tomorrow = next.toISOString().slice(0, 10) as IsoDate;
+    const midnight = plantInstant(`${tomorrow}T00:00`)!.getTime();
+    const seconds = counted(from, midnight);
+    if (seconds > 0) days.push({ day, seconds, until: new Date(midnight - 1) });
+    from = midnight;
+    day = tomorrow;
+  }
+  const [first, ...rest] = [
+    ...days,
+    { day: last, seconds: Math.max(0, counted(from, stop)), until: clock.stoppedAt },
+  ];
+  return [first!, ...rest];
+};
+
 /** The later of two calendar dates. */
 export const laterDate = (a: IsoDate, b: IsoDate): IsoDate => (a > b ? a : b);
 
@@ -204,6 +256,16 @@ export const within = (kind: Limit) =>
   Schema.isBetween(
     { minimum: -LIMITS[kind], maximum: LIMITS[kind] },
     { expected: `a number from -${limitText(kind)} to ${limitText(kind)}` },
+  );
+
+/**
+ * A correction's change in `kind`: no more on than a booking takes, and as much off as a wrong
+ * booking ever put on, so one correction undoes any of them.
+ */
+export const correcting = (kind: Limit) =>
+  Schema.isBetween(
+    { minimum: -1_000_000_000, maximum: LIMITS[kind] },
+    { expected: `${limitText(kind)} or less` },
   );
 
 /** The longest name of a customer, a supplier or a place goods go to. */

@@ -20,6 +20,7 @@ import {
 } from "./Common.ts";
 import { PurchaseOrder } from "./Purchasing.ts";
 import { StockMovementType } from "./Stock.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * Empty pallets (Trello card 110, docs/empty-pallets.md): the physical pallets finished goods
@@ -257,6 +258,12 @@ export class EmptyPalletRpcs extends RpcGroup.make(
   Rpc.make("raiseEmptyPalletOrder", {
     payload: RaisePalletOrderInput,
     success: PurchaseOrder,
-    error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      UnknownReference,
+      InvalidState,
+      ValidationFailed,
+    ]),
   }),
 ).middleware(Authentication) {}

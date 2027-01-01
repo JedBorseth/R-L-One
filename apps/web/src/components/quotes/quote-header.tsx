@@ -157,6 +157,7 @@ export function ValidityFields({
           type="date"
           value={value.quoteDate}
           disabled={readOnly}
+          // A quote always has a date: one emptied keeps the date it had.
           onChange={(e) => e.target.value && onChange({ quoteDate: e.target.value })}
           className="h-9"
         />

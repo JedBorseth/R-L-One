@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
@@ -414,8 +414,8 @@ test("narrows Board to order to jobs due in a range and shows board stock", asyn
   await expect(page.getByRole("heading", { name: "Board to order" })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByLabel("Jobs due from")).toHaveValue(businessDaysFromToday(0));
-  await expect(page.getByLabel("Jobs due to")).toHaveValue(businessDaysFromToday(7));
+  await expect(page.getByLabel("Jobs due from")).toHaveValue(shownDate(businessDaysFromToday(0)));
+  await expect(page.getByLabel("Jobs due to")).toHaveValue(shownDate(businessDaysFromToday(7)));
   await expect(page.getByRole("heading", { name: "Board inventory" })).toBeVisible({
     timeout: 30_000,
   });

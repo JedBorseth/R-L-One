@@ -22,6 +22,7 @@ import {
 import { InvoiceDetail, InvoiceNo, InvoiceStatus, InvoiceType } from "./Invoice.ts";
 import { AccountingExport, PostingTotals } from "./PostingTotals.ts";
 import { CommissionSettings, SalesByRep, SalesByRepPayload } from "./SalesByRep.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * Finance routines: the accounting calendar and period end (UTLm009, UTLm009a, SOPs010),
@@ -743,7 +744,13 @@ export class FinanceRpcs extends RpcGroup.make(
   Rpc.make("amendIssuedInvoice", {
     payload: AmendIssuedInvoicePayload,
     success: InvoiceDetail,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      InvalidState,
+      ValidationFailed,
+      UnknownReference,
+    ]),
   }),
   Rpc.make("listInvoiceAmendments", {
     payload: { invoiceNo: InvoiceNo },

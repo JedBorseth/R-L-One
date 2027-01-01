@@ -17,6 +17,7 @@ import {
 } from "./Common.ts";
 import { BoardSupplierOption, PurchaseOrder } from "./Purchasing.ts";
 import { StockBoardOrderReview } from "./StockBoardCover.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * Board stock (OrderlineBOX `PCKm007` Maintain Stock Board, with `PCKp042`'s minimum stock
@@ -246,7 +247,13 @@ export class StockBoardRpcs extends RpcGroup.make(
       notes: Schema.optionalKey(Schema.String),
     },
     success: Schema.Array(PurchaseOrder),
-    error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      UnknownReference,
+      InvalidState,
+      ValidationFailed,
+    ]),
   }),
   /**
    * Reviews board sheets being ordered, without ordering anything: each size's MSF, the price

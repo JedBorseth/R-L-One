@@ -1,12 +1,13 @@
 import * as NodePath from "node:path";
 import { PgClient } from "@effect/sql-pg";
-import { RlOneRpcs, type Role, staffUserWithRoles } from "@rl-one/domain";
+import { NeedsConfirming, RlOneRpcs, type Role, staffUserWithRoles } from "@rl-one/domain";
 import {
   attachmentRoutes,
   guardedSerialization,
   isAttachmentRoute,
   RpcHandlers,
 } from "@rl-one/server";
+import * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -166,7 +167,10 @@ export const toolJson = async (
   return JSON.parse(answer.text) as any;
 };
 
-/** Calls an RPC that no tool offers, to set a test up the way the screens would. */
+/**
+ * Calls an RPC that no tool offers, to set a test up the way the screens would. It says yes when
+ * asked "Is that right?" (docs/surprising-numbers.md), e.g. to an order made already overdue.
+ */
 export const callRpc = async (
   roles: ReadonlyArray<Role>,
   name: string,
@@ -177,7 +181,11 @@ export const callRpc = async (
   if (!auth.ok) throw new Error("unreachable");
   const { id, email, name: userName, roles: held, permissions } = auth.user;
   const header = JSON.stringify({ id, email, name: userName, roles: held, permissions });
-  const exit = await Effect.runPromise(callBackend(backend, header, name, payload));
+  const call = (saidYesTo: ReadonlyArray<string>) =>
+    Effect.runPromise(callBackend(backend, header, name, payload, saidYesTo));
+  let exit = await call([]);
+  const asked = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
+  if (asked instanceof NeedsConfirming) exit = await call([asked.question]);
   if (Exit.isFailure(exit)) throw new Error(`${name} failed: ${JSON.stringify(exit.cause)}`);
   return exit.value;
 };

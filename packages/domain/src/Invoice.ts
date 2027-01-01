@@ -26,6 +26,7 @@ import { ItemNo } from "./ItemNumber.ts";
 import { PriceHold, PriceHoldReason } from "./PriceHold.ts";
 import { PieceMeasures } from "./PriceUnit.ts";
 import { inDifferentProvinces, taxProblems } from "./Province.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * Sales invoices and credit notes. A despatch raises an invoice (500000+, not the
@@ -1031,6 +1032,7 @@ export class InvoiceRpcs extends RpcGroup.make(
     payload: CreateManualInvoicePayload,
     success: InvoiceDetail,
     error: Schema.Union([
+      NeedsConfirming,
       NotFound,
       InvalidState,
       UnknownReference,
@@ -1042,19 +1044,37 @@ export class InvoiceRpcs extends RpcGroup.make(
   Rpc.make("createCreditNote", {
     payload: CreateCreditNotePayload,
     success: InvoiceDetail,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      InvalidState,
+      ValidationFailed,
+      UnknownReference,
+    ]),
   }),
   /** A credit note for a customer, not checked against an invoice (docs/departures.md). */
   Rpc.make("createCreditOnAccount", {
     payload: CreateCreditOnAccountPayload,
     success: InvoiceDetail,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      InvalidState,
+      ValidationFailed,
+      UnknownReference,
+    ]),
   }),
   /** A deposit on an open order, which its invoices then take off (docs/finance.md). */
   Rpc.make("createDeposit", {
     payload: CreateDepositPayload,
     success: InvoiceDetail,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      InvalidState,
+      ValidationFailed,
+      UnknownReference,
+    ]),
   }),
   /** Carry what is left of a deposit to another open order of the same customer. */
   Rpc.make("moveDeposit", {
@@ -1102,7 +1122,7 @@ export class InvoiceRpcs extends RpcGroup.make(
   Rpc.make("issueInvoices", {
     payload: IssueInvoicesPayload,
     success: Schema.Array(InvoiceSummary),
-    error: Schema.Union([NotFound, InvalidState]),
+    error: Schema.Union([NeedsConfirming, NotFound, InvalidState]),
   }),
   /** Puts a pending invoice on hold for a price dispute, or with a null reason clears it. */
   Rpc.make("setInvoicePriceHold", {

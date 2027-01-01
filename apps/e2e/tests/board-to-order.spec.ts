@@ -184,7 +184,7 @@ test("warns that a job's board is due after the job runs, before and after it is
   await page.goto("/board-to-order");
   const line = proposal(page, woNo);
   const due = line.getByLabel(`Due date for job ${woNo}`);
-  await expect(due).toHaveValue(runsOn, { timeout: 30_000 });
+  await expect(due).toHaveValue(shownDate(runsOn), { timeout: 30_000 });
   const checks = page.getByTestId(`check-${woNo}`);
   await expect(checks).not.toContainText("Due after the job runs");
   const late = addDays(runsOn, 1);

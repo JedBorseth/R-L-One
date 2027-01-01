@@ -1,5 +1,6 @@
 import { type ComponentProps, type ReactNode, useRef, useState } from "react";
-import { Input, typeInto } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
+import { typeInto } from "@/components/ui/plain-input";
 import { readNumber } from "@/lib/format";
 import { convertedPrice, currencySign, type PriceTwin, twinRateText } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";

@@ -428,6 +428,13 @@ weaken one unless the behaviour itself goes.
 - raises a tooling PO for a die to order and receives it into the register
 - creates a PO from one row with its supplier on file, and opens a blank tooling PO
 
+**`apps/e2e/tests/typed-dates.spec.ts`**
+
+- an order's date typed short, a key at a time, is the date meant
+- a PO line's half-typed due date stops the save, and a past one is asked about
+- a BOL's ship date in the wrong year is asked about
+- a report's short dates are the nearest ones
+
 **`apps/e2e/tests/transport-planning.spec.ts`**
 
 - keeps a truck's registration, tail lift and stacking

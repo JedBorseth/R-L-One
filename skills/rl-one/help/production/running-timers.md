@@ -26,15 +26,26 @@ how long. "left running?" means it has run longer than a shift.
 
 1. Press **Stop**.
 2. Enter **Good** (0 if none), **Scrap**, and the **Waste reason** if any.
-3. **Stopped at**: change it when the machine really stopped earlier than now.
+3. **Stopped at**: change it when the machine really stopped earlier than now. Under it the form
+   says what will be booked: "Books 3 h 30 min". A time in the future is refused.
 4. **Operation complete** is already ticked for a run. Untick it if the rest is run later. It is
    not ticked for a setup or downtime timer, or when Good is 0. Add **Notes**.
-5. Press **Stop and book**. It becomes a booking on the job.
+5. Press **Stop and book**. It becomes a booking on the job. If the time is far longer than
+   planned, or longer than a shift, it asks first: **Is that right?** Put **Stopped at** right, or
+   press **Yes, save it**.
 
 ## Correct a timer
 
 Press **Correct**. Change **What it times**, **Downtime reason**, **Operator** or **Started at**,
-then **Save**.
+then **Save**. Under **Started at** the form says what the clock will then read.
+
+It asks before it saves a start that
+
+- makes the clock far longer than planned, or longer than a shift;
+- goes back over time another clock already counted on that machine, which would book those hours
+  twice.
+
+Press **Yes, save it** if it is right. A start more than 1,000 hours ago is refused: check the year.
 
 ## Discard a timer
 
@@ -43,6 +54,10 @@ Press **Discard** → **Discard**. The timer stops and nothing is booked to the 
 ## Good to know
 
 - Paused time is never booked.
+- A clock that ran past midnight makes one booking for each day, each with that day's hours. The
+  count goes on the day it stopped.
+- Hours typed in with **Book** have no start or stop, so a start put back over them is not asked
+  about.
 - If a run is short of the plan, the form says by how much. You can still book it complete.
 - Completing the job's last step completes the job.
 - A timer started on the tablet can be thrown away there for 5 minutes ("Started by mistake?").

@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { type APIRequestContext, expect, type Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
+import { postRpc } from "./post-rpc.ts";
 import { testCode as newCode } from "./test-codes.ts";
 
 /** Helpers for the quoting browser tests (quotes*.spec.ts). Made-up ZZ data only. */
@@ -17,10 +18,7 @@ export async function rpc<A = unknown>(
   tag: string,
   payload: unknown,
 ): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
+  const response = await postRpc(request, tag, payload);
   const body = await response.text();
   const messages = JSON.parse(body) as Array<{
     _tag: string;

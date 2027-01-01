@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
 
 /**
@@ -71,7 +71,7 @@ test("the order desk asks for an item's approval on the order, and its line fill
     await expect(ready).toBeVisible({ timeout: 45_000 });
     await expect(ready.getByLabel("Quantity", { exact: true })).toHaveValue("500");
     await expect(ready.getByLabel("Due date", { exact: true })).toHaveValue(
-      businessDaysFromToday(12),
+      shownDate(businessDaysFromToday(12)),
     );
     await page.getByRole("button", { name: "Enter order" }).click();
     await expect(page.getByRole("heading", { level: 1, name: /Order \d+ entered/ })).toBeVisible();

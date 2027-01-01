@@ -1589,7 +1589,7 @@ export class SalesOrderRpcs extends RpcGroup.make(
   Rpc.make("recordOrderPayment", {
     payload: RecordOrderPaymentPayload,
     success: SalesOrder,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+    error: Schema.Union([NeedsConfirming, NotFound, InvalidState, ValidationFailed]),
   }),
   /** Takes off a payment recorded by mistake; the order's History keeps it. */
   Rpc.make("removeOrderPayment", {
