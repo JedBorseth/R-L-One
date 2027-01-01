@@ -24,6 +24,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { LINE_PALLET_GROUPS } from "../despatch/palletGroups.ts";
 import { INVOICE_RETURNS_JSON, KEPT_QUANTITY } from "../despatch/returnsToCredit.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
+import { chosenTaxCodeProblem } from "../reference/chosenTaxCode.ts";
 import { actorId } from "../shared/Actor.ts";
 import { DEPOSIT_LEFT, DEPOSIT_USED, DEPOSIT_USED_TAX } from "../shared/DepositValue.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
@@ -302,7 +303,7 @@ export const SUMMARY_COLUMNS = `
   ) END AS "taxCheck",
   CASE WHEN i.status = 'pending' AND i.type <> 'credit_note' THEN (
     SELECT json_build_object(
-      'problem', tp.problem, 'taxCode', tx.code, 'placeTaxCode', tp.place_code,
+      'problem', found.problem, 'taxCode', tx.code, 'placeTaxCode', tp.place_code,
       'place', json_build_object('region', tx.region, 'country', tx.country),
       'addressNumber', tx.number)
     FROM (
@@ -315,10 +316,12 @@ export const SUMMARY_COLUMNS = `
       WHERE tl.invoice_id = i.id AND tl.credited_line_id IS NULL
         AND tl.deposit_invoice_id IS NULL) tx
     CROSS JOIN LATERAL tax_code_problem(tx.code, tx.region, tx.country) tp
-    WHERE tp.problem IN ('no_code', 'no_rate', 'retired')
-       OR (tp.problem IN ('wrong_tax', 'no_place_code') AND tx.code = c.tax_code
-           AND tx.code IS DISTINCT FROM tx.address_code)
-    ORDER BY tp.problem IN ('no_code', 'no_rate') DESC, tx.code NULLS FIRST
+    CROSS JOIN LATERAL (
+      SELECT CASE WHEN tx.code = c.tax_code AND tx.code IS DISTINCT FROM tx.address_code
+                  THEN tp.problem
+                  ELSE ${chosenTaxCodeProblem("tx.code", "tp.problem")} END AS problem) found
+    WHERE found.problem IN ('no_code', 'no_rate', 'retired', 'wrong_tax', 'no_place_code')
+    ORDER BY found.problem IN ('no_code', 'no_rate') DESC, tx.code NULLS FIRST
     LIMIT 1
   ) END AS "taxProblem",
   CASE WHEN i.status = 'pending' THEN (

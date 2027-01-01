@@ -2,6 +2,7 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { pickCustomer } from "./pickers.ts";
+import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -51,10 +52,6 @@ test("switches between light and dark", async ({ page }) => {
   await page.reload();
   await expect(html).toHaveClass(/\bdark\b/);
 });
-
-/** A made-up account code (tests only use codes starting with ZZ). */
-const testCode = () =>
-  `ZZ${(Date.now().toString(36) + Math.random().toString(36).slice(2, 4)).toUpperCase().slice(-6)}`;
 
 /** Calls a staff RPC with the signed-in cookies and returns its success value. */
 async function rpc<A = unknown>(

@@ -4,12 +4,12 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { type APIRequestContext, expect, type Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
+import { testCode as newCode } from "./test-codes.ts";
 
 /** Helpers for the quoting browser tests (quotes*.spec.ts). Made-up ZZ data only. */
 
 /** A made-up code (tests only use codes starting with ZZ), `ZZ` + `length - 2` characters. */
-export const testCode = (length = 8) =>
-  `ZZ${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase().slice(-(length - 2))}`;
+export const testCode = (length = 8) => newCode("", length);
 
 /** Calls a staff RPC with the context's cookies and returns its success value. */
 export async function rpc<A = unknown>(

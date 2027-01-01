@@ -131,6 +131,11 @@ It is only a warning: nothing is blocked. To clear it, edit the address and choo
 have the province's code set in Setup. If the customer's code is right for that address too, choose that code by name. The
 card then shows it as a tag.
 
+When the address's own tax code is retired in [Code tables](../general/code-tables.md), goods sent there
+are still taxed at it, and a **Tax warning** says **Tax code … is retired** on its card, in its **Edit**
+box, on orders going there and on an invoice to it that is To issue. Edit the address and pick a code
+that is in use, or **By province**.
+
 An invoice already raised keeps the code it was raised with. If the address or its province is then
 given a different code, the invoice says its lines still use the customer's: change them with
 **Edit** before issuing.

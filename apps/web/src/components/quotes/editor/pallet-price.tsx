@@ -5,7 +5,7 @@ import {
   palletTotal,
 } from "@rl-one/domain";
 import { type CalcResult, intText, perPalletOfResult } from "@rl-one/domain/quoting";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { formatCadIn, formatMoney } from "@/lib/format";
 import { countPallets } from "@/lib/pallet-charge";
@@ -139,13 +139,17 @@ export function PalletChargeText({
   });
   if (rows.length === 0) return <>{formatMoney(price)} a pallet, beside the prices</>;
   return (
-    <span className="flex flex-wrap gap-x-3">
-      {rows.map((r) => (
-        <span key={r.key} className="whitespace-nowrap">
-          <span className="text-muted-foreground">{intText(r.qty)}:</span> {countPallets(r.pallets)}{" "}
-          {formatMoney(palletTotal(r.pallets, price))}
-        </span>
+    // In the line's own flow, so the first quantity sits beside the pallet's size.
+    <>
+      {rows.map((r, i) => (
+        <Fragment key={r.key}>
+          {i > 0 && " "}
+          <span className="mr-2 inline-block whitespace-nowrap">
+            <span className="text-muted-foreground">{intText(r.qty)}:</span>{" "}
+            {countPallets(r.pallets)} {formatMoney(palletTotal(r.pallets, price))}
+          </span>
+        </Fragment>
       ))}
-    </span>
+    </>
   );
 }

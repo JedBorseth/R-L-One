@@ -145,7 +145,7 @@ import { OneTimeFields } from "./editor/one-time-fields";
 import { PalletPriceField } from "./editor/pallet-price";
 import { PricePanel, type RememberedColumns } from "./editor/price-panel";
 import { PriceStrip } from "./editor/price-strip";
-import { Alternatives, NearBreaks, Warnings } from "./editor/result-panels";
+import { Alternatives, NearBreaks, PanelWarnings } from "./editor/result-panels";
 import { SameSizeItems } from "./editor/same-size-items";
 import { TargetHourlyField } from "./editor/target-hourly";
 import { QuoteVersions, SentLog } from "./editor/versions";
@@ -936,7 +936,7 @@ export function QuoteEditor({
         }
       >
         <div className="space-y-2.5 px-3 py-2 compact:space-y-2">
-          <Warnings warnings={result.warnings} />
+          <PanelWarnings warnings={result.warnings} />
           {!readOnly && saved.specNo === null && access.canCall("searchSpecsBySize") && (
             <SameSizeItems dims={run.description.dims} customerCode={draft.header.customerCode} />
           )}
@@ -949,6 +949,7 @@ export function QuoteEditor({
             validDays={draft.header.validDays}
             palletPrice={draft.copy.palletPrice}
             palletSize={draft.copy.palletSize}
+            priceLists={ctx.board.books.map((b) => b.name)}
             onCompareBoard={boardPrices ? () => openTab("costing") : undefined}
             onEditShipping={Shipping ? () => showMore("shipping") : undefined}
             onEditTerms={() => showMore("copy")}

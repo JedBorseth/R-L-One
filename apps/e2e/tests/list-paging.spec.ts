@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { rpc } from "./quotes-helpers.ts";
+import { rpc, testCode } from "./quotes-helpers.ts";
 
 /**
  * The big staff lists have no row cap: they load a page from the server at a time as you
@@ -23,7 +23,7 @@ test("a list loads more rows as you scroll, and searches, sorts and exports on t
   page,
   request,
 }) => {
-  const tag = Date.now().toString(36).toUpperCase().slice(-5);
+  const tag = testCode(7).slice(2);
   // The first one alone, so it is the oldest and off the first (newest-first) page; the rest a
   // few at a time.
   const make = (i: number) =>
@@ -96,7 +96,7 @@ test("a screen that used to stop at 200 rows loads every one as it is scrolled",
   page,
   request,
 }) => {
-  const code = `ZZ${Date.now().toString(36).toUpperCase().slice(-6)}`;
+  const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Paging ${code}` });
   const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,

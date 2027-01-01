@@ -8,7 +8,7 @@ test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1000 } })
 
 /** A made-up machine (codes are at most 6 characters). */
 async function newMachine(request: APIRequestContext, fields: Record<string, unknown> = {}) {
-  const code = `ZZ${testCode(4)}`;
+  const code = testCode(6);
   await rpc(request, "createMachine", {
     code,
     description: "ZZ suggestion press",

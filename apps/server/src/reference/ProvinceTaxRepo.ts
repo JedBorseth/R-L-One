@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { References } from "../shared/index.ts";
+import { chosenTaxCodeProblem } from "./chosenTaxCode.ts";
 
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(ProvinceTaxCode));
 const decodeTax = Schema.decodeUnknownEffect(Schema.Array(ShipToTax));
@@ -84,16 +85,17 @@ export class ProvinceTaxRepo extends Context.Service<
         const region = input.region.trim().toUpperCase();
         const country = input.country.trim().toUpperCase();
         const own = input.taxCode ?? null;
-        // An address's own code was chosen for it: only a missing rate is a problem.
+        // An address's own code was chosen for it, so it may differ from the province's.
         const [tax] = yield* sql`
-          SELECT coalesce(${own}::text, t.code) AS "taxCode", t.basis,
-                 CASE WHEN ${own}::text IS NULL OR p.problem = 'no_rate' THEN p.problem END
-                   AS problem,
+          SELECT coalesce(o.code, t.code) AS "taxCode", t.basis,
+                 CASE WHEN o.code IS NULL THEN p.problem
+                      ELSE ${sql.literal(chosenTaxCodeProblem("o.code", "p.problem"))} END AS problem,
                  p.place_code AS "placeTaxCode"
           FROM customers c
+          CROSS JOIN (SELECT ${own}::text AS code) o
           CROSS JOIN LATERAL tax_for_place(c.code, ${region}, ${country}) t
           CROSS JOIN LATERAL
-            tax_code_problem(coalesce(${own}::text, t.code), ${region}, ${country}) p
+            tax_code_problem(coalesce(o.code, t.code), ${region}, ${country}) p
           WHERE c.code = ${input.customerCode}
         `.pipe(Effect.flatMap(decodeTax), Effect.orDie);
         if (!tax) return yield* new NotFound({ entity: "Customer", key: input.customerCode });
