@@ -22,7 +22,7 @@ import { LineShipToSelect } from "@/components/orders/delivery-address-select";
 import { ItemOrderingNote } from "@/components/orders/item-ordering-note";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { orderTypeLabel } from "@/components/orders/order-status";
-import { PastDueWarning } from "@/components/orders/po-warnings";
+import { ClosedDayHint, PastDueWarning } from "@/components/orders/po-warnings";
 import { PriceCutReason } from "@/components/orders/price-cut-reason";
 import { PriceInput } from "@/components/price-input";
 import { increasePctText } from "@/components/quotes/requote-dialog";
@@ -163,6 +163,7 @@ export function LineCard({
   orderNo,
   deliveryAddressId,
   orderDate,
+  orderDueOn,
   orderPo,
   otherQuantity = 0,
   focus = false,
@@ -180,6 +181,8 @@ export function LineCard({
   readonly orderNo?: number;
   readonly deliveryAddressId: number | null;
   readonly orderDate: string;
+  /** The day a new order is required by, whose own hint says when the plant is shut on it. */
+  readonly orderDueOn?: string | undefined;
   /** The saved order's customer PO, which the line takes unless it has its own. */
   readonly orderPo?: string | undefined;
   /** How many of the item the other lines being entered take: they share its price break. */
@@ -445,6 +448,13 @@ export function LineCard({
         what={`Line ${number}'s due date`}
         className="order-last col-span-full lg:px-1.5 lg:pt-1"
       />
+      {line.dueOn !== orderDueOn && (
+        <ClosedDayHint
+          dueOn={line.dueOn}
+          what={`Line ${number}'s due date`}
+          className="order-last col-span-full lg:px-1.5 lg:pt-1"
+        />
+      )}
       {/* An increase is billed by the day goods ship, so a line due after it starts pays it. */}
       {shown && option?.toCome && isDate(line.dueOn) && line.dueOn >= option.toCome.from && (
         <p

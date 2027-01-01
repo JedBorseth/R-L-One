@@ -10,7 +10,7 @@ import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { OneLine } from "@/components/one-line";
-import { PastDueWarning } from "@/components/orders/po-warnings";
+import { ClosedDayHint, PastDueWarning } from "@/components/orders/po-warnings";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -202,6 +202,7 @@ function NewDateForm({ line, onDone }: { readonly line: DatedLine; readonly onDo
           onChange={(e) => setDueOn(e.target.value)}
         />
         {dueOn !== line.dueOn && <PastDueWarning dueOn={dueOn} what="The new date" />}
+        {dueOn !== line.dueOn && <ClosedDayHint dueOn={dueOn} />}
       </div>
       <MoveReasonFields value={answer} onChange={setAnswer} />
       <div className="grid gap-2">

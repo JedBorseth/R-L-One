@@ -398,7 +398,7 @@ today (`overdue` in the payload, the *Overdue too* filter). Picking a date leave
 
 **By day** (`/trips/by-day`, `deliveryScheduleByDay`) is the old system's Delivery Schedule By
 Day (PCKe016): ten of the plant's working days from a date (a day works when the plant
-calendar, else the company's week, gives it hours), one table with a heading and totals a day: due date,
+calendar, else the company's week, gives it hours, and most machines aren't closed), one table with a heading and totals a day: due date,
 order, customer, zone, customer PO, item, quantity, pallets, where the job is and the late and board flags; a line stock covers is shaded. A line due on a
 day the plant is shut shows on the working day before.
 

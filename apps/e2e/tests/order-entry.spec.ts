@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { addDays, businessDaysFromToday } from "./dates.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
@@ -807,6 +807,20 @@ test("dates new lines from the order date and makes a new item without leaving t
   await page.getByLabel("Required by").fill(requiredBy);
   await expect(due).toHaveValue(requiredBy);
   await expect(page.getByLabel("Order date")).toHaveValue(laterOrderDate);
+  // A weekend is said to be one, and still saves: it is only a hint.
+  const shut = page.getByRole("note", { name: "Closed day" });
+  await expect(shut).toHaveCount(0);
+  const saturday = businessDaysFromToday(
+    Array.from({ length: 7 }, (_, i) => 30 + i).find(
+      (n) => new Date(`${businessDaysFromToday(n)}T00:00:00Z`).getUTCDay() === 6,
+    )!,
+  );
+  await page.getByLabel("Required by").fill(saturday);
+  await expect(shut).toHaveCount(1);
+  await expect(shut).toContainText("plant is closed that day");
+  await page.getByLabel("Required by").fill(addDays(saturday, 4));
+  await expect(shut).toHaveCount(0);
+  await page.getByLabel("Required by").fill(requiredBy);
   const typed = businessDaysFromToday(20);
   await due.fill(typed);
   // A line with a due date of its own keeps it.
