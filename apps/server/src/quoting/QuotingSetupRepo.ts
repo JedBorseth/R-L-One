@@ -8,6 +8,7 @@ import {
   QuotingMachine,
   QuotingSettingsValue,
   QuotingSetup,
+  tooManyOvers,
   ValidationFailed,
 } from "@rl-one/domain";
 import type { QuotingContext } from "@rl-one/domain/quoting";
@@ -315,6 +316,8 @@ export class QuotingSetupRepo extends Context.Service<
                   (error) => new ValidationFailed({ message: `Setting ${key}: ${error.message}` }),
                 ),
               );
+              const tooMany = key === "oversPct" ? tooManyOvers(decoded as number) : null;
+              if (tooMany !== null) return yield* new ValidationFailed({ message: tooMany });
               const clean =
                 key === "approval"
                   ? (() => {

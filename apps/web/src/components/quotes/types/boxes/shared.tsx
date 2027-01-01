@@ -1,3 +1,4 @@
+import { LIMITS } from "@rl-one/domain";
 import {
   BOX_STYLES,
   type BoxesInputs,
@@ -669,6 +670,7 @@ export function OrderSheetSection({
           suffix="%"
           allowBlank
           min={0}
+          max={LIMITS.overs}
           value={line.oversPct}
           placeholder={String(ctx.settings.oversPct)}
           onChange={(oversPct) => setLine({ oversPct })}

@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type Benefits,
   type FxRate,
+  LIMITS,
   MAX_FX_BUFFER_PCT,
   QuoteTypeId,
   type QuotingSettingsValue,
@@ -290,6 +291,7 @@ export function QuotingSettingsCard({
               onChange={(v) => set("oversPct", v ?? 0)}
               suffix="%"
               min={0}
+              max={LIMITS.overs}
             />
             <NumberInput
               label="Near break"

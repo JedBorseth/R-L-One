@@ -172,6 +172,8 @@ export const LIMITS = {
   /** Minutes of one setup or run. */
   minutes: 60_000,
   percent: 1_000,
+  /** Extra sheets on a quote, in %: as many again as the job needs. */
+  overs: 100,
   /** Canadian dollars to one of another currency. */
   exchangeRate: 1_000,
   /** Inches: nothing a truck carries is longer than its trailer. */

@@ -200,6 +200,24 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a number that is probably a 
         _tag: "ValidationFailed",
         message: "The quantity 99,999,999,999 is too big. It can be at most 10,000,000",
       });
+
+      const withOvers = (oversPct: number) =>
+        client.saveQuote({
+          quoteNo,
+          inputs: {
+            ...inputs,
+            orderSheets: [{ key: "long", auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct }],
+          },
+        });
+      expect(yield* question(withOvers(80))).toContain("80% overs is a lot");
+      // A yes doesn't make it possible.
+      expect(
+        yield* withOvers(99_999_999).pipe(sayingYes("ZZ anything"), Effect.flip),
+      ).toMatchObject({
+        _tag: "ValidationFailed",
+        message: "99,999,999% overs is too much. It can be at most 100%",
+      });
+      yield* withOvers(10).pipe(signedIn);
     }),
   );
 });

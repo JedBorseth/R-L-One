@@ -1,5 +1,11 @@
 import { expect, layer } from "@effect/vitest";
-import { DespatchRpcs, type IsoDate, ProductionRpcs, PurchasingRpcs } from "@rl-one/domain";
+import {
+  DespatchRpcs,
+  type IsoDate,
+  ProductionRpcs,
+  PurchasingRpcs,
+  StockRpcs,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -8,12 +14,13 @@ import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
+import { StockHandlers } from "../src/stock/handlers.ts";
 import { fixtures, testLayer, zz } from "./support.ts";
 
 /** What a cancelled BOL, or board issued and returned, must not go on standing in the way of. */
 
 const TestLive = testLayer(
-  Layer.mergeAll(DespatchHandlers, ProductionHandlers, PurchasingHandlers),
+  Layer.mergeAll(DespatchHandlers, ProductionHandlers, PurchasingHandlers, StockHandlers),
 );
 
 /** An order of one line for `quantity` of `partId`, shipped from stock with no job of its own. */
@@ -48,7 +55,14 @@ const made = Effect.gen(function* () {
     customerCode,
     lines: [{ salesOrderLineId, quantity: 300 }],
   });
-  return { jobs, despatch, woNo, receipt, ship };
+  const shipAll = Effect.gen(function* () {
+    const all = yield* order(customerCode, partId, 400);
+    return yield* despatch.createDespatch({
+      customerCode,
+      lines: [{ salesOrderLineId: all, quantity: 400 }],
+    });
+  });
+  return { jobs, despatch, woNo, receipt, partId, ship, shipAll };
 });
 
 layer(TestLive)("what a cancelled shipment leaves behind", (it) => {
@@ -69,6 +83,34 @@ layer(TestLive)("what a cancelled shipment leaves behind", (it) => {
       yield* despatch.cancelDespatch({ despatchNo: again.despatchNo, reason: "ZZ never left" });
       expect(yield* reverse).toMatchObject({ quantity: -400, reversalOf: receipt.id });
       expect((yield* jobs.getWorksOrder({ woNo })).pallets.map((p) => p.quantity)).toEqual([0]);
+    }),
+  );
+
+  it.effect("says a pallet has shipped only while a BOL that took it stands", () =>
+    Effect.gen(function* () {
+      const { jobs, despatch, woNo, receipt, partId, shipAll } = yield* made;
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const palletId = receipt.palletIds[0]!;
+      const onJob = Effect.map(jobs.getWorksOrder({ woNo }), (job) => job.pallets[0]);
+      const inList = Effect.map(
+        stock.listPallets({ partId, includeClosed: true }),
+        (pallets) => pallets[0],
+      );
+      const bol = yield* shipAll;
+      expect(yield* onJob).toMatchObject({ palletId, quantity: 0, shipped: true });
+      expect(yield* inList).toMatchObject({ id: palletId, quantity: 0 });
+
+      yield* despatch.cancelDespatch({ despatchNo: bol.despatchNo, reason: "ZZ never left" });
+      expect(yield* onJob).toMatchObject({ quantity: 400, locationCode: "WHSE", shipped: false });
+      // The pallet list and the tablet's "Move a pallet" read the same.
+      const back = { id: palletId, quantity: 400, locationCode: "WHSE", closedAt: null };
+      expect(yield* inList).toMatchObject(back);
+      expect(yield* stock.listPallets({ palletId })).toMatchObject([back]);
+
+      // Emptied with nothing shipped: it is empty, not gone to the customer.
+      yield* jobs.reverseJobReceipt({ receiptId: receipt.id, reason: "ZZ wrong job" });
+      expect(yield* onJob).toMatchObject({ quantity: 0, shipped: false });
+      expect(yield* stock.listPallets({ palletId })).toEqual([]);
     }),
   );
 

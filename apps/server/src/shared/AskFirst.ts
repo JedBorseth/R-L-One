@@ -9,6 +9,7 @@ import {
   type Quote,
   questionOf,
   SANE,
+  tooManyOvers,
   tooMuchForOneLine,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -182,6 +183,12 @@ const oversIn = (value: unknown): ReadonlyArray<number> =>
         key === "oversPct" && typeof held === "number" ? [held] : oversIn(held),
       );
 
+/** The overs a save raised to, null when it didn't: a quote that held more keeps what it has. */
+const raisedOvers = (before: Quote, after: Quote): number | null => {
+  const overs = Math.max(0, ...oversIn(after.inputs));
+  return overs > Math.max(0, ...oversIn(before.inputs)) ? overs : null;
+};
+
 /** What a save made surprising on a quote; a price already asked about isn't again. */
 const doubtsOnQuote = (before: Quote, after: Quote, seesMoney: boolean) => {
   const shown = (quote: Quote) => {
@@ -215,8 +222,8 @@ const doubtsOnQuote = (before: Quote, after: Quote, seesMoney: boolean) => {
         .filter((c) => !had.includes(c.amount))
         .map((c) => doubtfulCharge(c.label, c.amount))
     : [];
-  const overs = Math.max(0, ...oversIn(after.inputs));
-  const more = overs > Math.max(0, ...oversIn(before.inputs)) ? doubtfulOvers(overs) : null;
+  const overs = raisedOvers(before, after);
+  const more = overs === null ? null : doubtfulOvers(overs);
   return [...prices, ...charges, more].filter((doubt) => doubt !== null);
 };
 
@@ -229,6 +236,8 @@ export const askAboutQuote = <E, R, E2, R2>(
     if ((yield* SaidYes) === null) return yield* save;
     const before = yield* current;
     const saved = yield* save;
+    const tooMany = tooManyOvers(raisedOvers(before, saved) ?? 0);
+    if (tooMany !== null) return yield* new ValidationFailed({ message: tooMany });
     const user = yield* CurrentUser;
     yield* askFirst(doubtsOnQuote(before, saved, user.can("prices.view")));
     return saved;

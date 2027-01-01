@@ -1,4 +1,4 @@
-import type { BoardSpec } from "@rl-one/domain";
+import { type BoardSpec, LIMITS } from "@rl-one/domain";
 // The partition engine's own exports are not re-exported from "@rl-one/domain/quoting" yet.
 import {
   benefitsTotal,
@@ -1080,6 +1080,7 @@ export function PartitionForm({
                     value={l.oversPct}
                     suffix="%"
                     min={0}
+                    max={LIMITS.overs}
                     allowBlank
                     onChange={(oversPct) => editLine(l.key, { oversPct })}
                   />

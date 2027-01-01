@@ -120,6 +120,9 @@ On **Details**:
 - **Bookings**, **Material issued**, **Stock received** and **Pallets**, each a full-width table;
   one with nothing in it yet says so on one line ("Nothing booked yet"). Then **Leftover stock**
   once the job is closed, and **Reconciliations** once the job has been reconciled.
+  A pallet with nothing left on it says **Shipped** while a shipment (or invoice) that took its goods
+  stands, **Written off** when the close-out cleared it, otherwise **Empty**. Cancel the BOL and its
+  pieces show on the pallet again, at its location.
 
 ## The buttons
 

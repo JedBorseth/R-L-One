@@ -121,7 +121,13 @@ export const doubtfulCharge = (what: string, amount: number): string | null =>
 
 export const doubtfulOvers = (pct: number): string | null =>
   pct > SANE.oversPct
-    ? `${number(pct)}% overs is more than half as much again as the job needs.`
+    ? `${number(pct)}% overs is a lot: ${number(pct)} extra sheets for every 100 the job needs.`
+    : null;
+
+/** Why overs can't be taken: more extra sheets than the job itself needs. */
+export const tooManyOvers = (pct: number): string | null =>
+  pct > LIMITS.overs
+    ? `${number(pct)}% overs is too much. It can be at most ${number(LIMITS.overs)}%`
     : null;
 
 /** Why a line can't be taken: its quantity and price each pass, but together can't be meant. */
