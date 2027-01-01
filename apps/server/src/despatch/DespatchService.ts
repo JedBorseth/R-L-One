@@ -138,10 +138,20 @@ const SHIPS_TO_COUNTRY = `
             WHERE sda.id = d.delivery_address_id), ${ADDRESS_COUNTRY("c")})`;
 
 /**
- * The goods of BOL `d` for its commercial invoice (`DespatchCustoms`), at the price its invoice
- * `i` bills, which may have been corrected since the order. Goods it doesn't price (made without
- * invoicing, billed ahead) are at the order's: they are worth that to customs too. So is a lot,
- * which the invoice bills whole on the first shipment.
+ * SQL: what one of invoice line `l` is billed at, its surcharge and discount included, with the
+ * decimals a commercial invoice has room for. Null for a lot, which has no price each.
+ */
+const BILLED_EACH = (l: string) => `
+  CASE WHEN NOT ${IS_LOT_UNIT(`${l}.price_unit_code`)}
+       THEN round(priced_value(1, ${l}.price, ${l}.price_unit_code)
+                  * (1 + ${l}.plussage_pct / 100) * (1 - ${l}.discount_pct / 100), 7) END`;
+
+/**
+ * The goods of BOL `d` for its commercial invoice (`DespatchCustoms`), at what the customer is
+ * billed for them, a line's surcharge and discount included: what its invoice `i` comes to for the
+ * line, and for goods billed ahead what that invoice charged for one. Goods no invoice bills (made
+ * without invoicing) are at the order's price: they are worth that to customs too. A lot, which is
+ * billed whole on the first shipment, counts by the share of it shipped.
  */
 const CUSTOMS_LINES = `
   SELECT dl.id AS "despatchLineId",
@@ -152,28 +162,54 @@ const CUSTOMS_LINES = `
          (sol.order_type = 'bought_in'
           OR coalesce((dl.kept_item ->> 'boughtIn')::boolean, cv.bought_in, true)) AS "boughtIn",
          so.currency_code AS "currencyCode",
-         CASE WHEN NOT lot.priced
-              THEN priced_value(1, coalesce(il.price, sol.price),
-                                coalesce(il.price_unit_code, sol.price_unit_code))
-         END::float8 AS "priceEach",
-         round(CASE WHEN lot.priced
-                    THEN sol.price * dl.quantity / greatest(sol.quantity, dl.quantity)
-                    ELSE priced_value(dl.quantity, coalesce(il.price, sol.price),
-                                      coalesce(il.price_unit_code, sol.price_unit_code))
-               END, 2)::float8 AS value
+         CASE WHEN round(price.each * dl.quantity, 2) = worth.value THEN price.each END::float8
+           AS "priceEach",
+         worth.value::float8 AS value
   FROM despatch_lines dl
   JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
   JOIN sales_orders so ON so.order_no = sol.order_no
   JOIN parts p ON p.id = dl.part_id
   LEFT JOIN spec_versions cv ON cv.id = p.spec_version_id
   LEFT JOIN specs cs ON cs.id = cv.spec_id
+  -- What its invoice bills of it.
   LEFT JOIN LATERAL (
-    SELECT l.price, l.price_unit_code FROM invoice_lines l
+    SELECT l.goods_value, l.quantity, ${BILLED_EACH("l")} AS each
+    FROM invoice_lines l
     WHERE l.invoice_id = i.id AND i.status <> 'void' AND l.despatch_line_id = dl.id
-      AND NOT l.is_charge AND l.price > 0 AND NOT ${IS_LOT_UNIT("l.price_unit_code")}
+      AND NOT l.is_charge AND l.quantity > 0
+      AND NOT (${IS_LOT_UNIT("l.price_unit_code")} AND ${IS_LOT_UNIT("sol.price_unit_code")})
     ORDER BY l.id LIMIT 1) il ON true
+  -- One of those billed ahead.
+  LEFT JOIN LATERAL (
+    SELECT CASE WHEN count(DISTINCT ${BILLED_EACH("l")}) = 1 THEN min(${BILLED_EACH("l")})
+                ELSE sum(l.goods_value) / sum(l.quantity) END AS each
+    FROM invoice_lines l JOIN invoices ai ON ai.id = l.invoice_id
+    WHERE dl.prebilled_qty > 0 AND l.sales_order_line_id = sol.id AND l.bills_ahead
+      AND ai.type = 'invoice' AND ai.status <> 'void' AND l.quantity > 0
+    HAVING sum(l.quantity) > 0) ahead ON true
   CROSS JOIN LATERAL (
-    SELECT il.price IS NULL AND ${IS_LOT_UNIT("sol.price_unit_code")} AS priced) lot
+    SELECT il.quantity IS NULL AND ${IS_LOT_UNIT("sol.price_unit_code")} AS priced) lot
+  CROSS JOIN LATERAL (
+    SELECT round(CASE
+      -- All of it, when nothing else of the line ships.
+      WHEN lot.priced THEN
+        coalesce((SELECT l.goods_value FROM invoice_lines l JOIN invoices bi ON bi.id = l.invoice_id
+                  WHERE l.sales_order_line_id = sol.id AND bi.type = 'invoice'
+                    AND bi.status <> 'void' AND NOT l.is_charge AND l.goods_value > 0
+                  ORDER BY l.id LIMIT 1), sol.price)
+        * CASE WHEN sol.status = 'complete' AND sol.despatched_qty <= dl.quantity THEN 1
+               ELSE dl.quantity / greatest(sol.quantity, dl.quantity) END
+      ELSE (dl.quantity - dl.prebilled_qty)
+             * coalesce(il.goods_value / il.quantity,
+                        priced_value(1, sol.price, sol.price_unit_code))
+           + dl.prebilled_qty
+             * coalesce(ahead.each, priced_value(1, sol.price, sol.price_unit_code))
+      END, 2) AS value) worth
+  CROSS JOIN LATERAL (
+    SELECT CASE WHEN lot.priced THEN NULL
+                WHEN dl.prebilled_qty >= dl.quantity AND ahead.each IS NOT NULL THEN ahead.each
+                ELSE coalesce(il.each, priced_value(1, sol.price, sol.price_unit_code))
+           END AS each) price
   WHERE dl.despatch_no = d.despatch_no`;
 
 /** A despatch note's summary columns over `SUMMARY_FROM`. */
@@ -321,7 +357,7 @@ const decodeCustomsLines = decodeJsonRows(
   Schema.Struct({
     ...Struct.omit(CustomsLine.fields, ["unitValue"]),
     value: Schema.Number,
-    /** Null for a lot. */
+    /** Null when the quantity times one price is not the value, as for a lot. */
     priceEach: Schema.NullOr(Schema.Number),
     boughtIn: Schema.Boolean,
     currencyCode: Schema.String,

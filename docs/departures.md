@@ -6288,7 +6288,8 @@ ship-to per line", "Repeating an order"). Migration
 paperwork is typed by hand.
 
 **RL One** marks orders and BOLs that ship outside Canada and prints a commercial invoice after the
-BOL, from the HS code and country of origin kept on each item and the prices its invoice bills. It is modest on
+BOL, from the HS code and country of origin kept on each item and what the customer is billed for the goods, a line's surcharge
+and discount included. It is modest on
 purpose: no customs broker, no certificate of origin and no electronic filing. A blank is left for
 what nobody has set, rather than stopping the shipment.
 
