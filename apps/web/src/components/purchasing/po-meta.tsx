@@ -2,6 +2,7 @@ import {
   HOME_CURRENCY,
   type PurchaseOrderBookLine,
   type PurchaseOrderCategory,
+  type PurchaseOrderLine,
   type PurchaseOrderLineStatus,
   type PurchaseOrderSendState,
   type PurchaseOrderStatus,
@@ -122,6 +123,25 @@ export const hasNoPrice = (line: Pick<PurchaseOrderBookLine, "price">) => line.p
 
 /** What every list and report says instead of the value of such a line. */
 export const NO_PRICE = "No price";
+
+/**
+ * How much of a PO is in, 0 to 1: by what its lines are worth, each at most what was ordered. A
+ * line with no price has no worth to go by, so with one on it every line counts alike, by its
+ * quantity.
+ */
+export const receivedShare = (
+  lines: ReadonlyArray<
+    Pick<PurchaseOrderLine, "price" | "value" | "quantity" | "receivedQty" | "status">
+  >,
+): number => {
+  const live = lines.filter((l) => l.status !== "cancelled" && l.quantity > 0);
+  const byQuantity = live.some(hasNoPrice) || live.every((l) => !l.value);
+  const weight = (l: (typeof live)[number]) => (byQuantity ? 1 : (l.value ?? 0));
+  const all = live.reduce((sum, l) => sum + weight(l), 0);
+  return all === 0
+    ? 0
+    : live.reduce((s, l) => s + weight(l) * Math.min(l.receivedQty / l.quantity, 1), 0) / all;
+};
 
 /** How many of these lines a total of them in C$ leaves out, for want of a price or a rate. */
 export const leftOutOfTotal = (lines: ReadonlyArray<PurchaseOrderBookLine>) => ({

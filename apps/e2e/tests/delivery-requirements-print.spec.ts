@@ -32,11 +32,11 @@ test("delivery requirements export as CSV and print as a PDF list", async ({ pag
     .split("\r\n");
   expect(lines).toHaveLength(2);
   expect(lines[0]).toBe(
-    "Due,Order,Line,Call-off,Call-off ref,Customer PO,Customer,Customer name,Del no,Deliver to,Post code,Customer ref,Item,Description,Draft note,Quantity,Pallets,Order notes,Value",
+    "Due,Order,Line,Call-off,Call-off ref,Customer PO,Customer,Customer name,Del no,Deliver to,Post code,Customer ref,Item,Description,Draft note,Quantity,Pallets,Order notes,Value,Currency",
   );
   expect(lines[1]).toContain(`,${orderNo},1,,,PO-${code},${code},ZZ Print ${code},`);
-  // 1,000 outstanding on 4 pallets, no order notes, worth $1,500.
-  expect(lines[1]).toMatch(/,1000,4,0,1500$/);
+  // 1,000 outstanding on 4 pallets, no order notes, worth $1,500 Canadian.
+  expect(lines[1]).toMatch(/,1000,4,0,1500,CAD$/);
 
   // Print: a PDF of the list, every column of the old report, the order value and the filters
   // in words, with none of the screen's tick boxes or buttons.

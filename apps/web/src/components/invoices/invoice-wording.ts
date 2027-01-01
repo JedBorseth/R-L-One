@@ -4,10 +4,12 @@ import {
   type InvoiceDetail,
   type InvoiceLine,
   type InvoicePriceUnit,
+  type InvoiceSummary,
   type InvoiceTax,
   roundMoney,
 } from "@rl-one/domain";
 import { palletBreakdown } from "@/components/despatch/bol-copy";
+import { signOff } from "@/components/email/sign-off";
 import { fileNameOf, namedInFile } from "@/lib/file-name";
 import { amount, formatDate, formatInteger, formatNumber, formatRate } from "@/lib/format";
 
@@ -235,4 +237,56 @@ export const taxRegistrations = (
     if (!byName.has(r.name)) byName.set(r.name, r.number);
   }
   return [...byName.entries()];
+};
+
+/** What an email of invoices needs of each: a row of the register, or the invoice itself. */
+export type EmailedInvoice = Pick<
+  InvoiceSummary,
+  | "type"
+  | "invoiceNo"
+  | "invoiceDate"
+  | "customerCode"
+  | "customerName"
+  | "customerPo"
+  | "despatchNo"
+  | "status"
+> & { readonly signedBol: InvoiceSummary["signedBol"] | InvoiceDetail["signedBol"] };
+
+export const poOf = (invoice: EmailedInvoice) => invoice.customerPo.trim();
+
+/** What the email says: the documents, their POs, and the signed BOLs when they go too. */
+export const invoiceEmailText = (
+  invoices: ReadonlyArray<EmailedInvoice>,
+  withSignedBol: ReadonlyArray<EmailedInvoice>,
+  senderName: string,
+  company: CompanySettings | null,
+): string => {
+  const what = (i: EmailedInvoice) =>
+    `${documentTitle(i.type).toLowerCase()} ${i.invoiceNo}, dated ${formatDate(i.invoiceDate)}`;
+  const [only] = invoices;
+  return [
+    "Hello,",
+    "",
+    ...(invoices.length === 1 && only
+      ? [
+          `Attached is ${what(only)}${poOf(only) === "" ? "" : `, for your PO ${poOf(only)}`}.`,
+          ...(withSignedBol.length > 0
+            ? [`The signed BOL ${only.despatchNo} follows it in the same PDF.`]
+            : []),
+        ]
+      : [
+          "Attached in one PDF:",
+          ...invoices.map((i) => `- ${what(i)}${poOf(i) === "" ? "" : `, PO ${poOf(i)}`}`),
+          ...(withSignedBol.length === 0
+            ? []
+            : [
+                "",
+                withSignedBol.length === invoices.length
+                  ? "Each one's signed BOL follows it."
+                  : `The signed BOL follows ${withSignedBol.map((i) => i.invoiceNo).join(", ")}.`,
+              ]),
+        ]),
+    "",
+    signOff(senderName, company),
+  ].join("\n");
 };

@@ -75,7 +75,7 @@ On **Details**:
 - **Summary**: **Supplier's order no.** (type the supplier's own number from its confirmation and press
   **Save**, printed or not: the PO list finds the PO by it, and it is on nothing the supplier gets), the
   **Price request** it was raised from, value (with its charges), **Received**, **Outstanding**, **Charges**, currency (costs only; others see lines
-  received and to come).
+  received and to come). The **% received** goes by value, or by quantity while a line has no price.
 - **Cost vs charge** (tooling POs, costs only): each line's cost next to the charge billed to
   the customer for it, and the difference.
 - **Details**: Supplier, Type, Category, **Deliver to** (with the customer's address when the

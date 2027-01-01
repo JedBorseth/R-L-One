@@ -64,6 +64,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { dateTime, label, money, price, qty, todayIso } from "@/lib/format";
+import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
   cancelStocktakeAtom,
@@ -126,7 +127,7 @@ const lineColumns = (
         },
       ]
     : []),
-  { header: "Unit", cell: (l) => l.unitCode, sort: (l) => l.unitCode, priority: 3 },
+  { header: "Unit", cell: (l) => countWord(l.unitCode), sort: (l) => l.unitCode, priority: 3 },
   { header: "Book", cell: (l) => qty(l.bookQty), numeric: true, sort: (l) => l.bookQty },
   {
     header: "Now",

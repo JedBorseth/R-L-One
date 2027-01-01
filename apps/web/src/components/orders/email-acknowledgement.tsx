@@ -1,6 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
-  type CompanySettings,
   emailedAcknowledgementsName,
   MAX_ACKNOWLEDGEMENT_BATCH,
   MAX_EMAILED_TOGETHER,
@@ -13,14 +12,13 @@ import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
 import { useMayEmail } from "@/components/email/email-access";
 import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/email-steps";
 import { PickedBar, PickedNotice } from "@/components/email/picked";
-import { signOff } from "@/components/email/sign-off";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { endOn } from "@/lib/sentence";
 import { documentEmailKeys, emailAcknowledgementsMutation } from "@/rpc/document-emails";
 import { companySettingsAtom } from "@/rpc/invoices";
 import { acknowledgementBatchQuery } from "@/rpc/orders";
-import { acknowledgementText, isCancelled, shipDateText } from "./acknowledgement-wording";
+import { acknowledgementsEmailText, acknowledgementText } from "./acknowledgement-wording";
 import { acknowledgementsTitle } from "./pdf/make-acknowledgement-pdf";
 import { useAcknowledgementPdf } from "./pdf/use-acknowledgement-pdf";
 
@@ -109,29 +107,6 @@ function EmailPickedOrders({
     </PickedNotice>
   );
 }
-
-/** What an email of several says: each order, its PO and when it ships, or that it is cancelled. */
-export const acknowledgementsEmailText = (
-  acks: ReadonlyArray<OrderAcknowledgement>,
-  senderName: string,
-  company: CompanySettings | null,
-): string =>
-  [
-    "Hello,",
-    "",
-    `Attached are the acknowledgements of ${acks.length} orders, in one PDF:`,
-    ...acks.map((a) =>
-      [
-        `- Order ${a.orderNo}`,
-        a.customerPo.trim() === "" ? "please send your PO number" : `your PO ${a.customerPo}`,
-        isCancelled(a) ? "cancelled" : `ship date ${shipDateText(a).toLowerCase()}`,
-      ].join(", "),
-    ),
-    "",
-    "Please check the details and tell us within one business day if anything needs to change.",
-    "",
-    signOff(senderName, company),
-  ].join("\n");
 
 /** One email of a customer's acknowledgements, in one PDF. */
 function EmailAcknowledgements({

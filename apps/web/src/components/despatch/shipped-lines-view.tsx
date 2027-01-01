@@ -33,8 +33,8 @@ import {
   date,
   formatDate,
   formatInteger,
+  formatMoneyIn,
   formatNumber,
-  money,
   qty,
   rowsSoFar,
   todayIso,
@@ -154,7 +154,7 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
             numeric: true,
             priority: 2,
             value: (l) => l.value,
-            cell: (l) => money(l.value),
+            cell: (l) => formatMoneyIn(l.value, l),
           },
       {
         header: "On time",
@@ -191,7 +191,10 @@ const csvColumns = (prices: boolean): ReadonlyArray<CsvColumn<DespatchHistoryLin
   { header: "Style", value: (l) => l.styleNo },
   { header: "Quantity", value: (l) => l.quantity },
   ...(prices
-    ? [{ header: "Value", value: (l: DespatchHistoryLine) => cents(l.value) } as const]
+    ? [
+        { header: "Value", value: (l: DespatchHistoryLine) => cents(l.value) } as const,
+        { header: "Currency", value: (l: DespatchHistoryLine) => l.currencyCode } as const,
+      ]
     : []),
   { header: "Weight (lb)", value: (l) => l.weight },
   { header: "On time", value: (l) => timingMeta[l.timing].label },

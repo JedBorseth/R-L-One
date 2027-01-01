@@ -68,7 +68,7 @@ import {
   text,
 } from "@/lib/format";
 import { recordNo } from "@/lib/record-no";
-import { sheetSizeText } from "@/lib/units";
+import { perWord, sheetSizeText } from "@/lib/units";
 import { partDetailAtom, partMovementsAtom } from "@/rpc/stock";
 
 export const Route = createFileRoute("/_staff/stock/$partId")({ component: PartPage });
@@ -367,7 +367,7 @@ function PartDetail({ id }: { id: number }) {
                       : "—",
                   ],
                   ["Sheet area", part.sheetFt2 == null ? "—" : `${qty(part.sheetFt2)} ft²`],
-                  ["Unit", part.unitCode],
+                  ["Unit", perWord(part.unitCode)],
                   ["Type", categoryLabels[part.category]],
                   ["Used in our warehouse", part.warehouseUse ? "Yes" : "No"],
                   ...(part.overrun > 0

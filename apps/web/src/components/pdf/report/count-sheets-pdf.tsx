@@ -14,6 +14,7 @@ import { COLORS, px, textSize } from "@/components/pdf/kit/theme";
 import { boardSize } from "@/components/stock/part-no";
 import { countSheets } from "@/components/stock/stocktake-sheets";
 import { qty } from "@/lib/format";
+import { countWord } from "@/lib/units";
 import { BODY, contentPx, ListPage } from "./page";
 
 /**
@@ -92,7 +93,8 @@ const columns = (
     {
       header: "Book",
       align: "right",
-      cell: (b) => `${qty(b.pallet?.quantity ?? b.line.currentQty)} ${b.line.unitCode}`,
+      cell: (b) =>
+        `${qty(b.pallet?.quantity ?? b.line.currentQty)} ${countWord(b.line.unitCode, b.pallet?.quantity ?? b.line.currentQty)}`,
     },
     {
       header: "Counted",
