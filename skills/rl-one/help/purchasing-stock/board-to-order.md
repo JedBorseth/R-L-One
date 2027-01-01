@@ -143,7 +143,8 @@ order. Stock sheets promised to another job are not free to this one.
 - Further down: **Bought-in parts for kits** and **Bought-in order lines**
   ([order bought-in and kit parts](order-bought-in-and-kit-parts.md)), and a **Board inventory**
   panel (sheets on hand, set aside, on order, needed and left per grade and size, the same figures as
-  [Board inventory](reorder-stock-sheets.md)). Sheets **Set aside** as not what was ordered are
+  [Board inventory](reorder-stock-sheets.md), where **Include custom sheets** adds the sizes bought for
+  jobs). Sheets **Set aside** as not what was ordered are
   not in **On hand** or **Available**. Tick **Stock board
   only** to narrow it, **Re-order stock sheets** to go to the sizes due a re-order.
 - The order entrant can also tick "Order the board now" on a job line when entering the order,

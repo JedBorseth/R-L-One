@@ -762,9 +762,19 @@ first.
 
 A BOL names its delivery address by id, so a change would rewrite where old loads went. Triggers on
 `delivery_addresses` and `customers` (`keep_bol_address`) copy the old address onto every BOL that has
-gone (`bol_has_gone`) as the change is made: shipped before today, on a trip that left, delivered or
-signed for. Its page, paper, customs invoice and customer invoice read that copy
-(`despatch_notes.kept_address`); BOLs still to go follow the change.
+gone (`bol_has_gone`) as the change is made: shipped before today, on a trip that left, delivered (by
+us, a carrier, or a supplier whose drop-ship is booked as received) or signed for. Its page, paper,
+customs invoice and customer invoice read that copy (`despatch_notes.kept_address`, with its place
+on the map in `kept_location`); BOLs still to go follow the change, address and place together.
+
+**A trip's stop keeps its own copy** (`trip_stops.sent_address` and `sent_location`), made the same
+way once its truck has left or the load came back. The stop's address, pin, **Navigate**, the trip's
+Google Maps link, kilometres and times all read it (`STOP_SHIP_TO`, `STOP_LOCATION`), so a driver
+never reads one address and is sent to another, and a finished trip is not timed again. It is the
+stop's, not the BOL's: a load that came back can go to the new address on its next trip while the
+trip it came back from stays as it was. Putting another pin on the same address counts as a change;
+only an address that had no place yet can still be put on the map for a truck that is out.
+**Back to planned** drops the copies, as the truck did not leave.
 
 ### Signed copies still missing
 

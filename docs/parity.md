@@ -35,7 +35,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKm015` | Delivery Addresses | `phase-1` | `done` | 9 |  |
 | `PCKm022` | CRM Tasks | `phase-1` | `done` | 4 |  |
 | `PCKm029` | Portal Customers | `later` | `e2e` | 7 | Customers have no portal logons: they cannot sign in to see past orders, quotes or invoices (the portal stays later, go-live questionnaire S5); quote and order requests come through status links (PCKt022, PCKt023). |
-| `PCKe004` | Orders by Customer | `phase-1` | `done` | 14 |  |
+| `PCKe004` | Orders by Customer | `phase-1` | `done` | 15 |  |
 | `PCKe005` | Orders by Date | `phase-1` | `done` | 2 |  |
 | `PCKe010` | Customer Order History By Spec | `phase-1` | `done` | 6 |  |
 | `PCKe008d` | My CRM | `phase-1` | `done` | 23 |  |

@@ -33,6 +33,7 @@ import {
 import { addDays, weekday } from "../production/Calendar.ts";
 import { shippedOut } from "../production/shippedOut.ts";
 import { JOB_NEEDED_BY, nextDueOn, outstandingDeliveries } from "../sales/deliveries.ts";
+import { orderTaken } from "../sales/orderTaken.ts";
 import { OUTSTANDING_VALUE, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 
 /**
@@ -202,7 +203,7 @@ export class SummaryRepo extends Context.Service<
                      AS value
             FROM sales_orders so
             LEFT JOIN sales_order_lines l ON l.order_no = so.order_no
-            WHERE so.status <> 'cancelled'
+            WHERE ${sql.literal(orderTaken())}
               AND so.order_date >= ${since}::date AND so.order_date <= ${asOf}::date
             GROUP BY so.order_no
           )
@@ -297,8 +298,9 @@ export class SummaryRepo extends Context.Service<
           SELECT
             (SELECT coalesce(json_agg(m ORDER BY m.month), '[]'::json) FROM (
                SELECT to_char(order_date, 'YYYY-MM') AS month,
-                      (count(*) FILTER (WHERE status <> 'cancelled'))::int AS orders,
-                      coalesce(sum(order_value) FILTER (WHERE status <> 'cancelled'), 0)::float8
+                      (count(*) FILTER (WHERE ${sql.literal(orderTaken("orders"))}))::int AS orders,
+                      coalesce(sum(order_value)
+                                 FILTER (WHERE ${sql.literal(orderTaken("orders"))}), 0)::float8
                         AS "intakeValue"
                FROM orders
                WHERE order_date >= ${start}::date AND order_date <= ${asOf}::date

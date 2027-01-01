@@ -103,6 +103,33 @@ layer(TestLive)("purchasing RPCs", (it) => {
     }),
   );
 
+  it.effect("counts the lines a PO's value is without, as they have no price", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const raise = (...prices: ReadonlyArray<number>) =>
+        client.createPurchaseOrder({
+          type: "sundry",
+          supplierCode,
+          lines: prices.map((price) => ({ description: "ZZ tape", quantity: 10, price })),
+        });
+      const none = yield* raise(0, 0);
+      const some = yield* raise(0, 4);
+      // A cancelled line is out of the value, so its price isn't missing from it.
+      const cancelled = yield* raise(0, 4);
+      yield* client.cancelPurchaseOrderLine({ id: cancelled.lines[0]!.id });
+
+      const listed = yield* client.pagePurchaseOrders({ supplierCode });
+      const values = new Map(listed.rows.map((po) => [po.poNo, [po.totalValue, po.noPriceLines]]));
+      expect(values.get(none.poNo)).toEqual([0, 2]);
+      expect(values.get(some.poNo)).toEqual([40, 1]);
+      expect(values.get(cancelled.poNo)).toEqual([40, 0]);
+
+      const hidden = yield* client.pagePurchaseOrders({ supplierCode }).pipe(asRoles(["readonly"]));
+      expect(hidden.rows.map((po) => po.noPriceLines)).toEqual([null, null, null]);
+    }),
+  );
+
   it.effect("raises a board PO, values it per MSF and receives it onto pallets", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);

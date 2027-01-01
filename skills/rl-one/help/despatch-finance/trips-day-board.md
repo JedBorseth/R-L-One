@@ -41,7 +41,7 @@ at the top switch between **Day board**, **All trips**, **Delivery schedule**, *
 
 - Trip number (RT-…), status (Planned, Out or Done), truck, driver ("No driver yet") and
   leaving time.
-- **Load check**: Pallets (floor spots × stacked high) and Weight against the truck's. The
+- **Load check**: Pallet spaces (those on the floor × how many high they stack) and Weight against the truck's. The
   card turns red when over. **Weight (estimated)** means some of it is worked out from the items'
   blanks, their board grade's weight and their pallets, because the goods have no BOL yet or the
   BOL has no gross weight. **Weight unknown for 2 stops** means the load weighs more than the
@@ -88,7 +88,8 @@ out. Needs `contacts.view`; saving needs `sales.edit`.
 ## Good to know
 
 - Changing a customer's or delivery address clears its place on the map, so it comes back on this
-  list until someone places it.
+  list until someone places it. A truck already out, and a finished trip, keep the address and the
+  place they were sent to.
 - Only a **Planned** trip can change; an Out trip is locked until it goes back to planned.
 - ETAs, return time and km are estimates from straight-line distance times the road factor. The
   return time and km count the planned order lines not shipped yet as well as the BOLs.

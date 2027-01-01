@@ -73,6 +73,7 @@ import { StockLedger } from "../shared/StockLedger.ts";
 import { newBoardPartNo, StockRepo } from "../stock/StockRepo.ts";
 import { boardSupplierRules } from "./BoardSupplierRules.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
+import { lastPaidPrices } from "./lastPaid.ts";
 import { type PurchaseOrderLineToRaise, PurchasingRepo } from "./PurchasingRepo.ts";
 import { PRICE_BOOK_CODE, priceBookBands } from "./priceBookBands.ts";
 import { UNSENT_BOARD_PO } from "./sendState.ts";
@@ -93,17 +94,6 @@ export interface RaiseJobBoardInput {
   readonly addToPoNo?: number;
 }
 
-const decodePaid = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      materialId: Schema.Int,
-      supplierCode: Schema.String,
-      pricePerMsf: Schema.Number,
-      poNo: Schema.Int,
-      on: Schema.String,
-    }),
-  ),
-);
 const decodeSupplying = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({ woNo: Schema.Int, materialId: Schema.Int, supplierCode: Schema.String }),
@@ -911,24 +901,6 @@ export class BoardPurchasing extends Context.Service<
         // (Setup › Board prices), as a stock sheet and a line added to the PO are.
         const fromBooks = suppliers.some((s) => s.bands.length === 0 && s.priceBookCode !== null);
         const bookBands = fromBooks ? priceBookBands(yield* quotingSetup.get()) : null;
-        const lastPaidTo = (
-          supplierCode: string,
-          materialId: number,
-          price: number | null,
-        ): Pick<BoardSupplierOption, "lastPaid"> => {
-          const last = paid.find(
-            (x) => x.supplierCode === supplierCode && x.materialId === materialId,
-          );
-          return price === null && last
-            ? {
-                lastPaid: {
-                  pricePerMsf: last.pricePerMsf,
-                  poNo: last.poNo,
-                  on: last.on as IsoDate,
-                },
-              }
-            : {};
-        };
         /** Supplier `s`'s terms for component `c`'s sheet. */
         const termsFor = (s: (typeof suppliers)[number], c: ComponentNeed) => {
           if (s.bands.length > 0 || s.priceBookCode === null || bookBands === null) return s;
@@ -947,21 +919,7 @@ export class BoardPurchasing extends Context.Service<
           return bands.length === 0 ? s : { ...s, bands, priceBook: s.priceBookCode };
         };
 
-        /** What each supplier was last paid for a grade, for one with no price on file. */
-        const paid = yield* sql`
-          SELECT DISTINCT ON (bp.material_id, po.supplier_code)
-                 bp.material_id AS "materialId", po.supplier_code AS "supplierCode",
-                 ol.price::float8 AS "pricePerMsf", po.po_no AS "poNo",
-                 po.order_date::text AS "on"
-          FROM purchase_order_lines ol
-          JOIN purchase_orders po ON po.po_no = ol.po_no
-          JOIN suppliers su ON su.code = po.supplier_code
-          JOIN parts bp ON bp.id = ol.part_id
-          WHERE bp.material_id IN ${sql.in(materialIds)} AND ol.price_basis = 'per_msf'
-            AND ol.status <> 'cancelled' AND ol.price > 0
-            AND po.currency_code = su.currency_code
-          ORDER BY bp.material_id, po.supplier_code, po.order_date DESC, po.po_no DESC, ol.id DESC
-        `.pipe(Effect.flatMap(decodePaid), Effect.orDie);
+        const lastPaidTo = yield* lastPaidPrices(sql, materialIds);
 
         // Who each job's board was last bought from: more of it is asked of them first.
         const supplying = yield* sql`

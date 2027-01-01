@@ -22,7 +22,15 @@ import { ProductionReportHandlers } from "../src/production/reportHandlers.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { SummaryHandlers } from "../src/summaries/handlers.ts";
 import { weekDowntime } from "../src/summaries/MorningNumbersRepo.ts";
-import { asRoles, deliveredAsShipped, fixtures, rolledBack, testLayer, zz } from "./support.ts";
+import {
+  asRoles,
+  deliveredAsShipped,
+  fixtures,
+  inSnapshot,
+  rolledBack,
+  testLayer,
+  zz,
+} from "./support.ts";
 
 const day = (value: string) => value as IsoDate;
 
@@ -121,6 +129,7 @@ const despatch = (
         VALUES (${note!.despatchNo}, ${line.lineId}, ${partId}, 10, ${line.callOffId ?? null})
       `;
     }
+    return note!.despatchNo;
   }).pipe(Effect.orDie);
 
 /** A quote with break totals, decided (won or lost) at 10:00 on `decidedOn`. */
@@ -304,6 +313,39 @@ layer(
         week: { from: mon, delivered: 7, onTime: 4, overdue: 2, rate: 0.4444 },
         month: { from: march(1), delivered: 8, onTime: 5, overdue: 2, rate: 0.5 },
       });
+      // The report the tile opens lists the same deliveries, each once, the late lines with some
+      // still to ship among them.
+      for (const figure of [numbers.onTime!.week, numbers.onTime!.month]) {
+        const listed = yield* summaries.onTimeDeliveries({ from: figure.from, to: day(asOf) });
+        const counted = (result: string) => listed.filter((l) => l.result === result).length;
+        expect(listed.length).toBe(figure.delivered + figure.overdue);
+        expect(new Set(listed.map((l) => `${l.salesOrderLineId}/${l.callOffId}`)).size).toBe(
+          listed.length,
+        );
+        expect([counted("on_time"), counted("not_shipped")]).toEqual([
+          figure.onTime,
+          figure.overdue,
+        ]);
+      }
+      const week = yield* summaries.onTimeDeliveries({ from: day(mon), to: day(asOf) });
+      const of = (lineId: number) =>
+        week
+          .filter((l) => l.salesOrderLineId === lineId)
+          .map((l) => [l.result, l.shippedOn, l.toShip, l.daysLate]);
+      expect(of(l1)).toEqual([["on_time", tue, 0, 0]]);
+      expect(of(l4)).toEqual([["late", thu, 0, 3]]);
+      expect(of(l5)).toEqual([["not_shipped", null, 100, 3]]);
+      expect(of(l11)).toEqual([["not_shipped", null, 90, 2]]);
+      expect(of(l6).length).toBe(2);
+      expect(of(l8)).toEqual([]);
+      const nobody = yield* fixtures.customer();
+      expect(
+        yield* summaries.onTimeDeliveries({
+          from: day(mon),
+          to: day(asOf),
+          customerCode: nobody,
+        }),
+      ).toEqual([]);
       expect(numbers.downtime).toEqual({
         from: mon,
         hours: 1.5,
@@ -365,6 +407,85 @@ layer(
       expect(empty.quotesWon?.week).toMatchObject({ count: 0, value: 0 });
       expect(empty.revenuePerLabourHour).toMatchObject({ revenue: 0, labourHours: 0, value: null });
     }),
+  );
+
+  // In a snapshot: the tile and the report read every customer's, and other files ship meanwhile.
+  it.effect("counts a load nobody says arrived the same in the tile and in the report", () =>
+    inSnapshot(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const summaries = yield* RpcTest.makeClient(SummaryRpcs);
+        const y = freshYear();
+        let m = 8;
+        while (new Date(Date.UTC(Number(y), 2, m)).getUTCDay() !== 1) m++;
+        const mon = `${y}-03-${String(m).padStart(2, "0")}`;
+        const asOf = day(addDays(mon, 3));
+        const customerCode = yield* fixtures.customer();
+        const spec = yield* fixtures.spec(customerCode);
+        const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+        /** A line shipped in full on Monday, due then or a long way off. */
+        const shipped = (method: "own_truck" | "pickup" | "carrier", dueOn: string) =>
+          Effect.gen(function* () {
+            const lineId = yield* orderLine(customerCode, partId, dueOn);
+            const despatchNo = yield* despatch(customerCode, partId, mon, [{ lineId }]);
+            yield* sql`
+              UPDATE despatch_notes SET delivery_method = ${method}
+              WHERE despatch_no = ${despatchNo}
+            `;
+            yield* sql`UPDATE sales_order_lines SET despatched_qty = quantity WHERE id = ${lineId}`;
+            return { lineId, despatchNo };
+          }).pipe(Effect.orDie);
+        /** The rows the report lists of these lines, once it agrees with the tile's two figures. */
+        const listed = Effect.gen(function* () {
+          const { onTime } = yield* summaries.morningNumbers({ asOf });
+          for (const figure of [onTime!.week, onTime!.month]) {
+            const rows = yield* summaries.onTimeDeliveries({ from: figure.from, to: asOf });
+            expect([
+              rows.length,
+              rows.filter((r) => r.result === "on_time").length,
+              rows.filter((r) => r.result === "not_shipped").length,
+            ]).toEqual([figure.delivered + figure.overdue, figure.onTime, figure.overdue]);
+          }
+          const rows = yield* summaries.onTimeDeliveries({
+            from: onTime!.week.from,
+            to: asOf,
+            customerCode,
+          });
+          return {
+            delivered: onTime!.week.delivered,
+            onTime: onTime!.week.onTime,
+            rows: new Map(rows.map((r) => [r.salesOrderLineId, [r.result, r.deliveredOn]])),
+          };
+        });
+
+        // Nobody else ships in this year. Ours, not due yet, and nobody has said they arrived.
+        const far = "2300-03-01";
+        const driven = yield* shipped("own_truck", far);
+        yield* shipped("pickup", far);
+        expect(yield* listed).toEqual({ delivered: 0, onTime: 0, rows: new Map() });
+
+        // Once due, such a load is late in both; a carrier's counts by its ship date.
+        const overdue = yield* shipped("own_truck", mon);
+        const carried = yield* shipped("carrier", mon);
+        expect(yield* listed).toEqual({
+          delivered: 2,
+          onTime: 1,
+          rows: new Map([
+            [overdue.lineId, ["late", null]],
+            [carried.lineId, ["on_time", mon]],
+          ]),
+        });
+
+        // Signed for, the first is on time in both.
+        yield* sql`
+          UPDATE despatch_notes SET proof_on_file_at = now()
+          WHERE despatch_no = ${driven.despatchNo}
+        `;
+        const signed = yield* listed;
+        expect(signed).toMatchObject({ delivered: 3, onTime: 2 });
+        expect(signed.rows.get(driven.lineId)).toEqual(["on_time", mon]);
+      }),
+    ),
   );
 
   it.effect("keeps the revenue target in the company settings, for those who see prices", () =>

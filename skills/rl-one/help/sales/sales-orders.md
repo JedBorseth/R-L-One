@@ -18,16 +18,18 @@ the command palette jumps here.
 ## What it shows
 
 Four figures across the top: **Open orders**, **Outstanding value** (what is left to ship),
-**Orders this month** (with the last six months; cancelled ones left out) and **Overdue lines**. Without `prices.view` the
+**Orders this month** (with the last six months; cancelled ones left out; click it for those
+orders) and **Overdue lines**. Without `prices.view` the
 money figures are left out. [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list)
 folds them away.
 
-Four tabs:
+Five tabs:
 
 - **Open**: orders with something left to ship (the default).
 - **Due this week**: open orders with a line due in the next 7 days, and late ones.
 - **To acknowledge**: open orders whose acknowledgement was never sent, or that changed since it
   was.
+- **Orders taken**: every order but the cancelled ones, as the figures of orders taken count them.
 - **All orders**: open, complete and cancelled.
 
 Beside them:
@@ -85,7 +87,8 @@ shipped) and filter by **On price hold**.
 - An order is **Complete** when every line has shipped or closed, **Cancelled** when every line
   was cancelled.
 - A line with call-offs is late when its next unshipped instalment's date has passed.
-- The Dashboard's "orders taken" figures open this list for today or this month; **My orders
+- The Dashboard's "orders taken" figures open **Orders taken** for today, this week or this
+  month, everyone's: as many orders as the figure says. **My orders
   this week** opens Due this week.
 - The figures across the top are for the whole order book, whoever's orders the list shows.
 - **Export CSV** includes the Rep and Production columns.

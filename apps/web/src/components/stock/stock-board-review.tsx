@@ -17,6 +17,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { InfoIcon, Loader2Icon, TrendingDownIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { PurchaseOrderLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -152,6 +153,7 @@ export function StockSheetPrice({
   pricePerMsf,
   currency = HOME_PRICE_CURRENCY,
   priceBook,
+  lastPaid,
 }: {
   readonly sheets: number;
   readonly sheetFt2: number;
@@ -160,6 +162,8 @@ export function StockSheetPrice({
   readonly currency?: PriceCurrency | undefined;
   /** The price book the price came from, when not the supplier's own prices. */
   readonly priceBook?: string | undefined;
+  /** The last price paid the supplier, when that is what the price is. */
+  readonly lastPaid?: BoardSupplierOption["lastPaid"];
 }) {
   if (pricePerMsf === null) {
     return (
@@ -179,6 +183,12 @@ export function StockSheetPrice({
       </span>
       {priceBook && (
         <span className="text-muted-foreground text-xs">From price book {priceBook}</span>
+      )}
+      {lastPaid && (
+        <span className="text-info-ink text-xs">
+          Last price paid, PO{" "}
+          <PurchaseOrderLink poNo={lastPaid.poNo}>{lastPaid.poNo}</PurchaseOrderLink>
+        </span>
       )}
     </span>
   );
@@ -203,7 +213,9 @@ export function standardOrderOf(line: StockBoardLine): {
     supplierCode,
     supplierName: option?.supplierName ?? supplierCode,
     option,
-    pricePerMsf: option ? bandPrice(option.bands, sheets * line.sheetFt2) : null,
+    pricePerMsf: option
+      ? (bandPrice(option.bands, sheets * line.sheetFt2) ?? option.lastPaid?.pricePerMsf ?? null)
+      : null,
   };
 }
 
@@ -333,7 +345,7 @@ export function StockBoardLineReview({
       {review.notes.length > 0 && (
         <ul className="grid gap-1 text-xs" aria-label={`Notes on ${label}`}>
           {review.notes.map((note) => {
-            const warn = /past|under|no price/i.test(note);
+            const warn = !note.includes("last price paid") && /past|under|no price/i.test(note);
             return (
               <li
                 key={note}

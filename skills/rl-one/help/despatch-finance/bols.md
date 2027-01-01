@@ -64,6 +64,8 @@ Three buttons sit above the shipped lines (**By shipped line**):
   If someone does, that day counts instead.
 - A refused load is **Not delivered**, and so is one brought back until it goes again. Shipments
   brought over from the old system count by their ship date.
+- A line shipped in two loads has two rows here. The dashboard's **On-time shipping** counts it once:
+  its list is the [On-time shipping](report-on-time-shipping.md) report.
 - Due is the call-off instalment's date when there is one, else the order line's.
 - Weight is the line's share of the BOL's net weight (gross if no net was keyed), by quantity;
   a BOL with no weight shows none.

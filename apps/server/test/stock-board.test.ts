@@ -207,6 +207,79 @@ layer(TestLive)("board stock", (it) => {
     ),
   );
 
+  it.effect("shows a custom sheet jobs have bought for them as Board to order does", () =>
+    inSnapshot(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const reports = yield* RpcTest.makeClient(StockReportRpcs);
+        const boards = yield* RpcTest.makeClient(StockBoardRpcs);
+        const queues = yield* RpcTest.makeClient(QueueRpcs);
+        const today = new Date().toISOString().slice(0, 10) as never;
+        const toReorder = queues
+          .workQueues({ asOf: today })
+          .pipe(Effect.map((q) => q.stockBoardToReorder));
+        const before = (yield* toReorder)!;
+        const { materialId, partId } = yield* fixtures.boardPart(zz("G"), 293, 736);
+        yield* sql`UPDATE parts SET is_stock_board = false WHERE id = ${partId}`;
+        const supplierCode = yield* fixtures.supplier();
+        const supplierMaterialId = yield* fixtures.supplies(supplierCode, materialId);
+        const customer = yield* fixtures.customer();
+        const { specVersionId } = yield* fixtures.spec(customer);
+        yield* sql`
+          UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
+          WHERE id = ${specVersionId}
+        `;
+        const finished = yield* fixtures.finishedPart(specVersionId, customer);
+        const woNo = yield* firstId(sql`
+          INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+          VALUES (next_number('sales_order'), ${finished}, 1000, current_date + 14)
+          RETURNING wo_no AS id
+        `);
+        /** The size on both: Board inventory with custom sheets, and the list on Board to order. */
+        const both = Effect.gen(function* () {
+          const line = (yield* boards.listStockBoard({ includeJobBoard: true })).find(
+            (l) => l.partId === partId,
+          )!;
+          const listed = (yield* reports.materialStockList({ kind: "board", show: "all" })).find(
+            (l) => l.partId === partId,
+          )!;
+          expect([line.onHand, line.onOrder, line.required, line.available]).toEqual([
+            listed.physical - listed.setAside,
+            listed.onOrder,
+            listed.required,
+            listed.available,
+          ]);
+          return line;
+        });
+        const short = yield* both;
+        // Bought for its job on Board to order, so it is no stock size to re-order.
+        expect(short).toMatchObject({
+          required: 1000,
+          available: -1000,
+          toBuyForJobs: 1000,
+          shortFor: [],
+          level: "ok",
+          reorderSheets: 0,
+        });
+        expect(yield* lineOf(partId)).toBeUndefined();
+        expect(yield* toReorder).toBe(before);
+        const refused = yield* boards
+          .raiseStockBoardPurchaseOrders({
+            lines: [{ partId, supplierCode, quantity: 1000, pricePerMsf: 80 }],
+          })
+          .pipe(Effect.flip);
+        expect(refused._tag).toBe("InvalidState");
+
+        // 400 in for the job and 50 left over from another: the same on both again.
+        yield* sql`
+          INSERT INTO pallets (part_id, quantity, works_order_no)
+          VALUES (${partId}, 400, ${woNo}), (${partId}, 50, NULL)
+        `;
+        expect(yield* both).toMatchObject({ onHand: 450, required: 1000, available: -550 });
+      }),
+    ),
+  );
+
   it.effect("lists the board a two-piece item's second sheet needs", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -471,6 +544,23 @@ layer(TestLive)("stock sheet re-order: MSF, price and standard order", (it) => {
         lines: [{ partId, supplierCode: mill, quantity: 10 }],
       });
       expect(review.lines[0]?.notes.join(" ")).toContain("no price on file");
+
+      // Once bought at a price, the next order takes the last one paid, unless one is typed.
+      const order = { partId, supplierCode: mill, quantity: 5 };
+      const unpriced = yield* client
+        .raiseStockBoardPurchaseOrders({ lines: [order] })
+        .pipe(Effect.flip);
+      expect(unpriced._tag).toBe("ValidationFailed");
+      const [first] = yield* client.raiseStockBoardPurchaseOrders({
+        lines: [{ ...order, pricePerMsf: 92 }],
+      });
+      const paid = (yield* lineOf(partId))!.suppliers.find((s) => s.supplierCode === mill);
+      expect(paid?.lastPaid).toMatchObject({ pricePerMsf: 92, poNo: first!.poNo });
+      const again = yield* client.reviewStockBoardOrder({ lines: [order] });
+      expect(again.lines[0]?.pricePerMsf).toBe(92);
+      expect(again.lines[0]?.notes.join(" ")).toContain("the last price paid is used: $92.00");
+      const [second] = yield* client.raiseStockBoardPurchaseOrders({ lines: [order] });
+      expect(second!.lines[0]!.price).toBe(92);
     }),
   );
 

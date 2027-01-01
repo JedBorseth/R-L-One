@@ -744,7 +744,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
       `;
       const demand = sql<{ required: number }>`
-        SELECT r.required::float8 AS required FROM parts p ${partFigures(sql, [])}
+        SELECT r.required::float8 AS required FROM parts p ${partFigures(sql, [], [])}
         WHERE p.id = ${board.partId}
       `;
 
@@ -794,7 +794,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       `;
       const demand = (partId: number) =>
         sql<{ required: number }>`
-          SELECT r.required::float8 AS required FROM parts p ${partFigures(sql, [])}
+          SELECT r.required::float8 AS required FROM parts p ${partFigures(sql, [], [])}
           WHERE p.id = ${partId}
         `.pipe(Effect.map((rows) => rows[0]!.required));
 

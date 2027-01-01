@@ -78,6 +78,7 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/reports/job-profit", "Gross profit by job"],
   ["/reports/sales-by-rep", "Sales by rep"],
   ["/reports/redo-cost", "Redo cost"],
+  ["/reports/on-time-shipping", "On-time shipping"],
   ["/reports/downtime", "Downtime"],
   ["/reports/oee", "OEE by machine"],
   ["/reports/waste", "Waste"],

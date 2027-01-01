@@ -440,8 +440,8 @@ export function TripCard({
         <LoadMeter
           label={
             trip.stackHigh > 1
-              ? `Pallets (${trip.floorSpots} × ${trip.stackHigh} high)`
-              : "Floor spots"
+              ? `Pallet spaces (${trip.floorSpots} on the floor, ${trip.stackHigh} high)`
+              : "Pallet spaces"
           }
           used={trip.spotsUsed}
           of={truckPallets(trip)}

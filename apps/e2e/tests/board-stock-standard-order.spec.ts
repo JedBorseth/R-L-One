@@ -124,4 +124,15 @@ test("says when a supplier has no price on file for a stock sheet", async ({ pag
   // A price typed over it prices the line.
   await size.getByLabel(`Price per MSF for ${label}`).fill("120");
   await expect(details.getByTestId("sheet-price")).toContainText("$120.00 / MSF");
+
+  // Once a PO has been raised at it, the next order starts from the last price paid.
+  await size.getByLabel(`Sheets of ${label}`).fill("40");
+  await page.getByRole("button", { name: "Raise board PO" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Raised:" })).toBeVisible();
+  await row.getByRole("checkbox", { name: `Order ${label}` }).check();
+  await expect(details.getByTestId("sheet-price")).toContainText("$120.00 / MSF");
+  await expect(details.getByTestId("sheet-price")).toContainText("Last price paid");
+  await size.getByLabel(`Price per MSF for ${label}`).fill("125");
+  await expect(details.getByTestId("sheet-price")).toContainText("$125.00 / MSF");
+  await expect(details.getByTestId("sheet-price")).not.toContainText("Last price paid");
 });

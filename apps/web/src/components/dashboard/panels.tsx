@@ -895,7 +895,7 @@ function OrdersTakenFigures({
         {periods.map(([label, range, taken]) => (
           <FigureLink
             key={range}
-            link={{ to: "/orders", search: { view: "all", range, rep: "all" } }}
+            link={{ to: "/orders", search: { view: "taken", range, rep: "all" } }}
             label={label}
             value={showMoney ? formatMoneyCompact(taken.value) : formatInteger(taken.count)}
             detail={showMoney ? plural(taken.count, "order", "orders") : "orders"}

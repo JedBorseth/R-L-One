@@ -1161,6 +1161,7 @@
         "operationsBrief",
         "jobsAtRisk",
         "globalSearch",
+        "onTimeDeliveries",
         "morningNumbers",
         "ordersByStage",
         "listFollowedLines",
@@ -1172,6 +1173,7 @@
         "apps/web/src/routes/_staff/customers/index.tsx",
         "apps/web/src/routes/_staff/customers/$code.tsx",
         "apps/web/src/routes/_staff/index.tsx",
+        "apps/web/src/routes/_staff/reports/on-time-shipping.tsx",
         "apps/web/src/routes/_staff/order-lines.tsx"
       ],
       "e2e": [

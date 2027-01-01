@@ -802,7 +802,7 @@ export class PurchasingRepo extends Context.Service<
                po.updated_at AS "updatedAt",
                (t.total_value + (SELECT coalesce(sum(oc.value), 0) FROM purchase_order_charges oc
                                  WHERE oc.po_no = po.po_no))::float8 AS "totalValue",
-               t.line_count AS "lineCount", t.outstanding,
+               t.line_count AS "lineCount", t.no_price_lines AS "noPriceLines", t.outstanding,
                (SELECT count(*)::int FROM purchase_follow_ups f
                 JOIN purchase_order_lines fl ON fl.id = f.po_line_id
                 WHERE fl.po_no = po.po_no AND f.cleared_at IS NULL) AS "openFollowUps",
@@ -819,6 +819,8 @@ export class PurchasingRepo extends Context.Service<
         CROSS JOIN LATERAL (
           SELECT coalesce(sum(${lineValue}) FILTER (WHERE l.status <> 'cancelled'), 0) AS total_value,
                  count(*)::int AS line_count,
+                 (count(*) FILTER (WHERE l.status <> 'cancelled' AND l.price = 0))::int
+                   AS no_price_lines,
                  coalesce(bool_or(l.status IN ('open', 'part_received')), false) AS outstanding
           FROM purchase_order_lines l ${unitJoin}
           WHERE l.po_no = po.po_no

@@ -54,6 +54,7 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   }
   const ours = plan.getByRole("region", { name: "Planned trip 1" });
   await expect(ours).toContainText(`ZZ Truck ${truckCode}`);
+  await expect(ours).toContainText("2 spots ·");
   await expect(plan.getByRole("region", { name: "Planned trip 2" })).toHaveCount(0);
   await expect(ours.getByRole("listitem").first()).toContainText(String(morning.despatchNo));
   await plan.getByRole("button", { name: "Use this plan" }).click();
@@ -199,6 +200,7 @@ test("a BOL the supplier delivers never waits for our truck", async ({ page, req
   await page.getByRole("button", { name: "Plan the day" }).click();
   const plan = page.getByRole("dialog", { name: "Plan the day" });
   await expect(plan).toContainText(String(ours.despatchNo), { timeout: 30_000 });
+  await expect(plan).toContainText("1 spot ·");
   await expect(plan).not.toContainText(String(dropShipNo));
   await rpc(request, "setTruckActive", { code: truckCode, active: false });
 });
@@ -254,11 +256,86 @@ test("an address that moves loses its old place on the map, and the trips board 
   ]);
 });
 
-test("one driver on two trucks at once is warned of, naming both trips", async ({
+test("a truck that has left keeps the address and the place it was sent to", async ({
   page,
   request,
 }) => {
   const date = testDate();
+  const driverCode = testCode().slice(0, 8);
+  const truckCode = testCode().slice(0, 8);
+  await rpc(request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Truck ${truckCode}`,
+    floorSpots: 4,
+    maxWeightLb: 2000,
+    usualDriverCode: driverCode,
+  });
+  const settings = await rpc<{ plantLocation: unknown }>(request, "getTransportSettings", null);
+  if (!settings.plantLocation) {
+    await rpc(request, "updateTransportSettings", {
+      ...settings,
+      plantLocation: { lat: 49.05, lng: -122.38 },
+    });
+  }
+  const name = `ZZ Yard ${testCode()}`;
+  const stop = await delivery(
+    request,
+    date,
+    { lat: 49.1, lng: -122.3 },
+    { site: { name, addressLines: ["9 ZZ Yard Road"], city: "Testville" } },
+  );
+  const { tripNo } = await rpc<{ tripNo: number }>(request, "createTrip", {
+    tripDate: date,
+    truckCode,
+    despatchNos: [stop.despatchNo],
+  });
+  await rpc(request, "setTripStatus", { tripNo, status: "dispatched" });
+
+  await page.goto(`/trips?date=${date}`);
+  const trip = page.getByRole("article", { name: `RT-${tripNo}` });
+  const km = (await trip.innerText()).match(/about [\d.,]+ km/)![0];
+
+  // The customer moves while the truck is on its way.
+  await page.goto(`/customers/${stop.code}`);
+  await page.getByRole("tab", { name: /Delivery addresses/ }).click();
+  await page.getByRole("button", { name: `Actions for ${name}` }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit address 1" });
+  await expect(dialog).toContainText("One already out keeps where it was sent.");
+  await dialog.getByLabel("City", { exact: true }).fill("Othertown");
+  await dialog.getByLabel("Location on the map").fill("50.9, -119.5");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+
+  // The driver reads the old address, and the map goes there too.
+  await page.goto(`/driver?driver=${driverCode}&date=${date}`);
+  const card = page
+    .getByRole("region", { name: `RT-${tripNo}` })
+    .getByRole("listitem")
+    .first();
+  await expect(card).toContainText("Testville");
+  await expect(card.getByRole("link", { name: "Navigate" })).toHaveAttribute(
+    "href",
+    /destination=49\.100000,-122\.300000/,
+  );
+  await page.goto(`/trips?date=${date}`);
+  await expect(trip).toContainText(km);
+  await expect(trip).toContainText("Testville");
+  await expect(trip.getByRole("link", { name: "Open in Google Maps" })).toHaveAttribute(
+    "href",
+    /49\.100000,-122\.300000/,
+  );
+  await rpc(request, "setTruckActive", { code: truckCode, active: false });
+});
+
+test("one driver on two trucks at once is warned of, naming both trips", async ({
+  page,
+  request,
+}) => {
+  // A weekday: the delivery board shows no weekend.
+  let date = testDate();
+  while ([0, 6].includes(new Date(`${date}T12:00:00Z`).getUTCDay())) date = testDate();
   const driverCode = testCode().slice(0, 8);
   const driverName = `ZZ Driver ${driverCode}`;
   await rpc(request, "saveDriver", { code: driverCode, name: driverName });
@@ -268,6 +345,7 @@ test("one driver on two trucks at once is warned of, naming both trips", async (
       code,
       name: `ZZ Truck ${code}`,
       floorSpots: 4,
+      stackHigh: 2,
       maxWeightLb: 2000,
     });
   const [first, second] = [
@@ -290,6 +368,11 @@ test("one driver on two trucks at once is warned of, naming both trips", async (
   const dialog = page.getByRole("dialog", { name: `Edit RT-${second.tripNo}` });
   await dialog.getByRole("combobox", { name: "Driver", exact: true }).click();
   await page.getByRole("option", { name: new RegExp(driverName) }).click();
+  // What the truck takes, in the words Plan the day uses.
+  const room = "8 pallet spaces (4 on the floor, 2 high), 2,000 lb";
+  await expect(dialog.getByRole("combobox", { name: "Truck", exact: true })).toContainText(
+    `ZZ Truck ${trucks[1]}: ${room}`,
+  );
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
   const warning = `${driverName} is on two trucks at once: RT-${second.tripNo} (ZZ Truck ${trucks[1]}) and RT-${first.tripNo} (ZZ Truck ${trucks[0]}`;
@@ -297,6 +380,16 @@ test("one driver on two trucks at once is warned of, naming both trips", async (
   await expect(page.getByRole("article", { name: `RT-${first.tripNo}` })).toContainText(
     `${driverName} is on two trucks at once`,
   );
+
+  await page.getByRole("button", { name: "Plan the day" }).click();
+  const plan = page.getByRole("dialog", { name: "Plan the day" });
+  await expect(plan.locator("label").filter({ hasText: trucks[1]! })).toContainText(room);
+  await plan.getByRole("button", { name: "Cancel" }).click();
+
+  // The delivery board says so too.
+  await page.goto(`/trips/schedule?view=trips&week=${date}`);
+  await expect(page.getByText(warning)).toBeVisible();
+  await page.goto(`/trips?date=${date}`);
 
   // An afternoon start is no clash.
   await rpc(request, "updateTrip", { tripNo: second.tripNo, departAt: "14:00" });

@@ -22,6 +22,7 @@ import {
   type StockOrderSupplierTerms,
   sheetFt2Of,
   sheetsPerWeek,
+  stockBoardForStock,
   stockBoardLevel,
   stockBoardReorderSheets,
   suggestedLevels,
@@ -37,11 +38,13 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { stockPromises } from "../production/boardPromises.ts";
+import { millBoardNeeds } from "../production/millBoardNeeds.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { partFigures, stockSheetListed } from "../stock/figures.ts";
 import { boardSupplierRules } from "./BoardSupplierRules.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
+import { lastPaidPrices } from "./lastPaid.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 import { PRICE_BOOK_CODE, priceBookBands } from "./priceBookBands.ts";
 import { boardFt2OnOrder } from "./purchaseValues.ts";
@@ -90,6 +93,7 @@ const PartRow = Schema.Struct({
   allocated: Schema.Number,
   setAside: Schema.Number,
   available: Schema.Number,
+  toBuyForJobs: Schema.Number,
   onOrder: Schema.Number,
   required: Schema.Number,
   minStock: Schema.Number,
@@ -163,7 +167,8 @@ const TERMS = `su.code AS "supplierCode", su.name AS "supplierName",
  * it: what is free and on order for stock, less what open jobs still need with no board held or on
  * order for them. Board on order for a job is left out of it: goods in holds it for that job, so it
  * never tops up the stock. Below 0 open jobs are short, and the size is due a re-order with no
- * minimum set.
+ * minimum set; unless it is a custom size they are to have bought for them (`toBuyForJobs`),
+ * which Board to order does.
  */
 export class StockBoardPurchasing extends Context.Service<
   StockBoardPurchasing,
@@ -231,12 +236,13 @@ export class StockBoardPurchasing extends Context.Service<
           ...(input.partIds
             ? [sql`p.id IN ${sql.in(input.partIds)}`]
             : [
-                sql`(${sql.literal(stockSheetListed("av.available"))}
+                sql`(${sql.literal(stockSheetListed("av.for_stock"))}
                      OR (NOT p.is_trim
                          ${input.includeJobBoard ? sql`` : sql`AND p.is_stock_board`}
                          ${input.includeInactive ? sql`` : sql`AND p.active`}))`,
               ]),
         ];
+        const mill = yield* millBoardNeeds(sql);
         const parts = yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", p.description,
                  p.is_stock_board AS "isStockBoard", p.active,
@@ -245,6 +251,7 @@ export class StockBoardPurchasing extends Context.Service<
                  p.deckle_16ths AS "width16ths", p.chop_16ths AS "length16ths",
                  (s.physical - s.set_aside)::float8 AS "onHand", s.allocated::float8 AS allocated,
                  s.set_aside::float8 AS "setAside", av.available::float8 AS available,
+                 r.to_buy::float8 AS "toBuyForJobs",
                  o.on_order::float8 AS "onOrder", r.required::float8 AS required,
                  p.min_stock::float8 AS "minStock", p.reorder_level::float8 AS "reorderLevel",
                  p.sheet_cost::float8 AS "sheetCost",
@@ -262,7 +269,7 @@ export class StockBoardPurchasing extends Context.Service<
                  p.standard_order_supplier_code AS "standardOrderSupplierCode"
           FROM parts p
           JOIN materials m ON m.id = p.material_id
-          ${partFigures(sql, [])}
+          ${partFigures(sql, [], mill)}
           -- The newest order's newest line. Aggregated, not ORDER BY … LIMIT 1: for that Postgres
           -- walks every purchase order, newest first, looking for one of this sheet's, and a
           -- sheet never ordered makes it read them all.
@@ -318,9 +325,11 @@ export class StockBoardPurchasing extends Context.Service<
           return {
             ...s,
             ...currency,
+            ownCurrency: currency.currencyCode === s.currencyCode,
             bands: bandsIn(s.bands, rates(s.priceCurrencyCode), currency),
           };
         });
+        const lastPaidTo = yield* lastPaidPrices(sql, materialIds);
         const { companyLeadDays, historyWeeks } = yield* loadContext;
 
         // A supplier with no price bands of its own for a grade is priced from its price book
@@ -345,14 +354,19 @@ export class StockBoardPurchasing extends Context.Service<
         // The open jobs a size is short for: those promised its free sheets last go without.
         const promises = yield* stockPromises(
           sql,
-          parts.filter((p) => p.available < 0).map((p) => p.partId),
+          parts.filter((p) => stockBoardForStock(p) < 0).map((p) => p.partId),
         );
         const shortFor = (partId: number) =>
           promises.filter((n) => n.partId === partId).map(({ woNo, sheets }) => ({ woNo, sheets }));
 
         const lines = parts.map((p) => {
           const { available } = p;
-          const figures = { available, minStock: p.minStock, reorderLevel: p.reorderLevel };
+          const forStock = stockBoardForStock(p);
+          const figures = {
+            available: forStock,
+            minStock: p.minStock,
+            reorderLevel: p.reorderLevel,
+          };
           const level = stockBoardLevel(figures);
           const reorderSheets = stockBoardReorderSheets(figures);
           const sheetFt2 = sheetFt2Of(p.width16ths, p.length16ths);
@@ -363,7 +377,12 @@ export class StockBoardPurchasing extends Context.Service<
             .map((s) => {
               const { bands, priceBook } = bandsFor(s, p);
               const terms = { ...s, bands };
-              return { terms, priceBook, ...boardQuote(terms, sheets, sheetFt2) };
+              return {
+                terms,
+                priceBook,
+                ownCurrency: s.ownCurrency,
+                ...boardQuote(terms, sheets, sheetFt2),
+              };
             });
           const last = priced.find((o) => o.terms.supplierCode === p.lastSupplierCode);
           const ruleSupplier = preferredBoardSupplier(
@@ -403,7 +422,8 @@ export class StockBoardPurchasing extends Context.Service<
             onOrder: p.onOrder,
             required: p.required,
             available,
-            shortFor: available < 0 ? shortFor(p.partId) : [],
+            toBuyForJobs: p.toBuyForJobs,
+            shortFor: forStock < 0 ? shortFor(p.partId) : [],
             minStock: p.minStock,
             reorderLevel: p.reorderLevel,
             level,
@@ -426,6 +446,10 @@ export class StockBoardPurchasing extends Context.Service<
                   pricePerMsf: o.pricePerMsf,
                   value: o.value,
                   ...(o.priceBook ? { priceBook: o.priceBook } : {}),
+                  // Last paid in its own currency: not for a PO kept in another.
+                  ...(o.ownCurrency
+                    ? lastPaidTo(o.terms.supplierCode, p.materialId, o.pricePerMsf)
+                    : {}),
                 }),
             ),
             supplierCode: chosen?.terms.supplierCode ?? null,
@@ -433,7 +457,7 @@ export class StockBoardPurchasing extends Context.Service<
             lastPricePerMsf: p.lastPricePerMsf,
             lastCurrencyCode: p.lastCurrencyCode,
             lastExchangeRate: p.lastExchangeRate,
-            usage: { ...usage, weeklySheets, weeksOfCover: weeksOfCover(available, weeklySheets) },
+            usage: { ...usage, weeklySheets, weeksOfCover: weeksOfCover(forStock, weeklySheets) },
             ownCoverWeeks: p.ownCoverWeeks,
             ownMaxCoverWeeks: p.ownMaxCoverWeeks,
             orderMultiple: p.orderMultiple,
@@ -442,7 +466,7 @@ export class StockBoardPurchasing extends Context.Service<
             maxCoverWeeks: settings.maxCoverWeeks,
             suggestedSheets: suggestedOrderSheets({
               weeklySheets,
-              available,
+              available: forStock,
               settings,
               orderMultiple: p.orderMultiple,
             }),
@@ -498,7 +522,7 @@ export class StockBoardPurchasing extends Context.Service<
               });
             }
             // A custom size is bought here only when jobs cut from it are short.
-            if ((!size.isStockBoard && size.available >= 0) || !size.active) {
+            if ((!size.isStockBoard && stockBoardForStock(size) >= 0) || !size.active) {
               return yield* new InvalidState({
                 entity: "Part",
                 key: size.partNo,
@@ -513,12 +537,14 @@ export class StockBoardPurchasing extends Context.Service<
                 message: `${line.supplierCode} does not sell ${size.grade}: choose a supplier with a price for it`,
               });
             }
+            // As the Re-order panel fills it in: the supplier's price, else the last one paid it.
             const pricePerMsf =
               line.pricePerMsf ??
               (perOrder.has(line.supplierCode)
                 ? bandPrice(option.bands, orderFt2.get(line.supplierCode) ?? 0)
-                : boardQuote(option, line.quantity, size.sheetFt2).pricePerMsf);
-            if (pricePerMsf === null) {
+                : boardQuote(option, line.quantity, size.sheetFt2).pricePerMsf) ??
+              option.lastPaid?.pricePerMsf;
+            if (pricePerMsf === undefined) {
               return yield* new ValidationFailed({
                 message: `${option.supplierName} has no price for ${size.grade}: enter a price per MSF`,
               });
@@ -604,14 +630,16 @@ export class StockBoardPurchasing extends Context.Service<
         return reviewStockBoardOrder({
           lines: input.lines.map((l) => {
             const size = sizes.get(l.partId)!;
+            const option = size.suppliers.find((s) => s.supplierCode === l.supplierCode);
             return {
               partId: l.partId,
               supplierCode: l.supplierCode,
               sheets: l.quantity,
               sheetFt2: size.sheetFt2,
               pricePerMsf: l.pricePerMsf ?? null,
-              bands: size.suppliers.find((s) => s.supplierCode === l.supplierCode)?.bands ?? [],
-              available: size.available,
+              bands: option?.bands ?? [],
+              lastPaid: option?.lastPaid ?? null,
+              available: stockBoardForStock(size),
               weeklySheets: size.usage.weeklySheets,
               reorderSheets: size.reorderSheets,
               ownCoverWeeks: size.ownCoverWeeks,

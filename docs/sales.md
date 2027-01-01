@@ -513,10 +513,13 @@ against what the customer was told and not against the last date we gave ourselv
   which counts for the ship date, as nobody gave another day. A carrier never tells us when it
   arrives, so its load counts for the ship date once that day has come, unless a delivery is recorded.
   Otherwise shipped and no more is **not delivered**: waiting for a trip, out on our truck, not
-  collected, or dated ahead. It is neither early nor on time, and late once the promise has passed; so is a load brought
-  back until it goes again. Refused is never on time. BOLs imported from the old system, which kept
-  no deliveries, go by their ship date. One rule: `apps/server/src/despatch/onTime.ts`. The morning numbers also count
-  a line late now and not all shipped, once. "Late" work queues still go by the date now due.
+  collected, or dated ahead. It is neither early nor on time, and late once the promise has passed; so
+  is a load brought back until it goes again. Refused is never on time. BOLs imported from the old
+  system, which kept no deliveries, go by their ship date. One rule:
+  `apps/server/src/despatch/onTime.ts`. The morning numbers, and the On-time shipping report behind
+  them (`onTimeDeliveries.ts`), count a line or call-off once, at its last shipment, and also one late
+  now and not all shipped; one not delivered counts once its promise has passed. "Late" work queues
+  still go by the date now due.
 - Moves are kept in `order_date_changes`, one row a move. The migration that added it
   (`rush_promises_new_jobs`) took the promise of a line already moved later from its amendments,
   as its first due date, with no reason.

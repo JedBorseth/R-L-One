@@ -656,6 +656,11 @@ export class PurchaseOrderSummary extends Schema.Class<PurchaseOrderSummary>(
 )({
   ...purchaseOrderHeaderFields,
   lineCount: Schema.Int,
+  /**
+   * Lines, other than cancelled ones, nobody has put a price on: `totalValue` is without them, so
+   * at 0 it is not known rather than nothing. `null` without `costs.view`.
+   */
+  noPriceLines: Schema.NullOr(Schema.Int),
   /** True while any line is open or part received. */
   outstanding: Schema.Boolean,
   /**
