@@ -114,7 +114,8 @@ A BOL is cross-border when it ships to an address outside Canada (`isCrossBorder
 US state counts as US even if it was saved as Canadian). Orders with such a line and their BOLs are
 marked. The BOL carries what its commercial invoice for customs says (`DespatchDetail.customs`):
 destination, the orders' currency, and each line's description, quantity, HS code, country of origin
-and value. The value is the order's price for what shipped; a lot price counts by the share of the
+and value, and the importer's tax number (the customer's). The page adds our invoice number, the
+customer's PO, the freight charged and a blank for the terms of sale. The value is the order's price for what shipped; a lot price counts by the share of the
 lot on the BOL, where the customer's invoice bills it whole on the first shipment. Staff without
 `prices.view` get no values, and no page.
 
@@ -157,9 +158,10 @@ Setup > Transport (`/setup/transport`, `setup.view` to see, `setup.edit` to chan
   Plan the day count that.
 - **Drivers**: a code, a name, a mobile and the **work email** they sign in with, so driver
   mode can show them their own trips. An email belongs to one driver.
-- **Trip settings**: where the plant is, when the first trip leaves (07:30), average speed
+- **Trip settings**: where the plant is, when the first trip leaves (07:30), when trucks should be
+  back (`dayEndsAt`, 17:00, a default of ours to be set by the office), average speed
   (50 km/h), road factor (1.3: road km per straight-line km), minutes at each stop (20) and
-  minutes to reload between trips (20). The defaults are rl-erp's.
+  minutes to reload between trips (20). The other defaults are rl-erp's.
 
 Trucks and drivers are retired, not deleted. A driver who is the usual driver of an active
 truck can't be retired until the truck has another. Anyone signed in can read the lists,
@@ -172,12 +174,32 @@ lines times the road factor, labelled "estimated". `packages/domain/src/Geo.ts` 
 locations and builds Google Maps directions links: one stop, or a whole trip split into legs
 of at most nine waypoints.
 
+**An address that moves leaves its pin behind.** When the street, town, province or postcode of a
+customer, a delivery address, a supplier or a supplier's address changes and the save gives no
+location, the old one is cleared (`withPin`, `apps/server/src/shared/addressPin.ts`), so no trip is
+planned to the old town. Capitals, spaces and punctuation alone are no move (`addressMoved`). The
+form says so while the address is typed, takes the new place, and offers **keep this place** for an
+address that was only put right.
+
+**Addresses not on the map.** The foot of the Trips board lists every address with something to go
+there on our trucks (a BOL not delivered, or an open order line) that has no place, whatever the
+day (`listUnmappedPlaces`; `contacts.view`, as it shows addresses), the soonest first, each with the
+same look-up link and paste box as Plan the day. A customer's delivery address card says **Not on
+the map**. A short link from Google's Share button has no place in it, and the box says how to get
+the long one.
+
 ## Trips
 
 Delivery and invoicing > Trips (`/trips`) shows one day at a time: the day's trips, and the
 despatches of that date going on our own truck that are on none ("Waiting for a trip"), with any
 that came back undelivered by then and any [taken off a trip](#shipped-not-on-a-trip) after they
 shipped.
+A BOL whose every line is a **drop-ship** never waits here and can't be put on a trip: the supplier
+delivers it, whatever its delivery method says (`ON_OUR_TRUCK`,
+`apps/server/src/shared/ourTruck.ts`, used by the delivery board, driver mode and the lists of
+deliveries still to come too). Its delivery is [recorded from the office](#recording-a-delivery-from-the-office).
+One put on a trip before this rule stays until someone takes it off, and its stop says so. A BOL
+with goods of our own on it as well still goes on our truck.
 Anyone with `despatch.view` sees it; `despatch.edit` builds trips. **Add to trip** puts a waiting
 BOL (`moveTripStop`), or several ticked at once (`addTripStops`), after the stops the trip has at
 that moment, so quick presses, and two people adding to one trip, all land; the browser sends them
@@ -202,6 +224,17 @@ one after another (`apps/web/src/lib/save-in-turn.ts`). Reordering still sends t
   truck leaves, the return time and kilometres count the order lines planned onto the trip that
   have no BOL yet, where the Google Maps route puts them: after the last BOL, lines in a row to
   one place as one drop. A truck that has left went without them.
+  Once the truck is out, the deliveries recorded move the arrivals of the stops after them, and a
+  stop with its outcome in shows when, who received it and how many, not an arrival. A done trip
+  is late for nothing.
+- **Two places at once.** A trip warns when its driver is on another truck's trip, or its truck on
+  another trip, while it is on the road, naming both trips and when the other runs (`Trip.clashes`,
+  `transport/tripTimes.ts`): on its card, on the delivery board and when a trip or its driver is
+  saved. It warns and never refuses, as the times are estimates. Trips that are done clash with
+  nothing; neither do two runs of one truck with no leaving time on either, which nobody has timed
+  yet. A trip with no estimate counts as its stops' minutes, an hour at least.  Collection trips count too.
+- **The end of the day.** A trip back after the trip settings' **Trucks back by** says how far past
+  it is, and "the next day" when it is after midnight.
 - **Google Maps.** The trip opens in Google Maps from the plant through its stops and back,
   in legs of at most nine waypoints. A stop not on the map goes by its address. The route
   (`tripRoute`, `routeLinks` in the domain) is its BOLs with the stops that are not drops
@@ -215,7 +248,13 @@ one after another (`apps/web/src/lib/save-in-turn.ts`). Reordering still sends t
   plant. A trip with no stops can't leave, and only a planned trip can be deleted. Truck has
   left on a trip with no stops or with planned order lines not shipped warns first, listing
   those lines with their Ship buttons; staff go back or let the truck leave without them (a
-  trip with no stops can only go back).
+  trip with no stops can only go back). It warns the same way when the truck has more pallets or
+  weight than it takes, or its driver or itself is still out on another trip.
+- **Moving the rest of a trip.** A truck that breaks down can't finish. **Move what's left to
+  another truck** on a trip that is out (`moveRestOfTrip`, `despatch.edit`) puts every stop with no
+  outcome yet on another trip planned that day, or a new one on the truck, driver and time given, in the
+  order they were. On the first trip each is [not delivered](#not-delivered) with the reason, so what
+  happened stays on record. It is one save: all of them move or none.
 - **Call ahead.** A stop whose despatch says to call ahead has a tick for when the customer
   was rung.
 - **Delivery restrictions.** Each stop and planned line carries its ship-to's restrictions
@@ -256,7 +295,8 @@ one after another (`apps/web/src/lib/save-in-turn.ts`). Reordering still sends t
 - **Pallets when a planned line ships.** A planned line counts its quantity over the item's per
   pallet; a BOL counts the stock pallets it takes. Stock booked in as one lump of more than a
   pallet holds would turn five pallets into one, so Create BOL starts that line's Pallets at the
-  planned number (`plannedPallets`, from `DespatchableLine.largestPallet`), for staff to change.
+  planned number (`plannedPallets`), for staff to change. That is only for a pallet holding more than
+  the item's per pallet; otherwise the BOL counts the stock pallets it lists, a part one included.
 
 **All trips** (`/trips/list`, `listTrips`) lists trips across days, as the old system's trips
 summary does: outstanding (planned or out) by default, or any status, by truck and driver,
@@ -286,27 +326,35 @@ what is ticked (`grossWeightEstimate`), and it follows the quantities until some
 box. What the box holds is saved as the BOL's gross weight, so from then on it counts as recorded:
 it prints on the BOL, and freight by weight charges on it.
 
-**Plan the day** packs the day's waiting despatches and those on planned trips into the
-fewest trips, the way rl-erp's planner does (`packages/domain/src/TripPlanner.ts`):
+**Plan the day** packs the day's waiting despatches and those on planned trips
+(`packages/domain/src/TripPlanner.ts`). Its rules, in the order they win:
 
-1. Stops not on the map, or bigger than every truck, are left out and listed. The dialog counts the
-   addresses with no location and takes a pasted Google Maps link for each, saved on the address
-   (`updateDeliveryAddress`, or `updateCustomer` for the account's own). RL One calls no geocoder:
-   customer addresses go to nobody unless staff open the link.
-2. Many packings are tried: biggest first, and every rotation of the stops by their bearing
-   from the plant, packed one trip after another and first-fit. A trip goes on a truck that
-   can carry it, within that truck's floor spots and weight: of those, the one with the fewest
-   trips. A load that few trucks can carry chooses before one that any can.
-3. Of the packings with the fewest trips, the one with the fewest morning stops (a window
-   ending by noon) not on their truck's first trip wins, then the least time on the road
-   (lateness counting 40 times over) for a day of up to 18 stops, or the least distance for
-   a bigger one. Morning stops left on later trips are swapped into the first ones where
-   they fit.
-4. Each trip's stops are ordered by nearest neighbour from the plant, morning stops first,
-   then improved by reversing runs of stops (2-opt) and moving single stops, against the
-   clock.
-5. A truck's next trip leaves when its last one is back plus the reload time; a truck already
-   out that day starts when that trip is back.
+1. **Who is planned.** Stops not on the map, or bigger than every truck, are left out and listed. The
+   dialog counts the addresses with no location and takes a pasted Google Maps link for each, saved on
+   the address (`updateDeliveryAddress`, or `updateCustomer` for the account's own). RL One calls no
+   geocoder: customer addresses go to nobody unless staff open the link.
+2. **What the truck takes** is never gone over: its floor spots × stack, and its weight.
+3. **What the site needs.** A stop that needs a tail lift or a short vehicle goes on a truck that has it
+   when one running can carry it. When none can, it goes on any, and the plan says which need is not
+   met. A 40 ft trailer, a pallet truck and a 24-hour booking are listed as "arrange first", and a
+   ship-to that wants a call as "call before arriving": no truck is checked for those.
+4. **The fewest trips.** Greedy packings by size and by bearing from the plant are tried, then an exact
+   search says whether one trip fewer could carry it all (it gives up after 20,000 tries, keeping the
+   best found).
+5. **Morning stops** (a window ending by noon) go on their truck's first trip where they fit.
+6. **Trucks back by** the end of the day, where they can be: trips are shared between the trucks so the
+   last is back soonest. Each minute past it costs more than any drive or window.
+7. **Windows met**, then the least time on the road and the fewest km. Within a trip, stops start at the
+   nearest neighbour and are improved by reversing runs of stops and moving single ones.
+
+A truck's next trip leaves when its last one is back plus the reload time; a truck already out that
+day starts when that trip is back. A truck's usual driver who is on another trip then is not put on
+two: the later trip has no driver, and the plan says who is busy, and where.
+
+Each rule's limits are on the dialog and can be changed: the trucks running with their spaces, weight
+and tail lift (kept in Setup > Transport), and **First trucks leave** and **Trucks back by**, which start
+at the trip settings' and hold for that plan only (`PlanTripsPayload.departAt`, `dayEndsAt`). Each stop
+shows its town, PO, arrival and what the plan could not give it.
 
 The dialog shows the plan first, and which trucks run (all active ones unless some are left
 out). Using it deletes the day's planned trips and makes new ones; trips already out or done stay.
@@ -629,6 +677,8 @@ below, and a scan or photo of the signed BOL if there is one.
 - **A pickup is signed on screen.** The customer signs with a mouse, finger or pen; the receipt
   drawn from it becomes the proof of delivery, unless a scan is there or is added.
 - **Nobody is emailed.** The owner's rule emails our own trucks' deliveries only.
+- **A drop-ship too.** The supplier delivers it, so the office records it here even when the BOL says
+  our truck.
 - **Not for our own truck.** A BOL that goes on our truck is recorded on its trip, by its driver or
   by the office in the driver's place. With no trip it is refused: put it on one, or change how it
   goes.
@@ -679,6 +729,42 @@ our own truck is not one: it waits on the delivery board for another trip.
   has dealt with it (`SalesOrder.undelivered`), an order that shipped in full reads "Shipped, not all
   delivered", and says load by load what arrived and what is outstanding. Its status in the order book
   stays Complete: everything shipped.
+
+### Not delivered yet
+
+An invoice is raised when the BOL is made, so a pending one often bills goods still on their way. Its
+`notDelivered` says what nobody has recorded yet (`INVOICE_NOT_DELIVERED_JSON` in
+`deliveryProblems.ts`, `notDeliveredText` in the domain): a trip that has not left, is out or is done
+without a word; no trip; a pickup not collected; a carrier's load with no delivery or signed copy; or a
+supplier who has not delivered. The Issue window says it, and blocks nothing. It is null once a delivery
+or signed BOL is recorded, or when a delivery problem says more.
+
+### Shipped direct
+
+Goods a supplier takes straight to the customer leave no trace here but the PO's receipt.
+`direct_arrivals(despatch_no)` shares what was received on the line's drop-ship PO over its BOLs, oldest
+first.
+
+- **Billed for what arrived.** Once the PO line is closed (received complete, completed, cancelled) with
+  less received than shipped, the pending invoice is lowered to it, with an amendment that names the PO
+  (`billArrived`); a cancelled receipt raises it again. An issued invoice never changes: the BOL becomes
+  a delivery problem ("Supplier sent 800 of 1000 on PO …") until it is credited. While the PO is open, or
+  closed with no receipt at all, nothing is changed and the invoice only says so. A figure somebody typed
+  lower stays.
+- **No more than was delivered.** After the PO is closed, a BOL can ship direct only what the supplier
+  delivered and no BOL has shipped yet.
+- **The supplier has to have the order.** Shipping direct on a PO nobody sent is refused until whoever
+  ships says the supplier has it (`supplierHasOrder`).
+- **No trip.** A BOL all of whose lines ship direct is not ours to drive: it never waits for a trip and
+  can't be put on one. Its delivery can be recorded from the office.
+
+### The address a load went to
+
+A BOL names its delivery address by id, so a change would rewrite where old loads went. Triggers on
+`delivery_addresses` and `customers` (`keep_bol_address`) copy the old address onto every BOL that has
+gone (`bol_has_gone`) as the change is made: shipped before today, on a trip that left, delivered or
+signed for. Its page, paper, customs invoice and customer invoice read that copy
+(`despatch_notes.kept_address`); BOLs still to go follow the change.
 
 ### Signed copies still missing
 
@@ -793,6 +879,10 @@ setting, **How freight is worked out**:
 
 An order that already bills freight as a charge (one whose description starts "Freight", or whose charge item is the one for freight) gets none
 from any method.
+
+A load whose freight terms are Collect or Third party gets none either: somebody else pays the carrier
+(`othersPayFreight`). Freight can be billed on one by typing it, with why (`freightReason`, on the BOL and
+in its history); so can keeping it when **Change delivery** moves a load with freight to those terms.
 
 A delivery code, zone or post code price is per the unit it is priced in: per pallet uses the
 despatch's pallets, per weight its gross weight, per volume its volume, per quantity what

@@ -13,6 +13,7 @@ import {
   PositiveInt,
   RowId,
   ValidationFailed,
+  within,
 } from "./Common.ts";
 import { MachineCode } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
@@ -128,7 +129,7 @@ export type SupplierPriceBandValue = typeof SupplierPriceBandValue.Type;
 export const SupplierPriceChangeFields = {
   supplierCode: AccountCode,
   method: SupplierPriceChangeMethod,
-  value: Schema.Number,
+  value: Schema.Number.check(within("amount")),
   rounding: PriceIncreaseRounding,
   gradeFilter: Schema.optionalKey(Schema.String),
   fluteCode: Schema.optionalKey(Schema.NullOr(Code)),

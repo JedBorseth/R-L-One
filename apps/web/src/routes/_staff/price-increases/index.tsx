@@ -30,6 +30,7 @@ import {
 import { WaitingLinesNotice } from "@/components/quotes/increases/waiting-lines";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { priceIncreasesAtom } from "@/rpc/price-increases";
 
@@ -182,12 +183,12 @@ function PriceIncreasesContent({
         <DataTableSkeleton columns={6} />
       </Panel>
     ))
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Panel>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load price increases"
-          description="Check your connection and reload the page."
+          description={describeCause(cause)}
         />
       </Panel>
     ))

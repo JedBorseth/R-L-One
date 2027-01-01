@@ -43,9 +43,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useReportEditing } from "@/lib/editing";
-import { describeExit } from "@/lib/errors";
+import { describeCause, describeExit } from "@/lib/errors";
 import { dateTime, formatDate } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
+import { recordNo } from "@/lib/record-no";
 import { queryIf } from "@/rpc/allowed";
 import { priceBookImpactAtom } from "@/rpc/price-books";
 import {
@@ -65,7 +66,7 @@ function PriceIncreasePage() {
   return (
     <Page>
       <ClientOnly fallback={<LoadingState />}>
-        <PriceIncreaseContent id={Number(id)} />
+        <PriceIncreaseContent id={recordNo(id)} />
       </ClientOnly>
     </Page>
   );
@@ -85,12 +86,12 @@ function PriceIncreaseContent({ id }: { readonly id: number }) {
   const result = useAtomValue(priceIncreasesAtom);
   return AsyncResult.builder(result)
     .onInitial(() => <LoadingState />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Panel>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load the price increase"
-          description="Check your connection and reload the page."
+          description={describeCause(cause)}
         />
       </Panel>
     ))

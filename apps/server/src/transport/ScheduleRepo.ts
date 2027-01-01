@@ -21,7 +21,7 @@ import { BOARD_FIGURES, boardState } from "../queues/boardSql.ts";
 import { hasSchedule, outstandingDeliveries } from "../sales/deliveries.ts";
 import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
-import { FREE_STOCK, FREE_STOCK_CLAIMS } from "../shared/freeStock.ts";
+import { DROP_SHIP_PO, FREE_STOCK, FREE_STOCK_CLAIMS } from "../shared/freeStock.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { estimatedPallets, estimatedWeight } from "./planningSql.ts";
@@ -80,7 +80,8 @@ export const SCHEDULE_SELECT = (today: string) => `
            ${estimatedWeight("d.quantity", `${estimatedPallets("d.quantity")} * pm.pallet_lb`)} AS "weightLb",
            (sol.quantity - sol.despatched_qty)::float8 AS "lineOutstandingQty",
            c.delivery_method = 'own_truck'
-             AND v.bought_in_type IS DISTINCT FROM 'supplier_despatch' AS "onOurTrips",
+             AND v.bought_in_type IS DISTINCT FROM 'supplier_despatch'
+             AND (${DROP_SHIP_PO("sol.id")}) IS NULL AS "onOurTrips",
            st.allocated::float8 AS "allocatedStock", st.free::float8 AS "freeStock",
            (st.allocated + st.free >= sol.quantity - sol.despatched_qty) AS covered,
            w.wo_no AS "worksOrderNo", w.status AS "jobStatus",

@@ -22,6 +22,7 @@ import { OneLine } from "@/components/one-line";
 import { DueDate } from "@/components/purchasing/po-meta";
 import { boardSize } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { formatDate, formatInteger, formatNumber, todayIso } from "@/lib/format";
 import { stockOnOrderQuery } from "@/rpc/queues";
 
@@ -247,7 +248,7 @@ export function OnOrderView() {
         <EmptyMessage
           icon={TriangleAlertIcon}
           title="Couldn't load what is on order"
-          description="The server didn't answer. Reload the page to try again."
+          description={describeCause(result.cause)}
         />
       ) : (
         <DataTableSkeleton columns={10} />

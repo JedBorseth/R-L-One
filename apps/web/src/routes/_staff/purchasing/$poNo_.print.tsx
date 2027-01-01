@@ -11,6 +11,7 @@ import { makePurchaseOrdersPdf, usePoPdfInputs } from "@/components/purchasing/p
 import { MarkSentDialog, UnpricedLines } from "@/components/purchasing/po-actions";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { recordNo } from "@/lib/record-no";
 import { purchaseOrderAtom } from "@/rpc/purchasing";
 
 /**
@@ -40,7 +41,7 @@ function BackToPo({ poNo }: { readonly poNo: number | null }) {
 
 function PurchaseOrderPrintPage() {
   const { poNo } = Route.useParams();
-  const no = Number(poNo);
+  const no = recordNo(poNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <PrintShell title="Purchase order" back={<BackToPo poNo={null} />}>

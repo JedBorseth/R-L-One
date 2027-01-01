@@ -8,7 +8,8 @@ import { CylinderIcon, LayersIcon, PackageIcon, ScissorsIcon } from "lucide-reac
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
-import { useAppForm, useFormDirty } from "@/components/form";
+import { useAppForm } from "@/components/form";
+import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -135,66 +136,62 @@ function PartFormBody({
   // Without `costs.view` the cost comes back blank: hide it and never send it, so it's kept.
   const showCost = useAccess().can("costs.view");
 
-  const defaultValues: PartFormValues = {
-    kind: editing?.isTrim
+  const valuesOf = (from: StockPart | undefined): PartFormValues => ({
+    kind: from?.isTrim
       ? "trim"
-      : editing?.kind === "board" || editing?.kind === "roll"
-        ? editing.kind
+      : from?.kind === "board" || from?.kind === "roll"
+        ? from.kind
         : mode.kind === "new" && mode.board
           ? "board"
           : "other",
-    partNo: editing?.partNo ?? "",
-    description: editing?.description ?? "",
+    partNo: from?.partNo ?? "",
+    description: from?.description ?? "",
     materialId: "",
     deckle: "",
     chop: "",
     grade: "",
     rollWidthIn: undefined,
-    lbPerMsf: editing?.lbPerMsf ?? undefined,
-    unitCode: editing?.unitCode ?? "",
-    isStockBoard: editing?.isStockBoard ?? (mode.kind === "new" && mode.board === true),
-    sheetCost: editing?.sheetCost ?? undefined,
-    minStock: editing?.minStock,
-    reorderLevel: editing?.reorderLevel,
-    maxStock: editing?.maxStock ?? undefined,
-    active: editing?.active ?? true,
-    warehouseUse: editing?.warehouseUse ?? false,
-  };
+    lbPerMsf: from?.lbPerMsf ?? undefined,
+    unitCode: from?.unitCode ?? "",
+    isStockBoard: from?.isStockBoard ?? (mode.kind === "new" && mode.board === true),
+    sheetCost: from?.sheetCost ?? undefined,
+    minStock: from?.minStock,
+    reorderLevel: from?.reorderLevel,
+    maxStock: from?.maxStock ?? undefined,
+    active: from?.active ?? true,
+    warehouseUse: from?.warehouseUse ?? false,
+  });
+  const [defaultValues] = useState(() => valuesOf(editing ?? undefined));
+
+  /** The figures typed; one left empty is not sent. */
+  const amountsOf = (value: PartFormValues) => ({
+    ...(showCost && value.sheetCost !== undefined ? { sheetCost: value.sheetCost } : {}),
+    ...(value.minStock !== undefined ? { minStock: value.minStock } : {}),
+    ...(value.reorderLevel !== undefined ? { reorderLevel: value.reorderLevel } : {}),
+  });
+  const changesOf = (part: StockPart, value: PartFormValues) => ({
+    ...(part.kind === "finished" ? { maxStock: value.maxStock ? value.maxStock : null } : {}),
+    description: value.description.trim(),
+    ...(part.isTrim ? {} : { isStockBoard: value.isStockBoard }),
+    active: value.active,
+    warehouseUse: value.warehouseUse,
+    ...(part.kind === "roll" && value.lbPerMsf ? { lbPerMsf: value.lbPerMsf } : {}),
+    ...(value.unitCode ? { unitCode: value.unitCode } : {}),
+    ...amountsOf(value),
+  });
 
   const form = usePartForm(defaultValues, async (value) => {
     setServerError(null);
-    const amounts = {
-      ...(showCost && value.sheetCost !== undefined ? { sheetCost: value.sheetCost } : {}),
-      ...(value.minStock !== undefined ? { minStock: value.minStock } : {}),
-      ...(value.reorderLevel !== undefined ? { reorderLevel: value.reorderLevel } : {}),
-      ...(value.unitCode && value.unitCode !== editing?.unitCode
-        ? { unitCode: value.unitCode }
-        : {}),
-    };
     if (editing) {
       const exit = await update({
-        payload: {
-          id: editing.id,
-          ...(editing.kind === "finished"
-            ? { maxStock: value.maxStock ? value.maxStock : null }
-            : {}),
-          description: value.description.trim(),
-          ...(editing.isTrim ? {} : { isStockBoard: value.isStockBoard }),
-          active: value.active,
-          ...(value.warehouseUse !== editing.warehouseUse
-            ? { warehouseUse: value.warehouseUse }
-            : {}),
-          ...(editing.kind === "roll" && value.lbPerMsf && value.lbPerMsf !== editing.lbPerMsf
-            ? { lbPerMsf: value.lbPerMsf }
-            : {}),
-          ...amounts,
-        },
+        payload: { id: editing.id, ...shared.changes((v) => changesOf(editing, v)) },
         reactivityKeys: [stockKey],
       });
       if (Exit.isSuccess(exit)) {
         toast.success(`Saved ${exit.value.partNo}`);
         onDone();
       } else {
+        shared.refused();
         setServerError(mutationErrorMessage(exit.cause));
       }
       return;
@@ -231,7 +228,8 @@ function PartFormBody({
         ...(partNo ? { partNo } : {}),
         ...(description ? { description } : {}),
         ...board,
-        ...amounts,
+        ...amountsOf(value),
+        ...(value.unitCode ? { unitCode: value.unitCode } : {}),
       },
       reactivityKeys: [stockKey],
     });
@@ -244,7 +242,19 @@ function PartFormBody({
     }
   });
 
-  useDirtyDialog(useFormDirty(form));
+  const shared = useSharedForm(form, {
+    record: editing ?? undefined,
+    valuesOf,
+    names: {
+      unitCode: "Unit",
+      lbPerMsf: "Basis weight",
+      sheetCost: "Cost",
+      minStock: "Minimum",
+      maxStock: "Maximum",
+      warehouseUse: "Used in our warehouse",
+    },
+  });
+  useDirtyDialog(shared.dirty);
   return (
     <form
       onSubmit={(e) => {
@@ -479,6 +489,7 @@ function PartFormBody({
           )}
         </div>
 
+        {shared.notice}
         <FormAlert message={serverError} />
       </div>
 

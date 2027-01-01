@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { newJob, rpc } from "./print-helpers.ts";
+import { restFollows } from "./shipping-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -78,6 +79,7 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     await expect(freight).toContainText(`Delivery code ${deliveryCode}`);
     await freight.getByRole("button", { name: "Change freight" }).click();
     await create.getByLabel("Freight amount").fill("30");
+    await restFollows(create, ref);
     await create.getByRole("button", { name: "Ship and invoice" }).click();
     await expect(create).toBeHidden();
 

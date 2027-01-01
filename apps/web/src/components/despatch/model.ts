@@ -113,9 +113,9 @@ export function buildReadyRows(
   const lotCounted = new Set<number>();
   return lines.map((line) => {
     const available = inStock(line);
-    const dropShip = line.dropShipPoNo !== null;
+    const dropShip = shipsDirect(line);
     const shipQty = dropShip
-      ? Math.max(0, line.outstanding)
+      ? directQuantity(line)
       : Math.max(0, Math.min(line.outstanding, available));
     const readyQty = dropShip ? shipQty : line.readyQty;
     const priced = prices.get(line.salesOrderLineId);
@@ -284,9 +284,23 @@ export const inStock = (line: Pick<DespatchableLine, "allocatedStock" | "freeSto
   Math.max(0, line.allocatedStock) + Math.max(0, line.freeStock);
 
 /**
+ * Whether the supplier ships it straight to the customer. Once all it delivered has shipped and its
+ * PO is closed, the rest comes from our stock.
+ */
+export const shipsDirect = (line: Pick<DespatchableLine, "dropShipPoNo" | "dropShipSupply">) =>
+  line.dropShipPoNo !== null && line.dropShipSupply?.delivered !== 0;
+
+/**
+ * What of a line its supplier ships direct can go: all it owes, or no more than the supplier
+ * delivered once its PO is closed.
+ */
+export const directQuantity = (line: Pick<DespatchableLine, "outstanding" | "dropShipSupply">) =>
+  Math.max(0, Math.min(line.outstanding, line.dropShipSupply?.delivered ?? line.outstanding));
+
+/**
  * What each line of a balance list starts with: what it still owes, as far as the stock goes.
  * Lines of one item share its free stock and call-offs of one line its job's pallets too, and the
- * lines `picked` have first call on both. All of it for a line the supplier ships direct.
+ * lines `picked` have first call on both. A line the supplier ships direct takes none of it.
  */
 export const balanceQuantities = (
   lines: ReadonlyArray<DespatchableLine>,
@@ -294,12 +308,22 @@ export const balanceQuantities = (
 ): ReadonlyArray<number> => {
   const free = new Map(lines.map((l) => [l.partId, Math.max(0, l.freeStock)]));
   const own = new Map(lines.map((l) => [l.salesOrderLineId, Math.max(0, l.allocatedStock)]));
+  /** What a supplier whose PO is closed delivered, shared by the call-offs of one line. */
+  const direct = new Map(
+    lines.flatMap((l) =>
+      l.dropShipSupply?.delivered == null
+        ? []
+        : [[l.salesOrderLineId, l.dropShipSupply.delivered] as const],
+    ),
+  );
   const out = lines.map(() => 0);
   const serve = (which: boolean) => {
     for (const [i, l] of lines.entries()) {
       if (picked(l) !== which) continue;
-      if (l.dropShipPoNo !== null) {
-        out[i] = Math.max(0, l.outstanding);
+      if (shipsDirect(l)) {
+        const left = direct.get(l.salesOrderLineId);
+        out[i] = Math.max(0, Math.min(l.outstanding, left ?? l.outstanding));
+        if (left !== undefined) direct.set(l.salesOrderLineId, left - out[i]!);
         continue;
       }
       const fromJob = Math.min(Math.max(0, l.outstanding), own.get(l.salesOrderLineId) ?? 0);

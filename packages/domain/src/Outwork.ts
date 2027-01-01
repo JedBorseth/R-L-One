@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  atMost,
   Code,
   InvalidState,
   IsoDate,
@@ -14,6 +15,7 @@ import {
   RowId,
   UnknownReference,
   ValidationFailed,
+  within,
 } from "./Common.ts";
 import { PurchaseOrder } from "./Purchasing.ts";
 
@@ -125,10 +127,10 @@ export type ListOutworkInput = typeof ListOutworkInput.Type;
 const OrderFields = {
   supplierCode: AccountCode,
   /** In `unitCode`: pieces, or 1 for a LOT price. */
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   /** Default each (EAC). */
   unitCode: Schema.optionalKey(Code),
-  price: NonNegative,
+  price: NonNegative.check(atMost("price")),
   /** When it is due back. */
   dueOn: IsoDate,
   notes: Schema.optionalKey(Schema.String),
@@ -156,9 +158,9 @@ export const RaiseOutworkOrderInput = Schema.Struct({
    * `quantity` counts pieces, and the supplier gets them as this many sheets: the default
    * description says both.
    */
-  onSheets: Schema.optionalKey(PositiveInt),
+  onSheets: Schema.optionalKey(PositiveInt.check(atMost("quantity"))),
   /** What the supplier ships it for, put on the PO as a charge of its own. */
-  shipping: Schema.optionalKey(NonNegative),
+  shipping: Schema.optionalKey(NonNegative.check(atMost("amount"))),
   ...OrderFields,
 });
 export type RaiseOutworkOrderInput = typeof RaiseOutworkOrderInput.Type;
@@ -176,7 +178,7 @@ export type RaiseLineOrderInput = typeof RaiseLineOrderInput.Type;
 export const RecordOutworkSendInput = Schema.Struct({
   poLineId: RowId,
   /** Pieces sent. Negative corrects an earlier send-out; the total never drops below 0. */
-  quantity: Schema.Number,
+  quantity: Schema.Number.check(within("quantity")),
   /** Default today. */
   sentOn: Schema.optionalKey(IsoDate),
   notes: Schema.optionalKey(Schema.String),

@@ -2,7 +2,15 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { InvalidState, IsoDate, NotFound, PositiveInt, RowId, ValidationFailed } from "./Common.ts";
+import {
+  atMost,
+  InvalidState,
+  IsoDate,
+  NotFound,
+  PositiveInt,
+  RowId,
+  ValidationFailed,
+} from "./Common.ts";
 
 /**
  * Call-off schedules (go-live questionnaire S6, 2026-12-14): an order line, often a blanket
@@ -61,7 +69,7 @@ export const CallOffInput = Schema.Struct({
   /** An existing instalment to keep (and change); omit for a new one. */
   id: Schema.optionalKey(RowId),
   dueOn: IsoDate,
-  quantity: PositiveInt,
+  quantity: PositiveInt.check(atMost("quantity")),
   reference: Schema.optionalKey(Schema.String),
 });
 export type CallOffInput = typeof CallOffInput.Type;

@@ -17,6 +17,7 @@ import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { date, formatInteger } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { purchaseOrdersNotSentAtom } from "@/rpc/queues";
@@ -76,12 +77,12 @@ function NotSentList() {
   const result = useAtomValue(purchaseOrdersNotSentAtom);
   return AsyncResult.builder(result)
     .onInitial(() => <Skeleton className="h-64 rounded-xl" />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Panel>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load the purchase orders"
-          description="Check your connection and reload the page."
+          description={describeCause(cause)}
         />
       </Panel>
     ))

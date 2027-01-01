@@ -3,6 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
+  atMost,
   InsufficientStock,
   InvalidState,
   NotFound,
@@ -200,12 +201,12 @@ export const MoveToTrimInput = Schema.Struct({
    * Full sheets the trim was cut from, default `quantity`: taken out of stock for `stock`, and
    * for `job` no longer with the job, so reconciling it does not return them as well.
    */
-  fromQuantity: Schema.optionalKey(Positive),
+  fromQuantity: Schema.optionalKey(Positive.check(atMost("quantity"))),
   /** The trimmed sheet's grade (board material) and size. */
   materialId: RowId,
-  width16ths: Sixteenths.pipe(Schema.check(Schema.isGreaterThan(0))),
-  length16ths: Sixteenths.pipe(Schema.check(Schema.isGreaterThan(0))),
-  quantity: PositiveInt,
+  width16ths: Sixteenths.check(atMost("sixteenths")).pipe(Schema.check(Schema.isGreaterThan(0))),
+  length16ths: Sixteenths.check(atMost("sixteenths")).pipe(Schema.check(Schema.isGreaterThan(0))),
+  quantity: PositiveInt.check(atMost("quantity")),
   /**
    * The PO the sheets were first bought on, from the load tag; null or "unknown" = not known.
    * Omitted on stock board: the PO of the lot taken from (one PO only).
@@ -221,9 +222,9 @@ export type MoveToTrimInput = typeof MoveToTrimInput.Type;
 export const AddTrimLotInput = Schema.Struct({
   /** The sheet's grade (board material) and size. */
   materialId: RowId,
-  width16ths: Sixteenths.pipe(Schema.check(Schema.isGreaterThan(0))),
-  length16ths: Sixteenths.pipe(Schema.check(Schema.isGreaterThan(0))),
-  quantity: PositiveInt,
+  width16ths: Sixteenths.check(atMost("sixteenths")).pipe(Schema.check(Schema.isGreaterThan(0))),
+  length16ths: Sixteenths.check(atMost("sixteenths")).pipe(Schema.check(Schema.isGreaterThan(0))),
+  quantity: PositiveInt.check(atMost("quantity")),
   /** The PO on the load tag; null or "unknown" = not known. */
   poRef: Schema.NullOr(Schema.String.check(Schema.isMaxLength(40))),
   /** Where the sheets turned up: "Opening count", "Found on floor". */
@@ -259,9 +260,9 @@ export class BoardLotRpcs extends RpcGroup.make(
   Rpc.make("getTrimSettings", { payload: {}, success: TrimSettings }),
   Rpc.make("setTrimSettings", {
     payload: {
-      minSheets: PositiveInt,
-      minWidth16ths: Schema.NullOr(PositiveInt),
-      minLength16ths: Schema.NullOr(PositiveInt),
+      minSheets: PositiveInt.check(atMost("quantity")),
+      minWidth16ths: Schema.NullOr(PositiveInt.check(atMost("sixteenths"))),
+      minLength16ths: Schema.NullOr(PositiveInt.check(atMost("sixteenths"))),
     },
     success: TrimSettings,
   }),

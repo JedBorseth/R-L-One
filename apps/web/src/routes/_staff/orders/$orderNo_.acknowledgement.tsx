@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { endOn } from "@/lib/sentence";
 import {
   markAcknowledgementSentAtom,
@@ -52,7 +53,7 @@ function BackToOrder({ orderNo }: { readonly orderNo: number | null }) {
 
 function AcknowledgementPage() {
   const { orderNo } = Route.useParams();
-  const no = Number(orderNo);
+  const no = recordNo(orderNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <PrintShell title="Order acknowledgement" back={<BackToOrder orderNo={null} />}>

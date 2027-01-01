@@ -1,9 +1,11 @@
-import { useAtomSet } from "@effect/atom-react";
-import type { JobReceipt } from "@rl-one/domain";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { JobCheckFacts, JobReceipt } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,7 +17,11 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
+import { surprising } from "@/lib/surprising";
+import { queryIf } from "@/rpc/allowed";
+import { jobCheckFactsQuery } from "@/rpc/close-out";
 import { amendJobReceiptAtom, productionKey, reverseJobReceiptAtom } from "@/rpc/production";
 import { stockKey } from "@/rpc/stock";
 import { describeFailure } from "./status";
@@ -148,6 +154,29 @@ export function AmendReceiptDialog({
   );
 }
 
+/**
+ * Why an amended receipt looks wrong, or null: it would put more into stock than the job has
+ * made, or, where what it made can't be read, far more than the receipt had.
+ */
+export const amendDoubt = (
+  receipt: Pick<JobReceipt, "netQuantity" | "quantity">,
+  quantity: number,
+  facts: Pick<JobCheckFacts, "bookedToStockQty" | "madeQty"> | null,
+): string | null => {
+  if (quantity <= receipt.netQuantity) return null;
+  if (facts === null) {
+    return surprising(
+      quantity,
+      Math.max(receipt.netQuantity, receipt.quantity),
+      (n) => `the ${n} booked`,
+    );
+  }
+  const inStock = facts.bookedToStockQty - receipt.netQuantity + quantity;
+  return inStock > facts.madeQty
+    ? `That makes ${formatInteger(inStock)} in stock from this job, which has made ${formatInteger(facts.madeQty)}.`
+    : null;
+};
+
 function AmendFields({
   receipt,
   woNo,
@@ -158,6 +187,12 @@ function AmendFields({
   readonly onDone: () => void;
 }) {
   const amend = useAtomSet(amendJobReceiptAtom, { mode: "promiseExit" });
+  const { canCall } = useAccess();
+  const facts = AsyncResult.getOrElse(
+    useAtomValue(queryIf(canCall("jobCheckFacts"), () => jobCheckFactsQuery(woNo))),
+    () => null,
+  );
+  const sure = useSure();
   const [quantity, setQuantity] = useState(String(receipt.netQuantity));
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -166,8 +201,8 @@ function AmendFields({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const value = Number(quantity);
-    if (quantity.trim() === "" || !Number.isFinite(value) || value < 0) {
-      setError("Enter the quantity the receipt should have put into stock, 0 or more.");
+    if (quantity.trim() === "" || !Number.isInteger(value) || value < 0) {
+      setError("Enter the whole number the receipt should have put into stock, 0 or more.");
       return;
     }
     if (value === receipt.netQuantity) {
@@ -178,6 +213,7 @@ function AmendFields({
       setError("Say why the receipt is amended.");
       return;
     }
+    if (!sure.ask(amendDoubt(receipt, value, facts))) return;
     setBusy(true);
     setError(null);
     const exit = await amend({
@@ -233,6 +269,7 @@ function AmendFields({
           {error}
         </div>
       )}
+      {sure.notice}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

@@ -6,6 +6,7 @@ import {
   LocatedStockLine,
   NotFound,
   type StockClass,
+  StockPartKind,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -17,6 +18,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { partFound } from "../customers/sqlHelpers.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { requireWhole } from "../shared/wholePieces.ts";
 
 export interface CustomerLocationStockInput {
   readonly customerCode?: string;
@@ -51,7 +53,7 @@ const decodePart = Schema.decodeUnknownEffect(
     Schema.Struct({
       id: Schema.Int,
       partNo: Schema.String,
-      kind: Schema.String,
+      kind: StockPartKind,
       customerCode: Schema.NullOr(Schema.String),
     }),
   ),
@@ -271,6 +273,7 @@ export class CustomerLocationRepo extends Context.Service<
               FOR UPDATE OF pl
             `.pipe(Effect.flatMap(decodePallets), Effect.orDie);
             const available = pallets.reduce((sum, p) => sum + cents(p.quantity), 0);
+            yield* requireWhole(part, line.quantity, available / 100);
             let remaining = cents(line.quantity);
             if (available < remaining) {
               return yield* new InsufficientStock({

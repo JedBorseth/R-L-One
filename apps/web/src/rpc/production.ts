@@ -205,6 +205,8 @@ export const bookToStockAtom = RlOneClient.mutation("bookToStock");
 /** A last-step booking and its goods to stock, in one transaction. */
 export const bookProductionToStockAtom = RlOneClient.mutation("bookProductionToStock");
 export const markJobSheetPrintedAtom = RlOneClient.mutation("markJobSheetPrinted");
+/** Several sheets in one go: a print of many is recorded whole or not at all. */
+export const markJobSheetsPrintedAtom = RlOneClient.mutation("markJobSheetsPrinted");
 export const setJobStepsAtom = RlOneClient.mutation("setJobSteps");
 export const addJobOperationAtom = RlOneClient.mutation("addJobOperation");
 export const updateJobOperationAtom = RlOneClient.mutation("updateJobOperation");

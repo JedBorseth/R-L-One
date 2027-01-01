@@ -153,6 +153,104 @@ export const NonNegativeUpTo = (max: number) =>
     Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(max)),
   );
 
+/**
+ * The most a box on a screen takes, by what it holds: past it the number can't be real (a
+ * barcode scanned into a quantity, a held key). Far above anything the plant does, so that a big
+ * number somebody means is asked about on the screen (`surprising`), never refused. Only for what
+ * is typed: a record read back is shown whatever it holds. `test/limits.test.ts` checks that
+ * every number a save takes has a limit.
+ */
+export const LIMITS = {
+  /** Pieces, sheets, pounds, feet: as many as the largest job (`MAX_JOB_QUANTITY`). */
+  quantity: 10_000_000,
+  /** One price: each, per 1,000, per MSF. */
+  price: 1_000_000,
+  /** An amount of money: a charge, a payment, a credit limit. */
+  amount: 100_000_000,
+  /** Hours on one booking. */
+  hours: 1_000,
+  /** Minutes of one setup or run. */
+  minutes: 60_000,
+  percent: 1_000,
+  /** Canadian dollars to one of another currency. */
+  exchangeRate: 1_000,
+  /** Inches: nothing a truck carries is longer than its trailer. */
+  inches: 1_000,
+  /** Sixteenths of an inch, for a box or a sheet: 1,000 inches. */
+  sixteenths: 16_000,
+  /** Sixteenths a machine takes: some are set to 9,999 inches for "any". */
+  machineSixteenths: 160_000,
+  /** Pounds one thing weighs, a loaded truck included. */
+  weight: 1_000_000,
+  /** People, colours, blades, straps, blanks out of a sheet: counted on the fingers. */
+  few: 1_000,
+  /** Pallets or rolls. */
+  pallets: 10_000,
+  /** Pieces or sheets an hour. */
+  speed: 1_000_000,
+} as const;
+export type Limit = keyof typeof LIMITS;
+
+const limitText = (kind: Limit) => LIMITS[kind].toLocaleString("en-CA");
+
+/** At most what `kind` allows (`LIMITS`), on a number that already can't be a minus. */
+export const atMost = (kind: Limit) =>
+  Schema.isLessThanOrEqualTo(LIMITS[kind], { expected: `${limitText(kind)} or less` });
+
+/** No further from 0 than `kind` allows (`LIMITS`), for a number that may be a minus. */
+export const within = (kind: Limit) =>
+  Schema.isBetween(
+    { minimum: -LIMITS[kind], maximum: LIMITS[kind] },
+    { expected: `a number from -${limitText(kind)} to ${limitText(kind)}` },
+  );
+
+/** The longest name of a customer, a supplier or a place goods go to. */
+export const MAX_NAME = 120;
+/** A name as a save takes it. A record saved before the limit can still be opened. */
+export const NewName = Schema.NonEmptyString.check(
+  Schema.isMaxLength(MAX_NAME, { expected: `${MAX_NAME} characters or fewer` }),
+);
+
+/** Pieces, sheets or boxes as they are counted: whole, and no more than there can be. */
+export const PieceCount = Schema.Number.check(
+  Schema.isInt({ expected: "a whole number" }),
+  Schema.isBetween(
+    { minimum: 0, maximum: LIMITS.quantity },
+    { expected: `a number from 0 to ${limitText("quantity")}` },
+  ),
+);
+
+/** The largest number anywhere in a value, whichever way from 0; NaN when one isn't a number. */
+const largestIn = (value: unknown): number => {
+  if (typeof value === "number") return Math.abs(value);
+  if (value === null || typeof value !== "object") return 0;
+  return Math.max(0, ...Object.values(value).map(largestIn));
+};
+
+/**
+ * A schema a record is also read back with, as a save takes it: every number in it held to
+ * `kind`. The record keeps its own schema, so one saved before the limit can still be opened.
+ */
+export const limited = <S extends Schema.Top>(schema: S, kind: Limit): S["Rebuild"] =>
+  schema.check(
+    Schema.makeFilter((value: unknown) => largestIn(value) <= LIMITS[kind], {
+      expected: `${limitText(kind)} or less`,
+      limit: kind,
+    }),
+  );
+
+/** `limited`, for the fields of a patch: each name under the limit its number is held to. */
+export const limitFields = <F extends Readonly<Record<string, Schema.Top>>>(
+  fields: F,
+  kinds: { readonly [K in Limit]?: ReadonlyArray<keyof F & string> },
+): F => {
+  const out: Record<string, Schema.Top> = { ...fields };
+  for (const [kind, names] of Object.entries(kinds)) {
+    for (const name of names ?? []) out[name] = limited(out[name] as Schema.Top, kind as Limit);
+  }
+  return out as F;
+};
+
 /** Why something recorded is taken back: kept in the record's history. */
 export const UndoReason = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(500));
 

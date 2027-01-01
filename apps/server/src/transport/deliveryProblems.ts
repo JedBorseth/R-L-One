@@ -1,4 +1,6 @@
 import { RETURN_TO_CREDIT } from "../despatch/returnsToCredit.ts";
+import { PO_SEND_STATE } from "../purchasing/sendState.ts";
+import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
 import { cameBackSql } from "./stopDeliveries.ts";
 
 /**
@@ -60,6 +62,25 @@ const HANDLED = `
   END`;
 
 /**
+ * BOL `d` shipped goods straight from the supplier, whose PO is closed with less received than
+ * that: short by what never came, as if it had been counted at the door. Our own record of the
+ * delivery, when there is one, says it instead.
+ */
+const SUPPLIER_SHORT = `
+  (SELECT 'short' AS outcome,
+          string_agg('Supplier sent ' || trim_scale(da.arrived) || ' of ' || trim_scale(da.shipped)
+                     || ' on PO ' || da.po_no, '; ' ORDER BY da.despatch_line_id) AS note,
+          min(da.first_at) AS captured_at,
+          jsonb_agg(jsonb_build_object('despatchLineId', da.despatch_line_id,
+                                       'delivered', da.arrived::float8)
+                    ORDER BY da.despatch_line_id) AS short_lines
+   FROM direct_arrivals(d.despatch_no) da
+   WHERE da.received AND da.closed AND da.arrived < da.shipped
+     AND NOT EXISTS (SELECT 1 FROM stop_deliveries ds WHERE ds.despatch_no = d.despatch_no)
+     AND NOT EXISTS (SELECT 1 FROM ${cameBackSql("d.despatch_no")} dcb)
+   HAVING count(*) > 0)`;
+
+/**
  * What went wrong with the delivery of BOL `d` (`despatch_notes d` in scope), as a FROM item of
  * at most one row: `outcome`, `note`, `captured_at`, the lines counted short, `handled` (null
  * while open), the returns still to credit, whether the invoice still bills a load that was partly
@@ -77,7 +98,9 @@ export const DELIVERY_PROBLEM = `
      UNION ALL
      SELECT cb.outcome, cb.note, cb.captured_at, cb.short_lines
      FROM ${cameBackSql("d.despatch_no")} cb
-     WHERE d.delivery_method <> 'own_truck'
+     WHERE NOT ${ON_OUR_TRUCK("d")}
+     UNION ALL
+     SELECT ss.outcome, ss.note, ss.captured_at, ss.short_lines FROM ${SUPPLIER_SHORT} ss
    ) o
    LEFT JOIN delivery_problem_resolutions pr ON pr.despatch_no = d.despatch_no
    WHERE d.status = 'confirmed')`;
@@ -106,7 +129,7 @@ const WAITS_TO_GO_AGAIN = `
   (SELECT o.outcome, o.note, o.short_lines
    FROM ${cameBackSql("d.despatch_no")} o
    LEFT JOIN delivery_problem_resolutions pr ON pr.despatch_no = d.despatch_no
-   WHERE d.status = 'confirmed' AND d.delivery_method = 'own_truck' AND ${HANDLED} IS NULL)`;
+   WHERE d.status = 'confirmed' AND ${ON_OUR_TRUCK("d")} AND ${HANDLED} IS NULL)`;
 
 /**
  * What went wrong with BOL `d` that nobody has dealt with, a load waiting to go again included, as
@@ -126,6 +149,58 @@ export const INVOICE_PROBLEM_JSON = `
            || CASE WHEN dp.goes_again THEN '{"goesAgain": true}'::jsonb ELSE '{}'::jsonb END
     FROM despatch_notes d CROSS JOIN LATERAL ${UNSETTLED} dp
     WHERE d.despatch_no = i.despatch_no
+  ) END`;
+
+/**
+ * `InvoiceSummary.notDelivered` of pending invoice `i`: its BOL's goods are not known to have
+ * arrived, and no delivery problem says why. Goods shipped direct first: those are billed though a
+ * supplier may never have sent them.
+ */
+export const INVOICE_NOT_DELIVERED_JSON = `
+  CASE WHEN i.type = 'invoice' AND i.status = 'pending' AND i.despatch_no IS NOT NULL THEN (
+    SELECT json_build_object(
+      'kind', w.kind, 'despatchNo', d.despatch_no, 'poNo', w.po_no, 'tripNo', w.trip_no,
+      'arrived', CASE WHEN w.kind = 'supplier_part' THEN (
+        SELECT json_agg(json_build_object('despatchLineId', pa.despatch_line_id,
+                                          'delivered', pa.arrived::float8)
+                        ORDER BY pa.despatch_line_id)
+        FROM direct_arrivals(d.despatch_no) pa WHERE pa.arrived < pa.shipped
+      ) ELSE '[]'::json END)
+    FROM despatch_notes d
+    LEFT JOIN trip_stops ts ON ts.despatch_no = d.despatch_no AND ts.not_delivered_id IS NULL
+    LEFT JOIN trips t ON t.trip_no = ts.trip_no
+    CROSS JOIN LATERAL (
+      SELECT v.kind, v.po_no, NULL::int AS trip_no, v.rank
+      FROM (
+        SELECT da.po_no,
+               CASE WHEN da.po_no IS NULL THEN 'supplier_cancelled'
+                    WHEN da.received THEN CASE WHEN NOT da.closed THEN 'supplier_part' END
+                    WHEN da.closed THEN 'supplier_unrecorded'
+                    WHEN (SELECT ${PO_SEND_STATE} FROM purchase_orders po
+                          WHERE po.po_no = da.po_no) = 'not_sent' THEN 'supplier_not_sent'
+                    ELSE 'supplier_waiting' END AS kind,
+               CASE WHEN da.po_no IS NULL THEN 1 WHEN da.received THEN 3 ELSE 2 END AS rank
+        FROM direct_arrivals(d.despatch_no) da WHERE da.arrived < da.shipped
+      ) v
+      WHERE v.kind IS NOT NULL
+      UNION ALL
+      SELECT CASE WHEN d.delivery_method = 'pickup' THEN 'pickup'
+                  WHEN d.delivery_method = 'carrier' THEN 'carrier'
+                  WHEN t.status = 'planned' THEN 'trip_planned'
+                  WHEN t.status = 'dispatched' THEN 'trip_out'
+                  WHEN t.status = 'done' THEN 'trip_unrecorded'
+                  ELSE 'no_trip' END, NULL, t.trip_no, 4
+      WHERE EXISTS (SELECT 1 FROM despatch_lines ol
+                    WHERE ol.despatch_no = d.despatch_no AND NOT ol.drop_ship)
+      ORDER BY rank, po_no LIMIT 1
+    ) w
+    WHERE d.despatch_no = i.despatch_no AND d.status = 'confirmed'
+      AND NOT EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = d.despatch_no)
+      AND NOT EXISTS (SELECT 1 FROM ${UNSETTLED} u)
+      AND (w.kind = 'supplier_part'
+           OR (d.proof_on_file_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM despatch_proofs p
+                               WHERE p.despatch_no = d.despatch_no)))
   ) END`;
 
 /**

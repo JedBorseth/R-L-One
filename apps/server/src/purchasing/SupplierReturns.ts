@@ -4,6 +4,7 @@ import {
   InvalidState,
   IsoDate,
   NotFound,
+  StockPartKind,
   SupplierReturn,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -15,6 +16,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { closedMessage, openPeriodStart, requireOpenDay } from "../finance/periods.ts";
 import { actorId } from "../shared/Actor.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { requireWhole } from "../shared/wholePieces.ts";
 import {
   reopenSettledByReturn,
   settleShortFollowUps,
@@ -52,6 +54,7 @@ const ReceiptLineRow = Schema.Struct({
   poLineId: Schema.Int,
   lineNo: Schema.Int,
   partId: Schema.NullOr(Schema.Int),
+  partKind: Schema.NullOr(StockPartKind),
   ordered: Schema.Number,
   receivedQty: Schema.Number,
   status: Schema.String,
@@ -238,7 +241,9 @@ export class SupplierReturns extends Context.Service<
           const [line] = yield* sql`
             SELECT gl.grn_no AS "grnNo", l.po_no AS "poNo", gl.quantity::float8 AS quantity,
                    g.cancelled_at IS NOT NULL AS cancelled, l.id AS "poLineId",
-                   l.line_no AS "lineNo", l.part_id AS "partId", l.quantity::float8 AS ordered,
+                   l.line_no AS "lineNo", l.part_id AS "partId",
+                   (SELECT lp.kind FROM parts lp WHERE lp.id = l.part_id) AS "partKind",
+                   l.quantity::float8 AS ordered,
                    l.received_qty::float8 AS "receivedQty", l.status,
                    (l.job_operation_id IS NOT NULL
                     OR (po.type = 'back_to_back' AND l.works_order_no IS NOT NULL)) AS outwork,
@@ -280,6 +285,13 @@ export class SupplierReturns extends Context.Service<
               left > 0
                 ? `Only ${left} of ${grn} line ${line.lineNo} is left to return`
                 : `Everything ${grn} booked on line ${line.lineNo} has been returned`,
+            );
+          }
+          if (line.partKind !== null) {
+            yield* requireWhole(
+              { kind: line.partKind, partNo: `${grn} line ${line.lineNo}` },
+              quantity,
+              left,
             );
           }
           // Goods not billed yet go back first; the rest are on a supplier invoice, whose value

@@ -24,11 +24,13 @@ import {
   parseStocktakeId,
   StocktakeNotFound,
 } from "@/components/stock/stocktake";
+import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { dateTime, qty } from "@/lib/format";
+import { surprising } from "@/lib/surprising";
 import { cn } from "@/lib/utils";
 import { myCountsAtom, stocktakeAtom } from "@/rpc/stocktakes";
 
@@ -127,6 +129,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   /** What was being typed when a question came up was cleared. */
   const [interrupted, setInterrupted] = useState(false);
   const noticesRef = useRef<HTMLDivElement>(null);
+  const sure = useSure();
 
   // One question at a time, in the order the counts were typed.
   const questions = counts.filter(isQuestion);
@@ -244,6 +247,9 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
       );
       setQuantity("");
       qtyRef.current?.focus();
+      return;
+    }
+    if (!sure.ask(surprising(value, match?.bookQty ?? 0, (n) => `the ${n} the books have`))) {
       return;
     }
     const entry: CountEntry = {
@@ -473,6 +479,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           </div>
         </div>
         <FormAlert message={error} />
+        {sure.notice}
         <Button
           type="button"
           variant="outline"
@@ -480,6 +487,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           className="h-11 w-full text-base"
           onClick={() => {
             setError(null);
+            sure.ask(null);
             reset();
           }}
         >

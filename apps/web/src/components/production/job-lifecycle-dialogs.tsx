@@ -1,15 +1,18 @@
-import { useAtomSet } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { IsoDate, MaterialIssue, ProductionBooking, WorksOrder } from "@rl-one/domain";
 import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { countDoubt, countOver } from "@/components/floor/count-check";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { issuedQty, issueUnit } from "@/components/production/issue-units";
 import { useSharedEdit } from "@/components/shared-edit";
+import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,9 +22,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
+import { longHours } from "@/lib/surprising";
 import { describePartNo } from "@/lib/units";
+import { queryIf } from "@/rpc/allowed";
+import { jobCheckFactsQuery } from "@/rpc/close-out";
 import {
   correctBookingAtom,
   productionKey,
@@ -307,8 +314,16 @@ const nonNegative = (message: string) =>
 const EditBookingSchema = Schema.Struct({
   goodQty: Schema.Number.annotate({
     message: "Enter the good quantity, or 0 to cancel the booking",
-  }).check(Schema.isGreaterThanOrEqualTo(0, { message: "Good can't be negative" })),
-  scrapQty: nonNegative("Scrap can't be negative"),
+  }).check(
+    Schema.isGreaterThanOrEqualTo(0, { message: "Good can't be negative" }),
+    Schema.isInt({ message: "Good is a whole number" }),
+  ),
+  scrapQty: Schema.UndefinedOr(
+    Schema.Number.check(
+      Schema.isGreaterThanOrEqualTo(0, { message: "Scrap can't be negative" }),
+      Schema.isInt({ message: "Scrap is a whole number" }),
+    ),
+  ),
   setupHours: nonNegative("Setup can't be negative"),
   runHours: nonNegative("Run can't be negative"),
   downHours: nonNegative("Down can't be negative"),
@@ -340,6 +355,48 @@ const netBooking = (
     runHours: sum("runHours"),
     downHours: sum("downHours"),
   };
+};
+
+/** Why a corrected booking looks wrong: what a new booking of the same figures is asked. */
+export const correctionDoubt = (
+  job: Pick<WorksOrder, "operations" | "woNo">,
+  booking: Pick<ProductionBooking, "operationId">,
+  was: Record<Figure, number>,
+  now: Partial<Record<Figure, number | undefined>>,
+  facts: Parameters<typeof countOver>[0]["facts"],
+): string | null => {
+  const goodQty = now.goodQty ?? 0;
+  const scrapQty = now.scrapQty ?? 0;
+  const longest = Math.max(
+    ...(["setupHours", "runHours", "downHours"] as const).map((hours) =>
+      (now[hours] ?? 0) > was[hours] ? (now[hours] ?? 0) : 0,
+    ),
+  );
+  const op = job.operations.find((o) => o.id === booking.operationId);
+  // Fewer than before is the usual correction, and never the slip.
+  if (!op || (goodQty <= was.goodQty && scrapQty <= was.scrapQty)) return longHours(longest);
+  const step = {
+    ...op,
+    bookedQty: op.bookedQty - was.goodQty,
+    scrappedQty: op.scrappedQty - was.scrapQty,
+  };
+  return (
+    countDoubt({
+      woNo: job.woNo,
+      plannedQty: op.plannedQty,
+      bookedQty: step.bookedQty,
+      goodQty,
+      scrapQty,
+    }) ??
+    countOver({
+      step,
+      route: job.operations.filter((o) => o.seq >= op.seq || o.bookedQty === op.loadedQty),
+      facts,
+      goodQty,
+      scrapQty,
+    }) ??
+    longHours(longest)
+  );
 };
 
 /**
@@ -382,6 +439,12 @@ function EditBookingForm({
   const [was] = useState(() => netBooking(booking, job.bookings));
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const crew = booking.crewSize !== null;
+  const { canCall } = useAccess();
+  const facts = AsyncResult.getOrElse(
+    useAtomValue(queryIf(canCall("jobCheckFacts"), () => jobCheckFactsQuery(job.woNo))),
+    () => null,
+  );
+  const sure = useSure();
   const defaultValues: EditBookingValues = { ...was, notes: "" };
   const form = useAppForm({
     defaultValues,
@@ -397,6 +460,7 @@ function EditBookingForm({
         setServerError("Change at least one figure.");
         return;
       }
+      if (!sure.ask(correctionDoubt(job, booking, was, value, facts))) return;
       const exit = await correct({
         payload: {
           bookingId: booking.id,
@@ -461,6 +525,7 @@ function EditBookingForm({
         </form.AppField>
       </div>
       <ServerError message={serverError} />
+      {sure.notice}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -510,12 +575,14 @@ function ReturnIssueForm({
   const [serverError, setServerError] = useState<string | null>(null);
   const most = issue.returnableQty;
   const unit = issueUnit(issue);
+  const whole = issue.isBoard && Number.isInteger(most);
   const schema = Schema.Struct({
     quantity: Schema.Number.annotate({ message: `Enter the ${unit.toLowerCase()} returned` }).check(
       Schema.isGreaterThan(0, { message: "Enter a quantity above 0" }),
       Schema.isLessThanOrEqualTo(most, {
         message: `At most ${issuedQty(issue, most)} can go back`,
       }),
+      ...(whole ? [Schema.isInt({ message: "Enter whole sheets" })] : []),
     ),
   });
   const defaultValues: { quantity: number | undefined } = { quantity: most };

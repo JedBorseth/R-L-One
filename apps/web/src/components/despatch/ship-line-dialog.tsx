@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { formatDate, formatNumber, todayIso } from "@/lib/format";
 import { currentPlace, rememberPlanningScroll } from "@/lib/planning-back";
 import { cn } from "@/lib/utils";
@@ -228,7 +229,7 @@ function DraftStep({
       <Message
         title={`Ship order ${orderText(target)}`}
         onClose={onClose}
-        message={`Couldn't load BOL ${draftLabel(draftNo)}. Check your connection and try again.`}
+        message={`Couldn't load BOL ${draftLabel(draftNo)}. ${describeCause(result.cause)}`}
       />
     );
   }
@@ -276,7 +277,7 @@ function LinesStep({ target, onClose, onShipped, onDrafted, onBusyChange }: Body
       <Message
         title={`Ship order ${orderText(target)}`}
         onClose={onClose}
-        message="Couldn't load what is ready to ship. Check your connection and try again."
+        message={`Couldn't load what is ready to ship. ${describeCause(result.cause)}`}
       />
     ) : (
       <Loading target={target} />

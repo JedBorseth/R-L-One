@@ -45,7 +45,8 @@ export const onlyParams =
 /** Any text. A job number or a code that is all digits arrives from the URL as a number. */
 export const string: Parser<string> = (value) =>
   typeof value === "string"
-    ? value
+    ? // The database takes no NUL (%00).
+      value.replaceAll("\0", "")
     : typeof value === "number" || typeof value === "boolean"
       ? String(value)
       : undefined;

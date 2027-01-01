@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { NonNegative, PositiveInt, RowId } from "./Common.ts";
+import { atMost, NonNegative, PositiveInt, RowId } from "./Common.ts";
 import { GeoPoint } from "./Geo.ts";
 
 /**
@@ -209,6 +209,11 @@ export const ShippingAnswers = {
   customerNotified: Schema.optionalKey(Schema.Boolean),
   /** The customer was sent the invoice. */
   invoiceSentFirst: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The supplier has the order of goods it ships direct, though its PO is not marked as sent.
+   * Without it such a shipment is refused.
+   */
+  supplierHasOrder: Schema.optionalKey(Schema.Boolean),
 };
 
 /** What still has to be done before the goods leave, in words; null when nothing does. */
@@ -221,6 +226,40 @@ export const shippingStop = (
     : rules.invoiceBeforeShipping && answers.invoiceSentFirst !== true
       ? "Send the customer the invoice before this ships, then tick “Invoice sent”"
       : null;
+
+/**
+ * What the PO a supplier delivers straight to the customer says of an order line: whether the
+ * supplier was sent it, and what it delivered.
+ */
+export const DropShipSupply = Schema.Struct({
+  poNo: RowId,
+  supplierName: Schema.String,
+  /** Nobody sent the supplier the PO, as far as RL One knows. */
+  notSent: Schema.Boolean,
+  /**
+   * What the supplier delivered that no BOL has shipped yet, once the PO is closed: the most that
+   * can ship direct. Null while more may come, or when nobody booked a receipt.
+   */
+  delivered: Schema.NullOr(Schema.Number),
+});
+export type DropShipSupply = typeof DropShipSupply.Type;
+
+/** Why goods can't ship direct yet, their supplier not having the order. */
+export const supplierNotSentText = (supply: Pick<DropShipSupply, "poNo" | "supplierName">) =>
+  `PO ${supply.poNo} has not been sent to ${supply.supplierName}, so nobody has asked them to ship`;
+
+/** Whether somebody else pays the carrier under these terms, so we have no freight to bill. */
+export const othersPayFreight = (terms: FreightTerms) =>
+  terms === "collect" || terms === "third_party";
+
+/** Why freight on such a load is probably a mistake. */
+export const othersPayFreightText = (terms: FreightTerms) =>
+  `Freight terms are ${FREIGHT_TERMS_LABELS[terms]}: ${
+    terms === "collect" ? "the customer" : "a third party"
+  } pays the carrier, so freight on our invoice charges for it twice`;
+
+/** Why freight is billed on it all the same. */
+export const FreightReasonInput = Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500)));
 
 /** An order's special instructions ("before 10, tail lift"), for whoever ships or drives it. */
 export const OrderInstructions = Schema.Struct({
@@ -268,6 +307,7 @@ export const NOT_DELIVERED_REASONS = [
   "Couldn't unload there",
   "Wrong address",
   "Ran out of time",
+  "Truck broke down",
 ] as const;
 
 /**
@@ -283,7 +323,7 @@ export const RECEIPT_NOTE_MAX = 500;
 /** What arrived of a BOL line that came up short: less than was shipped, 0 for none of it. */
 export const ShortLine = Schema.Struct({
   despatchLineId: RowId,
-  delivered: NonNegative,
+  delivered: NonNegative.check(atMost("quantity")),
 });
 export type ShortLine = typeof ShortLine.Type;
 
@@ -430,4 +470,74 @@ export const invoiceDeliveryWarning = (invoice: {
   return p === null
     ? null
     : `BOL ${p.despatchNo} was ${PROBLEM_WORDS[p.outcome]}${p.goesAgain ? " and waits for another trip" : ""}${p.note === "" ? "" : `: ${p.note}`}`;
+};
+
+/**
+ * Why the goods a pending invoice bills are not known to have reached the customer, when nothing
+ * went wrong as far as anyone said:
+ *
+ * - shipped direct: the PO was not sent (`supplier_not_sent`), nothing (`supplier_waiting`) or only
+ *   some (`supplier_part`) of it was received while it is open, it was closed with no receipt
+ *   (`supplier_unrecorded`) or cancelled (`supplier_cancelled`);
+ * - on our truck: on a trip not left (`trip_planned`), out (`trip_out`) or done with no word of it
+ *   (`trip_unrecorded`), or on none (`no_trip`);
+ * - a pickup not collected (`pickup`), and a carrier's load nobody recorded a delivery of
+ *   (`carrier`).
+ */
+export const NotDeliveredYet = Schema.Struct({
+  kind: Schema.Literals([
+    "supplier_not_sent",
+    "supplier_waiting",
+    "supplier_part",
+    "supplier_unrecorded",
+    "supplier_cancelled",
+    "trip_planned",
+    "trip_out",
+    "trip_unrecorded",
+    "no_trip",
+    "pickup",
+    "carrier",
+  ]),
+  despatchNo: RowId,
+  poNo: Schema.NullOr(RowId),
+  tripNo: Schema.NullOr(RowId),
+  /** With `supplier_part`: how much of each line shipped direct has arrived. */
+  arrived: Schema.Array(ShortLine),
+});
+export type NotDeliveredYet = typeof NotDeliveredYet.Type;
+
+/** Whether it is the supplier who has not delivered: likelier to be billed wrong than late. */
+export const waitsOnSupplier = (n: Pick<NotDeliveredYet, "kind">) => n.kind.startsWith("supplier");
+
+/** That, in words. `many`: said once of several invoices, so with no numbers of its own. */
+export const notDeliveredText = (
+  n: Pick<NotDeliveredYet, "kind" | "poNo" | "tripNo">,
+  many = false,
+): string => {
+  const po = many || n.poNo === null ? "its PO" : `PO ${n.poNo}`;
+  const trip = many || n.tripNo === null ? "its trip" : `RT-${n.tripNo}`;
+  switch (n.kind) {
+    case "supplier_not_sent":
+      return `Not delivered yet: the supplier ships it direct, and ${po} has not been sent to them`;
+    case "supplier_waiting":
+      return `Not delivered yet: the supplier ships it direct, and nothing is received on ${po}`;
+    case "supplier_part":
+      return `Only part delivered so far: ${po} is still open with less received than shipped`;
+    case "supplier_unrecorded":
+      return `Nobody recorded what the supplier delivered: ${po} was closed with nothing received`;
+    case "supplier_cancelled":
+      return "Its supplier PO was cancelled: check that the customer got the goods";
+    case "trip_planned":
+      return `Not delivered yet: ${trip} has not left`;
+    case "trip_out":
+      return `Not delivered yet: ${trip} is still out`;
+    case "trip_unrecorded":
+      return `Nobody recorded its delivery, though ${trip} is done`;
+    case "no_trip":
+      return "Not delivered yet as far as anyone recorded: it goes on our truck and is on no trip";
+    case "pickup":
+      return "Not collected yet";
+    case "carrier":
+      return "No delivery or signed BOL recorded yet: a carrier took it";
+  }
 };

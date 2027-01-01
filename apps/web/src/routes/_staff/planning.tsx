@@ -10,6 +10,7 @@ import type {
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import {
@@ -65,7 +66,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { downloadCsv } from "@/lib/csv";
-import { describeExit } from "@/lib/errors";
+import { describeCause, describeExit } from "@/lib/errors";
 import { addDays, formatDate, todayIso } from "@/lib/format";
 import { boolean, code, day, literal, number, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
@@ -557,17 +558,18 @@ function PlanningView() {
     </div>
   );
 
-  if (
-    AsyncResult.isFailure(scheduleResult) ||
-    AsyncResult.isFailure(machinesResult) ||
-    AsyncResult.isFailure(unplannedResult)
-  ) {
+  const why = [
+    AsyncResult.cause(scheduleResult),
+    AsyncResult.cause(machinesResult),
+    AsyncResult.cause(unplannedResult),
+  ].find(Option.isSome);
+  if (why) {
     return (
       <Panel>
         <EmptyMessage
           icon={TriangleAlertIcon}
           title="Couldn't load the plan"
-          description="The server didn't answer. Reload the page to try again."
+          description={describeCause(why.value)}
         />
       </Panel>
     );

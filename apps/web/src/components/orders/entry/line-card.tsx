@@ -41,6 +41,7 @@ import {
 import { type PriceUnits, usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import {
   formatDate,
   formatExchangeRate,
@@ -510,9 +511,10 @@ export function LineCard({
             )}
           </div>
         )}
-        {failed && (
+        {AsyncResult.isFailure(result) && (
           <p role="alert" className="text-destructive text-sm">
-            Couldn't check the price. Check your connection and change the quantity to try again.
+            Couldn't check the price. {describeCause(result.cause)} Change the quantity to check it
+            again.
           </p>
         )}
 

@@ -5,6 +5,7 @@ import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
   AlreadyExists,
+  atMost,
   Code,
   InvalidState,
   IsoDate,
@@ -199,7 +200,7 @@ export const UpsertInkInput = Schema.Struct({
    * The supplier's price per unit, kept on file for the supplier (needs a supplier); null
    * removes it. Needs `costs.view`.
    */
-  price: Schema.optionalKey(Schema.NullOr(NonNegative)),
+  price: Schema.optionalKey(Schema.NullOr(NonNegative.check(atMost("price")))),
   supplierRef: Schema.optionalKey(Schema.String),
   /** Defaults to litres (LTR) for a new ink. */
   unitCode: Schema.optionalKey(Code),
@@ -207,12 +208,12 @@ export const UpsertInkInput = Schema.Struct({
    * What one pail holds, in the ink's unit; 0 = not bought in pails. A new ink in litres
    * defaults to a 20 litre pail.
    */
-  pailSize: Schema.optionalKey(NonNegative),
+  pailSize: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
   /** Stock ink only. */
-  minStock: Schema.optionalKey(NonNegative),
-  reorderLevel: Schema.optionalKey(NonNegative),
-  jobQty: Schema.optionalKey(NonNegative),
-  orderQty: Schema.optionalKey(NonNegative),
+  minStock: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
+  reorderLevel: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
+  jobQty: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
+  orderQty: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
   active: Schema.optionalKey(Schema.Boolean),
 });
 export type UpsertInkInput = typeof UpsertInkInput.Type;
@@ -343,9 +344,9 @@ export const RaiseInkOrderInput = Schema.Struct({
   lines: Schema.Array(
     Schema.Struct({
       partId: RowId,
-      quantity: Positive,
+      quantity: Positive.check(atMost("quantity")),
       /** Defaults to the supplier's price on file. */
-      price: Schema.optionalKey(NonNegative),
+      price: Schema.optionalKey(NonNegative.check(atMost("price"))),
     }),
   ).pipe(Schema.check(Schema.isMinLength(1))),
   dueOn: Schema.optionalKey(IsoDate),
@@ -360,7 +361,7 @@ export type RaiseInkOrderInput = typeof RaiseInkOrderInput.Type;
 export const CountInkInput = Schema.Struct({
   partId: RowId,
   /** What is there, in the ink's unit. */
-  quantity: NonNegative,
+  quantity: NonNegative.check(atMost("quantity")),
   was: NonNegative,
   note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
 });

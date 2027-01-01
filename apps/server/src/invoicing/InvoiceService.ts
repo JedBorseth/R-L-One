@@ -275,6 +275,25 @@ const statusLabel: Record<InvoiceStatus, string> = {
   void: "void",
 };
 
+/** More than any line comes to, and near what the database holds: a slip in quantity or price. */
+const HUGE_LINE = 100_000_000_000;
+
+/** Refuses a line whose quantity and price each pass, but together can't be meant. */
+const refuseHuge = (
+  lines: ReadonlyArray<{ readonly quantity: number; readonly price?: number | undefined }>,
+  what: string,
+) =>
+  Effect.forEach(
+    lines,
+    ({ quantity, price = 0 }, index) =>
+      quantity * price < HUGE_LINE
+        ? Effect.void
+        : new ValidationFailed({
+            message: `${what} ${index + 1}: ${quantity.toLocaleString("en-CA")} at $${price.toLocaleString("en-CA")} is too much for one line. Check the quantity and the price`,
+          }),
+    { discard: true },
+  );
+
 /**
  * Manual invoices, credit notes and the issue / post / void lifecycle. An invoice is
  * `pending` until accounting issues it (sends or prints it, however they do that), then
@@ -650,6 +669,7 @@ export class InvoiceService extends Context.Service<
 
       const createManualInvoice = Effect.fn("InvoiceService.createManualInvoice")(
         function* (input: CreateManualInvoicePayload) {
+          yield* refuseHuge(input.lines, "Line");
           const [customer] = yield* sql`
             SELECT code, tax_code AS "taxCode", currency_code AS "currencyCode",
                    credit_status AS "creditStatus"
@@ -1109,7 +1129,7 @@ export class InvoiceService extends Context.Service<
                 });
               }
               yield* requireOpenDay(sql, input.invoiceDate, "The invoice", {
-                entity: "Invoice",
+                entity: "Customer",
                 key: customer.code,
               });
               const invoiceNo = yield* sequences.next("manual_invoice");
@@ -2096,6 +2116,7 @@ export class InvoiceService extends Context.Service<
        */
       const updatePending = Effect.fn("InvoiceService.updatePending")(
         function* (input: UpdatePendingInvoicePayload) {
+          yield* refuseHuge(input.addLines ?? [], "New line");
           const changes = input.lines ?? [];
           for (const [index, change] of changes.entries()) {
             yield* references.checkAll([

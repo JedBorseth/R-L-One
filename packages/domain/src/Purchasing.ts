@@ -7,6 +7,7 @@ import { BoardCombination } from "./BoardCombination.ts";
 import { CollectionStatus } from "./CollectionTrip.ts";
 import {
   AccountCode,
+  atMost,
   Code,
   InvalidState,
   IsoDate,
@@ -328,11 +329,11 @@ export const ToolingLineInput = Schema.Struct({
    * filled in from its first item where the item has it (dies only); left out when a line is
    * changed, it keeps what it was.
    */
-  numberUp: Schema.optionalKey(NonNegativeInt),
-  width16ths: Schema.optionalKey(Sixteenths),
-  length16ths: Schema.optionalKey(Sixteenths),
-  sheetWidth16ths: Schema.optionalKey(Sixteenths),
-  sheetLength16ths: Schema.optionalKey(Sixteenths),
+  numberUp: Schema.optionalKey(NonNegativeInt.check(atMost("few"))),
+  width16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
+  length16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
+  sheetWidth16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
+  sheetLength16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
   board: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(60)))),
 });
 export type ToolingLineInput = typeof ToolingLineInput.Type;
@@ -825,7 +826,7 @@ export const PurchaseOrderChargeInput = Schema.Struct({
   id: Schema.optionalKey(RowId),
   chargeType: Schema.optionalKey(Code),
   description: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
-  value: NonNegative,
+  value: NonNegative.check(atMost("amount")),
   /** Default: the charge type's account, else the supplier's default nominal. */
   nominal: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(40))),
 });
@@ -901,15 +902,15 @@ export const NewPurchaseOrderLine = Schema.Struct({
   partId: Schema.optionalKey(RowId),
   description: Schema.optionalKey(Schema.String),
   /** Roll lines: pounds. */
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   unitCode: Schema.optionalKey(Code),
   /** Roll lines: per ton. */
-  price: Schema.optionalKey(NonNegative),
+  price: Schema.optionalKey(NonNegative.check(atMost("price"))),
   /** Board sheets are `per_msf`, rolls `per_ton`, every other line `per_unit`. */
   priceBasis: Schema.optionalKey(PurchasePriceBasis),
   /** Board lines: area of one sheet; defaults to the part's deckle x chop. */
-  sheetFt2: Schema.optionalKey(Positive),
-  discountPct: Schema.optionalKey(NonNegative),
+  sheetFt2: Schema.optionalKey(Positive.check(atMost("quantity"))),
+  discountPct: Schema.optionalKey(NonNegative.check(atMost("percent"))),
   dueOn: Schema.optionalKey(IsoDate),
   /**
    * Job board: the job the board is for; received pallets are allocated to it. Rolls go to
@@ -926,7 +927,7 @@ export const NewPurchaseOrderLine = Schema.Struct({
    * Stocked-product and back-to-back lines only. Stocked-product lines default both, with the
    * price and unit, from the supplier's price for the part (`supplier_part_prices`).
    */
-  packSize: Schema.optionalKey(Positive),
+  packSize: Schema.optionalKey(Positive.check(atMost("quantity"))),
   supplierRef: Schema.optionalKey(Schema.String),
   /** Stocked-product lines: order a spec version that is not the latest anyway. */
   acceptOlderVersion: Schema.optionalKey(Schema.Boolean),
@@ -941,14 +942,14 @@ export const NewPurchaseOrderLine = Schema.Struct({
 export type NewPurchaseOrderLine = typeof NewPurchaseOrderLine.Type;
 
 export const GoodsReceiptPalletInput = Schema.Struct({
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   palletTypeCode: Schema.optionalKey(Code),
   locationCode: Schema.optionalKey(Code),
 });
 
 export const GoodsReceiptLineInput = Schema.Struct({
   poLineId: RowId,
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   /**
    * Close the line even if less than the outstanding quantity arrived. Closing it more than
    * the supplier's tolerance short flags it to ask the supplier to send the rest.
@@ -968,7 +969,7 @@ export const GoodsReceiptLineInput = Schema.Struct({
    */
   acceptCompleteLine: Schema.optionalKey(Schema.Boolean),
   /** How much of `quantity` arrived damaged; flags the line to ask for credit. */
-  damagedQty: Schema.optionalKey(Positive),
+  damagedQty: Schema.optionalKey(Positive.check(atMost("quantity"))),
   damageNote: Schema.optionalKey(Schema.String),
   /**
    * Board lines only: the sheets are not what was ordered (another size or grade), and what
@@ -1347,15 +1348,15 @@ export const BackToBackLineInput = Schema.Struct({
   specNo: ItemNo,
   /** Defaults to the latest version. */
   versionNo: Schema.optionalKey(PositiveInt),
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   /** The selling price; omit to take the customer's price on file. */
-  sellPrice: Schema.optionalKey(NonNegative),
+  sellPrice: Schema.optionalKey(NonNegative.check(atMost("price"))),
   /** When the customer wants it. */
   dueOn: IsoDate,
   /** When the supplier must deliver; defaults to the customer's due date. */
   requiredBy: Schema.optionalKey(IsoDate),
   /** What the supplier is paid, per `unitCode`; defaults to the supplier's price on file. */
-  supplierPrice: Schema.optionalKey(NonNegative),
+  supplierPrice: Schema.optionalKey(NonNegative.check(atMost("price"))),
   /** Defaults to the supplier's unit on file, else each (EAC). */
   unitCode: Schema.optionalKey(Code),
   /** The supplier's own part reference; defaults to the one on file. */
@@ -1410,9 +1411,9 @@ export const ConfirmedBoardLine = Schema.Struct({
   component: Schema.optionalKey(BoardComponent),
   supplierCode: AccountCode,
   /** Sheets. */
-  quantity: PositiveInt,
+  quantity: PositiveInt.check(atMost("quantity")),
   /** Defaults to the supplier's price for the area ordered. */
-  pricePerMsf: Schema.optionalKey(NonNegative),
+  pricePerMsf: Schema.optionalKey(NonNegative.check(atMost("price"))),
   /** Defaults to the proposal's required-by date. */
   dueOn: Schema.optionalKey(IsoDate),
   /**
@@ -1504,12 +1505,12 @@ export const ConfirmedKitPartLine = Schema.Struct({
   partId: RowId,
   supplierCode: AccountCode,
   /** May be rounded up to what the supplier sells; what the kits leave over becomes free stock. */
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   /**
    * Each, in the supplier's currency; defaults to the proposal's unit cost with its set-up
    * spread over the quantity (`kitPartPriceEach`), and is needed when that comes to nothing.
    */
-  price: Schema.optionalKey(NonNegative),
+  price: Schema.optionalKey(NonNegative.check(atMost("price"))),
   /** Defaults to the proposal's required-by date. */
   dueOn: Schema.optionalKey(IsoDate),
 });
@@ -1640,7 +1641,7 @@ export class PurchasingRpcs extends RpcGroup.make(
    * it. A cost: the handler also needs `costs.view`.
    */
   Rpc.make("setPurchaseOrderLineExpectedValue", {
-    payload: { id: RowId, expectedValue: Schema.NullOr(NonNegative) },
+    payload: { id: RowId, expectedValue: Schema.NullOr(NonNegative.check(atMost("amount"))) },
     success: PurchaseOrderBookLine,
     error: NotFound,
   }),
@@ -1672,7 +1673,7 @@ export class PurchasingRpcs extends RpcGroup.make(
       /** Defaults to the supplier's currency. */
       currencyCode: Schema.optionalKey(Code),
       /** Foreign-currency POs only: home-currency value of one unit of the PO's currency. */
-      exchangeRate: Schema.optionalKey(Positive),
+      exchangeRate: Schema.optionalKey(Positive.check(atMost("exchangeRate"))),
       notes: Schema.optionalKey(Schema.String),
       lines: Schema.optionalKey(Schema.Array(NewPurchaseOrderLine)),
     },
@@ -1708,7 +1709,7 @@ export class PurchasingRpcs extends RpcGroup.make(
       customerDeliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
       salesOrderNo: Schema.optionalKey(Schema.NullOr(Schema.Int)),
       /** Foreign-currency POs only; null clears it. */
-      exchangeRate: Schema.optionalKey(Schema.NullOr(Positive)),
+      exchangeRate: Schema.optionalKey(Schema.NullOr(Positive.check(atMost("exchangeRate")))),
     },
     success: PurchaseOrder,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
@@ -1749,11 +1750,11 @@ export class PurchasingRpcs extends RpcGroup.make(
       ...Opened,
       description: Schema.optionalKey(Schema.String),
       /** Never below the received quantity. On a complete line it needs `reopen: true`. */
-      quantity: Schema.optionalKey(Positive),
+      quantity: Schema.optionalKey(Positive.check(atMost("quantity"))),
       unitCode: Schema.optionalKey(Code),
-      price: Schema.optionalKey(NonNegative),
-      sheetFt2: Schema.optionalKey(Positive),
-      discountPct: Schema.optionalKey(NonNegative),
+      price: Schema.optionalKey(NonNegative.check(atMost("price"))),
+      sheetFt2: Schema.optionalKey(Positive.check(atMost("quantity"))),
+      discountPct: Schema.optionalKey(NonNegative.check(atMost("percent"))),
       dueOn: Schema.optionalKey(Schema.NullOr(IsoDate)),
       worksOrderNo: Schema.optionalKey(Schema.NullOr(Schema.Int)),
       /** Sundry lines only. */
@@ -1761,7 +1762,7 @@ export class PurchasingRpcs extends RpcGroup.make(
       expenseCostCentre: Schema.optionalKey(Schema.String),
       expenseNominal: Schema.optionalKey(Schema.String),
       /** Stocked-product and back-to-back lines only. */
-      packSize: Schema.optionalKey(Schema.NullOr(Positive)),
+      packSize: Schema.optionalKey(Schema.NullOr(Positive.check(atMost("quantity")))),
       supplierRef: Schema.optionalKey(Schema.String),
       /** Reopen a complete line by raising its quantity above what was received. */
       reopen: Schema.optionalKey(Schema.Boolean),
@@ -2010,10 +2011,10 @@ export class PurchasingRpcs extends RpcGroup.make(
     payload: {
       supplierCode: AccountCode,
       partId: RowId,
-      price: NonNegative,
+      price: NonNegative.check(atMost("price")),
       /** Defaults to the part's unit. */
       unitCode: Schema.optionalKey(Code),
-      packSize: Schema.optionalKey(Schema.NullOr(Positive)),
+      packSize: Schema.optionalKey(Schema.NullOr(Positive.check(atMost("quantity")))),
       supplierRef: Schema.optionalKey(Schema.String),
     },
     success: SupplierPartPrice,
@@ -2097,7 +2098,7 @@ export class PurchasingRpcs extends RpcGroup.make(
       ...RollSource,
       supplierCode: AccountCode,
       /** In the supplier's currency; defaults to the quote's price, converted from CAD. */
-      pricePerTon: Schema.optionalKey(NonNegative),
+      pricePerTon: Schema.optionalKey(NonNegative.check(atMost("price"))),
       dueOn: Schema.optionalKey(IsoDate),
       notes: Schema.optionalKey(Schema.String),
     },

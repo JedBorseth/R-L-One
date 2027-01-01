@@ -328,10 +328,13 @@ export function RecordNotFound({
 /** A page whose data failed to load for a reason other than not existing, with a retry. */
 export function LoadFailed({
   what,
+  why,
   onRetry,
 }: {
   /** What failed to load: "this supplier". */
   readonly what: string;
+  /** Why (`describeCause`): only a call that never got through is the connection's fault. */
+  readonly why: string;
   /** Runs the query again (`useAtomRefresh(atom)`). */
   readonly onRetry: () => void;
 }) {
@@ -341,7 +344,7 @@ export function LoadFailed({
         <EmptyMessage
           icon={CircleAlertIcon}
           title={`Couldn't load ${what}`}
-          description="Check your connection, then try again."
+          description={why}
           action={
             <Button variant="outline" size="sm" onClick={onRetry}>
               <RotateCwIcon />

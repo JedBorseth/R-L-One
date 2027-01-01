@@ -37,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, formatMoney, text } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { queryIf } from "@/rpc/allowed";
 import {
@@ -56,7 +57,7 @@ export const Route = createFileRoute("/_staff/complaints/$complaintNo")({
 
 function ComplaintPage() {
   const { complaintNo } = Route.useParams();
-  const no = Number(complaintNo);
+  const no = recordNo(complaintNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <Page title="Complaint">

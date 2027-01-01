@@ -51,6 +51,7 @@ import {
   receiptPallets,
   refusesBeyondOverReceiptTolerance,
   roundPrice,
+  StockPartKind,
   type ToolingLineInput,
   type ToolingReceiptInput,
   type UnknownReference,
@@ -68,6 +69,8 @@ import { drawingStatusSql, lineDrawingSql } from "../attachments/drawingSql.ts";
 import { containsPattern, partFound } from "../customers/sqlHelpers.ts";
 import { requireOpenDay } from "../finance/periods.ts";
 import { postCodeEntry } from "../freight/postCodeSql.ts";
+import { billArrived, orderLinesOfPo } from "../invoicing/billArrived.ts";
+import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import {
   closedWholeItemJob,
   returnWholeItem,
@@ -85,6 +88,7 @@ import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { type ReceiveInput, StockLedger } from "../shared/StockLedger.ts";
+import { requireWhole } from "../shared/wholePieces.ts";
 import {
   attachNeeds,
   type ResolvedToolingLine,
@@ -411,7 +415,7 @@ const LineLockRow = Schema.Struct({
   printedAt: Schema.NullOr(Schema.String),
   millScores16ths: Schema.Array(Schema.Int),
   /** The part's kind: board is received as one lot of sheets per receipt. */
-  partKind: Schema.NullOr(Schema.String),
+  partKind: Schema.NullOr(StockPartKind),
   palletQty: Schema.NullOr(Schema.Int),
 });
 const IdRow = Schema.Struct({ id: Schema.Int });
@@ -587,10 +591,10 @@ export class PurchasingRepo extends Context.Service<
     readonly addPurchaseOrderLine: (
       poNo: number,
       line: PurchaseOrderLineToRaise,
-    ) => Effect.Effect<PurchaseOrderLine, LineErrors>;
+    ) => Effect.Effect<PurchaseOrderLine, LineErrors, CurrentUser>;
     readonly updatePurchaseOrderLine: (
       input: UpdatePurchaseOrderLineInput,
-    ) => Effect.Effect<PurchaseOrderLine, Errors>;
+    ) => Effect.Effect<PurchaseOrderLine, Errors, CurrentUser>;
     readonly completePurchaseOrderLine: (
       id: number,
       /** Ask the supplier for what is missing when it closes well short. Default true. */
@@ -598,7 +602,7 @@ export class PurchasingRepo extends Context.Service<
     ) => Effect.Effect<PurchaseOrderLine, NotFound | InvalidState, CurrentUser>;
     readonly cancelPurchaseOrderLine: (
       id: number,
-    ) => Effect.Effect<PurchaseOrderLine, NotFound | InvalidState>;
+    ) => Effect.Effect<PurchaseOrderLine, NotFound | InvalidState, CurrentUser>;
     /** Cancels every line of a PO; with goods in, `goods` says what becomes of them. */
     readonly cancelPurchaseOrder: (
       poNo: number,
@@ -626,7 +630,7 @@ export class PurchasingRepo extends Context.Service<
     ) => Effect.Effect<PurchaseOrder, NotFound | InvalidState, CurrentUser>;
     readonly cancelLines: (
       ids: ReadonlyArray<number>,
-    ) => Effect.Effect<number, NotFound | InvalidState>;
+    ) => Effect.Effect<number, NotFound | InvalidState, CurrentUser>;
     /**
      * Calls a job step off against an open outwork PO of the supplier (its blanket PO): the
      * line is added whether or not the order is printed, since the blanket is there for it.
@@ -637,7 +641,8 @@ export class PurchasingRepo extends Context.Service<
       readonly line: PurchaseOrderLineToRaise;
     }) => Effect.Effect<
       PurchaseOrder,
-      NotFound | UnknownReference | InvalidState | ValidationFailed
+      NotFound | UnknownReference | InvalidState | ValidationFailed,
+      CurrentUser
     >;
     readonly recordSent: (input: {
       readonly poNo: number;
@@ -688,6 +693,7 @@ export class PurchasingRepo extends Context.Service<
       const sequences = yield* Sequences;
       const ledger = yield* StockLedger;
       const quotingSetup = yield* QuotingSetupRepo;
+      const invoices = yield* InvoiceStore;
 
       // Expressions over `purchase_order_lines l` joined to its unit `u`.
       const perValue = sql`coalesce((u.attributes->>'perValue')::numeric, 1)`;
@@ -1404,8 +1410,9 @@ export class PurchasingRepo extends Context.Service<
       );
 
       /**
-       * Recompute a PO's status from its lines, and stop asking the supplier for the rest of any
-       * that were cancelled, opened again or have come in full.
+       * Recompute a PO's status from its lines, stop asking the supplier for the rest of any that
+       * were cancelled, opened again or have come in full, and bill what it shipped straight to
+       * the customer for what arrived.
        */
       const refreshStatus = (poNo: number) =>
         sql`
@@ -1417,7 +1424,12 @@ export class PurchasingRepo extends Context.Service<
               ELSE 'open' END
             FROM purchase_order_lines l WHERE l.po_no = po.po_no)
           WHERE po.po_no = ${poNo}
-        `.pipe(Effect.orDie, Effect.andThen(settleShortFollowUps(sql, poNo)));
+        `.pipe(
+          Effect.orDie,
+          Effect.andThen(settleShortFollowUps(sql, poNo)),
+          Effect.andThen(orderLinesOfPo(sql, poNo)),
+          Effect.flatMap((lines) => billArrived(sql, invoices, lines)),
+        );
 
       const checkWorksOrder = Effect.fn("PurchasingRepo.checkWorksOrder")(function* (
         woNo: number | null | undefined,
@@ -2649,7 +2661,8 @@ export class PurchasingRepo extends Context.Service<
             if (askForRest) {
               yield* flagIfShort({
                 ...line,
-                receivedQty: Math.max(line.receivedQty, yield* deliveredDirect(id)),
+                // With no receipt booked, what was shipped direct is all there is to go by.
+                receivedQty: line.receivedQty > 0 ? line.receivedQty : yield* deliveredDirect(id),
                 grnLineId: null,
               });
             }
@@ -2839,6 +2852,15 @@ export class PurchasingRepo extends Context.Service<
               key: String(line.id),
               message: `Line ${line.lineNo} is already complete: confirm to receive against it anyway`,
             });
+          }
+          // What is still to come is the order's: part of a sheet on it, as some old POs have, may
+          // be received.
+          if (line.partKind !== null && line.jobOperationId === null) {
+            yield* requireWhole(
+              { kind: line.partKind, partNo: `Line ${line.lineNo}` },
+              request.quantity,
+              qty(line.quantity - line.receivedQty),
+            );
           }
           const total = line.receivedQty + request.quantity;
           // Whole rolls are never refused; beyond the tolerance they need the same confirmation.
@@ -3815,5 +3837,10 @@ export class PurchasingRepo extends Context.Service<
         acceptReceivedBoard,
       });
     }),
-  ).pipe(Layer.provide(QuotingSetupRepo.layer.pipe(Layer.provide(QuoteEngines.layer))));
+  ).pipe(
+    Layer.provide([
+      QuotingSetupRepo.layer.pipe(Layer.provide(QuoteEngines.layer)),
+      InvoiceStore.layer,
+    ]),
+  );
 }

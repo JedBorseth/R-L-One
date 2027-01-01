@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  atMost,
   Code,
   InvalidState,
   IsoDate,
@@ -18,6 +19,7 @@ import {
   UndoReason,
   UnknownReference,
   ValidationFailed,
+  within,
 } from "./Common.ts";
 import { PostingTotals } from "./PostingTotals.ts";
 
@@ -370,9 +372,9 @@ const Nominal = Schema.String.check(Schema.isMaxLength(40));
 export const PurchaseInvoiceReceiptInput = Schema.Struct({
   grnLineId: RowId,
   /** Part of the receipt line (OrderlineBOX split, `PCKt017s`). Default: all unmatched. */
-  quantity: Schema.optionalKey(Positive),
+  quantity: Schema.optionalKey(Positive.check(atMost("quantity"))),
   /** What the supplier invoiced for it. Default: the quantity at the PO price. */
-  value: Schema.optionalKey(NonNegative),
+  value: Schema.optionalKey(NonNegative.check(atMost("amount"))),
   /** The expense account. Default: the PO line's, else the supplier's default nominal. */
   nominal: Schema.optionalKey(Nominal),
 });
@@ -380,9 +382,9 @@ export const PurchaseInvoiceReceiptInput = Schema.Struct({
 /** Goods of a PO line the supplier billed before any came: kept as billed and not received. */
 export const PurchaseInvoiceOrderLineInput = Schema.Struct({
   poLineId: RowId,
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   /** What the supplier invoiced for it. Default: the quantity at the PO price. */
-  value: Schema.optionalKey(NonNegative),
+  value: Schema.optionalKey(NonNegative.check(atMost("amount"))),
   nominal: Schema.optionalKey(Nominal),
 });
 
@@ -396,7 +398,7 @@ const chargeFor = {
 export const PurchaseInvoiceChargeInput = Schema.Struct({
   /** e.g. the supplier advice note and what the charge is for. */
   description: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
-  value: Schema.Number,
+  value: Schema.Number.check(within("amount")),
   /** The expense account; none unless given (a `supplier_charge` code names one). */
   nominal: Schema.optionalKey(Nominal),
   ...chargeFor,
@@ -408,14 +410,17 @@ export const PurchaseInvoiceChargeInput = Schema.Struct({
  * The tax on the document as the supplier printed it, one amount for each tax code. Replaces
  * what was recorded. On a credit note, the tax credited, above 0.
  */
-const PurchaseInvoiceTaxInput = Schema.Struct({ taxCode: Code, value: NonNegative });
+const PurchaseInvoiceTaxInput = Schema.Struct({
+  taxCode: Code,
+  value: NonNegative.check(atMost("amount")),
+});
 const Taxes = Schema.optionalKey(Schema.Array(PurchaseInvoiceTaxInput));
 
 /** One thing a supplier credits: goods sent back or damaged, or money off. */
 export const SupplierCreditLineInput = Schema.Struct({
   description: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
   /** What is credited, before tax: above 0. */
-  value: Positive,
+  value: Positive.check(atMost("amount")),
   nominal: Schema.optionalKey(Nominal),
   ...chargeFor,
   /**

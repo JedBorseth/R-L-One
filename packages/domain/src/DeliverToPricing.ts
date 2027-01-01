@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { AccountCode, NonNegative, NonNegativeInt, RowId } from "./Common.ts";
+import { AccountCode, atMost, NonNegative, NonNegativeInt, RowId } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 
 /**
@@ -48,9 +48,12 @@ export type DeliverToPricing = typeof DeliverToPricing.Type;
 export const ApproveDeliverToPricesInput = Schema.Struct({
   customerPriceId: RowId,
   /** Replaces every band, as `setCustomerPriceBands` does. `fromQty` unique. */
-  bands: Schema.Array(Schema.Struct({ fromQty: NonNegativeInt, priceEach: NonNegative })).pipe(
-    Schema.check(Schema.isMinLength(1), Schema.isMaxLength(10)),
-  ),
+  bands: Schema.Array(
+    Schema.Struct({
+      fromQty: NonNegativeInt.check(atMost("quantity")),
+      priceEach: NonNegative.check(atMost("price")),
+    }),
+  ).pipe(Schema.check(Schema.isMinLength(1), Schema.isMaxLength(10))),
   /** Written to the price history; defaults to "Deliver-to prices approved". */
   reason: Schema.optionalKey(Schema.NonEmptyString),
 });

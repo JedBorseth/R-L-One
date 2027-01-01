@@ -1,4 +1,9 @@
-import { createFormHook, createFormHookContexts, useStore } from "@tanstack/react-form";
+import {
+  type AnyFieldMeta,
+  createFormHook,
+  createFormHookContexts,
+  useStore,
+} from "@tanstack/react-form";
 import { Loader2Icon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { useSavingDialog } from "@/components/confirm";
@@ -282,6 +287,46 @@ function KeepOpen({ while: saving }: { readonly while: boolean }) {
   return null;
 }
 
+/**
+ * Beside a greyed-out save button: what is still needed. A box left alone says nothing itself
+ * yet, and one that does may be out of sight, so pressing this marks them all and goes to the
+ * first.
+ */
+function WhyNot() {
+  const form = useFormContext();
+  const why = useStore(form.store, (s) => {
+    const fields = Object.values(s.fieldMeta as Record<string, AnyFieldMeta>);
+    const wrong = fields.filter((f) => errorMessages(f.errors).length > 0);
+    const silent = wrong.find((f) => !f.isTouched);
+    return wrong.length === 0
+      ? null
+      : silent
+        ? "Something is still missing"
+        : "Something needs fixing";
+  });
+  if (why === null) return null;
+  return (
+    <button
+      type="button"
+      className="text-muted-foreground hover:text-foreground self-center text-xs underline underline-offset-2"
+      onClick={(event) => {
+        const area = event.currentTarget.closest("form") ?? document;
+        // Marks every box as visited, so each says what it wants.
+        for (const name of Object.keys(form.store.state.fieldMeta)) {
+          form.setFieldMeta(name as never, (meta) => ({ ...meta, isTouched: true }));
+        }
+        requestAnimationFrame(() => {
+          const box = area.querySelector<HTMLElement>('[aria-invalid="true"]');
+          box?.scrollIntoView({ block: "center" });
+          box?.focus();
+        });
+      }}
+    >
+      {why}: show me
+    </button>
+  );
+}
+
 function SubmitButton({
   children,
   disabled,
@@ -291,11 +336,14 @@ function SubmitButton({
   return (
     <form.Subscribe selector={(s) => [s.canSubmit, s.isSubmitting] as const}>
       {([canSubmit, isSubmitting]) => (
-        <Button type="submit" disabled={disabled || !canSubmit || isSubmitting} {...props}>
-          <KeepOpen while={isSubmitting} />
-          {isSubmitting && <Loader2Icon className="animate-spin" />}
-          {children}
-        </Button>
+        <>
+          {!canSubmit && !isSubmitting && !disabled && <WhyNot />}
+          <Button type="submit" disabled={disabled || !canSubmit || isSubmitting} {...props}>
+            <KeepOpen while={isSubmitting} />
+            {isSubmitting && <Loader2Icon className="animate-spin" />}
+            {children}
+          </Button>
+        </>
       )}
     </form.Subscribe>
   );

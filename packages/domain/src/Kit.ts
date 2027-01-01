@@ -4,12 +4,14 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  atMost,
   Code,
   InsufficientStock,
   InvalidState,
   IsoDate,
   NonNegative,
   NotFound,
+  PieceCount,
   Positive,
   PositiveInt,
   RowId,
@@ -124,24 +126,24 @@ export class SpecKit extends Schema.Class<SpecKit>("SpecKit")({
 export const SpecComponentInput = Schema.Union([
   Schema.Struct({
     componentSpecNo: ItemNo,
-    qtyPerKit: QtyPerKit,
+    qtyPerKit: QtyPerKit.check(atMost("quantity")),
     notes: Schema.optionalKey(Schema.String),
   }),
   Schema.Struct({
     /** A bought-in part (a part of kind `other` on the Stock screen). */
     componentPartId: RowId,
-    qtyPerKit: QtyPerKit,
+    qtyPerKit: QtyPerKit.check(atMost("quantity")),
     notes: Schema.optionalKey(Schema.String),
     /** Who it usually comes from; the buyer can choose another when ordering. */
     supplierCode: Schema.optionalKey(AccountCode),
     /** What one costs, for the kit's cost and as the PO line's price. */
-    unitCost: Schema.optionalKey(NonNegative),
+    unitCost: Schema.optionalKey(NonNegative.check(atMost("price"))),
     /** The fewest the supplier sells; default 0 (no minimum). */
-    moq: Schema.optionalKey(NonNegative),
+    moq: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
     /** Overs bought on top of what the kits need, %; default 0. */
-    oversPct: Schema.optionalKey(NonNegative),
+    oversPct: Schema.optionalKey(NonNegative.check(atMost("percent"))),
     /** A one-time set-up charge per order, spread over the kits; default 0. */
-    setupCost: Schema.optionalKey(NonNegative),
+    setupCost: Schema.optionalKey(NonNegative.check(atMost("amount"))),
   }),
 ]);
 export type SpecComponentInput = typeof SpecComponentInput.Type;
@@ -236,14 +238,14 @@ export const AssembleKitsInput = Schema.Struct({
   /** The kit job. */
   woNo: PositiveInt,
   /** Kits assembled. */
-  quantity: Positive,
+  quantity: PieceCount.check(Schema.isGreaterThan(0)),
   /** The operator leading the crew: every booking names its operator (questionnaire P5). */
   crewLeadCode: Code,
   /**
    * People on the assembly crew, the lead included. People join and leave it, so their time is
    * not booked (P10): labour is costed from the route.
    */
-  crewSize: PositiveInt,
+  crewSize: PositiveInt.check(atMost("few")),
   /**
    * What goes on each pallet (sum = quantity), as staff entered it: by default full pallets of
    * the spec's pallet quantity and a part pallet for the rest. Default one pallet.

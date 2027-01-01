@@ -2,7 +2,9 @@ import { type APIRequestContext, expect, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { newJob, rpc } from "./print-helpers.ts";
+import { restFollows } from "./shipping-helpers.ts";
+import { boughtForOrder } from "./transport-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
@@ -99,7 +101,7 @@ test("a customer's usual carrier and third-party billing fill in on a new BOL", 
   page,
   request,
 }) => {
-  const { code } = await readyLine(request, 250);
+  const { code, orderNo } = await readyLine(request, 250);
   await rpc(request, "updateCustomer", {
     code,
     deliveryMethod: "carrier",
@@ -125,6 +127,7 @@ test("a customer's usual carrier and third-party billing fill in on a new BOL", 
   await expect(dialog.getByLabel("Bill freight to")).toHaveValue("ZZ Freight Payers, acct 9");
   // Typed over, only this BOL changes.
   await dialog.getByLabel("Freight class").fill("85");
+  await restFollows(dialog, `${orderNo}/1`);
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden(SEEN);
   const [despatch] = await rpc<ReadonlyArray<{ despatchNo: number }>>(request, "listDespatches", {
@@ -206,65 +209,6 @@ test("the customer's status page shows the carrier, its PRO number and the signe
   }
 });
 
-/** An order for 250 and the back-to-back PO for it, delivered straight to the customer unless said. */
-async function boughtForOrder(
-  request: APIRequestContext,
-  {
-    dueOn = businessDaysFromToday(20),
-    requiredBy = businessDaysFromToday(15),
-    deliverTo = "customer",
-  }: { dueOn?: string; requiredBy?: string; deliverTo?: "customer" | "company" } = {},
-) {
-  const code = testCode();
-  const supplierCode = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Direct ${code}` });
-  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
-    customerCode: code,
-    description: "ZZ mailer",
-    // Bought, so nobody makes it: its order lines raise no job.
-    boughtIn: true,
-    boughtInType: "receive_to_stock",
-  });
-  await rpc(request, "setSpecQtyBreaks", {
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 2 }],
-  });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  // The finished part is made with the spec's first order.
-  await rpc(request, "createOrderFromSpec", {
-    specNo: spec.specNo,
-    quantity: 100,
-    price: 2,
-    dueOn: businessDaysFromToday(20),
-  });
-  const order = await rpc<{ salesOrderNo: number; purchaseOrder: { poNo: number } }>(
-    request,
-    "enterBackToBackOrder",
-    {
-      customerCode: code,
-      supplierCode,
-      deliverTo,
-      lines: [
-        {
-          specNo: spec.specNo,
-          quantity: 250,
-          sellPrice: 2,
-          supplierPrice: 0.8,
-          dueOn,
-          requiredBy,
-        },
-      ],
-    },
-  );
-  return {
-    code,
-    supplierCode,
-    orderNo: order.salesOrderNo,
-    poNo: order.purchaseOrder.poNo,
-  };
-}
-
 test("goods a supplier took to the customer are received from their BOL, with no stock", async ({
   page,
   request,
@@ -278,6 +222,7 @@ test("goods a supplier took to the customer are received from their BOL, with no
   if (!line) throw new Error("the drop-shipped line is not ready to ship");
   const { despatchNo } = await rpc<{ despatchNo: number }>(request, "createDespatch", {
     customerCode: code,
+    supplierHasOrder: true,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 250, dropShip: true }],
   });
 
@@ -393,7 +338,7 @@ test("a customer who must be told first stops the BOL, and the driver's note nev
   page,
   request,
 }) => {
-  const { code } = await readyLine(request, 250);
+  const { code, orderNo } = await readyLine(request, 250);
   await page.goto(`/customers/${code}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click(SEEN);
   const account = page.getByRole("dialog", { name: /^Edit ZZ Print/ });
@@ -421,6 +366,7 @@ test("a customer who must be told first stops the BOL, and the driver's note nev
     await dialog.getByLabel(`Quantity per pallet in group ${i + 1}`).fill(quantity);
   }
 
+  await restFollows(dialog, `${orderNo}/1`);
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Tell the customer before this ships");
   await dialog.getByRole("checkbox", { name: "Customer told" }).check();

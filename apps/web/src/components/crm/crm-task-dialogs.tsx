@@ -19,6 +19,7 @@ import { ConfirmDialog } from "@/components/confirm";
 import { describeCustomerError, failureOf } from "@/components/customers/customer-meta";
 import { useAppForm } from "@/components/form";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { useSharedForm } from "@/components/shared-edit";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -338,6 +339,17 @@ function EditCrmTaskDialog({
   );
 }
 
+/** What both add and change send. */
+const taskFields = (value: TaskFormValues) => ({
+  taskTypeCode: value.taskTypeCode,
+  dueOn: value.dueOn,
+  assignedTo: value.assignedTo.trim() || null,
+  notes: value.notes.trim(),
+  ...(value.specNo !== NO_SPEC
+    ? { ratingPct: value.rating === NO_RATING ? null : Number(value.rating) }
+    : {}),
+});
+
 function TaskFields({
   customer,
   task,
@@ -354,25 +366,27 @@ function TaskFields({
   const [formError, setFormError] = useState<string | null>(null);
   const editing = task !== undefined;
 
-  const defaultValues: TaskFormValues = task
-    ? {
-        customerCode: task.customerCode,
-        specNo: task.specNo ? String(task.specNo) : NO_SPEC,
-        taskTypeCode: task.taskTypeCode,
-        dueOn: task.dueOn,
-        assignedTo: task.assignedTo ?? "",
-        notes: task.notes,
-        rating: task.ratingPct == null ? NO_RATING : String(task.ratingPct),
-      }
-    : {
-        customerCode: customer?.code ?? "",
-        specNo: NO_SPEC,
-        taskTypeCode: "",
-        dueOn: addDays(todayIso(), DEFAULT_TASK_DAYS),
-        assignedTo: myEmail,
-        notes: "",
-        rating: NO_RATING,
-      };
+  const valuesOf = (from: CrmTask | undefined): TaskFormValues =>
+    from
+      ? {
+          customerCode: from.customerCode,
+          specNo: from.specNo ? String(from.specNo) : NO_SPEC,
+          taskTypeCode: from.taskTypeCode,
+          dueOn: from.dueOn,
+          assignedTo: from.assignedTo ?? "",
+          notes: from.notes,
+          rating: from.ratingPct == null ? NO_RATING : String(from.ratingPct),
+        }
+      : {
+          customerCode: customer?.code ?? "",
+          specNo: NO_SPEC,
+          taskTypeCode: "",
+          dueOn: addDays(todayIso(), DEFAULT_TASK_DAYS),
+          assignedTo: myEmail,
+          notes: "",
+          rating: NO_RATING,
+        };
+  const [defaultValues] = useState(() => valuesOf(task));
 
   const form = useAppForm({
     defaultValues,
@@ -380,24 +394,16 @@ function TaskFields({
     onSubmit: async ({ value }) => {
       setFormError(null);
       const specTask = value.specNo !== NO_SPEC;
-      const ratingPct = specTask && value.rating !== NO_RATING ? Number(value.rating) : null;
-      const common = {
-        taskTypeCode: value.taskTypeCode,
-        dueOn: value.dueOn,
-        assignedTo: value.assignedTo.trim() || null,
-        notes: value.notes.trim(),
-        ...(specTask ? { ratingPct } : {}),
-      };
       const exit: Exit.Exit<CrmTask, unknown> = task
         ? await updateTask({
-            payload: decodeUpdate({ id: task.id, ...common }),
+            payload: decodeUpdate({ id: task.id, ...shared.changes(taskFields) }),
             reactivityKeys: refreshKeys(task.customerCode),
           })
         : await createTask({
             payload: decodeCreate({
               customerCode: value.customerCode,
               ...(specTask ? { specNo: value.specNo } : {}),
-              ...common,
+              ...taskFields(value),
             }),
             reactivityKeys: refreshKeys(value.customerCode),
           });
@@ -406,8 +412,14 @@ function TaskFields({
         onDone();
         return;
       }
+      shared.refused();
       setFormError(describeCustomerError(failureOf(exit)));
     },
+  });
+  const shared = useSharedForm(form, {
+    record: task,
+    valuesOf,
+    names: { taskTypeCode: "Type", dueOn: "Due", assignedTo: "For" },
   });
 
   return (
@@ -508,6 +520,7 @@ function TaskFields({
           {(f) => <f.TextareaField label="Notes" rows={3} className="sm:col-span-2" />}
         </form.AppField>
       </div>
+      {shared.notice}
       {formError && (
         <p role="alert" className="text-destructive text-sm">
           {formError}

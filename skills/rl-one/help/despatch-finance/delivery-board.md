@@ -46,6 +46,8 @@ for courier trips (in the order they were added). Our trip also shows its RT-…
 to open the trip on the trips board), the truck, pallet spaces used of the truck's, the driver
 and how many BOLs are on it. A courier trip shows its carrier, once named, and its pallets.
 Beside each trip's name is a map button, **Send to Google Maps** (below).
+An amber line under it says when the trip's driver or truck is on another trip then, or it is back
+after trucks should be.
 
 Each lane's header counts its deliveries and pallets.
 

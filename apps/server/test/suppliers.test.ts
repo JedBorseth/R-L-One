@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { SupplierRpcs } from "@rl-one/domain";
+import { type Role, SupplierRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -27,6 +27,25 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
 
       const shopfloor = yield* client.listSuppliers({}).pipe(asRoles(["shopfloor"]), Effect.flip);
       expect(shopfloor).toMatchObject({ _tag: "Forbidden", permission: "purchasing.view" });
+    }),
+  );
+
+  it.effect("sends what a small order costs only to staff who may see costs", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SupplierRpcs);
+      const code = zz("S");
+      yield* client.createSupplier({ code, name: code, boardSmallOrderPremium: 75 });
+      const sent = (role: Role) =>
+        Effect.gen(function* () {
+          const one = yield* client.getSupplier({ code });
+          const listed = yield* client.listSuppliers({ search: code });
+          const paged = yield* client.pageSuppliers({ search: code });
+          return [one, ...listed, ...paged.rows].map((s) => s.boardSmallOrderPremium);
+        }).pipe(asRoles([role]));
+      for (const role of ["readonly", "warehouse", "production", "sales"] as const) {
+        expect(yield* sent(role), role).toEqual([null, null, null]);
+      }
+      expect(yield* sent("purchasing")).toEqual([75, 75, 75]);
     }),
   );
 

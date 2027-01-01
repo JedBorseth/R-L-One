@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { dateTime, formatDate, formatMoneyIn, formatNumber, formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { invoiceAtom } from "@/rpc/invoices";
@@ -49,6 +50,7 @@ import { InvoiceTaxWarning } from "./invoice-tax-warning";
 import { TermsMissing } from "./invoice-terms-note";
 import { invoiceOriginMarks, palletsMatch, printedTaxes } from "./invoice-wording";
 import { sendText } from "./mark-sent";
+import { NotDeliveredNote } from "./not-delivered-note";
 import { SignedBolNote } from "./signed-bol";
 
 /**
@@ -96,13 +98,13 @@ function InvoiceSheetBody({
         />
       </>
     ))
-    .onFailure(() => (
+    .onFailure((cause) => (
       <>
         <SheetTitle className="sr-only">Invoice {invoiceNo}</SheetTitle>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load this invoice"
-          description="The server didn't answer. Check your connection and try again."
+          description={describeCause(cause)}
         />
       </>
     ))
@@ -185,6 +187,7 @@ function InvoiceView({
         <TermsMissing rows={[invoice]} />
         <DepositsNotIssued rows={[invoice]} />
         <InvoiceDeliveryWarning invoice={invoice} />
+        <NotDeliveredNote rows={[invoice]} supplierOnly />
 
         {/* Facts + bill to */}
         <div className="grid gap-6 sm:grid-cols-[1fr_1fr]">

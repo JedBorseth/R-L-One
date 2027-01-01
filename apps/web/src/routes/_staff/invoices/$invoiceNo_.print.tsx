@@ -2,6 +2,7 @@ import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { BackToInvoices, InvoicesPrint } from "@/components/invoices/invoice-print";
 import { CustomerCopyOnly } from "@/components/print/customer-copy";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
+import { recordNo } from "@/lib/record-no";
 import { onlyParams } from "@/lib/search-params";
 
 /** One invoice or credit note, ready to print, outside the invoice page's layout. */
@@ -35,7 +36,7 @@ function InvoicePrintPage() {
       },
       replace: true,
     });
-  const no = Number(invoiceNo);
+  const no = recordNo(invoiceNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <PrintShell title="Invoice" back={<BackToInvoices invoiceNo={null} />}>

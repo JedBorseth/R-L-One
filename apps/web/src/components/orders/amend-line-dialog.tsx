@@ -43,6 +43,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { formatDate, each as formatEach, formatInteger } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
 import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
@@ -367,7 +368,7 @@ function AmendForm({
                 ? "The line would be below its minimum order value."
                 : error?._tag === "BoardOnOrder"
                   ? "Board has been ordered for its job since you opened this. Close it and amend the line again."
-                  : "The server did not answer.",
+                  : describeCause(exit.cause),
     });
   };
 

@@ -1,5 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { mapsRouteUrls, mapsStopUrl, parseLocation, straightKm } from "../src/Geo.ts";
+import { addressMoved, mapsRouteUrls, mapsStopUrl, parseLocation, straightKm } from "../src/Geo.ts";
+
+describe("addressMoved", () => {
+  const from = {
+    addressLines: ["1 ZZ Road", ""],
+    city: "Testville",
+    region: "BC",
+    postcode: "V1V 1V1",
+  };
+
+  it("is another street, town, province or postcode", () => {
+    for (const change of [
+      { addressLines: ["2 ZZ Road"] },
+      { city: "Othertown" },
+      { region: "AB" },
+      { postcode: "V2V 2V2" },
+    ])
+      expect(addressMoved(from, { ...from, ...change })).toBe(true);
+  });
+
+  it("is not the same address written another way", () => {
+    expect(addressMoved(from, { ...from, addressLines: ["1 ZZ ROAD,"], postcode: "v1v1v1" })).toBe(
+      false,
+    );
+  });
+});
 
 describe("parseLocation", () => {
   it("reads plain pairs, either way round", () => {

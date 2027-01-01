@@ -6,6 +6,7 @@ import { BoardCombination } from "./BoardCombination.ts";
 import {
   AccountCode,
   AlreadyExists,
+  atMost,
   Code,
   FlagIds,
   FollowFilters,
@@ -18,6 +19,7 @@ import {
   Opened,
   PageRequest,
   Paging,
+  PieceCount,
   Positive,
   PositiveInt,
   PrintedAddress,
@@ -25,6 +27,7 @@ import {
   Sixteenths,
   UnknownReference,
   ValidationFailed,
+  within,
 } from "./Common.ts";
 import { BoardOveragePct } from "./Company.ts";
 import { ItemGap } from "./ItemGaps.ts";
@@ -487,6 +490,15 @@ export class SetAsideBoard extends Schema.Class<SetAsideBoard>("SetAsideBoard")(
   note: Schema.String,
 }) {}
 
+/** The last step of a job still to do, when it is planned after the job is due. */
+export const LateFinish = Schema.Struct({
+  on: IsoDate,
+  machineCode: Schema.NullOr(Schema.String),
+  /** The machine's description; null when it has none. */
+  machineName: Schema.NullOr(Schema.String),
+});
+export type LateFinish = typeof LateFinish.Type;
+
 export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   ...WorksOrderSummaryFields,
   /**
@@ -552,6 +564,8 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
    * (`acceptReceivedBoard`).
    */
   setAsideBoard: Schema.Array(SetAsideBoard),
+  /** The job's last step still to do is planned after the job is due; null when it is in time. */
+  lateFinish: Schema.optionalKey(Schema.NullOr(LateFinish)),
   operations: Schema.Array(JobOperation),
   bookings: Schema.Array(ProductionBooking),
   materialIssues: Schema.Array(MaterialIssue),
@@ -1065,9 +1079,20 @@ export class OrderLineJob extends Schema.Class<OrderLineJob>("OrderLineJob")({
    * null otherwise.
    */
   boardAfterLineDue: Schema.NullOr(IsoDate),
+  /** The job's last step still to do is planned after the job is due; null when it is in time. */
+  lateFinish: Schema.optionalKey(Schema.NullOr(LateFinish)),
+  /** The plant is closed all day on the job's due date, by the production calendar. */
+  dueClosed: Schema.optionalKey(Schema.NullOr(Schema.Literals(["closed", "holiday"]))),
   /** The order line has shipped in full, whatever became of the job. */
   orderShipped: Schema.optionalKey(Schema.Boolean),
 }) {}
+
+export const MarkJobSheetsPrintedInput = Schema.Struct({
+  woNos: Schema.Array(PositiveInt).pipe(
+    Schema.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+  ),
+});
+export type MarkJobSheetsPrintedInput = typeof MarkJobSheetsPrintedInput.Type;
 
 export const OrderJobSheetInput = Schema.Struct({ orderNo: PositiveInt, woNo: PositiveInt });
 export type OrderJobSheetInput = typeof OrderJobSheetInput.Type;
@@ -1546,7 +1571,7 @@ export class WorksOrderCounts extends Schema.Class<WorksOrderCounts>("WorksOrder
 export const CreateStockWorksOrderInput = Schema.Struct({
   /** A finished part; the job copies its spec version's route. */
   partId: RowId,
-  quantity: PositiveInt,
+  quantity: PositiveInt.check(atMost("quantity")),
   dueOn: IsoDate,
   jobNotes: Schema.optionalKey(Schema.String),
   specialRequirements: Schema.optionalKey(Schema.String),
@@ -1563,7 +1588,7 @@ export const UpdateWorksOrderInput = Schema.Struct({
   jobNotes: Schema.optionalKey(Schema.String),
   specialRequirements: Schema.optionalKey(Schema.String),
   /** Also the planned quantity of operations not yet complete. */
-  quantity: Schema.optionalKey(PositiveInt),
+  quantity: Schema.optionalKey(PositiveInt.check(atMost("quantity"))),
   dueOn: Schema.optionalKey(IsoDate),
   ...Opened,
 });
@@ -1580,9 +1605,9 @@ export const AddJobOperationInput = Schema.Struct({
   machineCode: Schema.optionalKey(JobMachineCode),
   /** Machine standards are the defaults. */
   operationCode: Schema.optionalKey(Schema.NullOr(Code)),
-  setupMinutes: Schema.optionalKey(NonNegativeInt),
-  runSpeed: Schema.optionalKey(NonNegative),
-  operators: Schema.optionalKey(NonNegativeInt),
+  setupMinutes: Schema.optionalKey(NonNegativeInt.check(atMost("minutes"))),
+  runSpeed: Schema.optionalKey(NonNegative.check(atMost("speed"))),
+  operators: Schema.optionalKey(NonNegativeInt.check(atMost("few"))),
   /** Not on a step done outside. */
   plannedOn: Schema.optionalKey(IsoDate),
   /** An `outside_process` code when a supplier does the step. */
@@ -1614,10 +1639,10 @@ export const UpdateJobOperationInput = Schema.Struct({
    * The step's own setup, speed and crew; its planned day stays and its hours follow. Not
    * changed once the step has bookings.
    */
-  setupMinutes: Schema.optionalKey(NonNegativeInt),
-  runSpeed: Schema.optionalKey(NonNegative),
-  operators: Schema.optionalKey(NonNegativeInt),
-  plannedQty: Schema.optionalKey(NonNegative),
+  setupMinutes: Schema.optionalKey(NonNegativeInt.check(atMost("minutes"))),
+  runSpeed: Schema.optionalKey(NonNegative.check(atMost("speed"))),
+  operators: Schema.optionalKey(NonNegativeInt.check(atMost("few"))),
+  plannedQty: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
   /**
    * An `outside_process` code sends the step out (and takes it off the plan); null brings it
    * back in-house. Not on an operation with bookings, nor once a purchase order covers it.
@@ -1653,7 +1678,7 @@ export const PlanOperationInput = Schema.Struct({
   operationId: RowId,
   /** Kept when the machine works that day (a catch-up day too), else moved to its next normal working day. */
   plannedOn: IsoDate,
-  sequenceOnDay: Schema.optionalKey(Schema.NullOr(NonNegativeInt)),
+  sequenceOnDay: Schema.optionalKey(Schema.NullOr(NonNegativeInt.check(atMost("quantity")))),
   /** Lock the date against cascades. */
   lock: Schema.optionalKey(Schema.Boolean),
   /** Move later unlocked machine operations planned before the new date (default true). */
@@ -1680,7 +1705,7 @@ export type ReplanWorksOrderInput = typeof ReplanWorksOrderInput.Type;
 export const SplitWorksOrderInput = Schema.Struct({
   woNo: PositiveInt,
   /** How many the new job makes; the job keeps the rest, so fewer than the job's quantity. */
-  quantity: PositiveInt,
+  quantity: PositiveInt.check(atMost("quantity")),
   /** When the new job is due; the job's own due date when left out. */
   dueOn: Schema.optionalKey(IsoDate),
 });
@@ -1740,7 +1765,7 @@ export const MoveOperationInput = Schema.Struct({
    * Place in the day's run order on the machine's planning resource, 0 = first; omit for
    * last. The other operations of that resource and day are renumbered around it.
    */
-  position: Schema.optionalKey(NonNegativeInt),
+  position: Schema.optionalKey(NonNegativeInt.check(atMost("quantity"))),
   /** As `PlanMove.bringLater`. */
   bringLater: Schema.optionalKey(Schema.Boolean),
   was: Schema.optionalKey(PlannedAt),
@@ -1768,18 +1793,18 @@ export const CopyWeekCrewInput = Schema.Struct({
 export type CopyWeekCrewInput = typeof CopyWeekCrewInput.Type;
 
 export const BookingPalletInput = Schema.Struct({
-  quantity: Positive,
+  quantity: PieceCount.check(Schema.isGreaterThan(0)),
   palletTypeCode: Schema.optionalKey(Code),
 });
 export type BookingPalletInput = typeof BookingPalletInput.Type;
 
 export const BookProductionInput = Schema.Struct({
   operationId: RowId,
-  goodQty: NonNegative,
-  scrapQty: Schema.optionalKey(NonNegative),
-  setupHours: Schema.optionalKey(NonNegative),
-  runHours: Schema.optionalKey(NonNegative),
-  downHours: Schema.optionalKey(NonNegative),
+  goodQty: PieceCount,
+  scrapQty: Schema.optionalKey(PieceCount),
+  setupHours: Schema.optionalKey(NonNegative.check(atMost("hours"))),
+  runHours: Schema.optionalKey(NonNegative.check(atMost("hours"))),
+  downHours: Schema.optionalKey(NonNegative.check(atMost("hours"))),
   /** Why the machine stood (`downtime_reason`); only with down hours. Optional. */
   downtimeReasonCode: Schema.optionalKey(Code),
   /** Why sheets were scrapped (`waste_reason`); only with a scrap quantity. Optional. */
@@ -1790,7 +1815,7 @@ export const BookProductionInput = Schema.Struct({
    * Hand work only: how many people were on the crew. A crew booking takes no hours; it is
    * costed at crew size x (good quantity / the operation's run speed) x the labour rate.
    */
-  crewSize: Schema.optionalKey(PositiveInt),
+  crewSize: Schema.optionalKey(PositiveInt.check(atMost("few"))),
   /**
    * Tick the operation complete with this booking. Omitted, the job's last operation
    * completes itself once its good quantity reaches the planned quantity; `false` keeps it
@@ -1808,7 +1833,9 @@ export const BookProductionInput = Schema.Struct({
    * Booking the job uses every roll planned and not yet used: at the feet given here, else at
    * the planned feet. 0 takes the roll off the plan unused.
    */
-  rollUsed: Schema.optionalKey(Schema.Array(Schema.Struct({ planId: RowId, linFt: NonNegative }))),
+  rollUsed: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ planId: RowId, linFt: NonNegative.check(atMost("quantity")) })),
+  ),
   /**
    * When the work was done, for paper typed in later: every report counts it on that day. Now
    * when omitted; a later day than today is refused.
@@ -1822,7 +1849,7 @@ export type BookProductionInput = typeof BookProductionInput.Type;
 
 export const BookToStockInput = Schema.Struct({
   woNo: PositiveInt,
-  quantity: Positive,
+  quantity: PieceCount.check(Schema.isGreaterThan(0)),
   /** How the quantity is palletised (sum = quantity). Default one pallet. */
   pallets: Schema.optionalKey(Schema.Array(BookingPalletInput)),
   receivedAt: Schema.optionalKey(Schema.Date),
@@ -1881,7 +1908,7 @@ export const AmendJobReceiptInput = Schema.Struct({
    * its pallets, from the first pallet on; more adds it to its last pallet still in stock (a
    * new pallet when none is). 0 takes all its stock back.
    */
-  quantity: NonNegative,
+  quantity: PieceCount,
   /** Why it is amended. */
   reason: Schema.NonEmptyString,
 });
@@ -1916,7 +1943,7 @@ export const PlanMove = Schema.Struct({
   /** Null takes it off the plan, back to the drawer. */
   plannedOn: Schema.NullOr(IsoDate),
   /** Place in the day's run order, 0 = first; omit for last. */
-  position: Schema.optionalKey(NonNegativeInt),
+  position: Schema.optionalKey(NonNegativeInt.check(atMost("quantity"))),
   /**
    * Bring the job's later steps forward to follow on: each goes to its machine's next working
    * day after the step before it when that is sooner than now. A locked step stays, and nothing
@@ -2054,11 +2081,11 @@ export class PlanHoursDay extends Schema.Class<PlanHoursDay>("PlanHoursDay")({
 export const CorrectBookingInput = Schema.Struct({
   bookingId: RowId,
   /** Deltas: negative to reduce. */
-  goodQty: Schema.optionalKey(Schema.Number),
-  scrapQty: Schema.optionalKey(Schema.Number),
-  setupHours: Schema.optionalKey(Schema.Number),
-  runHours: Schema.optionalKey(Schema.Number),
-  downHours: Schema.optionalKey(Schema.Number),
+  goodQty: Schema.optionalKey(Schema.Number.check(within("quantity"))),
+  scrapQty: Schema.optionalKey(Schema.Number.check(within("quantity"))),
+  setupHours: Schema.optionalKey(Schema.Number.check(within("hours"))),
+  runHours: Schema.optionalKey(Schema.Number.check(within("hours"))),
+  downHours: Schema.optionalKey(Schema.Number.check(within("hours"))),
   notes: Schema.optionalKey(Schema.String),
   /**
    * What the booking stood at, corrections included, when the new figures were typed: refused
@@ -2119,11 +2146,11 @@ export const IssueMaterialInput = Schema.Struct({
    */
   fromPoRef: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** Sheets issued to the job. */
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   /** Of those, sheets found damaged (at most `quantity`). */
-  damagedQty: Schema.optionalKey(NonNegative),
+  damagedQty: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
   /** Sheets short of what the stock should have held. */
-  shortQty: Schema.optionalKey(NonNegative),
+  shortQty: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
   notes: Schema.optionalKey(Schema.String),
   /**
    * Issue board other than the board the job's spec names; it is what the job is then
@@ -2145,7 +2172,7 @@ export type IssueMaterialInput = typeof IssueMaterialInput.Type;
 export const ReverseMaterialIssueInput = Schema.Struct({
   issueId: RowId,
   /** Defaults to everything still returnable. */
-  quantity: Schema.optionalKey(Positive),
+  quantity: Schema.optionalKey(Positive.check(atMost("quantity"))),
   /** A retry with the same key returns the return already made. */
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });
@@ -2253,6 +2280,17 @@ export class ProductionRpcs extends RpcGroup.make(
     payload: WoNoPayload,
     success: WorksOrder,
     error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Records that the sheets of several jobs went to the floor, all in one go: leaving the page
+   * while they are recorded misses none. A cancelled job, or one that is gone, is left out and
+   * named in `refused`.
+   */
+  Rpc.make("markJobSheetsPrinted", {
+    payload: MarkJobSheetsPrintedInput,
+    success: Schema.Struct({
+      refused: Schema.Array(Schema.Struct({ woNo: Schema.Int, message: Schema.String })),
+    }),
   }),
   Rpc.make("addJobOperation", {
     payload: AddJobOperationInput,

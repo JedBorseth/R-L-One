@@ -21,6 +21,7 @@ import { PriceCheck } from "@/components/quotes/price-books/price-check";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { priceBookKeys, priceBooksAtom, upsertPriceBookAtom } from "@/rpc/price-books";
@@ -99,11 +100,11 @@ function BoardPrices({
 
   return AsyncResult.builder(result)
     .onInitial(() => <Loading />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Panel>
         <EmptyMessage
           title="The price books could not be loaded."
-          description="Reload the page to try again."
+          description={describeCause(cause)}
         />
       </Panel>
     ))
