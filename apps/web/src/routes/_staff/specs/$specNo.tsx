@@ -79,7 +79,7 @@ import {
   formatMoneyIn,
   inCad,
 } from "@/lib/format";
-import { recordTab, searchParams } from "@/lib/search-params";
+import { onlyParams, recordTab, searchParams } from "@/lib/search-params";
 import { specOrderLinesQuery, specQuery, specSummaryQuery } from "@/rpc/specs";
 
 const tabSearch = searchParams(recordTab);
@@ -92,10 +92,10 @@ interface SpecSearch {
 }
 
 export const Route = createFileRoute("/_staff/specs/$specNo")({
-  validateSearch: (search: Record<string, unknown>): SpecSearch => {
+  validateSearch: onlyParams((search: Record<string, unknown>): SpecSearch => {
     const v = Number(search.v);
     return { ...tabSearch(search), ...(Number.isInteger(v) && v > 0 ? { v } : {}) };
-  },
+  }),
   component: SpecPage,
 });
 

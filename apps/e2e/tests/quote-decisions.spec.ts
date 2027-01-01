@@ -80,7 +80,7 @@ test("a quote marked won waits to be converted, with the sample asked for before
   await expect(samples.getByRole("row").filter({ hasText: "Pending" })).toHaveCount(1);
 
   const row = page.getByRole("row").filter({ hasText: quote.reference });
-  await page.goto(`/quotes?tab=convert&search=${customer.code}`);
+  await page.goto(`/quotes?tab=convert&q=${customer.code}`);
   await expect(row).toBeVisible({ timeout: 30_000 });
 
   const { specNo } = await rpc<{ specNo: string }>(request, "convertQuote", {

@@ -81,7 +81,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, dateTime, formatDate, formatInteger, todayIso } from "@/lib/format";
 import { useProposedDueDate } from "@/lib/proposed-due-date";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import {
   clearDailyTasksAtom,
@@ -107,7 +107,7 @@ import {
 
 const dailySearch = searchParams({
   /** The day; omitted, today. */
-  day: string,
+  day: day,
 });
 
 export const Route = createFileRoute("/_staff/planning_/morning")({

@@ -37,12 +37,12 @@ import { addDays, formatDate, todayIso } from "@/lib/format";
 import { everyRow } from "@/lib/paged-list";
 import { useRestorePlanningScroll } from "@/lib/planning-back";
 import { postCodeRowProps } from "@/lib/post-code-colours";
-import { followSearch, literal, searchParams, string } from "@/lib/search-params";
+import { day, followSearch, literal, searchParams } from "@/lib/search-params";
 import { deliveryBoardAtom, deliveryScheduleAtom, tripListAtom } from "@/rpc/trips";
 
 const scheduleSearch = searchParams({
-  from: string,
-  to: string,
+  from: day,
+  to: day,
   /** Lines due before Due from and still owed: shown until a Due from is picked. */
   overdue: literal(["show", "hide"] as const),
   planned: literal(["planned", "unplanned"] as const),
@@ -51,7 +51,7 @@ const scheduleSearch = searchParams({
   /** The board (Trello card 62) or the trips (card 79) instead of the table. */
   view: literal(["board", "trips"] as const),
   /** A day in the board's (or the trips') first week. */
-  week: string,
+  week: day,
   ...followSearch,
 });
 

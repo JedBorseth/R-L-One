@@ -9,14 +9,14 @@ import { PagedView } from "@/components/paged-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { day, literal, searchParams, string } from "@/lib/search-params";
 import { customerReturnsList } from "@/rpc/customer-returns";
 
 const returnsSearch = searchParams({
   customer: string,
   credited: literal(["yes", "no"] as const),
-  from: string,
-  to: string,
+  from: day,
+  to: day,
 });
 
 /**

@@ -19,15 +19,15 @@ import { TripsNav } from "@/components/trips/trips-nav";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { addDays, formatDate, todayIso } from "@/lib/format";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { day, literal, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { collectionTripListAtom } from "@/rpc/collection-trips";
 import { driversAtom, trucksAtom } from "@/rpc/transport";
 
 const STATUSES = ["outstanding", "all", "planned", "dispatched", "done"] as const;
 const listSearch = searchParams({
-  from: string,
-  to: string,
+  from: day,
+  to: day,
   /** Outstanding (planned or out) unless set. */
   status: literal(STATUSES),
   truck: string,

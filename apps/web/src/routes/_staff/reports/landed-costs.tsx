@@ -9,11 +9,11 @@ import { codeOf, OrderReportPage } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
 import { ReportWarning } from "@/components/report/valuation-notes";
 import { addDays, date, formatMoney, formatNumber, todayIso } from "@/lib/format";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams, string } from "@/lib/search-params";
 import { landedCostsAtom } from "@/rpc/supplier-invoices";
 
 export const Route = createFileRoute("/_staff/reports/landed-costs")({
-  validateSearch: searchParams({ from: string, to: string, supplier: string }),
+  validateSearch: searchParams({ from: day, to: day, supplier: string }),
   component: LandedCostsPage,
 });
 

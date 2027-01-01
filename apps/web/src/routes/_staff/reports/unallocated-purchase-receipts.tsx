@@ -18,7 +18,7 @@ import { ReportFigure } from "@/components/report/stock-report";
 import { cutText, ReportWarning } from "@/components/report/valuation-notes";
 import { boardSize } from "@/components/stock/part-no";
 import { date, formatMoney, formatMoneyIn, formatNumber, qty, todayIso } from "@/lib/format";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { day, literal, searchParams, string } from "@/lib/search-params";
 import { purchaseLineText } from "@/lib/units";
 import {
   billedNotReceivedAtom,
@@ -35,7 +35,7 @@ const kindLabels: Record<Kind, string> = {
 };
 
 const unallocatedSearch = searchParams({
-  asOf: string,
+  asOf: day,
   supplier: string,
   /** Both when left out. */
   show: literal(kinds),

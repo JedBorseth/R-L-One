@@ -20,11 +20,11 @@ import {
 } from "@/components/watching/follow-filters";
 import { formatDate, qty, todayIso } from "@/lib/format";
 import { postCodeRowProps } from "@/lib/post-code-colours";
-import { followSearch, searchParams, string } from "@/lib/search-params";
+import { day, followSearch, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { deliveryScheduleByDayAtom } from "@/rpc/trips";
 
-const byDaySearch = searchParams({ from: string, ...followSearch });
+const byDaySearch = searchParams({ from: day, ...followSearch });
 
 export const Route = createFileRoute("/_staff/trips/by-day")({
   validateSearch: byDaySearch,

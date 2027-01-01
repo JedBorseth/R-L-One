@@ -18,10 +18,10 @@ import {
 } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
 import { formatInteger, formatPercent } from "@/lib/format";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams, string } from "@/lib/search-params";
 import { productionOeeQuery } from "@/rpc/production-reports";
 
-const oeeSearch = searchParams({ from: string, to: string, machine: string });
+const oeeSearch = searchParams({ from: day, to: day, machine: string });
 
 export const Route = createFileRoute("/_staff/reports/oee")({
   validateSearch: oeeSearch,

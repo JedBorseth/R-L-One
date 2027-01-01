@@ -22,15 +22,15 @@ import {
 } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
 import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
-import { boolean, literal, searchParams, string } from "@/lib/search-params";
+import { boolean, day, literal, searchParams, string } from "@/lib/search-params";
 import { productionValuationQuery } from "@/rpc/production-reports";
 
 const analyses = ["machine", "job"] as const;
 type Analysis = (typeof analyses)[number];
 
 const valuationSearch = searchParams({
-  from: string,
-  to: string,
+  from: day,
+  to: day,
   machine: string,
   by: literal(analyses),
   fullCrew: boolean,

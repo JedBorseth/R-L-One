@@ -10,6 +10,7 @@ import { JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
+import { bookedBy } from "@/components/production/booked-by";
 import { StepLine } from "@/components/production/job-step";
 import { stepSentence } from "@/components/production/job-step-text";
 import {
@@ -23,31 +24,22 @@ import { useAccess } from "@/lib/access";
 import { downloadCsv } from "@/lib/csv";
 import { date, dateTime, qty, text, todayIso } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams, string } from "@/lib/search-params";
 import { machineJobsQuery } from "@/rpc/production";
 
 const bookingsSearch = searchParams({
   machine: string,
   job: string,
-  from: string,
-  to: string,
+  from: day,
+  to: day,
   /** A machine's outstanding jobs planned on or before this day (default today). */
-  through: string,
+  through: day,
 });
 
 export const Route = createFileRoute("/_staff/bookings")({
   validateSearch: bookingsSearch,
   component: BookingsPage,
 });
-
-/**
- * Who ran it, and whoever worked it with them, though the hours are the operator's. A correction
- * has no operator of its own: it says who made it.
- */
-const whoOf = (b: ProductionBooking) =>
-  b.operatorCode === null && b.correctedBy
-    ? `Corrected by ${b.correctedBy}`
-    : [b.operatorCode, ...b.helperNames].filter(Boolean).join(" + ");
 
 /** Why the machine stood and why sheets were scrapped, as the job's page says them. */
 const reasonsOf = (b: ProductionBooking) =>
@@ -76,9 +68,9 @@ const columns: ReadonlyArray<Column<ProductionBooking>> = [
   { header: "Down h", sort: (b) => b.downHours, cell: (b) => qty(b.downHours), numeric: true },
   {
     header: "Operator",
-    sort: whoOf,
-    cell: (b) => text(whoOf(b)),
-    csv: whoOf,
+    sort: (b) => bookedBy(b),
+    cell: (b) => text(bookedBy(b)),
+    csv: (b) => bookedBy(b),
   },
   {
     header: "Crew",

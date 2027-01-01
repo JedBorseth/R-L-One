@@ -22,17 +22,17 @@ import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
 import { date, formatMoneyIn, qty } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
-import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
+import { boolean, day, followSearch, literal, searchParams, string } from "@/lib/search-params";
 
 const orderLinesSearch = searchParams({
   customer: string,
   /** Outstanding only is the default; `false` lists every line. */
   outstanding: boolean,
   status: literal(salesOrderStatuses),
-  dueFrom: string,
-  dueTo: string,
-  orderedFrom: string,
-  orderedTo: string,
+  dueFrom: day,
+  dueTo: day,
+  orderedFrom: day,
+  orderedTo: day,
   /** Converted quotes only. */
   converted: boolean,
   ...followSearch,

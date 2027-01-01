@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ItemFlags } from "@/components/item-flags";
+import { bookedBy } from "@/components/production/booked-by";
 import { DocketDrawings } from "@/components/production/docket-drawings";
 import { orderNote, restBoardText } from "@/components/production/docket-facts";
 import { JobInksPanel } from "@/components/production/job-inks";
@@ -807,7 +808,10 @@ function Booked({ operationId }: { readonly operationId: number }) {
             b.runHours > 0 && `${minutesText(b.runHours * 60)} run`,
             b.downHours > 0 && `${minutesText(b.downHours * 60)} down`,
           ].filter(Boolean);
-          const operator = operators.find((o) => o.code === b.operatorCode);
+          const by = bookedBy(
+            b,
+            (code) => operators.find((o) => o.code === code)?.description || code,
+          );
           return (
             <li key={b.id} className="flex items-baseline justify-between gap-4 py-3 text-lg">
               <span>
@@ -823,7 +827,7 @@ function Booked({ operationId }: { readonly operationId: number }) {
                 )}
               </span>
               <span className="text-muted-foreground shrink-0 text-base">
-                {[operator?.description || b.operatorCode, ...b.helperNames].join(" + ")} ·{" "}
+                {by && `${by} · `}
                 {dateTime(b.bookedAt)}
               </span>
             </li>

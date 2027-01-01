@@ -42,7 +42,7 @@ import { describeExit } from "@/lib/errors";
 import { date, formatNumber, qty } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { postCodeRowProps } from "@/lib/post-code-colours";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { day, literal, searchParams, string } from "@/lib/search-params";
 import { purchaseLineText, purchaseUnit } from "@/lib/units";
 import {
   collectionKeys,
@@ -63,8 +63,8 @@ import { tripListAtom, tripsKey } from "@/rpc/trips";
  */
 
 const scheduleSearch = searchParams({
-  from: string,
-  to: string,
+  from: day,
+  to: day,
   supplier: string,
   type: literal(purchaseOrderTypes),
   /** Due date is the default order. */

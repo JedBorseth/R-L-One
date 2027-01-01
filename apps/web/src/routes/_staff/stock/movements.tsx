@@ -12,13 +12,13 @@ import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, label, price, qty, stockReference, text } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
-import { literal, number, searchParams, string } from "@/lib/search-params";
+import { day, literal, number, searchParams } from "@/lib/search-params";
 
 const movementsSearch = searchParams({
   part: number,
   type: literal(stockMovementTypes),
-  from: string,
-  to: string,
+  from: day,
+  to: day,
 });
 
 export const Route = createFileRoute("/_staff/stock/movements")({

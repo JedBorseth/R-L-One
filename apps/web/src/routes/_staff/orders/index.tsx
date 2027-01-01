@@ -83,6 +83,7 @@ import {
 } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { useRememberRecordList } from "@/lib/record-list";
+import { code, onlyParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { orderBookPaging, orderBookSummaryQuery } from "@/rpc/orders";
 
@@ -156,16 +157,19 @@ interface OrdersSearch extends TableSearch {
 }
 
 export const Route = createFileRoute("/_staff/orders/")({
-  validateSearch: (search: Record<string, unknown>): OrdersSearch => ({
-    ...tableSearch(search),
-    ...(search.starred === true ? { starred: true } : {}),
-    ...(views.includes(search.view as View) && search.view !== "open"
-      ? { view: search.view as View }
-      : {}),
-    ...(ranges.includes(search.range as Range) && search.range !== "all"
-      ? { range: search.range as Range }
-      : {}),
-    ...(typeof search.rep === "string" && REP_PARAM.test(search.rep) ? { rep: search.rep } : {}),
+  validateSearch: onlyParams((search: Record<string, unknown>): OrdersSearch => {
+    const rep = code(search.rep);
+    return {
+      ...tableSearch(search),
+      ...(search.starred === true ? { starred: true } : {}),
+      ...(views.includes(search.view as View) && search.view !== "open"
+        ? { view: search.view as View }
+        : {}),
+      ...(ranges.includes(search.range as Range) && search.range !== "all"
+        ? { range: search.range as Range }
+        : {}),
+      ...(rep !== undefined && REP_PARAM.test(rep) ? { rep } : {}),
+    };
   }),
   component: OrdersPage,
 });

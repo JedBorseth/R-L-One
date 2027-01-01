@@ -65,7 +65,8 @@ Under the header are the order's tabs, **Details**, **Documents**, **Comments**,
 
 Figures: **Order value** (or **Ordered** quantity without `prices.view`), **Outstanding**,
 **Next due** and **Open lines**. **Outstanding** is the value still to be shipped and invoiced, so
-it leaves out Make only lines, which are never invoiced.
+it leaves out Make only lines, which are never invoiced. On a cancelled order, **Order value** says
+how many lines were cancelled, and what of its charges was billed and not billed.
 
 Above the lines, notices when something needs deciding:
 
