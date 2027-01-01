@@ -19,6 +19,7 @@ import {
   type ReferenceCode,
   roundMoney,
   toCents,
+  unitChoice,
   unitsOnce,
   unpriceable,
 } from "@rl-one/domain";
@@ -1417,7 +1418,7 @@ function Lines({
                                     lineUnits(unitOptions, units, measures, field.state.value).map(
                                       (u) => (
                                         <SelectItem key={u.code} value={u.code}>
-                                          {u.description || u.code}
+                                          {unitChoice(u)}
                                         </SelectItem>
                                       ),
                                     )

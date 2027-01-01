@@ -2,6 +2,8 @@ import {
   MAX_SUPPLIER_REQUEST_ITEMS,
   type SupplierRequest,
   type SupplierRequestItemInput,
+  unitChoice,
+  unitCount,
 } from "@rl-one/domain";
 import { parseInches } from "@rl-one/domain/quoting";
 import { PlusIcon, XIcon } from "lucide-react";
@@ -173,7 +175,7 @@ const unitChoices = (item: ItemDraft) => {
   const units = item.isBoard ? BOARD_PRICE_UNITS : PRICE_UNITS;
   return units.some(([code]) => code === item.priceUnitCode)
     ? units
-    : [...units, [item.priceUnitCode, item.priceUnitCode] as const];
+    : [...units, [item.priceUnitCode, unitChoice(item.priceUnitCode)] as const];
 };
 
 /** The rows of the kit list, with a button to add another item. */
@@ -298,7 +300,7 @@ export function RequestItemsEditor({
                   {item.isBoard
                     ? " (sheets)"
                     : item.unitCode !== "EAC"
-                      ? ` (${item.unitCode})`
+                      ? ` (${unitCount(item.unitCode)})`
                       : ""}
                 </Label>
                 <Input

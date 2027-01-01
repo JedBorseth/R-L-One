@@ -1,4 +1,4 @@
-import { type Ink, inkPails } from "@rl-one/domain";
+import { type Ink, inkPails, unitCount, unitPer } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PlusIcon, ShoppingCartIcon } from "lucide-react";
 import { useState } from "react";
@@ -26,7 +26,7 @@ export const Route = createFileRoute("/_staff/stock/ink")({
   component: InkPage,
 });
 
-const qty = (n: number, unit: string) => `${formatNumber(n)} ${unit}`;
+const qty = (n: number, unit: string) => `${formatNumber(n)} ${unitCount(unit, n)}`;
 
 function InkPage() {
   const search = Route.useSearch();
@@ -117,7 +117,9 @@ function InkPage() {
           {
             header: "Price",
             cell: (i: Ink) =>
-              i.price === null ? "—" : `${formatMoney(i.price)}/${i.priceUnitCode ?? i.unitCode}`,
+              i.price === null
+                ? "—"
+                : `${formatMoney(i.price)} ${unitPer(i.priceUnitCode ?? i.unitCode)}`,
             numeric: true,
             sort: (i: Ink) => i.price,
             priority: 2 as const,

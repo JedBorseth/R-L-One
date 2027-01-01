@@ -1,10 +1,12 @@
-import type {
-  InvoiceAmendment,
-  InvoiceDetail,
-  InvoiceLine,
-  InvoiceSend,
-  InvoiceSummary,
-  PriceCurrency,
+import {
+  type InvoiceAmendment,
+  type InvoiceDetail,
+  type InvoiceLine,
+  type InvoiceSend,
+  type InvoiceSummary,
+  type PriceCurrency,
+  unitChoice,
+  unitPer,
 } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PrinterIcon } from "lucide-react";
@@ -115,7 +117,7 @@ const lineColumns = (inv: PriceCurrency): ReadonlyArray<Column<InvoiceLine>> => 
             charge={l.isCharge}
             currency={inv}
           />{" "}
-          {l.priceUnitCode}
+          {unitPer(l.priceUnitCode)}
         </>
       ),
     numeric: true,
@@ -185,6 +187,10 @@ const amendmentFields: Record<InvoiceAmendment["field"], string> = {
   status: "Status",
 };
 
+/** A value as it reads: a unit is kept by its code. */
+const amended = (a: InvoiceAmendment, value: string) =>
+  a.field === "priceUnit" && value !== "" ? unitChoice(value) : value;
+
 const amendmentColumns: ReadonlyArray<Column<InvoiceAmendment>> = [
   { header: "When", cell: (a) => dateTime(a.amendedAt) },
   { header: "Who", cell: (a) => text(a.amendedBy) },
@@ -192,8 +198,8 @@ const amendmentColumns: ReadonlyArray<Column<InvoiceAmendment>> = [
     header: "What",
     cell: (a) => `${amendmentFields[a.field]}${a.lineNo === null ? "" : `, line ${a.lineNo}`}`,
   },
-  { header: "Was", cell: (a) => text(a.oldValue) },
-  { header: "Now", cell: (a) => text(a.newValue) },
+  { header: "Was", cell: (a) => text(amended(a, a.oldValue)) },
+  { header: "Now", cell: (a) => text(amended(a, a.newValue)) },
   { header: "Reason", cell: (a) => <OneLine fill>{a.reason}</OneLine>, className: fillColumn },
 ];
 

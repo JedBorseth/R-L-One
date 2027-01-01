@@ -54,16 +54,16 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
   await expect(dialog.getByRole("combobox", { name: "Type", exact: true })).toContainText(
     "Customer ink",
   );
-  await expect(dialog.getByRole("combobox", { name: "Stocked in" })).toContainText("Litres (LTR)");
-  await expect(dialog.getByLabel("Pail size (LTR)")).toHaveValue("20");
+  await expect(dialog.getByRole("combobox", { name: "Stocked in" })).toContainText("Litres");
+  await expect(dialog.getByLabel("Pail size (litres)")).toHaveValue("20");
   await choose(page, "Supplier", `${supplierName} (${supplierCode})`);
-  await dialog.getByLabel("Price per LTR").fill("4.50");
-  await dialog.getByLabel("Used per job (LTR)").fill("30");
+  await dialog.getByLabel("Price per litre").fill("4.50");
+  await dialog.getByLabel("Used per job (litres)").fill("30");
   await dialog.getByRole("button", { name: "Add ink" }).click();
   await expect(dialog).toBeHidden();
   const inkRow = page.getByRole("row").filter({ hasText: colour });
   await expect(inkRow).toContainText("Customer ink");
-  await expect(inkRow).toContainText("0 LTR");
+  await expect(inkRow).toContainText("0 litres");
   await expect(inkRow).toContainText("OK");
 
   // Tooling, Printing plates: the plate's colour links to the ink, suggested by its name.
@@ -131,7 +131,7 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
   });
   await page.goto("/stock/ink");
   const stocked = page.getByRole("row").filter({ hasText: colour });
-  await expect(stocked).toContainText("60 LTR", { timeout: 30_000 });
+  await expect(stocked).toContainText("60 litres", { timeout: 30_000 });
   const pailsColumn = await page
     .getByRole("columnheader")
     .allTextContents()
@@ -146,10 +146,10 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
     await section(page, "Ink").getByRole("button", { name: "Book ink used" }).click();
     await expect(book).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
-  await book.getByLabel("Used (LTR)").fill("6");
+  await book.getByLabel("Used (litres)").fill("6");
   await book.getByRole("button", { name: "Book ink" }).click();
   await expect(book).toBeHidden();
-  await expect(row).toContainText("6 LTR used", { timeout: 30_000 });
+  await expect(row).toContainText("6 litres used", { timeout: 30_000 });
 });
 
 test("counts ink on hand on Ink to order, and creates one PO from changed suggestions", async ({
@@ -212,12 +212,12 @@ test("counts ink on hand on Ink to order, and creates one PO from changed sugges
   const counts = section(page, "Count on hand");
   await counts.getByLabel("Find an ink").fill(code);
   const blackCount = counts.getByRole("row").filter({ hasText: black });
-  await expect(blackCount).toContainText("40 LTR");
+  await expect(blackCount).toContainText("40 litres");
   await expect(blackCount).toContainText("Counted");
 
   // Counted again at half a pail: 10 L, and the order suggests one pail of it, on this screen.
   await countInk(counts, black, "0", "1/2 pail");
-  await expect(blackCount).toContainText("10 LTR", { timeout: 30_000 });
+  await expect(blackCount).toContainText("10 litres", { timeout: 30_000 });
   await expect(blackRow.getByLabel(`Pails of ${black}`)).toHaveValue("1", { timeout: 30_000 });
   await expect(blackRow.getByLabel(`Amount of ${black}`)).toHaveValue("20");
 
@@ -225,7 +225,7 @@ test("counts ink on hand on Ink to order, and creates one PO from changed sugges
   const goldCount = counts.getByRole("row").filter({ hasText: gold });
   await expect(goldCount).toContainText("Never counted");
   await countInk(counts, gold, "1");
-  await expect(goldCount).toContainText("20 LTR", { timeout: 30_000 });
+  await expect(goldCount).toContainText("20 litres", { timeout: 30_000 });
 
   // Black up to 3 pails, white as suggested, gold added to top up: one PO for all three.
   await blackRow.getByLabel(`Pails of ${black}`).fill("3");

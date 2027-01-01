@@ -104,8 +104,8 @@ bought in pails. Saving replaces on hand at once, and the proposal updates.
 
 - Less than on hand comes off free pallets oldest first, then pallets held for a job; more goes on
   the newest free pallet, or a new one at the last cost paid (else the price on file). Each change
-  is an `adjustment` movement, reference "Ink count", whose reason reads "Ink count: was 40 LTR,
-  counted 10 LTR", so the part's stock history has who, when, and the old and new amounts.
+  is an `adjustment` movement, reference "Ink count", whose reason reads "Ink count: was 40 litres,
+  counted 10 litres", so the part's stock history has who, when, and the old and new amounts.
   Material already booked against jobs is left alone, so no job's cost changes.
 - Every count is kept in `ink_counts` (migration `20270209171217_ink_counts.sql`), even one that
   finds what RL One had: it is the ink's **last counted**. An ink not counted in 30 days (Setup,

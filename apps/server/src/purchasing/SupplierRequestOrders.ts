@@ -15,6 +15,8 @@ import {
   SupplierRequestOrder,
   sheetFt2Of,
   type UnknownReference,
+  unitCount,
+  unitPer,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -170,7 +172,7 @@ export class SupplierRequestOrders extends Context.Service<
       };
 
       const unusable = (line: SupplierRequestBreak) =>
-        `A price per ${line.priceUnitCode} can't be turned into one for ${line.unitCode}: raise the purchase order by hand`;
+        `A price ${unitPer(line.priceUnitCode)} can't be turned into one for ${unitCount(line.unitCode)}: raise the purchase order by hand`;
 
       /** The prices kept on file for what an answer buys, now and with it; kept when `save`. */
       const keptOf = Effect.fn("SupplierRequestOrders.keptOf")(function* (

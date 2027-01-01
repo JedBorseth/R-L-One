@@ -172,13 +172,18 @@ layer(
       ]);
 
       const draft = yield* specs.createSpec({ customerCode });
-      for (const unit of ["CAS", "ROL", "LTR", "MTR"]) {
+      for (const [unit, per] of [
+        ["CAS", "case"],
+        ["ROL", "roll"],
+        ["LTR", "litre"],
+        ["MTR", "metre"],
+      ] as const) {
         const error = yield* invoices
           .createManualInvoice({ customerCode, lines: [line(50, unit)] })
           .pipe(Effect.flip);
         expect(error).toMatchObject({
           _tag: "ValidationFailed",
-          message: `Line 1: ${unit} does not price pieces: price it each, per 1,000 or as a lot`,
+          message: `Line 1: a price per ${per} can't be worked out for pieces: price it each, per 1,000 or as a lot`,
         });
         const onItem = yield* specs
           .updateSpecVersion({ specNo: draft.specNo, priceUnitCode: unit })

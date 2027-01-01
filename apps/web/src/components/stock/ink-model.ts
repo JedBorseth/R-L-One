@@ -4,9 +4,9 @@ import { formatNumber } from "@/lib/format";
 
 /** The units ink is stocked in: litres first, the default for a new ink. */
 export const inkUnitOptions = [
-  { value: "LTR", label: "Litres (LTR)" },
-  { value: "LB", label: "Pounds (LB)" },
-  { value: "KG", label: "Kilograms (KG)" },
+  { value: "LTR", label: "Litres" },
+  { value: "LB", label: "Pounds (lb)" },
+  { value: "KG", label: "Kilograms (kg)" },
 ] as const;
 
 /** `qty` of an ink as a number of pails ("2.5"); null when it is not bought in pails. */

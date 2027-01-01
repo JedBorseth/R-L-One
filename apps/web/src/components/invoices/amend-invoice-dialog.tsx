@@ -8,6 +8,7 @@ import {
   priceUnitOf,
   roundLinePrice,
   roundMoney,
+  unitChoice,
   unitsOnce,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
@@ -470,7 +471,9 @@ function AmendForm({
                   <td>
                     {line.isCharge ? (
                       // A charge is its quantity times its price, whatever the unit.
-                      <span className="text-muted-foreground">{line.priceUnitCode}</span>
+                      <span className="text-muted-foreground">
+                        {unitChoice(line.priceUnitCode)}
+                      </span>
                     ) : (
                       <Select
                         value={draft.priceUnitCode}
@@ -486,11 +489,13 @@ function AmendForm({
                         </SelectTrigger>
                         <SelectContent>
                           {!units.some((u) => u.code === line.priceUnitCode) && (
-                            <SelectItem value={line.priceUnitCode}>{line.priceUnitCode}</SelectItem>
+                            <SelectItem value={line.priceUnitCode}>
+                              {unitChoice(line.priceUnitCode)}
+                            </SelectItem>
                           )}
                           {unitsFor(line).map((u) => (
                             <SelectItem key={u.code} value={u.code}>
-                              {u.code}
+                              {unitChoice(u)}
                             </SelectItem>
                           ))}
                         </SelectContent>

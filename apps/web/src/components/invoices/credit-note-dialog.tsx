@@ -1,18 +1,17 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  CreateCreditNotePayload,
-  GoodsBack,
-  InvoiceDetail,
-  InvoiceLine,
-  IsoDate,
-} from "@rl-one/domain";
 import {
+  type CreateCreditNotePayload,
+  type GoodsBack,
+  type InvoiceDetail,
+  type InvoiceLine,
+  type IsoDate,
   invoiceDeliveryWarning,
   LIMITS,
   roundCents,
   roundLinePrice,
   roundMoney,
   toCents,
+  unitPer,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -606,8 +605,8 @@ function CreditNoteBody({
                 <td className="text-muted-foreground text-right whitespace-nowrap tabular">
                   {formatMoneyIn(line.price, invoice, (v) =>
                     linePrice(v, line.isCharge ? 0 : perOf(line)),
-                  )}
-                  /{line.priceUnitCode}
+                  )}{" "}
+                  {unitPer(line.priceUnitCode)}
                 </td>
                 <td className="text-muted-foreground text-right tabular">
                   {formatNumber(line.quantity)}
@@ -695,8 +694,8 @@ function CreditNoteBody({
                               {linePrice(
                                 line.price - field.state.value,
                                 line.isCharge ? 0 : perOf(line),
-                              )}
-                              /{line.priceUnitCode}
+                              )}{" "}
+                              {unitPer(line.priceUnitCode)}
                             </span>
                           )}
                       </>

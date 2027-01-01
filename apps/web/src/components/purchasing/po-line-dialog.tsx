@@ -15,6 +15,7 @@ import {
   sizeSearch,
   type Tooling,
   type ToolingLineInput,
+  unitChoice,
   unitsOnce,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
@@ -1010,7 +1011,7 @@ function LineForm({
               <SelectContent>
                 {unitOptions.map((u) => (
                   <SelectItem key={u.code} value={u.code}>
-                    {u.description ? `${u.code} · ${u.description}` : u.code}
+                    {unitChoice(u)}
                   </SelectItem>
                 ))}
               </SelectContent>

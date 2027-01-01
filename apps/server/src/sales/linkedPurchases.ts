@@ -6,6 +6,7 @@ import {
   type IsoDate,
   LinkedPurchaseLine,
   type PurchaseLineChange,
+  unitCount,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
@@ -101,7 +102,8 @@ export const previewLines = (
       note = locked;
     } else if (line.kind === "bought_in") {
       if (line.quantity === change.from) proposedQuantity = change.to;
-      else note = `Ordered as ${line.quantity} ${line.unitCode}, not the order quantity`;
+      else
+        note = `Ordered as ${line.quantity} ${unitCount(line.unitCode, line.quantity)}, not the order quantity`;
     } else if (change.job === null || !change.job.canFollow || change.job.quantity <= 0) {
       note = "The job's quantity is not changing";
     } else {

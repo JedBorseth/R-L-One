@@ -11,7 +11,7 @@ import { pricedPerWords, sizeInches, unitQuantity } from "@/lib/units";
 export const requestItemName = (item: SupplierRequestItem) =>
   `${item.specNo ? `${item.specNo} ` : ""}${printedDescription(item.description)}`;
 
-/** A quantity asked for, as it is counted: "1,000 sheets", "5,000", "20 TON". */
+/** A quantity asked for, as it is counted: "1,000 sheets", "5,000", "20 tons". */
 export const requestQuantity = (
   item: Pick<SupplierRequestItem, "board"> | undefined,
   { quantity, unitCode }: Pick<SupplierRequestBreak, "quantity" | "unitCode">,

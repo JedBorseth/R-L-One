@@ -122,8 +122,8 @@ test("a price per 1,000 ft² is billed by the item's size, not as pieces", async
 
   // A line without an item has no size: only the units that count pieces are offered.
   await per.click();
-  await expect(page.getByRole("option", { name: "Per thousand" })).toBeVisible();
-  await expect(page.getByRole("option", { name: "Per 1000 ft²" })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: "Per 1,000" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Per MSF" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   await pickInvoiceLineItem(page, dialog, partNo);
@@ -133,8 +133,8 @@ test("a price per 1,000 ft² is billed by the item's size, not as pieces", async
   await dialog.getByLabel("Cost, line 1").fill("1.1");
   await per.click();
   // The item has no quantity per pallet, so it can't be priced by one.
-  await expect(page.getByRole("option", { name: "Pallet" })).toHaveCount(0);
-  await page.getByRole("option", { name: "Per 1000 ft²" }).click();
+  await expect(page.getByRole("option", { name: "Per pallet" })).toHaveCount(0);
+  await page.getByRole("option", { name: "Per MSF" }).click();
   await expect(dialog.getByTestId("saved-price-0")).toHaveText("$1,600.00 per 1,000");
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("$1,600.00");
   await dialog.getByRole("button", { name: "Create invoice" }).click();
