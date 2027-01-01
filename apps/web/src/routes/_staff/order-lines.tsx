@@ -1,6 +1,7 @@
 import { type IsoDate, type SalesOrderLine, SalesOrderStatus } from "@rl-one/domain";
 import { itemNumber, salesOrderStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { customerColumn } from "@/components/account-column";
 import { CustomerFilter } from "@/components/account-filter";
 import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
@@ -43,7 +44,35 @@ export const Route = createFileRoute("/_staff/order-lines")({
   component: OrderLinesPage,
 });
 
-const columns: ReadonlyArray<Column<SalesOrderLine>> = [
+/**
+ * What a line is worth. Lists of outstanding lines show what is left to ship of it, as the
+ * dashboard and the orders due reports add it up; lists of every line the whole line's value.
+ */
+const valueColumn = (outstanding: boolean): Column<SalesOrderLine> => {
+  const value = (l: SalesOrderLine) => (outstanding ? l.outstandingValue : l.lineValue);
+  return {
+    header: outstanding ? "Outstanding value" : "Line value",
+    priority: 0,
+    cell: (l) => formatMoneyIn(value(l), l),
+    numeric: true,
+    // In Canadian dollars, so that US$ lines fall where they belong.
+    sort: (l) => {
+      const worth = value(l);
+      return worth === null ? null : worth * (l.exchangeRate ?? 1);
+    },
+    csv: [
+      { header: "Line value", value: (l) => cents(l.lineValue) },
+      { header: "Outstanding value", value: (l) => cents(l.outstandingValue) },
+      { header: "Currency", value: (l) => l.currencyCode },
+    ],
+  };
+};
+
+const columnsOf = (
+  outstanding: boolean,
+  /** Without `prices.view` the server sends no line values. */
+  prices: boolean,
+): ReadonlyArray<Column<SalesOrderLine>> => [
   {
     header: starHeader,
     cell: (l) => <StarButton row={{ orderNo: l.orderNo }} name={`order ${l.orderNo}`} />,
@@ -110,18 +139,7 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
     numeric: true,
     sort: (l) => l.outstandingQty,
   },
-  {
-    header: "Value",
-    priority: 0,
-    cell: (l) => formatMoneyIn(l.lineValue, l),
-    numeric: true,
-    // In Canadian dollars, so that US$ lines fall where they belong.
-    sort: (l) => (l.lineValue === null ? null : l.lineValue * (l.exchangeRate ?? 1)),
-    csv: [
-      { header: "Value", value: (l) => cents(l.lineValue) },
-      { header: "Currency", value: (l) => l.currencyCode },
-    ],
-  },
+  ...(prices ? [valueColumn(outstanding)] : []),
   { header: "Due", cell: (l) => date(l.nextDueOn), sort: (l) => l.nextDueOn },
   {
     header: "Job",
@@ -137,9 +155,6 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
   },
 ];
 
-/** Without `prices.view` the server sends no line values. */
-const columnsWithoutPrices = columns.filter((c) => c.header !== "Value");
-
 function OrderLinesPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -149,6 +164,7 @@ function OrderLinesPage() {
   const prices = useAccess().can("prices.view");
   const starred = useStarred();
   const outstandingOnly = search.outstanding ?? true;
+  const columns = useMemo(() => columnsOf(outstandingOnly, prices), [outstandingOnly, prices]);
   const list = pagedQuery(
     "pageOrderLines",
     {
@@ -221,7 +237,7 @@ function OrderLinesPage() {
                 <DataTable
                   rows={rows}
                   exportAs="order-schedule"
-                  columns={prices ? columns : columnsWithoutPrices}
+                  columns={columns}
                   rowKey={(l) => l.id}
                   rowProps={(l) => starredRowProps(starred({ orderNo: l.orderNo }))}
                   empty="No order lines match."

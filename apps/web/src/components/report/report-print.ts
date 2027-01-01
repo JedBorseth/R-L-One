@@ -1,5 +1,6 @@
 import { Children, isValidElement, type ReactNode } from "react";
 import type { ReportColumn, ReportGrouping } from "./report";
+import type { ReportNote } from "./report-notes";
 
 /**
  * What a report prints, as its Print button hands it to the PDF (components/pdf/report/): the
@@ -30,6 +31,8 @@ export interface ReportPrint {
    * added. A fact named "" prints its value alone.
    */
   readonly parameters: ReadonlyArray<readonly [string, string]>;
+  /** What the figures leave out, as the screen warns: printed over the table, and in the CSV. */
+  readonly notes?: ReadonlyArray<ReportNote>;
   readonly tables: ReadonlyArray<ReportPrintTable<unknown>>;
 }
 

@@ -1,6 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { PriceBook, ScheduledPriceBook } from "@rl-one/domain";
-import { BOARD_STALE_DAYS, boardAgeDays } from "@rl-one/domain/quoting";
+import {
+  BOARD_STALE_DAYS,
+  boardAgeDays,
+  unknownFlutes,
+  unknownFlutesText,
+} from "@rl-one/domain/quoting";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
@@ -18,6 +23,7 @@ import { useAccess } from "@/lib/access";
 import { useReportEditing } from "@/lib/editing";
 import { formatDate } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { flutesAtom } from "@/rpc/estimating";
 import { priceBookImpactAtom, priceBookKeys, upsertPriceBookAtom } from "@/rpc/price-books";
 import { suppliersAtom } from "@/rpc/suppliers";
 import { AddersTable } from "./adders-table";
@@ -208,6 +214,15 @@ export function BookEditor({
     ],
     [books],
   );
+  // Each flute a book names is a button on everyone's quotes: a slip is said before it is saved.
+  const flutes = useAtomValue(flutesAtom);
+  const strangeFlutes = useMemo(
+    () =>
+      AsyncResult.isSuccess(flutes)
+        ? unknownFlutesText(unknownFlutes(draft.body, flutes.value, base.body))
+        : null,
+    [flutes, draft.body, base.body],
+  );
   const supplierOptions = AsyncResult.isSuccess(suppliers) ? suppliers.value : [];
 
   return (
@@ -263,6 +278,15 @@ export function BookEditor({
           <Button type="button" size="sm" variant="secondary" onClick={() => setDialog("save")}>
             Save prices
           </Button>
+        </div>
+      )}
+
+      {strangeFlutes !== null && (
+        <div
+          role="alert"
+          className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2.5 text-sm font-medium"
+        >
+          {strangeFlutes}
         </div>
       )}
 
@@ -521,7 +545,7 @@ export function BookEditor({
         title={draft.active ? `Deactivate ${draft.name}?` : `Activate ${draft.name}?`}
         description={
           draft.active
-            ? "Auto (cheapest) stops using this book and it leaves the picker's supplier list. Quotes that named it keep pricing from it, with a warning."
+            ? "Auto (cheapest) stops using this book and it leaves the picker's supplier list. Quotes already saved keep the price they have. Price at today's costs on one that named it takes its board from the cheapest other list, and shows the old price beside the new one first."
             : "The book is offered in the board picker again and Auto (cheapest) can use it."
         }
         defaultReason={draft.active ? "Deactivated" : "Activated"}

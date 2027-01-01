@@ -22,6 +22,8 @@ What suppliers still owe: open and part-received PO lines. Needs `purchasing.vie
 - Filter by **Supplier** and **Category**.
 - **Outstanding value** is what is still to come on the line: a part-received line counts only
   the rest.
+- A line with no price shows **No price**, not $0.00. A note says how many there are and that the total is
+  short by them, on the print and in the CSV too.
 - A due-date range leaves out lines with no due date; with no range they sort last.
 
 ## Purchase orders by supplier
@@ -33,6 +35,7 @@ PO lines placed over a date range, per supplier with a subtotal. Needs `purchasi
 - With costs, each line shows its **Price** and what it is **Per** (MSF for board, ton for
   rolls, else the line's unit), its **Disc %** and its **Value**. Price is before the
   discount; Value is after it.
+- Cancelled lines are left out. Lines with no price are counted in a note, as above.
 
 ## Unmatched receipts and supplier invoices
 

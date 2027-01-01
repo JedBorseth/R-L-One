@@ -80,7 +80,7 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
         { quantity: 100, price: 2, dueOn: `${y}-03-01`, despatched: 40 },
         { quantity: 10, price: 5, dueOn: `${y}-03-02`, status: "cancelled" },
       ]);
-      // March: a cancelled order (counted, worth nothing) and an open one due this week.
+      // March: a cancelled order (left out) and an open one due this week.
       yield* order(customerCode, partId, `${y}-03-05`, "cancelled", [
         { quantity: 10, price: 3, dueOn: `${y}-03-20`, status: "cancelled" },
       ]);
@@ -96,7 +96,7 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
       expect(summary.months).toEqual([
         { month: `${y}-01`, orders: 1, intakeValue: 200 },
         { month: `${y}-02`, orders: 0, intakeValue: 0 },
-        { month: `${y}-03`, orders: 2, intakeValue: 75 },
+        { month: `${y}-03`, orders: 1, intakeValue: 75 },
       ]);
       expect(summary.open.count).toBeGreaterThanOrEqual(3);
       expect(summary.open.outstandingValue).toBeGreaterThanOrEqual(120 + 75 + 1);
@@ -109,7 +109,7 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
       expect(blind.months.map((m) => [m.orders, m.intakeValue])).toEqual([
         [1, 0],
         [0, 0],
-        [2, 0],
+        [1, 0],
       ]);
       // Other tests open and close orders meanwhile, so only this test's own count.
       expect(blind.open.count).toBeGreaterThanOrEqual(3);

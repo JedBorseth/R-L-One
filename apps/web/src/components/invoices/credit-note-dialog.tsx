@@ -784,7 +784,7 @@ function CreditNoteBody({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="relative grid max-h-[65vh] gap-5 overflow-y-auto px-6 py-5">
+      <div className="relative grid max-h-[65vh] grid-cols-1 gap-5 overflow-y-auto px-6 py-5">
         <div className="flex flex-wrap items-center gap-3">
           <form.Field name="mode">
             {(field) => (

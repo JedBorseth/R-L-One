@@ -16,7 +16,9 @@ import {
   type ReportColumn,
   ReportTable,
 } from "@/components/report/report";
+import type { ReportNote } from "@/components/report/report-notes";
 import { printTable } from "@/components/report/report-print";
+import { ReportNotes } from "@/components/report/valuation-notes";
 import { formatInteger, formatPercent } from "@/lib/format";
 import { day, searchParams, string } from "@/lib/search-params";
 import { productionOeeQuery } from "@/rpc/production-reports";
@@ -44,6 +46,19 @@ const weightedOee = (rows: ReadonlyArray<Row>) => {
   return planned > 0
     ? Math.round((sumOf(rated, (r) => (r.oee ?? 0) * r.plannedHours) / planned) * 1e4) / 1e4
     : null;
+};
+
+/** Machines that made something with no run speed on any of their steps: no OEE to work out. */
+const notesOf = (rows: ReadonlyArray<Row>): ReadonlyArray<ReportNote> => {
+  const without = rows.filter((r) => r.goodQty + r.scrapQty > 0 && r.standardRunHours === 0);
+  return without.length === 0
+    ? []
+    : [
+        {
+          text: `${without.length === 1 ? "1 machine has" : `${formatInteger(without.length)} machines have`} no OEE and ${without.length === 1 ? "is" : "are"} left out of the plant's: the steps had no run speed. Set one in Setup, Machines:`,
+          machines: without.map((r) => r.machineCode),
+        },
+      ];
 };
 
 const DESCRIPTION =
@@ -177,6 +192,7 @@ function OeePage() {
                   </span>
                 </p>
               )}
+              <ReportNotes notes={notesOf(report.machines)} />
               <ReportTable
                 label="OEE by machine"
                 rows={report.machines}
@@ -254,6 +270,7 @@ function Actions({
               ? ([["Plant OEE", formatPercent(report.plantOee)]] as const)
               : []),
           ],
+          notes: notesOf(report.machines),
           tables: [
             printTable({
               columns,

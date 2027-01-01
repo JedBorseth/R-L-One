@@ -51,7 +51,13 @@ somebody else saves the book while you are changing it, a bar says so and your s
 click **Discard** to see theirs, then make your change again.
 
 Changes show **Discard** and **Save prices**; saving asks for a reason, kept with the previous
-version in the history. **Deactivate** / **Activate** switches a book off or on.
+version in the history. **Deactivate** / **Activate** switches a book off or on. Quotes already saved
+keep their price when a book is deactivated. **Price at today's costs** on one of them takes the board
+from the cheapest other active list, and shows the old price beside the new before you save.
+
+A new book is in use as soon as it is saved: deactivate it if it is only a trial. Every flute a book
+names (on a grade, an adder or a surcharge) is offered on everyone's quotes, so one that is not a
+standard flute or in Setup → [Flutes](flutes.md) is refused.
 
 ## Good to know
 

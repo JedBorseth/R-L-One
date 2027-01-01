@@ -147,7 +147,7 @@ function FluteFormBody({
   readonly flute: Flute | null;
   readonly onDone: () => void;
 }) {
-  // A new flute must not take an existing code: saving would replace that flute.
+  // Says so while it is typed; the server refuses it too.
   const existing = AsyncResult.getOrElse(useAtomValue(flutesAtom), () => []);
   const upsert = useAtomSet(upsertFluteMutation, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
@@ -161,7 +161,9 @@ function FluteFormBody({
       const exit = await upsert({
         payload: {
           code: value.code,
-          ...(flute ? changedFields(fieldsOf(value), fieldsOf(valuesOf(flute))) : fieldsOf(value)),
+          ...(flute
+            ? changedFields(fieldsOf(value), fieldsOf(valuesOf(flute)))
+            : { create: true, ...fieldsOf(value) }),
         },
         reactivityKeys: [flutesKey],
       });

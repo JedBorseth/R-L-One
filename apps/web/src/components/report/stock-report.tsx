@@ -5,7 +5,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import type { CsvValue } from "@/lib/csv";
 import { date, money, price, qty, text, todayIso } from "@/lib/format";
 import { ReportActions, type ReportColumn, ReportTable } from "./report";
+import type { ReportNote } from "./report-notes";
 import { printTable, textOfNode } from "./report-print";
+import { ReportNotes } from "./valuation-notes";
 
 /**
  * The stock reports (go-live questionnaire R1) on the shared report pieces: a column names
@@ -105,6 +107,7 @@ export function StockReportResult<T>({
   columns,
   rowKey,
   criteria,
+  notes = [],
   summary,
   empty,
 }: {
@@ -117,6 +120,8 @@ export function StockReportResult<T>({
   readonly rowKey: (row: T) => string | number;
   /** What the report was run for, e.g. ["As at 12/14/26", "Stock board only"]. */
   readonly criteria: ReadonlyArray<string>;
+  /** What the figures leave out: over the table, printed and in the CSV. */
+  readonly notes?: ReadonlyArray<ReportNote>;
   readonly summary?: ReactNode;
   readonly empty: string;
 }) {
@@ -139,12 +144,14 @@ export function StockReportResult<T>({
                 title: report.title,
                 description: report.description,
                 parameters: criteria.map((c) => ["", c] as const),
+                notes,
                 tables: [printTable({ columns: reportColumns, rows, rowKey: key, empty })],
               }}
             />
           </div>
         </div>
         {summary}
+        <ReportNotes notes={notes} />
         <ReportTable
           rows={rows}
           columns={reportColumns}

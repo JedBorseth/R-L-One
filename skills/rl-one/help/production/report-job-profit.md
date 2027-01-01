@@ -52,6 +52,8 @@ Purchasing sees the costs alone.
 - A note above the list counts the jobs with something under **Check**. Their margins, and the totals with
   them in, may read too high: issue the board or book the time on the job, and the figures correct
   themselves. The job's page says the same under **Margin**.
+- Time booked on a machine with no labour rate costs $0.00, so the profit reads too high. A note names
+  the machines. These notes are on the printed copy and in the CSV too.
 - Extra made and kept in stock still counts in the job's cost, so a job that ran over looks dearer.
 - A kit shows once, with its components in its material cost. Stock jobs, samples and **Make only**
   lines are left out: they have no sale.

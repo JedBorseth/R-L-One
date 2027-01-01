@@ -6,7 +6,7 @@ import {
   type PurchaseOrderType,
   purchaseOrderSorts,
 } from "@rl-one/domain";
-import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   AlarmClockIcon,
@@ -38,7 +38,7 @@ import { BackToBackOrderDialog } from "@/components/purchasing/back-to-back-dial
 import { PoBatchBar } from "@/components/purchasing/email-po";
 import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
 import { NewRollPoDialog } from "@/components/purchasing/new-roll-po-dialog";
-import { homeOutstanding, noRateNote } from "@/components/purchasing/po-meta";
+import { homeOutstanding, isOverdueLine, leftOutNote } from "@/components/purchasing/po-meta";
 import { buildPoRows, pickColumn, poColumns } from "@/components/purchasing/po-table";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -170,7 +170,7 @@ function PurchasingContent() {
     .render();
 }
 
-/** Outstanding value, in Canadian dollars, bucketed by when it is due. */
+/** Outstanding value, in Canadian dollars, bucketed by when it is expected. */
 const dueBuckets = (lines: ReadonlyArray<PurchaseOrderBookLine>, today: string) => {
   const buckets = [
     { label: "Overdue", value: 0 },
@@ -182,11 +182,11 @@ const dueBuckets = (lines: ReadonlyArray<PurchaseOrderBookLine>, today: string) 
   ];
   for (const line of lines) {
     const v = homeOutstanding([line]);
-    if (!line.dueOn) {
+    if (!line.etaOn) {
       buckets[5]!.value += v;
       continue;
     }
-    const d = daysBetween(today, line.dueOn);
+    const d = daysBetween(today, line.etaOn);
     const i = d < 0 ? 0 : d <= 7 ? 1 : d <= 14 ? 2 : d <= 28 ? 3 : 4;
     buckets[i]!.value += v;
   }
@@ -249,8 +249,8 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
 
   const weekEnd = addDays(today, 7);
   const onOrder = homeOutstanding(lines);
-  const dueThisWeek = lines.filter((l) => l.dueOn && l.dueOn >= today && l.dueOn <= weekEnd);
-  const overdue = lines.filter((l) => l.dueOn && l.dueOn < today);
+  const dueThisWeek = lines.filter((l) => l.etaOn && l.etaOn >= today && l.etaOn <= weekEnd);
+  const overdue = lines.filter((l) => isOverdueLine(l, today));
   const overduePos = new Set(overdue.map((l) => l.poNo)).size;
   const buckets = useMemo(() => dueBuckets(lines, today), [lines, today]);
   const bySupplier = useMemo(() => {
@@ -282,7 +282,7 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
               label="Value on order"
               icon={WalletIcon}
               value={formatMoneyCompact(onOrder)}
-              footer={<span>still to be received, in C${noRateNote(lines)}</span>}
+              footer={<span>still to be received, in C${leftOutNote(lines)}</span>}
             />
           )}
           <StatCard
@@ -305,11 +305,18 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
               </span>
             }
             footer={
-              <span>
-                {overdue.length === 0
-                  ? "nothing late"
-                  : `on ${formatInteger(overduePos)} ${overduePos === 1 ? "order" : "orders"} · chase suppliers`}
-              </span>
+              overdue.length === 0 ? (
+                "nothing late"
+              ) : (
+                <Link
+                  to="/purchasing/chase"
+                  search={{ days: 0 }}
+                  className="underline-offset-4 hover:underline"
+                >
+                  on {formatInteger(overduePos)} {overduePos === 1 ? "order" : "orders"} · chase
+                  suppliers
+                </Link>
+              )
             }
           />
         </div>
@@ -319,11 +326,11 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
             <Panel
               className="lg:col-span-3"
               title="Arriving"
-              description="Value still to be received, in C$, by when it is due"
+              description="Value still to be received, in C$, by when it is expected"
             >
               <ColumnChart
                 data={buckets}
-                ariaLabel="Outstanding purchase order value by due date"
+                ariaLabel="Outstanding purchase order value by expected date"
                 valueLabel="On order"
                 format={formatMoneyCompact}
                 height={200}

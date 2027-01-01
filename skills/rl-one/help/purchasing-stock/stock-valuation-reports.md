@@ -15,11 +15,14 @@ Stock counts from **the day it moved**, by its paperwork: the date on the receip
 issue, return or adjustment. A delivery received on December 30 and keyed on January 5 is in the
 December 31 value. So run a year end again once the last paperwork is keyed.
 
+A BOL dated ahead works the same way: its boxes have left the stock list, and are still in the value
+until its date. When there is such paperwork, a note says what it will change the value by.
+
 ## Stock at no cost
 
 **Parts at no cost** counts the parts holding stock at $0 that should have a cost. The total is short
 by what they are worth. Such a part shows **No cost** under **Value** and not $0.00, and a total made up of
-nothing else shows **Not costed**. The printed copy says how many there are. **Show only them**, or the **Only stock at no cost** filter, lists them; **At
+nothing else shows **Not costed**. The printed copy and the CSV say how many there are. **Show only them**, or the **Only stock at no cost** filter, lists them; **At
 no cost** is the quantity. Give the pallets a cost by adjusting them out and in again with a **Cost
 per unit** ([Adjust stock](adjust-stock.md)). Trim, reused pallets and pallets collected at a
 delivery are $0 on purpose and are not counted.

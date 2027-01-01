@@ -117,6 +117,32 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
     }),
   );
 
+  it.effect("refuses a flute nobody knows, and keeps one the book already had", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const rpc = yield* client;
+      const code = zz("PB");
+      const withFlutes = (...flutes: ReadonlyArray<string>): PriceBookBody => ({
+        ...body(),
+        grades: body().grades.map((g) => ({ ...g, flutes: [...flutes] })),
+      });
+      const refused = yield* rpc
+        .upsertPriceBook(book(code, { body: withFlutes("C", "CC9") }))
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({
+        _tag: "ValidationFailed",
+        message: expect.stringContaining("CC9 is not a flute in Setup"),
+      });
+      yield* rpc.upsertPriceBook(book(code));
+      yield* sql`
+        UPDATE board_price_books SET body = ${JSON.stringify(withFlutes("C", "CC9"))}::jsonb
+        WHERE code = ${code}
+      `.pipe(Effect.orDie);
+      const saved = yield* rpc.upsertPriceBook(book(code, { body: withFlutes("CC9", "B") }));
+      expect(saved.body.grades[0]?.flutes).toEqual(["CC9", "B"]);
+    }),
+  );
+
   it.effect("refuses an edit started before someone else saved the book", () =>
     Effect.gen(function* () {
       const rpc = yield* client;

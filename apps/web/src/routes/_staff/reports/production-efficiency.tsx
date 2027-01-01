@@ -1,14 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EfficiencyLine, MachineAvailability, ProductionEfficiency } from "@rl-one/domain";
+import {
+  type EfficiencyLine,
+  efficiencyOf,
+  hasNoSpeed,
+  type MachineAvailability,
+  type ProductionEfficiency,
+} from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Fragment } from "react";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { SelectFilter } from "@/components/filters";
 import { JobLink } from "@/components/links";
-import { MachineSetupLink } from "@/components/production/no-speed";
 import { QueryView } from "@/components/query-view";
-import { actualHours, efficiencyOf, noSpeed, sumOf } from "@/components/report/efficiency";
 import {
   ProductionReportFilters,
   type ProductionReportSearch,
@@ -23,7 +26,9 @@ import {
   ReportTable,
   roundTo,
 } from "@/components/report/report";
+import { noSpeedNotes } from "@/components/report/report-notes";
 import { printTable } from "@/components/report/report-print";
+import { ReportNotes } from "@/components/report/valuation-notes";
 import { date, formatInteger, formatNumber, formatPercent } from "@/lib/format";
 import { day, literal, searchParams, string } from "@/lib/search-params";
 import { costCentresAtom, productionEfficiencyQuery } from "@/rpc/production-reports";
@@ -45,6 +50,12 @@ export const Route = createFileRoute("/_staff/reports/production-efficiency")({
 });
 
 type Line = EfficiencyLine;
+
+/** Efficiency as a percentage; null when no step has both a standard and hours. */
+const percentOf = (lines: ReadonlyArray<Line>) => {
+  const { rate } = efficiencyOf(lines);
+  return rate === null ? null : roundTo(rate * 100, 1);
+};
 
 const operatorText = (l: Line) =>
   l.operatorCode ? `${l.operatorCode}${l.operatorName ? ` ${l.operatorName}` : ""}` : "";
@@ -80,7 +91,7 @@ const efficiencyColumns = (
   },
   {
     header: "Std run",
-    value: (l) => (noSpeed(l) ? null : roundTo(l.stdRunHours)),
+    value: (l) => (hasNoSpeed(l) ? null : roundTo(l.stdRunHours)),
     numeric: true,
     format: formatHours,
     total: "sum",
@@ -89,17 +100,17 @@ const efficiencyColumns = (
   { header: "Down", value: (l) => l.downHours, numeric: true, format: formatHours, total: "sum" },
   {
     header: "Efficiency %",
-    value: (l) => efficiencyOf([l]),
+    value: (l) => percentOf([l]),
     numeric: true,
     format: (v) => `${formatNumber(v)}%`,
-    total: efficiencyOf,
+    total: percentOf,
   },
 ];
 
 /** "AOS Small casemaker · 168.00 h available · 12% used". */
 const machineLabel = (rows: ReadonlyArray<Line>, machine: MachineAvailability | undefined) => {
   const first = rows[0]!;
-  const used = sumOf(rows, actualHours);
+  const used = rows.reduce((sum, l) => sum + l.setupHours + l.runHours, 0);
   const parts = [`${first.machineCode} ${first.machineDescription}`];
   if (machine) {
     parts.push(`${formatHours(machine.availableHours)} h available`);
@@ -192,7 +203,7 @@ function ProductionEfficiencyPage() {
             const availability = availabilityOf(report);
             return (
               <>
-                <NoSpeedNote lines={report.lines} />
+                <ReportNotes notes={noSpeedNotes(report.lines)} />
                 <ReportTable
                   label="Production efficiency"
                   rows={report.lines}
@@ -207,27 +218,6 @@ function ProductionEfficiencyPage() {
         </QueryView>
       </Panel>
     </Page>
-  );
-}
-
-/** Why some lines have a dash for their efficiency, and where to set the speed. */
-function NoSpeedNote({ lines }: { readonly lines: ReadonlyArray<Line> }) {
-  const without = lines.filter(noSpeed);
-  if (without.length === 0) return null;
-  const machines = [...new Set(without.map((l) => l.machineCode))].sort();
-  return (
-    <p role="note" className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2 text-sm">
-      {formatInteger(without.length)} line{without.length === 1 ? " shows" : "s show"} a dash and{" "}
-      {without.length === 1 ? "is" : "are"} left out of the efficiency totals: the steps had no run
-      speed, so there is no standard time to measure against. Set one in Setup, Machines:{" "}
-      {machines.map((code, i) => (
-        <Fragment key={code}>
-          {i > 0 && ", "}
-          <MachineSetupLink machineCode={code} className="font-mono font-medium" />
-        </Fragment>
-      ))}
-      .
-    </p>
   );
 }
 
@@ -283,6 +273,7 @@ function Actions({
           title: "Production efficiency",
           description: DESCRIPTION,
           parameters: facts,
+          notes: noSpeedNotes(report.lines),
           tables: [
             printTable({
               columns,

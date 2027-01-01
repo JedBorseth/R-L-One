@@ -117,7 +117,7 @@ export const PurchaseOrderReportInput = Schema.Struct({
   supplierCode: Schema.optionalKey(AccountCode),
   type: Schema.optionalKey(PurchaseOrderType),
   category: Schema.optionalKey(PurchaseOrderCategory),
-  /** Only open and part-received lines. */
+  /** Only open and part-received lines. Without it, every line but the cancelled ones. */
   outstandingOnly: Schema.optionalKey(Schema.Boolean),
 });
 export type PurchaseOrderReportInput = typeof PurchaseOrderReportInput.Type;

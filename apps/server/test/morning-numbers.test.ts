@@ -2,8 +2,10 @@ import { describe, expect, layer } from "@effect/vitest";
 import {
   CompanyRpcs,
   type DowntimeLine,
+  efficiencyOf,
   InvoiceRpcs,
   type IsoDate,
+  ProductionReportRpcs,
   ProductionRpcs,
   SummaryRpcs,
 } from "@rl-one/domain";
@@ -16,6 +18,7 @@ import { CompanyHandlers } from "../src/company/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { addDays } from "../src/production/Calendar.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
+import { ProductionReportHandlers } from "../src/production/reportHandlers.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { SummaryHandlers } from "../src/summaries/handlers.ts";
 import { weekDowntime } from "../src/summaries/MorningNumbersRepo.ts";
@@ -50,6 +53,7 @@ const downLine = (patch: Partial<DowntimeLine>): DowntimeLine => ({
   downHours: 0,
   stops: 1,
   downCost: null,
+  noLabourRate: false,
   ...patch,
 });
 
@@ -143,7 +147,15 @@ const quote = (
   }).pipe(Effect.orDie);
 
 layer(
-  testLayer(Layer.mergeAll(SummaryHandlers, ProductionHandlers, InvoiceHandlers, CompanyHandlers)),
+  testLayer(
+    Layer.mergeAll(
+      SummaryHandlers,
+      ProductionHandlers,
+      ProductionReportHandlers,
+      InvoiceHandlers,
+      CompanyHandlers,
+    ),
+  ),
 )("morning numbers RPC", (it) => {
   it.effect("works out on-time shipping, downtime, quotes won, efficiency and revenue", () =>
     Effect.gen(function* () {
@@ -218,6 +230,14 @@ layer(
         { lineId: l9 },
         { lineId: l10, callOffId: l10CallOffs[1]!.id },
       ]);
+      // All of them went in full but L5, which is late with nothing shipped, and L11, late with
+      // the rest of it still here: each counts as late once, whatever it shipped this week.
+      const l11 = yield* orderLine(customerCode, partId, tue!);
+      yield* despatch(customerCode, partId, mon, [{ lineId: l11 }]);
+      yield* sql`
+        UPDATE sales_order_lines SET despatched_qty = CASE WHEN id = ${l11} THEN 10 ELSE quantity END
+        WHERE part_id = ${partId} AND id <> ${l5}
+      `.pipe(Effect.orDie);
 
       // Quotes won this week (largest break 1200) and earlier this month (300); one lost.
       yield* quote(customerCode, "won", wed!, [500, 1200]);
@@ -247,7 +267,8 @@ layer(
       `.pipe(Effect.orDie);
 
       // Bookings: the first step finished on Tuesday (standard 0.5 h setup + 1000 at 1000 an
-      // hour against 2 h booked), the second still running; 1.5 h down in all.
+      // hour against 2 h booked), the second still running (0.5 h + 400 made, against 0.5 h);
+      // 1.5 h down in all.
       const job = yield* production.createStockWorksOrder({
         partId,
         quantity: 1000,
@@ -279,8 +300,8 @@ layer(
 
       const numbers = yield* summaries.morningNumbers({ asOf: day(asOf) });
       expect(numbers.onTime).toEqual({
-        week: { from: mon, delivered: 7, onTime: 4, rate: 0.5714 },
-        month: { from: march(1), delivered: 8, onTime: 5, rate: 0.625 },
+        week: { from: mon, delivered: 7, onTime: 4, overdue: 2, rate: 0.4444 },
+        month: { from: march(1), delivered: 8, onTime: 5, overdue: 2, rate: 0.5 },
       });
       expect(numbers.downtime).toEqual({
         from: mon,
@@ -296,11 +317,18 @@ layer(
       expect(numbers.efficiency).toEqual({
         from: addDays(asOf, -6),
         to: asOf,
-        operations: 1,
-        standardHours: 1.5,
-        actualHours: 2,
-        rate: 0.75,
+        operations: 2,
+        standardHours: 2.4,
+        actualHours: 2.5,
+        rate: 0.96,
       });
+      // The report the tile opens, for the same days, comes to the same.
+      const reports = yield* RpcTest.makeClient(ProductionReportRpcs);
+      const report = yield* reports.productionEfficiency({
+        from: numbers.efficiency.from,
+        to: numbers.efficiency.to,
+      });
+      expect(efficiencyOf(report.lines).rate).toBe(numbers.efficiency.rate);
       expect(numbers.revenuePerLabourHour).toMatchObject({
         from: march(1),
         revenue: 800,
@@ -322,6 +350,12 @@ layer(
       expect(floor.revenuePerLabourHour).toBeNull();
       expect(floor.downtime).toEqual(numbers.downtime);
 
+      // A late line counts as late until it ships, however far off the week.
+      const late = yield* summaries.morningNumbers({ asOf: day(`${Number(y) + 1}-03-12`) });
+      expect(late.onTime?.week).toMatchObject({ delivered: 0, overdue: 2, rate: 0 });
+      yield* sql`UPDATE sales_order_lines SET status = 'complete' WHERE part_id = ${partId}`.pipe(
+        Effect.orDie,
+      );
       // Nothing at all in another far-off week: no rates, no shares.
       const empty = yield* summaries.morningNumbers({ asOf: day(`${Number(y) + 1}-03-12`) });
       expect(empty.onTime?.week).toMatchObject({ delivered: 0, rate: null });

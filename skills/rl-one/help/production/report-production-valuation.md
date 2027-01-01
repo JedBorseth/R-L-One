@@ -30,6 +30,8 @@ labour h, Labour value, Fixed overhead, Total value.
 ## Good to know
 
 - Hand work is valued with the crew booked and no setup, the same as the job's labour.
+- A machine with no labour rate makes its labour $0.00. A note above the report, on the print and in the
+  CSV names those machines: set the rate in Setup → [Machines](machines.md).
 
 ## Coming from the old system
 
