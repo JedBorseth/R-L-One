@@ -266,7 +266,6 @@ export const scheduleColumns = (
   },
   {
     header: "Description",
-    priority: 2,
     value: (r) => r.description,
     cell: (r) => <OneLine className="text-muted-foreground max-w-56">{r.description}</OneLine>,
   },

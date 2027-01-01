@@ -502,12 +502,7 @@ export function DataTable<TData extends RowData>({
                 Left out to fit the screen:{" "}
                 {leftOut.map((c) => c.columnDef.meta?.label ?? c.id).join(", ")}
               </span>
-              <Button
-                variant="link"
-                size="sm"
-                className="h-auto p-0 text-xs"
-                onClick={() => fit.keep(leftOut.map((c) => c.id))}
-              >
+              <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={fit.keepAll}>
                 Show them
               </Button>
             </p>

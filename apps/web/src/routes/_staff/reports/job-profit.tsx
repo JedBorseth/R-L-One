@@ -115,8 +115,6 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
     numeric: true,
     format: pct,
     total: pooledMargin(quoted),
-    // The last to go: the quoted cost beside it says the same.
-    priority: 0,
   },
   {
     header: "Margin",

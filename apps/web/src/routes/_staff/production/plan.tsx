@@ -123,18 +123,18 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
   // The board column's flag says it too.
   {
     header: "Board in",
-    priority: 3,
+    priority: 2,
     value: (r) => (r.board ? (r.board.inStock ? "Yes" : "Short") : ""),
   },
   {
     header: "Supplier",
-    priority: 3,
+    priority: 2,
     value: (r) => r.board?.supplierName ?? "",
     className: "max-w-36 truncate",
   },
   {
     header: "Board PO",
-    priority: 3,
+    priority: 2,
     value: (r) => r.board?.poNo ?? null,
     cell: (r) => (r.board?.poNo ? <PurchaseOrderLink poNo={r.board.poNo} /> : "—"),
   },
@@ -155,14 +155,14 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
   },
   {
     header: "Where",
-    priority: 3,
+    priority: 2,
     value: (r) => (r.board ? boardWhereText(r.board) : ""),
     className: "max-w-40 truncate",
   },
   { header: "Route", priority: 1, value: (r) => r.route },
   // Where the job is now: its first step not done, before it starts too; blank once all are.
   { header: "Current machine", value: (r) => currentMachineText(r.nextMachineCode) },
-  { header: "Pallets", priority: 3, value: (r) => r.pallets, numeric: true, format: formatInteger },
+  { header: "Pallets", priority: 2, value: (r) => r.pallets, numeric: true, format: formatInteger },
 ];
 
 /** The steps on the list planned with no run speed, by machine, most first. */

@@ -260,12 +260,7 @@ export function ReportTable<T>({
                 Left out to fit the screen (printed and in the CSV):{" "}
                 {leftOut.map((column) => column.header).join(", ")}
               </span>
-              <Button
-                variant="link"
-                size="sm"
-                className="h-auto p-0 text-xs"
-                onClick={() => fit.keep(leftOut.map((column) => column.header))}
-              >
+              <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={fit.keepAll}>
                 Show them
               </Button>
             </p>

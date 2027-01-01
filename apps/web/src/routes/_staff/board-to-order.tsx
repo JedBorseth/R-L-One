@@ -967,7 +967,6 @@ function ProposalTable({
       ? [
           {
             header: "Already covered",
-            priority: 0 as const,
             cell: ({ proposal: p }: HintedLine) =>
               covered(p) === 0 ? <OneLine /> : <CoveredText proposal={p} />,
             sort: (l: HintedLine) => covered(l.proposal),
@@ -981,7 +980,6 @@ function ProposalTable({
     },
     {
       header: "Customer due",
-      priority: 1,
       cell: ({ proposal: p }) => <span data-testid="customer-due">{date(p.customerDueOn)}</span>,
       sort: (l) => l.proposal.customerDueOn,
     },
@@ -996,7 +994,7 @@ function ProposalTable({
             <SelectTrigger
               aria-label={`Supplier for ${nameOf(p)}`}
               title={p.suppliers.find((s) => s.supplierCode === d.supplierCode)?.supplierName}
-              className="w-36 min-[1360px]:w-40 2xl:w-48"
+              className="w-36 min-[1360px]:w-40 2xl:w-48 in-data-fit-tight:w-30"
             >
               <SelectValue placeholder="Choose a supplier">
                 {p.suppliers.find((s) => s.supplierCode === d.supplierCode)?.supplierName}
@@ -1087,6 +1085,7 @@ function ProposalTable({
     {
       header: "Check",
       cell: (l) => <Checks line={l} decision={decisions.get(l.proposal.worksOrderNo)} />,
+      sort: checkRank,
     },
     {
       header: "",
@@ -1153,16 +1152,9 @@ const ofProposal = (column: Column<BoardProposal>): Column<HintedLine> => {
   };
 };
 
-/** What to look at before ordering a line, in a few words each; the row opens to them in full. */
-function Checks({
-  line: { proposal: p, draft: d, lastPaid, hints },
-  decision,
-}: {
-  readonly line: HintedLine;
-  readonly decision: BoardDecision | undefined;
-}) {
-  const wide = useWideScreen();
-  const badges = [
+/** What to look at before ordering a line, the most urgent first. */
+const badgesOf = ({ proposal: p, draft: d, lastPaid, hints }: HintedLine) =>
+  [
     ...hints.flatMap((h) => hintBadge[h.kind] ?? []),
     ...(canOrder(p) && afterRunText(d.dueOn, p.runsOn) !== null
       ? [{ tone: "critical" as const, text: "Due after the job runs" }]
@@ -1172,6 +1164,25 @@ function Checks({
       ? [{ tone: "neutral" as const, text: "No mill scores" }]
       : []),
   ].toSorted((a, b) => urgency.indexOf(a.tone) - urgency.indexOf(b.tone));
+
+/** Where a line sorts by its checks: what can't be ordered, then by the most urgent. */
+const checkRank = (line: HintedLine) => {
+  if (line.proposal.problem !== null) return -1;
+  const [first] = badgesOf(line);
+  return first ? urgency.indexOf(first.tone) : null;
+};
+
+/** What to look at before ordering a line, in a few words each; the row opens to them in full. */
+function Checks({
+  line,
+  decision,
+}: {
+  readonly line: HintedLine;
+  readonly decision: BoardDecision | undefined;
+}) {
+  const { proposal: p } = line;
+  const wide = useWideScreen();
+  const badges = badgesOf(line);
   // A laptop has room for one: the others are counted, and named when pointed at.
   const shown = wide ? badges : badges.slice(0, 1);
   const more = badges.slice(shown.length);

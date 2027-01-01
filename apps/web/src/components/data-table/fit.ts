@@ -11,10 +11,10 @@ import { useIsMobile } from "@/hooks/use-mobile";
  * 3. The reference columns (`meta.priority` 3) are left out.
  * 4. Notes beside a value go (`data-aside`: "in 5 days" after a date), and text is cut further
  *    (`FLOOR`), a customer's or supplier's name (`data-name`) least of all.
- * 5. More columns are left out, 2 before 1 before 0.
- * 6. Text is cut as far as it goes (`LEAST`), and the Canadian figure beside an amount goes
+ * 5. Text is cut as far as it goes (`LEAST`), and the Canadian figure beside an amount goes
  *    (`data-aside="last"`).
- * 7. The table scrolls sideways in its own box.
+ * 6. More columns are left out, 2 before 1 before 0.
+ * 7. Names are cut further too, and the table scrolls sideways in its own box.
  *
  * What is cut short, or goes, is in the cell's tooltip (`showCutText`). On a phone, where nothing
  * can be pointed at, text wraps instead. On paper it is written out.
@@ -33,6 +33,8 @@ interface FitState {
   hidden: ReadonlySet<string>;
   /** Columns the user brought back: never left out again. */
   readonly kept: Set<string>;
+  /** The user asked to see every column: none is left out again. */
+  all: boolean;
   /** How many View menus show this table's columns. */
   menus: number;
   readonly listeners: Set<() => void>;
@@ -58,6 +60,7 @@ const stateOf = (given: object): FitState => {
     state = {
       hidden: NONE,
       kept: new Set(),
+      all: false,
       menus: 0,
       listeners: new Set(),
     };
@@ -99,6 +102,12 @@ export function useFitColumns(table: object) {
     keep: (ids: ReadonlyArray<string>) => {
       for (const id of ids) state.kept.add(id);
       state.hidden = new Set([...state.hidden].filter((id) => !ids.includes(id)));
+      bump(state);
+    },
+    /** **Show them**: every column from now on, even if the table then scrolls. */
+    keepAll: () => {
+      state.all = true;
+      state.hidden = NONE;
       bump(state);
     },
     /** The user hid the column themselves: it may be left out to fit again later. */
@@ -209,6 +218,8 @@ const FLOOR = 104;
 const LEAST = 56;
 /** A name gets this much more room than other text. */
 const NAME_SHARE = 1.6;
+/** And never less than this while there is a column to leave out instead: fifteen letters or so. */
+const NAME_FLOOR = 128;
 /** No text needs more than this before the table is known to fit. */
 const MOST = 900;
 
@@ -225,15 +236,20 @@ const cutter = (box: HTMLElement, wraps: () => boolean) => {
   let columns: ReadonlyArray<{ readonly cells: string; readonly names: boolean }> = [];
   /** How wide the text is kept now; null while it has all the room it needs. */
   let width: number | null = null;
-  const draw = (to: number | null) => {
-    if (to === width) return;
+  /** The least a name's column is given. */
+  let nameLeast = 0;
+  const draw = (to: number | null, least = nameLeast) => {
+    if (to === width && least === nameLeast) return;
     width = to;
+    nameLeast = least;
     sheet.textContent =
       to === null
         ? ""
         : columns
             .map(({ cells, names }) =>
-              wraps() ? wrapRule(cells) : cutRule(cells, Math.round(names ? to * NAME_SHARE : to)),
+              wraps()
+                ? wrapRule(cells)
+                : cutRule(cells, Math.round(names ? Math.max(to * NAME_SHARE, nameLeast) : to)),
             )
             .join("\n");
   };
@@ -245,9 +261,9 @@ const cutter = (box: HTMLElement, wraps: () => boolean) => {
       columns = next;
       draw(null);
     },
-    /** Cuts to `floor`: how wide the table is then. */
-    cutTo: (floor: number) => {
-      draw(columns.length === 0 ? null : floor);
+    /** Cuts to `floor`, and names to no less than `least`: how wide the table is then. */
+    cutTo: (floor: number, least = NAME_FLOOR) => {
+      draw(columns.length === 0 ? null : floor, least);
       return box.scrollWidth;
     },
     /** Gives the text, cut to `floor` and fitting, back what room the table still has. */
@@ -330,7 +346,7 @@ export function useFitToWidth(
     anyPriority || phone
       ? given
       : given.map((c, at) => ({ ...c, priority: at === 0 || c.keep ? undefined : 1 }));
-  const key = `${columns.map((c) => `${c.id}:${c.priority ?? ""}:${c.numeric ? 1 : ""}`).join()} ${[...state.kept].join()} ${shown} ${phone}`;
+  const key = `${columns.map((c) => `${c.id}:${c.priority ?? ""}:${c.numeric ? 1 : ""}`).join()} ${[...state.kept].join()} ${state.all} ${shown} ${phone}`;
   useLayoutEffect(() => {
     const box = scroller.current;
     if (!box) return;
@@ -356,7 +372,7 @@ export function useFitToWidth(
         .map((c, at) => ({ ...c, at }))
         .filter(
           (c): c is FitColumn & { priority: number; at: number } =>
-            c.priority !== undefined && !state.kept.has(c.id) && !controls.has(c.id),
+            c.priority !== undefined && !state.all && !state.kept.has(c.id) && !controls.has(c.id),
         )
         .sort((a, b) => b.priority - a.priority || b.at - a.at)
         .map((c) => c.id);
@@ -409,11 +425,12 @@ export function useFitToWidth(
           floor = FLOOR;
           wide = text.cutTo(floor);
         }
-        if (wide > room + 1 && level >= ids.length) {
+        if (wide > room + 1 && level >= reference) {
           box.setAttribute("data-fit-asides", "all");
           floor = LEAST;
           wide = text.cutTo(floor);
         }
+        if (wide > room + 1 && level >= ids.length) wide = text.cutTo(floor, 0);
         if (wide > room + 1) {
           // Leave out as many as it takes, at once: the reference columns, and the others only
           // once those are gone and the text is cut.

@@ -592,6 +592,17 @@
   min-height: 1.75rem;
   text-align: inherit;
 }
+/* Its sort arrow follows the last word, smaller, so it takes no width from the column's figures. */
+[data-fit-tight] th[aria-sort] > button {
+  display: inline-block;
+}
+[data-fit-tight] th[aria-sort] > button > svg {
+  display: inline;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-left: 0.125rem;
+  vertical-align: -0.1em;
+}
 /*
  * A row is one line, always (docs/ui.md, "One record, one line"): nothing in a cell wraps, whatever
  * its own classes say, but on a phone, where what is cut short can't be pointed at, and on paper.

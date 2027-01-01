@@ -303,12 +303,7 @@ export function DataTable<T>({
                   .filter((header) => typeof header === "string")
                   .join(", ")}
               </span>
-              <Button
-                variant="link"
-                size="sm"
-                className="h-auto p-0 text-xs"
-                onClick={() => fit.keep(leftOut.map(idOf))}
-              >
+              <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={fit.keepAll}>
                 Show them
               </Button>
             </p>
