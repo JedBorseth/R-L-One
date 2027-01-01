@@ -181,11 +181,10 @@ const CUSTOMS_LINES = `
     ORDER BY l.id LIMIT 1) il ON true
   -- One of those billed ahead.
   LEFT JOIN LATERAL (
-    SELECT CASE WHEN count(DISTINCT ${BILLED_EACH("l")}) = 1 THEN min(${BILLED_EACH("l")})
-                ELSE sum(l.goods_value) / sum(l.quantity) END AS each
+    SELECT sum(l.goods_value) / sum(l.quantity) AS rate, max(${BILLED_EACH("l")}) AS each
     FROM invoice_lines l JOIN invoices ai ON ai.id = l.invoice_id
     WHERE dl.prebilled_qty > 0 AND l.sales_order_line_id = sol.id AND l.bills_ahead
-      AND ai.type = 'invoice' AND ai.status <> 'void' AND l.quantity > 0
+      AND ai.type <> 'credit_note' AND ai.status <> 'void' AND l.quantity > 0
     HAVING sum(l.quantity) > 0) ahead ON true
   CROSS JOIN LATERAL (
     SELECT il.quantity IS NULL AND ${IS_LOT_UNIT("sol.price_unit_code")} AS priced) lot
@@ -194,7 +193,7 @@ const CUSTOMS_LINES = `
       -- All of it, when nothing else of the line ships.
       WHEN lot.priced THEN
         coalesce((SELECT l.goods_value FROM invoice_lines l JOIN invoices bi ON bi.id = l.invoice_id
-                  WHERE l.sales_order_line_id = sol.id AND bi.type = 'invoice'
+                  WHERE l.sales_order_line_id = sol.id AND bi.type <> 'credit_note'
                     AND bi.status <> 'void' AND NOT l.is_charge AND l.goods_value > 0
                   ORDER BY l.id LIMIT 1), sol.price)
         * CASE WHEN sol.status = 'complete' AND sol.despatched_qty <= dl.quantity THEN 1
@@ -203,7 +202,7 @@ const CUSTOMS_LINES = `
              * coalesce(il.goods_value / il.quantity,
                         priced_value(1, sol.price, sol.price_unit_code))
            + dl.prebilled_qty
-             * coalesce(ahead.each, priced_value(1, sol.price, sol.price_unit_code))
+             * coalesce(ahead.rate, priced_value(1, sol.price, sol.price_unit_code))
       END, 2) AS value) worth
   CROSS JOIN LATERAL (
     SELECT CASE WHEN lot.priced THEN NULL

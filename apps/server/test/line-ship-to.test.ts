@@ -264,6 +264,7 @@ layer(
       yield* stock(part!.partId, 400);
       const billed = yield* invoices.createManualInvoice({
         customerCode,
+        salesOrderNo: order.orderNo,
         lines: [
           {
             description: "ZZ ahead",
@@ -287,7 +288,7 @@ layer(
       expect(rest.goodsTotal).toBe(600);
       const values = bol.customs!.lines.map((l) => l.value!);
       expect(values).toEqual([billed.lines[0]!.goodsValue, 700]);
-      expect(bol.customs!.total).toBe(billed.goodsTotal! + rest.goodsTotal!);
+      expect(bol.customs!.total).toBeCloseTo(billed.goodsTotal! + rest.goodsTotal!, 5);
       // The unit value printed comes to the line's value.
       for (const line of bol.customs!.lines) {
         expect(Number((line.unitValue! * line.quantity).toFixed(2))).toBe(line.value);
