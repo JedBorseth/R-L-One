@@ -204,6 +204,10 @@ pallets**:
 - Route steps on a quote whose rate row names no RL One machine are asked for when converting. The
   machine picked then goes on its rate here, so later quotes take that machine's figures too when it
   has an hourly rate.
+- Box, partition and Custom quotes each have a rate of their own for the same die cutter. **Die cutter
+  rates that differ** on the Boxes card lists those that don't match, and the costing says which
+  rate it used. Name the same **RL One machine** on all of them, with its rate in Setup, to have one.
+  A rate is wages before benefits unless **No benefits** is ticked.
 - A Custom quote's step on a machine no row here names costs at the machine's own rate in Setup.
 - **History** at the top lists every change made here, by whom, with the old values
   ([A record's History](../general/record-history.md)).

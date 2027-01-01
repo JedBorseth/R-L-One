@@ -75,13 +75,14 @@ const rowsText = (rows: ReadonlyArray<PdfRow>, pieces: string, usdTotals: boolea
     (row) => `${row.label} are extra: ${row.price}${inUsd(row.usd)} per pallet.`,
   );
   const counts = of("palletCounts").flatMap((row) => row.counts);
+  const freight = of("freight").map((row) => `${row.text}.`);
   const once = of("oneTime").map(
     (row) =>
       `${row.label}: ${row.price === null ? row.says.toLowerCase() : row.price + inUsd(row.usd)}`,
   );
   return {
     prices,
-    more: [...notes, ...pallets, ...counts],
+    more: [...notes, ...freight, ...pallets, ...counts],
     once: once.length === 0 ? [] : ["One-time charges, not in the prices above:", ...once],
   };
 };

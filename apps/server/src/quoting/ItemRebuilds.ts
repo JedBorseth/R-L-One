@@ -1,6 +1,7 @@
 import {
   type ApplyItemRebuildInput,
   type CurrentUser,
+  describePartNo,
   InvalidState,
   ItemRebuildPreview,
   ItemRebuildStart,
@@ -41,6 +42,13 @@ const decodeNames = decodeRows(
     components: Schema.Array(Schema.String),
   }),
 );
+
+/** "Stock board ECT 32 C-0768x1536 · ECT 32 C" with its size in inches, as staff read it. */
+const stockBoardInWords = (board: string) =>
+  board.replace(/^(Stock board )(.+?)( · .*)?$/, (_, stock: string, partNo: string, grade = "") => {
+    const said = describePartNo(partNo);
+    return said === partNo ? `${stock}${partNo}${grade}` : `${stock}${said}`;
+  });
 
 /** A preview, rolled back on purpose. */
 class TriedOut extends Data.TaggedError("TriedOut")<{ readonly value: ItemRebuildPreview }> {}
@@ -333,7 +341,13 @@ export class ItemRebuilds extends Context.Service<
           WHERE s.item_no = ${spec.specNo} AND v.version_no = ${spec.versionNo}
         `);
         const { versionId: _, ...named } = names!;
-        return { spec, ...named, machines: yield* machineNames } satisfies RebuildSide;
+        return {
+          spec,
+          ...named,
+          board: stockBoardInWords(named.board),
+          innerBoard: stockBoardInWords(named.innerBoard),
+          machines: yield* machineNames,
+        } satisfies RebuildSide;
       });
 
       const preview = Effect.fn("ItemRebuilds.preview")(function* (input: ApplyItemRebuildInput) {
@@ -355,6 +369,7 @@ export class ItemRebuilds extends Context.Service<
                   toVersionNo: null,
                   refusal,
                   rows: [],
+                  breaks: [],
                   sizeChanged: false,
                   jobsToStart: [],
                   stepsOff: "",
@@ -376,6 +391,11 @@ export class ItemRebuilds extends Context.Service<
                 toVersionNo: made.versionNo,
                 refusal: null,
                 rows: rebuildRows(before, yield* sideOf(made)),
+                breaks: made.qtyBreaks.map(({ quantity, totalCostPer1000, priceEach }) => ({
+                  quantity,
+                  totalCostPer1000,
+                  priceEach,
+                })),
                 sizeChanged: rebuildChangesSize(stocked, made),
                 jobsToStart: done.jobsToStart,
                 stepsOff: unroutedText(made.jobNotes) ?? "",

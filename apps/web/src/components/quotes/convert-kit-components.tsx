@@ -1,14 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Quote, SpecComponentInput } from "@rl-one/domain";
 import { isItemNo } from "@rl-one/domain/literals";
-import { isPickedPart, type KittingInputs } from "@rl-one/domain/quoting";
+import { isPickedPart, type KittingInputs, kittingPartCost } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon, Trash2Icon } from "lucide-react";
+import { useEffect } from "react";
 import { ItemNumberField } from "@/components/kits/item-number-field";
 import { PartPicker } from "@/components/stock/part-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { queryIf } from "@/rpc/allowed";
+import { kitPartCostsQuery } from "@/rpc/quote-workflow";
 import { partsOfKindAtom } from "@/rpc/stock";
 
 /** One component row in the convert dialog: an item, or a bought-in part. */
@@ -20,6 +23,8 @@ export interface ComponentRow {
   readonly partId: number;
   readonly qtyPerKit: string;
   readonly unitCost: string;
+  /** The quote the part was priced on: its item fills in once that quote has become one. */
+  readonly quoteNo?: number;
 }
 
 export const newComponentRow = (kind: ComponentRow["kind"] = "spec"): ComponentRow => ({
@@ -36,15 +41,51 @@ const quotedRows = (quote: Pick<Quote, "quoteType" | "inputs">): ReadonlyArray<C
   if (quote.quoteType !== "kitting") return [];
   const parts = (quote.inputs as Partial<KittingInputs> | null)?.parts ?? [];
   return parts.filter(isPickedPart).map((p) => {
-    const cost = p.cost ?? p.costs[0]?.cost;
+    const cost = kittingPartCost(p, 1) ?? undefined;
     return {
-      ...newComponentRow(p.kind === "item" ? "spec" : "part"),
+      ...newComponentRow(p.kind === "part" ? "part" : "spec"),
+      ...(p.kind === "quote" && p.quoteNo ? { quoteNo: p.quoteNo } : {}),
       specNo: p.kind === "item" ? p.itemNo.trim().toUpperCase() : "",
       partId: p.kind === "part" ? p.partId : 0,
       qtyPerKit: String(p.per),
       unitCost: p.kind === "part" && cost !== undefined ? String(cost) : "",
     };
   });
+};
+
+/**
+ * The quotes a kit's parts are still on, and the item each has become (null for none yet): the
+ * rows of those that have one take its number.
+ */
+export const useQuotedParts = (
+  rows: ReadonlyArray<ComponentRow>,
+  onChange: (rows: ReadonlyArray<ComponentRow>) => void,
+): ReadonlyArray<{ readonly quoteNo: number; readonly name: string }> => {
+  const quoteNos = [...new Set(rows.flatMap((r) => (r.quoteNo ? [r.quoteNo] : [])))];
+  const looked = useAtomValue(
+    queryIf(quoteNos.length > 0, () => kitPartCostsQuery([], [], quoteNos)),
+  );
+  const found = AsyncResult.isSuccess(looked) ? (looked.value ?? []) : [];
+  const itemOf = (row: ComponentRow) =>
+    row.specNo === "" ? (found.find((f) => f.quoteNo === row.quoteNo)?.itemNo ?? null) : null;
+  const fillable = rows.some((r) => r.quoteNo !== undefined && itemOf(r) !== null);
+  useEffect(() => {
+    if (!fillable) return;
+    onChange(
+      rows.map((r) => {
+        const item = r.quoteNo === undefined ? null : itemOf(r);
+        // Filled in once: a number cleared or changed after that is somebody's own.
+        if (item === null) return r;
+        const { quoteNo: _, ...rest } = r;
+        return { ...rest, specNo: item };
+      }),
+    );
+  });
+  return found.flatMap((f) =>
+    f.quoteNo !== null && f.itemNo === null && rows.some((r) => r.quoteNo === f.quoteNo)
+      ? [{ quoteNo: f.quoteNo, name: f.name }]
+      : [],
+  );
 };
 
 /**
@@ -75,6 +116,11 @@ export const componentsOf = (
 ): { readonly components: Array<SpecComponentInput> } | { readonly error: string } => {
   const components: Array<SpecComponentInput> = [];
   for (const [index, row] of rows.entries()) {
+    if (row.quoteNo !== undefined && row.specNo.trim() === "") {
+      return {
+        error: `Component ${index + 1} is still a quote: convert that one first, or pick another item or remove the row.`,
+      };
+    }
     if (row.kind === "spec" ? row.specNo.trim() === "" : row.partId === 0) continue;
     const qtyPerKit = Number(row.qtyPerKit);
     if (!Number.isFinite(qtyPerKit) || qtyPerKit <= 0) {
@@ -109,14 +155,18 @@ export const componentsOf = (
  */
 export function PiecesNotMade({
   quote,
+  quoted,
   onLeave,
 }: {
   readonly quote: Pick<Quote, "quoteNo" | "set" | "customerCode">;
+  /** The parts the kit was priced on that are still quotes (`useQuotedParts`). */
+  readonly quoted: ReadonlyArray<{ readonly quoteNo: number; readonly name: string }>;
   readonly onLeave: () => void;
 }) {
-  const waiting = (quote.set?.parts ?? []).filter(
-    (p) => p.quoteNo !== quote.quoteNo && p.specNo === null,
-  );
+  const waiting = [
+    ...(quote.set?.parts ?? []).filter((p) => p.quoteNo !== quote.quoteNo && p.specNo === null),
+    ...quoted.map((q) => ({ quoteNo: q.quoteNo, reference: `for ${q.name}` })),
+  ];
   const link = "font-medium underline underline-offset-4";
   if (waiting.length > 0) {
     return (

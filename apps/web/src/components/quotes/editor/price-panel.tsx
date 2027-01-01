@@ -2,6 +2,7 @@ import type { PriceCurrency } from "@rl-one/domain";
 import {
   type CalcColumn,
   type CalcResult,
+  type CheaperQuantity,
   type ColumnsInput,
   changeFrom,
   type EarlierPrices,
@@ -13,6 +14,7 @@ import {
 } from "@rl-one/domain/quoting";
 import { PlusIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import {
+  Fragment,
   type KeyboardEvent,
   type MutableRefObject,
   type ReactNode,
@@ -78,6 +80,8 @@ export function PricePanel({
   onPriceChange,
   onPricesKept,
   onSentChange,
+  cheaper = [],
+  onAddQuantity,
   pricing,
   children,
   className,
@@ -120,6 +124,10 @@ export function PricePanel({
   readonly onPricesKept?: ((columns: ReadonlyArray<CalcColumn>) => void) | undefined;
   /** Left out, the rows have no Send tick. */
   readonly onSentChange?: ((column: CalcColumn, sent: boolean) => void) | undefined;
+  /** The breaks a larger quantity beats on total cost, said under each. */
+  readonly cheaper?: ReadonlyArray<CheaperQuantity>;
+  /** Adds the larger quantity as a break. */
+  readonly onAddQuantity?: ((qty: number) => void) | undefined;
   /** The margin for all breaks, under the rows. */
   readonly pricing?: ReactNode;
   /** The facts, warnings and suggestions under that. */
@@ -281,30 +289,43 @@ export function PricePanel({
           </thead>
           <tbody ref={body} onKeyDown={onKeyDown}>
             {rows.map((r) => (
-              <PriceRow
-                // Rows are positional: a quantity can repeat while it is typed.
-                key={r.place}
-                row={r}
-                sent={!unsent.includes(r.key)}
-                only={columns.values.length <= 1 && r.place !== "small"}
-                {...{
-                  unit,
-                  sqft,
-                  earlier,
-                  minMarginPct,
-                  readOnly,
-                  showPrices,
-                  showCosts,
-                  showMargins,
-                  currency,
-                  onValueChange,
-                  onRemove,
-                  onGpChange,
-                  restorePoint,
-                  onPriceChange,
-                  onSentChange,
-                }}
-              />
+              // Rows are positional: a quantity can repeat while it is typed.
+              <Fragment key={r.place}>
+                <PriceRow
+                  row={r}
+                  sent={!unsent.includes(r.key)}
+                  only={columns.values.length <= 1 && r.place !== "small"}
+                  {...{
+                    unit,
+                    sqft,
+                    earlier,
+                    minMarginPct,
+                    readOnly,
+                    showPrices,
+                    showCosts,
+                    showMargins,
+                    currency,
+                    onValueChange,
+                    onRemove,
+                    onGpChange,
+                    restorePoint,
+                    onPriceChange,
+                    onSentChange,
+                  }}
+                />
+                {showPrices && (
+                  <MoreCostsLess
+                    row={r}
+                    cheaper={cheaper.find((c) => c.columnKey === r.key)}
+                    onAdd={
+                      readOnly ||
+                      rows.some((x) => x.value === cheaper.find((c) => c.columnKey === r.key)?.qty)
+                        ? undefined
+                        : onAddQuantity
+                    }
+                  />
+                )}
+              </Fragment>
             ))}
           </tbody>
         </table>
@@ -382,6 +403,41 @@ const sameMargin = (a: number, b: number) => Math.abs(a - b) < 0.05;
 
 /** A gross profit as typed: 30, 32.5, 33.333. */
 const gpText = (v: number) => String(Math.round(v * 1000) / 1000);
+
+/** Under a break whose total is more than a larger quantity's: which one, why, and "Add" for it. */
+function MoreCostsLess({
+  row,
+  cheaper,
+  onAdd,
+}: {
+  readonly row: BreakRow;
+  readonly cheaper: CheaperQuantity | undefined;
+  readonly onAdd?: ((qty: number) => void) | undefined;
+}) {
+  // A typed price may already have put it right.
+  if (!cheaper || !row.priced || row.priced.total - cheaper.total < 1) return null;
+  return (
+    <tr>
+      <td colSpan={7} className="border-b px-3 pb-1.5" data-testid="more-costs-less">
+        <div className="bg-warning-soft text-warning-ink flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2.5 py-1.5 text-xs">
+          <span className="min-w-0 flex-1 basis-48">
+            <span className="font-medium">
+              {intText(row.value)} costs more in total than {intText(cheaper.qty)}:{" "}
+              {formatMoney(row.priced.total)} against {formatMoney(cheaper.total)}.
+            </span>{" "}
+            {cheaper.why}
+          </span>
+          {onAdd && (
+            <Button type="button" size="xs" variant="outline" onClick={() => onAdd(cheaper.qty)}>
+              <PlusIcon />
+              Add {intText(cheaper.qty)}
+            </Button>
+          )}
+        </div>
+      </td>
+    </tr>
+  );
+}
 
 function PriceRow({
   row,

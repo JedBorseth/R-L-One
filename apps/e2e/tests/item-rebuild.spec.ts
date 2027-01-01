@@ -39,12 +39,12 @@ async function oldDieCut(request: APIRequestContext) {
     supplierMaterialId,
     route: [{ seq: 10, machineCode }],
   });
-  await rpc(request, "setSpecQtyBreaks", { specNo, breaks: [{ quantity: 1000, priceEach: 1.5 }] });
+  await rpc(request, "setSpecQtyBreaks", { specNo, breaks: [{ quantity: 1000, priceEach: 15 }] });
   await rpc(request, "setSpecStatus", { specNo, status: "approved" });
   const { line } = await rpc<{ line: { partId: number } }>(request, "createOrderFromSpec", {
     specNo,
     quantity: 1000,
-    price: 1.5,
+    price: 15,
     dueOn: businessDaysFromToday(10),
   });
   await rpc(request, "adjustStock", {
@@ -116,7 +116,13 @@ test("rebuilds an old item from a quote of it, on the same item number", async (
   await table.getByRole("checkbox", { name: /stay the same/ }).check();
   await expect(table.getByRole("row", { name: /^Die number/ })).toContainText("ZZ-D7");
   await expect(table.getByRole("row", { name: /^Job notes/ })).toContainText("ZZ stack face down");
-  await expect(table.getByRole("row", { name: /^Price each/ })).toContainText("$1.50");
+  await expect(table.getByRole("row", { name: /^Price each/ })).toContainText("$15.00");
+
+  // What it sells at is beside what it now costs; well above, nothing needs agreeing to.
+  await expect(
+    apply.getByRole("table", { name: "Prices against the new cost" }).getByRole("row").nth(1),
+  ).toContainText("1,000");
+  await expect(apply.getByRole("note", { name: "Below cost" })).toHaveCount(0);
 
   // The stock is asked about before it can be applied.
   const submit = apply.getByRole("button", { name: `Apply to item ${specNo}` });
@@ -180,7 +186,7 @@ test("an old slotted box whose style is keyed by hand stays that style", async (
     });
     await rpc(request, "setSpecQtyBreaks", {
       specNo,
-      breaks: [{ quantity: 1000, priceEach: 1.5 }],
+      breaks: [{ quantity: 1000, priceEach: 0.05 }],
     });
     await rpc(request, "setSpecStatus", { specNo, status: "approved" });
 
@@ -194,6 +200,11 @@ test("an old slotted box whose style is keyed by hand stays that style", async (
     const apply = page.getByRole("dialog");
     await expect(apply.getByRole("combobox", { name: "Style" })).toHaveText(/^0201 · /);
     const submit = apply.getByRole("button", { name: `Apply to item ${specNo}` });
+    // Its old price is below what it now costs: both are said, and agreed to, before it applies.
+    const below = apply.getByRole("note", { name: "Below cost" });
+    await expect(below).toContainText("$0.05", { timeout: 15_000 });
+    await expect(submit).toBeDisabled();
+    await below.getByRole("checkbox", { name: "Apply it at these prices anyway" }).check();
     await expect(submit).toBeEnabled({ timeout: 15_000 });
     await submit.click();
     await expect(page.getByText(`Item ${specNo}.1 is rebuilt`)).toBeVisible({ timeout: 15_000 });

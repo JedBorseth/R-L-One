@@ -96,9 +96,10 @@ export async function newPriceBook(request: APIRequestContext) {
 
 /**
  * A board grade only this test quotes ("ECT" + six random digits, C flute), a mill that sells
- * it, and a price book for it from that mill. Returns the grade key and the book's code.
+ * it, and a price book for it from that mill, or from the supplier `pricedBy`. Returns the
+ * grade key and the book's code.
  */
-export async function boardOnFile(request: APIRequestContext) {
+export async function boardOnFile(request: APIRequestContext, pricedBy?: string) {
   const grade = `ECT${100000 + Math.floor(Math.random() * 899999)}`;
   const mill = testCode(10);
   await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
@@ -115,7 +116,7 @@ export async function boardOnFile(request: APIRequestContext) {
   await rpc(request, "upsertPriceBook", {
     code: book,
     name: `ZZ Convert ${book}`,
-    supplierCode: mill,
+    supplierCode: pricedBy ?? mill,
     currency: "CAD",
     effectiveDate: businessToday(),
     active: true,
@@ -139,7 +140,7 @@ export async function boardOnFile(request: APIRequestContext) {
       setup: [],
     },
   });
-  return { grade, book, mill, supplierMaterialId: price.id };
+  return { grade, book, mill, materialId: material.id, supplierMaterialId: price.id };
 }
 
 export interface QuoteRef {

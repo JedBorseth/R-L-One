@@ -209,6 +209,11 @@ export interface QuoteDescription {
   readonly colours?: number;
   /** Which colours, when the quote says; printed by name beside the count. */
   readonly inks?: ReadonlyArray<PrintInk>;
+  /**
+   * How it is joined ("Glued", "Stitched", "Taped"), when the quote's machines or steps say. What
+   * the customer's copy prints in its Join column when the quote's copy leaves it blank.
+   */
+  readonly join?: string;
 }
 
 /** A machine step of the job, in process order. `machineKey` is a key of the engine's rate table. */

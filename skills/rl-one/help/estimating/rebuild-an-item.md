@@ -41,6 +41,9 @@ if the later one is not wanted: it is marked dead.
 5. Check the board, style and die number, and pick a machine for any step that asks for one.
 6. **Prices**: keep the item's prices and charges, or use the quote's. The quote's must be approved
    first if your quotes need approval: use **Submit for approval…** in the menu on the quote's status.
+   **Prices against the new cost** lists each quantity's price beside what the item now costs (for staff
+   who see both). If one is **Below cost**, use the quote's prices, or tick **Apply it at these prices
+   anyway**.
 7. **Approve the new version** (needs `quotes.approve`): ticked, new orders use it straight away. Left
    off, it waits as a pending version.
 8. If the old version has stock, say whether it moves to the new version. Leave it if the product on

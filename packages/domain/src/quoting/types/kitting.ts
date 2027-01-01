@@ -72,16 +72,20 @@ export interface KittingCost {
 /** An item made here or a part bought in, and how many of it go in one kit. */
 export interface KittingPart {
   readonly id: string;
-  readonly kind: "item" | "part";
+  readonly kind: "item" | "part" | "quote";
   /** The item's number; "" until one is picked, and for a bought-in part. */
   readonly itemNo: string;
   /** The bought-in part; 0 until one is picked, and for an item. */
   readonly partId: number;
+  /** The quote it is priced on, for a part that is no item yet; left out for the others. */
+  readonly quoteNo?: number;
   /** What it is, for the costing rows and the customer's requirements. */
   readonly name: string;
   readonly per: number;
   /** What one costs, typed; null takes `costs`. */
   readonly cost: number | null;
+  /** What one costs when so many kits are made, typed for each; takes the place of `cost`. */
+  readonly costAt?: ReadonlyArray<{ readonly kits: number; readonly cost: number }>;
   /** What one costs at each quantity, as RL One had it when the part was picked. */
   readonly costs: ReadonlyArray<{ readonly qty: number; readonly cost: number }>;
 }
@@ -172,24 +176,71 @@ export const newKittingPart = (
 
 /** Whether a row names something yet; one that doesn't costs nothing and is not converted. */
 export const isPickedPart = (p: KittingPart) =>
-  p.kind === "item" ? p.itemNo.trim() !== "" : p.partId > 0;
+  p.kind === "item"
+    ? p.itemNo.trim() !== ""
+    : p.kind === "quote"
+      ? num(p.quoteNo) > 0
+      : p.partId > 0;
 
 const partName = (p: KittingPart) =>
-  p.kind === "item"
-    ? [p.itemNo.trim(), p.name].filter((s) => s !== "").join(" · ")
-    : p.name || "Bought-in part";
+  p.kind === "quote"
+    ? p.name || "Quoted part"
+    : p.kind === "item"
+      ? [p.itemNo.trim(), p.name].filter((s) => s !== "").join(" · ")
+      : p.name || "Bought-in part";
 
 /**
- * What one of a part costs when `kits` are made: the cost typed, else the item's at the quantity
- * they need, which is its break at or below that (a smaller run than any takes the smallest
- * break). Null when nothing says.
+ * What one of a part costs when `kits` are made: the cost typed (for that many kits, when each
+ * quantity has its own), else the item's or the part's quote's at the quantity they need, which
+ * is its break at or below that (a smaller run than any takes the smallest break). Null when
+ * nothing says.
  */
 export const kittingPartCost = (p: KittingPart, kits: number): number | null => {
+  if (p.costAt !== undefined) return atOrBelow(p.costAt, (c) => c.kits, kits)?.cost ?? null;
   if (p.cost !== null) return p.cost;
-  const breaks = [...p.costs].sort((a, b) => a.qty - b.qty);
-  const need = kits * p.per;
-  return (breaks.filter((b) => b.qty <= need).at(-1) ?? breaks[0])?.cost ?? null;
+  return atOrBelow(p.costs, (c) => c.qty, kits * p.per)?.cost ?? null;
 };
+
+/** The entry at the largest quantity that is not over `quantity`, else the smallest one. */
+const atOrBelow = <T>(
+  list: ReadonlyArray<T>,
+  of: (x: T) => number,
+  quantity: number,
+): T | undefined => {
+  const sorted = [...list].sort((a, b) => of(a) - of(b));
+  return sorted.filter((x) => of(x) <= quantity).at(-1) ?? sorted[0];
+};
+
+/** The part costs a kit's quantities can't be trusted at, for the warnings. */
+const costDoubts = (parts: ReadonlyArray<KittingPart>, quantities: ReadonlyArray<number>) =>
+  parts.flatMap((p) => {
+    const least = Math.min(...p.costs.map((c) => c.qty));
+    if (p.costAt === undefined && p.cost !== null) {
+      return quantities.length > 1 && p.cost > 0
+        ? [
+            `${partName(p)}: the $${unitText(p.cost)} typed is used at every quantity${
+              p.costs.length > 1
+                ? `, where its own costing is ${quantities
+                    .map((q) => {
+                      const own = kittingPartCost({ ...p, cost: null }, q);
+                      return `$${unitText(own ?? 0)} at ${intText(q)}`;
+                    })
+                    .join(", ")}. Clear it to use those`
+                : ""
+            }.`,
+          ]
+        : [];
+    }
+    const short = p.costAt === undefined ? quantities.filter((q) => q * p.per < least) : [];
+    // A bought-in part's one cost is at 1, so nothing is under it.
+    return p.costs.length > 0 && short.length > 0
+      ? [
+          `${partName(p)} is costed from ${intText(least)} up, so ${short.map(intText).join(", ")} kits take that cost, which is too low for a smaller run.`,
+        ]
+      : [];
+  });
+
+const unitText = (v: number) => roundUnitPrice(v).toFixed(3);
 
 const div = (a: number, b: number) => (b && Number.isFinite(b) ? a / b : 0);
 
@@ -228,7 +279,8 @@ const calc = (I: KittingInputs, _ctx: QuotingContext): CalcResult => {
       "Nothing is in the kit yet, so the price is the labour alone. Add the items and bought-in parts, unless the customer supplies them all.",
     );
   }
-  const noCost = parts.filter((p) => p.cost === null && p.costs.length === 0).map(partName);
+  const noCost = parts.filter((p) => kittingPartCost(p, 1) === null).map(partName);
+  warnings.push(...costDoubts(parts, quantities(I)));
   if (!I.lines.length && !I.costs.length && !I.priceExtras?.length && !I.rateExtras?.length)
     warnings.push("Add a labour line to price the kitting.");
   for (const l of I.lines) {
@@ -344,8 +396,16 @@ const describe = (I: KittingInputs): QuoteDescription => ({
   title: I.desc ? `Kitting: ${I.desc}` : "Kitting",
   dims: null,
   dimsAre: null,
+  // Kits with parts say what is in one, whether or not anybody wrote it out again.
   lines: [
-    I.desc ? `Kitting: ${I.desc}` : "Kitting (labour)",
+    I.desc
+      ? `Kitting: ${I.desc}`
+      : (I.parts ?? []).some(isPickedPart)
+        ? "Kit, packed"
+        : "Kitting (labour)",
+    ...(I.parts ?? [])
+      .filter((p) => isPickedPart(p) && p.per > 0)
+      .map((p) => `${num(p.per)} × ${p.name || partName(p)}`),
     ...I.lines.map((l) => l.task).filter(Boolean),
   ],
   boardLabel: null,
@@ -455,12 +515,22 @@ const normalize = (raw: unknown, ctx: QuotingContext): KittingInputs => {
     const id = str(o.id);
     parts.push({
       id: id && !parts.some((x) => x.id === id) ? id : nextKittingId("p", parts),
-      kind: o.kind === "part" ? "part" : "item",
+      kind: o.kind === "part" || o.kind === "quote" ? o.kind : "item",
+      ...(num(o.quoteNo) > 0 ? { quoteNo: Math.round(num(o.quoteNo)) } : {}),
       itemNo: str(o.itemNo),
       partId: Math.max(0, Math.round(num(o.partId))),
       name: str(o.name),
       per: Math.max(0, num(o.per)),
       cost: typeof o.cost === "number" && o.cost >= 0 ? o.cost : null,
+      ...(Array.isArray(o.costAt)
+        ? {
+            costAt: o.costAt.flatMap((c) =>
+              isRecord(c) && num(c.kits) > 0 && typeof c.cost === "number" && c.cost >= 0
+                ? [{ kits: num(c.kits), cost: c.cost }]
+                : [],
+            ),
+          }
+        : {}),
       costs: (Array.isArray(o.costs) ? o.costs : []).flatMap((c) =>
         isRecord(c) && num(c.qty) > 0 && typeof c.cost === "number" && c.cost >= 0
           ? [{ qty: num(c.qty), cost: c.cost }]

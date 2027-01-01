@@ -1,4 +1,5 @@
 import type { QuoteTypeId } from "../Quote.ts";
+import { type CheaperQuantity, cheaperQuantities } from "./cheaper-more.ts";
 import {
   applyMinimumPerBreak,
   emptyResult,
@@ -32,7 +33,8 @@ import {
 } from "./types/boxes.ts";
 import { customEngine, customRates } from "./types/custom.ts";
 import { customLaminationEngine, customLaminationSheetType } from "./types/custom-lamination.ts";
-import { withCutterFit } from "./types/cutter-fit.ts";
+import { withBlankFit, withCutterFit } from "./types/cutter-fit.ts";
+import { RATED_CUTTERS, withCutterRate } from "./types/cutter-rates.ts";
 import { type DieProcess, withDieProcesses } from "./types/die-processes.ts";
 import { kittingEngine } from "./types/kitting.ts";
 import { laminationEngine, laminationSheetType } from "./types/lamination.ts";
@@ -52,6 +54,7 @@ import {
   withOtherAssembly,
 } from "./types/partition.ts";
 import { sheeterEngine } from "./types/sheeter.ts";
+import { withPadPrice } from "./types/sheeter-as-pad.ts";
 import type {
   BaseInputs,
   CalcColumn,
@@ -66,6 +69,7 @@ export * from "./board.ts";
 export * from "./board-breaks.ts";
 export * from "./board-list.ts";
 export * from "./change-type.ts";
+export * from "./cheaper-more.ts";
 export * from "./common.ts";
 export * from "./converted-item.ts";
 export * from "./copied-rates.ts";
@@ -99,6 +103,8 @@ export * from "./types/boxes.ts";
 export * from "./types/custom.ts";
 export * from "./types/custom-centres.ts";
 export * from "./types/custom-lamination.ts";
+export { FITS_MACHINES } from "./types/cutter-fit.ts";
+export * from "./types/cutter-rates.ts";
 export * from "./types/die-processes.ts";
 export * from "./types/kitting.ts";
 export * from "./types/lamination.ts";
@@ -127,6 +133,17 @@ const pricedFrom = <I extends BaseInputs>(
 const boxHourly = (engine: QuoteEngine<BoxesInputs>) =>
   withHourlyRate(engine, (col) => num(col.values.material) + num(col.values.insertCharge));
 
+/** A box made on the machines ticked, with whether its blank goes through them. */
+const fittedBox = (engine: QuoteEngine<BoxesInputs>) =>
+  withBlankFit(
+    engine,
+    (inputs, ctx) =>
+      boxesRatesOf(ctx)
+        .machines.filter((m) => inputs.machines[m.key])
+        .map((m) => ({ label: m.label, code: m.machineCode })),
+    (inputs, ctx) => boxGeometry(inputs, boxesRatesOf(ctx), ctx.settings, "").blank,
+  );
+
 /**
  * A process's own number out and sheet on a quote with a finished size and trim: the die laid out
  * for that many, its trim what the sheet leaves. null when it says neither, or the die does not
@@ -149,7 +166,11 @@ const dieSheetOnProcess = (
 /** Die cut boxes on a process: its cutter, stripping and die, on its own sheet when it has one. */
 const boxCutterCode = (cutter: DieCutter, ctx: QuotingContext) =>
   boxesRatesOf(ctx).machines.find((m) => m.key === cutter)?.machineCode;
-const fittedDieCut = withCutterFit(diecutEngine, (inputs) => inputs.dcMachine, boxCutterCode);
+const fittedDieCut = withCutterRate(
+  withCutterFit(diecutEngine, (inputs) => inputs.dcMachine, boxCutterCode),
+  "Boxes",
+  (inputs) => [inputs.dcMachine],
+);
 const dieCutBoxes = withDieProcesses<BoxesInputs>(fittedDieCut, {
   isDieCut: () => true,
   cutters: DIE_CUTTERS,
@@ -175,11 +196,20 @@ const dieCutBoxes = withDieProcesses<BoxesInputs>(fittedDieCut, {
   },
 });
 
-const fittedPartitions = withCutterFit<PartitionInputs>(
-  partitionEngine,
-  (inputs) => (partitionMachinesOn(inputs)[inputs.dcMachine] ? inputs.dcMachine : null),
-  (cutter, ctx) => (cutter === "jumbo" ? null : partitionRates(ctx).machines[cutter].machineCode),
+const fittedPartitions = withCutterRate(
+  withCutterFit<PartitionInputs>(
+    partitionEngine,
+    (inputs) => (partitionMachinesOn(inputs)[inputs.dcMachine] ? inputs.dcMachine : null),
+    (cutter, ctx) => (cutter === "jumbo" ? null : partitionRates(ctx).machines[cutter].machineCode),
+  ),
+  "Partitions",
+  (inputs) => (partitionMachinesOn(inputs)[inputs.dcMachine] ? [inputs.dcMachine] : []),
 );
+
+/** The die cutters a Custom quote's operations run on, of those its own rate table prices. */
+const customCutters = (inputs: {
+  readonly ops: ReadonlyArray<{ readonly workcenterId: string }>;
+}) => RATED_CUTTERS.filter((cutter) => inputs.ops.some((op) => op.workcenterId === `wc_${cutter}`));
 const partitions = withDieProcesses<PartitionInputs>(fittedPartitions, {
   isDieCut: (inputs) => partitionMachinesOn(inputs)[inputs.dcMachine],
   cutters: PARTITION_DIE_CUTTERS,
@@ -242,10 +272,14 @@ const laminated = <I extends LaminationDieCutInputs & LaminationGluingInputs>(
           withHourlyRate(
             withLaminationGluing(
               withDieProcesses(
-                withCutterFit(
-                  withLaminationDieCut(engine, opts.sheet),
-                  (inputs) => inputs.dieCut?.machine ?? null,
-                  boxCutterCode,
+                withCutterRate(
+                  withCutterFit(
+                    withLaminationDieCut(engine, opts.sheet),
+                    (inputs) => inputs.dieCut?.machine ?? null,
+                    boxCutterCode,
+                  ),
+                  "Boxes",
+                  (inputs) => (inputs.dieCut ? [inputs.dieCut.machine] : []),
                 ),
                 {
                   isDieCut: (inputs) => inputs.dieCut !== undefined,
@@ -287,11 +321,11 @@ const perPiece = (col: CalcColumn, ...keys: ReadonlyArray<string>) =>
  */
 // biome-ignore lint/suspicious/noExplicitAny: each engine has its own inputs type.
 export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
-  slotted: priced(boxHourly(slottedEngine)),
+  slotted: priced(boxHourly(fittedBox(slottedEngine))),
   pad: priced(withJobPrint(boxHourly(padEngine), (inputs) => inputs.rollStock !== undefined)),
-  tray: priced(boxHourly(trayEngine)),
-  wrap: priced(boxHourly(wrapEngine)),
-  specialty: priced(boxHourly(specialtyEngine)),
+  tray: priced(boxHourly(fittedBox(trayEngine))),
+  wrap: priced(boxHourly(fittedBox(wrapEngine))),
+  specialty: priced(boxHourly(fittedBox(specialtyEngine))),
   diecut: priced(boxHourly(dieCutBoxes)),
   partition: priced(
     withJobPrint(
@@ -311,7 +345,7 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
     priced(
       withJobPrint(
         withHourlyRate(
-          sheeterEngine,
+          withPadPrice(sheeterEngine, padEngine),
           (col, inputs) =>
             (num(col.values.costSheet) + num(col.values.transportSheet)) *
             (inputs.laminate ? 2 : 1),
@@ -362,7 +396,7 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
       (ctx) => customRates(ctx).minOrderCharge,
       withMsfBands(
         withBoardNearBreaks(
-          withHourlyRate(customEngine, (col) =>
+          withHourlyRate(withCutterRate(customEngine, "Custom", customCutters), (col) =>
             perPiece(col, "boardCost", "insertCharge", "extrasCost", "toolingCost", "freightCost"),
           ),
         ),
@@ -436,6 +470,19 @@ export const runEngine = (
 /** `runEngine` on the engine of the quote's type. */
 export const runQuote = (id: QuoteTypeId, rawInputs: unknown, ctx: QuotingContext): QuoteRun =>
   runEngine(quoteEngine(id), rawInputs, ctx);
+
+/** The breaks of a quote that a larger quantity beats on total cost (`cheaper-more.ts`). */
+export const cheaperForQuote = (
+  id: QuoteTypeId,
+  { inputs, result }: Pick<QuoteRun, "inputs" | "result">,
+  ctx: QuotingContext,
+): ReadonlyArray<CheaperQuantity> =>
+  cheaperQuantities(
+    inputs,
+    result,
+    (at) => runQuote(id, at, ctx).result,
+    num(boxesRatesOf(ctx).smallSqft),
+  );
 
 /**
  * The job at the quote's second price (`CalcResult.otherPrice`), as sold and as made: its inputs,

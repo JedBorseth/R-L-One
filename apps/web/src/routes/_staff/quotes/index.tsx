@@ -185,6 +185,16 @@ function QuotesPage() {
         <QuoteQuickLook
           quoteNo={search.quote}
           link={(quote) => ({ to: "/quotes", search: { ...search, quote } })}
+          onNext={
+            search.tab === "approval"
+              ? (quote) =>
+                  navigate({
+                    search: (s) => ({ ...s, quote }),
+                    replace: true,
+                    resetScroll: false,
+                  })
+              : undefined
+          }
           onClose={() => navigate({ search: ({ quote: _, ...s }) => s, resetScroll: false })}
         />
       </ClientOnly>

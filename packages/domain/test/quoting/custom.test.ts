@@ -546,7 +546,11 @@ describe("custom engine: inputs, rates, describe, item", () => {
     const d = customEngine.describe(I, ctx);
     expect(d.title).toBe("Display 24 × 12 × 60 ID");
     expect(d.dims).toEqual({ length: 24, width: 12, depth: 60 });
-    expect(d.lines).toEqual(["Display · 24 × 12 × 60 in (inside)", "Material: Base: ZZ ECT32"]);
+    expect(d.lines).toEqual([
+      "Display · 24 × 12 × 60 in (inside)",
+      "Material: Base: ZZ ECT32",
+      "Printed",
+    ]);
     expect(d.boardLabel).toBe("ZZ ECT32");
 
     const r = customEngine.calc(I, ctx);

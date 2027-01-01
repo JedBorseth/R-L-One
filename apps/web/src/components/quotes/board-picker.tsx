@@ -42,6 +42,7 @@ import {
 import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AddBoardDialog } from "./add-board-dialog";
+import { gradeChangeText, type WallChange, withFlute } from "./flute-change";
 import { HexBoard, HexButton, type HexOffer } from "./hex-board";
 import { PriceBookLink } from "./price-book-link";
 
@@ -131,6 +132,8 @@ export function BoardPicker({
   const [adding, setAdding] = useState(false);
   /** What the last change did to the upgrades priced per liner: lowered or taken off. */
   const [lowered, setLowered] = useState<ReadonlyArray<string>>([]);
+  /** The board the last change of wall replaced, to give back on the way back. */
+  const [wallChange, setWallChange] = useState<WallChange<Spec> | null>(null);
   /** The book board a typed one or hex replaced, to go back to. */
   const [replaced, setReplaced] = useState<BoardSpec | null>(null);
 
@@ -162,10 +165,11 @@ export function BoardPicker({
   const sel = s.supplier !== "auto" ? board.books.find((b) => b.code === s.supplier) : undefined;
 
   /** Saves the board, its per-liner upgrades kept to the liners it still has, and says so. */
-  const commit = (next: Spec) => {
+  const commit = (next: Spec, also: ReadonlyArray<string> = []) => {
     const fitted = fitLinerUpgrades(board, s, next);
-    setLowered(fitted.changes);
+    setLowered([...also, ...fitted.changes]);
     onChange(clean(fitted.spec));
+    return fitted.spec;
   };
 
   const priceLine = supplied ? (
@@ -331,19 +335,19 @@ export function BoardPicker({
     (l) => l.value === "kraft" || anyOffers(l.value) || s.liner === l.value,
   );
 
-  /** Picks a flute and the wall it is in; a new wall keeps the grade when that wall sells it. */
+  /**
+   * Picks a flute and the wall it is in. A new wall keeps the grade when that wall sells it, and
+   * says so when it doesn't; going back to the wall gives back the board it had.
+   */
   const setFlute = (flute: string, w: Wall) => {
-    if (w === s.wall) {
-      commit({ ...s, flute });
-      return;
-    }
-    const gs = board.grades(w);
-    const grade = gs.some((g) => g.key === s.grade)
-      ? s.grade
-      : gs.some((g) => g.key === DEFAULT_BOARD_GRADE[w])
-        ? DEFAULT_BOARD_GRADE[w]
-        : (gs[0]?.key ?? "");
-    commit({ ...s, wall: w, grade, flute });
+    const { spec, gradeWas } = withFlute(board, s, flute, w, wallChange);
+    const after = commit(
+      spec,
+      gradeWas === null
+        ? []
+        : [gradeChangeText(board, s, spec, msf ?? 0, (n) => boardMoney(n, "CAD"))],
+    );
+    if (w !== s.wall) setWallChange({ before: s, after });
   };
 
   const addOption = (o: UpgradeMenuOption) => {

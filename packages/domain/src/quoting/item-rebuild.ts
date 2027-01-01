@@ -17,7 +17,7 @@ import { BOX_STYLES } from "./types/boxes/geometry.ts";
 import type { BoxesInputs, BoxStyleId } from "./types/boxes/inputs.ts";
 import { inksOfItem } from "./types/boxes/print.ts";
 import { boxesRatesOf } from "./types/boxes.ts";
-import type { CustomInputs } from "./types/custom.ts";
+import { type CustomInputs, type CustomOp, customRatesInUse, newCustomOp } from "./types/custom.ts";
 import type { CustomLaminationInputs } from "./types/custom-lamination.ts";
 import type { LaminationInputs } from "./types/lamination.ts";
 import { type PartitionCell, partitionRates } from "./types/partition/rates.ts";
@@ -334,6 +334,49 @@ const seedLamination = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingC
   };
 };
 
+/**
+ * A Custom quote's steps with the machines of the item's route: one that names no machine takes
+ * the next of the route's that no step runs on, with its own times, and those left are added at
+ * the machine's usual ones.
+ */
+const customStepsOfItem = (
+  ops: ReadonlyArray<CustomOp>,
+  facts: Pick<ItemRebuildFacts, "routeMachineCodes">,
+  ctx: QuotingContext,
+): { readonly ops: ReadonlyArray<CustomOp>; readonly added: ReadonlyArray<string> } => {
+  const R = customRatesInUse(ctx);
+  const plain = (code: string | null | undefined) => (code ?? "").trim().toUpperCase();
+  const centreOf = (op: CustomOp) => R.workcenters.find((w) => w.key === op.workcenterId);
+  const has = new Set(ops.map((op) => plain(centreOf(op)?.machineCode)));
+  const left = [...new Set(facts.routeMachineCodes.map(plain))].flatMap((code) => {
+    const centre =
+      code === "" || has.has(code)
+        ? undefined
+        : R.workcenters.find((w) => plain(w.machineCode) === code);
+    return centre ? [centre] : [];
+  });
+  const added = left.map((w) => w.name);
+  const named = ops.map((op) => {
+    if (centreOf(op) !== undefined) return op;
+    const centre = left.shift();
+    if (centre === undefined) return op;
+    const fresh = newCustomOp(R, centre.key);
+    return {
+      ...op,
+      workcenterId: centre.key,
+      desc: op.desc.trim() === "" ? fresh.desc : op.desc,
+      ...(op.runPerHr > 0
+        ? {}
+        : {
+            setupMin: op.setupMin || fresh.setupMin,
+            runPerHr: fresh.runPerHr,
+            basis: fresh.basis,
+          }),
+    };
+  });
+  return { ops: [...named, ...left.map((w) => newCustomOp(R, w.key))], added };
+};
+
 /** The types whose sizes are the item's but whose make-up only the person knows. */
 const seedOther = (
   type: "sheeter" | "custom_lamination" | "custom" | "kitting",
@@ -362,6 +405,7 @@ const seedOther = (
           style: facts.styleText || "Custom",
           dims: { L: facts.lengthIn, W: facts.widthIn, D: facts.depthIn },
           blank: w > 0 && l > 0 ? { w, l } : null,
+          ops: customStepsOfItem((d as unknown as CustomInputs).ops, facts, ctx).ops,
           ...(facts.dieRef ? { dieRef: facts.dieRef } : {}),
           board: lines.map((line, i) =>
             i === 0
@@ -481,6 +525,24 @@ export const costingAsItemIs = (
   engines: Engines,
   ctx: QuotingContext,
 ): { readonly inputs: BaseInputs; readonly notes: ReadonlyArray<string> } => {
+  if (type === "custom") {
+    // The style and the machines are the item's, whatever words the old costing had for them.
+    const was = costed as unknown as CustomInputs;
+    const { ops, added } = customStepsOfItem(was.ops, item, ctx);
+    const style = item.styleText.trim() || was.style;
+    const changes = [
+      ...(style === was.style ? [] : [`style ${was.style} → ${style}`]),
+      ...(added.length === 0 ? [] : [`machines from its route: ${added.join(", ")}`]),
+    ];
+    return changes.length === 0
+      ? { inputs: costed, notes: [] }
+      : {
+          inputs: engines.custom.normalize({ ...was, style, ops }, ctx),
+          notes: [
+            `Filled in as the item is now: ${changes.join("; ")}. Check the times of each step.`,
+          ],
+        };
+  }
   const was = costed as unknown as BoxesInputs;
   if (!isBoxType(type) || was.rollStock) return { inputs: costed, notes: [] };
   const facts = withLayout(item);

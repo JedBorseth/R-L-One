@@ -1041,7 +1041,7 @@ export const QuoteCopyPrices = Schema.Literals(["both", "own", "other"]);
 export type QuoteCopyPrices = typeof QuoteCopyPrices.Type;
 
 /** The joins a quote offers; the field takes any text, and a quote keeps the one it has. */
-export const QUOTE_JOINS = ["Glued", "Stitched", "Unglued"] as const;
+export const QUOTE_JOINS = ["Glued", "Stitched", "Taped", "Unglued"] as const;
 
 /**
  * What the customer's copy carries besides the prices (rl-erp's quote PDF, a copy of the
@@ -1275,13 +1275,18 @@ export const QuoteTooling = Schema.Struct({
 });
 export type QuoteTooling = typeof QuoteTooling.Type;
 
-/** What an item (`itemNo`) or a bought-in part (`partId`) costs each, for a kitted quote. */
+/**
+ * What an item (`itemNo`), a bought-in part (`partId`) or a part still on its own quote
+ * (`quoteNo`) costs each, for a kitted quote.
+ */
 export class KitPartCost extends Schema.Class<KitPartCost>("KitPartCost")({
   itemNo: Schema.NullOr(ItemNo),
   partId: Schema.NullOr(RowId),
+  /** With `itemNo` too once the quote has become an item. */
+  quoteNo: Schema.NullOr(QuoteNo),
   name: Schema.String,
   /**
-   * An item's cost at each quantity it is priced at; one for a bought-in part, at 1: what the
+   * An item's or a quote's cost at each quantity it is priced at; one for a bought-in part, at 1: what the
    * stock on hand cost, else what a kit last said it costs. Empty when nothing says, and for
    * staff who see neither costs nor a quote's workings.
    */
@@ -1821,8 +1826,8 @@ export const ConvertQuoteInput = Schema.Struct({
       sendForBoardDecision: Schema.optionalKey(Schema.Boolean),
       /**
        * Bill the truck freight the quote works out beside its price
-       * (`QuoteConversionPreview.freight`) as a charge on the order. Omit for what the customer's
-       * copy says: charged when it shows the price delivered.
+       * (`QuoteConversionPreview.freight`) as a charge on the order. Billed when omitted: it is
+       * part of what was quoted.
        */
       chargeFreight: Schema.optionalKey(Schema.Boolean),
     }),
@@ -1949,6 +1954,21 @@ export type AddMissingRouteStepsInput = typeof AddMissingRouteStepsInput.Type;
 const BoardRef = Schema.Struct({ kind: Schema.Literals(["supplier", "stock"]), id: RowId });
 
 /**
+ * The supplier whose price a quantity of the quote was worked out on, and the board that goes
+ * with it: a bigger quantity can be cheapest from somebody else.
+ */
+export const ConversionPricedBy = Schema.Struct({
+  seq: PositiveInt,
+  /** The price list's supplier, as the quote names it. */
+  supplier: Schema.String,
+  /** That supplier on file; null when the price list goes with none (Setup › Board prices). */
+  supplierCode: Schema.NullOr(AccountCode),
+  /** The board conversion uses when this quantity is ordered and none is picked. */
+  suggestedBoard: Schema.NullOr(BoardRef),
+});
+export type ConversionPricedBy = typeof ConversionPricedBy.Type;
+
+/**
  * A piece of a product made of several (a partition's long and short pieces, a custom quote's
  * board lines): converting makes it an item of its own, and the product a kit of the pieces.
  */
@@ -1965,6 +1985,8 @@ export class ConversionPiece extends Schema.Class<ConversionPiece>("ConversionPi
   /** The board the quote priced, to fill in "Add it to the board list"; null for chipboard. */
   board: Schema.NullOr(BoardSpec),
   suggestedBoard: Schema.NullOr(BoardRef),
+  /** Who each quantity was priced on; empty for chipboard. */
+  pricedBy: Schema.Array(ConversionPricedBy),
   /** The boards in `boards` that match this piece's board. */
   matchingBoards: Schema.Array(BoardRef),
   /** Steps that cut the piece; the unit's own steps are the preview's `steps`. */
@@ -1978,6 +2000,8 @@ export class ConversionInnerBoard extends Schema.Class<ConversionInnerBoard>(
   boardLabel: Schema.String,
   board: Schema.NullOr(BoardSpec),
   suggestedBoard: Schema.NullOr(BoardRef),
+  /** Who each quantity was priced on. */
+  pricedBy: Schema.Array(ConversionPricedBy),
   matchingBoards: Schema.Array(BoardRef),
 }) {}
 
@@ -2022,8 +2046,8 @@ export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>
   suggestedBoard: Schema.NullOr(
     Schema.Struct({ kind: Schema.Literals(["supplier", "stock"]), id: RowId }),
   ),
-  /** The supplier whose price the quote used, when `suggestedBoard` is another's; else null. */
-  quotedSupplier: Schema.NullOr(Schema.String),
+  /** Who each quantity was priced on; empty for a job cut from rolls, or with no board. */
+  pricedBy: Schema.Array(ConversionPricedBy),
   /** The quote's style in words ("RSC", "Pad"), and the RL One style it means. */
   style: Schema.String,
   suggestedStyle: Schema.NullOr(ConversionStyle),
@@ -2787,13 +2811,16 @@ export class QuoteRpcs extends RpcGroup.make(
     error: NotFound,
   }),
   /**
-   * What the items and bought-in parts of a kitted quote cost each, to price the kit with
+   * What the items, bought-in parts and quoted parts of a kitted quote cost each, to price the kit with
    * (`KittingPart.costs`). One RL One has no cost for comes back with none.
    */
   Rpc.make("getKitPartCosts", {
     payload: {
       itemNos: Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(100))),
       partIds: Schema.Array(RowId).pipe(Schema.check(Schema.isMaxLength(100))),
+      quoteNos: Schema.optionalKey(
+        Schema.Array(QuoteNo).pipe(Schema.check(Schema.isMaxLength(100))),
+      ),
     },
     success: Schema.Array(KitPartCost),
   }),

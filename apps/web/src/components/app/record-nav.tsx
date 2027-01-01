@@ -1,10 +1,15 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { formatInteger } from "@/lib/format";
 import type { PagedPayload } from "@/lib/paged-list";
-import { type RecordListTag, useRecordList, useRecordNeighbours } from "@/lib/record-list";
+import {
+  type Neighbours,
+  type RecordListTag,
+  useRecordList,
+  useRecordNeighbours,
+} from "@/lib/record-list";
 
 type RecordLink = (
   key: string,
@@ -36,15 +41,24 @@ export function RecordNav({
   list,
   current,
   link = records[list].link,
+  onNeighbours,
 }: {
   readonly list: RecordListTag;
   readonly current: string;
   /** Where a step goes, when not to the record's page (the Items list's quick look). */
   readonly link?: RecordLink;
+  /** Told the records either side, for a page that steps on by itself. */
+  readonly onNeighbours?: ((at: Neighbours | undefined) => void) | undefined;
 }) {
   const payload = useRecordList(list);
   return payload === undefined ? null : (
-    <Steps list={list} payload={payload} current={current} link={link} />
+    <Steps
+      list={list}
+      payload={payload}
+      current={current}
+      link={link}
+      onNeighbours={onNeighbours}
+    />
   );
 }
 
@@ -53,13 +67,16 @@ function Steps({
   payload,
   current,
   link,
+  onNeighbours,
 }: {
   readonly list: RecordListTag;
   readonly payload: PagedPayload<RecordListTag>;
   readonly current: string;
   readonly link: RecordLink;
+  readonly onNeighbours: ((at: Neighbours | undefined) => void) | undefined;
 }) {
   const at = useRecordNeighbours(list, payload, current);
+  useEffect(() => onNeighbours?.(at), [at, onNeighbours]);
   // Alone in the list, there is nowhere to step.
   if (!at || (at.loaded < 2 && !at.hasMore)) return null;
   const { what } = records[list];
