@@ -40,8 +40,9 @@ Customer, Customer ref, Item, Description, Quantity, Value (or Weight (lb); a US
 On time, Late or Not delivered, against the day first promised when we moved the date) **Off by** (how many days early or late) and **Why** a line is late or not delivered: "Came back:
 Customer closed. Going again 01/04/27 on RT-103", "On no trip yet", "Not collected yet", "Arrived
 01/04/27". Above the table: "… lines: … early, … on time, … late, … not delivered", then the share
-on time: "76.9% · 30 of 39 on or before due". On a narrow screen Value,
-Customer PO and Code are left out to fit, and **Why** is read by pointing at the result: Due and Off by always show. Also filters by **BOL**, **Style** (e.g. 0201), **Late only** and
+on time: "76.9% · 30 of 39 on or before due". On a narrow screen Customer
+ref, Description and Code are left out to fit, and **Why** is read by pointing at the result. The
+rest always show, and the list scrolls sideways if it must. Also filters by **BOL**, **Style** (e.g. 0201), **Late only** and
 **Bought-in only**; **Order by** sorts by date, BOL or order, and **Show** picks value or weight.
 
 Three buttons sit above the shipped lines (**By shipped line**):
