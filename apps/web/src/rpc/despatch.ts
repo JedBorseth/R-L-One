@@ -71,10 +71,13 @@ export const confirmedDespatchesAtom = (from: string, to: string) =>
   );
 
 /** The pallets these order lines can ship from, and where each is. */
-export const linePalletsAtom = (salesOrderLineIds: ReadonlyArray<number>) =>
+export const linePalletsAtom = (salesOrderLineIds: ReadonlyArray<number>, draftNo?: number) =>
   RlOneClient.query(
     "listLinePallets",
-    { salesOrderLineIds: [...new Set(salesOrderLineIds)] },
+    {
+      salesOrderLineIds: [...new Set(salesOrderLineIds)],
+      ...(draftNo === undefined ? {} : { draftNo }),
+    },
     { reactivityKeys: [despatchKey, stockKey] },
   );
 
