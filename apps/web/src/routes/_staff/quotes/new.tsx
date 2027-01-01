@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
 import { describeExit } from "@/lib/errors";
+import { onlyParams } from "@/lib/search-params";
 import { whoCan } from "@/lib/who-can";
 import { quoteRequestAtom, quoteRequestsKey } from "@/rpc/quote-requests";
 import { createQuoteMutation, quotesKey } from "@/rpc/quotes";
@@ -27,14 +28,16 @@ interface NewQuoteSearch {
 }
 
 export const Route = createFileRoute("/_staff/quotes/new")({
-  validateSearch: (search: Record<string, unknown>): NewQuoteSearch => ({
-    ...(typeof search.customer === "string" && /^[A-Z0-9]{1,10}$/.test(search.customer)
-      ? { customer: search.customer }
-      : {}),
-    ...(Number.isInteger(Number(search.request)) && Number(search.request) > 0
-      ? { request: Number(search.request) }
-      : {}),
-  }),
+  validateSearch: onlyParams(
+    (search: Record<string, unknown>): NewQuoteSearch => ({
+      ...(typeof search.customer === "string" && /^[A-Z0-9]{1,10}$/.test(search.customer)
+        ? { customer: search.customer }
+        : {}),
+      ...(Number.isInteger(Number(search.request)) && Number(search.request) > 0
+        ? { request: Number(search.request) }
+        : {}),
+    }),
+  ),
   component: NewQuotePage,
 });
 

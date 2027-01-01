@@ -3,6 +3,7 @@ import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/pr
 import { BackToFloor, BackToJob } from "@/components/production/job-sheet-print";
 import type { LabelAddress, LabelOptions } from "@/components/production/pallet-label-run";
 import { PalletLabelsPrint } from "@/components/production/pallet-labels";
+import { onlyParams } from "@/lib/search-params";
 
 /**
  * A job's pallet labels, one to a letter page, outside the job page's layout. The options
@@ -28,23 +29,25 @@ interface PalletLabelsSearch {
 const yes = (value: unknown) => value === true || value === 1 || value === "1" || value === "true";
 
 export const Route = createFileRoute("/_staff/production/$woNo_/labels")({
-  validateSearch: (search: Record<string, unknown>): PalletLabelsSearch => ({
-    ...(yes(search.blind) ? { blind: true } : {}),
-    ...(yes(search.ahead) ? { ahead: true } : {}),
-    ...(yes(search.blankAddress) ? { blankAddress: true } : {}),
-    ...(Number.isInteger(Number(search.supplier)) && Number(search.supplier) > 0
-      ? { supplier: Number(search.supplier) }
-      : {}),
-    ...(search.address === "company" || search.address === "customer"
-      ? { address: search.address }
-      : {}),
-    ...(typeof search.pallets === "string" && /^\d+(,\d+)*$/.test(search.pallets)
-      ? { pallets: search.pallets }
-      : typeof search.pallets === "number"
-        ? { pallets: String(search.pallets) }
+  validateSearch: onlyParams(
+    (search: Record<string, unknown>): PalletLabelsSearch => ({
+      ...(yes(search.blind) ? { blind: true } : {}),
+      ...(yes(search.ahead) ? { ahead: true } : {}),
+      ...(yes(search.blankAddress) ? { blankAddress: true } : {}),
+      ...(Number.isInteger(Number(search.supplier)) && Number(search.supplier) > 0
+        ? { supplier: Number(search.supplier) }
         : {}),
-    ...(search.from === "floor" ? { from: "floor" as const } : {}),
-  }),
+      ...(search.address === "company" || search.address === "customer"
+        ? { address: search.address }
+        : {}),
+      ...(typeof search.pallets === "string" && /^\d+(,\d+)*$/.test(search.pallets)
+        ? { pallets: search.pallets }
+        : typeof search.pallets === "number"
+          ? { pallets: String(search.pallets) }
+          : {}),
+      ...(search.from === "floor" ? { from: "floor" as const } : {}),
+    }),
+  ),
   component: PalletLabelsPage,
 });
 

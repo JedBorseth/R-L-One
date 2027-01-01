@@ -12,9 +12,9 @@ import type { ColumnFiltersState, SortingState } from "@tanstack/react-table";
  * means the user cleared a filter or sort the list starts with.
  */
 export interface TableSearch {
-  readonly q?: string;
-  readonly f?: string;
-  readonly sort?: string;
+  readonly q?: string | undefined;
+  readonly f?: string | undefined;
+  readonly sort?: string | undefined;
 }
 
 /**
@@ -28,10 +28,11 @@ export const tableSearch = (search: Record<string, unknown>): TableSearch => {
   const q = text(search.q);
   const f = text(search.f);
   const sort = text(search.sort);
+  // A key given but not kept is undefined: left out, the router would pass it on as typed.
   return {
-    ...(q ? { q } : {}),
-    ...(f !== undefined ? { f } : {}),
-    ...(sort !== undefined ? { sort } : {}),
+    ...(q || "q" in search ? { q: q || undefined } : {}),
+    ...(f !== undefined || "f" in search ? { f } : {}),
+    ...(sort !== undefined || "sort" in search ? { sort } : {}),
   };
 };
 

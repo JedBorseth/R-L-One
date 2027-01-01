@@ -11,14 +11,14 @@ import {
 } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
 import { useAccess } from "@/lib/access";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { day, literal, searchParams, string } from "@/lib/search-params";
 import { outstandingOrdersQuery } from "@/rpc/order-reports";
 
 const byCustomerSearch = searchParams({
   customerFrom: string,
   customerTo: string,
-  dueFrom: string,
-  dueTo: string,
+  dueFrom: day,
+  dueTo: day,
   /** What the last column shows (OrderlineBOX `show`): value, or free stock. */
   show: literal(["stock", "value"] as const),
 });

@@ -11,12 +11,12 @@ import {
 } from "@/components/report/order-report";
 import type { ReportColumn } from "@/components/report/report";
 import { useAccess } from "@/lib/access";
-import { boolean, literal, searchParams, string } from "@/lib/search-params";
+import { boolean, day, literal, searchParams, string } from "@/lib/search-params";
 import { outstandingOrdersQuery } from "@/rpc/order-reports";
 
 const outstandingOrdersSearch = searchParams({
-  dueFrom: string,
-  dueTo: string,
+  dueFrom: day,
+  dueTo: day,
   customerFrom: string,
   customerTo: string,
   partDespatched: boolean,

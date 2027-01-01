@@ -10,15 +10,15 @@ import { StatusBadge, statusText } from "@/components/status-badge";
 import { unweighedText } from "@/components/trips/trip-rows";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { addDays, formatDate, qty, todayIso } from "@/lib/format";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { day, literal, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { driversAtom, trucksAtom } from "@/rpc/transport";
 import { tripListAtom } from "@/rpc/trips";
 
 const STATUSES = ["outstanding", "all", "planned", "dispatched", "done"] as const;
 const listSearch = searchParams({
-  from: string,
-  to: string,
+  from: day,
+  to: day,
   /** Outstanding (planned or out) unless set. */
   status: literal(STATUSES),
   truck: string,

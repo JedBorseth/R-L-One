@@ -50,15 +50,15 @@ import { useAccess } from "@/lib/access";
 import { type CsvColumn, cents, csvOf, downloadCsv } from "@/lib/csv";
 import { date, dateTime, formatDate, money, qty, todayIso } from "@/lib/format";
 import { everyRow, wholeListAtom } from "@/lib/paged-list";
-import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
+import { boolean, day, followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { despatchKey, rescheduleDeliveriesAtom } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
 
 const requirementsSearch = searchParams({
   customer: string,
-  from: string,
-  to: string,
+  from: day,
+  to: day,
   /** Show what each row's outstanding quantity is worth. */
   value: boolean,
   /**

@@ -141,6 +141,33 @@ for (let start = 0; start < screens.length; start += SCREENS_PER_TEST) {
   });
 }
 
+/** Addresses as a person types them: a bare number, or a date that isn't one. */
+const typedAddresses: ReadonlyArray<string> = [
+  "/bookings?job=10239",
+  "/order-lines?customer=123",
+  "/supplier-invoices?q=123",
+  "/reports/waste?from=2026",
+  "/reports/waste?from=2026-02-31",
+  "/trips/list?from=soon",
+  "/orders?rep=5&view=junk",
+  "/invoices?from=1&view=3",
+];
+
+test("an address typed by hand opens its page", async ({ page }) => {
+  // A cold dev server compiles each page on its first visit.
+  test.setTimeout(typedAddresses.length * 20_000);
+  for (const address of typedAddresses) {
+    await test.step(address, async () => {
+      await page.goto(address);
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.getByText(/Something went wrong|Couldn't load/)).toHaveCount(0);
+    });
+  }
+  await page.goto("/bookings?job=10239");
+  await expect(page.getByLabel("Job no.")).toHaveValue("10239");
+});
+
 test("old addresses redirect to their new pages", async ({ page }) => {
   for (const [from, to] of moved) {
     await test.step(from, async () => {

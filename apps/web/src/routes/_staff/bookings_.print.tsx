@@ -9,7 +9,7 @@ import type { MachineJobsPrint } from "@/components/pdf/report/production-lists"
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 import { date, todayIso } from "@/lib/format";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams, string } from "@/lib/search-params";
 import { machineJobsQuery, machinesAtom } from "@/rpc/production";
 
 /**
@@ -22,7 +22,7 @@ const printSearch = searchParams({
   /** The machine's code. */
   machine: string,
   /** Steps planned on or before this day; omitted, today. */
-  through: string,
+  through: day,
 });
 
 export const Route = createFileRoute("/_staff/bookings_/print")({

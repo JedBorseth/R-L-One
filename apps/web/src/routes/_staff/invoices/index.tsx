@@ -56,6 +56,7 @@ import {
   monthKey,
   todayIso,
 } from "@/lib/format";
+import { day, onlyParams } from "@/lib/search-params";
 import { queryIf } from "@/rpc/allowed";
 import {
   datedInvoicesQuery,
@@ -98,10 +99,10 @@ interface InvoicesSearch {
   readonly to?: string;
 }
 
-const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isDate = (v: unknown): v is string => day(v) !== undefined;
 
 export const Route = createFileRoute("/_staff/invoices/")({
-  validateSearch: (search: Record<string, unknown>): InvoicesSearch => {
+  validateSearch: onlyParams((search: Record<string, unknown>): InvoicesSearch => {
     const invoice = Number(search.invoice);
     const order = Number(search.order);
     const part = Number(search.part);
@@ -118,7 +119,7 @@ export const Route = createFileRoute("/_staff/invoices/")({
       ...(isDate(search.to) ? { to: search.to } : {}),
       ...(Number.isInteger(invoice) && invoice > 0 ? { invoice } : {}),
     };
-  },
+  }),
   component: InvoicesPage,
 });
 

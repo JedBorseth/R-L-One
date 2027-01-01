@@ -8,11 +8,11 @@ import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { cents } from "@/lib/csv";
 import { addDays, formatInteger, formatMoney, formatRate, monthKey, todayIso } from "@/lib/format";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams } from "@/lib/search-params";
 import { salesTaxAtom } from "@/rpc/finance";
 
 export const Route = createFileRoute("/_staff/finance/sales-tax")({
-  validateSearch: searchParams({ from: string, to: string }),
+  validateSearch: searchParams({ from: day, to: day }),
   component: SalesTaxPage,
 });
 

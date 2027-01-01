@@ -13,12 +13,12 @@ import {
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
 import { useAccess } from "@/lib/access";
 import { todayIso } from "@/lib/format";
-import { boolean, searchParams, string } from "@/lib/search-params";
+import { boolean, day, searchParams, string } from "@/lib/search-params";
 import { purchaseOrderReportQuery } from "@/rpc/order-reports";
 
 const bySupplierSearch = searchParams({
-  from: string,
-  to: string,
+  from: day,
+  to: day,
   supplier: string,
   outstanding: boolean,
 });

@@ -27,12 +27,12 @@ import {
 } from "@/components/report/valuation-notes";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { date, qty, todayIso } from "@/lib/format";
-import { boolean, searchParams, string } from "@/lib/search-params";
+import { boolean, day, searchParams, string } from "@/lib/search-params";
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
 const reportSearch = searchParams({
-  asAt: string,
+  asAt: day,
   customer: string,
   location: string,
   from: string,

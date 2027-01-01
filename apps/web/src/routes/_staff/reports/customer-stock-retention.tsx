@@ -20,12 +20,12 @@ import {
 import { ReportWarning } from "@/components/report/valuation-notes";
 import { useAccess } from "@/lib/access";
 import { addDays, date, money, qty, todayIso } from "@/lib/format";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams, string } from "@/lib/search-params";
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
 const reportSearch = searchParams({
-  before: string,
+  before: day,
   customer: string,
   from: string,
   to: string,

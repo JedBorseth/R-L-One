@@ -350,6 +350,20 @@ test("books counts while the run keeps going, and looks ahead at another job", a
   await expect(find).toBeHidden();
   await expect(page.getByRole("article", { name: `Job ${woNo}` })).toContainText("750 to run");
   await expect(page.getByRole("timer")).toBeVisible();
+
+  // The office takes 50 back: the correction has no operator, so the tablet says who made it.
+  const { bookings } = await rpc<{ bookings: ReadonlyArray<{ id: number }> }>(
+    request,
+    "getWorksOrder",
+    { woNo },
+  );
+  await rpc(request, "correctBooking", { bookingId: bookings[0]!.id, goodQty: -50 });
+  await page.reload();
+  const correction = page
+    .getByRole("region", { name: "Booked here" })
+    .getByRole("listitem")
+    .filter({ hasText: "-50 good" });
+  await expect(correction).toContainText(/Corrected by \S/);
 });
 
 for (const [name, viewport] of [

@@ -22,15 +22,15 @@ import {
 } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
 import { date, formatInteger, formatNumber } from "@/lib/format";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { day, literal, searchParams, string } from "@/lib/search-params";
 import { productionReportQuery } from "@/rpc/production-reports";
 
 const groupings = ["day", "machine", "operator"] as const;
 type Grouping = (typeof groupings)[number];
 
 const productionReportSearch = searchParams({
-  from: string,
-  to: string,
+  from: day,
+  to: day,
   machine: string,
   group: literal(groupings),
 });

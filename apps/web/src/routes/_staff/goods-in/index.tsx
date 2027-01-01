@@ -17,14 +17,14 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, qty } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams, string } from "@/lib/search-params";
 import { purchaseFollowUpsAtom } from "@/rpc/purchasing";
 
 const goodsInSearch = searchParams({
   supplier: string,
   po: string,
-  from: string,
-  to: string,
+  from: day,
+  to: day,
 });
 
 export const Route = createFileRoute("/_staff/goods-in/")({
