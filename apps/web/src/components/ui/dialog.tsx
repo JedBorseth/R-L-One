@@ -7,6 +7,7 @@ import { EditingLabelOverDialog } from "@/components/app/editing-label";
 import { DirtyDialogProvider, useDirtyGuard } from "@/components/confirm";
 import { MovedOnNotice } from "@/components/keep-open";
 import { Button } from "@/components/ui/button";
+import { keepWhereItWent } from "@/lib/settle-focus";
 import { cn } from "@/lib/utils";
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -49,6 +50,7 @@ function DialogContent({
   onOpenAutoFocus,
   onEscapeKeyDown,
   onInteractOutside,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
@@ -67,6 +69,7 @@ function DialogContent({
         )}
         {...props}
         {...guard.contentProps}
+        onCloseAutoFocus={keepWhereItWent(onCloseAutoFocus)}
       >
         <DirtyDialogProvider report={guard.report} reportSaving={guard.reportSaving}>
           <MovedOnNotice />

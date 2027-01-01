@@ -1,6 +1,7 @@
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
-import type * as React from "react";
+import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { keepWhereItWent } from "@/lib/settle-focus";
 import { cn } from "@/lib/utils";
 
 function AlertDialog({ ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
@@ -33,13 +34,22 @@ function AlertDialogOverlay({
   );
 }
 
+/**
+ * A question asked over what someone was doing: answered, the cursor is back where it was, or at
+ * `returnTo` when that is somewhere else (the × was pressed, and the box before it is meant).
+ */
 function AlertDialogContent({
   className,
   size = "default",
+  returnTo,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   size?: "default" | "sm";
+  returnTo?: (() => HTMLElement | null) | undefined;
 }) {
+  const before = React.useRef<Element | null>(null);
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />
@@ -51,6 +61,18 @@ function AlertDialogContent({
           className,
         )}
         {...props}
+        onOpenAutoFocus={(event) => {
+          before.current = document.activeElement;
+          onOpenAutoFocus?.(event);
+        }}
+        onCloseAutoFocus={keepWhereItWent((event) => {
+          onCloseAutoFocus?.(event);
+          if (event.defaultPrevented) return;
+          const to = returnTo?.() ?? before.current;
+          if (!(to instanceof HTMLElement) || !to.isConnected || to === document.body) return;
+          event.preventDefault();
+          to.focus();
+        })}
       />
     </AlertDialogPortal>
   );

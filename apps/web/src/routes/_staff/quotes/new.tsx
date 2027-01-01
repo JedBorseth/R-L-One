@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
 import { describeExit } from "@/lib/errors";
+import { useLongForm } from "@/lib/long-form";
 import { onlyParams } from "@/lib/search-params";
 import { whoCan } from "@/lib/who-can";
 import { quoteRequestAtom, quoteRequestsKey } from "@/rpc/quote-requests";
@@ -99,6 +100,7 @@ function NewQuoteForm({ request }: { readonly request?: QuoteRequest }) {
   const [yourRef, setYourRef] = useState("");
   const [pending, setPending] = useState<QuoteTypeId | null>(null);
   const pendingRef = useRef(false);
+  const longForm = useLongForm<HTMLDivElement>(pending !== null, { starts: true });
   /** Set while this screen opens the quote it has made, which loses nothing. */
   const leaving = useRef(false);
   const ids = { customer: useId(), title: useId(), yourRef: useId() };
@@ -133,7 +135,7 @@ function NewQuoteForm({ request }: { readonly request?: QuoteRequest }) {
   };
 
   return (
-    <>
+    <div {...longForm} className="contents">
       <Panel
         title="For"
         description={
@@ -183,7 +185,7 @@ function NewQuoteForm({ request }: { readonly request?: QuoteRequest }) {
         }
         description="This quote has not been started. Leaving now throws away what you have typed."
       />
-    </>
+    </div>
   );
 }
 

@@ -185,3 +185,21 @@ export const holdForSave = (tag: string): (() => void) => {
     }, NEXT_CALL_MS);
   };
 };
+
+let leaving = 0;
+const askToStay = (event: BeforeUnloadEvent) => event.preventDefault();
+
+/**
+ * Told of each save a button sent: closing or reloading the tab before it is answered asks first.
+ * The server finishes what it has begun (`finishOnceBegun`), but a refusal would be seen by nobody.
+ * Gives what to call once it is answered.
+ */
+export const holdPageForSave = (tag: string): (() => void) => {
+  if (!current || ASIDE.has(tag) || BESIDE.has(tag)) return () => {};
+  if (leaving === 0) window.addEventListener("beforeunload", askToStay);
+  leaving += 1;
+  return () => {
+    leaving -= 1;
+    if (leaving === 0) window.removeEventListener("beforeunload", askToStay);
+  };
+};

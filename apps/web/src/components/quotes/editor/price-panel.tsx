@@ -182,14 +182,15 @@ export function PricePanel({
   const onKeyDown = (e: KeyboardEvent<HTMLTableSectionElement>) => {
     const step = e.key === "Enter" || e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
     const cell = (e.target as HTMLElement).dataset.cell;
-    if (step === 0 || cell === undefined) return;
-    e.preventDefault();
+    if (step === 0 || cell === undefined || e.ctrlKey || e.metaKey) return;
     const all = [
       ...e.currentTarget.querySelectorAll<HTMLInputElement>(`input[data-cell="${cell}"]`),
     ];
     const next = all[all.indexOf(e.target as HTMLInputElement) + step];
-    if (next) next.focus();
-    else if (e.key === "Enter") (e.target as HTMLElement).blur();
+    // Past the last row Enter goes on as in any form (`lib/long-form.ts`).
+    if (!next && e.key === "Enter") return;
+    e.preventDefault();
+    next?.focus();
   };
 
   return (

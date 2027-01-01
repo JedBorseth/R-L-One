@@ -26,6 +26,17 @@ the browser's storage, so it is sent again by itself, after a reload too.
 Anywhere else, reloading the page forgets the keys, along with what was typed: look for the record before
 entering it again.
 
+## When the browser goes away
+
+A tab closed while it says "Saving…" ends its request, and Cloudflare then stops the Worker that was
+answering it. The save was half done, so it was undone, and nobody was told: an order cancelled that
+way stayed open. So every save runs to its end once it has begun (`finishOnceBegun`,
+`apps/server/src/shared/afterCommit.ts`, from `asActor`), handed to the Worker's `waitUntil` on a
+database connection of its own. Reads are dropped with their request.
+
+A refusal would still be seen by nobody, and a save not sent yet is lost, so the browser asks before
+it closes or reloads a tab with a save on its way (`holdPageForSave`).
+
 ## When you add an RPC
 
 If running it twice would add two of something, add it to `SAVES_ONCE`. Nothing else is needed in

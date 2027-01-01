@@ -689,6 +689,27 @@
   pointer-events: none;
 }
 
+/* Ctrl+Enter pressed the button before it could be: it waits for a price, and shows it
+   (lib/long-form.ts). */
+[data-save-waiting]:disabled {
+  opacity: 0.85;
+}
+[data-save-waiting]::before {
+  content: "";
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 9999px;
+  animation: save-waiting 0.8s linear infinite;
+}
+@keyframes save-waiting {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* While a form saves its boxes keep what they hold (lib/long-form.ts): they look it, too. */
 [data-saving] :is(input, textarea, [role="combobox"]) {
   cursor: progress;

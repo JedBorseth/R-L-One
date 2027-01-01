@@ -1,6 +1,7 @@
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Select as SelectPrimitive } from "radix-ui";
 import type * as React from "react";
+import { keepWhereItWent, useSettledFocus } from "@/lib/settle-focus";
 import { cn } from "@/lib/utils";
 
 function Select({ ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
@@ -46,11 +47,15 @@ function SelectContent({
   children,
   position = "item-aligned",
   align = "center",
+  onCloseAutoFocus,
+  onKeyDown,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Content>) {
+}: Omit<React.ComponentProps<typeof SelectPrimitive.Content>, "ref">) {
+  const settled = useSettledFocus<HTMLDivElement>();
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
+        ref={settled}
         data-slot="select-content"
         className={cn(
           "relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md border bg-popover text-popover-foreground shadow-md data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
@@ -61,6 +66,12 @@ function SelectContent({
         position={position}
         align={align}
         {...props}
+        onKeyDown={(event) => {
+          onKeyDown?.(event);
+          // The Enter that picks would go on to press the box, which has the focus again by then.
+          if (event.key === "Enter") event.preventDefault();
+        }}
+        onCloseAutoFocus={keepWhereItWent(onCloseAutoFocus)}
       >
         <SelectScrollUpButton />
         <SelectPrimitive.Viewport
