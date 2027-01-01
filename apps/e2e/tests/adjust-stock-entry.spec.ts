@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { newJob, rpc } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
@@ -33,4 +34,24 @@ test("every stock screen opens Adjust stock", async ({ page }) => {
       await expect(form).toBeHidden();
     });
   }
+});
+
+test("a part with a long description doesn't widen Adjust stock", async ({ page, request }) => {
+  const description =
+    "ZZ regular slotted carton, double wall, printed two colours both sides with handholes";
+  const { specNo, woNo } = await newJob(request, { description });
+  await rpc(request, "bookToStock", { woNo, quantity: 100 });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/stock/pallets");
+  const form = page.getByRole("dialog", { name: "Adjust stock", exact: true });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Adjust stock" }).click();
+    await expect(form).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await form.getByRole("combobox", { name: "Part" }).click();
+  await page.getByPlaceholder("Search part no. or description…").fill(specNo);
+  await page.getByRole("option").filter({ hasText: specNo }).first().click();
+  // Cut to fit, whole on hover.
+  await expect(form.getByTitle(description)).toBeVisible();
+  expect(await form.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 });

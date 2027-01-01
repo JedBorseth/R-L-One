@@ -374,9 +374,18 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
       `.pipe(Effect.map((rows) => rows[0]));
       expect(yield* lineStatus).toEqual({ status: "complete" });
 
+      // A draft keeps what was said of the rest, and that nobody has said.
+      expect(draft.lines[0]).toMatchObject({ completeLine: false, restFollows: false });
+
       // Cancelling the BOL that closed the line opens it again.
       yield* client.cancelDespatch({ despatchNo: closed.despatchNo, reason: "ZZ not loaded" });
       expect(yield* lineStatus).toEqual({ status: "open" });
+      const follows = yield* client.createDraftDespatch({
+        customerCode: line.customerCode as never,
+        lines: [{ salesOrderLineId: line.lineId, quantity: 30, completeLine: false }],
+      });
+      expect(follows.lines[0]).toMatchObject({ completeLine: false, restFollows: true });
+      yield* client.cancelDraftDespatch({ draftNo: follows.draftNo, reason: "ZZ not needed" });
 
       // The pallets drafted were not counted on confirming: the breakdown no longer holds.
       const again = yield* client.createDraftDespatch({

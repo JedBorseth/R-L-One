@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday, shownDate } from "./dates.ts";
+import { addDays, businessDaysFromToday, nextMonday, shownDate } from "./dates.ts";
 import { newJob, rpc } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -60,6 +60,24 @@ test("promises no day for a rest nothing will make, and closes it short from the
   expect(closed.status).toBe("complete");
   expect(closed.lines[0]).toMatchObject({ status: "complete", quantity: 1000 });
   await expect(page.getByText("Closed 600 short of 1,000").first()).toBeVisible(CATCH_UP);
+  await expect(page.getByText("400 of 1,000 shipped, closed short")).toBeVisible();
+  await expect(page.getByText("100% shipped")).toHaveCount(0);
+  await page.goto(`/s/${token}`);
+  await expect(page.getByRole("region", { name: `Order ${orderNo}` })).toContainText(
+    "400 of 1,000 shipped, and no more to come",
+  );
+});
+
+test("says an order is due on a weekend, when nothing can finish", async ({ page, request }) => {
+  const { orderNo, woNo } = await newJob(request);
+  const said = page.getByTestId("planned-after-due");
+  const saturday = addDays(nextMonday(), 12);
+  await rpc(request, "updateWorksOrder", { woNo, dueOn: saturday });
+  await page.goto(`/orders/${orderNo}`);
+  await expect(said).toContainText(
+    `Line 1 is due ${shownDate(saturday)}, a day the plant is closed.`,
+    CATCH_UP,
+  );
 });
 
 test("says a job is planned past its due date, on the order, the job and At risk", async ({
@@ -67,6 +85,8 @@ test("says a job is planned past its due date, on the order, the job and At risk
   request,
 }) => {
   const { orderNo, woNo } = await newJob(request);
+  // A Tuesday: due on a weekend, the order says that too.
+  await rpc(request, "updateWorksOrder", { woNo, dueOn: addDays(nextMonday(), 8) });
   const job = await rpc<{ dueOn: string; operations: ReadonlyArray<{ id: number }> }>(
     request,
     "getWorksOrder",

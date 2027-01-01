@@ -288,7 +288,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `markJobSheetPrinted` | Record that the job sheet went to the floor. |
 | `markJobSheetsPrinted` | The same for the sheets of several jobs, in one save. A cancelled job is left out and named in `refused`. |
 | `getJobSheet` | What the job sheet prints: the job with its order, customer, spec, scores, board and route; a kit's components, or the kit a component is for; rush. |
-| `listOrderLineJobs` | The jobs made for a sales order's lines (kit components included): next machine, made quantity, job sheet printed, board state, `lateFinish` (its last step is planned after it is due: the rule of `jobsAtRisk`) and `dueClosed` (due on a day the plant is closed). Needs only `orders.view`. |
+| `listOrderLineJobs` | The jobs made for a sales order's lines (kit components included): next machine, made quantity, job sheet printed, board state, `lateFinish` (its last step is planned after it is due: the rule of `jobsAtRisk`) and `dueClosed` (due on a day its last machine is closed: a holiday, or outside the working week). Needs only `orders.view`. |
 | `getOrderJobSheet` | A job's sheet seen from its sales order, for a job made for one of its lines; needs only `orders.view` and records nothing. |
 | `addJobOperation`, `updateJobOperation`, `deleteJobOperation` | Edit a job's routing (operations with bookings cannot be deleted). A supplier's step needs no machine. |
 | `setJobSteps` | Give jobs with no steps their whole route in one save, planned on their suggested days, and optionally put the same route on their item (`saveToItem`). Refused, all of it, when a job has steps already. |
