@@ -81,9 +81,9 @@ export const unitsOnce = <U extends { readonly code: string }>(
   return units.filter((u) => shown(u.code) === u.code);
 };
 
-/** Square feet in one of each area unit (MSF is square feet, with a `perValue` of 1,000). */
+/** Square feet in one of each area unit. */
 const SQ_FT: ReadonlyMap<string, number> = new Map([
-  ["MSF", 1],
+  ["MSF", 1000],
   ["FT2", 1],
   ["SQF", 1],
   ["SQFT", 1],
@@ -154,9 +154,6 @@ export const measureOf = (unit: PriceUnit): keyof PieceMeasures | null =>
         ? "piecesPerPallet"
         : null;
 
-/** Tons: one is what the price covers, though the old system's table has a tonne as 1,000 (kg). */
-const TONS: ReadonlySet<string> = new Set(["TON", "TNE"]);
-
 /** What a price is saved as. */
 export interface LinePrice {
   readonly price: number;
@@ -167,6 +164,9 @@ export interface LinePrice {
  * A typed price as its line keeps it, to 3 decimals: as it is per a piece unit, else per 1,000
  * pieces from what one piece comes to ($50 per 1,000 ft² of a 32 ft² sheet is $1,600 per
  * 1,000). Null when the piece's area, weight or pallet quantity is not known.
+ *
+ * A price by measure is for one of its unit, as on a purchase: the unit table has a tonne as
+ * 1,000 (kg) and an MSF as 1,000 (ft²), and its `perValue` only counts for units of pieces.
  */
 export const linePriceFrom = (
   price: number,
@@ -181,9 +181,8 @@ export const linePriceFrom = (
     measure === "piecesPerPallet"
       ? 1 / each
       : each / ((measure === "areaSqFt" ? SQ_FT : POUNDS).get(unit.code) ?? 1);
-  const covers = TONS.has(unit.code) ? 1 : unit.perValue || 1;
   return {
-    price: roundLinePrice(((price * perPiece) / covers) * 1000),
+    price: roundLinePrice(price * perPiece * 1000),
     priceUnitCode: "THO",
   };
 };

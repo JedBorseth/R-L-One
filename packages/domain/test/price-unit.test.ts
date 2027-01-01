@@ -42,11 +42,16 @@ it("counts pieces only by units that do", () => {
   ]);
 });
 
-it("prices a tonne as one, though the old table has it as 1,000 kg", () => {
-  const measures = { ...NO_MEASURES, weightLb: 4 };
-  for (const perValue of [1, 1000])
+it("prices a tonne and an MSF as one, though the old table has them as 1,000 kg and ft²", () => {
+  const measures = { ...NO_MEASURES, weightLb: 4, areaSqFt: 32 };
+  for (const perValue of [1, 1000]) {
     expect(linePriceFrom(500, { code: "TNE", unitType: "weight", perValue }, measures)).toEqual({
       price: 907.185,
       priceUnitCode: "THO",
     });
+    expect(linePriceFrom(50, { code: "MSF", unitType: "measure", perValue }, measures)).toEqual({
+      price: 1600,
+      priceUnitCode: "THO",
+    });
+  }
 });

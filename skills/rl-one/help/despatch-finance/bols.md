@@ -49,8 +49,8 @@ Three buttons sit above the shipped lines (**By shipped line**):
 - **Print … BOLs** opens every BOL in the list in one print run, lowest number first, a page
   each ([print a BOL](print-a-bol.md)). Filter first: a day's shipments, one customer, one order.
 - **Export CSV** saves every shipped line that matches the filters as a file Excel opens, with
-  each line's dates, BOL, order, customer PO, customer, item, style, quantity, value, weight
-  whether it was early, on time or late, and why.
+  each line's dates, BOL, order, customer PO, customer, item, style, quantity, value and
+  its currency, weight, whether it was early, on time or late, and why.
 - **Print list** opens a landscape PDF of every shipped line that matches the filters, with
   the filters and the on-time count above it. Every column prints, including any the screen left
   out to fit.

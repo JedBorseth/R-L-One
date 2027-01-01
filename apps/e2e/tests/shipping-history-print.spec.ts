@@ -56,13 +56,15 @@ test("shipping history exports and prints its lines, and prints their BOLs in on
     .split("\r\n");
   expect(lines).toHaveLength(3);
   expect(lines[0]).toBe(
-    "Shipped,Due,BOL,Order,Line,Customer PO,Customer,Customer name,Customer ref,Item,Description,Style,Quantity,Value,Weight (lb),On time,Days late,Why",
+    "Shipped,Due,BOL,Order,Line,Customer PO,Customer,Customer name,Customer ref,Item,Description,Style,Quantity,Value,Currency,Weight (lb),On time,Days late,Why",
   );
   const lateLine = lines.find((l) => l.includes(`,${late.despatchNo},`));
   expect(lateLine).toContain(`PO-${code},${code},ZZ Print ${code},`);
-  // 400 shipped, worth $600, the BOL's whole 400 lb, after the due date.
-  expect(lateLine).toMatch(/,400,600,400,Late,\d+,On no trip yet$/);
-  expect(lines.find((l) => l.includes(`,${early.despatchNo},`))).toMatch(/,100,150,,Early,-\d+,$/);
+  // 400 shipped, worth $600 Canadian, the BOL's whole 400 lb, after the due date.
+  expect(lateLine).toMatch(/,400,600,CAD,400,Late,\d+,On no trip yet$/);
+  expect(lines.find((l) => l.includes(`,${early.despatchNo},`))).toMatch(
+    /,100,150,CAD,,Early,-\d+,$/,
+  );
 
   // Print: the list as it stands, as a PDF.
   await page.getByRole("button", { name: "Print list" }).click();
