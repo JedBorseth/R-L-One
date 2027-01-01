@@ -30,6 +30,7 @@ import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate, formatMoneyIn, price, qty, text, todayIso } from "@/lib/format";
+import { useLongForm } from "@/lib/long-form";
 import { cadTwin } from "@/lib/price-twin";
 import { number, searchParams } from "@/lib/search-params";
 import {
@@ -105,6 +106,7 @@ function ChangeForm() {
   const [reason, setReason] = useState("");
   const [preview, setPreview] = useState<SupplierPriceChangePreview | null>(null);
   const [pending, setPending] = useState(false);
+  const longForm = useLongForm<HTMLDivElement>(pending);
   const [error, setError] = useState<string | null>(null);
 
   const waits = startsOn > todayIso();
@@ -211,7 +213,7 @@ function ChangeForm() {
 
   return (
     <Section title="New change">
-      <div className="grid gap-5">
+      <div {...longForm} className="grid gap-5">
         <div className="flex flex-wrap items-end gap-4">
           <SelectFilter
             label="Supplier"
@@ -271,7 +273,7 @@ function ChangeForm() {
               }}
             />
           </div>
-          <Button onClick={() => void runPreview()} disabled={pending}>
+          <Button data-save onClick={() => void runPreview()} disabled={pending}>
             {pending && !preview ? "Checking…" : "Preview"}
           </Button>
         </div>
@@ -327,7 +329,12 @@ function ChangeForm() {
                     onChange={(e) => setStartsOn(e.target.value)}
                   />
                 </div>
-                <Button variant="destructive" disabled={pending} onClick={() => void runApply()}>
+                <Button
+                  data-save
+                  variant="destructive"
+                  disabled={pending}
+                  onClick={() => void runApply()}
+                >
                   {pending ? "Changing…" : waits ? "Set change" : "Apply change"}
                 </Button>
                 <p className="text-muted-foreground w-full text-xs">

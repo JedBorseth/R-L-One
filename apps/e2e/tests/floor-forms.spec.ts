@@ -108,7 +108,7 @@ test("a correction made meanwhile is not taken off twice", async ({ page, reques
 
   // Emptied by mistake: that is not a 0.
   await good.fill("");
-  await good.press("Enter");
+  await good.press("Control+Enter");
   await expect(dialog.getByText("Enter the good quantity, or 0 to cancel")).toBeVisible();
 
   // Somebody else takes the same 100 off first.

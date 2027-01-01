@@ -14,6 +14,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { AskStaff } from "@/components/asks/ask-staff";
+import { useSavingDialog } from "@/components/confirm";
 import { NONE } from "@/components/estimating/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -91,7 +92,11 @@ export function SpecStatusActions({
   const { can, canCall } = useAccess();
   const setStatus = useAtomSet(setSpecStatusMutation, { mode: "promiseExit" });
   const [open, setOpen] = useState<Open>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(false);
+  /** The status just moved from: the buttons wait until the item shows its new one. */
+  const [movedFrom, setMovedFrom] = useState<SpecStatus | null>(null);
+  if (movedFrom !== null && movedFrom !== spec.status) setMovedFrom(null);
+  const busy = pending || movedFrom !== null;
   if (spec.archived || spec.versionNo !== spec.latestVersion) return null;
   const canSetStatus = canCall("setSpecStatus");
   // Approving prices needs `quotes.approve`, as approving a quote does.
@@ -112,15 +117,16 @@ export function SpecStatusActions({
   const carry = canCall("moveSpecVersionStock") ? stockToCarry(spec) : null;
 
   const move = async (to: SpecStatus) => {
-    setBusy(true);
+    setPending(true);
     const exit = await setStatus({
       payload: { specNo: spec.specNo, versionNo: spec.versionNo, status: to },
       reactivityKeys: [specsKey],
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit))
+    setPending(false);
+    if (Exit.isSuccess(exit)) {
+      setMovedFrom(spec.status);
       toast.success(`Item ${itemNumber(spec.specNo, spec.versionNo)} is ${specStatusLabel[to]}`);
-    else toast.error("Couldn't change the status", { description: describeExit(exit) });
+    } else toast.error("Couldn't change the status", { description: describeExit(exit) });
   };
 
   return (
@@ -324,6 +330,7 @@ function NewVersionForm({
   const current = spec.versions.find((v) => v.versionNo === spec.versionNo);
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
+  useSavingDialog(pending);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {

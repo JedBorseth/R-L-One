@@ -23,7 +23,8 @@ kit). Needs `estimating.edit`, on the latest version while pending or unapproved
    the customer's reference, and pick it from the list. Set how many go in one kit
    (**Per kit**), with optional **Notes**. A component must already be an item (convert its own
    quote first).
-3. For something you buy rather than make, **Add bought-in part**: pick the part, how many per
+3. For something you buy rather than make, **Add bought-in part**: the list of parts opens, ready
+   to type in. Pick the part, how many per
    kit, its cost (**$ each**), its usual supplier (or **No usual supplier**), and buying terms
    (**Min. order**, **Overs %**, **$ set-up**).
 4. Click **Save components**.

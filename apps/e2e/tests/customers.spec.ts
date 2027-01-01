@@ -56,6 +56,59 @@ test("creates a customer and opens its record", async ({ page }) => {
   await expect(page.getByRole("tabpanel").getByText("No orders yet")).toBeVisible();
 });
 
+test("Enter goes through a new customer's boxes to the save button, and nothing typed while it saves is lost", async ({
+  page,
+}) => {
+  const code = testCode();
+  const tax = await newTaxCode(page.request);
+  let saves = 0;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
+    if (route.request().postData()?.includes('"createCustomer"')) {
+      saves += 1;
+      await held;
+    }
+    await route.continue();
+  });
+  await openCustomers(page);
+  await page.getByRole("button", { name: "New customer" }).click();
+  const dialog = page.getByRole("dialog", { name: "New customer" });
+  await dialog.getByLabel("Code", { exact: true }).fill(code);
+  await dialog.getByLabel("Name", { exact: true }).fill("ZZ Half Filled Co");
+  await dialog.getByRole("combobox", { name: "Tax code" }).click();
+  await page.getByRole("option", { name: tax.label, exact: true }).click();
+
+  // Everything it needs is there, so the browser would have saved it here.
+  const province = dialog.getByLabel("Province / state", { exact: true });
+  await province.fill("AB");
+  await province.press("Enter");
+  const postcode = dialog.getByLabel("Billing postcode");
+  // It goes on to the next box instead.
+  await expect(postcode).toBeFocused();
+  await postcode.fill("T0Z 1A1");
+  await expect(dialog).not.toHaveAttribute("data-saving");
+  expect(saves).toBe(0);
+
+  // From the last box it goes to the button that saves, and there it saves.
+  const shipsToBilling = dialog.getByRole("checkbox", { name: "Ships to the billing address" });
+  await shipsToBilling.focus();
+  await shipsToBilling.press("Enter");
+  const add = dialog.getByRole("button", { name: "Add customer" });
+  await expect(add).toBeFocused();
+  expect(saves).toBe(0);
+  await add.press("Enter");
+  await expect(dialog).toHaveAttribute("data-saving", "");
+  await postcode.click({ force: true });
+  await postcode.pressSequentially("X");
+  await expect(postcode).toHaveValue("T0Z 1A1");
+  release();
+  await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
+  expect(saves).toBe(1);
+});
+
 test("lists where a customer is, finds it by street or city, and says it is on stop", async ({
   page,
 }) => {

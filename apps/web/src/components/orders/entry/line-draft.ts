@@ -131,6 +131,12 @@ export const quotedChargeNote = (charge: ChargeDraft, quantity: number | null): 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const isDate = (value: string) => ISO_DATE.test(value);
 
+/** The price typed as the line will save it, to 3 decimals; what can't be read stays as typed. */
+export const savedPriceText = (text: string) => {
+  const price = parsePrice(text);
+  return price === null || price === readNumber(text) ? text : String(price);
+};
+
 /** The number typed, or null when there is none. */
 export const parseNumber = readNumber;
 export const parseQuantity = parseWholeQuantity;

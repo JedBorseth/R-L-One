@@ -1156,7 +1156,7 @@ export class SpecRpcs extends RpcGroup.make(
   Rpc.make("cloneSpec", {
     payload: {
       ...SpecRef,
-      /** Clone for another customer; delivery address and contact are then cleared. */
+      /** Clone for another customer: nothing that is the first one's comes with it. */
       customerCode: Schema.optionalKey(AccountCode),
     },
     success: SpecDetail,

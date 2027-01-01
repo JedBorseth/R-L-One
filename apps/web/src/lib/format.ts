@@ -59,9 +59,13 @@ const unknown = (value: number | null | undefined): value is null | undefined =>
  */
 export const formatMoney = (value: number | null | undefined) =>
   unknown(value) ? dash : currency.format(value);
+/** What a price converted to Canadian dollars is shown to: it is worked out, not charged. */
+export const CAD_DECIMALS = 3;
+const toCadDecimals = (value: number) => Number(value.toFixed(CAD_DECIMALS));
 /**
  * The Canadian figure beside one in another currency, " ($1,703.61 CAD)"; "" for a figure that
- * is in Canadian dollars already, or with no rate to convert at.
+ * is in Canadian dollars already, or with no rate to convert at. Never past `CAD_DECIMALS`,
+ * however many the other currency's price has.
  */
 export const besideInCad = (
   value: number | null | undefined,
@@ -70,7 +74,7 @@ export const besideInCad = (
 ) =>
   unknown(value) || currencyCode === HOME_CURRENCY || !exchangeRate
     ? ""
-    : ` (${show(value * exchangeRate)} ${HOME_CURRENCY})`;
+    : ` (${show(toCadDecimals(value * exchangeRate))} ${HOME_CURRENCY})`;
 /**
  * Money of an order, invoice or PO: as `formatMoney` in Canadian dollars, else with its currency
  * and what it comes to in Canadian ("$1,234.50 USD ($1,703.61 CAD)"). Staff always see both. The

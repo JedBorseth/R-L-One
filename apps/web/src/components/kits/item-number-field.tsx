@@ -21,6 +21,7 @@ export function ItemNumberField({
   value,
   customerCode,
   placeholder = "Number, name or customer ref",
+  autoFocus,
   onChange,
 }: {
   readonly label: string;
@@ -28,6 +29,8 @@ export function ItemNumberField({
   /** Whose items to look through; null for everyone's. */
   readonly customerCode: string | null;
   readonly placeholder?: string;
+  /** For a line just added, whose item is typed next. */
+  readonly autoFocus?: boolean;
   readonly onChange: (specNo: string) => void;
 }) {
   const [typing, setTyping] = useState(false);
@@ -37,6 +40,7 @@ export function ItemNumberField({
     <div className="grid content-start gap-1">
       <Input
         aria-label={label}
+        autoFocus={autoFocus}
         autoComplete="off"
         placeholder={placeholder}
         value={value}

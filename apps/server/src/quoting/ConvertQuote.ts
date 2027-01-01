@@ -1833,7 +1833,7 @@ export class ConvertQuote extends Context.Service<
           };
           // The number the item has now: it may have been renumbered since the quote took it.
           const itemNo = old?.specNo ?? row.itemNo;
-          const spec = yield* specs.create({
+          const spec = yield* specs.unread.create({
             customerCode: row.customerCode,
             ...(itemNo === null
               ? {}
@@ -1894,7 +1894,7 @@ export class ConvertQuote extends Context.Service<
                   };
                 })
               : qtyBreaks;
-          yield* specs.setQtyBreaks(specRef, itemBreaks);
+          yield* specs.unread.setQtyBreaks(specRef, itemBreaks);
           if (old !== null && keepPrices) {
             yield* specs.copyIncreases({ specNo: old.specNo, versionNo: old.versionNo }, specRef);
           }
@@ -1925,7 +1925,7 @@ export class ConvertQuote extends Context.Service<
               .filter((c) => !old?.charges.some((o) => o.description === c.description))
               .map(({ description, price }) => ({ description, price })),
           ];
-          if (specCharges.length > 0) yield* specs.setCharges(specRef, specCharges);
+          if (specCharges.length > 0) yield* specs.unread.setCharges(specRef, specCharges);
 
           // Each piece is an item for the same customer: its blank, sheet, board and the steps
           // that cut it. It is sold only in the kit, so its breaks (the kit's, times the pieces
@@ -1953,7 +1953,7 @@ export class ConvertQuote extends Context.Service<
               dieSize: p.dieSize,
             });
             const pieceCombination = yield* combinationFor(p.board, pieceBoards[i]!);
-            const created = yield* specs.create({
+            const created = yield* specs.unread.create({
               customerCode: row.customerCode,
               ...(again
                 ? { quoted: { itemNo: again, versionNo: 0, reference: row.reference } }
@@ -1994,7 +1994,7 @@ export class ConvertQuote extends Context.Service<
             const quantities = [
               ...new Set(itemBreaks.map((b) => Math.max(1, Math.round(b.quantity * p.perUnit)))),
             ];
-            yield* specs.setQtyBreaks(
+            yield* specs.unread.setQtyBreaks(
               ref,
               quantities.map((quantity) => ({ quantity, priceEach: 0, priceFixed: true })),
             );
@@ -2029,8 +2029,9 @@ export class ConvertQuote extends Context.Service<
           let orderNo: number | null = null;
           if (input.order !== undefined && orderBreak !== undefined && orderQty !== undefined) {
             // Only approved items are ordered; a kit's pieces go with it.
-            for (const ref of pieceRefs) yield* specs.setStatus({ ...ref, status: "approved" });
-            yield* specs.setStatus({ ...specRef, status: "approved" });
+            for (const ref of pieceRefs)
+              yield* specs.unread.setStatus({ ...ref, status: "approved" });
+            yield* specs.unread.setStatus({ ...specRef, status: "approved" });
             // Due the lead time the quote gave the customer from today, else the sales lead time
             // as order entry fills it in, on a day the plant works.
             const [today] = yield* sql`

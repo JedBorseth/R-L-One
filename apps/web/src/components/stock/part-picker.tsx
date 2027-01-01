@@ -60,6 +60,7 @@ export function PartPicker({
   placeholder = "Choose a part…",
   searchPlaceholder = "Search part no. or description…",
   emptyText = "No parts match.",
+  startOpen = false,
 }: {
   readonly id: string;
   readonly parts: ReadonlyArray<PickablePart>;
@@ -68,8 +69,10 @@ export function PartPicker({
   readonly placeholder?: string;
   readonly searchPlaceholder?: string;
   readonly emptyText?: string;
+  /** Opens with the cursor in its search: for a line just added, whose part is typed next. */
+  readonly startOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const selected = parts.find((r) => r.id === value);
   const bySearchValue = useMemo(() => new Map(parts.map((p) => [searchValue(p), p])), [parts]);
   return (

@@ -1,12 +1,14 @@
 import { expect, layer } from "@effect/vitest";
 import type { IsoDate, SpecDetail, SpecPartition } from "@rl-one/domain";
-import { SpecRpcs } from "@rl-one/domain";
+import { SalesOrderRpcs, SpecRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
+import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { ItemNumbers } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, testLayer, testUser, zz } from "./support.ts";
 
 const client = RpcTest.makeClient(SpecRpcs);
 
@@ -85,7 +87,7 @@ const createdOn = (specId: number, date: string) =>
     yield* sql`UPDATE specs SET created_at = ${date}::date WHERE id = ${specId}`;
   }).pipe(Effect.orDie);
 
-layer(testLayer(SpecHandlers))("item RPCs", (it) => {
+layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers)))("item RPCs", (it) => {
   it.effect("keeps each component's blank and scores, for a style that has the components", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
@@ -649,6 +651,15 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
         .setSpecStatus({ specNo, status: "approved" })
         .pipe(asRoles(["estimating"]));
       expect(approved.status).toBe("approved");
+      // Pressed twice: it is approved, which is no error. Nor is stock said to have moved.
+      const twice = yield* rpc
+        .setSpecStatus({ specNo, status: "approved" })
+        .pipe(asRoles(["estimating"]));
+      expect(twice.status).toBe("approved");
+      const moving = yield* rpc
+        .setSpecStatus({ specNo, status: "approved", transferStock: true })
+        .pipe(asRoles(["estimating"]), Effect.flip);
+      expect(moving._tag).toBe("InvalidState");
     }),
   );
 
@@ -1064,6 +1075,101 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       });
       expect(cloned.qtyBreaks).toHaveLength(2);
     }),
+  );
+
+  it.effect("leaves everything that is the first customer's off a copy for another", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const rpc = yield* client;
+        const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+        const sql = yield* SqlClient.SqlClient;
+        const customerCode = yield* fixtures.customer();
+        const otherCustomer = yield* fixtures.customer();
+        const addressId = yield* deliveryAddress(customerCode);
+        const [contact] = yield* sql<{ id: number }>`
+        INSERT INTO contacts (customer_code, surname) VALUES (${customerCode}, 'ZZ Buyer')
+        RETURNING id
+      `;
+        const spec = yield* fixtures.spec(customerCode, { status: "pending" });
+        const theirs = {
+          customerRef: "ZZ-THEIR-REF",
+          altRef: "ZZ-THEIR-ALT",
+          deliveryAddressId: addressId,
+          contactId: contact!.id,
+          printRef: "ZZ-PLATE-1",
+          specialRequirements: "ZZ their label on every pallet",
+          internalNotes: "ZZ agreed with their buyer",
+          externalNotes: "ZZ as on your PO",
+          palletQtyFixed: true,
+          labelsPerPallet: 2,
+          maxPalletHeight16ths: 768,
+        };
+        /** What the box is and how it is made, which a copy is made for. */
+        const kept = {
+          description: "ZZ shipper",
+          printed: true,
+          colours: ["ZZ Blue"],
+          jobNotes: "ZZ crease twice",
+          palletQty: 400,
+          straps: 4,
+        };
+        yield* rpc.updateSpecVersion({ specNo: spec.specNo, ...theirs, ...kept });
+        yield* rpc.setSpecQtyBreaks({
+          specNo: spec.specNo,
+          breaks: [{ quantity: 500, priceEach: 2, priceFixed: true, minOrderValue: 300 }],
+        });
+        yield* sql`UPDATE spec_versions SET pallet_price = 99 WHERE id = ${spec.specVersionId}`;
+        yield* sql`
+        INSERT INTO spec_costings (spec_version_id, quote_type, inputs)
+        VALUES (${spec.specVersionId}, 'slotted', '{"toolingPaidOn": 10001}'::jsonb)
+        ON CONFLICT (spec_version_id) DO UPDATE SET inputs = excluded.inputs
+      `;
+
+        // For the same customer, all of it is still theirs.
+        const same = yield* rpc.cloneSpec({ specNo: spec.specNo });
+        expect(same).toMatchObject({ ...theirs, ...kept, palletPrice: 99 });
+        expect(same.qtyBreaks[0]).toMatchObject({ priceFixed: true, minOrderValue: 300 });
+
+        const copy = yield* rpc.cloneSpec({ specNo: spec.specNo, customerCode: otherCustomer });
+        expect(copy).toMatchObject({
+          ...kept,
+          customerRef: "",
+          altRef: "",
+          deliveryAddressId: null,
+          contactId: null,
+          printRef: "",
+          specialRequirements: "",
+          internalNotes: "",
+          externalNotes: "",
+          palletQtyFixed: false,
+          labelsPerPallet: 0,
+          maxPalletHeight16ths: 0,
+        });
+        expect(copy.palletPrice).not.toBe(99);
+        expect(copy.qtyBreaks[0]).toMatchObject({
+          quantity: 500,
+          priceEach: 2,
+          priceFixed: false,
+          minOrderValue: null,
+        });
+        const [costing] = yield* sql<{ inputs: unknown }>`
+        SELECT c.inputs FROM spec_costings c JOIN spec_versions v ON v.id = c.spec_version_id
+        JOIN specs s ON s.id = v.spec_id WHERE s.item_no = ${copy.specNo}
+      `;
+        expect(costing?.inputs).toEqual({});
+
+        // Ordered, the other customer's acknowledgement names nothing of the first one's.
+        yield* rpc.setSpecStatus({ specNo: copy.specNo, status: "approved" });
+        const { order } = yield* orders.createOrderFromSpec({
+          specNo: copy.specNo,
+          quantity: 500,
+          dueOn: "2033-03-04" as IsoDate,
+        });
+        const ack = yield* orders.getOrderAcknowledgement({ orderNo: order.orderNo });
+        expect(ack.lines[0]).toMatchObject({ customerRef: "" });
+        expect(JSON.stringify(ack)).not.toMatch(/ZZ-THEIR|ZZ-PLATE|their|your PO/);
+      }),
+    ),
   );
 
   it.effect("records a copy in both items' history", () =>
