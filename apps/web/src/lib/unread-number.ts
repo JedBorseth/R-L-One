@@ -14,7 +14,35 @@ export interface StoppedBy {
   /** What the box is called on the screen: "Margin, 250". */
   readonly box: string;
   readonly why: string;
+  readonly place: MessagePlace;
 }
+
+export type MessagePlace = "bottom-right" | "bottom-left" | "top-center";
+type Edges = Pick<DOMRect, "left" | "right" | "bottom">;
+
+/** How far up from the foot of the window a message reaches, in px, with room for a longer one. */
+const MESSAGE_REACH = 140;
+/** In a narrower window a message in one bottom corner can reach what is in the other. */
+const TWO_CORNERS = 1024;
+
+/**
+ * Where the message goes so it covers neither the button that was stopped, which is pressed again
+ * next, nor the box to correct: the corner messages always use, or the other one when either is
+ * down there. Never at the top of a wide window, where a page's Save and other buttons are.
+ */
+export const messagePlace = (
+  button: Edges | null,
+  box: Edges,
+  view: { readonly width: number; readonly height: number },
+): MessagePlace => {
+  const low = (at: Edges) => at.bottom > view.height - MESSAGE_REACH;
+  const buttonLow = button !== null && low(button);
+  if (view.width < TWO_CORNERS) return buttonLow ? "top-center" : "bottom-right";
+  const clearOf = buttonLow ? button : low(box) ? box : null;
+  return clearOf !== null && clearOf.left + clearOf.right > view.width
+    ? "bottom-left"
+    : "bottom-right";
+};
 
 /** What a box is called on the screen; "the marked box" for one nothing names. */
 const nameOf = (box: HTMLElement): string => {
@@ -29,15 +57,24 @@ const nameOf = (box: HTMLElement): string => {
 };
 
 /** Enters the box that stopped a button, and says so: on the box where it can, and in a message. */
-export const sayStopped = (box: HTMLElement, why: string) => {
-  const detail: StoppedBy = { box: nameOf(box), why };
+export const sayStopped = (box: HTMLElement, why: string, button?: Element) => {
+  const page = box.ownerDocument;
+  // Pressing a button enters it, so with none given this is the one that was stopped.
+  const pressed = button ?? page.activeElement?.closest("button") ?? null;
   // One in a closed section can't be entered, or seen, until the section is open.
   for (let at = box.closest("details"); at; at = at.parentElement?.closest("details") ?? null) {
     at.open = true;
   }
   box.focus();
   box.dispatchEvent(new Event(SHOW_UNREAD));
-  box.ownerDocument.dispatchEvent(new CustomEvent(BOX_STOPPED, { detail }));
+  // Measured last: entering the box can scroll the page.
+  const place = messagePlace(
+    pressed?.getBoundingClientRect() ?? null,
+    box.getBoundingClientRect(),
+    { width: window.innerWidth, height: window.innerHeight },
+  );
+  const detail: StoppedBy = { box: nameOf(box), why, place };
+  page.dispatchEvent(new CustomEvent(BOX_STOPPED, { detail }));
 };
 
 /**
@@ -53,6 +90,6 @@ export const stopForUnread = (button: Element): boolean => {
     (input) => input.offsetParent !== null,
   );
   if (box === undefined) return false;
-  sayStopped(box, box.dataset.unread ?? "");
+  sayStopped(box, box.dataset.unread ?? "", button);
   return true;
 };
