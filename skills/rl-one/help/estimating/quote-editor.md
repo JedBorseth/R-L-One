@@ -385,7 +385,7 @@ On the right, always in view. One row per quantity:
   - **no cost** instead of a margin means nothing is costed at that quantity yet: add the board,
     labour or bought-in cost. It can still be saved and submitted for approval.
   - When something typed in a box can't be read as a number, **Save** doesn't go ahead: it goes to
-    that box, and a message names it and says why.
+    that box, and a message at the foot of the screen names it and says why.
   - The margin shown is always the real one. When something is added after the gross profit
     (printing adds a share of the material, for one), what you set shows under it: "set at 30%".
   - Enter goes to the next row down.

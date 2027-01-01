@@ -333,6 +333,11 @@ an Effect Schema converted by `Schema.toStandardSchemaV1`; show server failures 
 from the RPC) with `toast.error` from `sonner` or inline under the form. Put create/edit forms
 in a `Dialog` or `Sheet` opened from the page header.
 
+**Messages keep off the buttons.** Messages show in the bottom-right corner. The one that says
+which box stopped a button picks its place with `messagePlace` (`lib/unread-number.ts`), so it
+covers neither that button nor the box. Don't send one to the top of the window: page headers
+keep Save and their other buttons there.
+
 **Unsaved changes.** A create/edit form in a `Dialog` or `Sheet` guards what was typed: call
 `useDirtyDialog(useFormDirty(form))` inside the dialog (or pass `dirty` to `DialogContent` /
 `SheetContent`). While the form differs from its defaults, Escape, a click outside and the
