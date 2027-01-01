@@ -87,7 +87,7 @@ export function MaterialDialog({
   );
 }
 
-const valuesOf = (material: Material | null) => ({
+const valuesOf = (material: Pick<Material, keyof Material> | null) => ({
   grade: material?.grade ?? "",
   fluteCode: material?.fluteCode ?? NONE,
   boardType: (material?.boardType ?? "single") as string,
@@ -113,7 +113,7 @@ const fieldsOf = (value: ReturnType<typeof valuesOf>) => ({
 });
 
 /** Stands for the record while the form adds one: nobody else can have it open. */
-const NEW_GRADE = {} as Material;
+const NEW_GRADE = {} as Pick<Material, keyof Material>;
 
 function MaterialFormBody({
   material,
