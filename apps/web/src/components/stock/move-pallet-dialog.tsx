@@ -336,7 +336,8 @@ function MoveByNumber() {
           number, press Find and pick where it goes.
         </DialogDescription>
       </DialogHeader>
-      {last !== null && open === null && (
+      {/* Not while others save: that is said below, and the window can't be closed yet. */}
+      {last !== null && open === null && runs.length === 0 && (
         <p
           role="status"
           className="bg-success-soft text-success-ink rounded-lg px-3 py-2.5 text-sm"

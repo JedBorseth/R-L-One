@@ -2,7 +2,7 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 import { STAFF_STATE } from "./auth.ts";
 import { businessToday } from "./dates.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
-import { scan, typeByHand } from "./scanner.ts";
+import { handOver, scan, typeByHand } from "./scanner.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
 /**
@@ -355,6 +355,7 @@ test("the batch takes jobs scanned at once, Enter and Ctrl+Enter, and no typing 
   await good(one.woNo).pressSequentially("7");
   await expect(good(one.woNo)).toHaveValue("1");
   // The next sheet off the pile, scanned meanwhile with the cursor still in a count.
+  await handOver(page);
   await scan(page, three.woNo);
   await expect(page.getByRole("status").filter({ hasText: "Next:" })).toContainText(
     String(three.woNo),
