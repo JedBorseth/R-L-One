@@ -12,6 +12,7 @@ import * as AtomRpc from "effect/reactivity/AtomRpc";
 import { type Rpc, RpcClient, type RpcGroup, RpcSerialization } from "effect/rpc";
 import { askIsThatRight } from "@/lib/is-that-right";
 import { liveChangedAt, pokeLiveQueries, registerLiveQuery } from "@/lib/live-queries";
+import { stopSave, watchPresses } from "@/lib/pressed-button";
 import { saveAnswered, saveKeyFor } from "@/lib/save-keys";
 import {
   clearCachedSessionUser,
@@ -148,10 +149,15 @@ const answering = (
     },
   );
 
+if (typeof document !== "undefined") watchPresses(document);
+
 const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
   Effect.map(
     (client) =>
       ((tag, payload, options) => {
+        // Not past a date or number box left half typed, whichever button started it.
+        const stopped = mutationTags.has(tag) ? stopSave(tag) : null;
+        if (stopped !== null) return Effect.fail(stopped);
         const saveCall = mutationTags.has(tag) ? callKey(tag, payload) : undefined;
         const saveKey = saveKeyFor(tag, saveCall);
         const sent = client(tag, payload, options) as Effect.Effect<unknown, unknown, unknown>;

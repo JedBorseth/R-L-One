@@ -112,11 +112,12 @@ sidebar, see [Roles and permissions](roles-and-permissions.md).
 - **Dates**: type them as you write them: `1/15/27`, `1/15/2027`, `1-15-27`, `011527` or just
   `1/15`. Without a year you get the one nearest to today, shown in grey as you type: in January
   `12/31` is last year's. **Check the year** before you save. The calendar icon (or Alt and the down
-  arrow) opens a calendar; the up and down arrows move the date. A date left half typed says
-  **Finish the date**, and Save goes to it. A BOL, invoice, credit, supplier bill or receipt dated
+  arrow) opens a calendar; the up and down arrows move the date. The first click in the box selects
+  the date, so typing replaces it; click again to change part of it. A date left half typed says
+  **Finish the date**, and every button that saves goes to it instead of saving. A BOL, invoice, credit, supplier bill or receipt dated
   more than 60 days ahead or a year back, and a new order or PO line due on a day gone by, asks
   **Is that right?** before it saves.
 - **Numbers**: type quantities and money as you write them (`1,250`, `$1,234.50`). A box that can't
-  read what you typed keeps it, turns red and says why, and the main button waits until it is
+  read what you typed keeps it, turns red and says why, and nothing saves until it is
   fixed: `1 1/2` is refused in a quantity or a price (type `1.5`), and so is part of a box where
   boxes are counted whole. The mouse wheel never changes a number.

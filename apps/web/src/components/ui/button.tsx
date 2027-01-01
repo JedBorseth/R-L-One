@@ -56,7 +56,8 @@ function Button({
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
       onClick={
-        // The main button is the one that saves: not past a number box that can't be read.
+        // The main button is the one that saves: not past a number or date box that can't be read.
+        // What any other button saves is stopped as it is sent (`lib/pressed-button.ts`).
         variant === "default" && !asChild
           ? (event: React.MouseEvent<HTMLButtonElement>) => {
               if (stopForUnread(event.currentTarget)) event.preventDefault();

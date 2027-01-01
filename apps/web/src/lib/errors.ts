@@ -6,6 +6,7 @@ import * as Exit from "effect/Exit";
 import type { Rpc, RpcGroup } from "effect/rpc";
 import * as SchemaIssue from "effect/SchemaIssue";
 import { formatNumber, label } from "@/lib/format";
+import { BOX_UNREAD, type BoxUnread } from "@/lib/pressed-button";
 import { whoCan } from "@/lib/who-can";
 
 const isPermission = (p: string): p is Permission => PERMISSIONS.some((known) => known === p);
@@ -288,6 +289,7 @@ const isNetworkFailure = (error: unknown) =>
  */
 export function describeError(error: unknown, overrides?: ErrorOverrides): string {
   if (isTagged(error)) {
+    if (error._tag === BOX_UNREAD) return (error as BoxUnread).message;
     if (error._tag === "RpcClientError") return overrides?.RpcClientError?.() ?? OFFLINE;
     if (Object.hasOwn(messages, error._tag)) {
       const tag = error._tag as ContractErrorTag;

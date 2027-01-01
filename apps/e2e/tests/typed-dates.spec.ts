@@ -114,6 +114,48 @@ test("a BOL's ship date typed short is right, and one in the wrong year is asked
   await expect(shipped).toHaveValue(shownDate(nextYear));
 });
 
+test("Save as draft waits for a ship date left half typed", async ({ page }) => {
+  const job = await newJob(page.request);
+  await rpc(page.request, "bookToStock", { woNo: job.woNo, quantity: 1000 });
+  const [line] = await rpc<ReadonlyArray<{ orderNo: number; lineNo: number }>>(
+    page.request,
+    "listDespatchableLines",
+    { customerCode: job.code, includeWithoutStock: true },
+  );
+  await page.goto("/despatch");
+  await page.getByPlaceholder("Search lines…").fill(job.code);
+  await page
+    .getByRole("checkbox", { name: `Select line ${line!.orderNo}/${line!.lineNo}` })
+    .check({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Create shipment…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  const shipped = dialog.getByLabel("Ship date");
+  const saveDraft = dialog.getByRole("button", { name: "Save as draft" });
+  const message = page.getByText("Check Ship date first", { exact: true });
+
+  // Entered before it is clicked, as a dialog does on opening: typing still replaces the date.
+  const day = businessDaysFromToday(3);
+  await shipped.focus();
+  await typeKeys(page, shipped, short(day, true));
+  await expect(shipped).toHaveValue(short(day, true));
+  await page.keyboard.press("Tab");
+  await expect(shipped).toHaveValue(shownDate(day));
+
+  const [month, rest] = short(day, true).split(/(?<=^\d+\/)/);
+  await typeKeys(page, shipped, month!);
+  await saveDraft.click();
+  await expect(message).toBeVisible();
+  await expect(shipped).toBeFocused();
+  await expect(dialog).toBeVisible();
+
+  // Finished, the message goes without waiting its time, and the draft saves.
+  await page.keyboard.press("End");
+  for (const key of rest!) await page.keyboard.press(key);
+  await expect(message).toBeHidden({ timeout: 2_000 });
+  await saveDraft.click();
+  await expect(page).toHaveURL(/\/despatches\/drafts\/\d+$/, { timeout: 30_000 });
+});
+
 test("a report's dates typed short are the nearest ones", async ({ page }) => {
   await page.goto("/reports/oee");
   const from = page.getByLabel("From", { exact: true });
