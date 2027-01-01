@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { type IsoDate, RlOneRpcs } from "@rl-one/domain";
+import { dateText, type IsoDate, notOnTimeText, RlOneRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -498,6 +498,11 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
         client
           .listDespatchHistory({ despatchNo })
           .pipe(Effect.map(([row]) => [row!.timing, row!.daysLate]));
+      /** What its row says of why, in words. */
+      const whyOf = (despatchNo: number) =>
+        client
+          .listDespatchHistory({ despatchNo })
+          .pipe(Effect.map(([row]) => (row!.why ? notOnTimeText(row!.why) : null)));
       const ship = (
         dueOn: IsoDate,
         despatchDate: IsoDate,
@@ -511,12 +516,18 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
       // A carrier took it, and never tells us when it arrives: by the day it left.
       const carried = yield* ship(day(-2), day(-2));
       expect(yield* timingOf(carried.despatchNo)).toEqual(["on_time", 0]);
+      expect(yield* whyOf(carried.despatchNo)).toBeNull();
+      expect(yield* whyOf((yield* ship(day(-2), day(-1))).despatchNo)).toBe(
+        "Shipped after it was due",
+      );
       expect(yield* timingOf((yield* ship(day(3), day())).despatchNo)).toEqual(["early", -3]);
       // A pickup or our own truck, and nobody said they have it: late once its day has passed.
       const driven = yield* ship(day(-2), day(-2), "own_truck");
       expect(yield* timingOf(driven.despatchNo)).toEqual(["late", 2]);
+      expect(yield* whyOf(driven.despatchNo)).toBe("On no trip yet");
       const quiet = yield* ship(day(-2), day(-2), "pickup");
       expect(yield* timingOf(quiet.despatchNo)).toEqual(["late", 2]);
+      expect(yield* whyOf(quiet.despatchNo)).toBe("Not collected yet");
       // Its signed copy is on file: it arrived, and the day it left is the best we know.
       yield* client.setProofOnFile({ despatchNos: [quiet.despatchNo], onFile: true });
       expect(yield* timingOf(quiet.despatchNo)).toEqual(["on_time", 0]);
@@ -524,13 +535,16 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
       const late = yield* ship(day(-2), day(-2));
       yield* recordedAs(client, late.despatchNo, "delivered");
       expect(yield* timingOf(late.despatchNo)).toEqual(["late", 2]);
+      expect(yield* whyOf(late.despatchNo)).toBe(`Arrived ${dateText(day())}`);
       const refused = yield* ship(day(-2), day(-2));
       yield* recordedAs(client, refused.despatchNo, "refused");
       expect(yield* timingOf(refused.despatchNo)).toEqual(["not_delivered", null]);
+      expect(yield* whyOf(refused.despatchNo)).toMatch(/^Refused: ZZ/);
       // Brought back: not delivered while its day is to come, late once it has passed.
       const back = yield* ship(day(), day());
       yield* recordedAs(client, back.despatchNo, "not_delivered");
       expect(yield* timingOf(back.despatchNo)).toEqual(["not_delivered", null]);
+      expect(yield* whyOf(back.despatchNo)).toMatch(/^Came back: ZZ[^.]*$/);
       const overdue = yield* ship(day(-3), day(-3));
       yield* recordedAs(client, overdue.despatchNo, "not_delivered");
       expect(yield* timingOf(overdue.despatchNo)).toEqual(["late", 3]);
@@ -542,6 +556,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
         onTime: 0,
         late: 1,
         notDelivered: 0,
+        share: { onTime: 0, counted: 1 },
       });
 
       // Not gone yet, or a carrier's dated ahead: neither early nor on time.
@@ -553,7 +568,12 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
         const line = yield* order(day(8));
         const here = yield* shipStock(client, line, { deliveryMethod, despatchDate: leaves });
         expect(yield* timingOf(here.despatchNo)).toEqual(["not_delivered", null]);
-        expect(yield* counts(line.customerCode)).toMatchObject({ early: 0, notDelivered: 1 });
+        // Not due yet, so it is left out of the share.
+        expect(yield* counts(line.customerCode)).toMatchObject({
+          early: 0,
+          notDelivered: 1,
+          share: { onTime: 0, counted: 0 },
+        });
         if (deliveryMethod === "own_truck") continue;
         // Collected, or delivered, today: early by the day it was, not by its ship date.
         yield* recordedAs(client, here.despatchNo, "delivered");
@@ -587,6 +607,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
       const po = yield* supplierPo(client, line);
       const direct = yield* shipDirect(client, line, 1000);
       expect(yield* timingOf(direct.despatchNo)).toEqual(["late", 1]);
+      expect(yield* whyOf(direct.despatchNo)).toBe(`Nothing received on PO ${po.poNo}`);
       yield* client.receiveGoods({
         poNo: po.poNo,
         directToCustomer: true,
@@ -602,6 +623,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
       expect(yield* timingOf(early.despatchNo)).toEqual(["not_delivered", null]);
       yield* received(client, aheadPo, 500);
       expect(yield* timingOf(early.despatchNo)).toEqual(["not_delivered", null]);
+      expect(yield* whyOf(early.despatchNo)).toBe(`Only part received on PO ${aheadPo.poNo}`);
       expect((yield* client.getDespatch({ despatchNo: early.despatchNo })).lines[0]).toMatchObject({
         openSupplierPoNo: aheadPo.poNo,
         supplierArrived: 500,

@@ -50,7 +50,7 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { dateTime, todayIso } from "@/lib/format";
+import { dateTime, formatDate, todayIso } from "@/lib/format";
 import {
   despatchKey,
   emailProofOfDeliveryAtom,
@@ -425,7 +425,7 @@ function DeliveryRecord({
             <StatusBadge tone="warning">{DELIVERY_OUTCOME_LABELS.not_delivered}</StatusBadge>
             <span>
               {d.tripNo !== null ? (
-                `Going again on ${tripLabel(d.tripNo)}`
+                `Going again ${d.tripDate === null ? "" : `${formatDate(d.tripDate)} `}on ${tripLabel(d.tripNo)}`
               ) : ourTruck ? (
                 <>
                   Waiting for another trip:{" "}

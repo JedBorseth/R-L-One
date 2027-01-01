@@ -14,6 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { onTimeDeliveries } from "../despatch/onTimeDeliveries.ts";
+import { WHY_NOT_ON_TIME } from "../despatch/whyNotOnTime.ts";
 import { addDays } from "../production/Calendar.ts";
 import { ProductionReportRepo } from "../production/ProductionReportRepo.ts";
 import { wonBetween } from "../quoting/wonSql.ts";
@@ -120,8 +121,12 @@ export class MorningNumbersRepo extends Context.Service<
                  j.to_ship::float8 AS "toShip", j.result,
                  CASE j.result WHEN 'not_shipped' THEN ${to}::date - j.due_on
                                WHEN 'not_delivered' THEN NULL
-                               ELSE j.arrived_on - j.due_on END AS "daysLate"
+                               ELSE j.arrived_on - j.due_on END AS "daysLate",
+                 CASE WHEN j.result IN ('late', 'not_delivered')
+                      THEN ${sql.literal(WHY_NOT_ON_TIME)} END AS why
           FROM judged j
+          LEFT JOIN despatch_lines dl ON dl.id = j.why_line_id
+          LEFT JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
           JOIN sales_order_lines l ON l.id = j.line_id
           JOIN sales_orders so ON so.order_no = l.order_no
           JOIN customers c ON c.code = so.customer_code

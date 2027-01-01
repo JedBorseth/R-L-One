@@ -40,6 +40,7 @@ import {
   DropShipSupply,
   FreightReasonInput,
   LastCarrier,
+  NotOnTimeWhy,
   OrderInstructions,
   PastDelivery,
   RECEIPT_NOTE_MAX,
@@ -845,6 +846,8 @@ export const DespatchHistoryLine = Schema.Struct({
   timing: DespatchTiming,
   /** Days after the due date it arrived (negative when early); null when it was not delivered. */
   daysLate: Schema.NullOr(Schema.Int),
+  /** Why it is late or not delivered (`notOnTimeText`); null when it is neither. */
+  why: Schema.optionalKey(Schema.NullOr(NotOnTimeWhy)),
   /** The invoice line's goods value; null with no invoice line, or without `prices.view`. */
   value: Schema.NullOr(Schema.Number),
   /**
@@ -878,6 +881,14 @@ export const DespatchTimingCounts = Schema.Struct({
   onTime: Schema.Int,
   late: Schema.Int,
   notDelivered: Schema.Int,
+  /**
+   * How many deliveries were on time, of those On-time shipping counts for the same dates (up to
+   * today without a last one), customer, order and items: each order line or call-off once, and not
+   * before it is due (`OnTimeDelivery`). Null for one BOL, or the late ones alone.
+   */
+  share: Schema.optionalKey(
+    Schema.NullOr(Schema.Struct({ onTime: Schema.Int, counted: Schema.Int })),
+  ),
 });
 export type DespatchTimingCounts = typeof DespatchTimingCounts.Type;
 

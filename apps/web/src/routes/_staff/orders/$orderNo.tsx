@@ -11,6 +11,7 @@ import {
   type InvoiceStatus,
   type InvoiceSummary,
   isCrossBorder,
+  notOnTimeText,
   type OrderLineTrip,
   type PurchaseOrderBookLine,
   type SalesOrder,
@@ -777,13 +778,22 @@ function LineStatus({ line }: { readonly line: SalesOrderLine }) {
       />
     );
   }
+  // What became of each load that came back or was refused, and when it goes again.
+  const whys = [...new Set(undelivered.flatMap((u) => (u.why ? [notOnTimeText(u.why)] : [])))];
   return (
-    <span className="flex flex-wrap items-center gap-1">
-      {line.status === "open" && <OrderStatusBadge status="open" late={isLineLate(line)} />}
-      <StatusBadge tone="warning">
-        {undeliveredQty(undelivered) > 0 ? undeliveredText(undelivered) : "Short"}
-      </StatusBadge>
-    </span>
+    <div className="grid gap-0.5">
+      <span className="flex flex-wrap items-center gap-1">
+        {line.status === "open" && <OrderStatusBadge status="open" late={isLineLate(line)} />}
+        <StatusBadge tone="warning">
+          {undeliveredQty(undelivered) > 0 ? undeliveredText(undelivered) : "Short"}
+        </StatusBadge>
+      </span>
+      {whys.map((why) => (
+        <span key={why} className="text-muted-foreground min-w-44 text-xs whitespace-normal">
+          {why}
+        </span>
+      ))}
+    </div>
   );
 }
 

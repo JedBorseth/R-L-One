@@ -37,8 +37,10 @@ ticked and is left out.
 
 **By shipped line**, one row per line shipped: Shipped, Due, BOL, Customer PO, Order, Code,
 Customer, Customer ref, Item, Description, Quantity, Value (or Weight (lb)), **On time** (Early,
-On time, Late or Not delivered, against the day first promised when we moved the date) and **Off by** (how many days early or late). Above the table: "… lines: … early, … on time, … late · …% on or
-before the due date". Also filters by **BOL**, **Style** (e.g. 0201), **Late only** and
+On time, Late or Not delivered, against the day first promised when we moved the date) **Off by** (how many days early or late) and **Why** a line is late or not delivered: "Came back:
+Customer closed. Going again 01/04/27 on RT-103", "On no trip yet", "Not collected yet", "Arrived
+01/04/27". Above the table: "… lines: … early, … on time, … late, … not delivered", then the share
+on time: "76.9% · 30 of 39 on or before due". Also filters by **BOL**, **Style** (e.g. 0201), **Late only** and
 **Bought-in only**; **Order by** sorts by date, BOL or order, and **Show** picks value or weight.
 
 Three buttons sit above the shipped lines (**By shipped line**):
@@ -47,7 +49,7 @@ Three buttons sit above the shipped lines (**By shipped line**):
   each ([print a BOL](print-a-bol.md)). Filter first: a day's shipments, one customer, one order.
 - **Export CSV** saves every shipped line that matches the filters as a file Excel opens, with
   each line's dates, BOL, order, customer PO, customer, item, style, quantity, value, weight
-  and whether it was early, on time or late.
+  whether it was early, on time or late, and why.
 - **Print list** opens a landscape PDF of every shipped line that matches the filters, with
   the filters and the on-time count above it. Every column prints, including any the screen left
   out to fit.
@@ -64,8 +66,11 @@ Three buttons sit above the shipped lines (**By shipped line**):
   If someone does, that day counts instead.
 - A refused load is **Not delivered**, and so is one brought back until it goes again. Shipments
   brought over from the old system count by their ship date.
-- A line shipped in two loads has two rows here. The dashboard's **On-time shipping** counts it once:
-  its list is the [On-time shipping](report-on-time-shipping.md) report.
+- A line shipped in two loads has two rows here, and the counts are of rows. The share under them is
+  counted as the dashboard and the [On-time shipping](report-on-time-shipping.md) report do, so for
+  the same dates all three agree: each order line once, late ones not shipped too, and none that
+  isn't due yet. With no **To** date it runs to today. It isn't shown for one BOL or with **Late
+  only**, or while nothing is due.
 - Due is the call-off instalment's date when there is one, else the order line's.
 - Weight is the line's share of the BOL's net weight (gross if no net was keyed), by quantity;
   a BOL with no weight shows none.

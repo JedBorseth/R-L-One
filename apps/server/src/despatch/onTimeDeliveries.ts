@@ -1,15 +1,21 @@
 import type { IsoDate } from "@rl-one/domain";
 import type * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { outstandingDeliveries, shipmentPromisedOn } from "../sales/deliveries.ts";
 import { ARRIVAL, ARRIVAL_JOINS, ARRIVED_ON } from "./onTime.ts";
 
 /**
  * The deliveries on-time shipping counts for the days `since` to `asOf`, as CTEs ending with
  * `judged`: an order line, or one instalment of it, once, with its `result` (`OnTimeResult`).
- * The dashboard's figure counts them and the On-time shipping report lists them, so the two are
- * the same. A period that starts later is the rows `last_on` is in, and every `not_shipped` one.
+ * The dashboard's figure and the share on BOLs > By shipped line count them and the On-time
+ * shipping report lists them, so the three are the same. `why_line_id` is the BOL line that decided
+ * one shipped: the last to arrive, or to come. A period that starts later is the rows `last_on` is in, and every `not_shipped` one.
  */
-export const onTimeDeliveries = (sql: SqlClient.SqlClient, since: IsoDate, asOf: IsoDate) => sql`
+export const onTimeDeliveries = (
+  sql: SqlClient.SqlClient,
+  since: IsoDate,
+  asOf: IsoDate | Statement.Fragment,
+) => sql`
   recent AS (
     -- Order lines with a despatch since the period's start: the only ones whose latest despatch
     -- can fall in it, read through the despatch date index.
@@ -27,12 +33,15 @@ export const onTimeDeliveries = (sql: SqlClient.SqlClient, since: IsoDate, asOf:
            max(x.despatch_date) AS last_on,
            (array_agg(x.despatch_no ORDER BY x.despatch_date DESC, x.despatch_no DESC))[1]
              AS despatch_no,
+           (array_agg(x.id ORDER BY x.arrival <> 'refused' DESC, x.arrived_on DESC,
+                                    x.arrival = 'open' DESC, x.despatch_no DESC))[1]
+             AS why_line_id,
            max(x.arrived_on) FILTER (WHERE x.arrival <> 'refused') AS arrived_on,
            bool_or(x.arrival = 'open') AS on_its_way,
            coalesce(max(x.arrived_on) FILTER (WHERE x.arrival = 'arrived') <= min(x.due_on)
                     AND NOT bool_or(x.arrival = 'open'), false) AS on_time
     FROM (
-      SELECT dl.sales_order_line_id, dl.call_off_id, d.despatch_no, d.despatch_date,
+      SELECT dl.id, dl.sales_order_line_id, dl.call_off_id, d.despatch_no, d.despatch_date,
              ${sql.literal(ARRIVAL)} AS arrival, ${sql.literal(ARRIVED_ON)} AS arrived_on,
              ${sql.literal(shipmentPromisedOn("l", "co"))} AS due_on
       FROM recent r
@@ -58,7 +67,7 @@ export const onTimeDeliveries = (sql: SqlClient.SqlClient, since: IsoDate, asOf:
   ),
   judged AS (
     SELECT s.line_id, s.call_off_id, s.due_on, s.last_on, s.despatch_no, s.arrived_on,
-           s.on_its_way, 0::numeric AS to_ship,
+           s.on_its_way, s.why_line_id, 0::numeric AS to_ship,
            CASE WHEN s.on_time THEN 'on_time'
                 WHEN s.arrived_on IS NULL THEN 'not_delivered'
                 ELSE 'late' END AS result
@@ -68,6 +77,6 @@ export const onTimeDeliveries = (sql: SqlClient.SqlClient, since: IsoDate, asOf:
                       WHERE o.line_id = s.line_id
                         AND o.call_off_id IS NOT DISTINCT FROM s.call_off_id)
     UNION ALL
-    SELECT o.line_id, o.call_off_id, o.due_on, NULL, NULL, NULL, false, o.quantity, 'not_shipped'
+    SELECT o.line_id, o.call_off_id, o.due_on, NULL, NULL, NULL, false, NULL, o.quantity, 'not_shipped'
     FROM overdue o
   )`;

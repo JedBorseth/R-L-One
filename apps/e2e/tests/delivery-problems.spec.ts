@@ -218,6 +218,32 @@ test("a load that came back is warned about on its invoice, and its order says i
 
     // Delivered on its next trip, it is complete and there is nothing to warn of.
     const second = await newTrip();
+    // Until then, wherever it reads late or not delivered says why, and when it goes again.
+    const [year, month, day] = date.split("-");
+    const goesAgain = `Going again ${month}/${day}/${year!.slice(2)} on RT-${second.tripNo}`;
+    const why = `Came back: ZZ customer closed. ${goesAgain}`;
+    await page.reload();
+    await expect(page.getByRole("row").filter({ hasText: "1,000 not delivered" })).toContainText(
+      why,
+      { timeout: 30_000 },
+    );
+    await page.goto(`/despatches/${despatchNo}`);
+    await expect(page.getByRole("region", { name: "Not delivered" })).toContainText(goesAgain, {
+      timeout: 30_000,
+    });
+    const late = page.getByRole("row").filter({ hasText: `${orderNo}/1` });
+    await page.goto(`/despatches?view=lines&customer=${code}`);
+    await expect(late).toContainText("Late", { timeout: 30_000 });
+    await expect(late).toContainText(why);
+    // For the same dates, the list and the On-time shipping report have the same share.
+    await page.goto(`/despatches?view=lines&customer=${code}&from=${date}&to=${date}`);
+    const share = page.getByTestId("on-time-share");
+    await expect(share).toContainText("0% · 0 of 1 on or before due", { timeout: 30_000 });
+    await page.goto(`/reports/on-time-shipping?customer=${code}&from=${date}&to=${date}`);
+    await expect(share).toHaveText("0% · 0 of 1 on or before due", { timeout: 30_000 });
+    await expect(late).toContainText(why);
+    await page.goto(`/orders/${orderNo}`);
+
     await rpc(request, "recordDelivery", {
       ...attempt,
       tripNo: second.tripNo,

@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { RlOneRpcs, type Role, staffUserWithRoles } from "@rl-one/domain";
+import { notOnTimeText, RlOneRpcs, type Role, staffUserWithRoles } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
@@ -689,6 +689,14 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
       expect(yield* problem).toEqual(cameBack);
       expect(yield* inList).toMatchObject({ status: "complete", undelivered: true });
       const [ten, twenty] = bol.lines;
+      const waits = {
+        kind: "no_trip",
+        despatchNo: no,
+        note: "ZZ customer closed",
+        on: bol.despatchDate,
+        tripNo: null,
+        poNo: null,
+      };
       expect((yield* order).undelivered).toEqual([
         {
           despatchNo: no,
@@ -696,6 +704,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
           outcome: "not_delivered",
           shipped: 10,
           missing: 10,
+          why: waits,
         },
         {
           despatchNo: no,
@@ -703,12 +712,22 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
           outcome: "not_delivered",
           shipped: 20,
           missing: 20,
+          why: waits,
         },
       ]);
 
       // On its next trip it is still not there; delivered short, only what is missing is.
       const second = yield* newTrip;
       expect(yield* problem).toEqual(cameBack);
+      // The order line and the shipped lines say why, and when it goes again.
+      const again = `Came back: ZZ customer closed. Going again 06/01/99 on RT-${second.tripNo}`;
+      const [owed] = (yield* order).undelivered;
+      expect(notOnTimeText(owed!.why!)).toBe(again);
+      const history = yield* client.listDespatchHistory({ despatchNo: no });
+      expect(history.map((h) => [h.timing, notOnTimeText(h.why!)])).toEqual([
+        ["late", again],
+        ["late", again],
+      ]);
       yield* client.recordDelivery({
         ...attempt,
         tripNo: second.tripNo,
@@ -727,6 +746,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
           outcome: "short",
           shipped: 20,
           missing: 4,
+          why: null,
         },
       ]);
 
