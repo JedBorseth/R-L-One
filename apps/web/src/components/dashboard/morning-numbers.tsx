@@ -73,15 +73,18 @@ function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly 
           label="On-time shipping"
           period="this week"
           icon={TruckIcon}
-          link={{ to: "/despatches" }}
+          link={{ to: "/despatches", search: { view: "lines", from: onTime.week.from, to: today } }}
           value={onTime.week.rate === null ? "—" : formatPercent(onTime.week.rate)}
           warn={onTime.week.rate !== null && onTime.week.rate < WARN_BELOW}
         >
           <p>
-            {onTime.week.delivered === 0
+            {onTime.week.delivered + onTime.week.overdue === 0
               ? "Nothing shipped yet"
-              : `${formatInteger(onTime.week.onTime)} of ${formatInteger(onTime.week.delivered)} on or before due`}
+              : `${formatInteger(onTime.week.onTime)} of ${formatInteger(onTime.week.delivered + onTime.week.overdue)} on or before due`}
           </p>
+          {onTime.week.overdue > 0 && (
+            <p>{formatInteger(onTime.week.overdue)} late and not all shipped, counted as late</p>
+          )}
           <p>
             This month{" "}
             {onTime.month.rate === null ? (
@@ -91,7 +94,8 @@ function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly 
                 {formatPercent(onTime.month.rate)}
               </span>
             )}{" "}
-            ({formatInteger(onTime.month.onTime)}/{formatInteger(onTime.month.delivered)})
+            ({formatInteger(onTime.month.onTime)}/
+            {formatInteger(onTime.month.delivered + onTime.month.overdue)})
           </p>
         </Tile>
       )}
@@ -128,7 +132,10 @@ function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly 
           label="Quotes won"
           period="this week"
           icon={FileCheckIcon}
-          link={{ to: "/quotes" }}
+          link={{
+            to: "/quotes",
+            search: { tab: "won", wonFrom: quotesWon.week.from, wonTo: today },
+          }}
           value={formatInteger(quotesWon.week.count)}
           unit={quotesWon.week.count > 0 ? formatMoneyCompact(quotesWon.week.value) : undefined}
         >
@@ -151,7 +158,7 @@ function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly 
         warn={efficiency.rate !== null && efficiency.rate < WARN_BELOW}
       >
         {efficiency.operations === 0 ? (
-          <p>No job steps finished</p>
+          <p>No job steps with both a standard time and hours booked</p>
         ) : (
           <>
             <p>
@@ -160,12 +167,12 @@ function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly 
             </p>
             <p>
               {formatInteger(efficiency.operations)} job{" "}
-              {efficiency.operations === 1 ? "step" : "steps"} finished
+              {efficiency.operations === 1 ? "step" : "steps"} with a standard and hours
             </p>
           </>
         )}
       </Tile>
-      {rph && <RevenueTile rph={rph} wide={!redos} />}
+      {rph && <RevenueTile rph={rph} today={today} wide={!redos} />}
       {redos && (
         <Tile
           label="Redo material"
@@ -188,9 +195,11 @@ const redoJobs = (jobs: number) => `${formatInteger(jobs)} ${jobs === 1 ? "job" 
 
 function RevenueTile({
   rph,
+  today,
   wide,
 }: {
   readonly rph: NonNullable<MorningNumbers["revenuePerLabourHour"]>;
+  readonly today: string;
   /** Two columns wide, to fill its row. */
   readonly wide: boolean;
 }) {
@@ -202,7 +211,7 @@ function RevenueTile({
       label="Revenue per labour hour"
       period="month to date"
       icon={WalletIcon}
-      link={{ to: "/invoices" }}
+      link={{ to: "/invoices", search: { from: rph.from, to: today } }}
       {...(wide ? { className: "sm:col-span-2 lg:col-span-2 2xl:col-span-1" } : {})}
       value={value === null ? "—" : formatMoney(value)}
       badge={
@@ -240,7 +249,7 @@ function RevenueTile({
         {target === null ? "No target set" : `Target ${formatMoney(target)}`} ·{" "}
         {formatMoneyCompact(rph.revenue)} ÷ {formatHours(rph.labourHours)}
       </p>
-      <p>Invoices issued so far. Sales this month also counts those not issued yet.</p>
+      <p>Invoices issued up to today, less credit notes, as in Sales this month</p>
     </Tile>
   );
 }

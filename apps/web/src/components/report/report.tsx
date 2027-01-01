@@ -16,6 +16,7 @@ import {
 import { type CsvValue, cents, downloadCsv, toCsv } from "@/lib/csv";
 import { firstRows } from "@/lib/first-rows";
 import { cn } from "@/lib/utils";
+import { noteText, type ReportNote } from "./report-notes";
 import type { ReportPrint } from "./report-print";
 
 /**
@@ -309,17 +310,26 @@ const inCents = (format: ReportColumn<unknown>["format"]) => format?.(1.23456).e
 
 /**
  * The rows as CSV: one line per row, a column per report column. Money goes to the cent, as it
- * prints.
+ * prints. What the figures leave out follows the rows, after an empty line.
  */
-export const reportCsv = <T,>(columns: ReadonlyArray<ReportColumn<T>>, rows: ReadonlyArray<T>) =>
+export const reportCsv = <T,>(
+  columns: ReadonlyArray<ReportColumn<T>>,
+  rows: ReadonlyArray<T>,
+  notes: ReadonlyArray<ReportNote> = [],
+) =>
   toCsv(
     columns.map((c) => c.header),
-    rows.map((row) => columns.map((c) => (inCents(c.format) ? cents(c.value(row)) : c.value(row)))),
+    [
+      ...rows.map((row) =>
+        columns.map((c) => (inCents(c.format) ? cents(c.value(row)) : c.value(row))),
+      ),
+      ...(notes.length === 0 ? [] : [[], ...notes.map((note) => [`Note: ${noteText(note)}`])]),
+    ],
   );
 
 /**
  * Download CSV and Print, for a report's page header. Print opens the report as a PDF
- * (`print`: its name, parameters and tables), landscape, to print or download.
+ * (`print`: its name, parameters, notes and tables), landscape, to print or download.
  */
 export function ReportActions<T>({
   filename,
@@ -345,7 +355,9 @@ export function ReportActions<T>({
       <Button
         variant="outline"
         disabled={!rows}
-        onClick={() => rows && downloadCsv(`${filename}.csv`, reportCsv(columns, rows))}
+        onClick={() =>
+          rows && downloadCsv(`${filename}.csv`, reportCsv(columns, rows, print?.notes))
+        }
       >
         <DownloadIcon />
         Download CSV

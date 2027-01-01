@@ -49,6 +49,7 @@ import { InvoiceTaxWarning } from "./invoice-tax-warning";
 import { TermsMissing } from "./invoice-terms-note";
 import { invoiceOriginMarks, palletsMatch, printedTaxes } from "./invoice-wording";
 import { sendText } from "./mark-sent";
+import { NotDeliveredNote } from "./not-delivered-note";
 import { SignedBolNote } from "./signed-bol";
 
 /**
@@ -185,6 +186,7 @@ function InvoiceView({
         <TermsMissing rows={[invoice]} />
         <DepositsNotIssued rows={[invoice]} />
         <InvoiceDeliveryWarning invoice={invoice} />
+        <NotDeliveredNote rows={[invoice]} supplierOnly />
 
         {/* Facts + bill to */}
         <div className="grid gap-6 sm:grid-cols-[1fr_1fr]">

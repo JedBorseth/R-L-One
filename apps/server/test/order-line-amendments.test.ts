@@ -83,6 +83,7 @@ layer(testLayer(handlers))("order line amendments and multi-line orders", (it) =
         price: 2,
         costPrice: 1.3,
         priceSource: "break",
+        outstandingValue: 1000,
       });
       expect(yield* jobOf(woNo)).toEqual({
         quantity: 500,

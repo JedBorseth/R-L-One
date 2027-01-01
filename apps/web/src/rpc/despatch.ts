@@ -62,11 +62,11 @@ export const despatchHistoryPaging = {
   rowKey: (despatch: DespatchSummary) => despatch.despatchNo,
 };
 
-/** Every confirmed despatch from `from` on, page by page: the week's figures. */
-export const confirmedDespatchesFromAtom = (from: string) =>
+/** Every confirmed despatch dated between two days, page by page: the week's figures. */
+export const confirmedDespatchesAtom = (from: string, to: string) =>
   wholeListAtom(
     "pageDespatches",
-    { from: from as IsoDate, statuses: ["confirmed"] },
+    { from: from as IsoDate, to: to as IsoDate, statuses: ["confirmed"] },
     despatchHistoryPaging,
   );
 

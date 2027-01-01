@@ -457,6 +457,8 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   body: "Text",
   po_line_id: "PO line",
   qty: "Quantity",
+  despatched_qty: "Shipped quantity",
+  amendment_reason: "Reason",
   wo_no: "Job",
   po_no: "Purchase order",
   order_no: "Order",

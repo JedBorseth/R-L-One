@@ -47,6 +47,7 @@ import { LoadedPallets, loadsOf, palletsToSend } from "./loaded-pallets";
 import { draftLabel, invoiceRaised } from "./model";
 import { answersFor, NOT_ANSWERED, ShippingStops } from "./shipping-stops";
 import { type Rest, restUnanswered, ShortChoice } from "./short-choice";
+import { notSentSupply, SUPPLIER_NOT_SENT, SupplierNotSent, unsentPos } from "./supplier-not-sent";
 import { useDespatchCustomer } from "./use-despatch-customer";
 
 interface PickedLine {
@@ -154,6 +155,12 @@ export function ConfirmDraftBody({
   const [despatchDate, setDespatchDate] = useState<string>(draft.despatchDate);
   const [dateConfirmed, setDateConfirmed] = useState(false);
   const [answers, setAnswers] = useState(NOT_ANSWERED);
+  const unsent = unsentPos(
+    draft.lines.map((l, i) =>
+      lines[i]?.include ? notSentSupply(l.dropShipSupply, l.dropShip) : null,
+    ),
+  );
+  const [supplierHasOrder, setSupplierHasOrder] = useState(false);
   const [busy, setBusyState] = useState(false);
   useSavingDialog(busy);
   const setBusy = (next: boolean) => {
@@ -246,11 +253,16 @@ export function ConfirmDraftBody({
       setError(stop);
       return;
     }
+    if (unsent.length > 0 && !supplierHasOrder) {
+      setError(`${SUPPLIER_NOT_SENT}.`);
+      return;
+    }
     setBusy(true);
     const exit = await confirm({
       payload: {
         draftNo: draft.draftNo,
         ...answersFor(draft, answers),
+        ...(unsent.length > 0 ? { supplierHasOrder } : {}),
         despatchDate: despatchDate as IsoDate,
         idempotencyKey,
         lines: picked.map(({ line, entry, pallets }) => ({
@@ -291,6 +303,7 @@ export function ConfirmDraftBody({
         </DialogDescription>
       </DialogHeader>
       <ShippingStops rules={draft} answers={answers} onChange={setAnswers} />
+      <SupplierNotSent unsent={unsent} has={supplierHasOrder} onChange={setSupplierHasOrder} />
       <div className="overflow-x-auto rounded-lg border">
         <table className={cn("w-full text-sm", condensedTable)}>
           <thead className="bg-muted/40 text-muted-foreground text-xs">

@@ -1433,6 +1433,12 @@ export const QuoteFilter = Schema.Struct({
   search: Schema.optionalKey(Schema.String),
   from: Schema.optionalKey(IsoDate),
   to: Schema.optionalKey(IsoDate),
+  /**
+   * Only quotes won from this day, and up to this one, by the day the customer accepted: what
+   * the dashboard's "Quotes won" counts, so an item quoted again to fill it in is left out.
+   */
+  wonFrom: Schema.optionalKey(IsoDate),
+  wonTo: Schema.optionalKey(IsoDate),
   /** Only drafts and sent quotes past their valid-until date. */
   expired: Schema.optionalKey(Schema.Boolean),
   /** Only lost quotes with this lost reason. */

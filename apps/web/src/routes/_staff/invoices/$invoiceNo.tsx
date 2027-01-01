@@ -36,6 +36,7 @@ import { InvoiceTaxWarning } from "@/components/invoices/invoice-tax-warning";
 import { InvoiceTermsNote } from "@/components/invoices/invoice-terms-note";
 import { printedTaxes } from "@/components/invoices/invoice-wording";
 import { sendText } from "@/components/invoices/mark-sent";
+import { NotDeliveredNote } from "@/components/invoices/not-delivered-note";
 import { SignedBolNote } from "@/components/invoices/signed-bol";
 import { CustomerLink, DespatchLink, InvoiceLink, ItemLink, OrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -332,6 +333,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           <DepositsNotIssued rows={[inv]} />
           <WhoCorrectsInvoice invoice={inv} />
           <InvoiceDeliveryWarning invoice={inv} />
+          <NotDeliveredNote rows={[inv]} supplierOnly />
           <RecordTabs
             kind="invoice"
             recordKey={inv.invoiceNo}

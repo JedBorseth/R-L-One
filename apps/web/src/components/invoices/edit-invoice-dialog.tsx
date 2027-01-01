@@ -1,6 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { InvoiceDetail, InvoiceLine } from "@rl-one/domain";
-import { invoiceDeliveryWarning, roundLinePrice, roundMoney } from "@rl-one/domain";
+import {
+  invoiceDeliveryWarning,
+  notDeliveredText,
+  roundLinePrice,
+  roundMoney,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon, Loader2Icon, PlusIcon, XIcon } from "lucide-react";
@@ -147,9 +152,11 @@ function EditInvoiceForm({
     ),
   );
   const [lines, setLines] = useState(opened);
-  const recorded = invoiceDeliveryWarning(invoice) ?? "";
-  const { noneArrived, arrived } = deliveryCount(invoice.deliveryProblem);
-  const fewest = (line: InvoiceLine) => fewestBilled(line, invoice.deliveryProblem);
+  const recorded =
+    invoiceDeliveryWarning(invoice) ??
+    (invoice.notDelivered?.kind === "supplier_part" ? notDeliveredText(invoice.notDelivered) : "");
+  const { noneArrived, arrived } = deliveryCount(invoice);
+  const fewest = (line: InvoiceLine) => fewestBilled(line, invoice);
   const canChangeQuantity = (line: InvoiceLine) => line.isCharge || fewest(line) !== null;
   /** The lines counted short at the door, or not taken, that this invoice still bills for more. */
   const billedShort = invoice.lines.flatMap((line) => {
@@ -430,7 +437,7 @@ function EditInvoiceForm({
             {recorded}.{" "}
             {noneArrived
               ? "Its goods are still billed; check its charges too."
-              : `Counted at the door: ${billedShort
+              : `${invoice.deliveryProblem === null ? "The supplier has delivered" : "Counted at the door"}: ${billedShort
                   .map(
                     ({ line, count }) =>
                       `line ${line.lineNo}, ${formatNumber(count)} of ${formatNumber(line.quantity)}`,

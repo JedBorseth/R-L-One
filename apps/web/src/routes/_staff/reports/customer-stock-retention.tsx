@@ -4,6 +4,7 @@ import { CustomerFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, JobLink, PartLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
+import type { ReportNote } from "@/components/report/report-notes";
 import {
   accountCode,
   PartRangeFilter,
@@ -17,7 +18,6 @@ import {
   StockReportPage,
   StockReportResult,
 } from "@/components/report/stock-report";
-import { ReportWarning } from "@/components/report/valuation-notes";
 import { useAccess } from "@/lib/access";
 import { addDays, date, money, qty, todayIso } from "@/lib/format";
 import { day, searchParams, string } from "@/lib/search-params";
@@ -83,16 +83,14 @@ const costColumns: ReadonlyArray<StockReportColumn<RetainedPallet>> = [
 ];
 
 /** Some pallets' real age isn't known: they came over from the old system without a date. */
-function SinceImportNote({ count }: { readonly count: number }) {
-  if (count === 0) return null;
-  return (
-    <ReportWarning>
-      {count === 1 ? "1 pallet was" : `${qty(count)} pallets were`} already here when the stock came
-      over from the old system, with no booking date. They are listed first whatever date you ask
-      for, as “Since import”: they are at least that old.
-    </ReportWarning>
-  );
-}
+const sinceImportNotes = (count: number): ReadonlyArray<ReportNote> =>
+  count === 0
+    ? []
+    : [
+        {
+          text: `${count === 1 ? "1 pallet was" : `${qty(count)} pallets were`} already here when the stock came over from the old system, with no booking date. They are listed first whatever date you ask for, as “Since import”: they are at least that old.`,
+        },
+      ];
 
 function CustomerStockRetentionPage() {
   const search = Route.useSearch();
@@ -156,9 +154,9 @@ function CustomerStockRetentionPage() {
                   )}
                   <ReportFigure label="Pallets" value={qty(pallets.length)} />
                 </div>
-                <SinceImportNote count={pallets.filter((p) => p.sinceImport).length} />
               </div>
             }
+            notes={sinceImportNotes(pallets.filter((p) => p.sinceImport).length)}
             empty="No customer stock held from before that date."
           />
         )}

@@ -20,7 +20,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
-import { DeliveryOutcome, ShortLine } from "./Delivery.ts";
+import { DeliveryOutcome, NotDeliveredYet, ShortLine } from "./Delivery.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { PriceHold, PriceHoldReason } from "./PriceHold.ts";
 import { PieceMeasures } from "./PriceUnit.ts";
@@ -383,6 +383,11 @@ export const InvoiceSummary = Schema.Struct({
       goesAgain: Schema.optionalKey(Schema.Boolean),
     }),
   ),
+  /**
+   * A pending invoice for goods the customer is not known to have yet (`notDeliveredText`), when no
+   * `deliveryProblem` says more; null on every other, and once a delivery or signed BOL is recorded.
+   */
+  notDelivered: Schema.optionalKey(Schema.NullOr(NotDeliveredYet)),
   /**
    * Customer returns not credited yet, nor marked as needing no credit, that this invoice should
    * wait for: of the goods it bills, or (`billedAgain`) of an earlier BOL whose goods it bills a

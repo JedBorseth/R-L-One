@@ -137,6 +137,7 @@ function PalletSizeForm({
     const exit = await upsert({
       payload: {
         code: shownCode,
+        ...(size === null ? { create: true } : {}),
         description: description.trim(),
         stocked,
         active,

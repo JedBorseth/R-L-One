@@ -207,4 +207,19 @@ describe("what a balance list starts with", () => {
     expect(balanceQuantities(lines, () => false)).toEqual([70, 0, 0, 100]);
     expect(balanceQuantities(lines, (l) => l.salesOrderLineId === 2)).toEqual([10, 60, 0, 100]);
   });
+
+  it("is no more than a supplier delivered direct, once its PO is closed", () => {
+    const from = (delivered: number | null) =>
+      line({
+        dropShipPoNo: 9,
+        freeStock: 30,
+        dropShipSupply: { poNo: 9, supplierName: "ZZ Supplier", notSent: false, delivered },
+      });
+    expect(balanceQuantities([from(null)], () => false)).toEqual([100]);
+    expect(balanceQuantities([from(80)], () => false)).toEqual([80]);
+    // All it delivered has shipped: the rest comes from our stock.
+    expect(balanceQuantities([from(0)], () => false)).toEqual([30]);
+    // Two call-offs of one line share it.
+    expect(balanceQuantities([from(150), from(150)], () => false)).toEqual([100, 50]);
+  });
 });

@@ -370,7 +370,9 @@ export function NewBookDialog({
           <DialogHeader>
             <DialogTitle>New price book</DialogTitle>
             <DialogDescription>
-              One book per supplier list. Add grades and adders after it is created.
+              One book per supplier list. Add grades and adders after it is created. It is in use at
+              once: Auto (cheapest) takes its prices as soon as you save them. Deactivate it if they
+              are only a trial.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-[9rem_1fr]">

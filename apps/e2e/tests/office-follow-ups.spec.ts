@@ -222,6 +222,7 @@ test("goods a supplier took to the customer are received from their BOL, with no
   if (!line) throw new Error("the drop-shipped line is not ready to ship");
   const { despatchNo } = await rpc<{ despatchNo: number }>(request, "createDespatch", {
     customerCode: code,
+    supplierHasOrder: true,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 250, dropShip: true }],
   });
 

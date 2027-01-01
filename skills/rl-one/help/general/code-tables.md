@@ -32,12 +32,15 @@ keep (`rates.edit`).
 ## Steps
 
 1. Pick the table in **Code table**. Tick **Include retired** to see retired codes too.
-2. To add a code, fill in **Add or change a code** at the top: **Code** (1–20 letters, digits,
+2. To add a code, fill in **Add a code** at the top: **Code** (1–20 letters, digits,
    spaces and `_ . / -`), **Description**, **Sort order** (a whole number; lower comes first in
-   pick lists), and any details the table has. Click **Save**.
-3. To change a code, click its row or **Edit**: it loads into the form. Change the description,
-   sort order or details and **Save**. **Clear** empties the form.
-4. To stop a code being offered, click **Retire**. **Restore** brings it back.
+   pick lists), and any details the table has. Click **Save**. A code already in the table, retired
+   ones too, is refused and nothing changes.
+3. To change a code, click its row or **Edit**: it loads into the form, now headed **Change** and the
+   code. Change the description, sort order or details and **Save**. **Clear** empties the form.
+4. To stop a code being offered, click **Retire**. When something still uses it, RL One says what (for
+   example "12 customers and 3 delivery addresses") and asks: **Retire it** or **Keep it**. **Restore**
+   brings it back.
 
 ## Details some tables have
 
@@ -91,10 +94,12 @@ keep (`rates.edit`).
 
 - Codes can't be renamed: add the new code and retire the old one.
 - Capitals don't make a new code: `abc` is refused when the table has `ABC`.
-- Saving a code that was retired keeps it retired: RL One says so, with a **Restore** button.
+- Changing a code that was retired keeps it retired: RL One says so, with a **Restore** button.
 - A tax rate is 0 to 100%.
 - Two people can change the same code: each save changes only the fields that person changed.
-- A retired code stays on every record that already uses it; it just isn't offered for new ones.
+- A retired code stays on every record that already uses it; it just isn't offered for new ones. A
+  retired **tax code** still taxes the customers and addresses that have it: their pages and pending
+  invoices say **Code is retired** until you pick another.
 - Changes are kept in History like any record.
 - **History** at the top lists every change made here, by whom, with the old values
   ([A record's History](record-history.md)).

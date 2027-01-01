@@ -114,7 +114,8 @@ A BOL is cross-border when it ships to an address outside Canada (`isCrossBorder
 US state counts as US even if it was saved as Canadian). Orders with such a line and their BOLs are
 marked. The BOL carries what its commercial invoice for customs says (`DespatchDetail.customs`):
 destination, the orders' currency, and each line's description, quantity, HS code, country of origin
-and value. The value is the order's price for what shipped; a lot price counts by the share of the
+and value, and the importer's tax number (the customer's). The page adds our invoice number, the
+customer's PO, the freight charged and a blank for the terms of sale. The value is the order's price for what shipped; a lot price counts by the share of the
 lot on the BOL, where the customer's invoice bills it whole on the first shipment. Staff without
 `prices.view` get no values, and no page.
 
@@ -729,6 +730,42 @@ our own truck is not one: it waits on the delivery board for another trip.
   delivered", and says load by load what arrived and what is outstanding. Its status in the order book
   stays Complete: everything shipped.
 
+### Not delivered yet
+
+An invoice is raised when the BOL is made, so a pending one often bills goods still on their way. Its
+`notDelivered` says what nobody has recorded yet (`INVOICE_NOT_DELIVERED_JSON` in
+`deliveryProblems.ts`, `notDeliveredText` in the domain): a trip that has not left, is out or is done
+without a word; no trip; a pickup not collected; a carrier's load with no delivery or signed copy; or a
+supplier who has not delivered. The Issue window says it, and blocks nothing. It is null once a delivery
+or signed BOL is recorded, or when a delivery problem says more.
+
+### Shipped direct
+
+Goods a supplier takes straight to the customer leave no trace here but the PO's receipt.
+`direct_arrivals(despatch_no)` shares what was received on the line's drop-ship PO over its BOLs, oldest
+first.
+
+- **Billed for what arrived.** Once the PO line is closed (received complete, completed, cancelled) with
+  less received than shipped, the pending invoice is lowered to it, with an amendment that names the PO
+  (`billArrived`); a cancelled receipt raises it again. An issued invoice never changes: the BOL becomes
+  a delivery problem ("Supplier sent 800 of 1000 on PO …") until it is credited. While the PO is open, or
+  closed with no receipt at all, nothing is changed and the invoice only says so. A figure somebody typed
+  lower stays.
+- **No more than was delivered.** After the PO is closed, a BOL can ship direct only what the supplier
+  delivered and no BOL has shipped yet.
+- **The supplier has to have the order.** Shipping direct on a PO nobody sent is refused until whoever
+  ships says the supplier has it (`supplierHasOrder`).
+- **No trip.** A BOL all of whose lines ship direct is not ours to drive: it never waits for a trip and
+  can't be put on one. Its delivery can be recorded from the office.
+
+### The address a load went to
+
+A BOL names its delivery address by id, so a change would rewrite where old loads went. Triggers on
+`delivery_addresses` and `customers` (`keep_bol_address`) copy the old address onto every BOL that has
+gone (`bol_has_gone`) as the change is made: shipped before today, on a trip that left, delivered or
+signed for. Its page, paper, customs invoice and customer invoice read that copy
+(`despatch_notes.kept_address`); BOLs still to go follow the change.
+
 ### Signed copies still missing
 
 `PROOF_STATUS` (`apps/server/src/despatch/proofStatus.ts`) says where each BOL's proof of delivery
@@ -842,6 +879,10 @@ setting, **How freight is worked out**:
 
 An order that already bills freight as a charge (one whose description starts "Freight", or whose charge item is the one for freight) gets none
 from any method.
+
+A load whose freight terms are Collect or Third party gets none either: somebody else pays the carrier
+(`othersPayFreight`). Freight can be billed on one by typing it, with why (`freightReason`, on the BOL and
+in its history); so can keeping it when **Change delivery** moves a load with freight to those terms.
 
 A delivery code, zone or post code price is per the unit it is priced in: per pallet uses the
 despatch's pallets, per weight its gross weight, per volume its volume, per quantity what

@@ -1226,6 +1226,11 @@ order and invoice: a customer that resells what it buys is exempt from PST, and 
 BC customers came over on GST alone. Leaving off QST or HST is a warning. The customer list
 filters by it (**Tax to check**). Migration `20270213022721_tax_code_problem.sql`.
 
+A retired tax code still taxes the customers and addresses that have it, and the same places say it is
+retired. Taxing them at nothing, or at another code, would change an invoice with nobody deciding.
+Retiring any code that is in use first says what uses it. Migration
+`20270213225013_retired_tax_code.sql`.
+
 Why: Decided 2026-12-30 (owner delegated the choice): sales tax in Canada follows where goods are
 delivered, and picking the code by hand for each address was forgotten. The table is a setting, so
 accounting can change it when a rate or a code changes. Migration
@@ -1671,7 +1676,9 @@ per despatch, it needs a field of its own on the customer. `create-despatch-dial
 its share of the despatch's net weight (gross when no net was keyed) by quantity; a despatch
 with no weight shows none. A line's on-time result is early, on time or late against its due
 date (a call-off instalment's own date), and the history's on-time share counts early and on
-time together, as the morning numbers do.
+time together, as the morning numbers do. It goes by the day the customer took the goods when a
+delivery is recorded, where the old system only knows the ship date; a refused or undelivered load is
+not on time ([sales.md](sales.md#moved-dates)).
 
 Why: specs carry no weight per box, and staff key the consignment's weight when they despatch.
 `DespatchHistory.list`.
@@ -1732,6 +1739,19 @@ happens; whether it should be is with the owner.
 Why: one despatch screen for everything that ships, and drop-ship without receiving stock RL
 never held (docs/quote-to-invoice-gaps.md 5.9). The PO line stays open until it is received
 or completed on the PO, as before.
+
+## A drop-ship bills what the supplier delivered
+
+**The old system** bills a back-to-back despatch for the quantity keyed on it, whatever the supplier
+sent.
+
+**RL One** lowers the pending invoice to what was received once the supplier's PO line is closed short,
+with an amendment that says so, and asks for a credit when the invoice was already issued. It only warns
+while the PO is open, because the rest may still come. Shipping direct on a PO that was never sent asks
+for a tick that the supplier has the order.
+
+Why: a drop-ship received short was billed in full, twice in one week of testing. `billArrived.ts`,
+[transport.md](transport.md) ("Shipped direct").
 
 ## A drop-shipped PO is received without stock
 
@@ -2162,15 +2182,18 @@ home screen does, each linking to the list or report behind it:
 - **On-time shipping**, this week and this month: deliveries whose latest despatch fell in the
   period, on or before their due date. A delivery is an order line, or an instalment of a line
   called off in instalments (rl-erp counts jobs against the job's due date; RL One's due dates
-  are on the order line and its call-offs). Cancelled despatch notes are left out.
+  are on the order line and its call-offs). Cancelled despatch notes are left out. A delivery late
+  today with some still to ship counts as late in both periods, by the due date it has now, as the
+  late order lines do: otherwise a line counts against us only once it goes, and the worst weeks
+  read best.
 - **Downtime this week** (Monday to today, the catch-up Monday included), with the reason and
   the machine with the most down hours, from the Downtime report.
 - **Quotes won** this week and this month: quotes marked won (the customer accepted) on those
   days, valued at each quote's largest break as the quote pipeline values it (rl-erp takes the
-  first break).
-- **Efficiency**, last seven days: standard hours over hours booked on the job steps finished
-  in that time (a step counts on the day of its last booking). A step's standard is its setup
-  plus its planned quantity at its run speed, where rl-erp uses the step's estimated hours.
+  first break). The quotes list it opens takes the same rule (`wonBetween`).
+- **Efficiency**, last seven days: the Production efficiency report's total for those days, by the
+  one calculation (`efficiencyOf`). A step's standard is its setup plus what was made at its run
+  speed, where rl-erp uses the step's estimated hours. Steps with no run speed or no hours are out.
 - **Revenue per labour hour**, month to date: issued and posted invoices less credit notes, over
   the setup, run and down hours booked, against a target an admin sets on Setup > Company
   (none until set; rl-erp defaults it). Booked hours stand in for rl-erp's clocked labour

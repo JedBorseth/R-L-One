@@ -16,3 +16,9 @@ export const LINE_SHIP_TO = (line = "sol", order = "so") =>
 export const ADDRESS_COUNTRY = (a: string) =>
   `(CASE WHEN ${a}.country = 'CA' AND ${a}.region IN (${[...usStates].map((c) => `'${c}'`).join(", ")})
          THEN 'US' ELSE ${a}.country END)`;
+
+/** Where BOL `d` went, a `PrintedAddress`, when its address (or account `c`'s) changed since. */
+export const KEPT_SHIP_TO = `
+  (d.kept_address || jsonb_build_object(
+     'name', coalesce(nullif(d.kept_address ->> 'name', ''), c.name),
+     'phone', coalesce(nullif(d.kept_address ->> 'phone', ''), c.phone)))`;

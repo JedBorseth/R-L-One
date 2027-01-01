@@ -106,6 +106,11 @@ layer(TestLive)("empty pallets", (it) => {
         true,
       ]);
       const code = added.code;
+      // Adding the code again, as another size, is refused, not taken as a change.
+      const twice = yield* pallets
+        .upsertPalletSize({ code, description: newSize(), stocked: false, create: true })
+        .pipe(Effect.flip);
+      expect(twice._tag).toBe("AlreadyExists");
       // The same size under another code is refused.
       const again = yield* pallets
         .upsertPalletSize({

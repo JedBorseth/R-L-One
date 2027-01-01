@@ -137,6 +137,30 @@ test("production efficiency sets standard time against time booked", async ({ pa
   await expect(row).toContainText("90.9%");
 });
 
+test("the dashboard's efficiency is the report's total for the same days", async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  await bookedJob(request);
+  // Other tests book time too: try again when one did between the two readings.
+  await expect(async () => {
+    await page.goto("/");
+    const tile = page.getByTestId("morning-Efficiency");
+    await expect(tile).toContainText("%", { timeout: 20_000 });
+    const shown = await tile.innerText();
+    await tile.click();
+    await expect(page).toHaveURL(/\/reports\/production-efficiency\?/);
+    await expect(
+      page
+        .getByRole("row")
+        .filter({ hasText: /^Total/ })
+        .getByRole("cell")
+        .last(),
+    ).toHaveText(shown, { timeout: 10_000 });
+  }).toPass({ timeout: 90_000 });
+});
+
 test("production valuation values crew hours at the machine's labour rate", async ({
   page,
   request,

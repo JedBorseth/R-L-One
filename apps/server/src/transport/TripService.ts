@@ -60,12 +60,13 @@ import { DROP_SHIP_PO } from "../shared/freeStock.ts";
 import { jsonRows } from "../shared/JsonRows.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { orderInstructionsSql, ordersOnBol } from "../shared/orderInstructions.ts";
-import { ON_OUR_TRUCK, SUPPLIER_DELIVERS } from "../shared/ourTruck.ts";
+import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { OWED_BOARD_MARKS } from "./boardMarks.ts";
 import { CollectionTripService, type TripPickupRow } from "./CollectionTripService.ts";
 import {
+  BOL_SHIP_TO,
   estimatedPallets,
   estimatedWeight,
   SHIP_TO_ADDRESS,
@@ -123,6 +124,7 @@ const StopRow = Schema.Struct({
   seq: Schema.NullOr(Schema.Int),
   status: Schema.String,
   deliveryMethod: Schema.String,
+  supplierDelivers: Schema.Boolean,
 });
 type StopRow = typeof StopRow.Type;
 const decodeStops = Schema.decodeUnknownEffect(Schema.Array(StopRow));
@@ -210,7 +212,7 @@ const stopSelect = (stops: "every" | "open") => `
             JOIN sales_orders so ON so.order_no = sol.order_no
             WHERE dl.despatch_no = d.despatch_no
           ) pos WHERE po <> '') AS "customerPos",
-         ${SHIP_TO_ADDRESS} AS "deliverTo", d.delivery_address_id AS "deliveryAddressId",
+         ${BOL_SHIP_TO} AS "deliverTo", d.delivery_address_id AS "deliveryAddressId",
          CASE WHEN da.id IS NOT NULL AND da.latitude IS NOT NULL
                 THEN json_build_object('lat', da.latitude::float8, 'lng', da.longitude::float8)
               WHEN da.id IS NULL AND c.latitude IS NOT NULL
@@ -227,6 +229,7 @@ const stopSelect = (stops: "every" | "open") => `
          coalesce(d.gross_weight::float8, ${BOL_WEIGHT}) AS "weightLb",
          d.gross_weight IS NULL AS "weightEstimated", ts.called_at AS "calledAt",
          ts.trip_no AS "tripNo", ts.seq, d.status, d.delivery_method AS "deliveryMethod",
+         supplier_delivers(d.despatch_no) AS "supplierDelivers",
          ${SHIP_TO_RESTRICTIONS} AS restrictions,
          (SELECT min(tol.trip_no) FROM despatch_lines pdl
           JOIN trip_order_lines tol ON tol.sales_order_line_id = pdl.sales_order_line_id
@@ -235,7 +238,6 @@ const stopSelect = (stops: "every" | "open") => `
           WHERE pdl.despatch_no = d.despatch_no) AS "plannedTripNo",
          ${CAME_BACK_JSON} AS "cameBack",
          ${WENT_AGAIN} AS "wentAgain", d.blind,
-         ${SUPPLIER_DELIVERS("d")} AS "supplierDelivers",
          ${jsonRows(STOP_LINES, 'x."despatchLineId"')} AS lines,
          ${DELIVERY_COLUMNS}
   FROM despatch_notes d
@@ -746,8 +748,8 @@ export class TripService extends Context.Service<
       });
 
       /**
-       * Own-truck despatches on no trip (never one the supplier delivers): those of the date, and on every day until they go again,
-       * any that came back undelivered by then (docs/transport.md, "Not delivered") and any taken
+       * Own-truck despatches on no trip (never one the supplier delivers): those of the date, and on
+       * every day until they go again, any that came back undelivered by then (docs/transport.md, "Not delivered") and any taken
        * off a trip once shipped ("Shipped, not on a trip").
        */
       const waiting = (date: string) =>

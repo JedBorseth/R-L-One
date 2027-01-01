@@ -171,10 +171,15 @@ export const rolledBack = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     );
   });
 
-/** `rolledBack` with no accounting calendar, whatever the database holds: only the test sees it gone. */
+/**
+ * `rolledBack` with no accounting calendar, whatever the database holds: only the test sees it gone.
+ * Takes the lock that changing the calendar takes before anything else: one such test takes its
+ * numbers first and another its calendar, and side by side they deadlocked.
+ */
 export const withoutCalendar = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    yield* sql`SELECT pg_advisory_xact_lock(hashtext('accounting_calendar'))`;
     yield* sql`DELETE FROM accounting_current_period`;
     yield* sql`UPDATE invoices SET period_year_no = NULL, period_no = NULL WHERE period_no IS NOT NULL`;
     yield* sql`DELETE FROM accounting_period_closes`;

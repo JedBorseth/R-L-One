@@ -276,8 +276,8 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
       setDespatchBlind: ({ despatchNo, blind }) => visible(despatches.setBlind(despatchNo, blind)),
       correctDespatch: (input) => visible(despatches.correct(input)),
       setDespatchDelivery: (input) => visible(despatches.setDelivery(input)),
-      setDespatchFreight: ({ despatchNo, freight, opened }) =>
-        visible(despatches.setFreight(despatchNo, freight, opened)),
+      setDespatchFreight: ({ despatchNo, freight, opened, freightReason }) =>
+        visible(despatches.setFreight(despatchNo, freight, opened, freightReason)),
       resolveDeliveryProblem: ({ despatchNo, note }) =>
         visible(followUps.resolve(despatchNo, note).pipe(Effect.andThen(found(despatchNo)))),
       setReadyForPickup: ({ despatchNo, ready }) =>

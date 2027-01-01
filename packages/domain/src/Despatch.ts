@@ -34,6 +34,8 @@ import {
   DeliveryTermsInput,
   DeliveryWindow,
   DriverNoteInput,
+  DropShipSupply,
+  FreightReasonInput,
   LastCarrier,
   OrderInstructions,
   PastDelivery,
@@ -193,6 +195,8 @@ export const DespatchableLine = Schema.Struct({
    * be despatched with no stock (`dropShip`); null when there is none.
    */
   dropShipPoNo: Schema.NullOr(RowId),
+  /** Whether its supplier was sent that PO, and what it delivered; null without one. */
+  dropShipSupply: Schema.optionalKey(Schema.NullOr(DropShipSupply)),
   /** The job still open that will make the rest of the line (or one split off it); null with none. */
   restJobNo: Schema.optionalKey(Schema.NullOr(RowId)),
   /** The back-to-back PO still to bring more of it; null with none. */
@@ -359,6 +363,11 @@ export const CreateDespatchPayload = Schema.Struct({
    */
   freight: Schema.optionalKey(Schema.NullOr(FreightLineInput)),
   /**
+   * Why freight is billed on a Collect or Third party load (`othersPayFreight`): needed with
+   * `freight`, and the settings add none there.
+   */
+  freightReason: FreightReasonInput,
+  /**
    * The trip whose drops this despatches (OrderlineBOX's `trip`): the BOL goes on it as its
    * last stop. The trip must still be planned and the despatch go on our own truck.
    */
@@ -455,6 +464,8 @@ export const DespatchSummary = Schema.Struct({
   haulier: Schema.String,
   /** How it goes, copied from the customer when it was made (docs/transport.md). */
   ...DeliveryTerms.fields,
+  /** The supplier delivers all of it straight to the customer: no truck of ours takes it. */
+  supplierDelivers: Schema.optionalKey(Schema.Boolean),
   /** Weights in lb and volume in ft³; null when not recorded. */
   grossWeight: Schema.NullOr(Schema.Number),
   netWeight: Schema.NullOr(Schema.Number),
@@ -652,6 +663,10 @@ export const DespatchDetail = Schema.Struct({
   palletsBilled: Schema.NullOr(Schema.Number),
   /** The freight line its invoice bills; null when there is none (docs/transport.md). */
   freight: Schema.NullOr(FreightLine),
+  /** Why it bills freight though the customer or a third party pays the carrier; else "". */
+  freightReason: Schema.optionalKey(Schema.String),
+  /** Its address was changed since it went: this BOL, and its papers, keep the old one. */
+  addressChangedSince: Schema.optionalKey(Schema.Boolean),
   /** What its commercial invoice for customs says; null when it ships within Canada. */
   customs: Schema.NullOr(DespatchCustoms),
   /** Emailing the proof of delivery to the customer, and the emails sent. */
@@ -670,15 +685,6 @@ export const DespatchDetail = Schema.Struct({
   proofOnFile: Schema.NullOr(Schema.Struct({ at: Schema.Date, by: Schema.NullOr(Schema.String) })),
 });
 export type DespatchDetail = typeof DespatchDetail.Type;
-
-/**
- * Whether the supplier delivers all of a BOL straight to the customer (every line is a drop-ship),
- * so no truck of ours carries it whatever its delivery method says. The server's own check is
- * `SUPPLIER_DELIVERS` (apps/server/src/shared/ourTruck.ts).
- */
-export const supplierDelivers = (d: {
-  readonly lines: ReadonlyArray<{ readonly dropShip: boolean }>;
-}): boolean => d.lines.length > 0 && d.lines.every((l) => l.dropShip);
 
 const palletCountInput = Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)));
 
@@ -772,6 +778,8 @@ export const SetDespatchDeliveryPayload = Schema.Struct({
   ...DeliveryTermsInput,
   ...CarrierDetailsInput,
   haulier: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+  /** Needed to keep billing its freight once the terms say somebody else pays the carrier. */
+  freightReason: FreightReasonInput,
 });
 export type SetDespatchDeliveryPayload = typeof SetDespatchDeliveryPayload.Type;
 
@@ -783,11 +791,16 @@ export const SetDespatchFreightPayload = Schema.Struct({
   despatchNo: RowId,
   ...Opened,
   freight: Schema.optionalKey(Schema.NullOr(FreightLineInput)),
+  /** As on `createDespatch`: why a Collect or Third party load bills it. */
+  freightReason: FreightReasonInput,
 });
 export type SetDespatchFreightPayload = typeof SetDespatchFreightPayload.Type;
 
-/** Despatched before, on or after the date it was due. */
-export const DespatchTiming = Schema.Literals(["early", "on_time", "late"]);
+/**
+ * Whether a shipment reached the customer before, on or after the day it was due (docs/sales.md,
+ * "On time"). `not_delivered`: refused or brought back, or still on its way with that day to come.
+ */
+export const DespatchTiming = Schema.Literals(["early", "on_time", "late", "not_delivered"]);
 export type DespatchTiming = typeof DespatchTiming.Type;
 
 /** One line of a despatch, for the despatch history (SOPe018). */
@@ -813,8 +826,8 @@ export const DespatchHistoryLine = Schema.Struct({
   dueOn: IsoDate,
   quantity: Schema.Number,
   timing: DespatchTiming,
-  /** Days after the due date it went (negative when early). */
-  daysLate: Schema.Int,
+  /** Days after the due date it arrived (negative when early); null when it was not delivered. */
+  daysLate: Schema.NullOr(Schema.Int),
   /** The invoice line's goods value; null with no invoice line, or without `prices.view`. */
   value: Schema.NullOr(Schema.Number),
   /**
@@ -836,17 +849,18 @@ const despatchHistoryFilters = {
   styleNo: Schema.optionalKey(Schema.String),
   /** Only bought-in items. */
   boughtInOnly: Schema.optionalKey(Schema.Boolean),
-  /** Only lines despatched after their due date. */
+  /** Only lines that arrived after their due date, or are past it and still not there. */
   lateOnly: Schema.optionalKey(Schema.Boolean),
   /** Cancelled despatches too. Default false. */
   includeCancelled: Schema.optionalKey(Schema.Boolean),
 };
 
-/** The shipped lines that went early, on time and late against their due dates. */
+/** The shipped lines that were early, on time, late or not delivered against their due dates. */
 export const DespatchTimingCounts = Schema.Struct({
   early: Schema.Int,
   onTime: Schema.Int,
   late: Schema.Int,
+  notDelivered: Schema.Int,
 });
 export type DespatchTimingCounts = typeof DespatchTimingCounts.Type;
 
@@ -1047,6 +1061,8 @@ export const DraftDespatchLine = Schema.Struct({
   palletGroups: Schema.Array(PalletGroup),
   completeLine: Schema.Boolean,
   dropShip: Schema.Boolean,
+  /** As on `DespatchableLine`. */
+  dropShipSupply: Schema.optionalKey(Schema.NullOr(DropShipSupply)),
   /** Of the line, what an invoice billed ahead and has not shipped: closed short, it is credited. */
   billedAheadQty: Schema.Number,
   /** What the order line still owes now. */
@@ -1273,12 +1289,12 @@ export class DespatchRpcs extends RpcGroup.make(
   Rpc.make("setDespatchDelivery", {
     payload: SetDespatchDeliveryPayload,
     success: DespatchDetail,
-    error: Schema.Union([NotFound, InvalidState]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   Rpc.make("setDespatchFreight", {
     payload: SetDespatchFreightPayload,
     success: DespatchDetail,
-    error: Schema.Union([NotFound, InvalidState]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**
    * Say that a delivery problem needs no return and no credit, and why; `note: null` opens it

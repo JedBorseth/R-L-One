@@ -1,19 +1,21 @@
-import type {
-  DashboardSummaryInput,
-  DowntimeLine,
-  IsoDate,
-  MorningNumbers,
-  PlantEfficiency,
-  WeekDowntime,
+import {
+  type DashboardSummaryInput,
+  type DowntimeLine,
+  efficiencyOf,
+  type IsoDate,
+  type MorningNumbers,
+  type WeekDowntime,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { ARRIVAL, ARRIVAL_JOINS, ARRIVED_ON } from "../despatch/onTime.ts";
 import { addDays } from "../production/Calendar.ts";
 import { ProductionReportRepo } from "../production/ProductionReportRepo.ts";
-import { shipmentPromisedOn } from "../sales/deliveries.ts";
+import { wonBetween } from "../quoting/wonSql.ts";
+import { outstandingDeliveries, shipmentPromisedOn } from "../sales/deliveries.ts";
 import { monthOf, weekStart } from "./SummaryRepo.ts";
 
 const round = (value: number, places: number) => {
@@ -63,10 +65,6 @@ export const weekDowntime = (from: IsoDate, lines: ReadonlyArray<DowntimeLine>):
   ),
 });
 
-/** Standard over actual hours; null without hours. */
-export const efficiencyRate = (standardHours: number, actualHours: number) =>
-  actualHours > 0 ? round(standardHours / actualHours, 4) : null;
-
 const Counts = Schema.Struct({ delivered: Schema.Int, onTime: Schema.Int });
 const Won = Schema.Struct({ count: Schema.Int, value: Schema.Number });
 const decodeRow = Schema.decodeUnknownEffect(
@@ -75,11 +73,7 @@ const decodeRow = Schema.decodeUnknownEffect(
     onTimeMonth: Counts,
     wonWeek: Won,
     wonMonth: Won,
-    efficiency: Schema.Struct({
-      operations: Schema.Int,
-      standardHours: Schema.Number,
-      actualHours: Schema.Number,
-    }),
+    overdue: Schema.Int,
     revenue: Schema.Number,
     labourHours: Schema.Number,
     target: Schema.NullOr(Schema.Number),
@@ -119,72 +113,67 @@ export class MorningNumbersRepo extends Context.Service<
               AND d.despatch_date >= ${since}::date AND d.despatch_date <= ${asOf}::date
           ),
           deliveries AS (
-            -- An order line, or an instalment of one, at its latest despatch up to asOf.
-            SELECT max(d.despatch_date) AS last_on,
-                   min(${sql.literal(shipmentPromisedOn("l", "co"))}) AS due_on
-            FROM recent r
-            JOIN despatch_lines dl ON dl.sales_order_line_id = r.id
-            JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
-            JOIN sales_order_lines l ON l.id = dl.sales_order_line_id
-            LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id
-            WHERE d.status <> 'cancelled' AND d.despatch_date <= ${asOf}::date
-            GROUP BY dl.sales_order_line_id, dl.call_off_id
-            HAVING max(d.despatch_date) >= ${since}::date
+            -- An order line, or an instalment of one, at its latest despatch up to asOf: on time
+            -- when the last of it arrived by the day it was due. One still on its way counts once
+            -- that day has passed.
+            SELECT x.sales_order_line_id AS line_id, x.call_off_id,
+                   max(x.despatch_date) AS last_on,
+                   coalesce(max(x.arrived_on) FILTER (WHERE x.arrival = 'arrived')
+                              <= min(x.due_on)
+                            AND NOT bool_or(x.arrival = 'open'), false) AS on_time
+            FROM (
+              SELECT dl.sales_order_line_id, dl.call_off_id, d.despatch_date,
+                     ${sql.literal(ARRIVAL)} AS arrival, ${sql.literal(ARRIVED_ON)} AS arrived_on,
+                     ${sql.literal(shipmentPromisedOn("l", "co"))} AS due_on
+              FROM recent r
+              JOIN despatch_lines dl ON dl.sales_order_line_id = r.id
+              JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
+              JOIN sales_order_lines l ON l.id = dl.sales_order_line_id
+              LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id
+              ${sql.literal(ARRIVAL_JOINS)}
+              WHERE d.status <> 'cancelled' AND d.despatch_date <= ${asOf}::date
+            ) x
+            GROUP BY x.sales_order_line_id, x.call_off_id
+            HAVING max(x.despatch_date) >= ${since}::date
+              AND NOT (bool_or(x.arrival = 'open') AND max(x.arrived_on) <= min(x.due_on))
           ),
           won AS (
             SELECT q.decided_at::date AS day,
                    coalesce((SELECT max(qb.total) FROM quote_breaks qb WHERE qb.quote_id = q.id),
                             0)::float8 AS value
             FROM quotes q
-            WHERE q.status = 'won'
-              -- An old item quoted again to fill it in is no new business.
-              AND q.rebuild_spec_version_id IS NULL
-              AND q.decided_at >= ${since}::date AND q.decided_at < ${asOf}::date + 1
+            WHERE ${wonBetween(sql, since, asOf)}
           ),
-          candidates AS (
-            SELECT DISTINCT pb.job_operation_id AS id
-            FROM production_bookings pb
-            WHERE pb.corrects_id IS NULL
-              AND pb.booked_at >= ${effFrom}::date AND pb.booked_at < ${asOf}::date + 1
+          overdue AS (
+            -- Late now with some still to ship, as the late order lines count them.
+            SELECT l.id AS line_id, d.call_off_id
+            FROM sales_order_lines l
+            JOIN sales_orders so ON so.order_no = l.order_no
+            CROSS JOIN LATERAL (${sql.literal(outstandingDeliveries("l"))}) d
+            WHERE l.status = 'open' AND so.status = 'open' AND l.quantity > l.despatched_qty
+              AND d.due_on < ${asOf}::date
           ),
-          steps AS (
-            SELECT o.id,
-                   max(pb.booked_at::date) FILTER (WHERE pb.corrects_id IS NULL) AS last_on,
-                   o.setup_minutes / 60.0
-                     + CASE WHEN o.run_speed > 0
-                            THEN (CASE WHEN o.planned_qty > 0 THEN o.planned_qty
-                                       ELSE sum(pb.good_qty) END) / o.run_speed
-                            ELSE 0 END AS standard,
-                   sum(pb.setup_hours + pb.run_hours) AS actual
-            FROM candidates c
-            JOIN job_operations o ON o.id = c.id
-            JOIN production_bookings pb ON pb.job_operation_id = o.id
-            WHERE o.completed_at IS NOT NULL
-            GROUP BY o.id
-          ),
-          finished AS (
-            SELECT * FROM steps
-            WHERE last_on BETWEEN ${effFrom}::date AND ${asOf}::date
-              AND standard > 0 AND actual > 0
+          shipped AS (
+            -- One part shipped and late with the rest is late, once.
+            SELECT * FROM deliveries s
+            WHERE NOT EXISTS (SELECT 1 FROM overdue o
+                              WHERE o.line_id = s.line_id
+                                AND o.call_off_id IS NOT DISTINCT FROM s.call_off_id)
           )
           SELECT
             (SELECT json_build_object(
                       'delivered', count(*)::int,
-                      'onTime', (count(*) FILTER (WHERE last_on <= due_on))::int)
-             FROM deliveries WHERE last_on >= ${week}::date) AS "onTimeWeek",
+                      'onTime', (count(*) FILTER (WHERE on_time))::int)
+             FROM shipped WHERE last_on >= ${week}::date) AS "onTimeWeek",
             (SELECT json_build_object(
                       'delivered', count(*)::int,
-                      'onTime', (count(*) FILTER (WHERE last_on <= due_on))::int)
-             FROM deliveries WHERE last_on >= ${month}::date) AS "onTimeMonth",
+                      'onTime', (count(*) FILTER (WHERE on_time))::int)
+             FROM shipped WHERE last_on >= ${month}::date) AS "onTimeMonth",
             (SELECT json_build_object('count', count(*)::int, 'value', coalesce(sum(value), 0))
              FROM won WHERE day >= ${week}::date) AS "wonWeek",
             (SELECT json_build_object('count', count(*)::int, 'value', coalesce(sum(value), 0))
              FROM won WHERE day >= ${month}::date) AS "wonMonth",
-            (SELECT json_build_object(
-                      'operations', count(*)::int,
-                      'standardHours', coalesce(sum(standard), 0)::float8,
-                      'actualHours', coalesce(sum(actual), 0)::float8)
-             FROM finished) AS efficiency,
+            (SELECT count(*)::int FROM overdue) AS overdue,
             -- In Canadian dollars: a US dollar invoice at its order's rate.
             (SELECT coalesce(sum(CASE WHEN i.type = 'credit_note' THEN -1 ELSE 1 END
                                  * i.goods_total * coalesce(i.exchange_rate, 1)), 0)::float8
@@ -214,9 +203,10 @@ export class MorningNumbersRepo extends Context.Service<
             })),
             Effect.orDie,
           );
-        const [row, downtimeLines, redosWeek, redosMonth] = yield* Effect.all(
+        const [row, efficiencyReport, downtimeLines, redosWeek, redosMonth] = yield* Effect.all(
           [
             numbers,
+            reports.efficiency({ from: effFrom, to: asOf }).pipe(Effect.orDie),
             reports.downtime({ from: week, to: asOf }).pipe(Effect.orDie),
             redosFrom(week),
             redosFrom(month),
@@ -227,16 +217,11 @@ export class MorningNumbersRepo extends Context.Service<
         const onTime = (from: IsoDate, c: typeof Counts.Type) => ({
           from,
           ...c,
-          rate: c.delivered > 0 ? round(c.onTime / c.delivered, 4) : null,
+          overdue: row.overdue,
+          rate:
+            c.delivered + row.overdue > 0 ? round(c.onTime / (c.delivered + row.overdue), 4) : null,
         });
-        const efficiency: PlantEfficiency = {
-          from: effFrom,
-          to: asOf,
-          operations: row.efficiency.operations,
-          standardHours: round(row.efficiency.standardHours, 2),
-          actualHours: round(row.efficiency.actualHours, 2),
-          rate: efficiencyRate(row.efficiency.standardHours, row.efficiency.actualHours),
-        };
+        const efficiency = efficiencyOf(efficiencyReport.lines);
         return {
           onTime: { week: onTime(week, row.onTimeWeek), month: onTime(month, row.onTimeMonth) },
           downtime: weekDowntime(week, downtimeLines),
@@ -244,7 +229,14 @@ export class MorningNumbersRepo extends Context.Service<
             week: { from: week, ...row.wonWeek, value: round(row.wonWeek.value, 2) },
             month: { from: month, ...row.wonMonth, value: round(row.wonMonth.value, 2) },
           },
-          efficiency,
+          efficiency: {
+            from: effFrom,
+            to: asOf,
+            operations: efficiency.steps,
+            standardHours: round(efficiency.standardHours, 2),
+            actualHours: round(efficiency.actualHours, 2),
+            rate: efficiency.rate,
+          },
           revenuePerLabourHour: {
             from: month,
             revenue: round(row.revenue, 2),

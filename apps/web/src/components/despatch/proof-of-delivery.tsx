@@ -9,7 +9,6 @@ import {
   type ProofOfDeliveryFile,
   type StopDelivery,
   type StopLine,
-  supplierDelivers,
   tripLabel,
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
@@ -390,7 +389,7 @@ function DeliveryRecord({
     d.tripNo !== null &&
     d.tripDate !== null &&
     d.tripDate <= todayIso();
-  const ourTruck = d.deliveryMethod === "own_truck" && !supplierDelivers(d);
+  const ourTruck = d.deliveryMethod === "own_truck" && !d.supplierDelivers;
   // A carrier's load, a customer pickup or a drop-ship has no driver of ours to record it.
   const mayRecord =
     d.status === "confirmed" &&

@@ -32,7 +32,8 @@ Inventory → **Inventory**, then the **Valuation and minimums** button. Needs `
 
 The value is rebuilt from the [stock audit](stock-audit.md) as at the end of that day, at each
 pallet's own unit cost (what it was received, booked or adjusted at). Stock counts from the date on
-its receipt, BOL, issue or adjustment, not the day it was keyed.
+its receipt, BOL, issue or adjustment, not the day it was keyed. A note says when paperwork dated later,
+such as a BOL dated next week, has already taken stock off the stock list and is not in the value yet.
 
 **Work in progress** is the material issued to jobs still open at the end of that day, less the share of
 each job already made. Labour and overheads aren't in it. It shows only with every **Kind** picked, and

@@ -25,15 +25,15 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm006` | Prospect Details | `phase-1` | `done` | 15 |  |
 | `SLPm010` | Customer Details | `phase-1` | `e2e` | 19 | The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later).; "Last quote" on the customer's record is the date the account's last item version was made, not its last quote: writing or sending a quote in Quotes does not move it, and importing or revising an item does. |
-| `SLPm001` | Reps / Sales Coordinators | `phase-1` | `done` | 3 |  |
-| `SLPm002` | Areas | `phase-1` | `done` | 3 |  |
-| `PCKm018` | Classification Types | `phase-1` | `done` | 3 |  |
-| `SLPm003` | Market Codes | `phase-1` | `done` | 3 |  |
-| `PCKm034` | Sectors | `phase-1` | `done` | 3 |  |
-| `PCKm035` | Enquiry Source | `phase-1` | `done` | 3 |  |
-| `PCKm036` | Lapsed Reason | `phase-1` | `done` | 3 |  |
+| `SLPm001` | Reps / Sales Coordinators | `phase-1` | `done` | 4 |  |
+| `SLPm002` | Areas | `phase-1` | `done` | 4 |  |
+| `PCKm018` | Classification Types | `phase-1` | `done` | 4 |  |
+| `SLPm003` | Market Codes | `phase-1` | `done` | 4 |  |
+| `PCKm034` | Sectors | `phase-1` | `done` | 4 |  |
+| `PCKm035` | Enquiry Source | `phase-1` | `done` | 4 |  |
+| `PCKm036` | Lapsed Reason | `phase-1` | `done` | 4 |  |
 | `PCKm015` | Delivery Addresses | `phase-1` | `done` | 9 |  |
-| `PCKm022` | CRM Tasks | `phase-1` | `done` | 3 |  |
+| `PCKm022` | CRM Tasks | `phase-1` | `done` | 4 |  |
 | `PCKm029` | Portal Customers | `later` | `e2e` | 7 | Customers have no portal logons: they cannot sign in to see past orders, quotes or invoices (the portal stays later, go-live questionnaire S5); quote and order requests come through status links (PCKt022, PCKt023). |
 | `PCKe004` | Orders by Customer | `phase-1` | `done` | 14 |  |
 | `PCKe005` | Orders by Date | `phase-1` | `done` | 2 |  |
@@ -77,13 +77,13 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `WIPm001` | Cost Centres | `phase-1` | `done` | 3 |  |
+| `WIPm001` | Cost Centres | `phase-1` | `done` | 4 |  |
 | `WIPm002` | Machines / Maintain Machines | `phase-1` | `e2e` | 7 | The machine record does not keep four of the old fields: standard tool cost (`stdtoolcost`), the highlight colour on the plan (`plansecondarymc`), the machine group (`mcgroup`: Production, Die Cutter, Finishing) and the PO reference code (`porefcode`). |
-| `WIPm003` | Operation Codes | `phase-1` | `done` | 8 |  |
-| `WIPm007` | Outside Process Spec's | `phase-1` | `done` | 8 |  |
+| `WIPm003` | Operation Codes | `phase-1` | `done` | 9 |  |
+| `WIPm007` | Outside Process Spec's | `phase-1` | `done` | 9 |  |
 | `WIPm016` | Production Calendar / Maintain Prod Calendar | `phase-1` | `done` | 11 |  |
-| `WIPm019` | Operators / Maintain Operators | `phase-1` | `done` | 7 |  |
-| `WIPm004` | Reasons / Maintain Reasons | `phase-1` | `done` | 3 |  |
+| `WIPm019` | Operators / Maintain Operators | `phase-1` | `done` | 8 |  |
+| `WIPm004` | Reasons / Maintain Reasons | `phase-1` | `done` | 4 |  |
 | `PCKe002` | Outstanding Job Sheets | `phase-1` | `done` | 6 |  |
 | `PCKe003` | Job Status | `phase-1` | `done` | 6 |  |
 | `PCKe026` | Production Plan / Production Planning | `phase-1` | `e2e` | 5 | The Production plan has no option to include completed jobs. The old screen has a `comporders` box, read as completed orders when the tracker was checked against the code; the screen dump does not say what it does, so the owner should confirm. The RPC takes `includeComplete`, but the screen does not send it (the Production list shows completed jobs, without the plan's due range, supplier and board PO columns). |
@@ -103,7 +103,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm013` | Std Order Notes | `phase-1` | `done` | 3 |  |
+| `PCKm013` | Std Order Notes | `phase-1` | `done` | 4 |  |
 | `POPm004` | Supplier Details | `phase-1` | `done` | 17 |  |
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 6 |  |
 | `PCKe009` | Board Shortages | `phase-1` | `done` | 19 |  |
@@ -129,10 +129,10 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm007` | Stock Board Prices | `phase-1` | `done` | 21 |  |
-| `STKm003` | Units | `phase-1` | `done` | 3 |  |
-| `PCKm041` | Warehouses | `phase-1` | `done` | 3 |  |
-| `PCKm021` | Stock Locations | `phase-1` | `done` | 3 |  |
-| `PCKm030` | Pallets | `phase-1` | `done` | 14 |  |
+| `STKm003` | Units | `phase-1` | `done` | 4 |  |
+| `PCKm041` | Warehouses | `phase-1` | `done` | 4 |  |
+| `PCKm021` | Stock Locations | `phase-1` | `done` | 4 |  |
+| `PCKm030` | Pallets | `phase-1` | `done` | 15 |  |
 | `PCKp046` | Location Stock | `phase-1` | `done` | 11 |  |
 | `PCKp048` | Customer Location Stock | `phase-1` | `done` | 2 |  |
 | `PCKp078` | Located Stock | `phase-1` | `done` | 2 |  |
@@ -150,7 +150,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm017` | Delivery Codes | `phase-1` | `done` | 8 |  |
+| `PCKm017` | Delivery Codes | `phase-1` | `done` | 9 |  |
 | `PCKm019` | Default Delivery Costs | `phase-1` | `e2e` | 4 | The default delivery costs do not feed spec costing (transport per pallet), as the old system's do. |
 | `SOPe018` | Despatch History | `phase-1` | `e2e` | 6 | The Collect action is not built: what it does is undocumented (probably the collected flag on customer-collected notes). |
 | `SOPe017` | Delivery Requirements | `phase-1` | `done` | 8 |  |
@@ -167,7 +167,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKm020` | Delivery Post Codes | `phase-1` | `done` | 8 |  |
 | `PCKm025` | Maintain Drivers | `phase-1` | `done` | 3 |  |
 | `PCKm026` | Maintain Vehicles | `phase-1` | `done` | 5 |  |
-| `PCKm027` | Maintain Zones | `phase-1` | `done` | 7 |  |
+| `PCKm027` | Maintain Zones | `phase-1` | `done` | 8 |  |
 | `PCKe014` | Delivery Schedule | `phase-1` | `done` | 23 |  |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `done` | 2 |  |
 | `PCKm028` | Delivery Trips | `phase-1` | `done` | 31 |  |
