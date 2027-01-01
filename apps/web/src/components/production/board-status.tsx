@@ -14,7 +14,8 @@ import { AskStaff } from "@/components/asks/ask-staff";
 import { PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, todayIso } from "@/lib/format";
+import { formatDate, formatInteger } from "@/lib/format";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { boardStatusesQuery, jobBoardStatusQuery } from "@/rpc/queues";
@@ -280,7 +281,7 @@ export function JobBoardBadge(props: { readonly woNo: number; readonly outstandi
 
 /** Asks for a job's board to be issued, once there is board here to issue. */
 export function AskForBoard({ woNo }: { readonly woNo: number }) {
-  const today = todayIso();
+  const today = useToday();
   const result = useAtomValue(
     queryIf(useAccess().canCall("jobBoardStatus"), () => jobBoardStatusQuery(today, woNo)),
   );
@@ -296,7 +297,7 @@ function LoadedJobBoardBadge({
   readonly woNo: number;
   readonly outstanding: boolean;
 }) {
-  const today = todayIso();
+  const today = useToday();
   const result = useAtomValue(jobBoardStatusQuery(today, woNo));
   const status = AsyncResult.isSuccess(result) ? result.value[0] : undefined;
   const seesPos = useAccess().canCall("getPurchaseOrder");
@@ -348,7 +349,7 @@ export function BoardStatusProvider({ children }: { readonly children: ReactNode
 }
 
 function LoadedBoardStatusProvider({ children }: { readonly children: ReactNode }) {
-  const today = todayIso();
+  const today = useToday();
   const result = useAtomValue(boardStatusesQuery(today));
   const statuses = AsyncResult.isSuccess(result) ? result.value : undefined;
   const failed = statuses === undefined && AsyncResult.isFailure(result);

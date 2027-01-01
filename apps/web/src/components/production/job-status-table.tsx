@@ -60,7 +60,8 @@ import {
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatDate, formatInteger, formatNumber, todayIso } from "@/lib/format";
+import { formatDate, formatInteger, formatNumber } from "@/lib/format";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { runningTimersAtom } from "@/rpc/floor";
 import {
@@ -265,7 +266,7 @@ export function JobStatusTable({
 }) {
   const { ops, move, saving } = useStepOrder(job);
   const timers = lastKnown(useAtomValue(runningTimersAtom))?.value ?? [];
-  const today = todayIso();
+  const today = useToday();
   const { canCall } = useAccess();
   const open = job.status === "open" || job.status === "in_progress";
   const canIssue = open && canCall("issueMaterial");

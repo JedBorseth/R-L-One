@@ -595,6 +595,8 @@ export interface Lanes {
 }
 
 export interface BuildLanesInput {
+  /** Finished steps planned before it are left off: the lanes are what there is to run. */
+  readonly today: string;
   readonly machines: ReadonlyArray<Machine>;
   readonly schedule: MachineSchedule;
   readonly unplanned: ReadonlyArray<UnplannedOperation>;
@@ -634,10 +636,14 @@ export function buildLanes(input: BuildLanesInput): Lanes {
     byDay.set(resource, days);
   }
 
-  const done = doneByCell(schedule, byCode);
+  const done = new Map(doneByCell(schedule, byCode));
   const doneIn = new Map<string, Array<PlanItem>>();
   for (const [key, list] of done) {
-    const [resource = ""] = key.split("|");
+    const [resource = "", day = ""] = key.split("|");
+    if (day < input.today) {
+      done.delete(key);
+      continue;
+    }
     busy.add(resource);
     doneIn.set(resource, [...(doneIn.get(resource) ?? []), ...list]);
   }
@@ -680,6 +686,21 @@ export function buildLanes(input: BuildLanesInput): Lanes {
   });
 
   return { lanes, unplanned: unplanned.sort(dueOrder) };
+}
+
+/**
+ * The day a step planned on `day` really goes on: `day` when the machine works then, else its
+ * next normal working day (`plannableDay` on the server). Null when the hours fetched don't say.
+ */
+export function landsOn(
+  days: ReadonlyMap<string, Pick<LaneDay, "capacityHours" | "catchUp">>,
+  day: string,
+): string | null {
+  for (let on = day; ; on = addDays(on, 1)) {
+    const load = days.get(on);
+    if (load?.capacityHours === undefined) return null;
+    if (load.capacityHours > 0 && (on === day || !load.catchUp)) return on;
+  }
 }
 
 /**

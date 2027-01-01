@@ -79,8 +79,10 @@ import {
   fittingAlternatives,
   fitWarning,
   type Lane,
+  landsOn,
   laneDropDay,
   lanePosition,
+  mondayOf,
   moveIsIn,
   type PendingMove,
   type PlanItem,
@@ -268,8 +270,8 @@ export function PlanningWorkspace({
   );
 
   const lanes = useMemo(
-    () => buildLanes({ machines, schedule, unplanned, pending, showAllMachines }),
-    [machines, schedule, unplanned, pending, showAllMachines],
+    () => buildLanes({ today, machines, schedule, unplanned, pending, showAllMachines }),
+    [today, machines, schedule, unplanned, pending, showAllMachines],
   );
 
   const shownUnplanned = useMemo(
@@ -612,7 +614,8 @@ export function PlanningWorkspace({
       item,
       lane: lane.code,
       machineCode: check.machineCode,
-      suggested,
+      // A closed day is not suggested: the job would not stay on it.
+      suggested: landsOn(lane.days, suggested) ?? suggested,
       days: lane.days,
       before,
     });
@@ -712,7 +715,7 @@ export function PlanningWorkspace({
         }}
       >
         <div className="flex flex-col gap-4">
-          <PlanningStats board={board} crew={crew} today={today} />
+          <PlanningStats board={board} crew={crew} today={today} weeks={weeks} />
           <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
             <section
               aria-label="Planning board"
@@ -914,10 +917,12 @@ function PlanningStats({
   board,
   crew,
   today,
+  weeks,
 }: {
   readonly board: Board;
   readonly crew: ReadonlyArray<CrewAssignment>;
   readonly today: string;
+  readonly weeks: number;
 }) {
   const stats = useMemo(() => {
     let ops = 0;
@@ -960,7 +965,13 @@ function PlanningStats({
         }
       />
       <Figure
-        label="Planned this week"
+        label={
+          weeks > 1
+            ? "Planned these two weeks"
+            : board.weekOf === mondayOf(today)
+              ? "Planned this week"
+              : "Planned that week"
+        }
         icon={ClockIcon}
         value={`${formatNumber(Math.round(stats.planned))}h`}
         footer={

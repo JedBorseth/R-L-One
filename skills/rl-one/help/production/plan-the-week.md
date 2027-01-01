@@ -61,6 +61,8 @@ job is now planned past its new date: press **More** → **Re-plan dates** on th
 
 ## Good to know
 
+- **Change day** and **Overdue steps** say before you press when a day is closed and where the job goes
+  instead ("closed on Fri 01/01/27: the job goes to Tue 01/05/27"); the button names that day.
 - A job planned on a closed day goes on the machine's next working day, and the board and the
   "planned on" message show that day. To run it on the closed day, give the machine hours that
   day in the [production calendar](production-calendar.md).

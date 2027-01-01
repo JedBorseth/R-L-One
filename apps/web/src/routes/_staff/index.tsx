@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Permission } from "@rl-one/domain";
-import { businessFormat, plantMinute } from "@rl-one/domain";
+import { plantMinute } from "@rl-one/domain";
 import {
   ClientOnly,
   createFileRoute,
@@ -38,8 +38,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
 import { useCompactView } from "@/lib/compact-view";
-import { todayIso } from "@/lib/format";
 import { literal, searchParams } from "@/lib/search-params";
+import { useToday } from "@/lib/today";
 import { myPreferencesAtom } from "@/rpc/access";
 
 const dashboardSearch = searchParams({
@@ -75,7 +75,9 @@ function DashboardPage() {
   const current = pickDashboard(available, search.dashboard ?? last);
   const firstName = (user.name || user.email.split("@")[0] || "").split(/[\s.]/)[0] ?? "";
   const { compact } = useCompactView();
-  const date = <ClientOnly fallback={<span>&nbsp;</span>}>{longToday()}</ClientOnly>;
+  // Also draws the greeting again, which is for the time of day.
+  const today = useToday();
+  const date = <ClientOnly fallback={<span>&nbsp;</span>}>{longDay(today)}</ClientOnly>;
   return (
     <Page>
       {/* Compact view puts the header on one line: the greeting, then only the date. */}
@@ -153,7 +155,7 @@ function DashboardBody({
   readonly dashboard: DashboardId;
   readonly email: string;
 }) {
-  const today = todayIso();
+  const today = useToday();
   const { loading, panels } = useLayout(dashboard);
   if (loading) return <DashboardSkeleton />;
   return (
@@ -292,12 +294,13 @@ function DashboardSkeleton() {
   );
 }
 
-const longToday = () =>
-  businessFormat("en-CA", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  }).format(new Date());
+const longDayFormat = new Intl.DateTimeFormat("en-CA", {
+  weekday: "long",
+  month: "long",
+  day: "numeric",
+  timeZone: "UTC",
+});
+const longDay = (iso: string) => longDayFormat.format(new Date(`${iso}T00:00:00Z`));
 
 const greeting = () => {
   const hour = Number(plantMinute(new Date()).slice(11, 13));

@@ -19,7 +19,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatDue, formatInteger, todayIso } from "@/lib/format";
+import { formatDate, formatDue, formatInteger } from "@/lib/format";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { jobsWithoutRouteAtom } from "@/rpc/queues";
 
@@ -78,7 +79,7 @@ function JobsOffThePlan({
   /** Whether to say which steps wait for a machine. */
   readonly steps?: boolean;
 }) {
-  const today = todayIso();
+  const today = useToday();
   const canSet = useAccess().canCall("setJobSteps") && jobs.some((job) => !job.hasRoute);
   if (jobs.length === 0) return null;
   return (

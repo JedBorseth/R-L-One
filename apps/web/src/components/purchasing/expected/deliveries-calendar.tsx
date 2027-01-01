@@ -13,7 +13,8 @@ import { ChevronLeftIcon, ChevronRightIcon, TriangleAlertIcon } from "lucide-rea
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { addDays, date, formatLongDate, formatNumber, todayIso } from "@/lib/format";
+import { addDays, date, formatLongDate, formatNumber } from "@/lib/format";
+import { useToday } from "@/lib/today";
 import { deliveryUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { EtaDialog } from "./dialogs";
@@ -69,7 +70,7 @@ export function DeliveriesCalendar({
   readonly onViewChange: (view: CalendarView) => void;
   readonly canEdit: boolean;
 }) {
-  const today = todayIso();
+  const today = useToday();
   const [anchor, setAnchor] = useState(() => (view === "week" ? mondayOf(today) : today));
   const [moving, setMoving] = useState<{ lines: ReadonlyArray<ExpectedDelivery>; day?: string }>({
     lines: [],

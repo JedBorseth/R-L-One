@@ -31,7 +31,8 @@ import {
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatDate, formatNumber, todayIso } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { inkKeys, inksAtom, jobInksAtom } from "@/rpc/ink";
 import { issueMaterialAtom } from "@/rpc/production";
@@ -90,7 +91,7 @@ function LoadedJobInks({
   readonly status: WorksOrderStatus;
   readonly floor: boolean;
 }) {
-  const result = useAtomValue(jobInksAtom(woNo, todayIso()));
+  const result = useAtomValue(jobInksAtom(woNo, useToday()));
   const canBook = useAccess().canCall("issueMaterial") && isOutstanding(status);
   const seesPos = useAccess().canCall("getPurchaseOrder");
   const [booking, setBooking] = useState(false);

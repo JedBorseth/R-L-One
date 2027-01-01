@@ -27,9 +27,10 @@ import {
   followPayload,
   useRepName,
 } from "@/components/watching/follow-filters";
-import { addDays, date, formatInteger, todayIso } from "@/lib/format";
+import { addDays, date, formatInteger } from "@/lib/format";
 import { everyRow } from "@/lib/paged-list";
 import { code, day, followSearch, literal, number, searchParams } from "@/lib/search-params";
+import { useToday } from "@/lib/today";
 import { productionPlanQuery } from "@/rpc/production-plan";
 
 /**
@@ -181,7 +182,8 @@ function ProductionPlanPage() {
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-  const to = (search.to ?? addDays(todayIso(), 14)) as IsoDate;
+  const today = useToday();
+  const to = (search.to ?? addDays(today, 14)) as IsoDate;
   // A value typed into the address that can't be a code or an order number is left out.
   const customerCode = codeOf(search.customer);
   const orderNo = search.order === undefined ? undefined : positive(String(search.order));

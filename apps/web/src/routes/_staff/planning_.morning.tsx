@@ -82,6 +82,7 @@ import { describeExit } from "@/lib/errors";
 import { addDays, dateTime, formatDate, formatInteger, todayIso } from "@/lib/format";
 import { useProposedDueDate } from "@/lib/proposed-due-date";
 import { day, searchParams } from "@/lib/search-params";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import {
   clearDailyTasksAtom,
@@ -169,7 +170,7 @@ function DailyTasksPage() {
 
 function DayPicker({ day }: { readonly day: string }) {
   const navigate = Route.useNavigate();
-  const today = todayIso();
+  const today = useToday();
   // The next day the plant is open, by the production calendar.
   const tomorrow = useProposedDueDate(addDays(today, 1), 0);
   const goTo = (next: string) =>

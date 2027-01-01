@@ -181,6 +181,8 @@ export interface ListMovementsInput {
   readonly type?: StockMovementType;
   readonly from?: IsoDate;
   readonly to?: IsoDate;
+  /** Left out, by when each was keyed. */
+  readonly byDay?: "newest" | "oldest";
   readonly limit?: number;
   readonly offset?: number;
 }
@@ -1225,7 +1227,14 @@ export class StockRepo extends Context.Service<
           FROM stock_movements sm JOIN parts p ON p.id = sm.part_id
           LEFT JOIN auth_user u ON u.id = sm.created_by
           WHERE ${sql.and(where)}
-          ORDER BY sm.occurred_at DESC, sm.id DESC LIMIT ${limit} OFFSET ${offset}
+          ORDER BY ${
+            input.byDay === undefined
+              ? sql`sm.occurred_at DESC, sm.id DESC`
+              : input.byDay === "oldest"
+                ? sql`sm.moved_on, sm.occurred_at, sm.id`
+                : sql`sm.moved_on DESC, sm.occurred_at DESC, sm.id DESC`
+          }
+          LIMIT ${limit} OFFSET ${offset}
         `.pipe(Effect.flatMap(decodeMovements), Effect.orDie);
       });
 

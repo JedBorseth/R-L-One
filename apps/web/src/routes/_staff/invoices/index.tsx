@@ -55,9 +55,9 @@ import {
   formatPercent,
   IN_CAD_NOTE,
   monthKey,
-  todayIso,
 } from "@/lib/format";
 import { day, onlyParams } from "@/lib/search-params";
+import { useToday } from "@/lib/today";
 import { queryIf } from "@/rpc/allowed";
 import {
   datedInvoicesQuery,
@@ -206,7 +206,7 @@ function InvoicesPage() {
  * summary, so they show without waiting for every row of the register.
  */
 function Register() {
-  const today = todayIso();
+  const today = useToday();
   return (
     <>
       <SetupGaps show={["gst", "howToPay", "incomeAccounts", "calendar"]} />

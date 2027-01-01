@@ -38,8 +38,9 @@ import {
   isFollowing,
 } from "@/components/watching/follow-filters";
 import { describeCause } from "@/lib/errors";
-import { formatInteger, todayIso } from "@/lib/format";
+import { formatInteger } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
+import { useToday } from "@/lib/today";
 import { jobListPaging, worksOrderCountsQuery, worksOrdersQuery } from "@/rpc/production";
 import { BoardStatusProvider } from "./board-status";
 import { CurrentMachineSelect } from "./current-machine";
@@ -113,7 +114,7 @@ export function JobsView({
   readonly state: JobListState;
   readonly onChange: (next: JobListState) => void;
 }) {
-  const today = todayIso();
+  const today = useToday();
   return (
     <div className="flex flex-col gap-6">
       <PageFigures page="/production">

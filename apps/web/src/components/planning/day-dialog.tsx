@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { planMovesPreviewQuery } from "@/rpc/production";
 import { hours, weekdayOf } from "./board";
-import type { LaneDay, PlanItem } from "./model";
+import { type LaneDay, landsOn, type PlanItem } from "./model";
 import { hasLaterSteps, ShiftList } from "./plan-shifts";
 
 /** A job dropped somewhere a day can't be read from: which machine, and the day suggested. */
@@ -168,13 +168,16 @@ function DayForm({
   readonly onConfirm: (day: string, choice: DayChoice) => void;
 }) {
   const { item, lane, machineCode, days } = request;
-  const [day, setDay] = useState(request.suggested);
+  const [picked, setDay] = useState(request.suggested);
   const [bring, setBring] = useState(bringsLater);
   const movedSince =
     now === null ||
     (now !== undefined &&
       (now.plannedOn !== item.plannedOn || now.machineCode !== item.machineCode));
-  const valid = /^\d{4}-\d{2}-\d{2}$/.test(day);
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(picked);
+  // The day it goes on, which is the next working day when the one picked is closed: what is
+  // said below, and what the button does, is for that day.
+  const day = (valid ? landsOn(days, picked) : null) ?? picked;
   const { pending, pushed, forward } = useFollowers(request, valid ? day : null, whatIf);
   const bringLater = bring && forward.length > 0;
   const followed = bringLater ? forward : pushed;
@@ -200,7 +203,12 @@ function DayForm({
 
   const notes: Array<{ readonly tone: "warn" | "info"; readonly text: string }> = [];
   if (valid) {
-    if (load?.capacityHours === 0) {
+    if (day !== picked) {
+      notes.push({
+        tone: "warn",
+        text: `${lane} is closed on ${weekdayOf(picked)} ${formatDate(picked)}: the job goes to ${weekdayOf(day)} ${formatDate(day)}.`,
+      });
+    } else if (load?.capacityHours === 0) {
       notes.push({
         tone: "warn",
         text: `${lane} is closed on ${formatDate(day)}: the job goes on its next working day.`,
@@ -275,7 +283,7 @@ function DayForm({
         <Input
           id="plan-day"
           type="date"
-          value={day}
+          value={picked}
           onChange={(e) => setDay(e.target.value)}
           required
           autoFocus

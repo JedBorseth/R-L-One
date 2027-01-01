@@ -468,6 +468,20 @@ layer(TestLive)("paged lists", (it) => {
       expect(movements.sizes).toEqual([2, 1]);
       expect(movements.rows.map((m) => m.quantityDelta)).toEqual([12, 11, 10]);
 
+      // By the day it happened, not the order keyed: one dated back goes under the others.
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`UPDATE stock_movements SET moved_on = moved_on - 3
+                 WHERE part_id = ${partId} AND quantity_delta = 12`;
+      for (const [oldestFirst, order] of [
+        [false, [11, 10, 12]],
+        [true, [12, 10, 11]],
+      ] as const) {
+        const byDay = yield* allPages((after) =>
+          stock.pageStockMovements({ partId, oldestFirst, limit: 2, ...(after ? { after } : {}) }),
+        );
+        expect(byDay.rows.map((m) => m.quantityDelta)).toEqual(order);
+      }
+
       const pallets = yield* allPages((after) =>
         stock.pagePallets({ partId, limit: 2, ...(after ? { after } : {}) }),
       );

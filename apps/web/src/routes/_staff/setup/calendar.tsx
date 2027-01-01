@@ -1,7 +1,8 @@
-import { useAtomSet } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { CalendarDay, IsoDate } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalendarRangeIcon, CopyIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -14,6 +15,7 @@ import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import { CalendarDayDialog, dayClassLabel } from "@/components/setup/calendar-day-dialog";
 import { CalendarRangeDialog } from "@/components/setup/calendar-range-dialog";
+import { closedDaysWords, plantClosedDays } from "@/components/setup/plant-year";
 import {
   BoardLeadSection,
   PlanningBufferSection,
@@ -21,9 +23,15 @@ import {
 } from "@/components/setup/working-week";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { addDays, date, qty, todayIso } from "@/lib/format";
+import { addDays, date, qty } from "@/lib/format";
 import { day, searchParams, string } from "@/lib/search-params";
-import { calendarKey, copyMachineCalendarMutation, deleteCalendarDayMutation } from "@/rpc/setup";
+import { useToday } from "@/lib/today";
+import {
+  allMachinesAtom,
+  calendarKey,
+  copyMachineCalendarMutation,
+  deleteCalendarDayMutation,
+} from "@/rpc/setup";
 import { RlOneClient } from "@/rpc-client";
 
 const calendarSearch = searchParams({
@@ -69,8 +77,10 @@ function CalendarPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
-  const from = search.from ?? todayIso();
-  const to = search.to ?? addDays(from, 90);
+  const today = useToday();
+  const from = search.from ?? today;
+  // A year, so the list is never short of holidays that are there.
+  const to = search.to ?? addDays(from, 365);
   const machine = search.machine?.trim().toUpperCase();
   const machineCode = machine && /^[A-Z0-9]{1,6}$/.test(machine) ? machine : undefined;
 
@@ -147,6 +157,7 @@ function CalendarPage() {
       <WorkingWeekSection machineCode={machineCode} />
       <Section title="Days that differ">
         <div className="space-y-4">
+          <PlantYears today={today} onAdd={canSet ? () => setDialog({ day: null }) : undefined} />
           <FilterBar>
             <SearchFilter
               label="Machine"
@@ -183,6 +194,59 @@ function CalendarPage() {
       <PlanningBufferSection />
       <BoardLeadSection />
     </Page>
+  );
+}
+
+/** What the year's list says: how many days the plant is closed, and which. */
+function PlantYears({
+  today,
+  onAdd,
+}: {
+  readonly today: string;
+  readonly onAdd: (() => void) | undefined;
+}) {
+  const year = Number(today.slice(0, 4));
+  // Next year's from July: orders and plans start to reach it.
+  const years = today.slice(5) >= "07-01" ? [year, year + 1] : [year];
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <ul aria-label="The plant's closed days" className="grid gap-1 text-sm">
+        {years.map((y) => (
+          <PlantYear key={y} year={y} />
+        ))}
+        <li className="text-muted-foreground">
+          A day not listed is taken as open when RL One works out due dates and plans.
+        </li>
+      </ul>
+      {onAdd && (
+        <Button size="sm" variant="outline" className="h-8" onClick={onAdd}>
+          <PlusIcon />
+          Add a closed day
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function PlantYear({ year }: { readonly year: number }) {
+  const days = useAtomValue(
+    RlOneClient.query(
+      "listCalendarDays",
+      {
+        everyMachine: true,
+        from: `${year}-01-01` as IsoDate,
+        to: `${year}-12-31` as IsoDate,
+      },
+      { reactivityKeys: [calendarKey] },
+    ),
+  );
+  const machines = useAtomValue(allMachinesAtom);
+  if (!AsyncResult.isSuccess(days) || !AsyncResult.isSuccess(machines)) return null;
+  const closed = plantClosedDays(days.value, machines.value);
+  return (
+    <li className={closed.length === 0 ? "text-warning-ink font-medium" : undefined}>
+      {closedDaysWords(year, closed)}
+    </li>
   );
 }
 

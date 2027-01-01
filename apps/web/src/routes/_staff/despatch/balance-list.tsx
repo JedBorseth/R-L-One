@@ -35,6 +35,7 @@ import { useAccess } from "@/lib/access";
 import { formatDate, qty, todayIso } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { day, searchParams, string } from "@/lib/search-params";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { despatchAddressesAtom, despatchKey } from "@/rpc/despatch";
 
@@ -95,7 +96,8 @@ function BalanceListScreen() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const customer = search.customer?.toUpperCase();
-  const dueBy = search.dueBy ?? todayIso();
+  const today = useToday();
+  const dueBy = search.dueBy ?? today;
   const address =
     search.address === undefined
       ? undefined

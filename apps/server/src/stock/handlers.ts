@@ -57,8 +57,11 @@ export const StockHandlers = StockRpcs.toLayer(
         repo.allocatePallet(palletId, worksOrderNo).pipe(withCosts(blankPallet)),
       listStockMovements: (input) =>
         repo.listMovements(input).pipe(withCosts(eachOf(blankMovement))),
-      pageStockMovements: (input) =>
-        offsetPage(repo.listMovements, input).pipe(withCosts(eachRowOf(blankMovement))),
+      pageStockMovements: ({ oldestFirst, ...input }) =>
+        offsetPage(repo.listMovements, {
+          ...input,
+          byDay: oldestFirst ? ("oldest" as const) : ("newest" as const),
+        }).pipe(withCosts(eachRowOf(blankMovement))),
       // The RPC itself needs `costs.view`.
       stockValuation: (input) => repo.valuation(input),
       stockAdjustmentTotals: ({ from, to }) => repo.adjustmentTotals(from, to),

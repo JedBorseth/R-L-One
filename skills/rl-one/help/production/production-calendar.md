@@ -36,6 +36,11 @@ machine's own hours on a weekday; blank shows the company's hours. **Use company
 machine's own; type a code in **Machine** for one machine's and the plant's. A machine's day
 overrides the plant's.
 
+Above the list, each year says how many days the plant is closed and which ("2027 has 6 closed
+days"), so a missing holiday is seen; next year is there from July. Press **Add a closed day** and
+choose **The whole plant** for a holiday: every machine without a day of its own takes it. The list
+shows a year ahead.
+
 ## Many days at once
 
 Press **Set a range**: **For**, **From**, **To** (or **Whole year**), the **Weekdays**, **Kind of

@@ -9,8 +9,9 @@ import type { WorkToList, WorkToPrint } from "@/components/pdf/report/production
 import { resourceOf } from "@/components/planning/model";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
-import { date, todayIso } from "@/lib/format";
+import { date } from "@/lib/format";
 import { day, searchParams, string } from "@/lib/search-params";
+import { useToday } from "@/lib/today";
 import { queryIf } from "@/rpc/allowed";
 import { machineScheduleQuery, machinesAtom, planArrearsQuery } from "@/rpc/production";
 
@@ -50,7 +51,8 @@ function BackToPlanning() {
 
 function WorkToPage() {
   const search = Route.useSearch();
-  const day = (isIsoDate(search.day) ? search.day : todayIso()) as IsoDate;
+  const today = useToday();
+  const day = (isIsoDate(search.day) ? search.day : today) as IsoDate;
   const title = `Work-to list ${date(day)}`;
   return (
     <ClientOnly
@@ -105,7 +107,7 @@ function WorkToLists({
   readonly machine: string | undefined;
   readonly title: string;
 }) {
-  const today = todayIso() as IsoDate;
+  const today = useToday() as IsoDate;
   const schedule = useAtomValue(machineScheduleQuery(day, day));
   const arrears = useAtomValue(queryIf(day >= today, () => planArrearsQuery(today)));
   const machines = useAtomValue(machinesAtom);
