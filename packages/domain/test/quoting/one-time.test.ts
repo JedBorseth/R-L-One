@@ -76,7 +76,7 @@ describe("plates, dies and tooling", () => {
       expect(oneTime("diecut", { die: { cost, existingId: "ZZ-1", toConfirm: true } })).toEqual([]);
     expect(oneTime("partition", { diecut: true, dieCost: 90, dieToConfirm: true })[0]).toEqual({
       key: "die",
-      label: "Cutting die (one-time)",
+      label: "Cutting die",
       kind: "die",
       amount: 0,
       toConfirm: true,

@@ -1,4 +1,4 @@
-import { num, unpricedColumns } from "./common.ts";
+import { num, r2, unpricedColumns } from "./common.ts";
 import type { QuoteDescription } from "./types.ts";
 
 /**
@@ -38,6 +38,33 @@ export const freightEach = (result: unknown, breakSeq: number): number | null =>
   const { values } = column as { readonly values?: { readonly freightPc?: unknown } };
   const each = num(values?.freightPc as number | undefined);
   return each > 0 ? each : null;
+};
+
+/** A quantity's freight beside its price, in C$. */
+export interface QuoteFreight {
+  readonly quantity: number;
+  readonly each: number;
+  /** What an order for that quantity is billed. */
+  readonly total: number;
+}
+
+/**
+ * The freight of each quantity, from a quote's results or from what is left of them for staff
+ * who don't see costs (`freight`). Empty when the quote has none beside its prices.
+ */
+export const quoteFreight = (result: unknown): ReadonlyArray<QuoteFreight> => {
+  if (typeof result !== "object" || result === null) return [];
+  const { columns, freight } = result as {
+    readonly columns?: unknown;
+    readonly freight?: unknown;
+  };
+  if (Array.isArray(freight)) return freight as ReadonlyArray<QuoteFreight>;
+  if (!Array.isArray(columns)) return [];
+  return columns.flatMap((c: unknown, i) => {
+    const each = freightEach(result, i + 1);
+    const quantity = num((c as { readonly qty?: number } | null)?.qty);
+    return each === null || !(quantity > 0) ? [] : [{ quantity, each, total: r2(each * quantity) }];
+  });
 };
 
 /**

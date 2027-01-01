@@ -119,6 +119,16 @@ describe("outside work and bought-in parts", () => {
     expect(Number(now?.slice(1))).toBeCloseTo(run.columns[0]!.pricePerPc, 2);
   });
 
+  it("with no cost typed yet are said to be left out of the price", () => {
+    const pad = quoteEngine("pad").defaults(ctx);
+    const tape = { ...coating, kind: "bought_in", label: "ZZ tape", cost: 0 };
+    const warned = (extras: ReadonlyArray<unknown>) =>
+      runQuote("pad", { ...pad, priceExtras: extras }, ctx).result.warnings.join();
+    expect(warned([tape])).toContain("ZZ tape: no cost is entered");
+    expect(warned([coating, tape])).toContain("ZZ tape: no cost is entered");
+    expect(warned([{ ...tape, cost: 0.05 }])).not.toContain("no cost is entered");
+  });
+
   it("reach the customer's copy only when ticked, and name a Custom quote for a part we resell", () => {
     const slotted = quoteEngine("slotted");
     const lines = (extra: object) =>

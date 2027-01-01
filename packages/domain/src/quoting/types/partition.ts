@@ -1222,7 +1222,7 @@ const partitionDieCharges = (I: PartitionInputs, dieN: number): ReadonlyArray<On
   ...oneTimeCharge(
     {
       key: "die",
-      label: dieN === 2 ? "Cutting die, long pieces (one-time)" : "Cutting die (one-time)",
+      label: dieN === 2 ? "Cutting die, long pieces" : "Cutting die",
       kind: "die",
     },
     num(I.dieCost),
@@ -1231,7 +1231,7 @@ const partitionDieCharges = (I: PartitionInputs, dieN: number): ReadonlyArray<On
   ),
   ...(dieN === 2
     ? oneTimeCharge(
-        { key: "die2", label: "Cutting die, short pieces (one-time)", kind: "die" },
+        { key: "die2", label: "Cutting die, short pieces", kind: "die" },
         num(I.cutting?.die2Cost),
         I.cutting?.die2ToConfirm,
         I.cutting?.die2Status,

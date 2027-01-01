@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  type ConversionBoard,
   type ConvertQuoteInput,
   type ConvertQuoteResult,
   type Customer,
@@ -82,12 +83,14 @@ import { stylesAtom } from "@/rpc/estimating";
 import { orderBookFirstPage } from "@/rpc/orders";
 import { conversionPreviewQuery, convertQuoteAtom, convertQuoteKeys } from "@/rpc/quote-workflow";
 import { palletTypesAtom } from "@/rpc/specs";
+import { boardDifference, pricedFor, pricedOnText } from "./convert-board";
 import {
   type ComponentRow,
   componentsOf,
   KitComponentsField,
   kitRowsOf,
   PiecesNotMade,
+  useQuotedParts,
 } from "./convert-kit-components";
 import {
   BoardPicker,
@@ -218,6 +221,14 @@ export function ConvertQuoteDialog({
   );
 }
 
+function BoardDifference({ text }: { readonly text: string | null }) {
+  return text === null ? null : (
+    <p role="note" aria-label="Not the board priced" className="text-warning-ink text-sm">
+      {text}
+    </p>
+  );
+}
+
 function ConvertForm({
   quote,
   onClose,
@@ -305,6 +316,7 @@ function ConvertForm({
   const [componentRows, setComponentRows] = useState<ReadonlyArray<ComponentRow>>(() =>
     kitRowsOf(quote),
   );
+  const quotedParts = useQuotedParts(componentRows, setComponentRows);
   const [piecePicked, setPiece] = useState<Readonly<Record<string, string | null>>>({});
   // Converts at typed prices with no cost behind them; charges the freight beside the price.
   const [acceptNoCost, setAcceptNoCost] = useState(false);
@@ -416,41 +428,66 @@ function ConvertForm({
   const componentError = "error" in parsedComponents ? parsedComponents.error : null;
   const findBoard = (key: string | null) =>
     preview?.boards.find((b) => boardKey(b) === key) ?? null;
+  // The quantity ordered, else the item's first, says which supplier's price the quote used.
+  const mainSeq =
+    withOrder && breaks.some((b) => b.seq === orderSeq)
+      ? (orderSeq ?? undefined)
+      : breaks.find((b) => chosen.has(b.seq))?.seq;
+  const keyOf = (b: { readonly kind: string; readonly id: number } | null | undefined) =>
+    b ? boardKey(b) : null;
   const pieceBoards = pieces.map((p) => {
-    const key =
-      p.key in piecePicked
-        ? (piecePicked[p.key] ?? null)
-        : p.suggestedBoard
-          ? boardKey(p.suggestedBoard)
-          : null;
-    return { piece: p, key, board: findBoard(key) };
+    const priced = pricedFor(p.pricedBy, mainSeq);
+    const suggested = keyOf(priced?.suggestedBoard ?? p.suggestedBoard);
+    const key = p.key in piecePicked ? (piecePicked[p.key] ?? null) : suggested;
+    const isMatch = matchOf(p.matchingBoards);
+    const differs = (b: ConversionBoard | null) =>
+      boardDifference(b, {
+        label: p.boardLabel,
+        matches: b === null || !p.boardRequired || isMatch(b),
+        priced,
+      });
+    const board = findBoard(key);
+    return {
+      piece: p,
+      key,
+      board,
+      priced,
+      difference: differs(board),
+      suggestedDiffers: differs(findBoard(suggested)) !== null,
+    };
   });
   const pieceMissing = pieceBoards.some((x) => x.piece.boardRequired && x.board === null);
-  const innerChoice =
-    innerPicked !== undefined
-      ? innerPicked
-      : preview?.innerBoard?.suggestedBoard
-        ? boardKey(preview.innerBoard.suggestedBoard)
-        : null;
+  const innerPriced = pricedFor(preview?.innerBoard?.pricedBy ?? [], mainSeq);
+  const innerSuggested = keyOf(innerPriced?.suggestedBoard ?? preview?.innerBoard?.suggestedBoard);
+  const innerChoice = innerPicked !== undefined ? innerPicked : innerSuggested;
   const innerBoard = findBoard(innerChoice);
+  const innerDiffers = (b: ConversionBoard | null) =>
+    preview?.innerBoard == null
+      ? null
+      : boardDifference(b, {
+          label: preview.innerBoard.boardLabel,
+          matches: b === null || matchOf(preview.innerBoard.matchingBoards)(b),
+          priced: innerPriced,
+        });
+  const innerDifference = innerDiffers(innerBoard);
   const innerMissing = making && preview?.innerBoard != null && innerBoard === null;
-  const boardChoice =
-    boardPicked !== undefined
-      ? boardPicked
-      : preview?.suggestedBoard
-        ? boardKey(preview.suggestedBoard)
-        : null;
-  const board = preview?.boards.find((b) => boardKey(b) === boardChoice) ?? null;
-  // The board list has no such grade from the supplier the quote priced it at.
-  const otherSupplier =
-    board !== null && boardPicked === undefined && preview?.quotedSupplier != null
-      ? `The quote was priced on ${preview.quotedSupplier}'s price list. The board list has this grade from ${board.supplierName ?? "another supplier"}: if that is another company, check its price before you order.`
-      : null;
+  const boardPriced = pricedFor(preview?.pricedBy ?? [], mainSeq);
+  const boardSuggested = keyOf(boardPriced?.suggestedBoard ?? preview?.suggestedBoard);
+  const boardChoice = boardPicked !== undefined ? boardPicked : boardSuggested;
+  const board = findBoard(boardChoice);
   // A job cut from a roll takes the roll grade the quote's roll stock matches.
   const roll = preview?.rollGrade ?? null;
   const boardRequired =
     preview?.boardRequired === true || (roll !== null && preview?.suggestedBoard != null);
   const boardMissing = making && pieces.length === 0 && boardRequired && board === null;
+  const boardDiffers = (b: ConversionBoard | null) =>
+    boardDifference(b, {
+      label: preview?.boardLabel ?? null,
+      matches: b === null || !boardRequired || b.matches,
+      priced: boardPriced,
+    });
+  // Nobody is bought from who was not the one priced without it being said.
+  const difference = boardDiffers(board);
   // A kit is ordered with its components: the order waits until they are listed.
   const componentsMissing = kitted && components.length === 0;
   // The quote's own style unless another is picked: the server adds it when RL One does not have
@@ -474,10 +511,16 @@ function ConvertForm({
   const open = {
     board:
       preview !== null &&
-      preview.suggestedBoard === null &&
-      (boardRequired || (roll !== null && !roll.adds)),
-    inner: preview?.innerBoard != null && preview.innerBoard.suggestedBoard === null,
-    pieces: pieces.some((p) => p.boardRequired && p.suggestedBoard === null),
+      ((preview.suggestedBoard === null && (boardRequired || (roll !== null && !roll.adds))) ||
+        // Another supplier's than the one priced: the person picks, or leaves it.
+        boardDiffers(findBoard(boardSuggested)) !== null),
+    inner:
+      preview?.innerBoard != null &&
+      (preview.innerBoard.suggestedBoard === null ||
+        innerDiffers(findBoard(innerSuggested)) !== null),
+    pieces: pieceBoards.some(
+      (x) => (x.piece.boardRequired && x.piece.suggestedBoard === null) || x.suggestedDiffers,
+    ),
     palletType:
       preview !== null && preview.palletSize !== "" && preview.suggestedPalletType === null,
   };
@@ -577,7 +620,8 @@ function ConvertForm({
   /** Truck freight the quote works out beside its price, for the quantity ordered. */
   const freightEach =
     withOrder && qtyOk ? (preview?.freight.find((f) => f.seq === priceBreak?.seq)?.each ?? 0) : 0;
-  const chargeFreight = freightPicked ?? quote.copy.showDelivered;
+  // It is part of what was quoted, so leaving it off is somebody's choice.
+  const chargeFreight = freightPicked ?? true;
 
   const amounts = Object.entries(confirmed).flatMap(([key, text]) => {
     const clean = text.replace(/[$,\s]/g, "");
@@ -791,7 +835,7 @@ function ConvertForm({
         onChange={setBoard}
       />
       <p className={cn("text-xs", boardMissing ? "text-destructive" : "text-muted-foreground")}>
-        {preview.boardLabel ? `Quoted on ${preview.boardLabel}. ` : ""}
+        {preview.boardLabel ? `Quoted on ${preview.boardLabel}.${pricedOnText(boardPriced)} ` : ""}
         {boardMissing
           ? roll
             ? "Pick the roll grade the job is sheeted from."
@@ -804,6 +848,7 @@ function ConvertForm({
                 : "Bought for the job on Board to order."
               : ""}
       </p>
+      <BoardDifference text={difference} />
       {roll && board === null && <RollGradeNote roll={roll} />}
       {boardMissing && preview.board && (
         <MissingBoard board={preview.board} named={preview.boardLabel} onAdded={setBoard} />
@@ -826,8 +871,9 @@ function ConvertForm({
         Quoted on {preview.innerBoard.boardLabel}.
         {innerMissing
           ? " No RL One board matches it: pick the board the sleeve is cut from."
-          : " The job sheet prints it with the sleeve."}
+          : `${pricedOnText(innerPriced)} The job sheet prints it with the sleeve.`}
       </p>
+      <BoardDifference text={innerDifference} />
       {innerMissing && preview.innerBoard.board && (
         <MissingBoard
           board={preview.innerBoard.board}
@@ -945,7 +991,7 @@ function ConvertForm({
           ? "Made of several of one piece, cut on its own job: the piece becomes an item, and this item a kit of them. Board to order buys the piece's board."
           : `Made of ${pieces.length} pieces, each cut on its own job: each becomes an item, and this item a kit of them. Board to order buys each piece's board.`}
       </p>
-      {pieceBoards.map(({ piece, key, board: picked }) => {
+      {pieceBoards.map(({ piece, key, board: picked, priced: by, difference: other }) => {
         const id = `${ids.board}-${piece.key}`;
         const missing = piece.boardRequired && picked === null;
         return (
@@ -969,10 +1015,11 @@ function ConvertForm({
             />
             {(piece.boardLabel || missing) && (
               <p className={cn("text-xs", missing ? "text-destructive" : "text-muted-foreground")}>
-                {piece.boardLabel ? `Quoted on ${piece.boardLabel}. ` : ""}
+                {piece.boardLabel ? `Quoted on ${piece.boardLabel}.${pricedOnText(by)} ` : ""}
                 {missing ? "No RL One board matches it: pick the board to buy." : ""}
               </p>
             )}
+            <BoardDifference text={other} />
             {missing && piece.board && (
               <MissingBoard
                 board={piece.board}
@@ -1227,7 +1274,7 @@ function ConvertForm({
               value={requiredDate}
               onChange={(e) => setDate(e.target.value)}
             />
-            {datePicked === undefined && leadDays === null && proposedDue === todayIso() && (
+            {datePicked === undefined && leadDays === null && requiredDate === todayIso() && (
               <p className="text-warning-ink text-xs">
                 Neither the quote nor Setup has a lead time, so this is today: type the date.
               </p>
@@ -1314,7 +1361,7 @@ function ConvertForm({
             quote has them: ordering the kit makes or takes each item and proposes the bought-in
             parts to the buyer. Set a part's supplier and buying terms on the item afterwards.
           </p>
-          <PiecesNotMade quote={quote} onLeave={onClose} />
+          <PiecesNotMade quote={quote} quoted={quotedParts} onLeave={onClose} />
           <KitComponentsField
             rows={componentRows}
             customerCode={quote.customerCode}
@@ -1377,9 +1424,26 @@ function ConvertForm({
             <p className="text-muted-foreground">
               <span className="text-foreground font-medium">From the quote:</span> {fromQuote}.
             </p>
-            {making && otherSupplier !== null && (
-              <p className="text-warning-ink">{otherSupplier}</p>
+            {making && pieces.length === 0 && board !== null && !asked.board && (
+              <p className="text-muted-foreground" data-testid="convert-board">
+                <span className="text-foreground font-medium">Board:</span>{" "}
+                {board.kind === "stock"
+                  ? "cut from sheets in stock"
+                  : `bought from ${board.supplierName ?? board.supplierCode ?? "its supplier"}`}
+                {boardPriced ? `; the quote was priced on ${boardPriced.supplier}` : ""}.
+              </p>
             )}
+            {making &&
+              !asked.pieces &&
+              pieceBoards.map((x) =>
+                x.board === null ? null : (
+                  <p key={x.piece.key} className="text-muted-foreground">
+                    <span className="text-foreground font-medium">{x.piece.label}:</span>{" "}
+                    {boardText(x.board)}
+                    {x.priced ? `; priced on ${x.priced.supplier}` : ""}.
+                  </p>
+                ),
+              )}
           </div>
           <Button
             type="button"
@@ -1393,7 +1457,7 @@ function ConvertForm({
         </div>
         {changing && (
           <div className="grid gap-5">
-            <fieldset className="grid gap-2">
+            <fieldset className="grid min-w-0 gap-2">
               <legend className="mb-2 text-sm font-medium">
                 Price breaks for the item{" "}
                 <span className="text-muted-foreground font-normal">
@@ -1541,7 +1605,7 @@ function ConvertForm({
               </div>
             )}
             {withOrder && making && (
-              <div className="flex items-center gap-2 sm:col-span-2">
+              <div className="flex items-center gap-2">
                 <Checkbox
                   id={ids.boardDecision}
                   checked={boardDecision}

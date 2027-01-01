@@ -51,6 +51,8 @@ export function CostingTab({
   readonly onBoardChange: (key: string, board: BoardSpec) => void;
 }) {
   const { result } = run;
+  // A Custom quote adds the order up; its rows say so where one is per unit.
+  const forTheOrder = quote.quoteType === "custom";
   const boards = useMemo(
     () => quoteBoards(quote.quoteType, run.inputs as BaseInputs),
     [quote.quoteType, run.inputs],
@@ -60,7 +62,9 @@ export function CostingTab({
     <>
       <Panel
         title="Cost breakdown"
-        description={`CAD per ${unit === "boxes" ? "box" : "piece"}; set quantities, margins and prices on the Quote tab`}
+        description={`CAD ${
+          forTheOrder ? "for the whole order" : `per ${unit === "boxes" ? "box" : "piece"}`
+        }; set quantities, margins and prices on the Quote tab`}
         contentClassName="space-y-4"
       >
         <Warnings warnings={result.warnings} />
@@ -74,6 +78,7 @@ export function CostingTab({
             unit={unit}
             showCosts={showCosts}
             showMargins={showMargins}
+            {...(forTheOrder ? { heading: "CAD, whole order" } : {})}
           />
         ) : (
           <p className="text-muted-foreground text-sm">Prices are not shown for your role.</p>

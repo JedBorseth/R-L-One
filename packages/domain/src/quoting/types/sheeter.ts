@@ -598,8 +598,8 @@ const sheeterToSpec = (I: SheeterInputs, column: CalcColumn, ctx: QuotingContext
   return {
     style: "Sheet",
     description: desc.lines[0] ?? desc.title,
-    lengthIn: 0,
-    widthIn: 0,
+    lengthIn: p.L,
+    widthIn: p.W,
     depthIn: 0,
     blankWidthIn: p.W,
     blankLengthIn: p.L,

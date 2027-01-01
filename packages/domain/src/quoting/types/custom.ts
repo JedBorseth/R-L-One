@@ -25,6 +25,7 @@ import {
   roundUnitPrice,
 } from "../common.ts";
 import { readJobPrint } from "../job-print.ts";
+import { joinOfSteps } from "../join.ts";
 import {
   isFreeTooling,
   oneTimeCharge,
@@ -32,7 +33,7 @@ import {
   toConfirmIf,
   toolingStatusIf,
 } from "../one-time.ts";
-import { outsideWorkPart } from "../price-extras.ts";
+import { outsideWorkPart, priceExtraLabel } from "../price-extras.ts";
 import type {
   BaseInputs,
   CalcColumn,
@@ -1246,6 +1247,18 @@ const describe = (I: CustomInputs, ctx: QuotingContext): QuoteDescription => {
   const words = CUSTOM_STYLE_WORDS[I.style] ?? I.style;
   const material = materialLines(I, ctx);
   const labels = [...new Set(I.board.map((ln) => boardLabelOf(ln, ctx)).filter(Boolean))];
+  const steps = I.ops.map((op) => {
+    const centre = customRatesInUse(ctx).workcenters.find((w) => w.key === op.workcenterId);
+    return `${op.desc} ${centre?.name ?? ""}`;
+  });
+  const extras = [...I.extras.map((x) => x.desc), ...(I.priceExtras ?? []).map(priceExtraLabel)];
+  const join = joinOfSteps([...steps, ...extras]);
+  // Printed by a step or bought outside, with no colours said: the copy must not call it plain.
+  const printedSomehow =
+    I.print === undefined &&
+    [...steps, ...extras, ...I.tooling.map((t) => t.desc)].some((s) =>
+      /\b(print|litho|flexo)/i.test(s),
+    );
   return {
     title: [I.style || "Custom", dimText].filter(Boolean).join(" "),
     dims,
@@ -1254,12 +1267,15 @@ const describe = (I: CustomInputs, ctx: QuotingContext): QuoteDescription => {
       [words, dims ? `${dimText.replace(/ ID$/, "")} in (inside)` : ""].filter(Boolean).join(" · "),
       ...(material.length ? [`Material: ${material.join("; ")}`] : []),
       ...(I.print ? [`Printed ${coloursText(I.print.inks.length, I.print.inks)}`] : []),
+      ...(printedSomehow ? ["Printed"] : []),
+      ...(join === "" ? [] : [join]),
       ...(I.handHoles ? ["With hand holes"] : []),
       ...(I.dieRef && !chargesDie(I) ? ["Uses your existing cutting die"] : []),
     ].filter(Boolean),
     boardLabel: labels.length ? labels.join("; ") : null,
-    colours: I.print?.inks.length ?? 0,
+    ...(printedSomehow ? {} : { colours: I.print?.inks.length ?? 0 }),
     ...(I.print ? { inks: I.print.inks } : {}),
+    ...(join === "" ? {} : { join }),
   };
 };
 

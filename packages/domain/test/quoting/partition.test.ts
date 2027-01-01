@@ -297,9 +297,7 @@ describe("partition engine", () => {
     const c = res.columns[0];
     expect(c?.values.diecutPc).toBeCloseTo((60 / 600) * SHEETS_PER, 12);
     expect(c?.values.stripPc).toBeCloseTo(0.05 * 2 * 5, 12);
-    expect(res.oneTime).toEqual([
-      { key: "die", label: "Cutting die (one-time)", amount: 400, kind: "die" },
-    ]);
+    expect(res.oneTime).toEqual([{ key: "die", label: "Cutting die", amount: 400, kind: "die" }]);
     // Double wall runs the flatbed at its DW speed.
     const dw = corrugated({
       diecut: true,

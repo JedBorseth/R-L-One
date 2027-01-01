@@ -870,7 +870,9 @@ and every reprint uses that. Quotes sent before this kept no terms, so they prin
 terms can be changed on a quote: the closing is Setup's.
 
 **Approval by price.** An approver can answer each quantity (`quote_price_approvals`): approved or
-not, with the lowest price it may be sold at. A quantity not approved comes off
+not, with the lowest price it may be sold at. **Needs my approval** lists the oldest first, and
+answering one in its quick look opens the next. The panel gives the freight and one-time charges
+beside the margins. A quantity not approved comes off
 the customer's quote and can't be sent. A typed price
 can then change without asking again while it stays at or above its minimum; anything else a
 non-approver changes sends the quote back for approval, as before. `takeBackQuoteApproval` puts an
@@ -1032,9 +1034,11 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
 - **Outside work.** A custom quote's step on a work centre of kind Outside goes on the route as
   outwork, with the outside process and machine named on its Quoting rates row. So does outside work
   under **Extras** ("Outside work and bought-in parts"), wherever `withOutsideSteps` puts it.
-- **A supplier the quote named.** The dialog says that the board is another supplier's than the quote
-  priced only when it knows: a price book with a supplier on file, or a board typed as not listed. A
-  book with none may be the same company under another name.
+- **The item's board.** The preview says whose price each quantity was worked out on and the board
+  that goes with it (`pricedBy`), so the board follows the quantity ordered. The dialog always names the supplier
+  it will buy from and the one priced. When they differ, or the board is not the one quoted, it says
+  so with the board list beside it (`convert-board.ts`). A price book with no supplier on file is named
+  as one: it may be the same company under another name.
 - **Print and die on a custom quote.** Its **Ink colours** section (`CustomInputs.print`) says how many
   colours and which: they print on the customer's copy and go on the item. The cost stays where
   it was, in operations, extras and tooling. A custom or partition quote can also name the
@@ -1067,8 +1071,11 @@ on the same board and a sheet of its own size, and a laminated box's inner sleev
 its own). So:
 
 - **A kitted quote** prices what goes in one kit (`KittingInputs.parts`: items at their own costing,
-  bought-in parts at what they cost in stock, or a cost typed; `getKitPartCosts`) plus the kitting
-  labour. With nothing in it yet it warns that the price is the labour alone. The convert dialog
+  bought-in parts at what they cost in stock, parts priced on another quote of the customer's at that
+  quote's cost, or a cost typed; `getKitPartCosts`) plus the kitting
+  labour. Each quantity takes the part's cost at the number that many kits need. A cost can be typed
+  for each quantity; one typed for all of them is warned about, and so is a run smaller than any the
+  part is costed at. With nothing in it yet it warns that the price is the labour alone. The convert dialog
   starts from those parts as the kit's components (`components`): existing items, or bought-in parts (parts of kind `other`), each
   with how many go in one kit. The spec becomes a kit of them (`setSpecComponents`), so the order
   raises the kit job and a job (or a buyer's proposal) for each component, and `assembleKits`
@@ -1308,7 +1315,8 @@ applies the quote to the same item (`ItemRebuildRpcs`, `ItemRebuilds`, general m
   the old system's keyed-by-hand ones have none (`layoutOfStyle`: 201 is a slotted box, 901 a pad);
   a "die cut" tick with no die number does not make a pad a die cut. Box types take the item's own machines and a new quote's for the work
   its route leaves out. An old partition usually holds one cell's size: the whole partition is worked
-  out from it and the cell count in its description. What the item does not say is not made up:
+  out from it and the cell count in its description. A Custom quote takes the item's route, a step a machine
+  (`customStepsOfItem`), and its style. What the item does not say is not made up:
   it is listed on the quote (`quotes.rebuild_notes`), and a partition with no cells can't be applied.
 - **What somebody changed after the item was costed** (sheet, trim, die size, number out, blank, an
   added step) is taken from the item, not the older costing, and listed on the quote
@@ -1338,7 +1346,9 @@ applies the quote to the same item (`ItemRebuildRpcs`, `ItemRebuilds`, general m
 - **Style.** An item quoted as what it is keeps its style, in the flute it is quoted in
   (`keptStyle`). It changes when the quote is of something else or somebody picks another.
 - **Prices.** The item keeps its prices, charges and pallet price unless the quote's are picked, and
-  then the quote needs its approval like any other. Until somebody submits it for that, or to send
+  then the quote needs its approval like any other. The dialog lists each quantity's price beside what
+  the rebuilt item costs (`ItemRebuildPreview.breaks`), and one that sells below cost has to be agreed
+  to before **Apply** works. Until somebody submits it for that, or to send
   it, the quote does not say it needs approval (`QuoteSummary.rebuildsItem`). The increases applied since the item was
   priced go with kept prices.
 - **Stock** is asked about when the version is approved at once (`quotes.approve`) by somebody who may
@@ -1718,9 +1728,14 @@ Every quote type can take its delivery freight from the zone rate card
 The unit price never changes; the copy prints the delivered price when **Show delivered price** is
 ticked. The quote offers the zone its ship-to is in. It keeps the rates it was given, and offers
 today's when they differ. Freight typed on the quote (a box quote's truck, a custom quote's freight)
-is used instead, with a warning. Converting offers this freight, or a box quote's truck, as a charge on the order
-for the quantity ordered (`order.chargeFreight`), ticked when the customer's copy shows the price
-delivered. A repeat order's is worked out on the order.
+is used instead, with a warning. A repeat order's is worked out on the order.
+
+**Freight beside the prices is part of the quote** (`quoteFreight`, `freight-text.ts`). Whether it is
+the zone's or a box quote's truck, the price panel, the approver's panel and quick look, the
+customer's copy and the email text all give its total at each quantity ("Freight, not in the prices:
+$400.00 at 1,000"). A copy that prints the delivered price has it in there instead. Converting bills
+it on the order for the quantity ordered unless `order.chargeFreight` is false; the dialog's box
+starts ticked.
 
 ### The pallet charge
 
@@ -1811,6 +1826,21 @@ which one did:
 2. the supplier's own small-order price and per-order set-up charge, at the run's own MSF, when the
    price book has either (a tier that starts at or below the run, or a set-up charge)
 3. otherwise the book's price at 5 MSF × `smallPriceX` (1.2)
+
+### When more costs less
+
+The small-run rules and a board price step can make a quantity cost more in total than a larger one.
+The sums are right, and nobody should sell the dearer one unknowingly: under such a break the price
+panel gives both totals, says which step it is, and offers the smallest larger quantity that
+costs less (**Add 1,100**). `cheaperQuantities` (`quoting/cheaper-more.ts`) prices the quote at up to
+twice the break, at the break's own gross profit.
+
+### Changing the flute
+
+A flute in another wall keeps the grade when that wall sells it, and takes the wall's usual one
+otherwise. The form then says so, with the board's price before and after. Going back to the first wall
+gives back the board as it was, upgrades included; if something else was changed in between, only
+the grade comes back (`flute-change.ts`).
 
 ### Breaks by MSF
 
@@ -2026,6 +2056,19 @@ Machines of the machine its cutter's rate row names (`quoting/types/cutter-fit.t
 `sheetMisfits` the job page uses). A sheet outside them is a warning, never a refusal. A machine with
 no limits typed is said to have none, under "Fits the machine".
 
+Every other box checks its blank the same way, either way round, against each machine ticked
+(`withBlankFit`). **Machine limits** under the prices says that it fits, which limit it breaks, or
+which machines were not checked because Setup has no limits for them. So a box too big for every
+machine is never priced in silence.
+
+### One die cutter, one rate
+
+Boxes, partitions and Custom quotes each have a rate row for the same die cutter, as rl-erp did, and
+the three can differ. No figure is changed: the costing says which rate it used, where that is
+entered, and what the other tables have (`quoting/types/cutter-rates.ts`), and Quoting rates lists the
+cutters that differ. Naming the RL One machine on each row, with its rate on Setup › Machines, makes
+them one.
+
 ### Chipboard rolls
 
 Owner (go-live questionnaire Q11): "we order rolls for stock and can use that stock - we order
@@ -2084,6 +2127,15 @@ everything but where the material comes from:
 
 The partition type's PAD cell and Sheeter & laminating still price pads their own ways; a saved
 quote on either keeps its price.
+
+### A sheet as a pad
+
+One chipboard sheet can be quoted on **Sheeter & laminating** or as a pad off a roll, and the two do not
+cost it alike. The sheeter type takes the roll stock and a flat charge a sheet, as rl-erp did. The pad
+also pays for the roll's trim, the sheeter's set-up and run, and the small-run charges, so it is the
+fuller costing, most of all on a short run. Which one the company sells at is the owner's choice. The
+sheeter quote says what the pad would be at each quantity where they are more than 1% apart
+(`quoting/types/sheeter-as-pad.ts`).
 
 ### Laminated quotes
 

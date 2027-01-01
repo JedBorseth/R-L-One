@@ -6,13 +6,15 @@ import * as SqlClient from "effect/sql/SqlClient";
 const decode = Schema.decodeUnknownEffect(Schema.Array(KitPartCost));
 
 /**
- * What the items and bought-in parts of a kitted quote cost each (`getKitPartCosts`): an item's
- * own costing at each quantity it is priced at, from the version orders use, and a part's average
- * cost in stock, else what a kit last said it costs.
+ * What the items, bought-in parts and quoted parts of a kitted quote cost each
+ * (`getKitPartCosts`): an item's own costing at each quantity it is priced at, from the version
+ * orders use; a part's average cost in stock, else what a kit last said it costs; and a quote's
+ * cost at each of its quantities, but for those whose material has no price.
  */
 export const kitPartCosts = Effect.fn("kitPartCosts")(function* (
   itemNos: ReadonlyArray<string>,
   partIds: ReadonlyArray<number>,
+  quoteNos: ReadonlyArray<number>,
 ) {
   const sql = yield* SqlClient.SqlClient;
   const user = yield* CurrentUser;
@@ -20,7 +22,8 @@ export const kitPartCosts = Effect.fn("kitPartCosts")(function* (
     itemNos.length === 0
       ? []
       : yield* sql`
-          SELECT s.item_no AS "itemNo", NULL::int AS "partId", v.description AS name,
+          SELECT s.item_no AS "itemNo", NULL::int AS "partId", NULL::int AS "quoteNo",
+                 v.description AS name,
                  coalesce((SELECT json_agg(json_build_object(
                                     'qty', b.quantity,
                                     'cost', round(b.total_cost_per_1000 / 1000, 5)::float8)
@@ -39,7 +42,7 @@ export const kitPartCosts = Effect.fn("kitPartCosts")(function* (
     partIds.length === 0
       ? []
       : yield* sql`
-          SELECT NULL AS "itemNo", p.id AS "partId",
+          SELECT NULL AS "itemNo", p.id AS "partId", NULL::int AS "quoteNo",
                  concat_ws(' · ', p.part_no, nullif(p.description, '')) AS name,
                  CASE WHEN c.cost > 0
                       THEN json_build_array(json_build_object('qty', 1, 'cost', c.cost))
@@ -56,7 +59,23 @@ export const kitPartCosts = Effect.fn("kitPartCosts")(function* (
           ) c
           WHERE p.id IN ${sql.in(partIds)}
         `;
-  const found = yield* decode([...items, ...parts]);
+  const quotes =
+    quoteNos.length === 0
+      ? []
+      : yield* sql`
+          SELECT s.item_no AS "itemNo", NULL::int AS "partId", q.quote_no AS "quoteNo",
+                 coalesce(nullif(q.title, ''), nullif(q.description, ''), q.reference) AS name,
+                 coalesce((SELECT json_agg(json_build_object(
+                                    'qty', b.quantity::float8, 'cost', b.unit_cost::float8)
+                                  ORDER BY b.quantity)
+                           FROM quote_breaks b
+                           WHERE b.quote_id = q.id AND b.quantity > 0 AND b.unit_cost > 0
+                             AND q.results -> 'columns' -> (b.seq - 1) ->> 'unpriced' IS NULL),
+                          '[]'::json) AS costs
+          FROM quotes q LEFT JOIN specs s ON s.id = q.spec_id
+          WHERE q.quote_no IN ${sql.in(quoteNos)}
+        `;
+  const found = yield* decode([...items, ...parts, ...quotes]);
   return user.can("costs.view") || seesQuoteWorkings((p) => user.can(p))
     ? found
     : found.map((c) => new KitPartCost({ ...c, costs: [] }));

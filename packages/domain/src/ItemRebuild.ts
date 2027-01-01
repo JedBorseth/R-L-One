@@ -114,6 +114,17 @@ export class ItemRebuildPreview extends Schema.Class<ItemRebuildPreview>("ItemRe
   /** Why it can't be applied as asked; the rows are then empty. */
   refusal: Schema.NullOr(Schema.String),
   rows: Schema.Array(ItemRebuildRow),
+  /**
+   * What the new version would sell at beside what it now costs, by quantity. Empty for staff
+   * who don't see both, and when it can't be applied.
+   */
+  breaks: Schema.Array(
+    Schema.Struct({
+      quantity: PositiveInt,
+      totalCostPer1000: Schema.NullOr(Schema.Number),
+      priceEach: Schema.NullOr(Schema.Number),
+    }),
+  ),
   /** The finished size or the blank is another one than the stock was made to. */
   sizeChanged: Schema.Boolean,
   /** The version whose stock is asked about: the one rebuilt from, else the one orders use. */

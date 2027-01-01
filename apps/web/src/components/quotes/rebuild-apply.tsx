@@ -15,6 +15,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Fragment, useId, useState } from "react";
 import { toast } from "sonner";
+import { belowCostText, breaksBelowCost } from "@/components/specs/spec-readiness";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
@@ -50,6 +51,7 @@ import {
   rebuildKeptAtom,
 } from "@/rpc/item-rebuild";
 import { conversionPreviewQuery } from "@/rpc/quote-workflow";
+import { pricedOnText } from "./convert-board";
 import {
   BoardPicker,
   boardKey,
@@ -58,6 +60,7 @@ import {
   matchOf,
   StylePicker,
 } from "./convert-pickers";
+import { PricesAgainstCost } from "./prices-against-cost";
 import { StepMachines, stepsWithoutMachine } from "./step-machines";
 
 type Rebuild = NonNullable<Quote["rebuild"]>;
@@ -151,6 +154,8 @@ function ApplyForm({
   const [prices, setPrices] = useState<"item" | "quote">("item");
   const [approve, setApprove] = useState(mayApprove);
   const [stock, setStock] = useState<Answer>(null);
+  // The prices below cost that were agreed to: others have to be agreed to again.
+  const [acceptedBelow, setAcceptedBelow] = useState<string | null>(null);
   const [boardPicked, setBoard] = useState<string | null>();
   const [innerPicked, setInner] = useState<string | null>();
   const [piecePicked, setPiece] = useState<Readonly<Record<string, string | null>>>({});
@@ -206,13 +211,21 @@ function ApplyForm({
   );
   const asksStock = approve && mayMoveStock && (preview?.freeStock ?? 0) > 0;
   const from = itemNumber(rebuild.specNo, rebuild.versionNo);
+  const below = breaksBelowCost(preview?.breaks ?? []);
+  const agreed = below.length === 0 || acceptedBelow === belowCostText(below);
   const problem =
     preview === null
       ? AsyncResult.isFailure(previewResult)
         ? "Couldn't work out what it would change. Reload the page."
         : "Working out what it would change…"
       : (preview.refusal ??
-        (asksStock && stock === null ? "Say what happens to the stock on hand." : null));
+        (agreed
+          ? asksStock && stock === null
+            ? "Say what happens to the stock on hand."
+            : null
+          : prices === "item"
+            ? "The item's prices are below the new cost: use the quote's, or tick to apply it at them anyway."
+            : "The quote's prices are below their cost: tick to apply it at them anyway, or price the quote again."));
 
   const go = async () => {
     if (problem !== null || !current) return;
@@ -273,7 +286,9 @@ function ApplyForm({
               onChange={setBoard}
             />
             {about.boardLabel && (
-              <p className="text-muted-foreground text-xs">Quoted on {about.boardLabel}.</p>
+              <p className="text-muted-foreground text-xs">
+                Quoted on {about.boardLabel}.{pricedOnText(about.pricedBy[0])}
+              </p>
             )}
             {about.boardRequired && board === null && about.board && (
               <MissingBoard board={about.board} named={about.boardLabel} onAdded={setBoard} />
@@ -351,6 +366,14 @@ function ApplyForm({
             Use the quote's prices
           </Choice>
         </RadioGroup>
+        {preview !== null && preview.breaks.length > 0 && (
+          <PricesAgainstCost
+            breaks={preview.breaks}
+            below={below}
+            accepted={agreed}
+            onAccept={(yes) => setAcceptedBelow(yes ? belowCostText(below) : null)}
+          />
+        )}
       </fieldset>
 
       {mayApprove && (
@@ -706,9 +729,12 @@ function WouldChange({ quoteNo, from }: { readonly quoteNo: number; readonly fro
 export function RebuildNotice({
   quoteNo,
   rebuild,
+  applying = false,
 }: {
   readonly quoteNo: number;
   readonly rebuild: Rebuild;
+  /** The dialog that applies it is open and says the same, so the server isn't asked twice. */
+  readonly applying?: boolean | undefined;
 }) {
   const mayApply = useAccess().canCall("previewItemRebuild");
   return (
@@ -735,7 +761,7 @@ export function RebuildNotice({
           ))}
         </ul>
       )}
-      {mayApply && (
+      {mayApply && !applying && (
         <WouldChange quoteNo={quoteNo} from={itemNumber(rebuild.specNo, rebuild.versionNo)} />
       )}
     </section>

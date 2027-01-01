@@ -3,7 +3,7 @@ import type { Quote } from "@rl-one/domain";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowUpRightIcon, CalculatorIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback, useRef } from "react";
 import { EmptyMessage } from "@/components/app/page";
 import { RecordNav } from "@/components/app/record-nav";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import type { Neighbours } from "@/lib/record-list";
 import { quoteQuery } from "@/rpc/quotes";
 import { ApprovalBar } from "./approval-bar";
 import {
@@ -43,14 +44,34 @@ type QuoteLink = (quoteNo: number) => Pick<LinkProps, "to" | "search">;
 export function QuoteQuickLook({
   quoteNo,
   link,
+  onNext,
   onClose,
 }: {
   /** The quote that is open; undefined for none. */
   readonly quoteNo: number | undefined;
   /** The list with another quote open, for the steps to the one before and after. */
   readonly link: QuoteLink;
+  /**
+   * Opens the next quote once this one is answered. Given on the approval tab only, where the
+   * list is quotes waiting; left out, the quote stays open.
+   */
+  readonly onNext?: ((quoteNo: number) => void) | undefined;
   readonly onClose: () => void;
 }) {
+  const neighbours = useRef<Neighbours | undefined>(undefined);
+  const keepNeighbours = useCallback((at: Neighbours | undefined) => {
+    neighbours.current = at;
+  }, []);
+  // Answered here, and maybe still on the list until it is read again.
+  const done = useRef(new Set<string>());
+  const answered = () => {
+    done.current.add(String(quoteNo));
+    // The last of the list: back to one skipped on the way, else stay on this one.
+    const to = [neighbours.current?.next, neighbours.current?.previous].find(
+      (n) => n !== undefined && !done.current.has(n),
+    );
+    if (to !== undefined) onNext?.(Number(to));
+  };
   return (
     <Sheet open={quoteNo !== undefined} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
@@ -65,9 +86,10 @@ export function QuoteQuickLook({
                 list="pageQuotes"
                 current={String(quoteNo)}
                 link={(next) => ({ ...link(Number(next)), replace: true, resetScroll: false })}
+                onNeighbours={keepNeighbours}
               />
             </div>
-            <QuoteQuickLookBody key={quoteNo} quoteNo={quoteNo} />
+            <QuoteQuickLookBody key={quoteNo} quoteNo={quoteNo} onAnswered={answered} />
           </>
         )}
       </SheetContent>
@@ -75,7 +97,13 @@ export function QuoteQuickLook({
   );
 }
 
-function QuoteQuickLookBody({ quoteNo }: { readonly quoteNo: number }) {
+function QuoteQuickLookBody({
+  quoteNo,
+  onAnswered,
+}: {
+  readonly quoteNo: number;
+  readonly onAnswered: () => void;
+}) {
   const result = useAtomValue(quoteQuery(quoteNo));
   return AsyncResult.builder(result)
     .onInitial(() => (
@@ -103,11 +131,21 @@ function QuoteQuickLookBody({ quoteNo }: { readonly quoteNo: number }) {
         />
       </>
     ))
-    .onSuccess((quote) => <QuoteQuickLookView quote={quote} />)
+    .onSuccess((quote) => <QuoteQuickLookView quote={quote} onAnswered={onAnswered} />)
     .render();
 }
 
-function QuoteQuickLookView({ quote }: { readonly quote: Quote }) {
+/** An approver's answer, which takes the quote off the list of those waiting. */
+const isAnswer = (status: Quote["approvalStatus"]) =>
+  status === "approved" || status === "changes" || status === "rejected";
+
+function QuoteQuickLookView({
+  quote,
+  onAnswered,
+}: {
+  readonly quote: Quote;
+  readonly onAnswered: () => void;
+}) {
   const access = useAccess();
   // The approver's panel has the prices beside their costs and margins.
   const pricesInApproval =
@@ -149,7 +187,12 @@ function QuoteQuickLookView({ quote }: { readonly quote: Quote }) {
       </SheetHeader>
       <div className="space-y-6 p-5">
         <QuoteAiConversion quote={quote} onChanged={() => {}} />
-        <ApprovalBar quote={quote} onChanged={() => {}} />
+        <ApprovalBar
+          quote={quote}
+          onChanged={(next) => {
+            if (quote.approvalStatus === "submitted" && isAnswer(next.approvalStatus)) onAnswered();
+          }}
+        />
         <Section title="Quote details">
           <QuoteFacts quote={quote} />
         </Section>

@@ -7,8 +7,10 @@ import {
   otherWayRun,
   perPalletOfResult,
   type QuoteDescription,
+  type QuoteFreight,
   type QuotingContext,
   quoteEngine,
+  quoteFreight,
   ratesOfQuote,
   runQuote,
   storedOtherPrice,
@@ -65,6 +67,8 @@ export interface DocItem {
   readonly otherPrice?: OtherPrice | null | undefined;
   /** Pieces per pallet; null when not known. */
   readonly perPallet: number | null;
+  /** The freight beside each price; left out or empty when there is none. */
+  readonly freight?: ReadonlyArray<QuoteFreight> | undefined;
 }
 
 /**
@@ -108,6 +112,7 @@ const describeSaved = (quote: Quote, setupCtx: QuotingContext): DocItem => {
         oneTime: savedOneTime,
         otherPrice: storedOtherPrice(quote.results),
         perPallet,
+        freight: quoteFreight(quote.results),
       };
     }
     const run = runQuote(quote.quoteType, quote.inputs, ctx);
@@ -117,6 +122,7 @@ const describeSaved = (quote: Quote, setupCtx: QuotingContext): DocItem => {
       oneTime: run.result.oneTime,
       otherPrice: run.result.otherPrice ?? null,
       perPallet: perPalletOfResult(run.result),
+      freight: quoteFreight(run.result),
     };
   } catch {
     return { quote, description: null, oneTime: savedOneTime ?? [], perPallet };
@@ -129,7 +135,13 @@ const describeSaved = (quote: Quote, setupCtx: QuotingContext): DocItem => {
  * "Printed 1 colour".
  */
 export const printedText = (d: QuoteDescription | null): string =>
-  d?.colours === undefined ? "" : d.colours > 0 ? coloursText(d.colours, d.inks) : "PLAIN";
+  d?.colours === undefined
+    ? d?.lines.includes("Printed")
+      ? "Printed"
+      : ""
+    : d.colours > 0
+      ? coloursText(d.colours, d.inks)
+      : "PLAIN";
 
 /** The breaks a quote prints: those with a quantity that the copy does not leave off. */
 export const copyBreaks = (q: Pick<Quote, "breaks" | "copy">): ReadonlyArray<QuoteBreak> => {

@@ -271,11 +271,23 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
   },
   calc: (inputs, ctx): CalcResult => {
     const result = engine.calc(inputs, ctx);
-    // A row nobody has priced yet adds nothing.
+    const priced = (x: PriceExtra) =>
+      x.cost > 0 || x.costs?.some((c) => c.cost > 0) || num(x.shipping) > 0;
+    // A row nobody has priced yet adds nothing, which is said until it has a cost.
+    const free = (inputs.priceExtras ?? []).filter((x) => x.label.trim() !== "" && !priced(x));
+    const unpriced =
+      free.length === 0
+        ? []
+        : [
+            `${free.map(priceExtraLabel).join(", ")}: no cost is entered, so the price leaves it out. Type what it costs, or take it off.`,
+          ];
     const extras = [...rateExtraLines(engine.id, inputs, ctx), ...(inputs.priceExtras ?? [])]
-      .filter((x) => x.cost > 0 || x.costs?.some((c) => c.cost > 0) || num(x.shipping) > 0)
+      .filter(priced)
       .map((x) => inCad(x, ctx));
-    if (extras.length === 0) return result;
+    if (extras.length === 0)
+      return unpriced.length === 0
+        ? result
+        : { ...result, warnings: [...result.warnings, ...unpriced] };
     const columns = result.columns.map((c) => withExtras(c, extras));
     const byKey = new Map(columns.map((c) => [c.key, c]));
     const rows: ReadonlyArray<CalcRow> = [
@@ -295,7 +307,7 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
       ...result,
       columns,
       rows,
-      warnings: [...result.warnings, ...costWarnings(extras, result.columns)],
+      warnings: [...result.warnings, ...unpriced, ...costWarnings(extras, result.columns)],
       nearBreaks: result.nearBreaks.map((nb) => {
         const col = byKey.get(nb.columnKey);
         const price = nb.pricePerPc + addedAt(extras, nb.qty, col?.gpPct ?? 0).price;

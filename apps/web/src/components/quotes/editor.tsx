@@ -6,6 +6,7 @@ import {
   type CalcColumn,
   CHIPBOARD_DOUBT,
   type ColumnsInput,
+  cheaperForQuote,
   cutsFromRoll,
   DEFAULT_QTY_COLUMNS,
   forCustomer,
@@ -49,6 +50,7 @@ import {
   type CSSProperties,
   type ReactNode,
   useCallback,
+  useDeferredValue,
   useEffect,
   useId,
   useMemo,
@@ -283,6 +285,12 @@ export function QuoteEditor({
     () => runQuote(saved.quoteType, draft.inputs, ctx),
     [saved.quoteType, draft.inputs, ctx],
   );
+  // Prices the quote at a few more quantities, so it waits for a pause in the typing.
+  const settledRun = useDeferredValue(run);
+  const cheaper = useMemo(
+    () => cheaperForQuote(saved.quoteType, settledRun, ctx),
+    [saved.quoteType, settledRun, ctx],
+  );
   const columns: ColumnsInput = draft.inputs.columns ?? run.inputs.columns;
   // The prices are the saved ones until something that sets them is changed: the list and the
   // customer's copy show those, whatever costs have done since.
@@ -363,6 +371,8 @@ export function QuoteEditor({
     edit((d) => withToolingTicks(d, withBreaks(d, quoteType, ctx, { inputs }), quoteType, ctx));
   const setColumns = (next: ColumnsInput) =>
     edit((d) => withBreaks(d, quoteType, ctx, { inputs: { ...d.inputs, columns: next } }));
+  const addQuantity = (v: number) =>
+    setColumns({ ...columns, values: [...columns.values, v].sort((a, b) => a - b) });
   const setBreaks = (change: (b: Breaks, columns: ColumnsInput) => Breaks) =>
     edit((d) =>
       withBreaks(
@@ -767,6 +777,7 @@ export function QuoteEditor({
           )}
           twoPrices={result.otherPrice ?? null}
           printedDefault={printedText(run.description)}
+          joinDefault={run.description.join ?? ""}
           approvalLine={ctx.settings.printApprovalLine}
           ordering={draft.ordering}
           onOrderingChange={(ordering) => edit((d) => ({ ...d, ordering }))}
@@ -897,6 +908,8 @@ export function QuoteEditor({
             }),
           )
         }
+        cheaper={cheaper}
+        onAddQuantity={addQuantity}
         pricing={
           <>
             <Pricing {...form} />
@@ -942,13 +955,14 @@ export function QuoteEditor({
           />
           {seePrices && result.nearBreaks.length > 0 && (
             <NearBreaks
-              nearBreaks={result.nearBreaks}
+              // One already offered under its break is not offered twice.
+              nearBreaks={result.nearBreaks.filter(
+                (nb) => !cheaper.some((c) => c.columnKey === nb.columnKey && c.qty === nb.qty),
+              )}
               columns={columns}
               result={result}
               readOnly={readOnly}
-              onAdd={(v) =>
-                setColumns({ ...columns, values: [...columns.values, v].sort((a, b) => a - b) })
-              }
+              onAdd={addQuantity}
             />
           )}
           {seePrices && result.alternatives.length > 0 && (
@@ -1350,7 +1364,11 @@ export function QuoteEditor({
         </Banner>
       )}
       {saved.rebuild !== null && saved.specNo === null && !replacement && (
-        <RebuildNotice quoteNo={saved.quoteNo} rebuild={saved.rebuild} />
+        <RebuildNotice
+          quoteNo={saved.quoteNo}
+          rebuild={saved.rebuild}
+          applying={dialog === "convert"}
+        />
       )}
       {(saved.specNo !== null || saved.salesOrderNo !== null) && (
         <Banner tone="success">

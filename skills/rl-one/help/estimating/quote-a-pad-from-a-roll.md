@@ -41,6 +41,9 @@ the roll, 0% waste`.
   or to keep the die small.
 - **Die trim** (die cut): both sides together. Blank takes the trim on Quoting rates, under Boxes.
 - **Overs** add to the roll to order, not to the price.
+- The same sheet on a **Sheeter & laminating** quote is often cheaper, most of all on a short run: that
+  type leaves out the roll's trim, the sheeter's set-up and the small-run charges. It says what the
+  pad would be when the two differ.
 - The price covers the whole roll width, so the trim is paid for. The waste percentage and small-run
   charges are the ones other pads take.
 - **The pad doesn't fit**: it is wider than every roll listed, or longer than the longest cut. Type

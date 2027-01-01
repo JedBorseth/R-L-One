@@ -47,6 +47,7 @@ export function CustomerCopyFields({
   hasFreight,
   twoPrices,
   printedDefault,
+  joinDefault,
   approvalLine,
   ordering,
   onOrderingChange,
@@ -66,6 +67,8 @@ export function CustomerCopyFields({
   readonly twoPrices: Pick<OtherPrice, "label" | "ownLabel"> | null;
   /** What Printed prints when left blank: the colours the quote prints with, or PLAIN. */
   readonly printedDefault: string;
+  /** What Join prints when nothing is picked: how the quote's own steps join it. */
+  readonly joinDefault: string;
   /** The copy prints an "Approved by" line (`printApprovalLine`), so it can be named. */
   readonly approvalLine: boolean;
   readonly ordering: ItemOrdering;
@@ -232,7 +235,9 @@ export function CustomerCopyFields({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={NO_JOIN}>—</SelectItem>
+                <SelectItem value={NO_JOIN}>
+                  {joinDefault === "" ? "—" : `${joinDefault} (from the quote)`}
+                </SelectItem>
                 {joins.map((j) => (
                   <SelectItem key={j} value={j}>
                     {j}

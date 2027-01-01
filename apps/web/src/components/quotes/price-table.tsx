@@ -60,6 +60,7 @@ export function PriceTable({
   showCosts = true,
   showMargins = true,
   unsent = [],
+  heading = "CAD per piece",
 }: {
   readonly result: CalcResult;
   readonly overrides: Readonly<Record<string, number>>;
@@ -72,6 +73,8 @@ export function PriceTable({
   readonly showMargins?: boolean | undefined;
   /** Column keys of the breaks not sent to the customer. */
   readonly unsent?: ReadonlyArray<string> | undefined;
+  /** What the money in the rows is for. */
+  readonly heading?: string | undefined;
 }) {
   const cols = result.columns;
   if (!cols.length) {
@@ -96,7 +99,7 @@ export function PriceTable({
                 "bg-muted/60 text-muted-foreground border-b text-xs font-medium",
               )}
             >
-              CAD per piece
+              {heading}
             </th>
             {cols.map((c) => (
               <th
