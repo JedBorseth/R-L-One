@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { refuseChanged } from "../shared/openedWith.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
 import { columnsOf, firstId, pageOf } from "./sqlHelpers.ts";
 
@@ -27,7 +28,7 @@ export class ContactRepo extends Context.Service<
       readonly offset?: number;
     }) => Effect.Effect<ReadonlyArray<Contact>, CustomerNotFound>;
     readonly create: (input: CreateContactInput) => Effect.Effect<Contact, CustomerNotFound>;
-    readonly update: (input: UpdateContactInput) => Effect.Effect<Contact, NotFound>;
+    readonly update: (input: UpdateContactInput) => Effect.Effect<Contact, InvalidState | NotFound>;
     readonly remove: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
   }
 >()("rl-one/ContactRepo") {
@@ -76,17 +77,21 @@ export class ContactRepo extends Context.Service<
         return (yield* find(id))!;
       });
 
-      const update = Effect.fn("ContactRepo.update")(function* (input: UpdateContactInput) {
-        const columns = columnsOf(input, ["id"]);
-        if (Object.keys(columns).length > 0) {
-          yield* sql`UPDATE contacts SET ${sql.update(columns)} WHERE id = ${input.id}`.pipe(
-            Effect.orDie,
-          );
-        }
-        const contact = yield* find(input.id);
-        if (!contact) return yield* new NotFound({ entity: "Contact", key: String(input.id) });
-        return contact;
-      });
+      const update = Effect.fn("ContactRepo.update")(
+        function* (input: UpdateContactInput) {
+          const key = String(input.id);
+          yield* sql`SELECT id FROM contacts WHERE id = ${input.id} FOR UPDATE`;
+          const contact = yield* find(input.id);
+          if (!contact) return yield* new NotFound({ entity: "Contact", key });
+          yield* refuseChanged({ entity: "Contact", key }, input, contact);
+          const columns = columnsOf(input, ["id", "opened"]);
+          if (Object.keys(columns).length === 0) return contact;
+          yield* sql`UPDATE contacts SET ${sql.update(columns)} WHERE id = ${input.id}`;
+          return (yield* find(input.id))!;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
       const remove = Effect.fn("ContactRepo.remove")(function* (id: number) {
         const rows = yield* sql`DELETE FROM contacts WHERE id = ${id} RETURNING id`.pipe(

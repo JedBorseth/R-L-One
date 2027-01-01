@@ -15,6 +15,7 @@ import {
   NonNegativeInt,
   NonNegativeUpTo,
   NotFound,
+  Opened,
   PositiveInt,
   RowId,
   Sixteenths,
@@ -391,6 +392,7 @@ export const UpdateMaterialInput = Schema.Struct({
   id: RowId,
   grade: Schema.optionalKey(Schema.NonEmptyString),
   ...MaterialPatchFields,
+  ...Opened,
 });
 export type UpdateMaterialInput = typeof UpdateMaterialInput.Type;
 
@@ -851,7 +853,11 @@ const MachinePatchFields = Object.fromEntries(
 export const CreateMachineInput = Schema.Struct({ code: MachineCode, ...MachinePatchFields });
 export type CreateMachineInput = typeof CreateMachineInput.Type;
 
-export const UpdateMachineInput = Schema.Struct({ code: MachineCode, ...MachinePatchFields });
+export const UpdateMachineInput = Schema.Struct({
+  code: MachineCode,
+  ...MachinePatchFields,
+  ...Opened,
+});
 export type UpdateMachineInput = typeof UpdateMachineInput.Type;
 
 // ---------------------------------------------------------------------------------------
@@ -1033,7 +1039,7 @@ export class EstimatingRpcs extends RpcGroup.make(
   Rpc.make("updateMaterial", {
     payload: UpdateMaterialInput,
     success: Material,
-    error: Schema.Union([AlreadyExists, NotFound]),
+    error: Schema.Union([AlreadyExists, InvalidState, NotFound]),
   }),
   /** The grades it added; refuses (ValidationFailed) a key that is not a standard grade. */
   Rpc.make("addStandardMaterials", {
@@ -1087,7 +1093,7 @@ export class EstimatingRpcs extends RpcGroup.make(
   Rpc.make("updateMachine", {
     payload: UpdateMachineInput,
     success: Machine,
-    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+    error: Schema.Union([InvalidState, NotFound, UnknownReference, ValidationFailed]),
   }),
 
   Rpc.make("listCalendarDays", {

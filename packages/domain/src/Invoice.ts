@@ -691,9 +691,10 @@ export const CreditNoteLineInput = Schema.Struct({
   /**
    * Credit `quantity` at this price (per the invoice line's price unit) instead of the
    * invoiced price: a price credit, e.g. for an overcharge. It does not use up the quantity
-   * left to credit; its value cannot exceed the line's value left to credit.
+   * left to credit; its value cannot exceed the line's value left to credit. One at the whole
+   * line's value is how all of it is credited by price, so it may be as large as an amount.
    */
-  price: Schema.optionalKey(NonNegative.check(atMost("price"))),
+  price: Schema.optionalKey(NonNegative.check(atMost("amount"))),
 });
 export type CreditNoteLineInput = typeof CreditNoteLineInput.Type;
 

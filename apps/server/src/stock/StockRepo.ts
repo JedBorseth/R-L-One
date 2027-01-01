@@ -43,6 +43,7 @@ import { BOARD_TO_ISSUE } from "../queues/boardSql.ts";
 import { holdsPart } from "../shared/customerLocations.ts";
 import { isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
+import { refuseChanged } from "../shared/openedWith.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { specCostEach } from "../shared/specCost.ts";
@@ -98,6 +99,8 @@ export interface UpdatePartInput {
   readonly active?: boolean;
   readonly lbPerMsf?: number;
   readonly warehouseUse?: boolean;
+  /** What the form opened with (`Opened`). */
+  readonly opened?: Readonly<Record<string, unknown>>;
 }
 
 export interface ListPalletsInput {
@@ -269,7 +272,7 @@ export class StockRepo extends Context.Service<
     ) => Effect.Effect<StockPart, NotFound | UnknownReference | ValidationFailed | AlreadyExists>;
     readonly updatePart: (
       input: UpdatePartInput,
-    ) => Effect.Effect<StockPart, NotFound | UnknownReference | ValidationFailed>;
+    ) => Effect.Effect<StockPart, InvalidState | NotFound | UnknownReference | ValidationFailed>;
     readonly listPallets: (input: ListPalletsInput) => Effect.Effect<ReadonlyArray<StockPallet>>;
     readonly openPalletCounts: () => Effect.Effect<OpenPalletCounts>;
     readonly adjustStock: (
@@ -638,57 +641,63 @@ export class StockRepo extends Context.Service<
         return yield* findPart(rows[0]!.id).pipe(Effect.orDie);
       });
 
-      const updatePart = Effect.fn("StockRepo.updatePart")(function* (input: UpdatePartInput) {
-        yield* references.check("unitCode", "unit", input.unitCode);
-        const part = yield* findPart(input.id);
-        const patch: Record<string, unknown> = {};
-        if (input.lbPerMsf !== undefined) {
-          if (part.kind !== "roll") {
-            return yield* new ValidationFailed({ message: "Only rolls have a basis weight" });
+      const updatePart = Effect.fn("StockRepo.updatePart")(
+        function* (input: UpdatePartInput) {
+          yield* sql`SELECT id FROM parts WHERE id = ${input.id} FOR UPDATE`;
+          yield* references.check("unitCode", "unit", input.unitCode);
+          const part = yield* findPart(input.id);
+          yield* refuseChanged({ entity: "Part", key: part.partNo }, input, part);
+          const patch: Record<string, unknown> = {};
+          if (input.lbPerMsf !== undefined) {
+            if (part.kind !== "roll") {
+              return yield* new ValidationFailed({ message: "Only rolls have a basis weight" });
+            }
+            patch.lb_per_msf = input.lbPerMsf;
           }
-          patch.lb_per_msf = input.lbPerMsf;
-        }
-        if (input.description !== undefined) patch.description = input.description;
-        if (input.unitCode !== undefined) {
-          yield* checkUnitChange(sql, input.id, input.unitCode);
-          patch.unit_code = input.unitCode;
-        }
-        if (input.isStockBoard !== undefined) {
-          if (input.isStockBoard && part.isTrim) {
-            return yield* new ValidationFailed({
-              message: `${describePartNo(part.partNo)} is trim (offcuts), not a stock sheet`,
-            });
+          if (input.description !== undefined) patch.description = input.description;
+          if (input.unitCode !== undefined) {
+            yield* checkUnitChange(sql, input.id, input.unitCode);
+            patch.unit_code = input.unitCode;
           }
-          patch.is_stock_board = input.isStockBoard;
-        }
-        if (input.sheetCost !== undefined) patch.sheet_cost = input.sheetCost;
-        if (input.minStock !== undefined) patch.min_stock = input.minStock;
-        if (input.reorderLevel !== undefined) patch.reorder_level = input.reorderLevel;
-        if (input.maxStock !== undefined) patch.max_stock = input.maxStock;
-        const max = input.maxStock === undefined ? part.maxStock : input.maxStock;
-        if (max !== null) {
-          if (part.kind !== "finished") {
-            return yield* new ValidationFailed({ message: "Only finished parts have a maximum" });
+          if (input.isStockBoard !== undefined) {
+            if (input.isStockBoard && part.isTrim) {
+              return yield* new ValidationFailed({
+                message: `${describePartNo(part.partNo)} is trim (offcuts), not a stock sheet`,
+              });
+            }
+            patch.is_stock_board = input.isStockBoard;
           }
-          const level = Math.max(
-            input.minStock ?? part.minStock,
-            input.reorderLevel ?? part.reorderLevel,
-          );
-          if (max < level) {
-            return yield* new ValidationFailed({
-              message: `The maximum must be at least the minimum and re-order level (${level})`,
-            });
+          if (input.sheetCost !== undefined) patch.sheet_cost = input.sheetCost;
+          if (input.minStock !== undefined) patch.min_stock = input.minStock;
+          if (input.reorderLevel !== undefined) patch.reorder_level = input.reorderLevel;
+          if (input.maxStock !== undefined) patch.max_stock = input.maxStock;
+          const max = input.maxStock === undefined ? part.maxStock : input.maxStock;
+          if (max !== null) {
+            if (part.kind !== "finished") {
+              return yield* new ValidationFailed({ message: "Only finished parts have a maximum" });
+            }
+            const level = Math.max(
+              input.minStock ?? part.minStock,
+              input.reorderLevel ?? part.reorderLevel,
+            );
+            if (max < level) {
+              return yield* new ValidationFailed({
+                message: `The maximum must be at least the minimum and re-order level (${level})`,
+              });
+            }
           }
-        }
-        if (input.active !== undefined) patch.active = input.active;
-        if (input.warehouseUse !== undefined) patch.warehouse_use = input.warehouseUse;
-        if (Object.keys(patch).length > 0) {
-          yield* sql`UPDATE parts SET ${sql.update(patch)} WHERE id = ${input.id}`.pipe(
-            Effect.orDie,
-          );
-        }
-        return yield* findPart(input.id);
-      });
+          if (input.active !== undefined) patch.active = input.active;
+          if (input.warehouseUse !== undefined) patch.warehouse_use = input.warehouseUse;
+          if (Object.keys(patch).length > 0) {
+            yield* sql`UPDATE parts SET ${sql.update(patch)} WHERE id = ${input.id}`.pipe(
+              Effect.orDie,
+            );
+          }
+          return yield* findPart(input.id);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
       const listPallets = Effect.fn("StockRepo.listPallets")(function* (input: ListPalletsInput) {
         const { limit, offset } = pageOf(input);

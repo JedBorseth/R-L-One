@@ -14,6 +14,7 @@ import {
   ListPage,
   NonNegative,
   NotFound,
+  Opened,
   PageRequest,
   Paging,
   RowId,
@@ -131,6 +132,7 @@ export const UpdateSupplierInput = Schema.Struct({
   code: SupplierCode,
   name: Schema.optionalKey(Schema.NonEmptyString),
   ...SupplierFields,
+  ...Opened,
 });
 export type UpdateSupplierInput = typeof UpdateSupplierInput.Type;
 
@@ -207,6 +209,7 @@ export const UpdateSupplierContactInput = Schema.Struct({
   id: RowId,
   surname: Schema.optionalKey(Schema.NonEmptyString),
   ...SupplierContactFields,
+  ...Opened,
 });
 export type UpdateSupplierContactInput = typeof UpdateSupplierContactInput.Type;
 
@@ -247,6 +250,7 @@ export const UpdateSupplierAddressInput = Schema.Struct({
   id: RowId,
   ...SupplierAddressFields,
   active: Schema.optionalKey(Schema.Boolean),
+  ...Opened,
 });
 export type UpdateSupplierAddressInput = typeof UpdateSupplierAddressInput.Type;
 
@@ -278,7 +282,7 @@ export class SupplierRpcs extends RpcGroup.make(
   Rpc.make("updateSupplier", {
     payload: UpdateSupplierInput,
     success: Supplier,
-    error: Schema.Union([NotFound, UnknownReference]),
+    error: Schema.Union([InvalidState, NotFound, UnknownReference]),
   }),
   /** Change a supplier's code on every record that uses it. */
   Rpc.make("renameSupplier", {
@@ -301,7 +305,7 @@ export class SupplierRpcs extends RpcGroup.make(
   Rpc.make("updateSupplierContact", {
     payload: UpdateSupplierContactInput,
     success: SupplierContact,
-    error: NotFound,
+    error: Schema.Union([InvalidState, NotFound]),
   }),
   Rpc.make("deleteSupplierContact", {
     payload: { id: RowId },
@@ -326,7 +330,7 @@ export class SupplierRpcs extends RpcGroup.make(
   Rpc.make("updateSupplierAddress", {
     payload: UpdateSupplierAddressInput,
     success: SupplierAddress,
-    error: NotFound,
+    error: Schema.Union([InvalidState, NotFound]),
   }),
   /** Refused (`InvalidState`) once a purchase order uses it: make it inactive instead. */
   Rpc.make("deleteSupplierAddress", {

@@ -14,6 +14,7 @@ import {
   ListSort,
   NonNegative,
   NotFound,
+  Opened,
   PageRequest,
   Paging,
   PositiveInt,
@@ -393,6 +394,7 @@ export const UpdateCustomerInput = Schema.Struct({
    * (`ValidationFailed`) when no member of staff is the new rep (Setup › Users and roles).
    */
   moveFollowUps: Schema.optionalKey(Schema.Boolean),
+  ...Opened,
 });
 export type UpdateCustomerInput = typeof UpdateCustomerInput.Type;
 
@@ -560,6 +562,7 @@ export const UpdateContactInput = Schema.Struct({
   id: RowId,
   surname: Schema.optionalKey(Schema.NonEmptyString),
   ...ContactFields,
+  ...Opened,
 });
 export type UpdateContactInput = typeof UpdateContactInput.Type;
 
@@ -633,6 +636,7 @@ export const UpdateDeliveryAddressInput = Schema.Struct({
   id: RowId,
   ...DeliveryAddressFields,
   active: Schema.optionalKey(Schema.Boolean),
+  ...Opened,
 });
 export type UpdateDeliveryAddressInput = typeof UpdateDeliveryAddressInput.Type;
 
@@ -685,6 +689,7 @@ export const UpdateCrmTaskInput = Schema.Struct({
   dueOn: Schema.optionalKey(IsoDate),
   notes: Schema.optionalKey(Schema.String),
   ratingPct: Schema.optionalKey(Schema.NullOr(RatingPct)),
+  ...Opened,
 });
 export type UpdateCrmTaskInput = typeof UpdateCrmTaskInput.Type;
 
@@ -822,6 +827,7 @@ export class CustomerRpcs extends RpcGroup.make(
     success: Customer,
     error: Schema.Union([
       Forbidden,
+      InvalidState,
       CustomerNotFound,
       UnknownReference,
       ValidationFailed,
@@ -897,7 +903,7 @@ export class CustomerRpcs extends RpcGroup.make(
   Rpc.make("updateContact", {
     payload: UpdateContactInput,
     success: Contact,
-    error: NotFound,
+    error: Schema.Union([InvalidState, NotFound]),
   }),
   /** Fails with `InvalidState` when a spec still names the contact. */
   Rpc.make("deleteContact", {
@@ -928,7 +934,7 @@ export class CustomerRpcs extends RpcGroup.make(
   Rpc.make("updateDeliveryAddress", {
     payload: UpdateDeliveryAddressInput,
     success: DeliveryAddress,
-    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+    error: Schema.Union([InvalidState, NotFound, UnknownReference, ValidationFailed]),
   }),
 
   /** Newest first. */

@@ -12,6 +12,7 @@ import {
   ListPage,
   NonNegative,
   NotFound,
+  Opened,
   PageRequest,
   Paging,
   Positive,
@@ -644,9 +645,10 @@ export class StockRpcs extends RpcGroup.make(
       lbPerMsf: Schema.optionalKey(Positive.check(atMost("weight"))),
       /** Used in our warehouse (`StockPart.warehouseUse`). */
       warehouseUse: Schema.optionalKey(Schema.Boolean),
+      ...Opened,
     },
     success: StockPart,
-    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+    error: Schema.Union([InvalidState, NotFound, UnknownReference, ValidationFailed]),
   }),
   Rpc.make("listPallets", {
     payload: { ...listPalletsFilters, ...Paging },

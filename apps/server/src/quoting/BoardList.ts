@@ -119,7 +119,7 @@ export class BoardList extends Context.Service<
         if (found && input.combination !== undefined && found.boardCombination === null) {
           return yield* estimating
             .updateMaterial({ id: found.id, boardCombination: input.combination })
-            .pipe(Effect.catchTag(["NotFound", "AlreadyExists"], Effect.die));
+            .pipe(Effect.catchTag(["NotFound", "AlreadyExists", "InvalidState"], Effect.die));
         }
         if (found) return found;
         if (same[0]) {

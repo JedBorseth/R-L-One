@@ -4,6 +4,7 @@ import {
   type CustomerNotFound,
   countryOfRegion,
   DeliveryAddress,
+  type InvalidState,
   NotFound,
   regionCountryMismatch,
   regionProblem,
@@ -17,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { References } from "../shared/index.ts";
+import { refuseChanged } from "../shared/openedWith.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
 import { columnsOf, firstId, pageOf } from "./sqlHelpers.ts";
 
@@ -47,7 +49,10 @@ export class DeliveryAddressRepo extends Context.Service<
     ) => Effect.Effect<DeliveryAddress, CustomerNotFound | UnknownReference | ValidationFailed>;
     readonly update: (
       input: UpdateDeliveryAddressInput,
-    ) => Effect.Effect<DeliveryAddress, NotFound | UnknownReference | ValidationFailed>;
+    ) => Effect.Effect<
+      DeliveryAddress,
+      InvalidState | NotFound | UnknownReference | ValidationFailed
+    >;
   }
 >()("rl-one/DeliveryAddressRepo") {
   static readonly layer = Layer.effect(
@@ -167,13 +172,18 @@ export class DeliveryAddressRepo extends Context.Service<
 
       const update = Effect.fn("DeliveryAddressRepo.update")(
         function* (input: UpdateDeliveryAddressInput) {
+          yield* sql`SELECT id FROM delivery_addresses WHERE id = ${input.id} FOR UPDATE`;
+          const current = yield* find(input.id);
+          if (current) {
+            const about = { entity: "DeliveryAddress", key: String(input.id) };
+            yield* refuseChanged(about, input, current);
+          }
           yield* checkCodes(input);
           // A country sent on its own is checked against the province or state on file.
           const region =
-            input.region ??
-            (input.country === undefined ? undefined : (yield* find(input.id))?.region);
+            input.region ?? (input.country === undefined ? undefined : current?.region);
           const columns: Record<string, unknown> = {
-            ...columnsOf(input, ["id"]),
+            ...columnsOf(input, ["id", "opened"]),
             ...(yield* placeCountry(region, input.country)),
           };
           if (Object.keys(columns).length > 0) {

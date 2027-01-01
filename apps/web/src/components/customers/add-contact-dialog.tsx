@@ -11,6 +11,7 @@ import { EllipsisIcon, PencilIcon, Trash2Icon, UserPlusIcon } from "lucide-react
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
+import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -203,6 +204,29 @@ function DeleteContactFields({
   );
 }
 
+const valuesOf = (contact: Contact | undefined): ContactForm => ({
+  forename: contact?.forename ?? "",
+  surname: contact?.surname ?? "",
+  salutation: contact?.salutation ?? "",
+  jobTitle: contact?.jobTitle ?? "",
+  position: contact?.position ?? "",
+  phone: contact?.phone ?? "",
+  mobile: contact?.mobile ?? "",
+  fax: contact?.fax ?? "",
+  email: contact?.email ?? "",
+  notes: contact?.notes ?? "",
+  excludeFromMailshots: contact?.excludeFromMailshots ?? false,
+  getsInvoices: contact?.getsInvoices ?? false,
+  getsPriceLetters: contact?.getsPriceLetters ?? false,
+  getsAcknowledgements: contact?.getsAcknowledgements ?? false,
+  getsPickupNotices: contact?.getsPickupNotices ?? false,
+});
+
+const trimmed = (value: ContactForm) =>
+  Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v] as const),
+  );
+
 function ContactFields({
   customerCode,
   contact,
@@ -215,64 +239,21 @@ function ContactFields({
   const createContact = useAtomSet(createContactMutation, { mode: "promiseExit" });
   const updateContact = useAtomSet(updateContactMutation, { mode: "promiseExit" });
   const [formError, setFormError] = useState<string | null>(null);
-  /** The contact as the form opened: only what is changed here is saved over it. */
-  const [defaultValues] = useState<ContactForm>(() => ({
-    forename: contact?.forename ?? "",
-    surname: contact?.surname ?? "",
-    salutation: contact?.salutation ?? "",
-    jobTitle: contact?.jobTitle ?? "",
-    position: contact?.position ?? "",
-    phone: contact?.phone ?? "",
-    mobile: contact?.mobile ?? "",
-    fax: contact?.fax ?? "",
-    email: contact?.email ?? "",
-    notes: contact?.notes ?? "",
-    excludeFromMailshots: contact?.excludeFromMailshots ?? false,
-    getsInvoices: contact?.getsInvoices ?? false,
-    getsPriceLetters: contact?.getsPriceLetters ?? false,
-    getsAcknowledgements: contact?.getsAcknowledgements ?? false,
-    getsPickupNotices: contact?.getsPickupNotices ?? false,
-  }));
+  const [defaultValues] = useState(() => valuesOf(contact));
   const form = useAppForm({
     defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(ContactForm) },
     onSubmit: async ({ value }) => {
       setFormError(null);
-      const {
-        excludeFromMailshots,
-        getsInvoices,
-        getsAcknowledgements,
-        getsPickupNotices,
-        getsPriceLetters,
-        ...text
-      } = value;
-      const ticks = {
-        excludeFromMailshots,
-        getsInvoices,
-        getsAcknowledgements,
-        getsPickupNotices,
-        getsPriceLetters,
-      };
-      const trimmed = Object.fromEntries(
-        Object.entries(text).map(([k, v]) => [k, v.trim()] as const),
-      );
       const reactivityKeys = [customerKeys(customerCode).contacts];
       const exit: Exit.Exit<Contact, unknown> = contact
         ? await updateContact({
-            payload: decodeUpdate({
-              id: contact.id,
-              ...Object.fromEntries(
-                Object.entries({ ...trimmed, ...ticks }).filter(
-                  ([key, v]) => v !== defaultValues[key as keyof ContactForm],
-                ),
-              ),
-            }),
+            payload: decodeUpdate({ id: contact.id, ...shared.changes(trimmed) }),
             reactivityKeys,
           })
         : await createContact({
             payload: decodeCreate({
-              ...Object.fromEntries(Object.entries(trimmed).filter(([, v]) => v !== "")),
-              ...Object.fromEntries(Object.entries(ticks).filter(([, ticked]) => ticked)),
+              ...Object.fromEntries(Object.entries(trimmed(value)).filter(([, v]) => v)),
               customerCode,
             }),
             reactivityKeys,
@@ -282,8 +263,14 @@ function ContactFields({
         onDone();
         return;
       }
+      shared.refused();
       setFormError(describeCustomerError(failureOf(exit)));
     },
+  });
+  const shared = useSharedForm(form, {
+    record: contact,
+    valuesOf,
+    names: { forename: "First name", surname: "Last name", getsInvoices: "Emails for invoices" },
   });
 
   return (
@@ -347,6 +334,7 @@ function ContactFields({
           {(f) => <f.CheckboxField label="Leave out of mailshots" className="sm:col-span-2" />}
         </form.AppField>
       </div>
+      {shared.notice}
       {formError && (
         <p role="alert" className="text-destructive text-sm">
           {formError}
