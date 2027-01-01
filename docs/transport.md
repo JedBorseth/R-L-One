@@ -560,7 +560,7 @@ rule in `packages/domain/src/DeliveryPlan.ts` (server and browser use the same f
 A BOL that comes off a trip after it shipped (taken off, moved with `moveTripStop`, its trip
 deleted, or replaced by Plan the day) keeps the trip's number and day
 (`despatch_notes.off_trip_no`, `off_trip_date`). Until it is on another trip, delivered, or has a
-proof of delivery, it waits under Waiting for a trip on every day from its ship date or that trip's
+proof of delivery (uploaded, or its signed copy on file), it waits under Waiting for a trip on every day from its ship date or that trip's
 day, whichever is first, and in "Shipped, not on a trip" above the delivery board. Before this it
 showed only on its ship date, so one planned for tomorrow vanished from both days.
 
@@ -773,7 +773,8 @@ stands: uploaded, on file on paper, missing, or not needed because the BOL is ca
 was refused or came back. The queue, the BOLs list's filter and its column all read it.
 
 **Signed copy on file** (`setProofOnFile`) marks one BOL, or many ticked in the list, as kept on paper,
-with who and when. It is not a file: an invoice that needs the signed BOL still waits for one. **Upload
+with who and when. The goods arrived, so the BOL waits for no trip (`signedAtSql`) and counts for
+[on time](sales.md#moved-dates), unless it came back undelivered since. It is not a file: an invoice that needs the signed BOL still waits for one. **Upload
 signed BOLs…** takes many scans at once and matches each to the BOL number in its name
 (`apps/web/src/components/despatch/proof-files.ts`); a BOL that has a proof is never overwritten there.
 
@@ -883,6 +884,8 @@ from any method.
 A load whose freight terms are Collect or Third party gets none either: somebody else pays the carrier
 (`othersPayFreight`). Freight can be billed on one by typing it, with why (`freightReason`, on the BOL and
 in its history); so can keeping it when **Change delivery** moves a load with freight to those terms.
+The Issue window names every pending invoice that bills such freight, and why if anyone said
+(`freightOthersPay`), whenever it was raised.
 
 A delivery code, zone or post code price is per the unit it is priced in: per pallet uses the
 despatch's pallets, per weight its gross weight, per volume its volume, per quantity what

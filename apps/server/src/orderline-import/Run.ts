@@ -8,12 +8,13 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
 import type { ItemNumbers } from "../shared/ItemNumbers.ts";
+import { ORDER_IMPORT_USER_ID } from "./importUser.ts";
 import { accountCode, int, type OldItemNumbers, oldItemNumbers, text } from "./mapping.ts";
 import type { Snapshot } from "./Snapshot.ts";
 
 /** The `auth_user` the import writes `created_by` as. It has no sign-in. */
 export const IMPORT_USER = {
-  id: "orderline-import",
+  id: ORDER_IMPORT_USER_ID,
   name: "Old system import",
   email: "old-system-import@rlpackaging.ca",
 } as const;

@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
+import { ORDER_IMPORT_USER_ID } from "../src/orderline-import/importUser.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
 import { fixtures, rolledBack, takeNumbers, testLayer, zz } from "./support.ts";
 
@@ -415,6 +416,19 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
       expect(
         yield* client.setDespatchDelivery({ ...change, freightReason: "ZZ agreed" }),
       ).toMatchObject({ freightTerms: "third_party", freightReason: "ZZ agreed" });
+
+      // Whoever issues the invoice is told, and why it is billed.
+      const invoice = client.getInvoice({ invoiceNo: prepaid.invoiceNo! });
+      const said = { despatchNo: prepaid.despatchNo, freightTerms: "third_party" };
+      expect((yield* invoice).freightOthersPay).toEqual({ ...said, reason: "ZZ agreed" });
+      // Billed before anyone was asked why: told all the same, until the freight comes off.
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        UPDATE despatch_notes SET freight_reason = '' WHERE despatch_no = ${prepaid.despatchNo}
+      `;
+      expect((yield* invoice).freightOthersPay).toEqual({ ...said, reason: "" });
+      yield* client.setDespatchFreight({ despatchNo: prepaid.despatchNo, freight: null });
+      expect((yield* invoice).freightOthersPay).toBeNull();
     }),
   );
 
@@ -468,8 +482,11 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
           return yield* shipStock(client, line, { deliveryMethod: "carrier", despatchDate });
         });
 
-      // Left on its due date and nobody said more: on time.
+      // Left on its due date and nobody said it arrived: late once that day has passed.
       const quiet = yield* ship(day(-2), day(-2));
+      expect(yield* timingOf(quiet.despatchNo)).toEqual(["late", 2]);
+      // Its signed copy is on file: it arrived, and the day it left is the best we know.
+      yield* client.setProofOnFile({ despatchNos: [quiet.despatchNo], onFile: true });
       expect(yield* timingOf(quiet.despatchNo)).toEqual(["on_time", 0]);
       // Left on time, delivered today: two days late.
       const late = yield* ship(day(-2), day(-2));
@@ -487,12 +504,51 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
       expect(yield* timingOf(overdue.despatchNo)).toEqual(["late", 3]);
 
       const { customerCode } = overdue;
-      expect(yield* client.despatchTimingCounts({ customerCode: customerCode as never })).toEqual({
+      const counts = (code: string) => client.despatchTimingCounts({ customerCode: code as never });
+      expect(yield* counts(customerCode)).toEqual({
         early: 0,
         onTime: 0,
         late: 1,
         notDelivered: 0,
       });
+
+      // Not gone yet, whatever its method or ship date: neither early nor on time.
+      for (const [deliveryMethod, leaves] of [
+        ["own_truck", day()],
+        ["pickup", day()],
+        ["carrier", day(5)],
+      ] as const) {
+        const line = yield* order(day(8));
+        const here = yield* shipStock(client, line, { deliveryMethod, despatchDate: leaves });
+        expect(yield* timingOf(here.despatchNo)).toEqual(["not_delivered", null]);
+        expect(yield* counts(line.customerCode)).toMatchObject({ early: 0, notDelivered: 1 });
+        if (deliveryMethod === "own_truck") continue;
+        // Collected, or delivered, today: early by the day it was, not by its ship date.
+        yield* recordedAs(client, here.despatchNo, "delivered");
+        expect(yield* timingOf(here.despatchNo)).toEqual(["early", -8]);
+      }
+      // A cancelled BOL never goes, so it is never late.
+      const dropped = yield* ship(day(-2), day(-2));
+      yield* client.cancelDespatch({ despatchNo: dropped.despatchNo, reason: "ZZ wrong note" });
+      const [cancelled] = yield* client.listDespatchHistory({
+        despatchNo: dropped.despatchNo,
+        includeCancelled: true,
+      });
+      expect(cancelled!.timing).toBe("not_delivered");
+
+      // Brought from the old system, which recorded no deliveries: by the day it left.
+      const sql = yield* SqlClient.SqlClient;
+      const old = yield* ship(day(-2), day(-3));
+      yield* sql`
+        INSERT INTO auth_user (id, name, email, email_verified)
+        VALUES (${ORDER_IMPORT_USER_ID}, 'ZZ Import', 'zz-import@rlpackaging.ca', true)
+        ON CONFLICT (id) DO NOTHING
+      `;
+      yield* sql`
+        UPDATE despatch_notes SET created_by = ${ORDER_IMPORT_USER_ID}
+        WHERE despatch_no = ${old.despatchNo}
+      `;
+      expect(yield* timingOf(old.despatchNo)).toEqual(["early", -1]);
 
       // Shipped direct: the day the customer had it, whatever day the BOL was made.
       const line = yield* order(day(-1));
@@ -506,6 +562,20 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
         lines: [{ poLineId: po.poLineId, quantity: 1000 }],
       });
       expect(yield* timingOf(direct.despatchNo)).toEqual(["on_time", 0]);
+
+      // Due later, it is not early until the supplier's delivery is booked, all that is to come.
+      const ahead = yield* order(day(4));
+      const aheadPo = yield* supplierPo(client, ahead);
+      const early = yield* shipDirect(client, ahead, 1000);
+      expect(yield* timingOf(early.despatchNo)).toEqual(["not_delivered", null]);
+      yield* received(client, aheadPo, 500);
+      expect(yield* timingOf(early.despatchNo)).toEqual(["not_delivered", null]);
+      expect((yield* client.getDespatch({ despatchNo: early.despatchNo })).lines[0]).toMatchObject({
+        openSupplierPoNo: aheadPo.poNo,
+        supplierArrived: 500,
+      });
+      yield* received(client, aheadPo, 300, true);
+      expect(yield* timingOf(early.despatchNo)).toEqual(["early", -4]);
     }).pipe(rolledBack),
   );
 });

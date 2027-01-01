@@ -76,8 +76,9 @@ test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed ba
   const submit = dialog.getByRole("button", { name: "Ship and invoice" });
   await expect(submit).toBeDisabled();
   // The dialog says why, beside the button.
-  await expect(dialog.getByTestId("despatch-blocked-reason")).toContainText("Use this date anyway");
-  await dialog.getByRole("checkbox", { name: `Use ${shownDate(yesterday)} anyway` }).check();
+  const tick = `Use ${shownDate(yesterday)} anyway`;
+  await expect(dialog.getByTestId("despatch-blocked-reason")).toContainText(`Tick “${tick}”`);
+  await dialog.getByRole("checkbox", { name: tick, exact: true }).check();
   await expect(submit).toBeEnabled();
   await restFollows(dialog, ref);
   await submit.click();
@@ -228,7 +229,7 @@ test("lists shipping history line by line, late ones flagged, by value or weight
     netWeight: 400,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 400 }],
   });
-  await rpc(page.request, "createDespatch", {
+  const { despatchNo } = await rpc<{ despatchNo: number }>(page.request, "createDespatch", {
     customerCode: code,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
   });
@@ -239,7 +240,12 @@ test("lists shipping history line by line, late ones flagged, by value or weight
   await expect(page.getByRole("heading", { name: "BOLs", level: 1 })).toBeVisible();
   const rows = page.getByRole("row").filter({ hasText: `PO-${code}` });
   await expect(rows).toHaveCount(2, { timeout: 30_000 });
-  await expect(page.getByTestId("timing-summary")).toContainText("1 early, 0 on time, 1 late");
+  // Shipped is not arrived: early only once somebody says the customer has it.
+  const summary = page.getByTestId("timing-summary");
+  await expect(summary).toContainText("0 early, 0 on time, 1 late, 1 not delivered");
+  await rpc(page.request, "setProofOnFile", { despatchNos: [despatchNo], onFile: true });
+  await page.reload();
+  await expect(summary).toContainText("1 early, 0 on time, 1 late", { timeout: 30_000 });
   const late = rows.filter({ hasText: "Late" });
   await expect(late).toContainText("400");
   await expect(late).toContainText("2 days");

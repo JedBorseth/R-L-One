@@ -17,7 +17,7 @@ import { CallOffHandlers } from "../src/sales/call-off-handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
 import { SummaryHandlers } from "../src/summaries/handlers.ts";
-import { fixtures, rolledBack, testLayer } from "./support.ts";
+import { deliveredAsShipped, fixtures, rolledBack, testLayer } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
 
@@ -292,6 +292,7 @@ layer(
           lines: [balance],
         });
         expect(made.lines[0]!.dueOn).toBe("2034-09-19");
+        yield* deliveredAsShipped(customerCode);
         const [history] = yield* despatch.listDespatchHistory({ customerCode });
         expect(history).toMatchObject({ dueOn: "2034-09-19", timing: "early", daysLate: -35 });
         // The month's figures are the whole company's: this delivery adds one, on time. No

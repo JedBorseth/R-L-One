@@ -136,11 +136,28 @@ function PartPallets({ lines }: { readonly lines: ReadonlyArray<DespatchLine> })
   );
 }
 
+/** How much of a drop-ship the customer is known to have from the supplier on this PO. */
+const arrivedFrom = (d: DespatchDetail, poNo: number): "none" | "some" | "all" => {
+  const received = d.delivery !== null && d.delivery.outcome !== "refused";
+  if (received || d.proofOfDelivery !== null || d.proofOnFile !== null) return "all";
+  const lines = d.lines.filter((l) => l.openSupplierPoNo === poNo);
+  if (lines.every((l) => (l.supplierArrived ?? 0) >= l.quantity)) return "all";
+  return lines.some((l) => (l.supplierArrived ?? 0) > 0) ? "some" : "none";
+};
+
+const supplierDeliveryText = (d: DespatchDetail, poNo: number) =>
+  ({
+    none: "The supplier delivers these goods straight to the customer.",
+    some: "The supplier delivered some of these goods straight to the customer.",
+    all: "The supplier delivered these goods straight to the customer.",
+  })[arrivedFrom(d, poNo)];
+
 /**
  * Goods a supplier shipped straight to the customer, on a PO still open: without a receipt it
  * stays on the buyer's late list, and the supplier's invoice has nothing to match.
  */
-function DirectFromSupplier({ lines }: { readonly lines: ReadonlyArray<DespatchLine> }) {
+function DirectFromSupplier({ despatch }: { readonly despatch: DespatchDetail }) {
+  const { lines } = despatch;
   const mayReceive = useAccess().canCall("receiveGoods");
   const poNos = [...new Set(lines.flatMap((l) => l.openSupplierPoNo ?? []))];
   if (poNos.length === 0) return null;
@@ -152,9 +169,10 @@ function DirectFromSupplier({ lines }: { readonly lines: ReadonlyArray<DespatchL
       {poNos.map((poNo) => (
         <div key={poNo} className="flex flex-wrap items-center justify-between gap-3">
           <p>
-            The supplier delivered these goods straight to the customer.{" "}
-            <PurchaseOrderLink poNo={poNo}>PO {poNo}</PurchaseOrderLink> is still open: receive it
-            to close it and to match the supplier's invoice. It adds no stock.
+            {supplierDeliveryText(despatch, poNo)}{" "}
+            <PurchaseOrderLink poNo={poNo}>PO {poNo}</PurchaseOrderLink> is still open: receive it{" "}
+            {arrivedFrom(despatch, poNo) === "none" && "once they arrive, "}to close it and to match
+            the supplier's invoice. It adds no stock.
           </p>
           {mayReceive && <ReceiveButton poNo={poNo} size="sm" label={`Receive PO ${poNo}`} />}
         </div>
@@ -328,7 +346,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
             <BolJobsLeftOpen despatch={d} />
             <DeliveryProblemPanel despatch={d} />
             <ReadyForPickup despatch={d} />
-            {d.status === "confirmed" && <DirectFromSupplier lines={d.lines} />}
+            {d.status === "confirmed" && <DirectFromSupplier despatch={d} />}
             {d.status === "confirmed" && hasCustomsPage(d) && <CustomsGaps despatch={d} />}
             <RecordTabs
               kind="despatch"

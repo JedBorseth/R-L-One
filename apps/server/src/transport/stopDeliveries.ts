@@ -60,11 +60,24 @@ export const cameBackSql = (no: string) => `
    ORDER BY h.id DESC LIMIT 1)`;
 
 /**
+ * When BOL `d` was first known to be signed for: a proof of delivery uploaded, or its signed copy
+ * marked as on file. Null without one, and for one older than an attempt it came back from.
+ */
+export const signedAtSql = (d: string) => `
+  (SELECT min(sg.at)
+   FROM (SELECT ${d}.proof_on_file_at AS at
+         UNION ALL
+         SELECT p.uploaded_at FROM despatch_proofs p WHERE p.despatch_no = ${d}.despatch_no) sg
+   WHERE sg.at > coalesce((SELECT max(h.recorded_at) FROM delivery_history h
+                           WHERE h.despatch_no = ${d}.despatch_no AND h.replaced_at IS NULL),
+                          '-infinity'))`;
+
+/**
  * Whether BOL `d` waits for another trip after being taken off one: not delivered since, by a
- * driver or by a proof of delivery added by hand, nor come back (`cameBackSql` says that one).
+ * driver or by a signed copy, uploaded or on file, nor come back (`cameBackSql` says that one).
  */
 export const offTripSql = (d: string) => `
-  (${d}.off_trip_no IS NOT NULL
+  (${d}.off_trip_no IS NOT NULL AND ${d}.proof_on_file_at IS NULL
    AND NOT EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = ${d}.despatch_no)
    AND NOT EXISTS (SELECT 1 FROM despatch_proofs dpr WHERE dpr.despatch_no = ${d}.despatch_no))`;
 

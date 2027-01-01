@@ -353,6 +353,14 @@ export const SUMMARY_COLUMNS = `
   ) ELSE '[]'::json END AS "heldOrderNos",
   ${INVOICE_PROBLEM_JSON} AS "deliveryProblem",
   ${INVOICE_NOT_DELIVERED_JSON} AS "notDelivered",
+  CASE WHEN i.status = 'pending' AND i.type = 'invoice' AND i.despatch_no IS NOT NULL THEN (
+    SELECT json_build_object('despatchNo', fd.despatch_no, 'freightTerms', fd.freight_terms,
+                             'reason', fd.freight_reason)
+    FROM despatch_notes fd
+    JOIN invoice_lines fl ON fl.id = fd.freight_invoice_line_id AND fl.invoice_id = i.id
+    WHERE fd.despatch_no = i.despatch_no AND fl.goods_value > 0
+      AND fd.freight_terms IN ('collect', 'third_party')
+  ) END AS "freightOthersPay",
   ${INVOICE_RETURNS_JSON} AS "returnsToCredit",
   CASE WHEN i.type = 'credit_note' OR i.despatch_no IS NULL THEN NULL
        WHEN EXISTS (SELECT 1 FROM despatch_proofs sp WHERE sp.despatch_no = i.despatch_no)

@@ -263,7 +263,10 @@ const LINE_SELECT = `
          dl.pallet_count AS "palletCount", ${LINE_PALLET_GROUPS("dl")} AS "palletGroups",
          dl.drop_ship AS "dropShip",
          CASE WHEN dl.drop_ship THEN (${DROP_SHIP_PO("sol.id")}
-           AND pol.status IN ('open', 'part_received')) END AS "openSupplierPoNo"
+           AND pol.status IN ('open', 'part_received')) END AS "openSupplierPoNo",
+         CASE WHEN dl.drop_ship THEN (
+           SELECT sda.arrived::float8 FROM direct_arrivals(dl.despatch_no) sda
+           WHERE sda.despatch_line_id = dl.id) END AS "supplierArrived"
   FROM despatch_lines dl
   JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
   JOIN sales_orders so ON so.order_no = sol.order_no

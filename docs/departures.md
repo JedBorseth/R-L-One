@@ -1676,9 +1676,9 @@ per despatch, it needs a field of its own on the customer. `create-despatch-dial
 its share of the despatch's net weight (gross when no net was keyed) by quantity; a despatch
 with no weight shows none. A line's on-time result is early, on time or late against its due
 date (a call-off instalment's own date), and the history's on-time share counts early and on
-time together, as the morning numbers do. It goes by the day the customer took the goods when a
-delivery is recorded, where the old system only knows the ship date; a refused or undelivered load is
-not on time ([sales.md](sales.md#moved-dates)).
+time together, as the morning numbers do. It goes by the day the customer took the goods, and
+counts only once that is recorded, where the old system only knows the ship date; a load refused, on
+its way or not gone yet is not on time ([sales.md](sales.md#moved-dates)).
 
 Why: specs carry no weight per box, and staff key the consignment's weight when they despatch.
 `DespatchHistory.list`.

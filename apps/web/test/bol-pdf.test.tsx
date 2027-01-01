@@ -119,6 +119,14 @@ describe("a BOL", () => {
     expect(info.Author).toBe("RL Packaging");
   });
 
+  it("says a drop-ship is shipped direct, naming neither our truck nor the supplier", async () => {
+    const ours = { ...fx.minimalBol, deliveryMethod: "own_truck" as const, haulier: "" };
+    expect((await bols([ours])).pages[0]).toContain("Delivery Our truck");
+    const { pages } = await bols([{ ...ours, supplierDelivers: true }]);
+    expect(pages[0]).toContain("Delivery Shipped direct");
+    expect(pages[0]).not.toContain("Our truck");
+  });
+
   it("prints the carrier's details, the orders' instructions and what is to follow", async () => {
     const { pages } = await bols([fx.standardBol]);
     for (const text of [

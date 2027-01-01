@@ -22,7 +22,7 @@ import { ProductionReportHandlers } from "../src/production/reportHandlers.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { SummaryHandlers } from "../src/summaries/handlers.ts";
 import { weekDowntime } from "../src/summaries/MorningNumbersRepo.ts";
-import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
+import { asRoles, deliveredAsShipped, fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 const day = (value: string) => value as IsoDate;
 
@@ -234,6 +234,7 @@ layer(
       // the rest of it still here: each counts as late once, whatever it shipped this week.
       const l11 = yield* orderLine(customerCode, partId, tue!);
       yield* despatch(customerCode, partId, mon, [{ lineId: l11 }]);
+      yield* deliveredAsShipped(customerCode);
       yield* sql`
         UPDATE sales_order_lines SET despatched_qty = CASE WHEN id = ${l11} THEN 10 ELSE quantity END
         WHERE part_id = ${partId} AND id <> ${l5}

@@ -259,9 +259,13 @@ export const deliveryMethodText = (
 };
 
 /** A one-line summary: "Our truck · Morning · Prepaid". */
-export const deliveryTermsText = (terms: DeliveryTerms, haulier = ""): string =>
+export const deliveryTermsText = (
+  terms: DeliveryTerms,
+  haulier = "",
+  supplierDelivers = false,
+): string =>
   [
-    deliveryMethodText(terms.deliveryMethod, haulier),
+    deliveryMethodText(terms.deliveryMethod, haulier, supplierDelivers),
     deliveryWindowLabel(terms.deliveryWindow),
     `Freight ${FREIGHT_TERMS_LABELS[terms.freightTerms].toLowerCase()}`,
   ].join(" · ");

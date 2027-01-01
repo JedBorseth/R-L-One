@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+import { asRoles, deliveredAsShipped, fixtures, testLayer, zz } from "./support.ts";
 
 /**
  * Despatch parity with OrderlineBOX: pallets on the despatch (PCKt004, PCKt009), a manual BOL
@@ -445,6 +445,8 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
         despatchDate: date("2026-12-10"),
         lines: [{ salesOrderLineId: order.lineIds[1]!, quantity: 50 }],
       });
+
+      yield* deliveredAsShipped(customerCode);
 
       const history = yield* client.listDespatchHistory({ customerCode, sort: "order" });
       expect(

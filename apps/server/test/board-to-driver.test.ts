@@ -263,6 +263,15 @@ layer(
         yield* trips.deleteTrip({ tripNo: first.tripNo });
         expect(yield* waiting(DAY)).toEqual([{ offTripNo: first.tripNo }]);
 
+        // Its signed copy is on file, so it got there: it waits for no trip, not even on its day.
+        const onFile = (is: boolean) =>
+          despatches.setProofOnFile({ despatchNos: [despatchNo], onFile: is });
+        yield* onFile(true);
+        for (const date of [DAY, NEXT]) expect(yield* waiting(date)).toEqual([]);
+        expect(yield* offTrip).toEqual([]);
+        yield* onFile(false);
+        expect(yield* waiting(DAY)).toEqual([{ offTripNo: first.tripNo }]);
+
         // Back on a trip, and its invoice was never touched.
         yield* trips.moveTripStop({ despatchNo, tripNo: second.tripNo });
         expect(yield* offTrip).toEqual([]);
