@@ -98,11 +98,14 @@ test("a job sheet scanned over Issue board changes nothing, before or while it s
   });
   const { woNo, machineCode } = await newJob(request, { stockBoardPartId: board.id });
 
+  // Scanned before the machine has loaded, the job opens once it has.
+  const loading = await holdBack(page, "floorMachine");
   await page.goto(`/floor?machine=${machineCode}`);
   await expect(page.getByRole("button", { name: "Search", exact: true })).toBeVisible({
     timeout: 30_000,
   });
   await scan(page, woNo);
+  loading.release();
   await expect(page.getByRole("article", { name: `Job ${woNo}` })).toBeVisible();
   await page.getByRole("button", { name: "Issue board" }).click();
   const issue = page.getByRole("dialog", { name: "Issue material" });

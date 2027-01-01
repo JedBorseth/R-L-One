@@ -399,6 +399,12 @@ export const openAtFirstBox = (event: Event) => {
     }
     return;
   }
+  // Nothing to press but the ×: in the box of one that saves nothing (the ⌘K menu).
+  const search = boxesIn(content)[0];
+  if (search !== undefined) {
+    event.preventDefault();
+    return goTo(search);
+  }
   // Nothing in it yet but the ×: on the window itself, where Enter closes nothing.
   event.preventDefault();
   content.focus({ preventScroll: true });

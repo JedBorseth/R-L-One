@@ -461,7 +461,8 @@ the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two r
 A box that takes one code after another uses `useScans` (`lib/use-scans.ts`: Move a pallet, the jobs
 of a batch). Each Enter ends one code; one that comes while the last is looked up or saved waits its
 turn, so none is dropped or run into the next, and a scan made with the focus on a button lands in the
-box. The stocktake count keeps a queue of its own, since each code there has a quantity.
+box. The stocktake count keeps a queue of its own, since each code there has a quantity. The shop
+floor listens from the moment it opens: a job sheet scanned while the machine loads opens once it has.
 
 **Confirming destructive actions.** Deleting, cancelling, removing or replacing something
 goes through `ConfirmButton` (a button that opens the confirmation) or `ConfirmDialog` (when
