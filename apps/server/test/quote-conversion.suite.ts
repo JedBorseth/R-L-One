@@ -625,7 +625,9 @@ export const quoteConversionSuite = () =>
           const other = yield* fixtures.supplier();
           const mill = yield* fixtures.supplier();
           yield* priceBook(grade, mill);
-          const only = yield* priceBook(unlisted, mill);
+          yield* priceBook(unlisted, mill);
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`UPDATE suppliers SET name = 'ZZ Priced Mill' WHERE code = ${mill}`;
           // The other supplier is first on the board list, and has no price for either.
           const both = yield* material(`${grade} C`, [other, mill]);
           const theirs = yield* material(`${unlisted} C`, [other]);
@@ -645,8 +647,9 @@ export const quoteConversionSuite = () =>
           const said = yield* quotes.previewQuoteConversion({ quoteNo: second.quote.quoteNo });
           expect(said.suggestedBoard?.id).toBe(theirs.supplierMaterialIds[0]);
           // The board is another supplier's than the one priced, which the dialog can tell.
+          // It names the supplier, not what their price book is called.
           expect(said.pricedBy[0]).toMatchObject({
-            supplier: `ZZ book ${only}`,
+            supplier: "ZZ Priced Mill",
             supplierCode: mill,
             suggestedBoard: said.suggestedBoard,
           });

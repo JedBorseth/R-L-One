@@ -235,12 +235,18 @@ const BoardRow = Schema.Struct({
 type BoardRow = typeof BoardRow.Type;
 const decodeBoards = Schema.decodeUnknownEffect(Schema.Array(BoardRow));
 const decodeBookSuppliers = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ code: Schema.String, supplierCode: Schema.NullOr(Schema.String) })),
+  Schema.Array(
+    Schema.Struct({
+      code: Schema.String,
+      supplierCode: Schema.String,
+      supplierName: Schema.String,
+    }),
+  ),
 );
-/** The board list, and the supplier on file each board price book goes with. */
+/** The board list, and the supplier on file of each board price book that names one. */
 interface BoardList {
   readonly rows: ReadonlyArray<BoardRow>;
-  readonly books: ReadonlyMap<string, string | null>;
+  readonly books: ReadonlyMap<string, PricedOn>;
 }
 const noBoards: BoardList = { rows: [], books: new Map() };
 /** A supplier's name without its case, punctuation or "Ltd", to match a price list's by. */
@@ -663,14 +669,21 @@ export class ConvertQuote extends Context.Service<
           ORDER BY grade, kind DESC, "supplierName", "partNo"
         `.pipe(Effect.flatMap(decodeBoards), Effect.orDie);
         const books = yield* sql`
-          SELECT code, supplier_code AS "supplierCode" FROM board_price_books
+          SELECT b.code, su.code AS "supplierCode", su.name AS "supplierName"
+          FROM board_price_books b JOIN suppliers su ON su.code = b.supplier_code
         `.pipe(Effect.flatMap(decodeBookSuppliers), Effect.orDie);
-        return { rows, books: new Map(books.map((b) => [b.code, b.supplierCode])) };
+        return {
+          rows,
+          books: new Map(
+            books.map((b) => [b.code, { supplier: b.supplierName, supplierCode: b.supplierCode }]),
+          ),
+        };
       });
 
       /**
-       * Whose price a quoted board was worked out on, null for none. A price book that names no
-       * supplier goes by its name, so the board's own supplier is found under it.
+       * Whose price a quoted board was worked out on, null for none. They are called what the board
+       * list calls them, whatever their price book is called. A book that names no supplier goes by
+       * its own name, and the supplier of that name is found under it.
        */
       const pricedOn = (
         { rows, books }: BoardList,
@@ -679,18 +692,21 @@ export class ConvertQuote extends Context.Service<
       ): PricedOn | null => {
         const from = priced.ctx.board.resolve(board, priced.msf);
         if (!from.ok || from.supplier === "") return null;
-        const linked = board.custom
-          ? (board.custom.supplierCode ?? null)
-          : from.bookCode === null
-            ? null
-            : (books.get(from.bookCode) ?? null);
-        if (linked !== null) return { supplier: from.supplier, supplierCode: linked };
+        if (board.custom?.supplierCode) {
+          return { supplier: from.supplier, supplierCode: board.custom.supplierCode };
+        }
+        const linked =
+          board.custom || from.bookCode === null ? undefined : books.get(from.bookCode);
+        if (linked !== undefined) return linked;
         const named = plainName(from.supplier);
         const found =
           named === ""
             ? undefined
             : rows.find((r) => r.supplierName !== null && plainName(r.supplierName) === named);
-        return { supplier: from.supplier, supplierCode: found?.supplierCode ?? null };
+        return {
+          supplier: found?.supplierName ?? from.supplier,
+          supplierCode: found?.supplierCode ?? null,
+        };
       };
 
       /** Whether an RL One board is the quote's board: same grade, flute and liner. */
