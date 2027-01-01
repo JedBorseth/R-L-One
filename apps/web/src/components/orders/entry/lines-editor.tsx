@@ -131,6 +131,7 @@ export function LinesEditor({
                 orderDueOn={orderNo === undefined ? entry.proposedDue : undefined}
                 orderPo={orderPo}
                 columns={columns}
+                currency={currency}
                 focus={line.key === picked}
                 otherQuantity={quantityOnOthers(line, entry.lines)}
                 problem={entry.problemOf(line)}

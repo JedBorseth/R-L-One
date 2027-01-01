@@ -145,13 +145,20 @@ test("a US$ order's pallet price is seen and set in US dollars, at entry and onc
     .fill("ZZ palletised shipper");
   await page.getByRole("option").filter({ hasText: "ZZ palletised shipper" }).first().click();
   const line = page.getByRole("region", { name: "Line 1", exact: true });
-  await line.getByLabel("Quantity", { exact: true }).fill("1000");
+  // In US dollars from the start, not only once the line is priced.
+  const each = line.getByLabel("Price each (USD)", { exact: true });
+  await expect(each).toBeVisible();
   await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(15));
+  // Typed on while the line's first price comes in: it is the same box all along.
+  await each.fill("6.2");
+  await line.getByLabel("Quantity", { exact: true }).fill("1000");
+  await each.press("End");
+  await each.pressSequentially("156", { delay: 300 });
+  await expect(each).toBeFocused();
+  await expect(each).toHaveValue("6.2156");
 
   // Left, the price box shows what the order will save, and its C$ price never runs past 3 decimals.
-  const each = line.getByLabel("Price each", { exact: true });
   const eachInCad = line.getByLabel("The same price in C$").first();
-  await each.fill("6.2156");
   await expect(eachInCad).toHaveValue(/^\d+\.\d{2,3}$/);
   await each.press("Tab");
   await expect(each).toHaveValue("6.216");
