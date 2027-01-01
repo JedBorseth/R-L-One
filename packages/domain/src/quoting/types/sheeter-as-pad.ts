@@ -8,7 +8,8 @@ import type { SheeterInputs } from "./sheeter.ts";
  * sheet as a pad"): Sheeter & laminating takes the roll stock and a flat charge a sheet, as rl-erp
  * did; a pad off a roll takes the trim, the sheeter's set-up and run, and the small-run handling.
  * Neither price is changed. The sheeter quote says what the pad would be when the two differ by
- * more than 1%, so a short run is not sold without its set-up unnoticed.
+ * more than 1%, so a short run is not sold without its set-up unnoticed, and at which margin: a pad
+ * quote starts at a margin of its own, so its price is another until the two are the same.
  */
 const APART = 0.01;
 
@@ -54,15 +55,24 @@ export const withPadPrice = (
       return Math.abs(other.pricePerPc / c.pricePerPc - 1) < APART
         ? []
         : [
-            `${unitPriceText(other.pricePerPc)} at ${intText(c.qty)}, not ${unitPriceText(c.pricePerPc)}`,
+            {
+              margin: `${c.gpPct.toFixed(1)}%`,
+              prices: `${unitPriceText(other.pricePerPc)} at ${intText(c.qty)}`,
+              not: unitPriceText(c.pricePerPc),
+            },
           ];
     });
     if (apart.length === 0) return result;
+    const oneMargin = new Set(apart.map((a) => a.margin)).size === 1;
+    const said = apart.map((a) =>
+      oneMargin ? `${a.prices}, not ${a.not}` : `${a.prices} (${a.margin} margin), not ${a.not}`,
+    );
+    const margin = oneMargin ? `this quote's ${apart[0]!.margin} margin` : "this quote's margins";
     return {
       ...result,
       warnings: [
         ...result.warnings,
-        `As a pad off the roll, this ${inchesText(num(inputs.sheetW))} × ${inchesText(num(inputs.sheetL))} sheet is ${apart.join("; ")}. A pad pays for the roll's trim, the sheeter's set-up and small-run handling; this type charges the board and a flat amount a sheet. Quote a short run as a pad.`,
+        `As a pad off the roll at ${margin}, this ${inchesText(num(inputs.sheetW))} × ${inchesText(num(inputs.sheetL))} sheet is ${said.join("; ")}. A pad pays for the roll's trim, the sheeter's set-up and small-run handling; this type charges the board and a flat amount a sheet. Quote a short run as a pad, at the same margin to get these prices.`,
       ],
     };
   },
