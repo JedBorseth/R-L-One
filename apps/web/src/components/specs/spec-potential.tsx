@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { formatMoney } from "@/lib/format";
+import { startHere } from "@/lib/long-form";
 import { crmTasksKey, customerKeys } from "@/rpc/customers";
 import { setSpecPotentialValueMutation, specsKey } from "@/rpc/specs";
 
@@ -75,6 +76,7 @@ export function SpecPotentialValue({
     >
       {editing ? (
         <form
+          ref={startHere}
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault();

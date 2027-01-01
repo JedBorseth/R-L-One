@@ -19,8 +19,9 @@ export interface TableFault {
  * with no tooltip, and a date, time, quantity, amount, percentage, code or document number cut short
  * at all, tooltip or not, in a cell or in a box to type in. Nothing is let off that last one. Let
  * off the others: a sheet that is filled in or read like a page
- * (`data-many-lines`), a table whose order is the point, like a job's steps (`data-own-order`), and
- * a column of boxes to type in (`data-no-sort`).
+ * (`data-many-lines`), a table whose order is the point, like a job's steps (`data-own-order`), a
+ * column of boxes to type in (`data-no-sort`), and every table on a touch screen
+ * (`lib/touch-screen.ts`): its rows are big on purpose, to read at arm's length.
  */
 export const tableFaults = (page: Page): Promise<ReadonlyArray<TableFault>> =>
   page.evaluate(() => {
@@ -146,6 +147,7 @@ export const tableFaults = (page: Page): Promise<ReadonlyArray<TableFault>> =>
         });
       }
       if (table.closest("[data-many-lines]")) continue;
+      if (document.documentElement.hasAttribute("data-touch-screen")) continue;
       for (const row of rows) {
         [...row.cells].forEach((cell, i) => {
           const heading = clean(heads[i]?.textContent) || `column ${i + 1}`;

@@ -1065,6 +1065,10 @@ export function QuoteEditor({
   return (
     <div
       ref={unread.ref}
+      // A form without a `<form>`, for Enter (`lib/long-form.ts`). What is typed while it saves is kept
+      // (`accept`), so the save holds no box.
+      data-form=""
+      data-next-at-once=""
       className="@container/quote flex min-w-0 flex-col gap-3 compact:gap-1.5 [&_[data-slot=tabs]]:gap-4 compact:[&_[data-slot=tabs]]:gap-2"
       style={
         {
@@ -1710,6 +1714,7 @@ function EditorActions({
       {!readOnly && (
         <Button
           size="sm"
+          data-save={dirty ? "" : undefined}
           onClick={onSave}
           disabled={!dirty || working}
           variant={dirty ? "default" : "outline"}
