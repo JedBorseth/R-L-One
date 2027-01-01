@@ -6,8 +6,8 @@ import { fmt4, parsePrice } from "./draft";
 
 /**
  * Compact inline inputs for the price-book tables. A number cell keeps what is typed while
- * it does not parse (and says so), commits on every keystroke that does, and follows its
- * value when it changes elsewhere (a paste, a discard).
+ * it can't be used (and says so), commits on every keystroke that can, and follows its
+ * value when it changes elsewhere (a paste, a restored version).
  */
 
 const cellClass =
@@ -59,6 +59,8 @@ export function NumCell({
       type="text"
       inputMode="decimal"
       autoComplete="off"
+      data-book-cell=""
+      refuses={(n) => (min !== undefined && n < min ? `Enter a number, ${min} or more.` : null)}
       aria-label={label}
       aria-invalid={bad || undefined}
       title={

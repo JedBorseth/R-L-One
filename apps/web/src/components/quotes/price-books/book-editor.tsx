@@ -44,6 +44,7 @@ import { MarginImpact } from "./margin-impact";
 import { PasteDialog } from "./paste-dialog";
 import { PriceGrid } from "./price-grid";
 import { RulesEditor } from "./rules";
+import { useUnreadCells } from "./unread-cells";
 import { WaitingPrices } from "./waiting-prices";
 
 export type EditorTab = "grid" | "limits" | "adders" | "rules" | "history" | "margins";
@@ -137,11 +138,19 @@ export function BookEditor({
     [draft.currency, fx],
   );
   const dirty = useMemo(() => JSON.stringify(draft) !== baseJson, [draft, baseJson]);
-  useReportEditing(dirty && !readOnly);
+  const unread = useUnreadCells();
+  const unsaved = dirty || unread.any;
+  useReportEditing(unsaved && !readOnly);
   const newer = waiting === null && book.updatedAt.getTime() > base.updatedAt.getTime();
   useEffect(() => {
-    if (newer && !dirty) follow(book);
-  }, [newer, dirty, book, follow]);
+    if (newer && !unsaved) follow(book);
+  }, [newer, unsaved, book, follow]);
+  const [fresh, setFresh] = useState(0);
+  /** Back to the book as saved; a cell holding text the draft never had is drawn again. */
+  const discard = (to: () => void) => {
+    to();
+    if (unread.any) setFresh((n) => n + 1);
+  };
   const [dialog, setDialog] = useState<null | "save" | "paste" | "grade" | "active">(null);
   const [saving, setSaving] = useState(false);
   const upsert = useAtomSet(upsertPriceBookAtom, { mode: "promiseExit" });
@@ -238,8 +247,13 @@ export function BookEditor({
             then.
           </span>
           <span className="flex-1" />
-          <Button type="button" size="sm" variant="outline" onClick={() => follow(book)}>
-            {dirty ? "Discard and show current prices" : "Show current prices"}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => discard(() => follow(book))}
+          >
+            {unsaved ? "Discard and show current prices" : "Show current prices"}
           </Button>
         </div>
       )}
@@ -248,14 +262,14 @@ export function BookEditor({
           code={book.code}
           readOnly={readOnly}
           onOpen={openWaiting}
-          openDisabled={dirty}
+          openDisabled={unsaved}
         />
       )}
       <LeaveGuard
-        shouldBlock={() => dirty && !readOnly}
+        shouldBlock={() => unsaved && !readOnly}
         description={`The prices you changed in ${draft.name || book.name} are not saved. Leaving now throws them away.`}
       />
-      {dirty && !readOnly && (
+      {unsaved && !readOnly && (
         <div
           role="status"
           className="bg-foreground text-background sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl px-4 py-2.5 shadow-lg"
@@ -271,11 +285,16 @@ export function BookEditor({
             size="sm"
             variant="ghost"
             className="text-background hover:bg-background/10 hover:text-background"
-            onClick={() => (waiting === null ? follow(book) : openWaiting(waiting))}
+            onClick={() => discard(() => (waiting === null ? follow(book) : openWaiting(waiting)))}
           >
             Discard
           </Button>
-          <Button type="button" size="sm" variant="secondary" onClick={() => setDialog("save")}>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => unread.stop() || setDialog("save")}
+          >
             Save prices
           </Button>
         </div>
@@ -413,7 +432,11 @@ export function BookEditor({
                 <ClipboardPasteIcon />
                 Paste new prices
               </Button>
-              <Button type="button" variant="outline" onClick={() => setDialog("grade")}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => unread.stop() || setDialog("grade")}
+              >
                 <PlusIcon />
                 Add grade
               </Button>
@@ -437,8 +460,8 @@ export function BookEditor({
             <Button
               type="button"
               variant="ghost"
-              disabled={dirty}
-              title={dirty ? "Save or discard your changes first" : undefined}
+              disabled={unsaved}
+              title={unsaved ? "Save or discard your changes first" : undefined}
               onClick={() => setDialog("active")}
             >
               {draft.active ? "Deactivate" : "Activate"}
@@ -447,7 +470,13 @@ export function BookEditor({
         </div>
       </Panel>
 
-      <Tabs value={tab} onValueChange={(v) => onTab(v as EditorTab)}>
+      <Tabs
+        key={fresh}
+        ref={unread.ref}
+        value={tab}
+        // Another tab would lose what is typed in a cell and can't be read: it goes there instead.
+        onValueChange={(v) => unread.stop() || onTab(v as EditorTab)}
+      >
         <TabsList className="max-w-full overflow-x-auto">
           <TabsTrigger value="grid">Base prices</TabsTrigger>
           <TabsTrigger value="limits">Sheet limits</TabsTrigger>
