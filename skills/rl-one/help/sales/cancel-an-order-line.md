@@ -40,7 +40,7 @@ To cancel every line at once, see [Cancel an order](cancel-an-order.md).
 
 - Something has shipped: the menu has **Close the rest short…** in place of cancelling. It ends the
   line at what shipped ([Close a line short](../despatch-finance/part-shipments-and-over-under.md#close-a-line-short)).
-  **Part shipped: can't cancel** shows when call-offs are still to deliver: take them off first.
+  With call-offs still to deliver it is refused: take those off the schedule first.
 - **Line is complete / cancelled**: nothing left to cancel.
 - A timer is running on the job: stop it on the floor first.
 - A supplier is doing work for the job on an outwork PO: cancel its line on the PO first.
