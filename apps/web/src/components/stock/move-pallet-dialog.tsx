@@ -56,8 +56,9 @@ const movedMeanwhile = (moved: ReadonlyArray<MovedPallet>) =>
     .map(
       (m) =>
         `Pallet #${m.palletId} has moved since you opened it: it is now at ${m.locationCode}` +
-        `${m.movedBy === null ? "" : `, moved by ${m.movedBy}`}` +
-        `${m.movedAt === null ? "" : ` at ${dateTime(m.movedAt)}`}.`,
+        // The time ends in "p.m.", which is stop enough.
+        (m.movedBy === null ? "" : `, moved by ${m.movedBy}`) +
+        (m.movedAt === null ? "." : ` at ${dateTime(m.movedAt)}`),
     )
     .join(" ");
 
