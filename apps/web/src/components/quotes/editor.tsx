@@ -148,6 +148,7 @@ import { PriceStrip } from "./editor/price-strip";
 import { Alternatives, NearBreaks, PanelWarnings } from "./editor/result-panels";
 import { SameSizeItems } from "./editor/same-size-items";
 import { TargetHourlyField } from "./editor/target-hourly";
+import { useUnreadBoxes } from "./editor/unread-boxes";
 import { QuoteVersions, SentLog } from "./editor/versions";
 import { ZoneFreightFields } from "./editor/zone-freight-fields";
 import { CustomerCurrency, QField, QuoteForm } from "./fields";
@@ -255,7 +256,9 @@ export function QuoteEditor({
 
   const changes = useMemo(() => changesOf(draft, baseline), [draft, baseline]);
   const dirty = Object.keys(changes).length > 0;
-  useReportEditing(dirty);
+  const unread = useUnreadBoxes();
+  const unsaved = dirty || unread.any;
+  useReportEditing(unsaved);
 
   const engine = quoteEngine(saved.quoteType);
   const { Form, Pricing, Shipping, StockSheets } = QUOTE_TYPE_UI[saved.quoteType];
@@ -316,6 +319,8 @@ export function QuoteEditor({
   draftRef.current = draft;
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
+  const unreadRef = useRef(unread);
+  unreadRef.current = unread;
   const notesReadOnlyRef = useRef(notesReadOnly);
   notesReadOnlyRef.current = notesReadOnly;
   const busyRef = useRef(busy);
@@ -404,8 +409,12 @@ export function QuoteEditor({
     readOnly || draft.unsent.length === 0 ? null : hiddenQuantitiesOf(result.columns, draft.unsent);
   const inFlightSaveRef = useRef<Promise<Quote | null> | null>(null);
 
-  /** Saves what changed. Resolves the saved quote, or null when it failed (toasted). */
+  /**
+   * Saves what changed. Resolves the saved quote, or null when it failed (toasted) or a box holds
+   * something that can't be saved (said, and entered).
+   */
   const save = useCallback(async (): Promise<Quote | null> => {
+    if (unreadRef.current.stop()) return null;
     if (inFlightSaveRef.current) {
       const prior = await inFlightSaveRef.current;
       if (!prior) return null;
@@ -461,7 +470,7 @@ export function QuoteEditor({
         e.preventDefault();
         if (
           !notesReadOnlyRef.current &&
-          dirtyRef.current &&
+          (dirtyRef.current || unreadRef.current.now()) &&
           !inFlightSaveRef.current &&
           busyRef.current === null
         ) {
@@ -511,7 +520,8 @@ export function QuoteEditor({
   };
 
   /** Saves first when there are changes; null when the save failed. */
-  const ensureSaved = async () => (dirtyRef.current || inFlightSaveRef.current ? save() : saved);
+  const ensureSaved = async () =>
+    dirtyRef.current || unreadRef.current.now() || inFlightSaveRef.current ? save() : saved;
 
   const [requoteWithIncrease, setRequoteWithIncrease] = useState(false);
   const openDialog = async (
@@ -604,12 +614,16 @@ export function QuoteEditor({
 
   const openTab = useOpenRecordTab();
   const [openMore, setOpenMore] = useState<ReadonlySet<string>>(new Set());
-  const toggleMore = (key: string) =>
+  const toggleMore = (key: string) => {
+    // Closing it would lose what is typed there and can't be read.
+    const part = openMore.has(key) ? document.querySelector(`[data-more="${key}"]`) : null;
+    if (part && unread.stop(part)) return;
     setOpenMore((open) => {
       const next = new Set(open);
       if (!next.delete(key)) next.add(key);
       return next;
     });
+  };
   /** Opens a part of the More row and goes to it. */
   const showMore = (key: string) => {
     setOpenMore((open) => new Set(open).add(key));
@@ -674,8 +688,14 @@ export function QuoteEditor({
       ? saved.events.find((e) => e.action === "duplicated" && /worked out afresh/.test(e.note))
       : undefined;
 
+  const [fresh, setFresh] = useState(0);
+  /** Draws the boxes again when one holds text the draft never had, which would stay in it. */
+  const dropUnread = () => {
+    if (unread.now()) setFresh((n) => n + 1);
+  };
   const discard = () => {
     setDraft(baseline);
+    dropUnread();
     toast.success("Changes discarded");
   };
 
@@ -830,7 +850,10 @@ export function QuoteEditor({
   // The inputs on the left in labelled rows, the prices beside them; one under the other where
   // the page is narrow (by its own width, so the open sidebar counts).
   const quoteTab = (
-    <div className="grid min-w-0 gap-x-6 gap-y-4 @4xl/quote:grid-cols-[minmax(0,1fr)_30.5rem] compact:@4xl/quote:gap-x-5">
+    <div
+      key={fresh}
+      className="grid min-w-0 gap-x-6 gap-y-4 @4xl/quote:grid-cols-[minmax(0,1fr)_30.5rem] compact:@4xl/quote:gap-x-5"
+    >
       <div className="min-w-0">
         <QuoteForm readOnly={readOnly}>
           <JobSection
@@ -1020,6 +1043,7 @@ export function QuoteEditor({
 
   return (
     <div
+      ref={unread.ref}
       className="@container/quote flex min-w-0 flex-col gap-3 compact:gap-1.5 [&_[data-slot=tabs]]:gap-4 compact:[&_[data-slot=tabs]]:gap-2"
       style={
         {
@@ -1029,8 +1053,13 @@ export function QuoteEditor({
     >
       <LeaveGuard
         withinPage
-        shouldBlock={() => dirtyRef.current && !leavingRef.current}
-        onSave={async () => (await saveRef.current()) !== null}
+        shouldBlock={() => (dirtyRef.current || unreadRef.current.now()) && !leavingRef.current}
+        onSave={unread.any ? undefined : async () => (await saveRef.current()) !== null}
+        description={
+          unread.any
+            ? "Something typed in a box here can't be used, so the quote can't be saved until it is put right. Leaving now throws away every change that is not saved."
+            : undefined
+        }
       />
 
       <header
@@ -1070,7 +1099,7 @@ export function QuoteEditor({
             </div>
             <p className="text-muted-foreground flex min-w-0 items-center gap-2 text-xs leading-4">
               {/* On this line, so the header keeps its height when the first change is typed. */}
-              {dirty && (
+              {unsaved && (
                 <span
                   className="bg-warning-soft text-warning-ink shrink-0 rounded-full px-2 font-medium"
                   role="status"
@@ -1107,7 +1136,7 @@ export function QuoteEditor({
           <div className="flex shrink-0 flex-wrap items-center gap-1.5">
             <EditorActions
               quote={saved}
-              dirty={dirty}
+              dirty={unsaved}
               sending={sending}
               readOnly={notesReadOnly}
               busy={busy}
@@ -1204,6 +1233,7 @@ export function QuoteEditor({
             onClick={() => {
               setSaved(conflict);
               setDraft(draftOf(conflict, setupCtx));
+              dropUnread();
               setConflict(null);
             }}
           >
@@ -1223,6 +1253,7 @@ export function QuoteEditor({
             onClick={() => {
               setSaved(conflict);
               setDraft(draftOf(conflict, setupCtx));
+              dropUnread();
               setConflict(null);
             }}
           >
@@ -1250,7 +1281,7 @@ export function QuoteEditor({
             {moved.length > 3 && `; and ${moved.length - 3} more`}
             {repricing ? ", before what you changed." : "."}
           </span>
-          {!readOnly && !dirty && (
+          {!readOnly && !unsaved && (
             <Button
               size="sm"
               variant="outline"
@@ -1399,12 +1430,14 @@ export function QuoteEditor({
         kind="quote"
         recordKey={saved.quoteNo}
         tabs={[
-          { value: "quote", label: "Quote", content: quoteTab },
+          { value: "quote", label: "Quote", content: quoteTab, keep: unread.inTab("quote") },
           {
             value: "costing",
             label: "Board and costing",
+            keep: unread.inTab("costing"),
             content: (
               <CostingTab
+                key={fresh}
                 quote={saved}
                 run={run}
                 ctx={ctx}
