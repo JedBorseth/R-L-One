@@ -152,7 +152,11 @@ test("the dashboard's efficiency is the report's total for the same days", async
     await tile.click();
     await expect(page).toHaveURL(/\/reports\/production-efficiency\?/);
     await expect(
-      page.getByRole("row").filter({ hasText: /^Total/ }).getByRole("cell").last(),
+      page
+        .getByRole("row")
+        .filter({ hasText: /^Total/ })
+        .getByRole("cell")
+        .last(),
     ).toHaveText(shown, { timeout: 10_000 });
   }).toPass({ timeout: 90_000 });
 });
