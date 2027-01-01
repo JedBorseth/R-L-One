@@ -975,6 +975,8 @@ export class QuoteBreak extends Schema.Class<QuoteBreak>("QuoteBreak")({
    * without `prices.view`.
    */
   deliveredUnitPrice: Schema.NullOr(Schema.Number),
+  /** Billed at a minimum, so its total is the exact amount (on one quote, not in lists). */
+  atMinimum: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 /**

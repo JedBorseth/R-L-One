@@ -104,8 +104,10 @@ tabs, so moving between them keeps unsaved changes and the leave guard lets it t
   parts (pallets and freight, terms and the customer's copy, notes) open when they are wanted. On
   the right **Quantities and prices** (`editor/price-panel.tsx`), which stays in view. A slotted
   box quote fits 1440 × 900 in compact view without scrolling (`quote-layout.spec.ts` holds it to
-  that), so anything new on it earns its height. The prices of a quote like the real ones (four
-  quantities at board prices of their own, warnings, freight) fit too: the panel says a board price
+  that), so anything new on it earns its height. A quote like the real ones (four quantities at
+  board prices of their own, warnings, freight, a price list's long note) fits too, with the page's
+  scrollbar showing (`scrollbar-gutter` keeps its room on every page). Under the board a price
+  list's note is a line that opens. The panel says a board price
   once for the quantities that share it, a line for each price list, and a warning once however many
   quantities it is for, the worst first, each cut to a line that opens (`editor/panel-lines.ts`).
   Board and costing has all of it, a quantity at a time. A banner over the tabs pushes the panel
@@ -211,8 +213,12 @@ same rounding applies to:
 - the US$ price on the customer's copy: CAD unit ÷ the quote's own US$ selling divisor, printed
   at 3 decimals. For a customer on US
   dollars this is the price their order is entered at ([sales.md](sales.md#orders-in-us-dollars)),
-  so a US$ total is always that price × the quantity (`foreignBreakTotal`), never the Canadian
-  total ÷ the divisor.
+  so a US$ total is always that price × the quantity (`foreignTotal`), never the Canadian
+  total ÷ the divisor. A quantity billed at a minimum is the exception (`atMinimum`): the amount is
+  what was agreed, so its US$ total is the minimum ÷ the divisor and its US$ price each follows
+  from that (`foreignUnitPrice`). C$150.00 at 1.32 is US$113.64 for 500 pieces or 1,600,000. The
+  order line takes that price to 4 decimals. Where 4 decimals would leave the line more than 5
+  cents from the amount, in either currency, the line is one lot at the amount.
 
 A converted spec's break price and the order line price take the quote's already-rounded unit
 price (`ConvertQuote.ts` stores it to 4 decimals, which keeps it unchanged). Staff screens show

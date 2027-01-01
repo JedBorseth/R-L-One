@@ -17,6 +17,8 @@ import {
   setPrices,
 } from "@rl-one/domain";
 import {
+  foreignTotal,
+  foreignUnitPrice,
   isFreeTooling,
   oneTimePrintedLabel,
   otherUnitPrice,
@@ -222,8 +224,6 @@ export const itemRows = (
   const palletSize = q.copy.palletSize.trim();
   const cadPrice = (v: number | null) =>
     perM ? cadTotal(v === null ? null : v * 1000) : cadUnit(v);
-  /** The US$ price as it prints: the order is billed at this one, to the same places. */
-  const usdOf = (v: number) => roundUnitPrice(v / usdSell);
   const usdPrice = (v: number | null) =>
     perM ? usdTotal(v === null ? null : v * 1000) : usdUnit(v);
   const rows: Array<PdfRow> = [];
@@ -231,16 +231,24 @@ export const itemRows = (
     rows.push({ kind: "span", text: "No prices on this quote yet.", muted: true });
   }
   const breakRow = (
-    b: Pick<QuoteBreak, "quantity" | "unitPrice" | "deliveredUnitPrice" | "total">,
+    b: Pick<QuoteBreak, "quantity" | "unitPrice" | "deliveredUnitPrice" | "total" | "atMinimum">,
   ): PdfRow => ({
     kind: "break",
     quantity: formatInteger(b.quantity),
     price: cadPrice(b.unitPrice),
     delivered: delivered && b.deliveredUnitPrice !== null ? cadPrice(b.deliveredUnitPrice) : "",
-    usd: showUsd ? usdPrice(b.unitPrice === null ? null : usdOf(b.unitPrice)) : "",
+    // The order is billed at this price, and comes to this total.
+    usd: showUsd
+      ? usdPrice(
+          b.unitPrice === null ? null : foreignUnitPrice({ ...b, unitPrice: b.unitPrice }, usdSell),
+        )
+      : "",
     unit: unitWord,
     total: cadTotal(b.total),
-    totalUsd: showUsd && b.unitPrice !== null ? usdTotal(r2(usdOf(b.unitPrice) * b.quantity)) : "",
+    totalUsd:
+      showUsd && b.unitPrice !== null
+        ? usdTotal(foreignTotal({ ...b, unitPrice: b.unitPrice }, usdSell))
+        : "",
   });
   const other = item.otherPrice;
   if (other && breaks.length > 0) rows.push({ kind: "span", text: other.ownLabel, muted: false });

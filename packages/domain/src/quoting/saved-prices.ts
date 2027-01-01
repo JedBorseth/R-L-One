@@ -16,6 +16,7 @@ export interface SavedBreak {
   readonly priceOverride: boolean;
   readonly total: number | null;
   readonly deliveredUnitPrice?: number | null;
+  readonly atMinimum?: boolean | undefined;
 }
 
 /** A break whose price today's costs would change. */
@@ -60,8 +61,10 @@ export const resultAsSaved = (
   columns: result.columns.map((col): CalcColumn => {
     const was = at(saved, col.qty);
     if (was === undefined || was.calcUnitPrice === null) return col;
-    // Only a minimum is saved to four decimals: its total is what was charged.
-    const minimum = roundUnitPrice(was.calcUnitPrice) !== was.calcUnitPrice;
+    // A minimum's total is what was charged. Only a minimum is saved to four decimals.
+    const minimum =
+      roundUnitPrice(was.calcUnitPrice) !== was.calcUnitPrice ||
+      (was.atMinimum === true && !was.priceOverride);
     const cost = was.unitCost ?? col.costPerPc;
     const freight =
       was.deliveredUnitPrice == null || was.unitPrice === null
