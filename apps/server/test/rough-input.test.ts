@@ -115,6 +115,37 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("rough input", (it) => {
     }),
   );
 
+  it.effect("receives and returns whole sheets only", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const supplierCode = (yield* fixtures.supplier()) as never;
+      const board = yield* fixtures.boardPart();
+      yield* fixtures.supplies(supplierCode, board.materialId);
+      const po = yield* client.createPurchaseOrder({
+        type: "board",
+        supplierCode,
+        lines: [{ partId: board.partId, description: "ZZ sheets", quantity: 100, price: 2 }],
+      });
+      const poLineId = po.lines[0]!.id;
+      const notWhole = {
+        _tag: "ValidationFailed",
+        message: expect.stringContaining("Sheets are counted whole"),
+      };
+      const half = yield* client
+        .receiveGoods({ poNo: po.poNo, lines: [{ poLineId, quantity: 1.5 }] })
+        .pipe(Effect.flip);
+      expect(half).toMatchObject(notWhole);
+      const grn = yield* client.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId, quantity: 100 }],
+      });
+      const back = yield* client
+        .returnToSupplier({ grnLineId: grn.lines[0]!.id, quantity: 1.5, reason: "ZZ crushed" })
+        .pipe(Effect.flip);
+      expect(back).toMatchObject(notWhole);
+    }),
+  );
+
   it.effect("says a count has nothing to count, unless a place is being checked", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);
