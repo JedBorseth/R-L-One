@@ -47,7 +47,7 @@ import {
 } from "../finance/periods.ts";
 import { accountCurrency, amountIn, orderCurrency, type SaleCurrency } from "../sales/currency.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
-import { asPieceUnit, partMeasures, typedLinePrice } from "../sales/priceUnits.ts";
+import { asPieceUnit, chargeUnit, partMeasures, typedLinePrice } from "../sales/priceUnits.ts";
 import { actorId } from "../shared/Actor.ts";
 import {
   BILLED_AHEAD_LEFT,
@@ -842,7 +842,7 @@ export class InvoiceService extends Context.Service<
               const ownUnit = charge.attributes.priceUnit ?? "EAC";
               priceUnitCode =
                 line.priceUnitCode === undefined || line.priceUnitCode === ownUnit
-                  ? yield* asPieceUnit(sql, ownUnit)
+                  ? yield* chargeUnit(sql, ownUnit)
                   : line.priceUnitCode;
               lineTaxCode ??= charge.attributes.taxCode;
               incomeAccount ??= charge.attributes.incomeAccount;

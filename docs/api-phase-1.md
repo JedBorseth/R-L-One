@@ -32,7 +32,9 @@ each old program did. "Left for later" at the end lists what Phase 1 does not bu
   `Schema.optionalKey`; updates are patches (omit a field to keep it).
 - **Line values.** Every priced line (sales order, invoice, purchase order) is valued by the
   SQL function `priced_value`: quantity / the unit's `perValue` x price, except a lot unit
-  (`perValue` 0), whose price is the line's value whatever the quantity.
+  (`perValue` 0), whose price is the line's value whatever the quantity. A unit that measures
+  (a tonne, MSF) covers one of itself whatever its `perValue`. That rule is `unit_per` in SQL and
+  `priceUnitOf` in the domain package: never read `perValue` from the table anywhere else.
 - **Codes.** Fields that name a reference code (rep, unit, tax code, ...) are checked with
   `References.check` and fail with `UnknownReference { field, value }`.
 - **Sign-in and permissions.** Every group is staff-only (`.middleware(Authentication)`) and

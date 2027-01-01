@@ -124,9 +124,8 @@ export const reconciliationTotals = (run: Run) =>
       FROM sales_order_lines WHERE status = 'open'
     UNION ALL SELECT 'Open sales order value', coalesce(sum(
         (l.quantity - l.despatched_qty) * l.price
-        / coalesce(nullif((u.attributes ->> 'perValue')::numeric, 0), 1)), 0)::float8
+        / coalesce(nullif(unit_per(l.price_unit_code), 0), 1)), 0)::float8
       FROM sales_order_lines l
-      LEFT JOIN reference_codes u ON u.kind = 'unit' AND u.code = l.price_unit_code
       WHERE l.status = 'open'
     UNION ALL SELECT 'Open jobs', count(*)::float8
       FROM works_orders WHERE status IN ('open', 'in_progress')
