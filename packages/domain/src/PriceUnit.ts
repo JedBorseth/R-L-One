@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 import { roundLinePrice } from "./Spec.ts";
+import { unitPer } from "./UnitWords.ts";
 
 /**
  * Price units that count pieces, and those that measure something else (docs/sales.md, "How a
@@ -29,20 +30,28 @@ export const NO_MEASURES: PieceMeasures = {
 export interface PriceUnit {
   readonly code: string;
   readonly unitType?: string | undefined;
-  /** The quantity one price covers: 1,000 for MSF. An unknown unit counts as 1. */
+  /** How many pieces one price covers: 1,000 for THO, 0 for a lot. An unknown unit counts as 1. */
   readonly perValue?: number | undefined;
 }
 
-/** A unit from its code and attributes, as `listReferenceCodes` gives them. */
+/** Kinds of unit that measure what a line counts, rather than count pieces of it. */
+const MEASURING: ReadonlySet<unknown> = new Set(["measure", "weight", "volume", "pallet"]);
+
+/**
+ * A unit from its code and attributes, as `listReferenceCodes` gives them. A unit that measures
+ * covers one of itself, though the old system's table has a tonne as 1,000 (kg) and MSF as 1,000
+ * (ft²). The SQL function `unit_per` is the same rule.
+ */
 export const priceUnitOf = (row: {
   readonly code: string;
   readonly attributes: Readonly<Record<string, unknown>>;
 }): PriceUnit => {
   const { unitType, perValue } = row.attributes;
+  const per = typeof perValue === "number" ? perValue : undefined;
   return {
     code: row.code,
     unitType: typeof unitType === "string" ? unitType : undefined,
-    perValue: typeof perValue === "number" ? perValue : undefined,
+    perValue: per && MEASURING.has(unitType) ? 1 : per,
   };
 };
 
@@ -198,8 +207,8 @@ export const unpriceable = (unit: PriceUnit, what: string | null) => {
   const measure = measureOf(unit);
   const instead = "price it each, per 1,000 or as a lot";
   return measure === null
-    ? `${unit.code} does not price pieces: ${instead}`
+    ? `a price ${unitPer(unit.code)} can't be worked out for pieces: ${instead}`
     : what === null
-      ? `a price per ${unit.code} needs an item with a ${MISSING[measure]}: ${instead}`
-      : `${what} has no ${MISSING[measure]} on file, so it can't be priced per ${unit.code}: ${instead}`;
+      ? `a price ${unitPer(unit.code)} needs an item with a ${MISSING[measure]}: ${instead}`
+      : `${what} has no ${MISSING[measure]} on file, so it can't be priced ${unitPer(unit.code)}: ${instead}`;
 };

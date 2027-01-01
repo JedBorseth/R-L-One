@@ -172,13 +172,18 @@ layer(
       ]);
 
       const draft = yield* specs.createSpec({ customerCode });
-      for (const unit of ["CAS", "ROL", "LTR", "MTR"]) {
+      for (const [unit, per] of [
+        ["CAS", "case"],
+        ["ROL", "roll"],
+        ["LTR", "litre"],
+        ["MTR", "metre"],
+      ] as const) {
         const error = yield* invoices
           .createManualInvoice({ customerCode, lines: [line(50, unit)] })
           .pipe(Effect.flip);
         expect(error).toMatchObject({
           _tag: "ValidationFailed",
-          message: `Line 1: ${unit} does not price pieces: price it each, per 1,000 or as a lot`,
+          message: `Line 1: a price per ${per} can't be worked out for pieces: price it each, per 1,000 or as a lot`,
         });
         const onItem = yield* specs
           .updateSpecVersion({ specNo: draft.specNo, priceUnitCode: unit })
@@ -201,6 +206,29 @@ layer(
         lines: [{ description: "", chargeType, quantity: 3 }],
       });
       expect(invoice.lines[0]).toMatchObject({ price: 45, goodsValue: 135 });
+    }),
+  );
+
+  it.effect("bills a charge item set up per tonne by its count of tonnes", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode } = yield* setup;
+      // The old system's table has a tonne as 1,000 (kg); 2 tonnes at $100 came to $0.20.
+      const tonne = zz("TNE");
+      yield* sql`
+        INSERT INTO reference_codes (kind, code, description, attributes)
+        VALUES ('unit', ${tonne}, 'ZZ tonne', '{"unitType":"weight","perValue":1000}')
+      `;
+      const chargeType = yield* fixtures.referenceCode("charge_type", zz("CH"), {
+        price: 100,
+        priceUnit: tonne,
+      });
+      const invoice = yield* invoices.createManualInvoice({
+        customerCode,
+        lines: [{ description: "", chargeType, quantity: 2 }],
+      });
+      expect(invoice.lines[0]).toMatchObject({ price: 100, goodsValue: 200 });
     }),
   );
 

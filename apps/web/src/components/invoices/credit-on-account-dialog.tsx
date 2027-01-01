@@ -7,6 +7,7 @@ import {
   type ReferenceCode,
   roundLinePrice,
   roundMoney,
+  unitChoice,
   unitsOnce,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
@@ -450,7 +451,7 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
                                 <SelectContent>
                                   {unitOptions.map((u) => (
                                     <SelectItem key={u.code} value={u.code}>
-                                      {u.description || u.code}
+                                      {unitChoice(u)}
                                     </SelectItem>
                                   ))}
                                 </SelectContent>

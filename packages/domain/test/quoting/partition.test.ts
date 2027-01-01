@@ -459,3 +459,25 @@ describe("partition engine", () => {
     ]);
   });
 });
+
+describe("a partition quoted in millimetres", () => {
+  const I = inputs({ metric: true, mmL: 400, mmW: 300.5, mmH: 250, assembly: false });
+
+  it("goes to the customer in the millimetres they gave, with the inches beside", () => {
+    const d = partitionEngine.describe(I, ctx);
+    expect(d.title).toContain("400 × 300.5 × 250 mm");
+    expect(d.lines[0]).toContain("400 × 300.5 × 250 mm (15.75 × 11.83 × 9.84 in)");
+    // In inches it reads as it was typed.
+    expect(partitionEngine.describe(inputs({ L: 12.125, W: 9, H: 8 }), ctx).lines[0]).toContain(
+      "12.125 × 9 × 8 in",
+    );
+  });
+
+  it("tells the floor them too, and that it ships flat", () => {
+    const col = partitionEngine.calc(I, ctx).columns[0]!;
+    expect(partitionEngine.toSpec(I, col, ctx).floorNotes).toEqual([
+      "Size as the customer gave it: 400 × 300.5 × 250 mm",
+      "Ship knocked down (not assembled)",
+    ]);
+  });
+});

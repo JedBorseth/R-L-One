@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { materialOptionLabel, type StockPart, unitsOnce } from "@rl-one/domain";
+import { materialOptionLabel, type StockPart, unitChoice, unitsOnce } from "@rl-one/domain";
 import { parseInches } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -547,7 +547,7 @@ function UnitField({ form }: { readonly form: PartForm }) {
           placeholder="Each"
           options={unitsOnce(units, form.getFieldValue("unitCode")).map((u) => ({
             value: u.code,
-            label: u.description ? `${u.code} · ${u.description}` : u.code,
+            label: unitChoice(u),
           }))}
         />
       )}

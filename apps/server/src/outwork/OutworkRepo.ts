@@ -22,7 +22,12 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { startJob } from "../production/jobCompletion.ts";
 import { isMaterialLine, WHOLE_ITEM_PO } from "../production/outworkSql.ts";
-import { OUTSIDE_PROCESS, REMAINING_QTY, SHEET_COLUMNS } from "../production/rows.ts";
+import {
+  OUTSIDE_PROCESS,
+  quotedWorkSql,
+  REMAINING_QTY,
+  SHEET_COLUMNS,
+} from "../production/rows.ts";
 import { requireNoTimer } from "../production/runningTimers.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { actorId } from "../shared/Actor.ts";
@@ -151,20 +156,8 @@ const JOB_COLUMNS = `
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
     AS description,
   w.due_on::text AS "jobDueOn"`;
-/**
- * What the quote priced outside step `o` of job `w` at: the item's outside work of its process,
- * the first of them for the job's first such step, the second for the next.
- */
-const QUOTED_WORK = `(
-  SELECT q.work FROM spec_versions qv
-  CROSS JOIN LATERAL (
-    SELECT x.work, row_number() OVER (ORDER BY x.n) AS nth
-    FROM jsonb_array_elements(qv.outside_work) WITH ORDINALITY x (work, n)
-    WHERE x.work ->> 'process' = o.outside_process_code) q
-  WHERE qv.id = p.spec_version_id
-    AND q.nth = 1 + (SELECT count(*) FROM job_operations qo
-                     WHERE qo.wo_no = o.wo_no AND qo.seq < o.seq
-                       AND qo.outside_process_code = o.outside_process_code))`;
+/** What the quote priced outside step `o` of job `w` at, with `JOB_JOINS`. */
+const QUOTED_WORK = quotedWorkSql("p.spec_version_id");
 const STEP_COLUMNS = `
   o.id AS "operationId", o.seq, o.outside_process_code AS "processCode",
   ${OUTSIDE_PROCESS} AS process,

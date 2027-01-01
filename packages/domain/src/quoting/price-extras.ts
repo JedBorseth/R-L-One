@@ -1,12 +1,12 @@
+import type { QuoteTypeId } from "../Quote.ts";
 import { intText, marginOf, num, numOr, priceFromMargin, r2, unitPriceText } from "./common.ts";
 import {
-  BAND_EXTRA,
   HAND_HOLES_EXTRA,
   rateExtraLines,
   rateExtraWords,
   readRateExtras,
+  tickedFloorNotes,
 } from "./rate-extras.ts";
-import { COUNT_AND_BAND } from "./route-notes.ts";
 import type {
   BaseInputs,
   CalcColumn,
@@ -18,6 +18,7 @@ import type {
   QuoteEngine,
   QuotingContext,
   SpecDraft,
+  SpecPieceDraft,
 } from "./types.ts";
 
 /**
@@ -256,6 +257,19 @@ const namedForPart = (d: QuoteDescription, extras: ReadonlyArray<PriceExtra>): Q
     : { ...d, title: part.label.trim(), lines: [part.label.trim(), ...d.lines.slice(1)] };
 };
 
+/**
+ * The pieces of a kit its hand holes are cut in, which each job sheet says: every layer of a
+ * laminated sheet, as they are priced (`rate-extras.ts`), and the box of a custom quote, its first
+ * line.
+ */
+const withHandHoles = (
+  type: QuoteTypeId,
+  pieces: ReadonlyArray<SpecPieceDraft>,
+): ReadonlyArray<SpecPieceDraft> =>
+  pieces.map((p, i) =>
+    type === "custom_lamination" || i === 0 ? { ...p, handHoles: "full_cut" as const } : p,
+  );
+
 /** `engine` with the list of extras every quote type takes. */
 export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): QuoteEngine<I> => ({
   ...engine,
@@ -342,13 +356,16 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
     const draft = engine.toSpec(inputs, column, ctx);
     const ticked = inputs.rateExtras ?? [];
     const extras = inputs.priceExtras ?? [];
-    if (extras.length === 0 && ticked.length === 0) return draft;
+    const holes = ticked.includes(HAND_HOLES_EXTRA) || draft.handHoles !== undefined;
+    if (extras.length === 0 && ticked.length === 0 && !holes) return draft;
+    const floor = tickedFloorNotes(ticked, ctx);
     return {
       ...draft,
-      ...(ticked.includes(BAND_EXTRA)
-        ? { floorNotes: [...(draft.floorNotes ?? []), COUNT_AND_BAND] }
-        : {}),
+      ...(floor.length > 0 ? { floorNotes: [...(draft.floorNotes ?? []), ...floor] } : {}),
       ...(ticked.includes(HAND_HOLES_EXTRA) ? { handHoles: "full_cut" as const } : {}),
+      ...(holes && draft.kit
+        ? { kit: { ...draft.kit, pieces: withHandHoles(engine.id, draft.kit.pieces) } }
+        : {}),
       jobNotes: [
         ...draft.jobNotes,
         ...(extras.length > 0

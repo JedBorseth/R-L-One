@@ -85,6 +85,33 @@ export const fluteMismatch = ({ style, board }: ItemFlutes): string | null => {
     : `The style is for ${style?.trim().toUpperCase()} flute and the board is ${board?.trim().toUpperCase()} flute.`;
 };
 
+/** The thickness solid board is named by, in points ("40pt chipboard"); null when it names none. */
+export const pointsOf = (text: string | null | undefined): number | null => {
+  const m = /\b(\d{1,3})\s?pt\b/i.exec(text ?? "");
+  return m ? Number(m[1]) : null;
+};
+
+/** A style's name without the thickness in it: "0901 Pad 10pt Flute" is "0901 Pad". */
+export const withoutPoints = (style: string): string =>
+  style
+    .replace(/\s*\b\d{1,3}\s?pt\b(\s+flutes?\b)?/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
+/**
+ * A style's name as the job sheet prints it. The old system has one pad style that is not
+ * corrugated and it names 10pt board, so a pad of anything else would say it is made of that:
+ * `made` is what the item says its board is, and a thickness none of it names is left off.
+ */
+export const styleNameFor = (style: string, made: ReadonlyArray<string>): string => {
+  const points = pointsOf(style);
+  return points === null ||
+    made.some((text) => pointsOf(text) === points) ||
+    !made.some((text) => pointsOf(text) !== null || /\bhex\b|\bHEX\d|\bflute\b|\bECT\b/i.test(text))
+    ? style
+    : withoutPoints(style);
+};
+
 /** The tests a grade of this flute can have; every test when the flute is not known. */
 export const boardTestsFor = (flute: string | null | undefined): ReadonlyArray<BoardTest> => {
   const wall = wallOfFlute(flute);

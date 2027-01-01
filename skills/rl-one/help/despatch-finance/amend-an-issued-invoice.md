@@ -42,7 +42,7 @@ The invoice or credit note → **Amend**. Shown while it is **Issued**. Needs
 - The invoice can't be dated later than a credit note against it.
 - Prices are kept to 3 decimals. A price per ft², per 1000 ft² (MSF), per pound or per pallet is
   saved as the price per 1,000 pieces it comes to, from the item's blank size, weight or quantity
-  per pallet, so the line then reads per 1,000 (THO). It is refused when the item doesn't have
+  per pallet, so the line then reads per 1,000. It is refused when the item doesn't have
   that figure, and is not offered on a line without an item. Changing only **Per** keeps the
   number in **Price** and reads it per the new unit.
 - A new quantity changes only what is billed. The BOL, the order and stock stay as they were. If

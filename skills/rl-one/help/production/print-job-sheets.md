@@ -82,7 +82,10 @@ straight to the tablet's default printer.
   it is kept, the **Die size** (all the pieces together: the **Finished size** on the quote and the
   item) and the **Sheet size** with its trim. The drawing shows the die on its sheet: the pieces,
   the trim shaded round them, both sizes, and one piece's size in the first piece. A one-out die
-  cut with no finished size on the item shows a 0.5″ perimeter all round its blank instead.
+  cut with no finished size on the item shows a 0.5″ perimeter all round its blank instead. A
+  partition's die size is each of its dies'.
+- **Hand holes**, when the item has them, on every docket; a laminated box's inner sleeve page says
+  them too.
 - A **PRINTED** band with the
   plate, where it is kept and the inks, and "See the CAD for the print". A printed box has
   PRINTED across its flat blank.
@@ -110,6 +113,12 @@ straight to the tablet's default printer.
 - The machine route with write-ins for good quantity and initials (a partition's two steps on one
   machine say which cuts the long pieces and which the short); packing with pallet tallies;
   notes only when there are any, in a black border (the item's internal notes never print).
+- A step a supplier does prints as **Outwork:** with what the quote called it ("Outwork: Wax
+  coating") and "Done by a supplier". It comes after the product is made and before it is packed;
+  printing and laminating come first.
+- Notes from the quote say what nothing else on the sheet does: count and band, extra scores, board
+  the customer supplies, a partition that ships knocked down, and the millimetres of a partition
+  quoted in **Metric (mm)**.
 - In the footer, bottom right, a small chart of sixteenths as decimals (1/16 = .0625 to
   15/16 = .9375), for reading a tape measure against the docket's decimal inches.
 - **Rush** before the title on a [rush job](job-page.md#rush-jobs).

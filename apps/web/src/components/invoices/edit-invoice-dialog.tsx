@@ -1,10 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { InvoiceDetail, InvoiceLine } from "@rl-one/domain";
 import {
+  type InvoiceDetail,
+  type InvoiceLine,
   invoiceDeliveryWarning,
   notDeliveredText,
   roundLinePrice,
   roundMoney,
+  unitPer,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -596,7 +598,9 @@ function EditInvoiceForm({
                       onChange={(e) => setLine(line.id, { price: e.target.value })}
                     />
                   </td>
-                  <td className="text-muted-foreground">{line.priceUnitCode}</td>
+                  <td className="text-muted-foreground whitespace-nowrap">
+                    {unitPer(line.priceUnitCode)}
+                  </td>
                   <td>
                     <Select
                       value={draft.taxCode}

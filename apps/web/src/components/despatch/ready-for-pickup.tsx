@@ -21,7 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { dateTime, qty } from "@/lib/format";
+import { dateTime } from "@/lib/format";
 import { despatchKey, setReadyForPickupAtom } from "@/rpc/despatch";
 import { documentEmailKeys, emailPickupReadyMutation } from "@/rpc/document-emails";
 import { companySettingsAtom } from "@/rpc/invoices";

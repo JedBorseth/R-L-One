@@ -419,6 +419,7 @@ const toSpec = (I: KittingInputs, column: CalcColumn, ctx: QuotingContext): Spec
     return {
       machineKey: "assembly",
       label: `${l.task || "Kitting"} — ${num(l.people)} people`,
+      ...(l.task.trim() ? { words: l.task.trim() } : {}),
       setupMinutes: l.setupMin,
       runPerHour:
         l.basis === "perHr"

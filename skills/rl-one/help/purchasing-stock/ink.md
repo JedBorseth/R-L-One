@@ -29,7 +29,7 @@ Ink parts also show under the **Ink** tab of [Stock](stock.md).
 | Type | Stock ink or Customer ink. |
 | Customer | Whose items a customer ink is for. |
 | On hand | Stock on pallets, in the ink's unit. |
-| Pails | What is on hand as pails, for ink bought in pails: 50 LTR of 20 litre pails is 2.5. |
+| Pails | What is on hand as pails, for ink bought in pails: 50 litres in 20 litre pails is 2.5. |
 | On order, Pails on order | Outstanding on open purchase orders, and as pails. |
 | Jobs waiting | Open jobs still to print with it (none booked against them yet). |
 | Jobs need | What those jobs usually take. |
@@ -49,7 +49,7 @@ Some columns are left out on a narrow screen; the note under the table brings th
 3. Customer ink: pick the **Customer** whose items print with it.
 4. Pick the **Supplier**, and type the **Price per** unit and the supplier's code. The price is
    kept on file for that supplier and fills the ink PO.
-5. **Stocked in**: litres (LTR) unless you pick pounds (LB) or kilograms (KG). Every amount for the
+5. **Stocked in**: litres unless you pick pounds (lb) or kilograms (kg). Every amount for the
    ink is in this unit. It can't be changed while the ink has stock or is on order, so older inks
    in pounds stay in pounds.
 6. **Pail size**: what one pail holds, 20 for ink in litres. RL One shows stock as pails and orders

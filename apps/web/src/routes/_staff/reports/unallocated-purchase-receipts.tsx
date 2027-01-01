@@ -1,8 +1,9 @@
-import type {
-  BilledNotReceivedLine,
-  IsoDate,
-  UnallocatedReceipt,
-  UnbilledPurchaseCharge,
+import {
+  type BilledNotReceivedLine,
+  type IsoDate,
+  type UnallocatedReceipt,
+  type UnbilledPurchaseCharge,
+  unitCount,
 } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -291,7 +292,7 @@ const columns: ReadonlyArray<ReportColumn<Unmatched>> = [
   },
   { header: "Not invoiced", value: (r) => r.unallocatedQty, format: formatNumber, numeric: true },
   { header: "Not received", value: (r) => r.notReceivedQty, format: formatNumber, numeric: true },
-  { header: "Unit", value: (r) => r.unitCode, priority: 2 },
+  { header: "Unit", value: (r) => r.unitCode, cell: (r) => unitCount(r.unitCode), priority: 2 },
   {
     header: "Value",
     value: (r) => r.unallocatedValue,

@@ -1,6 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { SpecChargeInput, SpecDetail, SpecQtyBreakInput } from "@rl-one/domain";
-import { roundLinePrice } from "@rl-one/domain";
+import {
+  roundLinePrice,
+  type SpecChargeInput,
+  type SpecDetail,
+  type SpecQtyBreakInput,
+  unitChoice,
+} from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -558,7 +563,9 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
 
   const unitOptions = (current: string) => [
     ...chargeUnits,
-    ...(chargeUnits.some((u) => u.value === current) ? [] : [{ value: current, label: current }]),
+    ...(chargeUnits.some((u) => u.value === current)
+      ? []
+      : [{ value: current, label: unitChoice(current) }]),
   ];
 
   return (

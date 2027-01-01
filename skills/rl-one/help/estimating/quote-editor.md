@@ -99,7 +99,8 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
 - **Partition** (partitions): **Cells**, **Length**, **Width** (the box's inside length and
   width), **Height** (the partition's) and **Metric (mm)**, on one line; it wraps on a narrow
   screen. Ticking **Metric (mm)** converts the three sizes to millimetres (14.1875" becomes
-  360.4 mm), and unticking converts them back to inches. Under it: sq ft per partition, the cells and their size, and the rule inches.
+  360.4 mm), and unticking converts them back to inches. The customer's copy and the job sheet then
+  give the millimetres, the copy with the inches beside them. Under it: sq ft per partition, the cells and their size, and the rule inches.
 - **Air cells at the ends** / **at the sides** (partitions): narrow empty cells along the box wall,
   so the product doesn't touch the box. Ends add two short pieces, sides two long ones; **Air cell
   width** starts at the one on Quoting rates.

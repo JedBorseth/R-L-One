@@ -5,6 +5,7 @@ import {
   type PurchasablePart,
   type ReferenceCode,
   type SupplierPartPrice,
+  unitChoice,
   unitsOnce,
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -336,7 +337,7 @@ function PriceForm({
     onValues: set,
     fields: {
       amount: { name: "Price", show: (text) => text },
-      unitCode: { name: "Per", show: (code) => code },
+      unitCode: { name: "Per", show: unitChoice },
       packSize: { name: "Pack size", show: (text) => text },
       supplierRef: { name: "Supplier ref", show: (text) => text },
     },
@@ -420,7 +421,7 @@ function PriceForm({
             <SelectContent>
               {unitOptions.map((u) => (
                 <SelectItem key={u.code} value={u.code}>
-                  {u.description ? `${u.code} · ${u.description}` : u.code}
+                  {unitChoice(u)}
                 </SelectItem>
               ))}
             </SelectContent>

@@ -177,8 +177,7 @@ const raisedSql = (price: string, unitCode: string, quantity: string) => {
                              WHEN u.per > 0 THEN (${perManySql(`${raised} * u.per`)}) / u.per
                              WHEN ${quantity} > 0 THEN round(${raised} * ${quantity}, 2) / ${quantity}
                              ELSE round(${raised}, 3) END, 8)
-           FROM (SELECT coalesce((SELECT (r.attributes->>'perValue')::numeric FROM reference_codes r
-                                  WHERE r.kind = 'unit' AND r.code = ${unitCode}), 1) AS per) u)`;
+           FROM (SELECT unit_per(${unitCode}) AS per) u)`;
 };
 
 /** The price unit of a price list's part (`cp`): its item's, else the part's own. */

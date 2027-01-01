@@ -1,5 +1,12 @@
 import { useAtomSet } from "@effect/atom-react";
-import { DEFAULT_INK_UNIT, defaultPailSize, type Ink, type InkType } from "@rl-one/domain";
+import {
+  DEFAULT_INK_UNIT,
+  defaultPailSize,
+  type Ink,
+  type InkType,
+  unitCount,
+  unitPer,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
@@ -244,7 +251,7 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
           {seesCosts && (
             <Field
               id={`${id}-price`}
-              label={`Price per ${unitCode}`}
+              label={`Price ${unitPer(unitCode)}`}
               hint="On file for the supplier."
             >
               <PriceInput
@@ -284,7 +291,7 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
           </Field>
           <Field
             id={`${id}-pail`}
-            label={`Pail size (${unitCode})`}
+            label={`Pail size (${unitCount(unitCode)})`}
             hint="Ordered in whole pails; blank if not bought in pails."
           >
             <Input
@@ -297,7 +304,7 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
           </Field>
           <Field
             id={`${id}-job`}
-            label={`Used per job (${unitCode})`}
+            label={`Used per job (${unitCount(unitCode)})`}
             hint="What a job usually takes; blank if not known."
           >
             <Input
@@ -312,7 +319,7 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
         <div className="grid gap-4 sm:grid-cols-3">
           <Field
             id={`${id}-order`}
-            label={`Order at least (${unitCode})`}
+            label={`Order at least (${unitCount(unitCode)})`}
             hint="The least to buy at once; blank for no least."
           >
             <Input
@@ -327,7 +334,7 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
             <>
               <Field
                 id={`${id}-min`}
-                label={`Minimum (${unitCode})`}
+                label={`Minimum (${unitCount(unitCode)})`}
                 hint="The least to keep, counting what is on order."
               >
                 <Input
@@ -340,7 +347,7 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
               </Field>
               <Field
                 id={`${id}-reorder`}
-                label={`Re-order at (${unitCode})`}
+                label={`Re-order at (${unitCount(unitCode)})`}
                 hint="Optional: re-order at or below this."
               >
                 <Input

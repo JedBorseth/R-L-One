@@ -44,6 +44,35 @@ export const OUTSIDE_PROCESS = `(
   WHERE xp.kind = 'outside_process' AND xp.code = o.outside_process_code)`;
 
 /**
+ * The outside work the quote priced for operation `o` (`spec_versions.outside_work`), which a
+ * conversion puts on the route: the item's outside work of its process, the first of them for the
+ * job's first such step, the second for the next. `version` is the item version's id.
+ */
+export const quotedWorkSql = (version: string) => `(
+  SELECT q.work FROM spec_versions qv
+  CROSS JOIN LATERAL (
+    SELECT x.work, row_number() OVER (ORDER BY x.n) AS nth
+    FROM jsonb_array_elements(qv.outside_work) WITH ORDINALITY x (work, n)
+    WHERE x.work ->> 'process' = o.outside_process_code) q
+  WHERE qv.id = ${version}
+    AND q.nth = 1 + (SELECT count(*) FROM job_operations qo
+                     WHERE qo.wo_no = o.wo_no AND qo.seq < o.seq
+                       AND qo.outside_process_code = o.outside_process_code))`;
+
+/**
+ * What a supplier does on operation `o`: the quote's own words for it ("Wax coating"), else the
+ * outside process, which for most of it is only "Other outside work". A name with money typed in
+ * it stays off the floor.
+ */
+export const OUTSIDE_WORK = `(CASE WHEN o.outside_process_code IS NOT NULL THEN coalesce(
+  (SELECT nullif(btrim(named.label), '') FROM (
+     SELECT ${quotedWorkSql(`(
+       SELECT wp.spec_version_id FROM works_orders ww JOIN parts wp ON wp.id = ww.part_id
+       WHERE ww.wo_no = o.wo_no)`)} ->> 'label' AS label) named
+   WHERE named.label !~ '[$]' AND lower(btrim(named.label)) <> 'outside work'),
+  ${OUTSIDE_PROCESS}) END)`;
+
+/**
  * Crew-hours still to do here on an operation `o` (0 once complete, or when a supplier does
  * it; guards speed 0).
  */
@@ -107,7 +136,7 @@ export const OPERATION_COLUMNS = `
   (SELECT count(*) FROM production_bookings pb WHERE pb.job_operation_id = o.id)::int
     AS "bookingCount",
   o.completed_at AS "completedAt", o.outside_process_code AS "outsideProcessCode",
-  ${OUTSIDE_PROCESS} AS "outsideProcess", ${HAND_WORK} AS "handWork",
+  ${OUTSIDE_WORK} AS "outsideProcess", ${HAND_WORK} AS "handWork",
   ${JOB_STEP_JSON} AS step`;
 
 export const REMAINING_QTY = `${REMAINING}::float8`;

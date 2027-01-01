@@ -14,7 +14,7 @@ import {
 } from "../common.ts";
 import { setupFiguresPart } from "../copied-rates.ts";
 import { oneTimeAmountText, oneTimeCharge } from "../one-time.ts";
-import { BOUGHT_TO_SIZE } from "../route-notes.ts";
+import { BOUGHT_TO_SIZE, suppliedBoardNote } from "../route-notes.ts";
 import type {
   CalcColumn,
   CalcResult,
@@ -552,7 +552,14 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
         ...(alike.length > 1 ? [`${alike.length} the same, each:`] : []),
         ...layerNotes,
       ],
-      ...(s.route.length === 0 ? { floorNotes: [BOUGHT_TO_SIZE] } : {}),
+      ...(s.route.length === 0 || layer.boardSupplied
+        ? {
+            floorNotes: [
+              ...(layer.boardSupplied ? [suppliedBoardNote(ctx.board.label(layer.board))] : []),
+              ...(s.route.length === 0 ? [BOUGHT_TO_SIZE] : []),
+            ],
+          }
+        : {}),
     });
   });
   const joins = joinsOf(I);

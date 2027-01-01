@@ -443,11 +443,18 @@ layer(
       Effect.gen(function* () {
         const { freight } = yield* clients;
         yield* useMethod("delivery_code");
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`
+          UPDATE reference_codes SET attributes = '{"unitType":"weight","perValue":1000}'
+          WHERE kind = 'unit' AND code = 'TNE'
+        `;
         // A shipment is weighed in pounds and measured in cubic feet.
         for (const [unit, price, amount, basis] of [
           ["LB", 0.1, 100, "1,000 lb"],
           ["KG", 0.1, 45.36, "453.59 kg"],
           ["LTR", 0.01, 28.32, "2,831.68 litres"],
+          // The old system's table has a tonne as 1,000 (kg); the price is for one.
+          ["TNE", 100, 45.36, "0.45 tonnes"],
         ] as const) {
           const s = yield* shipment({
             deliveryCode: yield* priced("delivery_code", price, unit),

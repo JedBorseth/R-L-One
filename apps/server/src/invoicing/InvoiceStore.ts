@@ -14,6 +14,7 @@ import {
   originMarks,
   PriceHold,
   PrintedAddress,
+  priceUnitOf,
   TaxCodeAttributes,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -930,11 +931,10 @@ export class InvoiceStore extends Context.Service<
         }
         const priceUnits = units.map((code) => {
           const row = codes.find((c) => c.kind === "unit" && c.code === code);
-          const per = row?.attributes.perValue;
           return {
             code,
             description: row?.description ?? code,
-            perValue: typeof per === "number" ? per : 1,
+            perValue: (row && priceUnitOf(row).perValue) ?? 1,
           };
         });
         const detail: InvoiceDetail = {

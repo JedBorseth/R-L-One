@@ -65,4 +65,38 @@ describe("a die cut on its sheet", () => {
     const big = { width16ths: 700, length16ths: 800, numberOutDeckle: 2, numberOutChop: 2 };
     expect(dieOnSheet(new JobSheet({ ...four, die: big }))).toBeNull();
   });
+
+  it("takes a partition's die size from the sheets it cuts", () => {
+    const p = fx.partition.partition;
+    if (!p) throw new Error("the partition has its pieces");
+    const cut = (dies: ReadonlyArray<readonly [number, number]>) =>
+      new JobSheet({
+        ...fx.partition,
+        dieCut: true,
+        dieRef: "ZZD-9",
+        die: null,
+        partition: {
+          ...p,
+          sheets: dies.map(([dieWidthIn, dieLengthIn], i) => ({
+            ...p.sheets[0]!,
+            key: i === 0 ? "long" : "short",
+            label: i === 0 ? "Long pieces" : "Short pieces",
+            dieWidthIn,
+            dieLengthIn,
+          })),
+        },
+      });
+    expect(dieSheetFacts(cut([[39.375, 50.875]]))[0]).toMatchObject({
+      label: "Die size (W × L)",
+      value: "39.375 × 50.875″",
+    });
+    expect(
+      dieSheetFacts(
+        cut([
+          [39, 50],
+          [20, 30],
+        ]),
+      )[0]?.value,
+    ).toBe("long pieces 39 × 50″, short pieces 20 × 30″");
+  });
 });

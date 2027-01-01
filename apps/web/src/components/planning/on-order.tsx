@@ -4,6 +4,7 @@ import {
   STOCK_ON_ORDER_LIMIT,
   type StockOnOrder,
   type StockOnOrderLine,
+  unitCount,
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PackageCheckIcon, TriangleAlertIcon } from "lucide-react";
@@ -34,7 +35,7 @@ import { stockOnOrderQuery } from "@/rpc/queues";
  */
 
 const unitOf = (line: StockOnOrderLine) =>
-  line.kind === "board" ? "sheets" : line.kind === "roll" ? "lb" : line.unitCode;
+  line.kind === "board" ? "sheets" : line.kind === "roll" ? "lb" : unitCount(line.unitCode);
 
 /** How a line bears on the plan: what the Plan column says and the filter offers. */
 type Effect = "early" | "waiting" | "covered" | "stock";

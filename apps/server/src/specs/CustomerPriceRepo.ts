@@ -85,11 +85,9 @@ const COST_AT = (v: string, q: string) => `
             CASE WHEN sb.quantity <= ${q} THEN -sb.quantity ELSE sb.quantity END
    LIMIT 1)`;
 
-/** The `perValue` of the unit a price list's part (`p`) is priced in: its item's, else its own. */
-const PRICE_UNIT_PER = `coalesce((SELECT (u.attributes->>'perValue')::float8 FROM reference_codes u
-                         WHERE u.kind = 'unit'
-                           AND u.code = coalesce((SELECT uv.price_unit_code FROM spec_versions uv
-                                                  WHERE uv.id = p.spec_version_id), p.unit_code)), 1)`;
+/** How many a price on a part's (`p`) list covers, by the unit of its item, else its own. */
+const PRICE_UNIT_PER = `unit_per(coalesce((SELECT uv.price_unit_code FROM spec_versions uv
+                                           WHERE uv.id = p.spec_version_id), p.unit_code))::float8`;
 
 /**
  * Per-customer price lists for a part (repeat orders take their price from here), with a

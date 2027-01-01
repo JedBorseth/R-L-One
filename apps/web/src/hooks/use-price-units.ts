@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { PriceCurrency, ReferenceCode } from "@rl-one/domain";
+import { type PriceCurrency, priceUnitOf, type ReferenceCode } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMemo } from "react";
 import { formatInteger, formatMoneyIn, linePrice } from "@/lib/format";
@@ -9,7 +9,7 @@ import { priceUnitsAtom } from "@/rpc/invoices";
 const BUILT_IN: Readonly<Record<string, number>> = { EAC: 1, HUN: 100, THO: 1000, LOT: 0 };
 
 /**
- * What a price unit means, read from its `perValue` as the server reads it (`priced_value`):
+ * What a price unit means, as the server reads it (`priceUnitOf`, `unit_per`):
  * the quantity one price covers, 1,000 for a price per thousand, or 0 for a lot price, one
  * sum for the whole line. An unknown unit counts as each.
  */
@@ -27,8 +27,9 @@ export interface PriceUnits {
 
 export const priceUnitsFrom = (units: ReadonlyArray<ReferenceCode>): PriceUnits => {
   const perValue = (code: string) => {
-    const per = units.find((u) => u.code === code)?.attributes.perValue;
-    if (typeof per === "number") return per;
+    const unit = units.find((u) => u.code === code);
+    const per = unit && priceUnitOf(unit).perValue;
+    if (per !== undefined) return per;
     return units.length === 0 ? (BUILT_IN[code] ?? 1) : 1;
   };
   const label = (code: string) => {

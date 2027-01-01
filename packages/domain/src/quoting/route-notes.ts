@@ -1,3 +1,5 @@
+import { CUSTOMER_BOARD_TEXT } from "./board.ts";
+
 /**
  * The note an item, and each job made from it, carries for a quoted step that names no RL One
  * machine: the route cannot show it, so the job sheet says it in words until it is added.
@@ -8,6 +10,37 @@ const UNROUTED_TIMES = "Steps with no RL One machine:";
 
 /** The job note for a job counted into bands before it is packed. */
 export const COUNT_AND_BAND = "Count and band";
+
+/** The key of the rates' hand holes, which the item has a field for. */
+const HAND_HOLES = "handholes";
+
+/** The extras on the rates that the item has no field for, as job notes. */
+export const extraFloorNotes = (
+  on: (key: string) => boolean,
+  extras: Readonly<Record<string, { readonly label: string }>>,
+): ReadonlyArray<string> =>
+  Object.entries(extras).flatMap(([key, x]) => (key !== HAND_HOLES && on(key) ? [x.label] : []));
+
+/** The job note for board the customer sends: the item has none, so nothing else says what it is. */
+export const suppliedBoardNote = (label: string | null): string =>
+  `Board: ${label || "none named"}, ${CUSTOMER_BOARD_TEXT}`;
+
+/** The job note for a partition that ships flat: assembling it is then nobody's step. */
+export const SHIP_FLAT = "Ship knocked down (not assembled)";
+
+/**
+ * What somebody typed a step is ("Pack 12 to a carton"), for a machine the job goes to once: its
+ * route line names only the machine. `repeatedMachines` says it for the others.
+ */
+export const typedSteps = (
+  steps: ReadonlyArray<{ readonly machineCode: string; readonly words?: string | undefined }>,
+): ReadonlyArray<string> =>
+  steps.flatMap((s) => {
+    const words = withoutMoney(s.words ?? "");
+    return words !== "" && steps.filter((o) => o.machineCode === s.machineCode).length === 1
+      ? [`${s.machineCode}: ${words}`]
+      : [];
+  });
 
 /**
  * The job note for a piece that arrives cut to size and goes straight to the next job, so it has

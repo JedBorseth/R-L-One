@@ -9,6 +9,7 @@ import {
   inkPails,
   pailsToQty,
   roundUpToPails,
+  unitCount,
 } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -172,7 +173,9 @@ const lateFor = (line: InkOrderLine, poDue: string) => {
 /** What the open jobs need of an ink, else how many wait on it; each job is a click away. */
 function JobsButton({ line }: { readonly line: InkOrderLine }) {
   const need =
-    line.demand > 0 ? `${formatNumber(line.demand)} ${line.unitCode}` : jobsText(line.jobs.length);
+    line.demand > 0
+      ? `${formatNumber(line.demand)} ${unitCount(line.unitCode, line.demand)}`
+      : jobsText(line.jobs.length);
   if (line.jobs.length === 0) return line.demand > 0 ? need : "—";
   return (
     <Popover>
@@ -520,11 +523,15 @@ function SupplierInks({
                     <JobsButton line={l} />
                   </td>
                   <td className="hidden py-2 pr-3 text-right md:table-cell">
-                    {l.onOrder > 0 ? `${formatNumber(l.onOrder)} ${l.unitCode}` : "—"}
+                    {l.onOrder > 0
+                      ? `${formatNumber(l.onOrder)} ${unitCount(l.unitCode, l.onOrder)}`
+                      : "—"}
                   </td>
                   {someChanged && (
                     <td className="text-muted-foreground hidden py-2 pr-3 text-right whitespace-nowrap lg:table-cell">
-                      {isChanged(l) ? `${formatNumber(l.quantity)} ${l.unitCode}` : "—"}
+                      {isChanged(l)
+                        ? `${formatNumber(l.quantity)} ${unitCount(l.unitCode, l.quantity)}`
+                        : "—"}
                     </td>
                   )}
                   <td className="py-2 pr-3 text-right">
@@ -549,11 +556,13 @@ function SupplierInks({
                           value={unitText(l)}
                           onChange={(e) => type(l, "unit", e.target.value)}
                         />
-                        <span className="text-muted-foreground text-xs">{l.unitCode}</span>
+                        <span className="text-muted-foreground text-xs">
+                          {unitCount(l.unitCode)}
+                        </span>
                       </div>
                     ) : (
                       <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
-                        {formatNumber(l.quantity)} {l.unitCode}
+                        {formatNumber(l.quantity)} {unitCount(l.unitCode, l.quantity)}
                         {l.pailSize > 0 && (
                           <span className="text-muted-foreground text-xs">
                             {inkPails(l.quantity, l.pailSize)} pails
@@ -778,7 +787,9 @@ function InkTable({
               <OneLine text={i.supplierName} />
             </td>
             <td className="hidden py-2 pr-3 text-right sm:table-cell">
-              {i.onOrder > 0 ? `${formatNumber(i.onOrder)} ${i.unitCode}` : "—"}
+              {i.onOrder > 0
+                ? `${formatNumber(i.onOrder)} ${unitCount(i.unitCode, i.onOrder)}`
+                : "—"}
             </td>
             <td className="py-2 pr-3 text-right">
               <InkOnHand ink={i} canCount={canCount} />

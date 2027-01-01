@@ -2,8 +2,11 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   kgToLb,
   lbToKg,
+  priceUnitOf,
   type ReferenceCodeKind,
   referenceAttributesSchema,
+  unitChoice,
+  unitPer,
   unitsOnce,
 } from "@rl-one/domain";
 import { quoteChargeKinds } from "@rl-one/domain/literals";
@@ -442,7 +445,7 @@ export function describeAttributes(
     case "unit": {
       if (a.unitType === undefined) return "—";
       const type = unitTypes.find((t) => t.value === a.unitType)?.label ?? String(a.unitType);
-      const per = Number(a.perValue);
+      const per = priceUnitOf({ code: "", attributes: a }).perValue ?? 1;
       return `${type}, ${per === 0 ? "priced per lot" : `priced per ${formatNumber(per)}`}`;
     }
     case "tax_code": {
@@ -505,7 +508,9 @@ export function describeAttributes(
     case "charge_type": {
       const parts = [
         ...(a.price !== undefined
-          ? [`${formatMoney(Number(a.price))}${a.priceUnit ? ` per ${String(a.priceUnit)}` : ""}`]
+          ? [
+              `${formatMoney(Number(a.price))}${a.priceUnit ? ` ${unitPer(String(a.priceUnit))}` : ""}`,
+            ]
           : []),
         ...(a.taxCode ? [`Tax ${String(a.taxCode)}`] : []),
         `Account ${a.incomeAccount ? String(a.incomeAccount) : "(default)"}`,
@@ -529,7 +534,7 @@ export function describeAttributes(
     case "delivery":
       return a.price === undefined
         ? "—"
-        : `${formatMoney(Number(a.price))}${a.priceUnit ? ` per ${String(a.priceUnit)}` : ""}`;
+        : `${formatMoney(Number(a.price))}${a.priceUnit ? ` ${unitPer(String(a.priceUnit))}` : ""}`;
     default: {
       const entries = Object.entries(a);
       if (entries.length === 0) return "—";
@@ -593,7 +598,8 @@ export function AttributeFields({
             />
           </div>
           <p className="text-muted-foreground text-sm sm:pb-2">
-            How many one price covers: 1 each, 100, 1000. 0 is a price for the whole lot.
+            How many one price covers: 1 each, 100, 1000. 0 is a price for the whole lot. A unit
+            that measures, such as a tonne, is always priced per 1.
           </p>
         </div>
       );
@@ -718,7 +724,9 @@ export function AttributeFields({
             <div className="grid gap-2 sm:w-48">
               <Label htmlFor="code-price-unit">Per</Label>
               <ClientOnly
-                fallback={<Input id="code-price-unit" disabled value={value.priceUnit} />}
+                fallback={
+                  <Input id="code-price-unit" disabled value={unitChoice(value.priceUnit)} />
+                }
               >
                 <CodeSelect
                   id="code-price-unit"
@@ -952,7 +960,9 @@ export function AttributeFields({
           </div>
           <div className="grid gap-2 sm:w-56">
             <Label htmlFor="code-price-unit">Per</Label>
-            <ClientOnly fallback={<Input id="code-price-unit" disabled value={value.priceUnit} />}>
+            <ClientOnly
+              fallback={<Input id="code-price-unit" disabled value={unitChoice(value.priceUnit)} />}
+            >
               <UnitSelect value={value.priceUnit} onChange={(priceUnit) => set({ priceUnit })} />
             </ClientOnly>
           </div>
@@ -1026,7 +1036,10 @@ function CodeSelect({
   readonly onChange: (value: string) => void;
 }) {
   const listed = AsyncResult.getOrElse(useAtomValue(atom), () => []);
-  const codes = atom === unitCodesAtom ? unitsOnce(listed, value) : listed;
+  const ofUnits = atom === unitCodesAtom;
+  const codes = ofUnits ? unitsOnce(listed, value) : listed;
+  const nameOf = (c: { readonly code: string; readonly description?: string }) =>
+    ofUnits ? unitChoice(c) : c.description ? `${c.code} · ${c.description}` : c.code;
   const known = codes.some((c) => c.code === value);
   return (
     <Select
@@ -1038,10 +1051,10 @@ function CodeSelect({
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={NO_UNIT}>{none}</SelectItem>
-        {value !== "" && !known && <SelectItem value={value}>{value}</SelectItem>}
+        {value !== "" && !known && <SelectItem value={value}>{nameOf({ code: value })}</SelectItem>}
         {codes.map((c) => (
           <SelectItem key={c.code} value={c.code}>
-            {c.description ? `${c.code} · ${c.description}` : c.code}
+            {nameOf(c)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -1068,10 +1081,10 @@ function UnitSelect({
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={NO_UNIT}>Whole delivery</SelectItem>
-        {value !== "" && !known && <SelectItem value={value}>{value}</SelectItem>}
+        {value !== "" && !known && <SelectItem value={value}>{unitChoice(value)}</SelectItem>}
         {unitsOnce(units, value).map((u) => (
           <SelectItem key={u.code} value={u.code}>
-            {u.description ? `${u.code} · ${u.description}` : u.code}
+            {unitChoice(u)}
           </SelectItem>
         ))}
       </SelectContent>
