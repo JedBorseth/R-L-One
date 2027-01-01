@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import {
   Authentication,
+  BOOKED_TIME,
   businessDate,
   CurrentUser,
   FloorRpcs,
@@ -9,6 +10,7 @@ import {
   ProductionReportRpcs,
   ProductionRpcs,
   PurchasingRpcs,
+  plantInstant,
   staffUserWithRoles,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
@@ -66,7 +68,25 @@ const newJob = (
     const reload = () => production.getWorksOrder({ woNo: job.woNo });
     /** Pretend a timer started `minutes` ago. */
     const backdate = (timerId: number, minutes: number) =>
-      floor.updateTimer({ timerId, startedAt: new Date(Date.now() - minutes * 60_000) });
+      floor.updateTimer({
+        timerId,
+        startedAt: new Date(Date.now() - minutes * 60_000),
+        // The clocks before it on the machine ran a moment ago: these lie over them.
+        overBooked: true,
+      });
+    /**
+     * The hours booked on a step. Run after midnight, a clock started an hour ago is booked in
+     * two parts, so a test adds them up rather than reading one booking.
+     */
+    const hoursOn = (operationId: number) =>
+      reload().pipe(
+        Effect.map((w) => {
+          const { setupHours, runHours, downHours } = w.operations.find(
+            (o) => o.id === operationId,
+          )!;
+          return { setupHours, runHours, downHours };
+        }),
+      );
     return {
       sql,
       production,
@@ -79,8 +99,16 @@ const newJob = (
       board,
       reload,
       backdate,
+      hoursOn,
     };
   }).pipe(Effect.orDie);
+
+const about = (hours: number) => expect.closeTo(hours, 1);
+
+/** Hours of a clock that started `minutes` ago and stopped now that fall on today. */
+const todaysShare = (minutes: number) =>
+  Math.min(minutes, (Date.now() - plantInstant(`${businessDate()}T00:00`)!.getTime()) / 60_000) /
+  60;
 
 const plan = (operationId: number, day: string, sequence: number | null) =>
   Effect.gen(function* () {
@@ -202,7 +230,7 @@ layer(
 
   it.effect("books what a clock left running really ran, and the next one starts now", () =>
     Effect.gen(function* () {
-      const { floor, m1, op, operatorCode, backdate } = yield* newJob();
+      const { floor, m1, op, operatorCode, backdate, hoursOn } = yield* newJob();
       const setup = yield* floor.startTimer({
         machineCode: m1,
         operationId: op(m1),
@@ -210,18 +238,18 @@ layer(
         operatorCode,
       });
       yield* backdate(setup.id, 380);
-      const { booking, next } = yield* floor.stopTimer({
+      const { next } = yield* floor.stopTimer({
         timerId: setup.id,
         workedMinutes: 45,
         next: { kind: "run" },
       });
-      expect(booking).toMatchObject({ setupHours: 0.75 });
+      expect(yield* hoursOn(op(m1))).toMatchObject({ setupHours: about(0.75), runHours: 0 });
       // The hours it stood are nobody's: neither setup nor run.
       expect(next!.elapsedSeconds).toBeLessThan(30);
       // Never more than the clock counted.
       yield* backdate(next!.id, 30);
-      const run = yield* floor.stopTimer({ timerId: next!.id, goodQty: 100, workedMinutes: 600 });
-      expect(run.booking).toMatchObject({ runHours: 0.5 });
+      yield* floor.stopTimer({ timerId: next!.id, goodQty: 100, workedMinutes: 600 });
+      expect(yield* hoursOn(op(m1))).toMatchObject({ runHours: about(0.5) });
     }),
   );
 
@@ -258,9 +286,13 @@ layer(
       yield* backdate(handed.next!.id, 30);
       yield* floor.stopTimer({ timerId: handed.next!.id, goodQty: 400 });
       const { bookings } = yield* reload();
-      const of = (code: string) => bookings.filter((b) => b.operatorCode === code);
-      expect(of(operatorCode)).toMatchObject([{ goodQty: 0, runHours: 1 }]);
-      expect(of(night)).toMatchObject([{ goodQty: 400, runHours: 0.5 }]);
+      const of = (code: string) => {
+        const theirs = bookings.filter((b) => b.operatorCode === code);
+        const sum = (key: "goodQty" | "runHours") => theirs.reduce((n, b) => n + b[key], 0);
+        return { goodQty: sum("goodQty"), runHours: sum("runHours") };
+      };
+      expect(of(operatorCode)).toEqual({ goodQty: 0, runHours: about(1) });
+      expect(of(night)).toEqual({ goodQty: 400, runHours: about(0.5) });
 
       // Somebody on their own account takes a machine over as themselves only.
       const second = yield* floor.startTimer({
@@ -335,7 +367,6 @@ layer(
       // Setup to run without a gap; the setup is booked.
       const toRun = yield* floor.stopTimer({ timerId: setup.id, next: { kind: "run" } });
       expect(toRun.booking).toMatchObject({
-        setupHours: 0.5,
         runHours: 0,
         goodQty: 0,
         operatorCode,
@@ -361,7 +392,6 @@ layer(
       expect(toDown.booking).toMatchObject({
         goodQty: 400,
         scrapQty: 12,
-        runHours: 1,
         wasteReasonCode: "SETUP",
       });
       expect(toDown.next).toMatchObject({
@@ -370,7 +400,7 @@ layer(
       });
       yield* backdate(toDown.next!.id, 15);
       const down = yield* floor.stopTimer({ timerId: toDown.next!.id });
-      expect(down.booking).toMatchObject({ downHours: 0.25, downtimeReasonCode: "FORKLIFT" });
+      expect(down.booking).toMatchObject({ downtimeReasonCode: "FORKLIFT" });
       expect(down.next).toBeNull();
 
       const job = yield* reload();
@@ -378,9 +408,9 @@ layer(
       expect(job.operations[0]).toMatchObject({
         bookedQty: 400,
         scrappedQty: 12,
-        setupHours: 0.5,
-        runHours: 1,
-        downHours: 0.25,
+        setupHours: about(0.5),
+        runHours: about(1),
+        downHours: about(0.25),
         completedAt: null,
       });
       expect((yield* floor.floorMachine({ machineCode: m1 })).timer).toBeNull();
@@ -470,8 +500,8 @@ layer(
       expect((yield* floor.floorMachine({ machineCode: size })).output).toEqual({
         goodQty: 400,
         scrapQty: 5,
-        setupHours: 0.5,
-        runHours: 1,
+        setupHours: about(todaysShare(30)),
+        runHours: about(todaysShare(60)),
         downHours: 0,
         jobs: 1,
         finished: 0,
@@ -575,7 +605,9 @@ layer(
 
       yield* floor.stopTimer({ timerId: first.id, goodQty: 900, completeOperation: true });
       const done = yield* floor.stopTimer({ timerId: last.id, goodQty: 1000 });
-      expect(done.booking).toMatchObject({ goodQty: 1000, runHours: 1 });
+      expect(done.booking).toMatchObject({ goodQty: 1000 });
+      const made = (yield* reload()).operations.find((o) => o.id === op(m2));
+      expect(made?.runHours).toBeCloseTo(1, 1);
       expect((yield* reload()).status).toBe("complete");
     }),
   );
@@ -605,7 +637,7 @@ layer(
         goodQty: 100,
         next: { kind: "run", operatorCode: ben },
       });
-      expect(handed.booking).toMatchObject({ operatorCode: ann, runHours: 1 });
+      expect(handed.booking).toMatchObject({ operatorCode: ann, goodQty: 100 });
       expect(handed.booking!.helperNames).toHaveLength(2);
       expect(handed.next!.helpers.map((h) => h.code)).toEqual([cal]);
       const alone = yield* floor.setTimerHelpers({ timerId: handed.next!.id, operatorCodes: [] });
@@ -823,19 +855,20 @@ layer(
         .stopTimer({ timerId: timer.id, goodQty: 70, idempotencyKey: zz("KEY") })
         .pipe(Effect.flip);
       expect(second).toMatchObject({ message: "the timer has already been stopped" });
-      expect((yield* reload()).bookings).toHaveLength(1);
+      const booked = (yield* reload()).bookings;
+      expect(booked.filter((b) => b.goodQty > 0)).toHaveLength(1);
 
       const slip = yield* floor.startTimer({ ...input, kind: "down" });
       const nothing = yield* floor.stopTimer({ timerId: slip.id });
       expect(nothing.booking).toBeNull();
       expect(nothing.timer.bookingId).toBeNull();
-      expect((yield* reload()).bookings).toHaveLength(1);
+      expect((yield* reload()).bookings).toHaveLength(booked.length);
     }),
   );
 
   it.effect("lets the office correct, back-date the stop of, or discard a timer", () =>
     Effect.gen(function* () {
-      const { floor, m1, op, operatorCode, reload } = yield* newJob();
+      const { floor, m1, op, operatorCode, reload, hoursOn } = yield* newJob();
       const other = yield* fixtures.referenceCode("operator", zz("OP"));
       const input = { machineCode: m1, operationId: op(m1), kind: "down", operatorCode } as const;
       const timer = yield* floor.startTimer({ ...input, downtimeReasonCode: "MACHINE" });
@@ -859,13 +892,15 @@ layer(
       expect(early).toMatchObject({ message: "the timer stopped before it started" });
       const stoppedAt = new Date(startedAt.getTime() + 2 * 3_600_000);
       const stopped = yield* floor.stopTimer({ timerId: timer.id, stoppedAt });
-      expect(stopped.booking).toMatchObject({ setupHours: 2, operatorCode: other });
+      expect(stopped.booking).toMatchObject({ operatorCode: other });
       expect(stopped.booking!.bookedAt).toEqual(stoppedAt);
+      expect(yield* hoursOn(op(m1))).toMatchObject({ setupHours: about(2) });
+      const booked = (yield* reload()).bookings.length;
 
       const mistake = yield* floor.startTimer(input);
       const discarded = yield* floor.discardTimer({ timerId: mistake.id });
       expect(discarded).toMatchObject({ discarded: true, bookingId: null });
-      expect((yield* reload()).bookings).toHaveLength(1);
+      expect((yield* reload()).bookings).toHaveLength(booked);
       const again = yield* floor.discardTimer({ timerId: mistake.id }).pipe(Effect.flip);
       expect(again._tag).toBe("InvalidState");
     }),
@@ -909,7 +944,7 @@ layer(
 
   it.effect("pauses and resumes a timer, and books its time less every pause", () =>
     Effect.gen(function* () {
-      const { sql, floor, woNo, m1, m2, op, operatorCode, backdate } = yield* newJob();
+      const { sql, floor, woNo, m1, m2, op, operatorCode, backdate, hoursOn } = yield* newJob();
       const other = yield* newJob({ machines: [m1, m2] });
       const setup = yield* floor.startTimer({
         machineCode: m1,
@@ -977,7 +1012,7 @@ layer(
       ]);
       const stopped = yield* floor.stopTimer({ timerId: setup.id });
       // 60 minutes less two pauses of 10.
-      expect(stopped.booking).toMatchObject({ setupHours: 0.67 });
+      expect(yield* hoursOn(op(m1))).toMatchObject({ setupHours: about(0.67) });
       expect(stopped.timer).toMatchObject({ pausedAt: null });
 
       // Downtime counts for as long as the machine is down.
@@ -1044,7 +1079,7 @@ layer(
 
   it.effect("stops a timer for now and books its time with the next one on the step", () =>
     Effect.gen(function* () {
-      const { sql, floor, woNo, m1, op, operatorCode, reload, backdate } = yield* newJob();
+      const { sql, floor, woNo, m1, op, operatorCode, reload, backdate, hoursOn } = yield* newJob();
       const start = (kind: "setup" | "run") =>
         floor.startTimer({ machineCode: m1, operationId: op(m1), kind, operatorCode });
       const run = yield* start("run");
@@ -1081,7 +1116,11 @@ layer(
       const next = yield* start("run");
       yield* backdate(next.id, 15);
       const stopped = yield* floor.stopTimer({ timerId: next.id, goodQty: 100 });
-      expect(stopped.booking).toMatchObject({ goodQty: 100, runHours: 0.67, setupHours: 0.2 });
+      expect(stopped.booking).toMatchObject({ goodQty: 100 });
+      expect(yield* hoursOn(op(m1))).toMatchObject({
+        runHours: about(0.67),
+        setupHours: about(0.2),
+      });
       const timers = yield* sql<{ id: number; bookingId: number | null }>`
         SELECT id, booking_id AS "bookingId" FROM production_timers
         WHERE id IN (${run.id}, ${setup.id}, ${next.id})
@@ -1089,7 +1128,7 @@ layer(
       expect(new Set(timers.map((t) => t.bookingId))).toEqual(new Set([stopped.booking!.id]));
       const after = yield* floor.floorJob({ machineCode: m1, woNo });
       expect(after).toMatchObject({ heldRunSeconds: 0, heldSetupSeconds: 0 });
-      expect((yield* reload()).bookings).toHaveLength(1);
+      expect((yield* reload()).bookings.filter((b) => b.goodQty > 0)).toHaveLength(1);
 
       // Downtime is booked, not kept.
       const down = yield* floor.startTimer({
@@ -1104,9 +1143,39 @@ layer(
     }),
   );
 
+  /** A clock put at set times, whatever the time is now: 12/31/26 and 01/01/27 at the plant. */
+  const at = (wall: string) => plantInstant(wall)!;
+  const clock = (timerId: number, from: string, to?: string) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        UPDATE production_timers
+        SET started_at = ${at(from)}, stopped_at = ${to === undefined ? null : at(to)}
+        WHERE id = ${timerId}
+      `;
+    }).pipe(Effect.orDie);
+  const daysOf = (
+    bookings: ReadonlyArray<{
+      operatorCode: string | null;
+      bookedAt: Date;
+      setupHours: number;
+      runHours: number;
+      downHours: number;
+      goodQty: number;
+    }>,
+  ) =>
+    bookings
+      .map((b) => ({
+        operator: b.operatorCode,
+        on: businessDate(b.bookedAt),
+        hours: b.setupHours + b.runHours + b.downHours,
+        good: b.goodQty,
+      }))
+      .sort((a, b) => a.on.localeCompare(b.on) || b.hours - a.hours);
+
   it.effect("books time stopped for now to whoever ran it, on the day they did", () =>
     Effect.gen(function* () {
-      const { sql, floor, m1, op, operatorCode, reload, backdate } = yield* newJob();
+      const { floor, m1, op, operatorCode, reload } = yield* newJob();
       const secondShift = yield* fixtures.referenceCode("operator", zz("OP"));
       const start = (operator: string) =>
         floor.startTimer({
@@ -1115,46 +1184,212 @@ layer(
           kind: "run",
           operatorCode: operator,
         });
-      /** Pretend a held timer ran and stopped `days` days earlier. */
-      const daysAgo = (timerId: number, days: number) =>
-        sql`
-          UPDATE production_timers
-          SET started_at = started_at - make_interval(days => ${days}),
-              stopped_at = stopped_at - make_interval(days => ${days})
-          WHERE id = ${timerId}
-        `.pipe(Effect.orDie);
       const first = yield* start(operatorCode);
-      yield* backdate(first.id, 180);
       yield* floor.holdTimer({ timerId: first.id });
-      // The second shift ran some of it yesterday too.
-      const yesterday = yield* start(secondShift);
-      yield* backdate(yesterday.id, 60);
-      yield* floor.holdTimer({ timerId: yesterday.id });
-      yield* daysAgo(yesterday.id, 1);
+      yield* clock(first.id, "2026-12-30T12:00", "2026-12-30T15:00");
+      // The second shift ran some of it the day before too, and some of it past midnight.
+      const before = yield* start(secondShift);
+      yield* floor.holdTimer({ timerId: before.id });
+      yield* clock(before.id, "2026-12-30T22:00", "2026-12-31T00:30");
 
       const last = yield* start(secondShift);
-      yield* backdate(last.id, 30);
-      const stopped = yield* floor.stopTimer({ timerId: last.id, goodQty: 400 });
-      expect(stopped.booking).toMatchObject({
-        operatorCode: secondShift,
+      yield* clock(last.id, "2026-12-31T09:00");
+      const stopped = yield* floor.stopTimer({
+        timerId: last.id,
         goodQty: 400,
-        runHours: 0.5,
+        stoppedAt: at("2026-12-31T09:30"),
       });
+      expect(stopped.booking).toMatchObject({ operatorCode: secondShift, goodQty: 400 });
+      expect(daysOf((yield* reload()).bookings)).toEqual([
+        { operator: operatorCode, on: "2026-12-30", hours: 3, good: 0 },
+        { operator: secondShift, on: "2026-12-30", hours: 2, good: 0 },
+        { operator: secondShift, on: "2026-12-31", hours: 1, good: 400 },
+      ]);
+    }),
+  );
+
+  it.effect("books a clock that ran past midnight on each day it ran", () =>
+    Effect.gen(function* () {
+      const { sql, floor, production, m1, op, operatorCode, reload } = yield* newJob();
+      const helper = yield* fixtures.referenceCode("operator", zz("OP"));
+      const run = yield* floor.startTimer({
+        machineCode: m1,
+        operationId: op(m1),
+        kind: "run",
+        operatorCode,
+      });
+      yield* floor.setTimerHelpers({ timerId: run.id, operatorCodes: [helper] });
+      yield* floor.pauseTimer({ timerId: run.id });
+      yield* floor.resumeTimer({ timerId: run.id });
+      yield* clock(run.id, "2026-12-31T21:00");
+      yield* sql`
+        UPDATE production_timer_pauses
+        SET started_at = ${at("2026-12-31T22:00")}, ended_at = ${at("2026-12-31T22:30")}
+        WHERE timer_id = ${run.id}
+      `.pipe(Effect.orDie);
+      const stop = {
+        timerId: run.id,
+        goodQty: 200,
+        stoppedAt: at("2027-01-01T02:00"),
+        idempotencyKey: zz("KEY"),
+      };
+      const stopped = yield* floor.stopTimer(stop);
+      // What it made is counted when it is counted; the hours are on the days they were worked.
+      const split = [
+        { operator: operatorCode, on: "2026-12-31", hours: 2.5, good: 0 },
+        { operator: operatorCode, on: "2027-01-01", hours: 2, good: 200 },
+      ];
       const { bookings } = yield* reload();
-      const booked = bookings.map((b) => ({
-        operator: b.operatorCode,
-        on: businessDate(b.bookedAt),
-        hours: b.runHours,
-        good: b.goodQty,
-      }));
-      expect(booked).toHaveLength(3);
-      expect(booked).toEqual(
-        expect.arrayContaining([
-          { operator: operatorCode, on: today, hours: 3, good: 0 },
-          { operator: secondShift, on: daysFrom(today, -1), hours: 1, good: 0 },
-          { operator: secondShift, on: today, hours: 0.5, good: 400 },
-        ]),
+      expect(daysOf(bookings)).toEqual(split);
+      expect(bookings.map((b) => b.helperNames.length)).toEqual([1, 1]);
+      expect(stopped.booking).toMatchObject({ goodQty: 200, runHours: 2 });
+      expect(stopped.timer.bookingId).toBe(stopped.booking!.id);
+      expect((yield* floor.stopTimer(stop)).booking!.id).toBe(stopped.booking!.id);
+      expect(daysOf((yield* reload()).bookings)).toEqual(split);
+
+      const hours = yield* production.planHours({
+        from: "2026-12-31" as IsoDate,
+        to: "2027-01-01" as IsoDate,
+      });
+      expect(hours.filter((h) => h.machineCode === m1).map((h) => [h.day, h.bookedHours])).toEqual([
+        // Labour hours: the step runs with two people.
+        ["2026-12-31", 5],
+        ["2027-01-01", 4],
+      ]);
+
+      // Stopped seconds after midnight: all its time is the day before's, with its reason.
+      const down = yield* floor.startTimer({
+        machineCode: m1,
+        operationId: op(m1),
+        kind: "down",
+        operatorCode,
+        downtimeReasonCode: "FORKLIFT",
+      });
+      yield* clock(down.id, "2026-12-31T23:00");
+      const up = yield* floor.stopTimer({
+        timerId: down.id,
+        stoppedAt: new Date(at("2027-01-01T00:00").getTime() + 5000),
+      });
+      expect(up.booking).toMatchObject({ downHours: 1, downtimeReasonCode: "FORKLIFT" });
+      expect(businessDate(up.booking!.bookedAt)).toBe("2026-12-31");
+      expect(up.timer.bookingId).toBe(up.booking!.id);
+    }),
+  );
+
+  it.effect("refuses a clock stopped in the future, or on for months", () =>
+    Effect.gen(function* () {
+      const { floor, m1, op, operatorCode, reload } = yield* newJob();
+      const run = yield* floor.startTimer({
+        machineCode: m1,
+        operationId: op(m1),
+        kind: "run",
+        operatorCode,
+      });
+      const inAYear = new Date(Date.now() + 365 * 86_400_000);
+      const ahead = { message: "the timer cannot stop in the future: check the date and the year" };
+      expect(
+        yield* floor
+          .stopTimer({ timerId: run.id, goodQty: 0, stoppedAt: inAYear })
+          .pipe(Effect.flip),
+      ).toMatchObject(ahead);
+      expect(
+        yield* floor.holdTimer({ timerId: run.id, stoppedAt: inAYear }).pipe(Effect.flip),
+      ).toMatchObject(ahead);
+      const yearBack = new Date(Date.now() - 365 * 86_400_000);
+      expect(
+        yield* floor.updateTimer({ timerId: run.id, startedAt: yearBack }).pipe(Effect.flip),
+      ).toMatchObject({ message: "that start is 8,760 hours ago: check the date and the year" });
+
+      // Left on since then all the same: it books nothing until somebody says when it stopped.
+      yield* clock(run.id, "2026-01-01T09:00");
+      const months = floor.stopTimer({
+        timerId: run.id,
+        goodQty: 10,
+        stoppedAt: at("2026-12-31T09:00"),
+      });
+      expect(yield* months.pipe(Effect.flip)).toHaveProperty(
+        "message",
+        expect.stringContaining("that books 8,735 hours, and a clock books at most 1,000"),
       );
+      expect((yield* reload()).bookings).toHaveLength(0);
+      yield* floor.stopTimer({
+        timerId: run.id,
+        goodQty: 10,
+        stoppedAt: at("2026-12-31T09:00"),
+        workedMinutes: 90,
+      });
+      expect(daysOf((yield* reload()).bookings)).toEqual([
+        { operator: operatorCode, on: "2026-01-01", hours: 1.5, good: 10 },
+      ]);
+    }),
+  );
+
+  it.effect("asks before a start goes back over time another clock counted there", () =>
+    Effect.gen(function* () {
+      const { floor, m1, op, operatorCode, woNo } = yield* newJob();
+      const start = () =>
+        floor.startTimer({ machineCode: m1, operationId: op(m1), kind: "run", operatorCode });
+      const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+      const first = yield* start();
+      yield* floor.updateTimer({ timerId: first.id, startedAt: ago(300) });
+      yield* floor.stopTimer({ timerId: first.id, goodQty: 10, stoppedAt: ago(90) });
+      const second = yield* start();
+      // Back to when the first one stopped is fine; further is asked about.
+      yield* floor.updateTimer({ timerId: second.id, startedAt: ago(90) });
+      const over = { timerId: second.id, startedAt: ago(180) };
+      expect(yield* floor.updateTimer(over).pipe(Effect.flip)).toMatchObject({
+        _tag: "InvalidState",
+        entity: BOOKED_TIME,
+        message: `${m1} already has 1 h 30 min counted after that start, on job ${woNo}: those hours would be booked twice.`,
+      });
+      const moved = yield* floor.updateTimer({ ...over, overBooked: true });
+      expect(moved.startedAt).toEqual(over.startedAt);
+      yield* floor.discardTimer({ timerId: second.id });
+    }),
+  );
+
+  it.effect("counts a correction on the day of the booking it corrects", () =>
+    Effect.gen(function* () {
+      const { sql, floor, production, m1, op, operatorCode } = yield* newJob();
+      const yesterday = daysFrom(today, -1);
+      const booking = yield* production.bookProduction({
+        operationId: op(m1),
+        goodQty: 100,
+        runHours: 3,
+        operatorCode,
+        bookedAt: at(`${yesterday}T15:00`),
+      });
+      const correction = yield* production.correctBooking({
+        bookingId: booking.id,
+        goodQty: -40,
+        runHours: -1,
+      });
+      expect(correction.bookedAt).toEqual(booking.bookedAt);
+      const again = yield* production.correctBooking({ bookingId: correction.id, goodQty: -5 });
+      expect(again.bookedAt).toEqual(booking.bookedAt);
+      expect((yield* floor.floorMachine({ machineCode: m1 })).output).toMatchObject({
+        goodQty: 0,
+        runHours: 0,
+      });
+      const days = yield* production.planHours({ from: yesterday, to: today });
+      expect(
+        days
+          .filter((d) => d.machineCode === m1 && d.bookedHours !== 0)
+          .map((d) => [d.day, d.bookedHours]),
+      ).toEqual([[yesterday, 4]]);
+
+      // However wrong a booking is, one correction undoes it.
+      yield* sql`UPDATE production_bookings SET run_hours = 8759.55 WHERE id = ${booking.id}`.pipe(
+        Effect.orDie,
+      );
+      yield* sql`UPDATE job_operations SET run_hours = 8758.55 WHERE id = ${op(m1)}`.pipe(
+        Effect.orDie,
+      );
+      const undone = yield* production.correctBooking({
+        bookingId: booking.id,
+        runHours: -8758.55,
+      });
+      expect(undone.runHours).toBe(-8758.55);
     }),
   );
 });

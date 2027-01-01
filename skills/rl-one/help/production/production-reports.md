@@ -38,6 +38,9 @@ So does [Redo cost](report-redo-cost.md): the material that went into making goo
 
 ## Good to know
 
+- A clock that ran past midnight counts on both days, each with its own hours; what it made
+  counts on the day it stopped. Clocks stopped before January 2027, and hours typed in, count
+  whole on the day they were booked.
 - A booking correction counts on the day, under the operator and reason, of the booking it
   corrects. A past week's figures stay right after it is fixed.
 - Hand work booked by crew has no hours, so it is left out of efficiency and OEE.

@@ -2630,9 +2630,19 @@ Stop books the hours, the operator is picked each time and downtime must have a 
   more than the sheets issued make, or over the order on an exact-quantity line or a job whose
   notes say no overruns. It is never refused: the operator picks why it is right, and the reason is
   kept in the booking's notes. Who may say so is the owner's decision; today it is any operator.
+- A clock that runs past the plant's midnight is booked as one booking for each day, each with the
+  hours worked that day (`clockDays`, `packages/domain/src/Common.ts`), so Booked today, Planning's
+  hours and the production report agree without a rule of their own. The quantity is on the day it
+  stopped. Bookings typed by hand, and clocks stopped before this, have no start and stop to split.
+- A correction's `booked_at` is that of the booking it corrects, everywhere; `created_at` says when
+  it was made. No clock books more than 1,000 hours, a stop in the future is refused, and the office is
+  asked about a long clock by the tablet's rule (`clock-hours.ts`), about a start put back over time
+  other clocks counted on the machine (`updateTimer.overBooked`), and about work made before its job
+  was raised (`madeOnDoubt`).
 - A clock that looks forgotten (over three times what was planned and over two hours; a run with
   no speed over eight hours; any clock over twelve hours, or over eight and on since an earlier
-  day, so a night shift isn't asked at midnight) shows the time it is about to book and takes a correction, never above what it counted
+  day, so a night shift isn't asked at midnight) shows the time it is about to book and takes a
+  correction, never above what it counted; over twelve hours the time has to be typed or picked
   (`stopTimer.workedMinutes`, `apps/web/src/components/floor/long-clock.ts`). The next timer still
   starts when the button is pressed, so the time between is booked to nobody.
 - A job whose order has shipped in full is listed after the day's work and is nobody's next job.

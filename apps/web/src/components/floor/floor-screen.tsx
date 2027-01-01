@@ -11,7 +11,6 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalendarDaysIcon, SearchIcon, UserIcon, UserPenIcon, WifiOffIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 import { EmptyMessage } from "@/components/app/page";
 import { BoardStatusProvider } from "@/components/production/board-status";
 import { describeFailure } from "@/components/production/status";
@@ -45,6 +44,7 @@ import { MachinePicker } from "./machine-picker";
 import { NoticeAlert } from "./notice-alert";
 import { OperatorDialog } from "./operator-dialog";
 import { type RailRequest, RunningRail } from "./running-rail";
+import { SaidNotice, useSaid } from "./said";
 import { DowntimeDialog } from "./timer-dialogs";
 import { ComingUpCard, TodayCard } from "./today-card";
 import { Alert, bigButton } from "./touch";
@@ -402,6 +402,7 @@ function MachineBody({
   const [downtime, setDowntime] = useState<FloorJob | null>(null);
   // Production tags offered after a count was booked (Trello card 103).
   const [tagOffer, setTagOffer] = useState<{ job: FloorJob; quantity: number } | null>(null);
+  const { said, say, clear } = useSaid();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // After an action the screen still shows the old state until it has been fetched again.
@@ -596,10 +597,7 @@ function MachineBody({
     ];
     if (await saveOrder(order)) {
       setPane("queue");
-      toast.success(`Job ${target.woNo} moved to the end of today's list`, {
-        position: "top-center",
-        className: "!text-lg !py-4",
-      });
+      say({ message: `Job ${target.woNo} moved to the end of today's list` });
     }
   };
   const upNextOf = (target: FloorJob) => {
@@ -628,58 +626,63 @@ function MachineBody({
   return (
     <BoardStatusProvider>
       <div className={bodyGrid}>
-        <div
-          ref={scroller}
-          className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 pt-1 pb-6 wide:pr-3"
-        >
-          {error && downtime === null && (
-            <Alert className="sticky top-0 z-10 shadow-lg" onDismiss={() => setError(null)}>
-              {error}
-            </Alert>
-          )}
-          {(timers.length > 1 || startsBeside) && (
-            <TimedTogether
-              timers={timers}
-              focusedId={timer?.id ?? null}
-              onShow={(id) => {
-                setFocusId(id);
-                setPane("running");
-              }}
-            />
-          )}
-          {job ? (
-            <JobView
-              key={job.operationId}
-              job={job}
-              today={machine.today}
-              size={lineSize(machine)(job)}
-              runningWoNo={
-                timer && timer.operationId !== job.operationId && !startsBeside ? timer.woNo : null
-              }
-              upNext={upNextOf(job)}
-              operatorCode={operator.code}
-              onBack={() => setPane("queue")}
-              onShowRunning={() => setPane("running")}
-              onOpen={openJob}
-              onStopped={() => onStopped(job)}
-              onSkip={
-                todays.length > 1 && todays.some((j) => j.operationId === job.operationId)
-                  ? skip(job)
-                  : undefined
-              }
-            />
-          ) : done ? (
-            <FinishedJob
-              key={done.nothingToRun}
-              woNo={done.nothingToRun}
-              reason={done.reason}
-              machines={machine.machines.map((m) => m.code)}
-              booked={done.booked}
-              onBack={() => setPane("queue")}
-            />
-          ) : (
-            <JobQueue machine={machine} onOpen={openJob} onSaveOrder={saveOrder} />
-          )}
+        <div className="flex min-h-0 flex-col">
+          <div
+            ref={scroller}
+            className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pt-1 pb-6 wide:pr-3"
+          >
+            {error && downtime === null && (
+              <Alert className="sticky top-0 z-10 shadow-lg" onDismiss={() => setError(null)}>
+                {error}
+              </Alert>
+            )}
+            {(timers.length > 1 || startsBeside) && (
+              <TimedTogether
+                timers={timers}
+                focusedId={timer?.id ?? null}
+                onShow={(id) => {
+                  setFocusId(id);
+                  setPane("running");
+                }}
+              />
+            )}
+            {job ? (
+              <JobView
+                key={job.operationId}
+                job={job}
+                today={machine.today}
+                size={lineSize(machine)(job)}
+                runningWoNo={
+                  timer && timer.operationId !== job.operationId && !startsBeside
+                    ? timer.woNo
+                    : null
+                }
+                upNext={upNextOf(job)}
+                operatorCode={operator.code}
+                onBack={() => setPane("queue")}
+                onShowRunning={() => setPane("running")}
+                onOpen={openJob}
+                onStopped={() => onStopped(job)}
+                onSkip={
+                  todays.length > 1 && todays.some((j) => j.operationId === job.operationId)
+                    ? skip(job)
+                    : undefined
+                }
+              />
+            ) : done ? (
+              <FinishedJob
+                key={done.nothingToRun}
+                woNo={done.nothingToRun}
+                reason={done.reason}
+                machines={machine.machines.map((m) => m.code)}
+                booked={done.booked}
+                onBack={() => setPane("queue")}
+              />
+            ) : (
+              <JobQueue machine={machine} onOpen={openJob} onSaveOrder={saveOrder} />
+            )}
+          </div>
+          <SaidNotice said={said} onDismiss={clear} />
         </div>
         {railTimer && (asking !== null || !startsBeside || railRequest !== null) ? (
           <RunningRail
@@ -714,6 +717,7 @@ function MachineBody({
               setChangedAt(Date.now());
               setError(null);
             }}
+            onSaid={say}
             onOfferTag={railJob ? (quantity) => setTagOffer({ job: railJob, quantity }) : undefined}
           />
         ) : (

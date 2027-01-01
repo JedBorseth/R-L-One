@@ -11,6 +11,7 @@ import { countDoubt, countOver } from "@/components/floor/count-check";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { formatLinFt, formatRollWidth } from "@/components/stock/roll-figures";
+import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -44,7 +45,7 @@ import {
   useStockBooking,
 } from "./book-to-stock-dialog";
 import { bookingWarning, bookingWarningText } from "./booking-warning";
-import { madeOnPayload, madeOnProblem, madeOnText } from "./made-on";
+import { madeOnDoubt, madeOnPayload, madeOnProblem, madeOnText } from "./made-on";
 import { completePayload, isComplete, runTogetherWith, shortOfPlan } from "./operation-complete";
 import { describeFailure } from "./status";
 
@@ -220,6 +221,7 @@ function BookProductionForm({
     notes: "",
   };
 
+  const sure = useSure();
   const form = useAppForm({
     defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(BookFormSchema) },
@@ -275,6 +277,7 @@ function BookProductionForm({
         ...(!crew && value.downHours ? { downHours: value.downHours } : {}),
         ...(value.notes.trim() ? { notes: value.notes.trim() } : {}),
       };
+      if (!sure.ask(madeOnDoubt(value.madeOn, [job]))) return;
       // The steps run together with it go first, in their order: each loads the next.
       const also = runTogetherWith(op, bookable).filter((o) => together.has(o.id));
       const [firstAlso, ...restAlso] = also.map((o) => ({
@@ -738,6 +741,7 @@ function BookProductionForm({
       )}
 
       <Refusal message={serverError} />
+      {sure.notice}
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={() => onDone()}>

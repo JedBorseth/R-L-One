@@ -1,8 +1,12 @@
 import {
-  BUSINESS_TIME_ZONE,
+  BOOKED_TIME,
+  type ClockDay,
   type CurrentUser,
+  clockDays,
+  dateText,
   type HoldTimerInput,
   InvalidState,
+  LIMITS,
   NotFound,
   type PauseTimerInput,
   type ProductionBooking,
@@ -21,14 +25,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { BookingService } from "../production/BookingService.ts";
+import { BookingService, FUTURE_SLACK_MS } from "../production/BookingService.ts";
 import { MANUAL_TIME, MULTI_OP } from "../production/operationFlags.ts";
 import { HAND_WORK } from "../production/rows.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { FloorRepo } from "./FloorRepo.ts";
 import { OperatorAccounts } from "./OperatorAccounts.ts";
-import { netSecondsOf } from "./timerSql.ts";
 
 const TimerRow = Schema.Struct({
   id: Schema.Int,
@@ -58,16 +61,25 @@ const decodeTimes = Schema.decodeUnknownEffect(
     Schema.Struct({
       id: Schema.Int,
       kind: TimerKind,
-      seconds: Schema.Number,
       operatorCode: Schema.String,
+      startedAt: Schema.Date,
       stoppedAt: Schema.Date,
-      /** The plant's day it stopped on. */
-      stoppedOn: Schema.String,
     }),
   ),
 );
 const decodePauses = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ startedAt: Schema.Date, endedAt: Schema.NullOr(Schema.Date) })),
+  Schema.Array(
+    Schema.Struct({
+      timerId: Schema.Int,
+      startedAt: Schema.Date,
+      endedAt: Schema.NullOr(Schema.Date),
+    }),
+  ),
+);
+const decodeBooked = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({ machineCode: Schema.String, woNo: Schema.Int, seconds: Schema.Number }),
+  ),
 );
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeSteps = Schema.decodeUnknownEffect(
@@ -105,6 +117,16 @@ export const countedUntil = (
   return new Date(Math.min(from + left, stoppedAt.getTime()));
 };
 
+/** One clock's time on one day; `last` is the day it stopped. */
+interface Piece extends ClockDay {
+  readonly timerId: number;
+  readonly kind: TimerKind;
+  readonly operatorCode: string;
+  readonly last: boolean;
+}
+
+const hoursText = (seconds: number) => Math.round(seconds / 3600).toLocaleString("en-CA");
+
 /** Booked hours carry two decimals, so a timer under 18 seconds has no time to book. */
 const hoursOf = (seconds: number) => Math.round(seconds / 36) / 100;
 
@@ -114,7 +136,7 @@ const hoursOf = (seconds: number) => Math.round(seconds / 36) / 100;
  * leaves the timer running and nothing is lost. A timer's hours are its time less its pauses,
  * by the database's clock, with the time held on its operation by its operator's timers stopped
  * for now that day. Time held by another operator, or on another day, is booked on its own, to
- * whoever ran it and when.
+ * whoever ran it and when; so is the part of a clock that ran before midnight (`clockDays`).
  */
 export class TimerService extends Context.Service<
   TimerService,
@@ -262,6 +284,11 @@ export class TimerService extends Context.Service<
         timer: TimerRow,
         given: Date | undefined,
       ) {
+        if (given !== undefined && given.getTime() > timer.now.getTime() + FUTURE_SLACK_MS) {
+          return yield* new ValidationFailed({
+            message: "the timer cannot stop in the future: check the date and the year",
+          });
+        }
         // A tablet a few seconds ahead of the server has not stopped in the future.
         const stoppedAt = given === undefined || given > timer.now ? timer.now : given;
         if (stoppedAt < timer.startedAt) {
@@ -269,6 +296,26 @@ export class TimerService extends Context.Service<
         }
         return stoppedAt;
       });
+
+      /** The timers' pauses, oldest first. */
+      const pausesOf = (timerIds: ReadonlyArray<number>) =>
+        sql`
+          SELECT timer_id AS "timerId", started_at AS "startedAt", ended_at AS "endedAt"
+          FROM production_timer_pauses WHERE timer_id IN ${sql.in(timerIds)}
+          ORDER BY started_at, id
+        `.pipe(Effect.flatMap(decodePauses), Effect.orDie);
+
+      /** No clock books more than one booking can: months on it is a wrong date, not work. */
+      const requireBelievable = (days: ReadonlyArray<ClockDay>) => {
+        const seconds = days.reduce((sum, d) => sum + d.seconds, 0);
+        return seconds <= LIMITS.hours * 3600
+          ? Effect.void
+          : Effect.fail(
+              new ValidationFailed({
+                message: `that books ${hoursText(seconds)} hours, and a clock books at most ${hoursText(LIMITS.hours * 3600)}: correct when it started, or enter when it really stopped`,
+              }),
+            );
+      };
 
       /** Takes a timer off the machine at `stoppedAt`, ending its pause there if it has one. */
       const close = Effect.fn("TimerService.close")(function* (
@@ -456,10 +503,7 @@ export class TimerService extends Context.Service<
               ? pressedAt
               : countedUntil(
                   timer.startedAt,
-                  yield* sql`
-                    SELECT started_at AS "startedAt", ended_at AS "endedAt"
-                    FROM production_timer_pauses WHERE timer_id = ${timer.id} ORDER BY started_at, id
-                  `.pipe(Effect.flatMap(decodePauses), Effect.orDie),
+                  yield* pausesOf([timer.id]),
                   input.workedMinutes * 60,
                   pressedAt,
                 );
@@ -468,47 +512,79 @@ export class TimerService extends Context.Service<
           yield* close(timer, stoppedAt, { held: false, key: input.idempotencyKey });
           // Its own time, and what timers stopped for now left on the operation.
           const times = yield* sql`
-            SELECT t.id, t.kind, ${sql.literal(netSecondsOf("t"))} AS seconds,
-                   t.operator_code AS "operatorCode", t.stopped_at AS "stoppedAt",
-                   (t.stopped_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date::text AS "stoppedOn"
+            SELECT t.id, t.kind, t.operator_code AS "operatorCode",
+                   t.started_at AS "startedAt", t.stopped_at AS "stoppedAt"
             FROM production_timers t
             WHERE t.id = ${timer.id}
                OR (t.job_operation_id = ${timer.operationId} AND t.held AND t.booking_id IS NULL)
             ORDER BY t.id
             FOR UPDATE OF t
           `.pipe(Effect.flatMap(decodeTimes), Effect.orDie);
-          const hoursIn = (rows: typeof times, kind: TimerKind) =>
-            hoursOf(rows.reduce((sum, t) => (t.kind === kind ? sum + t.seconds : sum), 0));
+          const pauses = yield* pausesOf(times.map((t) => t.id));
+          const pieces = times.flatMap((t): ReadonlyArray<Piece> => {
+            const days = clockDays({ ...t, pauses: pauses.filter((p) => p.timerId === t.id) });
+            return days.map((d, i) => ({
+              ...d,
+              timerId: t.id,
+              kind: t.kind,
+              operatorCode: t.operatorCode,
+              last: i === days.length - 1,
+            }));
+          });
+          yield* requireBelievable(pieces.filter((p) => p.timerId === timer.id));
+          const hoursIn = (rows: ReadonlyArray<Piece>, kind: TimerKind) =>
+            hoursOf(rows.reduce((sum, p) => (p.kind === kind ? sum + p.seconds : sum), 0));
+          const pointAt = (booking: number, rows: ReadonlyArray<Piece>) => {
+            const ids = rows.flatMap((p) => (p.last ? [p.timerId] : []));
+            return ids.length === 0
+              ? Effect.void
+              : sql`UPDATE production_timers SET booking_id = ${booking} WHERE id IN ${sql.in(ids)}`;
+          };
           // The last shift's time is its own operator's, on the day they ran it.
-          const own = times.find((t) => t.id === timer.id)!;
-          const shiftOf = (t: (typeof times)[number]) => `${t.operatorCode} ${t.stoppedOn}`;
-          const mine = times.filter((t) => shiftOf(t) === shiftOf(own));
-          const others = [...new Set(times.map(shiftOf))].filter((key) => key !== shiftOf(own));
+          const own = pieces.find((p) => p.timerId === timer.id && p.last)!;
+          const shiftOf = (p: Piece) => `${p.operatorCode} ${p.day}`;
+          const mine = pieces.filter((p) => shiftOf(p) === shiftOf(own));
+          const others = [...new Set(pieces.map(shiftOf))].filter((key) => key !== shiftOf(own));
+          /** What this timer ran before midnight, booked on that day. */
+          let before: ProductionBooking | null = null;
           for (const key of others) {
-            const shift = times.filter((t) => shiftOf(t) === key);
+            const shift = pieces.filter((p) => shiftOf(p) === key);
             const setupHours = hoursIn(shift, "setup");
             const runHours = hoursIn(shift, "run");
-            if (setupHours + runHours <= 0) {
+            const downHours = hoursIn(shift, "down");
+            if (setupHours + runHours + downHours <= 0) {
               // Too short to book by itself: it goes with this stop, as it always has.
               mine.push(...shift);
               continue;
             }
-            const last = shift.at(-1)!;
-            const booked = yield* bookings.book({
-              operationId: timer.operationId,
-              operatorCode: last.operatorCode,
-              goodQty: 0,
-              setupHours,
-              runHours,
-              bookedAt: last.stoppedAt,
-              completeOperation: false,
-              idempotencyKey: `timer:${last.id}`,
-              notes: "Stopped for now",
-            });
-            yield* sql`
-              UPDATE production_timers SET booking_id = ${booked.id}
-              WHERE id IN ${sql.in(shift.map((t) => t.id))}
-            `;
+            const end = shift.at(-1)!;
+            const part = shift.find((p) => !p.last);
+            const ofThis = shift.some((p) => p.timerId === timer.id);
+            const booked = yield* bookings.book(
+              {
+                operationId: timer.operationId,
+                operatorCode: end.operatorCode,
+                goodQty: 0,
+                setupHours,
+                runHours,
+                ...(downHours > 0 ? { downHours } : {}),
+                // Only this timer can be downtime: it is never kept for later.
+                ...(downHours > 0 && timer.downtimeReasonCode !== null
+                  ? { downtimeReasonCode: timer.downtimeReasonCode }
+                  : {}),
+                bookedAt: end.until,
+                completeOperation: false,
+                idempotencyKey: end.last
+                  ? `timer:${end.timerId}`
+                  : `timer:${end.timerId}:${end.day}`,
+                notes: ofThis
+                  ? `Before midnight; it stopped on ${dateText(own.day)}`
+                  : "Stopped for now",
+              },
+              part === undefined ? {} : { timerId: part.timerId },
+            );
+            if (ofThis) before = booked;
+            yield* pointAt(booked.id, shift);
           }
           const hours: Record<TimerKind, number> = {
             setup: hoursIn(mine, "setup"),
@@ -525,7 +601,7 @@ export class TimerService extends Context.Service<
             scrapQty <= 0 &&
             input.completeOperation !== true;
           const booking = nothing
-            ? null
+            ? before
             : yield* bookings.book({
                 operationId: timer.operationId,
                 operatorCode: timer.operatorCode,
@@ -551,10 +627,7 @@ export class TimerService extends Context.Service<
                 ...(input.notes !== undefined ? { notes: input.notes } : {}),
               });
           if (booking !== null) {
-            yield* sql`
-              UPDATE production_timers SET booking_id = ${booking.id}
-              WHERE id IN ${sql.in(mine.map((t) => t.id))}
-            `;
+            yield* pointAt(booking.id, mine);
           }
           // Read again once its timers point at it: they hold who else worked it.
           const booked =
@@ -588,6 +661,40 @@ export class TimerService extends Context.Service<
         });
       });
 
+      /**
+       * Moving a start back over time other clocks counted on the machine would book those hours
+       * twice: asked about once (`BookedTime`), since the other clock may be the wrong one. Steps
+       * that run side by side are meant to overlap. Hours typed in by hand have no times to check.
+       */
+      const requireUnbooked = Effect.fn("TimerService.requireUnbooked")(function* (
+        timer: TimerRow,
+        startedAt: Date,
+      ) {
+        const line = yield* Effect.orDie(floor.line(timer.machineCode));
+        const over = yield* sql`
+          SELECT min(u.machine_code) AS "machineCode", o.wo_no AS "woNo",
+                 sum(extract(epoch FROM least(u.stopped_at, ${timer.startedAt}::timestamptz)
+                       - greatest(u.started_at, ${startedAt}::timestamptz)))::float8 AS seconds
+          FROM production_timers u JOIN job_operations o ON o.id = u.job_operation_id
+          WHERE u.machine_code IN ${sql.in(line.machines.map((m) => m.code))}
+            AND u.id <> ${timer.id} AND NOT u.discarded
+            AND (u.booking_id IS NOT NULL OR u.held)
+            AND NOT (u.multi_op AND ${timer.multiOp}::boolean)
+            AND u.stopped_at > ${startedAt}::timestamptz
+            AND u.started_at < ${timer.startedAt}::timestamptz
+          GROUP BY o.wo_no ORDER BY min(u.started_at)
+        `.pipe(Effect.flatMap(decodeBooked), Effect.orDie);
+        const minutes = Math.round(over.reduce((sum, row) => sum + row.seconds, 0) / 60);
+        // A start is typed to the minute, so it may touch the clock before it.
+        if (minutes < 2) return;
+        const jobs = over.map((row) => row.woNo).join(", ");
+        return yield* new InvalidState({
+          entity: BOOKED_TIME,
+          key: String(timer.id),
+          message: `${line.code} already has ${Math.floor(minutes / 60)} h ${minutes % 60} min counted after that start, on job ${jobs}: those hours would be booked twice.`,
+        });
+      });
+
       const update = Effect.fn("TimerService.update")(function* (input: UpdateTimerInput) {
         yield* references.checkAll([
           ["operatorCode", "operator", input.operatorCode],
@@ -600,6 +707,14 @@ export class TimerService extends Context.Service<
           if (input.startedAt !== undefined && input.startedAt > timer.now) {
             return yield* new ValidationFailed({ message: "a timer cannot start in the future" });
           }
+          if (input.startedAt !== undefined) {
+            const ago = (timer.now.getTime() - input.startedAt.getTime()) / 1000;
+            if (ago > LIMITS.hours * 3600) {
+              return yield* new ValidationFailed({
+                message: `that start is ${hoursText(ago)} hours ago: check the date and the year`,
+              });
+            }
+          }
           if (
             input.startedAt !== undefined &&
             timer.firstPausedAt !== null &&
@@ -611,6 +726,13 @@ export class TimerService extends Context.Service<
           }
           if (kind === "down" && timer.pausedAt !== null) {
             return yield* timerState(timer.id, "resume the timer before making it downtime");
+          }
+          if (
+            input.startedAt !== undefined &&
+            input.startedAt < timer.startedAt &&
+            input.overBooked !== true
+          ) {
+            yield* requireUnbooked(timer, input.startedAt);
           }
           const reason =
             kind !== "down"
@@ -714,6 +836,9 @@ export class TimerService extends Context.Service<
             );
           }
           const stoppedAt = yield* stopTime(timer, input.stoppedAt);
+          yield* requireBelievable(
+            clockDays({ ...timer, stoppedAt, pauses: yield* pausesOf([timer.id]) }),
+          );
           yield* close(timer, stoppedAt, { held: true, key: input.idempotencyKey });
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* Effect.orDie(floor.timer(input.timerId));

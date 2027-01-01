@@ -19,3 +19,25 @@ export const madeOnProblem = (madeOn: string): string | null =>
     : madeOn > todayIso()
       ? "The day it was made can't be in the future."
       : null;
+
+/**
+ * Why a "Made on" date looks wrong: the work would be on a day before its job was raised, most
+ * often last year's date typed in January. Null when it looks right.
+ */
+export const madeOnDoubt = (
+  madeOn: string,
+  jobs: ReadonlyArray<{ readonly woNo: number; readonly raisedOn?: string | undefined }>,
+): string | null => {
+  const early = new Map(
+    jobs.flatMap((j) =>
+      j.raisedOn !== undefined && madeOn < j.raisedOn ? [[j.woNo, j.raisedOn] as const] : [],
+    ),
+  );
+  const [first] = early;
+  if (first === undefined) return null;
+  return early.size === 1
+    ? `Made on ${formatDate(madeOn)} is before job ${first[0]} was raised, on ${formatDate(first[1])}.`
+    : `Made on ${formatDate(madeOn)} is before ${early.size} of these jobs were raised: ${[
+        ...early.keys(),
+      ].join(", ")}.`;
+};

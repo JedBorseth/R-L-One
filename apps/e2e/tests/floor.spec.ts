@@ -64,8 +64,16 @@ async function backdate(request: APIRequestContext, machineCode: string, minutes
   await rpc(request, "updateTimer", {
     timerId: timer.id,
     startedAt: new Date(Date.now() - minutes * 60_000).toISOString(),
+    // Over what the test timed there a moment ago, which the office would be asked about.
+    overBooked: true,
   });
 }
+
+/** Hours booked in all: a clock that ran past the plant's midnight is booked on both days. */
+const totalHours = (
+  bookings: ReadonlyArray<{ readonly setupHours: number; readonly runHours: number }>,
+  kind: "setupHours" | "runHours",
+) => bookings.reduce((sum, b) => sum + b[kind], 0);
 
 /** Types like a barcode scanner: a burst of keys and Enter, wherever the focus is. */
 const scan = (page: Page, text: string) =>
@@ -352,12 +360,11 @@ test("books counts while the run keeps going, and looks ahead at another job", a
   await expect(page.getByRole("timer")).toBeVisible();
 
   // The office takes 50 back: the correction has no operator, so the tablet says who made it.
-  const { bookings } = await rpc<{ bookings: ReadonlyArray<{ id: number }> }>(
-    request,
-    "getWorksOrder",
-    { woNo },
-  );
-  await rpc(request, "correctBooking", { bookingId: bookings[0]!.id, goodQty: -50 });
+  const { bookings } = await rpc<{
+    bookings: ReadonlyArray<{ id: number; goodQty: number }>;
+  }>(request, "getWorksOrder", { woNo });
+  const counted = bookings.find((b) => b.goodQty > 0)!;
+  await rpc(request, "correctBooking", { bookingId: counted.id, goodQty: -50 });
   await page.reload();
   const correction = page
     .getByRole("region", { name: "Booked here" })
@@ -492,9 +499,10 @@ test("the office sees a running timer, corrects it and stops it", async ({ page,
   await expect(row).toHaveCount(0);
   const { bookings, status } = await bookingsOf(request, woNo);
   expect(status).toBe("in_progress");
-  expect(bookings).toHaveLength(1);
-  expect(bookings[0]).toMatchObject({ goodQty: 250, operatorCode: `ZZCO${code.slice(-4)}` });
-  expect(bookings[0]!.runHours).toBeCloseTo(1.5, 1);
+  expect(bookings.filter((b) => b.goodQty !== 0)).toMatchObject([
+    { goodQty: 250, operatorCode: `ZZCO${code.slice(-4)}` },
+  ]);
+  expect(totalHours(bookings, "runHours")).toBeCloseTo(1.5, 1);
 
   // A timer started by mistake is thrown away without booking.
   await rpc(request, "startTimer", { machineCode, operationId, kind: "setup", operatorCode });
@@ -502,7 +510,7 @@ test("the office sees a running timer, corrects it and stops it", async ({ page,
   await row.getByRole("button", { name: "Discard" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
   await expect(row).toHaveCount(0);
-  expect((await bookingsOf(request, woNo)).bookings).toHaveLength(1);
+  expect((await bookingsOf(request, woNo)).bookings).toHaveLength(bookings.length);
 });
 
 test("stopping a run in the office completes the step, stopping a setup does not", async ({
@@ -721,8 +729,7 @@ test("pauses the clock, resumes it, and books the time without the pauses", asyn
   await page.getByRole("button", { name: "Stop & book" }).click();
   await expect(page.getByRole("timer")).toHaveCount(0);
   const booked = await bookingsOf(request, woNo);
-  expect(booked.bookings).toHaveLength(1);
-  expect(booked.bookings[0]!.setupHours).toBeCloseTo(0.5, 1);
+  expect(totalHours(booked.bookings, "setupHours")).toBeCloseTo(0.5, 1);
 
   // Stop for now: the machine is free, nothing is booked, and the time is kept for the job.
   await rpc(request, "startTimer", { machineCode, operationId, kind: "run", operatorCode });
@@ -732,7 +739,7 @@ test("pauses the clock, resumes it, and books the time without the pauses", asyn
   await page.getByRole("dialog").getByRole("button", { name: "Stop for now" }).click();
   await expect(page.getByRole("timer")).toHaveCount(0);
   await expect(page.getByText("20 min stopped for now earlier")).toBeVisible();
-  expect((await bookingsOf(request, woNo)).bookings).toHaveLength(1);
+  expect((await bookingsOf(request, woNo)).bookings).toHaveLength(booked.bookings.length);
 });
 
 test("planning's notice pops up on the tablet until it is closed there", async ({
