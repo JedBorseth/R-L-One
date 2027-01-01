@@ -43,7 +43,8 @@ the roll, 0% waste`.
 - **Overs** add to the roll to order, not to the price.
 - The same sheet on a **Sheeter & laminating** quote is often cheaper, most of all on a short run: that
   type leaves out the roll's trim, the sheeter's set-up and the small-run charges. It says what the
-  pad would be when the two differ.
+  pad would be when the two differ, and at which margin: type the same one on the pad quote to get
+  that price.
 - The price covers the whole roll width, so the trim is paid for. The waste percentage and small-run
   charges are the ones other pads take.
 - **The pad doesn't fit**: it is wider than every roll listed, or longer than the longest cut. Type

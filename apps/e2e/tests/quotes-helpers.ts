@@ -96,13 +96,13 @@ export async function newPriceBook(request: APIRequestContext) {
 
 /**
  * A board grade only this test quotes ("ECT" + six random digits, C flute), a mill that sells
- * it, and a price book for it from that mill, or from the supplier `pricedBy`. Returns the
- * grade key and the book's code.
+ * it, and a price book for it from that mill, or from the supplier `pricedBy`. The mill's name ends
+ * in `nameEnd`. Returns the grade key and the book's code.
  */
-export async function boardOnFile(request: APIRequestContext, pricedBy?: string) {
+export async function boardOnFile(request: APIRequestContext, pricedBy?: string, nameEnd = "") {
   const grade = `ECT${100000 + Math.floor(Math.random() * 899999)}`;
   const mill = testCode(10);
-  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
+  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}${nameEnd}` });
   const material = await rpc<{ id: number }>(request, "createMaterial", {
     grade: `${grade} C`,
     description: "ZZ e2e board",

@@ -12,11 +12,14 @@ test.use({ storageState: STAFF_STATE });
 
 /**
  * An old die cut with one made-up machine step, a live order and 500 in stock, and a correction
- * somebody began as a new version and never approved.
+ * somebody began as a new version and never approved. Its board is bought from a mill that is not
+ * the one whose prices a quote of it takes.
  */
 async function oldDieCut(request: APIRequestContext) {
   const { code } = await newCustomer(request);
-  const { supplierMaterialId } = await boardOnFile(request);
+  const priced = testCode(10);
+  await rpc(request, "createSupplier", { code: priced, name: `ZZ Mill ${priced}` });
+  const { supplierMaterialId, mill } = await boardOnFile(request, priced);
   const machineCode = `ZZ${testCode(6).slice(-4)}`;
   await rpc(request, "createMachine", {
     code: machineCode,
@@ -59,6 +62,8 @@ async function oldDieCut(request: APIRequestContext) {
     next: `${specNo}.2`,
     machine: `ZZ Guillotine ${machineCode}`,
     machineCode,
+    boughtFrom: `ZZ Mill ${mill}`,
+    pricedOn: `ZZ Mill ${priced}`,
   };
 }
 
@@ -67,7 +72,8 @@ test("rebuilds an old item from a quote of it, on the same item number", async (
   request,
 }) => {
   test.setTimeout(90_000);
-  const { specNo, pending, next, machine, machineCode } = await oldDieCut(request);
+  const { specNo, pending, next, machine, machineCode, boughtFrom, pricedOn } =
+    await oldDieCut(request);
 
   await page.goto(`/specs/${specNo}`);
   await page.getByRole("button", { name: "Rebuild from quote" }).click({ timeout: 15_000 });
@@ -108,6 +114,11 @@ test("rebuilds an old item from a quote of it, on the same item number", async (
   const apply = page.getByRole("dialog");
   const table = apply.getByRole("region", { name: "Old against new" });
   await expect(table).toContainText(`${next} (new)`, { timeout: 15_000 });
+  // It keeps the item's board, and says that is not the mill the quote was priced on.
+  await expect(apply.getByRole("combobox", { name: "Board" })).toContainText(boughtFrom);
+  await expect(apply.getByRole("note", { name: "Not the board priced" })).toContainText(
+    `priced on ${pricedOn}, and this buys from ${boughtFrom}`,
+  );
   // The old step a die cut quote does not have is named, and what stays is a tick away.
   await expect(table).toContainText(`${machine} step`);
   await table.getByRole("button", { name: keep }).click();
