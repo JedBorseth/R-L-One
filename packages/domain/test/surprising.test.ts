@@ -19,7 +19,8 @@ describe("what is asked about before a line is saved", () => {
     expect(doubtsAbout(line)).toEqual([]);
     expect(doubtsAbout({ ...line, quantity: 5_000, value: 10_000 })).toEqual([]);
     // Few pieces are ordinary, however few the item has gone out in before.
-    expect(doubtsAbout({ ...line, quantity: 1_000, value: 2_000, most: 20 })).toEqual([]);
+    expect(doubtsAbout({ ...line, quantity: 5_000, value: 10_000, most: 20 })).toEqual([]);
+    expect(doubtsAbout({ ...line, quantity: 5_001, value: 10_002, most: 20 })).toHaveLength(1);
     expect(
       doubtsAbout({
         name: "ZZNEW",

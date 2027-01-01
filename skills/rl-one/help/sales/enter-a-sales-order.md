@@ -98,7 +98,7 @@ saved yet.
 - **Go back and change it** returns to the form with everything as you typed it.
 - **Yes, save it** saves it as it is. You are asked once, however many lines are in the question.
 
-It asks about a quantity or price more than 10 times the highest before, a line over $250,000, a
+It asks about a quantity (above 5,000) or a price more than 10 times the highest before, a line over $250,000, a
 single charge over $25,000, and a quantity over 100,000 or a price each over $1,000 on something never
 ordered. Changing a date or a PO number on a big line doesn't ask again. A number too big to be meant
 at all (a quantity over 10,000,000) is refused at the box, which says the most it takes.

@@ -29,7 +29,7 @@ export const SANE = {
 } as const;
 
 /** Up to this many pieces is an ordinary order, however few the item has gone out in before. */
-const ORDINARY = 1_000;
+const ORDINARY = 5_000;
 
 /** What one line can't come to: near what the database holds. */
 const TOO_MUCH = 100_000_000_000;

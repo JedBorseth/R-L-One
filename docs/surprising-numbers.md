@@ -10,7 +10,7 @@ The rule is in one place, `packages/domain/src/Surprising.ts`, for the screens a
 
 | Number | Asked about when |
 | --- | --- |
-| Quantity of an order or PO line | Over 10 times the most ever ordered of that item (or quoted in its price breaks), once above 1,000. With nothing on record: over 100,000 |
+| Quantity of an order or PO line | Over 10 times the most ever ordered of that item (or quoted in its price breaks), once above 5,000. With nothing on record: over 100,000 |
 | Price each | Over 10 times the highest it has had. With nothing on record: over $1,000 for each of ten or more, $25,000 for fewer |
 | What a line, or a price break on a quote, comes to | Over $250,000 |
 | One charge (die, plates, freight) | Over $25,000 |
