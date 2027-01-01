@@ -84,6 +84,7 @@ import {
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { useRememberRecordList } from "@/lib/record-list";
 import { code, onlyParams } from "@/lib/search-params";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { orderBookPaging, orderBookSummaryQuery } from "@/rpc/orders";
 
@@ -229,7 +230,7 @@ const iso = (value: string) => value as IsoDate;
 
 function OrderStats() {
   const prices = useAccess().can("prices.view");
-  const today = todayIso();
+  const today = useToday();
   // One small summary instead of the open orders, six months of orders and every overdue
   // line. It covers twelve months, like the dashboard's, so the two share one result.
   const result = useAtomValue(orderBookSummaryQuery(today, 12));
@@ -612,8 +613,9 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
           : ` for ${repName(rep)}`;
   const query = useServerListQuery();
 
+  const today = useToday();
+
   const payload = useMemo((): PagedPayload<"pageSalesOrders"> => {
-    const today = todayIso();
     const { status, acknowledgement, stage, priceFlags } = query.filters;
     return {
       ...(view === "open" ? { status: "open" as const } : {}),
@@ -634,7 +636,7 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
         ? { sort: query.sort as { by: (typeof salesOrderSorts)[number]; desc: boolean } }
         : {}),
     };
-  }, [view, range, query, repCodes, search.starred]);
+  }, [view, range, query, repCodes, search.starred, today]);
 
   const prices = useAccess().can("prices.view");
   const mayEmail = useMayEmail("acknowledgement");

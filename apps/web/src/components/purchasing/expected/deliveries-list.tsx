@@ -20,7 +20,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { addDays, date, formatNumber, todayIso } from "@/lib/format";
+import { addDays, date, formatNumber } from "@/lib/format";
+import { useToday } from "@/lib/today";
 import { deliveryUnit } from "@/lib/units";
 import { DetailsDialog, EtaDialog, EtaHistoryDialog } from "./dialogs";
 import {
@@ -51,7 +52,7 @@ export function DeliveriesList({
   readonly sort: Sort;
   readonly canEdit: boolean;
 }) {
-  const today = todayIso();
+  const today = useToday();
   const tomorrow = addDays(today, 1);
   const arranged = useMemo(() => arrange(rows, today, sort), [rows, today, sort]);
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());

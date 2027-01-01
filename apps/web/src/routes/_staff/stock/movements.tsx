@@ -14,13 +14,14 @@ import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
 import { date, dateTime, label, money, price, qty, stockReference, text } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
-import { day, literal, number, searchParams } from "@/lib/search-params";
+import { boolean, day, literal, number, searchParams } from "@/lib/search-params";
 
 const movementsSearch = searchParams({
   part: number,
   type: literal(stockMovementTypes),
   from: day,
   to: day,
+  oldest: boolean,
 });
 
 export const Route = createFileRoute("/_staff/stock/movements")({
@@ -121,8 +122,21 @@ function MovementsPage() {
       ...(search.type ? { type: search.type } : {}),
       ...(search.from ? { from: search.from as IsoDate } : {}),
       ...(search.to ? { to: search.to as IsoDate } : {}),
+      ...(search.oldest ? { oldestFirst: true } : {}),
     },
     { rowKey: (m) => m.id },
+  );
+
+  const shown = (showCosts ? columns : columnsWithoutCosts).map((column) =>
+    column.header === "Date"
+      ? {
+          ...column,
+          serverSort: {
+            sorted: search.oldest ? ("asc" as const) : ("desc" as const),
+            onSort: () => setSearch({ oldest: search.oldest ? undefined : true }),
+          },
+        }
+      : column,
   );
 
   return (
@@ -155,7 +169,7 @@ function MovementsPage() {
               <DataTable
                 rows={rows}
                 exportAs="stock-movements"
-                columns={showCosts ? columns : columnsWithoutCosts}
+                columns={shown}
                 rowKey={(m) => m.id}
                 empty="No movements match."
               />

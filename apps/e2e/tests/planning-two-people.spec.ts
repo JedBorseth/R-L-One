@@ -238,3 +238,37 @@ test("a job is put first on its day, and the week shows every working day with i
   await page.getByRole("radio", { name: "Hours" }).click();
   await expect(page.locator(`tr[data-hours-line="${down}"]`)).toContainText("0 of 2 done");
 });
+
+test("a closed day says where the job goes before it is planned there", async ({
+  page,
+  request,
+}) => {
+  const { down } = await twoMachines(request);
+  const { woNo, plannedOn } = await plannedJob(request, down);
+  const closed = addDays(plannedOn, 7);
+  await rpc(request, "setCalendarDay", {
+    machineCode: down,
+    day: closed,
+    hours: 0,
+    dayClass: "closed",
+    note: "ZZ closed",
+  });
+
+  await page.goto("/planning");
+  await card(page, down, woNo).hover();
+  await lane(page, down)
+    .getByRole("button", { name: `Actions: job ${woNo}` })
+    .click();
+  await page.getByRole("menuitem", { name: "Change day…" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Day", { exact: true }).fill(closed);
+  await expect(
+    dialog.getByText(new RegExp(`is closed on \\w+ ${shown(closed)}: the job goes to`)),
+  ).toBeVisible();
+  const plan = dialog.getByRole("button", { name: /^Plan on/ });
+  await expect(plan).not.toContainText(shown(closed));
+  const said = (await plan.textContent())!.slice(-8);
+  await plan.click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => shown((await stepOf(request, woNo)).plannedOn!)).toBe(said);
+});

@@ -19,6 +19,7 @@ import {
   fromScheduled,
   fromUnplanned,
   isMonday,
+  landsOn,
   laneDropDay,
   lanePosition,
   mondayOf,
@@ -270,6 +271,7 @@ describe("buildLanes", () => {
     pending: ReadonlyMap<number, PendingMove> = new Map(),
   ) =>
     buildLanes({
+      today: "2033-03-01",
       machines,
       schedule: schedule(operations),
       unplanned: waiting,
@@ -320,8 +322,32 @@ describe("buildLanes", () => {
   });
 });
 
+describe("landsOn", () => {
+  const load = (capacityHours: number, catchUp = false) => ({ capacityHours, catchUp });
+  const days = new Map([
+    ["2033-03-11", load(0)],
+    ["2033-03-12", load(0)],
+    ["2033-03-13", load(0)],
+    ["2033-03-14", load(8, true)],
+    ["2033-03-15", load(9.5)],
+    ["2033-03-16", load(0)],
+  ]);
+
+  it("is the day itself when open, a catch-up day too, else the next normal day", () => {
+    expect(landsOn(days, "2033-03-15")).toBe("2033-03-15");
+    expect(landsOn(days, "2033-03-14")).toBe("2033-03-14");
+    expect(landsOn(days, "2033-03-11")).toBe("2033-03-15");
+  });
+
+  it("is not guessed past the days fetched", () => {
+    expect(landsOn(days, "2033-03-16")).toBeNull();
+    expect(landsOn(days, "2033-04-01")).toBeNull();
+  });
+});
+
 describe("dropping in a lane", () => {
   const lane = buildLanes({
+    today: "2033-03-01",
     machines,
     schedule: schedule([
       planned(1, "JSP", "2033-03-08", { sequenceOnDay: 1 }),
@@ -477,6 +503,7 @@ describe("finished steps", () => {
 
   it("are in their lane apart, and are never moved with the rest", () => {
     const { lanes } = buildLanes({
+      today: "2033-03-01",
       machines,
       schedule: schedule(ops),
       unplanned: [],
@@ -492,6 +519,19 @@ describe("finished steps", () => {
         (i) => i.operationId,
       ),
     ).toEqual([1]);
+  });
+
+  it("leave the lanes once their day has passed, and still count in the week's figures", () => {
+    const lane = buildLanes({
+      today: "2033-03-09",
+      machines,
+      schedule: schedule(ops),
+      unplanned: [],
+      pending: new Map(),
+      showAllMachines: false,
+    }).lanes.find((l) => l.code === "GL1")!;
+    expect(lane.done).toEqual([]);
+    expect(lane.days.get("2033-03-08")?.plannedHours).toBe(2);
   });
 
   it("set what was planned beside what was booked, a Saturday worked included", () => {

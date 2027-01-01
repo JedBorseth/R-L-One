@@ -6,7 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalendarDaysIcon, ExternalLinkIcon, LockIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { mondayOf } from "@/components/planning/model";
+import { landsOn, mondayOf } from "@/components/planning/model";
 import { ShiftList, shiftsOf, usePlanSaved } from "@/components/planning/plan-shifts";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -73,6 +73,7 @@ const dayWarnings = ({
   day,
   today,
   load,
+  lands,
   board,
 }: {
   readonly job: WorksOrder;
@@ -80,12 +81,14 @@ const dayWarnings = ({
   readonly day: string;
   readonly today: string;
   readonly load: { readonly plannedHours: number; readonly capacityHours: number } | undefined;
+  /** The day it goes on instead when its machine is closed; null when not known. */
+  readonly lands: string | null;
   readonly board: JobBoardStatus | undefined;
 }): ReadonlyArray<string> => {
   const notes: Array<string> = [];
   if (load?.capacityHours === 0) {
     notes.push(
-      `${op.machineCode} is closed on ${formatDate(day)}: the step goes on its next working day.`,
+      `${op.machineCode} is closed on ${formatDate(day)}: the step goes ${lands === null ? "on its next working day" : `to ${formatDate(lands)}`}.`,
     );
   } else if (load !== undefined) {
     const after = load.plannedHours + (op.plannedOn === day ? 0 : op.estimatedHours);
@@ -251,7 +254,17 @@ function PlanForm({
   const changed = !movedSince && day !== null && (day !== op.plannedOn || locked !== op.dateLocked);
   const later = day === null ? { toMove: [], locked: [] } : laterSteps(ops, op, day);
   const warnings =
-    day === null ? [] : dayWarnings({ job, op, day, today, load: loadOf.get(day), board });
+    day === null
+      ? []
+      : dayWarnings({
+          job,
+          op,
+          day,
+          today,
+          load: loadOf.get(day),
+          lands: landsOn(loadOf, day),
+          board,
+        });
 
   // Where they would go, said before anything is saved.
   const preview = useAtomValue(

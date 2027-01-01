@@ -49,6 +49,11 @@ export interface Column<T> {
    */
   sort?: (row: T) => string | number | Date | null | undefined;
   /**
+   * For a column the server sorts the whole list by, so it can be sorted while there are more
+   * rows to come: how the rows are sorted now, and what its heading does.
+   */
+  serverSort?: { readonly sorted: "asc" | "desc"; readonly onSort: () => void };
+  /**
    * What the column writes to the file of a table with `exportAs`, when that is not what it
    * sorts by: a value, or columns of their own for a cell that shows several facts. A column
    * with no `sort` needs it to be in the file at all.
@@ -257,6 +262,10 @@ export function DataTable<T>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [given, sorting, sortBy === undefined],
   );
+  const serverSortOf = (column: Column<T>) =>
+    sortBy === undefined ? column.serverSort : undefined;
+  const canSortBy = (column: Column<T>) =>
+    column.serverSort !== undefined || (column.sort !== undefined && canSort);
   const sortedAs = (column: string) =>
     sortBy === undefined || sorting?.column !== column
       ? undefined
@@ -373,12 +382,12 @@ export function DataTable<T>({
                   data-col={id}
                   title={column.hint}
                   aria-sort={
-                    column.sort && canSort
+                    canSortBy(column)
                       ? {
                           asc: "ascending" as const,
                           desc: "descending" as const,
                           none: "none" as const,
-                        }[sortedAs(id) ?? "none"]
+                        }[sortedAs(id) ?? serverSortOf(column)?.sorted ?? "none"]
                       : undefined
                   }
                   className={cn(
@@ -391,11 +400,16 @@ export function DataTable<T>({
                     column.className,
                   )}
                 >
-                  {column.sort && canSort ? (
+                  {canSortBy(column) ? (
                     <SortHeading
-                      sorted={sortedAs(id)}
+                      sorted={sortedAs(id) ?? serverSortOf(column)?.sorted}
                       right={column.numeric}
-                      onSort={() => nextSort(id)}
+                      onSort={() => {
+                        if (column.serverSort === undefined) return nextSort(id);
+                        setSorting(undefined);
+                        // Sorted by another column, this one first goes back to the list's order.
+                        if (sortBy === undefined) column.serverSort.onSort();
+                      }}
                     >
                       {column.header}
                     </SortHeading>

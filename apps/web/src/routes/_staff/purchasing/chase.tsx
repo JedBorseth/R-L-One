@@ -18,9 +18,10 @@ import { QueryView } from "@/components/query-view";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { addDays, date, daysBetween, formatDate, formatDue, qty, todayIso } from "@/lib/format";
+import { addDays, date, daysBetween, formatDate, formatDue, qty } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { boolean, number, searchParams, string } from "@/lib/search-params";
+import { useToday } from "@/lib/today";
 import { purchaseLineText, purchaseUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { expectedDeliveriesKey } from "@/rpc/expected-deliveries";
@@ -195,7 +196,7 @@ function ChaseListPage() {
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-  const today = todayIso();
+  const today = useToday();
   const mayRedate = useAccess().canCall("setExpectedDeliveryEta");
   const [redating, setRedating] = useState<PurchaseOrderBookLine | null>(null);
   const redatedJobRuns = useBoardRunsOn(redating?.worksOrderNo ?? null);

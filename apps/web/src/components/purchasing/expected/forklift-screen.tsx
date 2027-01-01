@@ -16,7 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
-import { addDays, date, formatNumber, todayIso } from "@/lib/format";
+import { addDays, date, formatNumber } from "@/lib/format";
+import { useToday } from "@/lib/today";
 import { deliveryUnit } from "@/lib/units";
 import { expectedDeliveriesAtom } from "@/rpc/expected-deliveries";
 import {
@@ -39,7 +40,7 @@ import { ReceiveButton } from "./receive-button";
 export function ForkliftScreen() {
   const access = useAccess();
   const canReceive = access.can("goods.receive") && access.canCall("getPurchaseOrder");
-  const today = todayIso();
+  const today = useToday();
   const tomorrow = addDays(today, 1);
   const atom = expectedDeliveriesAtom({ to: tomorrow as IsoDate });
   const result = useAtomValue(atom);

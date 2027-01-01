@@ -44,15 +44,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
-import {
-  addDays,
-  daysBetween,
-  formatInteger,
-  formatMoney,
-  formatMoneyCompact,
-  todayIso,
-} from "@/lib/format";
+import { addDays, daysBetween, formatInteger, formatMoney, formatMoneyCompact } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import {
   outstandingLinesAtom,
@@ -213,7 +207,7 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
   // Supplier prices are costs: without `costs.view` the server sends them blank.
   const showCosts = useAccess().can("costs.view");
   const { picked, pick, clear } = usePicked();
-  const today = todayIso();
+  const today = useToday();
   const query = useServerListQuery({ columnFilters: startFilters, sorting: [] });
   const payload = useMemo((): PagedPayload<"pagePurchaseOrders"> => {
     const { type, status, sent } = query.filters;

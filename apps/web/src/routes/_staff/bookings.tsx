@@ -23,9 +23,10 @@ import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { downloadCsv } from "@/lib/csv";
-import { date, dateTime, qty, text, todayIso } from "@/lib/format";
+import { date, dateTime, qty, text } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { day, searchParams, string } from "@/lib/search-params";
+import { useToday } from "@/lib/today";
 import { machineJobsQuery } from "@/rpc/production";
 
 const bookingsSearch = searchParams({
@@ -206,7 +207,7 @@ function MachineJobs({
   readonly through: string | undefined;
   readonly onThroughChange: (through: string | undefined) => void;
 }) {
-  const today = todayIso();
+  const today = useToday();
   const day = through ?? today;
   const atom = machineJobsQuery(machineCode, day as IsoDate);
   const result = useAtomValue(atom);

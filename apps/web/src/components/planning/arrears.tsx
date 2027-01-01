@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { IsoDate, ScheduledOperation } from "@rl-one/domain";
+import type { IsoDate, Machine, MachineSchedule, ScheduledOperation } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { HistoryIcon } from "lucide-react";
@@ -34,12 +34,27 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, formatInteger } from "@/lib/format";
 import { planArrearsQuery, productionKey, rescheduleArrearsAtom } from "@/rpc/production";
+import { landsOn, resourceOf } from "./model";
 import { useBulkPlanSaved } from "./plan-shifts";
 import { useSeenSteps } from "./seen-steps";
 import { SeenTag } from "./seen-tag";
 
 /** Every day there is, for a list that is not of some days: what it opened with is what was seen. */
 const ANY_DAY = { from: "0000-01-01", to: "9999-12-31" };
+
+type MachineDays = MachineSchedule["days"];
+
+/** The day each step goes on when moved to `day`: its machine's next working day, if closed then. */
+const landings = (days: MachineDays, machines: ReadonlyArray<Machine>) => {
+  const byCode = new Map(machines.map((m) => [m.code, m]));
+  const lines = new Map<string, Map<string, MachineDays[number]>>();
+  for (const d of days) {
+    const line = lines.get(d.machineCode) ?? new Map<string, MachineDays[number]>();
+    lines.set(d.machineCode, line.set(d.day, d));
+  }
+  return (step: ScheduledOperation, day: string): string =>
+    landsOn(lines.get(resourceOf(step.machineCode, byCode)) ?? new Map(), day) ?? day;
+};
 
 /**
  * Overdue steps (OrderlineBOX's Reschedule Works Order Arrears, PCKt020c): operations still to do
@@ -48,10 +63,15 @@ const ANY_DAY = { from: "0000-01-01", to: "9999-12-31" };
  */
 export function ArrearsButton({
   today,
+  days,
+  machines,
   open,
   onOpenChange: setOpen,
 }: {
   readonly today: string;
+  /** Each machine's hours on the days ahead: which ones are closed. */
+  readonly days: MachineDays;
+  readonly machines: ReadonlyArray<Machine>;
   /** The dialog, open: the dashboard's "Overdue steps" opens Planning on it. */
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -68,7 +88,15 @@ export function ArrearsButton({
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-4xl">
-          {open && <ArrearsForm rows={rows} today={today} onDone={() => setOpen(false)} />}
+          {open && (
+            <ArrearsForm
+              rows={rows}
+              today={today}
+              days={days}
+              machines={machines}
+              onDone={() => setOpen(false)}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </>
@@ -78,10 +106,14 @@ export function ArrearsButton({
 function ArrearsForm({
   rows,
   today,
+  days,
+  machines,
   onDone,
 }: {
   readonly rows: ReadonlyArray<ScheduledOperation>;
   readonly today: string;
+  readonly days: MachineDays;
+  readonly machines: ReadonlyArray<Machine>;
   readonly onDone: () => void;
 }) {
   const reschedule = useAtomSet(rescheduleArrearsAtom, { mode: "promiseExit" });
@@ -89,7 +121,14 @@ function ArrearsForm({
   const seen = useSeenSteps(ANY_DAY, rows);
   const picked = rows.filter((r) => seen.ticked(r));
   const saved = useBulkPlanSaved();
-  const [day, setDay] = useState(today);
+  const lands = landings(days, machines);
+  const [chosen, setDay] = useState<string | null>(null);
+  // Today, or the first day after it that one of these machines works.
+  const day = chosen ?? rows.map((r) => lands(r, today)).sort()[0] ?? today;
+  const moved = new Map<string, Array<ScheduledOperation>>();
+  for (const r of picked) moved.set(lands(r, day), [...(moved.get(lands(r, day)) ?? []), r]);
+  const [only] = moved.size === 1 ? [...moved.keys()] : [];
+  const words = only !== undefined ? date(only) : `${date(day)} or after`;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -117,10 +156,7 @@ function ArrearsForm({
       return;
     }
     const n = exit.value.moved.length;
-    saved(
-      `Moved ${formatInteger(n)} operation${n === 1 ? "" : "s"} to ${date(day)}`,
-      exit.value.undo,
-    );
+    saved(`Moved ${formatInteger(n)} operation${n === 1 ? "" : "s"} to ${words}`, exit.value.undo);
     onDone();
   };
 
@@ -199,9 +235,23 @@ function ArrearsForm({
           type="date"
           min={today}
           value={day}
-          onChange={(e) => setDay(e.target.value || today)}
+          onChange={(e) => setDay(e.target.value || null)}
         />
       </Field>
+      {[...moved].some(([on]) => on !== day) && (
+        <ul aria-label="Closed that day" className="text-warning-ink -mt-2 text-xs font-medium">
+          {[...moved].sort().map(
+            ([on, steps]) =>
+              on !== day && (
+                <li key={on}>
+                  {[...new Set(steps.map((s) => s.machineCode))].join(", ")} closed on {date(day)}:{" "}
+                  {formatInteger(steps.length)} step{steps.length === 1 ? " goes" : "s go"} to{" "}
+                  {date(on)}.
+                </li>
+              ),
+          )}
+        </ul>
+      )}
       <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
@@ -211,7 +261,7 @@ function ArrearsForm({
           disabled={busy || picked.length === 0 || !canCall("rescheduleArrears")}
           onClick={() => void submit()}
         >
-          Move {picked.length} to {date(day)}
+          Move {picked.length} to {words}
         </Button>
       </DialogFooter>
     </div>

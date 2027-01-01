@@ -30,7 +30,10 @@ Production / Planning, Manager, Admin) to move anything. Old links to the machin
 
 - Two tabs: **Board**, and **On order**, which lists stock bought that hasn't all come in
   ([Stock on order](stock-on-order.md)).
-- One line of figures: **Unscheduled**, **Planned this week**, **Utilisation**, **Crew**.
+- One line of figures: **Unscheduled**, **Planned this week**, **Utilisation**, **Crew**. **Planned this
+  week** is the whole week from Monday, finished steps counted, and reads the same on **Lanes**,
+  **Calendar** and **Hours**.
+- Left open overnight, the board moves **Today** on by itself at midnight.
 - **Lanes**: each lane shows the machine (and the sizes it carries, e.g. **JSP + JLP JMP**), how
   many jobs and hours are planned, how many are **behind** (planned before today) and waiting in
   the drawer, and the week's crew. A card shows the customer, **PO**, job number, part, the day it

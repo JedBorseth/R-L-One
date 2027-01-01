@@ -75,9 +75,9 @@ import {
   formatMoneyCompact,
   formatMoneyIn,
   formatNumber,
-  todayIso,
 } from "@/lib/format";
 import { followSearch, number, searchParams, string } from "@/lib/search-params";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import {
   confirmedDespatchesAtom,
@@ -584,7 +584,7 @@ const draftColumns = draftHelper.columns([
 /* -------------------------------------------------------------------------------------------- */
 
 function DespatchScreen() {
-  const today = todayIso();
+  const today = useToday();
   const { can, canCall } = useAccess();
   // Order lines only give the value ready, so staff who can't see prices skip the query.
   const prices = can("prices.view") && canCall("pageOrderLines");

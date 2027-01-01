@@ -23,7 +23,8 @@ import { DueDate } from "@/components/purchasing/po-meta";
 import { boardSize } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
-import { formatDate, formatInteger, formatNumber, todayIso } from "@/lib/format";
+import { formatDate, formatInteger, formatNumber } from "@/lib/format";
+import { useToday } from "@/lib/today";
 import { stockOnOrderQuery } from "@/rpc/queues";
 
 /**
@@ -225,7 +226,7 @@ function NextStep({ line }: { readonly line: StockOnOrderLine }) {
 
 /** How many lines are on order, for the view's tab. */
 export function OnOrderCount() {
-  const result = useAtomValue(stockOnOrderQuery(todayIso()));
+  const result = useAtomValue(stockOnOrderQuery(useToday()));
   if (!AsyncResult.isSuccess(result)) return null;
   return (
     <span className="bg-muted-foreground/15 rounded px-1.5 text-xs tabular">
@@ -235,7 +236,7 @@ export function OnOrderCount() {
 }
 
 export function OnOrderView() {
-  const result = useAtomValue(stockOnOrderQuery(todayIso()));
+  const result = useAtomValue(stockOnOrderQuery(useToday()));
   return (
     <Panel
       title="Stock on order"

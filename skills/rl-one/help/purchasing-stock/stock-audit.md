@@ -24,6 +24,9 @@ it the page says so). See [Adjust stock](adjust-stock.md); the adjustment then s
 
 ## Filters and columns
 
+The list is by **Date**, the latest first. Click **Date** to turn it round: the whole list is sorted, not
+only the rows loaded.
+
 Filter by **Type**, **From** / **To** dates (by **Date**) and part.
 
 Columns: **Date** (the day it happened, from its receipt, BOL, issue or adjustment; stock value at a

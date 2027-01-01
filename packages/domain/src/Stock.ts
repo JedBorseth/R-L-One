@@ -839,9 +839,14 @@ export class StockRpcs extends RpcGroup.make(
     payload: { ...listStockMovementsFilters, ...Paging },
     success: Schema.Array(StockMovement),
   }),
-  /** `listStockMovements` a page at a time, with no cap. */
+  /** `listStockMovements` a page at a time, with no cap, by the day each happened. */
   Rpc.make("pageStockMovements", {
-    payload: { ...listStockMovementsFilters, ...PageRequest },
+    payload: {
+      ...listStockMovementsFilters,
+      /** By the day it happened, the latest first unless `oldestFirst`. */
+      oldestFirst: Schema.optionalKey(Schema.Boolean),
+      ...PageRequest,
+    },
     success: ListPage(StockMovement),
   }),
   Rpc.make("stockValuation", {

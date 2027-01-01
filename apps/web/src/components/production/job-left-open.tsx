@@ -6,7 +6,7 @@ import { useState } from "react";
 import { JobLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { todayIso } from "@/lib/format";
+import { useToday } from "@/lib/today";
 import { whoCan } from "@/lib/who-can";
 import { queryIf } from "@/rpc/allowed";
 import { orderLineJobsQuery } from "@/rpc/production";
@@ -47,7 +47,8 @@ const cancelOrder = (jobs: ReadonlyArray<OrderLineJob>) => [
 
 const useOrderJobs = (orderNo: number): ReadonlyArray<OrderLineJob> => {
   const allowed = useAccess().canCall("listOrderLineJobs");
-  const result = useAtomValue(queryIf(allowed, () => orderLineJobsQuery(orderNo, todayIso())));
+  const today = useToday();
+  const result = useAtomValue(queryIf(allowed, () => orderLineJobsQuery(orderNo, today)));
   return AsyncResult.getOrElse(result, () => null) ?? [];
 };
 

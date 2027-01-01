@@ -21,7 +21,8 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { dateTime, formatDate, formatInteger, todayIso } from "@/lib/format";
+import { dateTime, formatDate, formatInteger } from "@/lib/format";
+import { useToday } from "@/lib/today";
 import { queryIf } from "@/rpc/allowed";
 import { jobSheetQuery, orderJobSheetQuery, orderLineJobsQuery } from "@/rpc/production";
 
@@ -44,7 +45,7 @@ export function OrderLineJobsProvider({
   readonly children: ReactNode;
 }) {
   const allowed = useAccess().canCall("listOrderLineJobs");
-  const today = todayIso();
+  const today = useToday();
   const result = useAtomValue(queryIf(allowed, () => orderLineJobsQuery(orderNo, today)));
   const jobs = AsyncResult.isSuccess(result) ? result.value : null;
   const byLine = useMemo(() => {

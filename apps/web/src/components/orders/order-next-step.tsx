@@ -7,7 +7,8 @@ import { NextStep } from "@/components/app/next-step";
 import { ReadyToShipStep, useReadyToShip } from "@/components/despatch/ready-to-ship";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { daysBetween, todayIso } from "@/lib/format";
+import { daysBetween } from "@/lib/format";
+import { useToday } from "@/lib/today";
 import { queryIf } from "@/rpc/allowed";
 import { orderAcknowledgementQuery, orderInvoicesQuery } from "@/rpc/orders";
 import { orderLineJobsQuery } from "@/rpc/production";
@@ -71,7 +72,7 @@ function ChangedSinceSent({ order }: { readonly order: SalesOrder }) {
 
 function UsualNextStep({ order }: { readonly order: SalesOrder }) {
   const { canCall } = useAccess();
-  const today = todayIso();
+  const today = useToday();
   const open = order.status === "open";
   const isNew = open && daysBetween(order.orderDate, today) <= NEW_FOR_DAYS;
   const ready = useReadyToShip(open ? order.orderNo : null);

@@ -67,8 +67,9 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { downloadCsv } from "@/lib/csv";
 import { describeCause, describeExit } from "@/lib/errors";
-import { addDays, formatDate, todayIso } from "@/lib/format";
+import { addDays, formatDate } from "@/lib/format";
 import { boolean, code, day, literal, number, searchParams } from "@/lib/search-params";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
@@ -218,7 +219,7 @@ function PlanningTabs() {
 function PlanningView() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const today = todayIso();
+  const today = useToday();
   const thisWeek = mondayOf(today);
   const layout: PlanningLayout = search.layout ?? "lanes";
   const lanes = layout === "lanes";
@@ -227,12 +228,14 @@ function PlanningView() {
   const showAll = search.all === true;
   const weeks = !lanes && search.ten === true ? 2 : 1;
 
+  // Back from today on every layout of this week, so each finds the same jobs still to do.
   const from = (
-    lanes || weekOf <= today ? addDays(lanes ? today : weekOf, -LOOKBACK_DAYS) : weekOf
+    weekOf > today ? weekOf : addDays(weekOf === thisWeek ? today : weekOf, -LOOKBACK_DAYS)
   ) as IsoDate;
   const to = (lanes ? addDays(today, LANES_AHEAD_DAYS) : addDays(weekOf, 7 * weeks - 1)) as IsoDate;
-  // What is finished stays on the week it was planned in; on the lanes, today's does.
-  const doneFrom = (lanes ? today : weekOf) as IsoDate;
+  // What is finished stays on the week it was planned in. The lanes ask for the same week, though
+  // they show only today's, so the line of figures says the same on every layout.
+  const doneFrom = weekOf as IsoDate;
   const planLoaded = useAtomValue(machineScheduleQuery(from, to, doneFrom));
   const machinesResult = useAtomValue(machinesAtom);
   const drawerLoaded = useAtomValue(unplannedOperationsAtom);
@@ -464,6 +467,8 @@ function PlanningView() {
       )}
       <ArrearsButton
         today={today}
+        days={AsyncResult.isSuccess(planLoaded) ? planLoaded.value.days : []}
+        machines={AsyncResult.isSuccess(machinesResult) ? machinesResult.value : []}
         open={search.overdue === true}
         onOpenChange={(open) =>
           void navigate({
