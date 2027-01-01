@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { fixtures, testLayer } from "./support.ts";
+import { fixtures, rolledBack, testLayer } from "./support.ts";
 
 /**
  * Shop-floor loading (PCKt024, PCKt003, PCKt036): the loaded quantity and the bookable flag
@@ -241,14 +241,9 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
 
       // The percentage is the company's (Setup > Company); 0 turns it off for every job.
       yield* sql`UPDATE company_settings SET stock_board_overage_pct = 10 WHERE id`;
-      const ten = yield* newJob({ board: true }).pipe(
-        Effect.flatMap((j) => j.ops),
-        Effect.ensuring(
-          sql`UPDATE company_settings SET stock_board_overage_pct = 5 WHERE id`.pipe(Effect.orDie),
-        ),
-      );
+      const ten = yield* newJob({ board: true }).pipe(Effect.flatMap((j) => j.ops));
       expect(ten.job.boardTargetQty).toBe(550);
-    }),
+    }).pipe(rolledBack),
   );
 
   it.effect("remembers the percent chosen at issue, 0 to 10", () =>
@@ -275,15 +270,7 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
       // An issue that doesn't say keeps it, and so does a change of the company's standard.
       yield* client.issueMaterial(issue);
       yield* sql`UPDATE company_settings SET stock_board_overage_pct = 3 WHERE id`;
-      const kept = yield* client
-        .getWorksOrder({ woNo })
-        .pipe(
-          Effect.ensuring(
-            sql`UPDATE company_settings SET stock_board_overage_pct = 5 WHERE id`.pipe(
-              Effect.orDie,
-            ),
-          ),
-        );
+      const kept = yield* client.getWorksOrder({ woNo });
       expect([kept.stockBoardOveragePct, kept.boardOveragePct]).toEqual([3, 7.5]);
 
       // 10% is the most that can be chosen; nothing is issued when it is more, or negative.
@@ -298,7 +285,7 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
         boardTargetQty: 550,
         boardIssuedQty: 1200,
       });
-    }),
+    }).pipe(rolledBack),
   );
 
   it.effect("says how the job's blank lies on board, and on the stock sheet decided for it", () =>

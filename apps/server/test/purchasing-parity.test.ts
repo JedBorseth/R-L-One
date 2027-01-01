@@ -13,7 +13,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { as, fixtures, testLayer, testUser, zz } from "./support.ts";
+import { as, fixtures, rolledBack, testLayer, testUser, zz } from "./support.ts";
 
 /**
  * Purchasing parity with OrderlineBOX: the collection schedule's linked order, pallets and
@@ -451,6 +451,11 @@ layer(TestLive)("purchasing parity", (it) => {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);
       yield* fixtures.referenceCode("currency", "USD");
       yield* fixtures.referenceCode("currency", "ZZE");
+      // Before any PO number: the other files that set today's rate take it first too.
+      yield* sql`
+        INSERT INTO fx_rates (rate_date, rate) VALUES (current_date, 1.35)
+        ON CONFLICT (rate_date) DO NOTHING
+      `.pipe(Effect.orDie);
       const supplierCode = yield* fixtures.supplier();
       const { partId, materialId } = yield* fixtures.boardPart();
       yield* fixtures.supplies(supplierCode, materialId);
@@ -471,10 +476,6 @@ layer(TestLive)("purchasing parity", (it) => {
       expect(JSON.stringify(refused)).toContain("has no exchange rate");
 
       // US dollars take the latest Bank of Canada rate and keep it on the PO.
-      yield* sql`
-        INSERT INTO fx_rates (rate_date, rate) VALUES (current_date, 1.35)
-        ON CONFLICT (rate_date) DO NOTHING
-      `.pipe(Effect.orDie);
       const rate = yield* numberOf(sql`
         SELECT rate::float8 AS value FROM fx_rates
         WHERE rate_date >= current_date - 7 ORDER BY rate_date DESC LIMIT 1
@@ -490,7 +491,7 @@ layer(TestLive)("purchasing parity", (it) => {
       `);
       // 48" x 80" is 26.667 ft²: $100/MSF is US$2.6667 a sheet.
       expect(cost).toBeCloseTo(Math.round(2.6667 * rate * 10000) / 10000, 3);
-    }),
+    }).pipe(rolledBack),
   );
 
   it.effect("books one delivery note over several POs of the supplier, all or none", () =>
