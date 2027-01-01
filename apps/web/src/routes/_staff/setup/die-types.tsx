@@ -37,6 +37,9 @@ import {
 
 export const Route = createFileRoute("/_staff/setup/die-types")({ component: DieTypesPage });
 
+/** Retiring a type that dies have asks first. */
+const asks = (type: DieTypeSetup) => !type.retired && type.dieCount > 0;
+
 /**
  * Setup > Die types (Trello card 88): the types a cutting die can be, as the die form and
  * tooling PO lines offer them. Managers add, rename, reorder and retire them; a retired type
@@ -69,7 +72,9 @@ function DieTypesPage() {
     setBusy(null);
     if (Exit.isSuccess(exit))
       toast.success(retired ? `${type.name} retired` : `${type.name} back in use`);
-    else toast.error(describeExit(exit) ?? "Could not save it");
+    // One with dies asks first, and its dialog stays open to say why not.
+    else if (!asks(type)) toast.error(describeExit(exit) ?? "Could not save it");
+    return exit;
   };
 
   const columnsFor = (types: ReadonlyArray<DieTypeSetup>): Array<Column<DieTypeSetup>> => {
@@ -137,7 +142,7 @@ function DieTypesPage() {
               description={`${t.dieCount} ${t.dieCount === 1 ? "die has" : "dies have"} this type and ${t.dieCount === 1 ? "keeps" : "keep"} it. It can't be picked for another die until you bring it back.`}
               confirmLabel="Retire it"
               // Nothing has it, or it is being brought back: nothing to ask.
-              skip={t.retired || t.dieCount === 0}
+              skip={!asks(t)}
               onConfirm={() => retire(t, !t.retired)}
             >
               {busy === t.code && <Loader2Icon className="animate-spin" />}
