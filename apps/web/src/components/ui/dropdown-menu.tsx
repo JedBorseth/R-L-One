@@ -1,6 +1,7 @@
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import type * as React from "react";
+import { keepWhereItWent } from "@/lib/settle-focus";
 import { cn } from "@/lib/utils";
 
 function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
@@ -22,6 +23,7 @@ function DropdownMenuTrigger({
 function DropdownMenuContent({
   className,
   sideOffset = 4,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   return (
@@ -34,6 +36,7 @@ function DropdownMenuContent({
           className,
         )}
         {...props}
+        onCloseAutoFocus={keepWhereItWent(onCloseAutoFocus)}
       />
     </DropdownMenuPrimitive.Portal>
   );

@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { afterPress } from "@/lib/after-press";
+import { firstBox, firstUnpicked } from "@/lib/long-form";
 import type { PriceTwin } from "@/lib/price-twin";
 
 /**
@@ -226,11 +227,13 @@ function TextareaField({
   readonly className?: string | undefined;
 } & Omit<ComponentProps<typeof Textarea>, "value" | "onChange" | "onBlur" | "id" | "name">) {
   const field = useFieldContext<string>();
+  const invalid = messagesOf(field.state.meta, null).length > 0;
   return (
     <FieldShell label={label} description={description} className={className}>
       <Textarea
         id={field.name}
         name={field.name}
+        aria-invalid={invalid || undefined}
         value={field.state.value ?? ""}
         onBlur={() => afterPress(field.handleBlur)}
         onChange={(e) => field.handleChange(e.target.value)}
@@ -257,6 +260,7 @@ function SelectField({
   readonly disabled?: boolean | undefined;
 }) {
   const field = useFieldContext<string>();
+  const invalid = messagesOf(field.state.meta, null).length > 0;
   return (
     <FieldShell label={label} description={description} className={className}>
       <Select
@@ -267,7 +271,7 @@ function SelectField({
           field.handleBlur();
         }}
       >
-        <SelectTrigger id={field.name} className="w-full">
+        <SelectTrigger id={field.name} aria-invalid={invalid || undefined} className="w-full">
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
@@ -317,6 +321,25 @@ function CheckboxField({
   );
 }
 
+/** How a field that needs something says so: its box, or the `Field` round a picker of its own. */
+const WRONG = '[aria-invalid="true"], [data-invalid="true"]';
+
+/**
+ * The box to start with, of a form with `count` fields that need something: the first that says so,
+ * or a drop-down with nothing picked before it, when one of them can't say so itself.
+ */
+const firstWrong = (area: HTMLElement, count: number): HTMLElement | undefined => {
+  const marked = [
+    ...new Set([...area.querySelectorAll<HTMLElement>(WRONG)].flatMap((el) => firstBox(el) ?? [])),
+  ];
+  const [first] = marked;
+  const unpicked = marked.length < count ? firstUnpicked(area) : undefined;
+  if (first === undefined || unpicked === undefined) return first ?? unpicked;
+  return unpicked.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING
+    ? unpicked
+    : first;
+};
+
 /**
  * Beside a greyed-out save button: what is still needed. A box left alone says nothing itself
  * yet, and one that does may be out of sight, so pressing this marks them all and goes to the
@@ -341,13 +364,15 @@ function WhyNot() {
       data-why-not
       className="text-muted-foreground hover:text-foreground self-center text-xs underline underline-offset-2"
       onClick={(event) => {
-        const area = event.currentTarget.closest("form") ?? document;
+        const area = event.currentTarget.closest("form") ?? document.body;
+        const wrong = Object.values(form.store.state.fieldMeta as Record<string, AnyFieldMeta>);
+        const count = wrong.filter((meta) => errorMessages(meta.errors).length > 0).length;
         // Marks every box as visited, so each says what it wants.
         for (const name of Object.keys(form.store.state.fieldMeta)) {
           form.setFieldMeta(name as never, (meta) => ({ ...meta, isTouched: true }));
         }
         requestAnimationFrame(() => {
-          const box = area.querySelector<HTMLElement>('[aria-invalid="true"]');
+          const box = firstWrong(area, count);
           box?.scrollIntoView({ block: "center" });
           box?.focus();
         });

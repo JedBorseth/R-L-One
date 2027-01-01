@@ -422,18 +422,32 @@ sent the save (`holdForSave`, `lib/pressed-button.ts`). A form that empties its 
 for the next scan, is marked `data-next-at-once` and is not held. A page that saves with no `<form>`,
 or asks or uploads first, adds `{...useLongForm(saving)}` to what holds its boxes.
 
+Closing or reloading the tab before the answer asks first, whatever button sent the save
+(`holdPageForSave`). The server finishes what it has begun all the same
+([saves-once.md](saves-once.md), "When the browser goes away").
+
 **Enter in a form.** One rule for every form and dialog, on the window (`lib/long-form.ts`): a short
-form saves, as the browser does it. Where Enter would save a form half filled (6 boxes or more, or
+form saves, as the browser does it, once every box after this one has something in it; until then it
+goes on to the next that hasn't. A box that can stay empty says "optional" in its label or
+placeholder, or is marked `data-optional`, and is passed over. Where Enter would save a form half filled (6 boxes or more, or
 boxes in the rows of a table) or do nothing (the save button is greyed out, or there is no `<form>`),
 it goes on to the next box, as Tab does, and from the last to the button that saves. Ctrl+Enter
-(⌘+Enter) saves from any box; with the button greyed out while a price is looked up, it waits a moment
-for it. After a pick from a drop-down Enter goes on too, instead of opening it
-again. A note and a box that searches keep their own Enter. On a page with no `<form>`, put
-`useLongForm` on it and mark the button that saves with `data-save`; a form that is a page of its own
+(⌘+Enter) saves from any box; with the button greyed out while a price is looked up, it waits up to 5
+seconds for it, with the button showing that it is busy, and any other key or click takes it back.
+Greyed out with nothing being looked up, it goes to what is missing. After a pick from a drop-down
+Enter goes on too, instead of opening it again: `SelectContent` and `PopoverContent` give the focus
+back as the list closes, not once it has faded out (`lib/settle-focus.ts`), and no menu, list or
+dialog takes it back from where it has gone by then. A note and a box that searches keep their own Enter. On a page with no `<form>`, put
+`useLongForm` on it and mark the button that saves with `data-save` (one with no such button marks
+what comes next with `data-go-on`); a form that is a page of its own
 asks before it is left with `LeaveGuard`.
 
 **Where a dialog opens.** At its first box, not on a "?" or the corner × (`openAtFirstBox`). Give
-another box `autoFocus` when that is the one to start from. Not on a touch screen: see below.
+another box `autoFocus` when that is the one to start from. One with nothing in it yet but the × has
+the focus itself. After "Discard changes?" or another question, "Keep editing" puts the cursor back in
+the box it was in (`AlertDialogContent`). A page that is a form starts in its first box too:
+`useLongForm(saving, { starts: true })`, or `ref={startHere}` on a panel that opens to be edited. Not
+on a touch screen: see below.
 
 **Screens for a finger or a scanner.** The shop floor's tablet, the forklift's, the driver's phone and
 the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two rules above differ there:
@@ -449,7 +463,8 @@ the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two r
 A box that takes one code after another uses `useScans` (`lib/use-scans.ts`: Move a pallet, the jobs
 of a batch). Each Enter ends one code; one that comes while the last is looked up or saved waits its
 turn, so none is dropped or run into the next, and a scan made with the focus on a button lands in the
-box. The stocktake count keeps a queue of its own, since each code there has a quantity.
+box. The stocktake count keeps a queue of its own, since each code there has a quantity. The shop
+floor listens from the moment it opens: a job sheet scanned while the machine loads opens once it has.
 
 **Confirming destructive actions.** Deleting, cancelling, removing or replacing something
 goes through `ConfirmButton` (a button that opens the confirmation) or `ConfirmDialog` (when

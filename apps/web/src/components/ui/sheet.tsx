@@ -3,6 +3,7 @@ import { Dialog as SheetPrimitive } from "radix-ui";
 import type * as React from "react";
 import { EditingLabelOverDialog } from "@/components/app/editing-label";
 import { DirtyDialogProvider, useDirtyGuard } from "@/components/confirm";
+import { keepWhereItWent } from "@/lib/settle-focus";
 import { cn } from "@/lib/utils";
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -46,6 +47,7 @@ function SheetContent({
   onOpenAutoFocus,
   onEscapeKeyDown,
   onInteractOutside,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left";
@@ -73,6 +75,7 @@ function SheetContent({
         )}
         {...props}
         {...guard.contentProps}
+        onCloseAutoFocus={keepWhereItWent(onCloseAutoFocus)}
       >
         <DirtyDialogProvider report={guard.report} reportSaving={guard.reportSaving}>
           {children}

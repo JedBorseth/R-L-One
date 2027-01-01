@@ -69,7 +69,7 @@ import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
-import { useLongForm } from "@/lib/long-form";
+import { startHere, useLongForm } from "@/lib/long-form";
 import { uploadAttachmentFile } from "@/rpc/attachments";
 import { complaintsKey, linkComplaintAtom } from "@/rpc/complaints";
 import { customerAtom } from "@/rpc/customers";
@@ -237,7 +237,9 @@ function OrderForm({
           pickedHere={pickedHere}
         />
       ) : (
-        <Panel className="max-w-[60rem]">{customerField}</Panel>
+        <Panel className="max-w-[60rem]">
+          <div ref={startHere}>{customerField}</div>
+        </Panel>
       )}
     </Page>
   );
@@ -381,11 +383,11 @@ function OrderDetails({
   /** Saving once with no PO for a customer that requires one warns; saving again goes ahead. */
   const [poWarned, setPoWarned] = useState(false);
   // The first customer picked opens the rest of the form, and the picker it was picked in goes:
-  // without this the cursor fell to the top of the page.
+  // without this the cursor fell to the top of the page. Opened with a customer, it starts there too.
   useEffect(() => {
-    if (!pickedHere.current) return;
+    if (pickedHere.current) poRef.current?.focus();
     pickedHere.current = false;
-    poRef.current?.focus();
+    return startHere(poRef.current?.parentElement ?? null);
   }, [pickedHere, poRef]);
   const leaving = useRef(false);
   const canAddAddress = canCall("createDeliveryAddress");

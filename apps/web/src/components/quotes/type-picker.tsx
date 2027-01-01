@@ -42,6 +42,7 @@ export function QuoteTypePicker({
                 <button
                   key={t.id}
                   type="button"
+                  data-go-on=""
                   disabled={disabled || pending != null}
                   onClick={() => onPick(t.id)}
                   className={cn(
