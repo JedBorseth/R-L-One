@@ -72,3 +72,28 @@ test("the dashboard's day moves on at midnight", async ({ page }) => {
   await expect(page.getByText(spelledOut(wednesday))).toBeVisible();
   await expect(page.getByText(spelledOut(tuesday))).toHaveCount(0);
 });
+
+test("a page opens cleanly on a device whose date isn't the server's", async ({ page }) => {
+  // The server draws these with its own today; the browser says it is some other week.
+  const errors: Array<string> = [];
+  const note = (text: string) => {
+    if (/Hydration failed|#418/.test(text)) errors.push(`${page.url()}: ${text.slice(0, 300)}`);
+  };
+  page.on("pageerror", (error) => note(error.message));
+  page.on("console", (message) => message.type() === "error" && note(message.text()));
+  await page.goto("/trips");
+  await expect(page.getByLabel("Day", { exact: true })).toHaveValue(shownDate(tuesday), {
+    timeout: 30_000,
+  });
+  await page.goto("/planning/morning");
+  await expect(page.getByLabel("Day", { exact: true })).toHaveValue(shownDate(tuesday), {
+    timeout: 30_000,
+  });
+  await page.goto("/planning/work-to");
+  await expect(page.getByText(shownDate(tuesday)).first()).toBeVisible({ timeout: 30_000 });
+  await page.goto("/stock/valuation");
+  await expect(page.getByLabel("As at", { exact: true })).toHaveValue(shownDate(tuesday), {
+    timeout: 30_000,
+  });
+  expect(errors).toEqual([]);
+});

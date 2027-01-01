@@ -1,3 +1,4 @@
+import { useHydrated } from "@tanstack/react-router";
 import { useId } from "react";
 import { Label } from "@/components/ui/label";
 import {
@@ -8,6 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { type Period, periodDays, periodLabels, periodOf, periods } from "@/lib/periods";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 
 /**
@@ -36,6 +38,10 @@ export function PeriodFilter({
   readonly compact?: boolean;
 }) {
   const id = useId();
+  const today = useToday();
+  // Which period the dates are can differ while the page is taken over from the server, as some
+  // screens start from this device's date. Until then the box is empty, as the server draws it.
+  const hydrated = useHydrated();
   const all = onClear !== undefined && !from && !to;
   return (
     <div className={cn("grid gap-1.5", compact && "contents")}>
@@ -43,7 +49,7 @@ export function PeriodFilter({
         {label}
       </Label>
       <Select
-        value={all ? "all" : (periodOf(from, to) ?? "")}
+        value={!hydrated ? "unread" : all ? "all" : (periodOf(from, to, today) ?? "")}
         onValueChange={(next) => {
           // The select itself reports "" when the dates stop being a period.
           if (next === "all") onClear?.();

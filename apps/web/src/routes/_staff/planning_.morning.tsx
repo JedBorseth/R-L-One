@@ -79,10 +79,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { addDays, dateTime, formatDate, formatInteger, todayIso } from "@/lib/format";
+import { addDays, dateTime, formatDate, formatInteger } from "@/lib/format";
 import { useProposedDueDate } from "@/lib/proposed-due-date";
 import { day, searchParams } from "@/lib/search-params";
-import { useToday } from "@/lib/today";
+import { useToday, useTodayOnce } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import {
   clearDailyTasksAtom,
@@ -153,7 +153,8 @@ function BackToPlanning() {
 
 function DailyTasksPage() {
   const search = Route.useSearch();
-  const day = isIsoDate(search.day) ? search.day : todayIso();
+  const today = useTodayOnce();
+  const day = isIsoDate(search.day) ? search.day : today;
   const title = `Daily tasks ${dayTitle(day)}`;
   return (
     <ClientOnly

@@ -10,8 +10,9 @@ import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/pr
 import type { TripDocumentKind } from "@/components/trips/pdf/trip-pdf-doc";
 import { useTripsPdf } from "@/components/trips/pdf/use-trip-pdf";
 import { Button } from "@/components/ui/button";
-import { formatDate, todayIso } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
+import { useTodayOnce } from "@/lib/today";
 import { tripBoardAtom, tripSheetAtom } from "@/rpc/trips";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -32,7 +33,8 @@ export const Route = createFileRoute("/_staff/trips/print")({
 const TITLES: Record<TripDocumentKind, string> = { pick: "Pick lists", drop: "Drop lists" };
 
 function DayPrintPage() {
-  const { date = todayIso(), doc = "drop" } = Route.useSearch();
+  const today = useTodayOnce();
+  const { date = today, doc = "drop" } = Route.useSearch();
   const title = `${TITLES[doc]} for ${formatDate(date)}`;
   return (
     <ClientOnly

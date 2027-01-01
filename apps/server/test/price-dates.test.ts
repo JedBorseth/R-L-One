@@ -12,12 +12,23 @@ import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
 import { DuePrices } from "../src/quoting/DuePrices.ts";
-import { asRoles, fixtures, freeEct, rolledBack, testLayer, testUser, zz } from "./support.ts";
+import {
+  asRoles,
+  fixtures,
+  freeEct,
+  inSnapshot,
+  rolledBack,
+  testLayer,
+  testUser,
+  zz,
+} from "./support.ts";
 
 /**
  * Prices with a date to come (docs/quoting.md): books, supplier increases and supplier price
  * changes wait for their day, and what a change does to margins. Rolled back, since putting in
- * what is due touches every book waiting on this database.
+ * what is due touches every book waiting on this database. What compares a cost before and after
+ * a change is `inSnapshot`: another test file saves the company's box rates for a moment
+ * (`withQuoting`), and a quote between the two would cost something else.
  */
 
 const rpc = RpcTest.makeClient(RlOneRpcs);
@@ -349,7 +360,7 @@ layer(testLayer(Layer.merge(RpcHandlers, DuePrices.live)), { timeout: 30_000 })(
           .priceBookImpact({ code })
           .pipe(asRoles(["shopfloor"]), Effect.flip);
         expect(refused._tag).toBe("Forbidden");
-      }).pipe(rolledBack),
+      }).pipe(inSnapshot),
     );
   },
 );

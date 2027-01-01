@@ -26,8 +26,9 @@ import { isBelowMinimum } from "@/components/stock/below-minimum";
 import { PartNo } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
-import { date, formatInteger, label, money, price, qty, todayIso } from "@/lib/format";
+import { date, formatInteger, label, money, price, qty } from "@/lib/format";
 import { boolean, day, literal, searchParams } from "@/lib/search-params";
+import { useToday } from "@/lib/today";
 import { RlOneClient } from "@/rpc-client";
 
 const valuationSearch = searchParams({
@@ -261,7 +262,8 @@ function ValuationPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
-  const asAt = (search.asAt ?? todayIso()) as IsoDate;
+  const today = useToday();
+  const asAt = (search.asAt ?? today) as IsoDate;
   const kind = search.kind ? { kind: search.kind } : {};
   const valuationAtom = RlOneClient.query("stockValuation", {
     asAt,
@@ -334,8 +336,8 @@ function ValuationPage() {
       )}
       {showValuation && (
         <StockAdjustments
-          from={(search.adjustedFrom ?? `${todayIso().slice(0, 8)}01`) as IsoDate}
-          to={(search.adjustedTo ?? todayIso()) as IsoDate}
+          from={(search.adjustedFrom ?? `${today.slice(0, 8)}01`) as IsoDate}
+          to={(search.adjustedTo ?? today) as IsoDate}
           onChange={setSearch}
         />
       )}

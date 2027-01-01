@@ -2,6 +2,7 @@ import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { brandMarkSvg } from "@/components/app/brand-mark";
+import { servedDay } from "@/lib/served-day";
 import { ThemeProvider, themeInitScript } from "@/lib/theme";
 import { getAppName } from "@/server/app-name";
 import styles from "../styles.css?url";
@@ -66,7 +67,7 @@ function RootComponent() {
 function Document({ children }: Readonly<{ children: ReactNode }>) {
   return (
     // The theme script sets `class="dark"` before hydration.
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" data-today={servedDay()} suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
