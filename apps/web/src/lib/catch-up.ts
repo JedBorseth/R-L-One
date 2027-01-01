@@ -87,7 +87,7 @@ export function keepCaughtUp<A, E>(
     if (idleMs >= IDLE_MS) refetch();
   };
 
-  // On the way down to the page, so a scan `useScanner` swallows still counts as a touch.
+  // On the way down to the page, so a scan `lib/scans.ts` swallows still counts as a touch.
   const early = { capture: true, passive: true };
   document.addEventListener("visibilitychange", refetch);
   window.addEventListener("online", refetch);

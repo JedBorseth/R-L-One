@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { dateTime, qty } from "@/lib/format";
+import { useTakesScans } from "@/lib/scans";
 import { scanTarget, useTouchScreen } from "@/lib/touch-screen";
 import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -123,8 +124,16 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   const [chosen, setLocation] = useState<string | null>(null);
   const location = chosen ?? (locations.length > 1 ? null : (locations[0] ?? "WHSE"));
   const [code, setCode] = useState("");
-  const [lineId, setLineId] = useState<number | null>(null);
-  const [quantity, setQuantity] = useState("");
+  const [pickedId, setPickedId] = useState<number | null>(null);
+  /** The line tapped in the list, for as long as its number is what the box holds. */
+  const picked = stocktake.lines.find((l) => l.id === pickedId && l.partNo === code);
+  const lineId = picked?.id ?? null;
+  const trimmed = code.trim();
+  // A quantity is of what it was typed for: another part or pallet in the box has none yet.
+  const counting = lineId ?? code;
+  const [typed, setTyped] = useState<{ readonly of: string | number; readonly text: string }>();
+  const quantity = typed?.of === counting ? typed.text : "";
+  const setQuantity = (text: string) => setTyped({ of: counting, text });
   const [error, setError] = useState<string | null>(null);
   const [showCounts, setShowCounts] = useState(false);
   /** The last line tapped in the list and counted: the list goes on from there. */
@@ -141,7 +150,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   if (question !== undefined && typing) {
     // Half of a number stays nowhere: the rest of it would be typed at the question, and lost.
     setCode("");
-    setLineId(null);
+    setPickedId(null);
     setQuantity("");
     setInterrupted(true);
   }
@@ -170,6 +179,32 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   const canCount = useAccess().canCall("recordStocktakeCount");
 
   useEffect(() => codeRef.current?.focus(), []);
+
+  // A scan is what is counted, or where, and never how many: the count is typed.
+  useTakesScans((scanned, into) => {
+    if (into === "words" || !canCount || stocktake.status !== "counting" || asking) return null;
+    return () => {
+      // As the box has it: what a scan typed in it has just been taken out again.
+      const count = qtyRef.current?.value.trim() ?? "";
+      if (count !== "") {
+        const what = picked ? picked.partNo : trimmed;
+        setError(
+          `Add the count of ${count}${what === "" ? "" : ` for ${what}`} first, then scan ${scanned} again.`,
+        );
+        return;
+      }
+      setError(null);
+      const same = (text: string) => text.replace(/\s+/g, "").toUpperCase();
+      const bay = locations.find((l) => same(l) === same(scanned));
+      if (bay !== undefined && !stocktake.lines.some((l) => same(l.partNo) === same(scanned))) {
+        setLocation(bay);
+        return;
+      }
+      setPickedId(null);
+      setCode(scanned);
+      qtyRef.current?.focus();
+    };
+  });
 
   if (!canCount) {
     return (
@@ -201,8 +236,6 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
     );
   }
 
-  const trimmed = code.trim();
-  const picked = lineId === null ? undefined : stocktake.lines.find((l) => l.id === lineId);
   const matches = picked
     ? [picked]
     : stocktake.lines.filter((l) => l.partNo.toUpperCase() === trimmed.toUpperCase());
@@ -227,7 +260,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
 
   const reset = () => {
     setCode("");
-    setLineId(null);
+    setPickedId(null);
     setQuantity("");
     codeRef.current?.focus();
   };
@@ -393,7 +426,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
               id="count-code"
               {...scanTarget}
               ref={codeRef}
-              value={picked ? picked.partNo : code}
+              value={code}
               autoComplete="off"
               autoCapitalize="characters"
               spellCheck={false}
@@ -401,10 +434,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
               placeholder="Scan or type"
               className="h-14 pl-12 font-mono text-2xl md:text-2xl"
               onChange={(event) => {
-                setLineId(null);
                 setCode(event.target.value);
-                // Another part, another count.
-                setQuantity("");
               }}
               onKeyDown={(event) => {
                 // A scanner ends its code with Enter: move on to the quantity.
@@ -530,8 +560,8 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                     lineId === line.id && "bg-muted",
                   )}
                   onClick={() => {
-                    setLineId(line.id);
-                    setCode("");
+                    setPickedId(line.id);
+                    setCode(line.partNo);
                     setQuantity("");
                     qtyRef.current?.focus();
                   }}
@@ -705,9 +735,6 @@ function Saved({ counts }: { readonly counts: ReadonlyArray<QueuedCount> }) {
 
 /** How long a question's buttons wait: it may appear under a finger on its way to Add count. */
 const SETTLE_MS = 500;
-
-/** Keys closer together than this are a scanner's: its Enter presses no button. */
-const SCAN_MS = 300;
 
 /**
  * Asks before a count that would put stock in twice: a part at a location it isn't listed at,
@@ -888,21 +915,16 @@ function Question({
   const ref = useRef<HTMLElement>(null);
   const [settled, setSettled] = useState(false);
   const [ignored, setIgnored] = useState(false);
+  useTakesScans(() => () => setIgnored(true));
   useEffect(() => {
     // Out of the boxes, so a phone puts its keyboard away, and in view.
     ref.current?.focus({ preventScroll: true });
     ref.current?.scrollIntoView({ block: "start" });
     const timer = setTimeout(() => setSettled(true), SETTLE_MS);
-    let lastKey = Number.NEGATIVE_INFINITY;
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.target instanceof HTMLElement && event.target.closest("input, textarea")) return;
-      if (event.key.length === 1 && event.key !== " ") {
-        lastKey = event.timeStamp;
-        setIgnored(true);
-      } else if (event.key === "Enter" && event.timeStamp - lastKey < SCAN_MS) {
-        event.preventDefault();
-      }
+      if (event.key.length === 1 && event.key !== " ") setIgnored(true);
     };
     window.addEventListener("keydown", onKey, true);
     return () => {

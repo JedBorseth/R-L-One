@@ -450,19 +450,32 @@ on a touch screen: see below.
 **Screens for a finger or a scanner.** The shop floor's tablet, the forklift's, the driver's phone and
 the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two rules above differ there:
 
-- A dialog opens with the cursor in no box, so no keyboard covers what there is to press and a job
-  sheet scanned is not typed into a percent. One of buttons only starts at its main one, never the ×.
-  The one box that gets the cursor is the one scans go into, marked `{...scanTarget}`. `autoFocus`
-  still counts: keep it to a box that opens no keyboard (the tablet's own keypad), or that is all the
-  dialog was opened for (a note).
+- A dialog opens with the focus on the window itself, in no box and on no button: no keyboard covers
+  what there is to press, and a scanner's Enter presses nothing. The one box that gets the cursor is
+  the one scans go into, marked `{...scanTarget}`. `autoFocus` still counts: keep it to a box that
+  opens no keyboard (the tablet's own keypad), or that is all the dialog was opened for (a note).
+- Enter and the space bar press a button only when it was gone to by key (Tab, an arrow, Enter in the
+  box before it), never one that was tapped or that the screen put the focus on. Letters and digits
+  do nothing outside a box: no shortcut, no typing ahead in a list.
 - Enter in a scan target, on any screen, is the scan's own (look it up), never "on to the next box",
   and a save under way doesn't hold that box.
 
-A box that takes one code after another uses `useScans` (`lib/use-scans.ts`: Move a pallet, the jobs
-of a batch). Each Enter ends one code; one that comes while the last is looked up or saved waits its
-turn, so none is dropped or run into the next, and a scan made with the focus on a button lands in the
-box. The stocktake count keeps a queue of its own, since each code there has a quantity. The shop
-floor listens from the moment it opens: a job sheet scanned while the machine loads opens once it has.
+**Scans.** A scan is taken for what it is, not for where the cursor is. `lib/scans.ts` tells one from
+typing by its timing (a burst of keys a few milliseconds apart, ended by Enter), puts the box it was
+typed in back as it was, and offers it to the screen:
+
+- `useTakesScans((code, into) => …)` says what a screen does with a code, or null when it is nothing it
+  knows. The dialog on top is asked, and nothing under it. Scanned into a box for words (`into` is
+  `"words"`), take only what can't have been meant for it: a location's label, not any number.
+- Scans come faster than saves. `useScanQueue({ take, busy })` does one after another, each once the
+  last is done, and drops none (the shop floor, a batch's jobs). Move a pallet has a queue of its own
+  (`components/stock/move-queue.ts`), since each pallet has a place, and so has the stocktake, since
+  each code has a count.
+- A scan nobody takes is said, and never typed into a box for a number or a date: "That was a scan,
+  not a count". That covers every such box on a touch screen, and on any screen that takes scans.
+
+In a browser test, send scans with `scan` (`apps/e2e/tests/scanner.ts`) and a count somebody types
+with `fill` or `typeByHand`: Playwright's own typing is as fast as a scanner.
 
 **Confirming destructive actions.** Deleting, cancelling, removing or replacing something
 goes through `ConfirmButton` (a button that opens the confirmation) or `ConfirmDialog` (when

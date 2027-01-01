@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useTakesScans } from "@/lib/scans";
 import { locationCodesAtom } from "@/rpc/stock";
 
 /** The main warehouse, where goods go when nobody says otherwise. */
@@ -48,6 +49,11 @@ export function ReceivingLocationField({
   /** Board is in the delivery too: it goes to the main location whatever is chosen here. */
   readonly withBoard: boolean;
 }) {
+  // A location's label scanned is where it all goes, whichever box has the cursor.
+  useTakesScans((scanned) => {
+    const to = locations.find((l) => l.code.toUpperCase() === scanned.toUpperCase());
+    return to === undefined ? null : () => choose(to.code);
+  });
   if (locations.length === 0) return null;
   return (
     <div className="grid content-start gap-1.5">

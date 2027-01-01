@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { formatNumber } from "@/lib/format";
+import { useTakesScans } from "@/lib/scans";
 import {
   locationCodesAtom,
   partPalletsAtom,
@@ -27,6 +28,7 @@ import {
   warehouseCodesAtom,
 } from "@/rpc/stock";
 import { categoryLabels } from "./model";
+import { palletNumber } from "./move-pallet-dialog";
 import { PartPicker } from "./part-picker";
 import { mutationErrorMessage } from "./rpc-errors";
 
@@ -156,6 +158,16 @@ function TransferFormBody({
         setServerError(mutationErrorMessage(exit.cause));
       }
     },
+  });
+
+  // A location's label scanned is where it goes, and a load tag the pallet it comes off.
+  useTakesScans((scanned) => {
+    const to = locations.find((l) => l.code.toUpperCase() === scanned.toUpperCase());
+    if (to !== undefined && locations.length > 1) {
+      return () => form.setFieldValue("locationCode", to.code);
+    }
+    const from = freePallets.find((p) => p.id === palletNumber(scanned));
+    return from === undefined ? null : () => form.setFieldValue("palletId", String(from.id));
   });
 
   // Preselect the only free pallet, the usual case.

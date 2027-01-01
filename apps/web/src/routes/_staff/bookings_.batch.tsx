@@ -47,7 +47,9 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { qty, todayIso } from "@/lib/format";
 import { useLongForm } from "@/lib/long-form";
-import { useScans } from "@/lib/use-scans";
+import { parseJobNumber } from "@/lib/scan";
+import { useScanQueue, useTakesScans } from "@/lib/scans";
+import { scanTarget } from "@/lib/touch-screen";
 import { cn } from "@/lib/utils";
 import {
   bookProductionBatchAtom,
@@ -201,9 +203,9 @@ function BatchBookingsPage() {
   };
 
   const addJob = async (code: string) => {
-    const woNo = Number(code);
-    if (!Number.isInteger(woNo) || woNo <= 0) {
-      toast.error("Enter a job number");
+    const woNo = parseJobNumber(code);
+    if (woNo === null) {
+      toast.error(code === "" ? "Enter a job number" : `"${code}" is not a job number`);
       return;
     }
     const exit = await fetchJob({ payload: { woNo } });
@@ -233,10 +235,15 @@ function BatchBookingsPage() {
     );
     // Scanned twice, it is in the batch already, which is all that was asked.
     if (open.length === 0) toast.info(`Job ${woNo} has no open steps to add`);
-    else jobs.clear(code);
   };
   // A job scanned while the batch saves is added to what is left of it.
-  const jobs = useScans({ take: addJob, busy });
+  const jobs = useScanQueue({ take: addJob, busy });
+  useTakesScans((code, into) => (into === "words" ? null : () => jobs.add(code)));
+  const [jobNo, setJobNo] = useState("");
+  const addTyped = () => {
+    setJobNo("");
+    jobs.add(jobNo.trim());
+  };
 
   const sure = useSure();
   const change = (operationId: number, patch: Partial<Line>) => {
@@ -379,13 +386,21 @@ function BatchBookingsPage() {
             <Label htmlFor="batch-job">Job no.</Label>
             <Input
               id="batch-job"
-              {...jobs.boxProps}
+              {...scanTarget}
+              reads="text"
               className="w-32"
               inputMode="numeric"
-              onChange={(e) => jobs.setText(e.target.value)}
+              autoComplete="off"
+              value={jobNo}
+              onChange={(e) => setJobNo(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
+                e.preventDefault();
+                if (!e.repeat) addTyped();
+              }}
             />
           </div>
-          <Button variant="outline" onClick={() => jobs.scanned(jobs.text)}>
+          <Button variant="outline" onClick={addTyped}>
             <PlusIcon />
             Add job
           </Button>

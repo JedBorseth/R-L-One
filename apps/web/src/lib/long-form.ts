@@ -372,8 +372,12 @@ const ASIDE = '[data-slot="help-tip"], [data-corner-close]';
 export const openAtFirstBox = (event: Event) => {
   const content = event.currentTarget;
   if (event.defaultPrevented || !(content instanceof HTMLElement)) return;
+  if (isTouchScreen()) {
+    event.preventDefault();
+    return openOnTouchScreen(content);
+  }
   const first = () => (saveIn(content) === undefined ? undefined : boxesIn(content)[0]);
-  const box = isTouchScreen() ? undefined : first();
+  const box = first();
   if (box !== undefined) {
     event.preventDefault();
     return goTo(box);
@@ -381,16 +385,6 @@ export const openAtFirstBox = (event: Event) => {
   const buttons = [...content.querySelectorAll<HTMLElement>("button")].filter(
     (button) => !button.matches(":disabled") && button.tabIndex >= 0 && button.checkVisibility(),
   );
-  if (isTouchScreen()) {
-    event.preventDefault();
-    // One that saves may still be fetching its boxes.
-    const typing = saveIn(content) !== undefined || boxesIn(content).some((b) => !isTick(b));
-    return openOnTouchScreen(
-      content,
-      typing,
-      buttons.filter((b) => !b.matches(ASIDE) && !isTick(b)),
-    );
-  }
   const button = buttons.find((b) => !b.matches(ASIDE));
   if (button !== undefined) {
     if (buttons[0]?.matches(ASIDE)) {
@@ -461,7 +455,7 @@ export const isBox = (target: EventTarget | null) =>
 export const holdBoxes = (root: HTMLElement): (() => void) => {
   const stop = (event: Event) => {
     if (!isBox(event.target)) return;
-    // What is scanned meanwhile waits its turn (`useScans`).
+    // What is scanned meanwhile waits its turn (`useTakesScans`).
     if (event.target instanceof Element && event.target.matches(SCAN_TARGET)) return;
     if (event instanceof globalThis.KeyboardEvent && ["Tab", "Escape"].includes(event.key)) return;
     event.preventDefault();

@@ -51,8 +51,8 @@ If another screen books or changes the run while you are typing a count, what yo
 the window says so. Check it, then press again to book it. While a count is being saved the window
 stays open.
 
-If the count looks far too big, the tablet asks again. Check you did not scan a job number into
-the count.
+If the count looks far too big, the tablet asks again. A job sheet or tag scanned while a count is
+open is not typed into it: the tablet says **That was a scan, not a count**.
 
 If the count can't be right, the tablet says why with the figures and asks "Is it right?":
 
