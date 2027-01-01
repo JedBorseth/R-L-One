@@ -2201,16 +2201,19 @@ Orders (`PCKt005`). A grade's ECT is only in its name ("ECT 32 B").
 re-order it by size. The Inventory list shows board too, under its Stock sheets, Custom sheets
 and Trim tabs. Each size on Board inventory shows
 its grade and ECT, width × length in inches (in decimals), sheets on hand, held for
-jobs, on order for stock and needed by open jobs, and available (on hand less held, plus on
-order for stock) against its minimum and re-order level. A size is below its minimum when
-available is under it, and due a re-order at or under its re-order level. Filters narrow the
+jobs, on order and needed by open jobs, and available (on hand plus on order, less what open jobs
+need) against its minimum and re-order level. A size is below its minimum when
+available is under it, due a re-order at or under its re-order level, and short for jobs below 0,
+minimum or not, with the jobs named: jobs cut from stock sheets are bought for here, not on Board
+to order. Board to order's inventory, the Material stock list and the Minimum stock list work
+available out the same way (`partFigures` in `apps/server/src/stock/figures.ts`). Filters narrow the
 list to sizes with sheets on hand or due a re-order, or add board bought for one job. The buyer ticks the
 sizes (or all that are due), RL One proposes the sheets that bring each back up to the higher of
-its minimum and re-order level, from the supplier it was last ordered from (else the cheapest
+its minimum and re-order level (or covers the jobs short of it), from the supplier it was last ordered from (else the cheapest
 that sells the grade) at that supplier's band price, and raises one board PO per supplier to
 general stock. The purchasing dashboard counts the sizes due a re-order ("Stock board below
-min"). Board on order for a job does not count towards the minimum: goods in holds it for that
-job. The Minimum stock list goes by the same rule. Grades carry their ECT and Mullen burst test in their own fields, read from the name when
+min"). Board on order for a job covers that job and adds nothing towards the minimum: goods in holds
+it for the job. Grades carry their ECT and Mullen burst test in their own fields, read from the name when
 a grade is added, and Setup › Board grades can add rl-erp's price-book grades in a flute at once.
 
 Why: purchasing asked for stock board to be separated from other stock and to order stock sheets
@@ -2230,11 +2233,13 @@ order. Board Shortages (`PCKe009`) only lists what is short.
 
 **RL One** raises no board with the order unless the order entrant asks: each job line can
 tick "Order the board now" (with `purchasing.edit`), which takes that job's Board to order
-proposal as it stands (sheets the job needs, the spec's supplier, its band price) and raises
+proposal as it stands (sheets the job needs, the spec's supplier, its band price or the last one
+paid it) and raises
 the board PO in the same transaction as the order, due on the line's board required date
 when one is set. A line whose proposal has a problem (no supplier, no sheet size) refuses the
-order rather than raising a wrong PO. Otherwise Board to order lists every open job on mill board
-with no board ordered, issued or allocated, by when the board is wanted, each with a proposed
+order rather than raising a wrong PO; one with no price known is raised, and the order says its PO
+prints "Price to be confirmed". Otherwise Board to order lists every open job on mill board
+with no board ordered, issued or allocated, unless its order has already shipped, by when the board is wanted, each with a proposed
 board PO line: the spec's sheet size, exactly the sheets the job needs (quantity ÷ number up,
 no waste allowance), the spec's board supplier (else the cheapest that sells the grade) and
 that supplier's price for the area from its price bands. Hints sit beside each line and are
@@ -2433,7 +2438,7 @@ many pallets it sits on.
   customer's location are not used. Short of stock, the issue is refused with what there is. A
   lot can still be named through the API (the demo seed does).
 - Board bought for a job can be issued to it as it is received (**Issue the board to its job now** on
-  Receive goods). It is a choice, off until somebody ticks it and then kept on that computer: board
+  Receive goods, and on Receive by supplier for the whole delivery). It is a choice, off until somebody ticks it and then kept on that computer: board
   issued is no longer in stock or on the lists of board to issue, and its receipt can't be cancelled
   until it is put back. Whether it should be the rule is the owner's to say.
 - A line whose board is not the job's is a substitute, marked on the line with what it means

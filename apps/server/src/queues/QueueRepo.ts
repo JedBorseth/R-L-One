@@ -32,6 +32,7 @@ import { ACK_CHANGED } from "../sales/ackChanged.ts";
 import { PREPAYMENT_DUE } from "../sales/prepayment.ts";
 import { BILLED_NOT_SHIPPED } from "../shared/BilledNotShipped.ts";
 import { SAMPLE_MAKING } from "../specs/sampleSql.ts";
+import { STOCK_BOARD_TO_REORDER_COUNT } from "../stock/figures.ts";
 import { INK_BELOW_MIN_COUNT, INK_TO_ORDER_COUNT, jobInk } from "../stock/inkSql.ts";
 import {
   jobTooling,
@@ -154,30 +155,6 @@ const BOUGHT_IN_FROM = `
   CROSS JOIN LATERAL (
     SELECT greatest(l.quantity - greatest(po.ordered, l.despatched_qty), 0)::float8 AS to_order
   ) t`;
-/**
- * Stock board sizes due a re-order, as Board stock (`StockBoardPurchasing`, `stockBoardLevel`)
- * works it out: free sheets plus sheets on order for stock below the minimum, or at or below the
- * re-order level.
- */
-const STOCK_BOARD_TO_REORDER = `
-  parts p
-  CROSS JOIN LATERAL (
-    SELECT coalesce((SELECT sum(pl.quantity) FROM pallets pl
-                     WHERE pl.part_id = p.id AND pl.quantity > 0
-                       AND pl.works_order_no IS NULL), 0)
-         + coalesce((SELECT sum(greatest(ol.quantity - ol.received_qty, 0))
-                     FROM purchase_order_lines ol
-                     WHERE ol.part_id = p.id AND ol.status IN ('open', 'part_received')
-                       AND ol.works_order_no IS NULL), 0) AS available
-  ) a
-  WHERE p.kind = 'board' AND p.is_stock_board AND p.active
-    AND p.deckle_16ths > 0 AND p.chop_16ths > 0
-    AND ((p.min_stock > 0 AND a.available < p.min_stock)
-         OR (p.reorder_level > 0 AND a.available <= p.reorder_level))`;
-
-/** The "Stock board below min" queue, and the "To order" page's Stock sheets tab. */
-export const STOCK_BOARD_TO_REORDER_COUNT = `(SELECT count(*)::int FROM ${STOCK_BOARD_TO_REORDER})`;
-
 /** New dies and plates won quotes need, with no tooling PO yet ("Tooling to order"). */
 export const TOOLING_TO_ORDER_COUNT = `(SELECT count(*)::int FROM tooling_needs n
   WHERE ${NEEDS_TO_ORDER_WHERE})`;

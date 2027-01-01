@@ -24,8 +24,8 @@ import { StockBoardOrderReview } from "./StockBoardCover.ts";
  */
 
 /**
- * How a size stands: `below_min` = available (on hand less allocated, plus on order) is under
- * its minimum; `reorder` = at or under its re-order level but not its minimum; `ok` otherwise
+ * How a size stands: `below_min` = available is under its minimum, or under 0: open jobs need
+ * more than there is; `reorder` = at or under its re-order level but not its minimum; `ok` otherwise
  * (and every size with neither set).
  */
 export const StockBoardLevel = Schema.Literals(["below_min", "reorder", "ok"]);
@@ -68,7 +68,7 @@ export const stockBoardLevel = (line: {
   readonly minStock: number;
   readonly reorderLevel: number;
 }): StockBoardLevel =>
-  line.minStock > 0 && line.available < line.minStock
+  line.available < 0 || (line.minStock > 0 && line.available < line.minStock)
     ? "below_min"
     : line.reorderLevel > 0 && line.available <= line.reorderLevel
       ? "reorder"
@@ -109,16 +109,25 @@ export class StockBoardLine extends Schema.Class<StockBoardLine>("StockBoardLine
   width16ths: Schema.Int,
   length16ths: Schema.Int,
   sheetFt2: Schema.Number,
-  /** Sheets on every open pallet. */
+  /** Sheets on every open pallet, but those set aside. */
   onHand: Schema.Number,
+  /** Sheets that came in other than ordered: there, but for no job until somebody accepts them. */
+  setAside: Schema.optionalKey(Schema.Number),
   /** Sheets on pallets held for a job. */
   allocated: Schema.Number,
-  /** Still to come on open and part-received PO lines. */
+  /** Still to come on open and part-received PO lines, for a job or for stock. */
   onOrder: Schema.Number,
   /** Sheets open jobs on this stock sheet still need, not yet issued. */
   required: Schema.Number,
-  /** On hand less allocated, plus on order: what the minimum is checked against. */
+  /**
+   * What is free or on order for stock, less what open jobs still need with nothing held or on
+   * order for them: what the minimum is checked against. Below 0, jobs are short of it.
+   */
   available: Schema.Number,
+  /** When `available` is below 0: the jobs its free sheets are promised to, first promised first. */
+  shortFor: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ woNo: Schema.Int, sheets: Schema.Number })),
+  ),
   minStock: Schema.Number,
   reorderLevel: Schema.Number,
   level: StockBoardLevel,

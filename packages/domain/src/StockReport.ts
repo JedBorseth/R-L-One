@@ -73,7 +73,10 @@ export class MaterialStockLine extends Schema.Class<MaterialStockLine>("Material
    * components of kits.
    */
   required: Schema.Number,
-  /** `physical - setAside + onOrder - required`; negative = short. */
+  /**
+   * What is free or on order for stock, less what is required and not held or on order for its job:
+   * `physical - setAside + onOrder - required`, unless a job has more than it needs. Negative = short.
+   */
   available: Schema.Number,
   minStock: Schema.Number,
 }) {}

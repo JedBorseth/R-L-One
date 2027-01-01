@@ -530,7 +530,9 @@ function RaiseBody({
         });
       } else {
         toast.success(`Tooling PO ${po.poNo} raised`, {
-          description: "Add the number, then print or send it.",
+          description: po.lines.some((l) => l.tooling !== null && l.tooling.number === "")
+            ? "Add the number, then print or send it."
+            : "Check it, then print or send it.",
         });
       }
       onClose(true);

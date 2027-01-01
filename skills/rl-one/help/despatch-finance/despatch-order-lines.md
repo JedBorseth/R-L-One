@@ -91,8 +91,7 @@ Or click **Save as draft** to print a note for picking first ([drafts](draft-des
 
 ## Shipping from stock when the line has a job
 
-A line set to be made can ship from stock instead. Its job then stays open, with its board still to
-buy, until somebody cancels it. RL One never cancels it by itself, as the goods may still be wanted
+A line set to be made can ship from stock instead. Its job then stays open, until somebody cancels it. RL One never cancels it by itself, as the goods may still be wanted
 for stock.
 
 - **Before you ship**, the Create BOL dialog says "Job 300456 to make these has not started", and
@@ -101,8 +100,8 @@ for stock.
   takes it off Production and the planning board and frees board held for it. If its board is on
   a PO, you choose whether to cancel that or keep it as free stock. Needs `production.edit` (Order
   desk, Production / Planning, Manager, Admin); for anyone else the notice names who can.
-- Until then the job is marked **Order shipped** on Board to order and **Shipped** on the
-  planning board, and **Tick all** on Board to order leaves it out.
+- Until then the job is marked **Shipped** on the planning board. Board to order leaves it out: no
+  board is bought for an order that has gone.
 
 ## Notify first and Invoice before shipping
 

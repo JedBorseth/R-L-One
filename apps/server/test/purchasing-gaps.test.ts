@@ -123,6 +123,40 @@ layer(TestLive)("the buyer's part of a job", (it) => {
     }),
   );
 
+  it.effect("asks nobody to buy board for an order that has shipped", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const { supplierMaterialId } = yield* boardGrade;
+      const short = yield* openJob(supplierMaterialId, 700);
+      const noBoard = yield* openJob(null, 500);
+      const jobs = [short.woNo, noBoard.woNo];
+      const customerCode = yield* fixtures.customer();
+      const orderNo = yield* firstId(sql`
+        INSERT INTO sales_orders (order_no, customer_code)
+        VALUES (next_number('sales_order'), ${customerCode}) RETURNING order_no AS id
+      `);
+      for (const [index, woNo] of jobs.entries()) {
+        yield* sql`
+          WITH line AS (
+            INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                           due_on)
+            SELECT ${orderNo}, ${index + 1}, part_id, 'sales_and_works', quantity, 1, due_on
+            FROM works_orders WHERE wo_no = ${woNo} RETURNING id)
+          UPDATE works_orders SET sales_order_line_id = line.id FROM line WHERE wo_no = ${woNo}
+        `.pipe(Effect.orDie);
+      }
+      const listed = Effect.gen(function* () {
+        const toBuy = yield* client.listJobBoardProposals({});
+        const without = yield* client.listJobsWithoutBoard({});
+        return [...toBuy, ...without].map((j) => j.worksOrderNo).filter((n) => jobs.includes(n));
+      });
+      expect(yield* listed).toEqual(jobs);
+      yield* sql`UPDATE sales_order_lines SET status = 'complete' WHERE order_no = ${orderNo}`;
+      expect(yield* listed).toEqual([]);
+    }),
+  );
+
   it.effect("lists open jobs whose item names no board until board is ordered for them", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);

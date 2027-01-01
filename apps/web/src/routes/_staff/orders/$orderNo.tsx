@@ -82,6 +82,7 @@ import {
 } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { AmendLineDialog, kitChangeText } from "@/components/orders/amend-line-dialog";
+import { BoardOrderedNotice } from "@/components/orders/board-ordered-notice";
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
 import { ChangeItemDialog } from "@/components/orders/change-item-dialog";
@@ -453,6 +454,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
     <>
       <LatePlanNotice lines={live} />
       <BoardAfterDueNotice lines={live} />
+      <BoardOrderedNotice orderNo={order.orderNo} onlyUnpriced />
       <div className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:divide-y-0 lg:grid-cols-4 lg:divide-x [&>*]:border-border/70">
         {prices ? (
           <Figure label="Order value" value={formatMoneyIn(total, order)}>

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -65,9 +66,9 @@ test("shows a stock sheet below its minimum and raises the board PO for it", asy
   await expect(row).toContainText("32 ECT");
   await expect(row).toContainText(size);
   await expect(row).toContainText("Below min");
-  // Allocated and Required are left out at this width.
-  await expect(row.getByRole("cell").nth(6)).toHaveText("30"); // available
-  await expect(row.getByRole("cell").nth(7)).toHaveText("100"); // min
+  // Allocated is left out at this width.
+  await expect(row.getByRole("cell").nth(7)).toHaveText("30"); // available
+  await expect(row.getByRole("cell").nth(8)).toHaveText("100"); // min
 
   // Tick it: the re-order brings it back to its minimum, from the mill that sells the grade.
   await row.getByRole("checkbox", { name: `Order ${grade} ${size}` }).check();
@@ -87,6 +88,62 @@ test("shows a stock sheet below its minimum and raises the board PO for it", asy
   // The order counts towards the minimum: on order 70, available 100, no longer short.
   await expect(row.getByRole("cell").nth(5)).toHaveText("70"); // on order
   await expect(row).toContainText("In stock");
+});
+
+test("a job that needs more stock sheets than there are is on the list to buy, as on Board to order", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const { grade, mill, partId } = await sheetBelowMinimum(request);
+  // No minimum: only the job's need can put it on the list.
+  await rpc(request, "updatePart", { id: partId, minStock: 0 });
+  const customer = testCode();
+  await rpc(request, "createCustomer", { code: customer, name: `ZZ Sheets ${customer}` });
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: customer,
+    description: "ZZ stock sheet carton",
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+    stockBoardPartId: partId,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [{ quantity: 200, priceEach: 1.5 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  const { line } = await rpc<{ line: { worksOrderNo: number } }>(request, "createOrderFromSpec", {
+    specNo: spec.specNo,
+    quantity: 200,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
+
+  // 30 on hand, 200 needed: what Board to order's own list of board says too.
+  const [reported] = await rpc<ReadonlyArray<{ required: number; available: number }>>(
+    request,
+    "materialStockList",
+    { kind: "board", search: grade },
+  );
+  expect(reported).toMatchObject({ required: 200, available: -170 });
+  await page.goto("/board-to-order");
+  await page.getByRole("link", { name: "Re-order stock sheets" }).click({ timeout: 30_000 });
+  await expect(page).toHaveURL(/\/stock\/board\?reorder=true$/);
+  const row = page.getByTestId(`board-${partId}`);
+  await page.getByLabel("Search", { exact: true }).fill(grade);
+  await expect(row).toContainText("Short for jobs", { timeout: 30_000 });
+  await expect(row.getByRole("link", { name: String(line.worksOrderNo) })).toBeVisible();
+  await expect(row.getByRole("cell").nth(6)).toHaveText("200"); // required
+  await expect(row.getByRole("cell").nth(7)).toHaveText("-170"); // available
+
+  await row.getByRole("checkbox").check();
+  const sheets = page.getByLabel(new RegExp(`^Sheets of ${grade}`));
+  await expect(sheets).toHaveValue("170");
+  await page.getByRole("button", { name: "Raise board PO" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Raised:" })).toContainText(mill.name);
+  // Covered by what is on order, it is off the list.
+  await expect(row).toHaveCount(0);
 });
 
 test("shows only the sizes with sheets on hand", async ({ page, request }) => {

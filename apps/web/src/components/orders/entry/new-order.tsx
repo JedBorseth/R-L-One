@@ -46,6 +46,7 @@ import { StandingInstructionsNote } from "@/components/customers/standing-instru
 import { TaxProblemNote } from "@/components/customers/tax-warning";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import { JobLink, SpecLink } from "@/components/links";
+import { BoardOrderedNotice } from "@/components/orders/board-ordered-notice";
 import {
   DeliveryAddressSelect,
   useDeliveryAddresses,
@@ -818,6 +819,7 @@ function OrderEntered({
         <LatePlanNotice lines={order.lines} />
         <BoardAfterDueNotice lines={order.lines} />
       </OrderLineJobsProvider>
+      <BoardOrderedNotice orderNo={order.orderNo} />
       <Panel title="Lines">
         <ul className="divide-border/70 -my-2 divide-y text-sm">
           {order.lines.map((line) => (

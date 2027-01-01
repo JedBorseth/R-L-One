@@ -7,8 +7,8 @@ roles: [purchasing, manager, admin, production, estimating, accounts, readonly, 
 
 # Board inventory and re-ordering stock sheets
 
-Stock sheet sizes RL keeps for any job, by grade, with sheets on hand, held for jobs and on
-order against each size's minimum.
+Stock sheet sizes RL keeps for any job, by grade, with sheets on hand, on order and needed by open
+jobs against each size's minimum. A job cut from a stock sheet that stock can't cover is bought here.
 
 ## Where
 
@@ -20,22 +20,28 @@ sheets** tab of Purchasing → [To order](to-order.md), with the To order tabs a
 
 ## What it shows
 
-- Tiles: **Sheet sizes**, **Below minimum**, **At re-order level**, **Sheets on order**.
+- Tiles: **Sheet sizes**, **Below minimum** (with how many more are short for jobs), **At re-order
+  level**, **Sheets on order**.
   [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
   away.
 - **Sheet sizes** table: **Grade**, **Test**, **Width × Length (in)**, **On hand**,
-  **Allocated** (held for jobs), **On order** (for stock), **Required** (by open jobs),
-  **Available**, **Min**, **Re-order**, **Use / week**, **Weeks cover**, **Status** (Below
-  min, Re-order, In stock, No stock), **Standard order**, **Standard value** (with costs) and
+  **Set aside** (not what was ordered; shown only when there is some), **Allocated** (held for jobs),
+  **On order**, **Required** (by open jobs), **Available**, **Min**, **Re-order**, **Use / week**,
+  **Weeks cover**, **Status** (Short for jobs, Below min, Re-order, In stock, No stock), **Standard order**, **Standard value** (with costs) and
   **Standard supplier**. Weeks cover turns amber past the size's
-  maximum. On a narrower screen **Allocated** and **Required** are left out (they are in each
+  maximum. On a narrower screen **Allocated** and **Re-order** are left out (they are in each
   ticked size's summary), and so are **Standard value** and **Standard supplier** (rest the mouse
   on the standard order to see them).
 - **Standard order**: what is usually ordered of the size, as "500 sh · 13.33 MSF", then its value
   and supplier, or **No price on file**. "—" when none is set. The gear at the end of the row
   opens the size's [settings](#re-order-settings-for-a-size), where it is set.
-- **Available** = on hand less held for jobs, plus on order for stock. A size is **Below min**
-  when available is under its minimum, and due a **Re-order** at or under its re-order level.
+- **Available** = on hand + on order − required. Board to order and the
+  [stock lists](stock-reports.md) use the same figure. Required leaves out a job that has its sheets.
+- **Short for jobs**: available is below 0, so open jobs need more than is here and coming. The jobs
+  are linked beside it. Buy it even when the size has no minimum. A custom size that a job was put on
+  is listed too, while it is short.
+- A size is **Below min** when available is under its minimum, and due a **Re-order** at or under
+  its re-order level. **Due a re-order only** shows all three.
 - **Use / week** is sheets issued to jobs (less any returned) a week over the last 13 weeks.
   **Weeks cover** is available ÷ use a week. While RL One has less than a window's history, the
   average is over the history there is.
@@ -49,7 +55,7 @@ sheets** tab of Purchasing → [To order](to-order.md), with the To order tabs a
 
 1. Tick the sizes to order, or **Tick all N due a re-order**.
 2. In the **Re-order** panel each size gets a row with a proposal: its **standard order** (sheets and
-   supplier) when it has one; else the sheets that bring it back up to the higher of its
+   supplier) when it has one that covers the jobs short of it; else the sheets that bring it back up to the higher of its
    minimum and re-order level (a size that isn't due starts at what its usage suggests), from
    the grade's [preferred supplier](../estimating/board-grades.md), else the supplier it was last
    ordered from, else the cheapest.
@@ -113,7 +119,8 @@ number it from the grade and size (`ECT 32 C-48x96`). See
 
 ## Good to know
 
-- Board on order for a job does not count towards a size's minimum: goods in holds it for its job.
+- Board on order for a job goes to that job, so it covers what the job requires and adds nothing
+  towards the size's minimum.
 - **Board to order for jobs** jumps to [Board to order](board-to-order.md).
 - The dashboard's "Stock board below min" counts sizes due a re-order.
 - A supplier's price breaks count each line's area unless its **Board price breaks count** is
