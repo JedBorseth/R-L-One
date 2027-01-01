@@ -39,7 +39,8 @@ email** (see [set up a driver](set-up-a-driver.md)).
 
 ## Retiring
 
-**Retire** takes a truck or driver out of use (it isn't deleted); **Reinstate** brings it back.
+**Retire** asks first, then takes a truck or driver out of use (it isn't deleted); **Reinstate** brings
+it back. Trips already planned keep it.
 A driver who is the usual driver of an active truck can't be retired until the truck has
 another.
 

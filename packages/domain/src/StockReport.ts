@@ -11,7 +11,14 @@ import {
   materialStockShows,
   materialValuationIncludes,
 } from "./literals.ts";
-import { NoCostField, NoCostFilter, PartRangeFields, StockCategory, StyleField } from "./Stock.ts";
+import {
+  DatedLaterField,
+  NoCostField,
+  NoCostFilter,
+  PartRangeFields,
+  StockCategory,
+  StyleField,
+} from "./Stock.ts";
 import { USAGE_BASIS_WEEKS, weeksOfCover } from "./StockBoardCover.ts";
 
 /**
@@ -44,6 +51,7 @@ const ValuationTotals = {
   lineCount: Schema.Int,
   /** Of the lines, those holding stock at no cost (`noCostQty`). */
   noCostLines: Schema.Int,
+  ...DatedLaterField,
 };
 
 // Material stock list (PCKp015) ---------------------------------------------------------

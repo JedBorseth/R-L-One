@@ -142,6 +142,7 @@ import { termsToSend } from "./QuoteTerms.ts";
 import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
 import { TYPE_CHANGE_LOST } from "./redact.ts";
 import { replacedSql, wentOutSql } from "./replaced.ts";
+import { wonBetween } from "./wonSql.ts";
 
 // ---------------------------------------------------------------------------------------
 // Rows
@@ -1565,6 +1566,9 @@ export class QuoteRepo extends Context.Service<
             : sql`true`,
           filter.from === undefined ? sql`true` : sql`q.quote_date >= ${filter.from}::date`,
           filter.to === undefined ? sql`true` : sql`q.quote_date <= ${filter.to}::date`,
+          filter.wonFrom === undefined && filter.wonTo === undefined
+            ? sql`true`
+            : wonBetween(sql, filter.wonFrom, filter.wonTo),
           filter.expired
             ? sql`q.status IN ('draft', 'sent')
                   AND q.quote_date + q.valid_days < ${businessDate()}::date`

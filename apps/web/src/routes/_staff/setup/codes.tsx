@@ -1,9 +1,15 @@
 import { useAtomSet } from "@effect/atom-react";
-import { invoicingCodeKinds, type ReferenceCode, ReferenceCodeKind } from "@rl-one/domain";
+import {
+  invoicingCodeKinds,
+  type ReferenceCode,
+  ReferenceCodeKind,
+  type ReferenceCodeUse,
+} from "@rl-one/domain";
 import { referenceCodeKinds } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { type FormEvent, useState } from "react";
+import { ConfirmDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { OneLine } from "@/components/one-line";
@@ -13,7 +19,6 @@ import {
   type AttributeDraft,
   AttributeFields,
   attributeDraftOf,
-  attributeKindOf,
   buildAttributes,
   describeAttributes,
   emptyAttributes,
@@ -37,6 +42,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
+import { formatInteger } from "@/lib/format";
 import { boolean, literal, searchParams } from "@/lib/search-params";
 import { keys, RlOneClient } from "@/rpc-client";
 
@@ -102,6 +108,7 @@ const CODE_PATTERN = /^[A-Za-z0-9 _./-]{1,20}$/;
 
 const upsertAtom = RlOneClient.mutation("upsertReferenceCode");
 const setActiveAtom = RlOneClient.mutation("setReferenceCodeActive");
+const usesAtom = RlOneClient.mutation("referenceCodeUses");
 
 interface Draft {
   code: string;
@@ -258,6 +265,13 @@ function CodesPage() {
   );
 }
 
+/** "214 customers, 3 delivery addresses and 1 province": what still takes a code. */
+const usesText = (uses: ReadonlyArray<ReferenceCodeUse>) =>
+  new Intl.ListFormat("en-CA").format(
+    uses.map((u) => `${formatInteger(u.count)} ${u.count === 1 ? u.one : u.many}`),
+  );
+
+/** Retires or restores a code. One that is in use says what uses it and asks first. */
 function ActiveButton({
   code,
   onDone,
@@ -268,16 +282,34 @@ function ActiveButton({
   const setActive = useAtomSet(setActiveAtom, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const toggle = async () => {
-    setPending(true);
-    setError(null);
+  const findUses = useAtomSet(usesAtom, { mode: "promiseExit" });
+  // What uses it, while the dialog asks.
+  const [uses, setUses] = useState<ReadonlyArray<ReferenceCodeUse>>([]);
+  const [asking, setAsking] = useState(false);
+  const save = async () => {
     const exit = await setActive({
       payload: { kind: code.kind, code: code.code, active: !code.active },
       reactivityKeys: [keys.referenceCodes],
     });
+    if (Exit.isSuccess(exit)) onDone?.();
+    return exit;
+  };
+  const toggle = async () => {
+    setPending(true);
+    setError(null);
+    if (code.active) {
+      const found = await findUses({ payload: { kind: code.kind, code: code.code } });
+      if (Exit.isFailure(found) || found.value.length > 0) {
+        setPending(false);
+        // Not knowing is no reason to retire it unasked.
+        if (Exit.isFailure(found)) return setError(describeExit(found));
+        setUses(found.value);
+        return setAsking(true);
+      }
+    }
+    const exit = await save();
     setPending(false);
     setError(describeExit(exit));
-    if (Exit.isSuccess(exit)) onDone?.();
   };
   return (
     <span className="flex items-center gap-2">
@@ -285,6 +317,17 @@ function ActiveButton({
       <Button variant="ghost" size="sm" onClick={toggle} disabled={pending}>
         {code.active ? "Retire" : "Restore"}
       </Button>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={`Retire ${code.code}? It is in use.`}
+        description={`${usesText(uses)} ${uses.length === 1 && uses[0]!.count === 1 ? "uses" : "use"} it. They keep it${
+          code.kind === "tax_code" ? " and are still taxed at it" : ""
+        } until you change them; no list offers it for anything new.`}
+        confirmLabel="Retire it"
+        cancelLabel="Keep it"
+        onConfirm={save}
+      />
     </span>
   );
 }
@@ -323,8 +366,7 @@ function CodeForm({
       setError(built.error);
       return;
     }
-    // Typing another code over the one opened adds that code, with everything on the form.
-    const opened = draft.opened?.code === code ? draft.opened : undefined;
+    const { opened } = draft;
     const seen = opened && buildAttributes(kind, attributeDraftOf(opened.attributes));
     setError(null);
     setRetired(null);
@@ -337,7 +379,7 @@ function CodeForm({
       payload: {
         kind,
         code,
-        ...(opened ? changedFields(fields, opened) : fields),
+        ...(opened ? changedFields(fields, opened) : { create: true, ...fields }),
         ...(built.attributes ? { attributes: built.attributes } : {}),
         ...(built.attributes && seen && "attributes" in seen && seen.attributes
           ? { seenAttributes: seen.attributes }
@@ -356,16 +398,16 @@ function CodeForm({
     setDraft(emptyDraft);
   };
 
-  const hasAttributes = attributeKindOf(kind) !== null;
+  const editing = draft.opened !== undefined;
   return (
     <Section
-      title="Add or change a code"
+      title={editing ? `Change ${draft.code}` : "Add a code"}
       description={
-        kind === NOTE_KIND
-          ? "Saving an existing code changes its note text and sort order."
-          : hasAttributes
-            ? "Saving an existing code changes its description, sort order and details."
-            : "Saving an existing code changes its description and sort order."
+        editing
+          ? kind === "tax_code"
+            ? "A new rate applies to invoices raised from now on. Pending and issued ones keep the tax they have."
+            : "Records that have the code show the change."
+          : "A code already in the table is refused. To change one, use Edit on its row."
       }
     >
       <form onSubmit={submit} className="grid gap-4">
@@ -375,6 +417,7 @@ function CodeForm({
             <Input
               id="code-code"
               value={draft.code}
+              disabled={editing}
               onChange={(e) => setDraft({ ...draft, code: e.target.value })}
             />
           </div>

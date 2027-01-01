@@ -125,6 +125,12 @@ export function taxProblemText(
       return `The customer's tax code is ${code}, and Setup > Tax by province has none for ${place}, so nothing says whether it is right there.`;
     case "no_pst":
       return `Charged ${code}: ${place}'s PST is left off. That is right only if the customer is PST exempt; keep its PST number under Tax number.`;
+    case "retired":
+      return `Tax code ${found.taxCode} is retired in Setup > Codes, and is still charged here.${
+        found.placeTaxCode === null || found.placeTaxCode === found.taxCode
+          ? ""
+          : ` Setup > Tax by province has ${name(found.placeTaxCode)} for ${place}.`
+      } Pick a code that is in use.`;
   }
 }
 

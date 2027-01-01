@@ -301,8 +301,16 @@ export const taxPlaceName = (place: TaxPlaceKey): string =>
  * - `wrong_tax`: Setup > Tax by province has a code for the place that charges another tax.
  * - `no_place_code`: Setup has none for the place, so nothing says what is right there.
  * - `no_pst`: only the place's PST is left off, which is right for a PST-exempt customer.
+ * - `retired`: the code is retired in Setup, and still charged.
  */
-export const taxProblems = ["no_code", "no_rate", "wrong_tax", "no_place_code", "no_pst"] as const;
+export const taxProblems = [
+  "no_code",
+  "no_rate",
+  "wrong_tax",
+  "no_place_code",
+  "no_pst",
+  "retired",
+] as const;
 export type TaxProblem = (typeof taxProblems)[number];
 
 /**

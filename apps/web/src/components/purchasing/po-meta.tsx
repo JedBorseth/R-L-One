@@ -117,12 +117,28 @@ export const homeValue = (line: {
 export const homeOutstanding = (lines: ReadonlyArray<PurchaseOrderBookLine>): number =>
   lines.reduce((sum, l) => sum + (outstandingValue({ ...l, value: homeValue(l) }) ?? 0), 0);
 
-/** Said under a total of these lines: what is left out of it for want of a rate; "" when nothing. */
-export const noRateNote = (lines: ReadonlyArray<PurchaseOrderBookLine>): string => {
-  const pos = new Set(
+/** A PO line nobody has put a price on yet: its value isn't known, and is no $0.00. */
+export const hasNoPrice = (line: Pick<PurchaseOrderBookLine, "price">) => line.price === 0;
+
+/** How many of these lines a total of them in C$ leaves out, for want of a price or a rate. */
+export const leftOutOfTotal = (lines: ReadonlyArray<PurchaseOrderBookLine>) => ({
+  noPriceLines: lines.filter(hasNoPrice).length,
+  noRatePos: new Set(
     lines.filter((l) => l.value !== null && homeValue(l) === null).map((l) => l.poNo),
-  ).size;
-  return pos === 0 ? "" : ` · ${pos} ${pos === 1 ? "PO" : "POs"} with no exchange rate left out`;
+  ).size,
+});
+
+/** Said under a total of these lines on a tile: what is left out of it; "" when nothing. */
+export const leftOutNote = (lines: ReadonlyArray<PurchaseOrderBookLine>): string => {
+  const { noPriceLines, noRatePos } = leftOutOfTotal(lines);
+  return [
+    ...(noPriceLines > 0
+      ? [` · ${noPriceLines} ${noPriceLines === 1 ? "line" : "lines"} with no price left out`]
+      : []),
+    ...(noRatePos > 0
+      ? [` · ${noRatePos} ${noRatePos === 1 ? "PO" : "POs"} with no exchange rate left out`]
+      : []),
+  ].join("");
 };
 
 /** Sum of values that may be hidden: `null` if any is. */
@@ -219,9 +235,16 @@ export function ReceiptBar({
   );
 }
 
+/**
+ * A line still to come whose day has passed: the supplier's last date, else its due date
+ * (`etaOn`), as Chase suppliers and the dashboard's **PO lines overdue** count it.
+ */
+export const isOverdueLine = (line: Pick<PurchaseOrderBookLine, "etaOn">, today = todayIso()) =>
+  line.etaOn !== null && line.etaOn < today;
+
 /** Per-PO facts derived from its outstanding lines. */
 export interface PoLineFacts {
-  /** Earliest due date of a line still to come. */
+  /** Earliest day a line still to come is expected: the supplier's last date, else its due date. */
   readonly nextDue: string | null;
   readonly overdueLines: number;
   readonly anyReceived: boolean;
@@ -243,8 +266,8 @@ export const factsByPo = (lines: ReadonlyArray<PurchaseOrderBookLine>, today = t
     };
     facts.set(line.poNo, {
       nextDue:
-        line.dueOn && (!prev.nextDue || line.dueOn < prev.nextDue) ? line.dueOn : prev.nextDue,
-      overdueLines: prev.overdueLines + (line.dueOn && line.dueOn < today ? 1 : 0),
+        line.etaOn && (!prev.nextDue || line.etaOn < prev.nextDue) ? line.etaOn : prev.nextDue,
+      overdueLines: prev.overdueLines + (isOverdueLine(line, today) ? 1 : 0),
       anyReceived: prev.anyReceived || line.receivedQty > 0,
       outstandingValue: sumValues([prev.outstandingValue, outstandingValue(line)]),
       outstandingLines: prev.outstandingLines + 1,

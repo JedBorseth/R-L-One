@@ -58,6 +58,62 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
     }),
   );
 
+  it.effect("refuses to add a code that is there already, retired or not", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(ReferenceRpcs);
+      const code = zz("TX");
+      const attributes = { ratePct: 5 };
+      const add = { kind: "tax_code", code, create: true } as const;
+      yield* client.upsertReferenceCode({ ...add, description: "ZZ tax", attributes });
+      const again = client
+        .upsertReferenceCode({ ...add, description: "ZZ typo", attributes: { ratePct: 50 } })
+        .pipe(Effect.flip);
+      expect(yield* again).toMatchObject({
+        _tag: "ValidationFailed",
+        message: expect.stringContaining("nothing was changed"),
+      });
+      yield* client.setReferenceCodeActive({ kind: "tax_code", code, active: false });
+      expect(yield* again).toMatchObject({ message: expect.stringContaining(", retired") });
+      const kept = (yield* client.listReferenceCodes({
+        kind: "tax_code",
+        includeInactive: true,
+        limit: 500,
+      })).find((c) => c.code === code);
+      expect(kept).toMatchObject({ description: "ZZ tax", active: false, attributes });
+    }),
+  );
+
+  it.effect("says what still uses a code, leaving out what is finished with it", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(ReferenceRpcs);
+      const tax = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
+      const uses = client.referenceCodeUses({ kind: "tax_code", code: tax });
+      expect(yield* uses).toEqual([]);
+      const active = yield* fixtures.customer(zz("C"), { taxCode: tax });
+      const gone = yield* fixtures.customer(zz("C"), { taxCode: tax });
+      yield* sql`UPDATE customers SET inactive = true WHERE code = ${gone}`.pipe(Effect.orDie);
+      for (const number of [1, 2]) {
+        yield* sql`
+          INSERT INTO delivery_addresses (customer_code, number, name, tax_code)
+          VALUES (${active}, ${number}, 'ZZ dock', ${tax})
+        `.pipe(Effect.orDie);
+      }
+      yield* fixtures.referenceCode("charge_type", zz("CH"), { taxCode: tax });
+      expect(yield* uses).toEqual([
+        { one: "delivery address", many: "delivery addresses", count: 2 },
+        { one: "customer", many: "customers", count: 1 },
+        { one: "other code", many: "other codes", count: 1 },
+      ]);
+      // The same letters in another table are another code.
+      expect(yield* client.referenceCodeUses({ kind: "rep", code: tax })).toEqual([]);
+      const refused = yield* client
+        .referenceCodeUses({ kind: "tax_code", code: tax })
+        .pipe(asRoles(["sales"]), Effect.flip);
+      expect(refused._tag).toBe("Forbidden");
+    }),
+  );
+
   it.effect("keeps a rep's email and phone, and whatever else the code held", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(ReferenceRpcs);
@@ -370,6 +426,16 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
         cost: 0.15,
       });
       expect(repriced).toMatchObject({ cost: 0.15, preferred: false, blanketPo: "ZZ-BL1" });
+      // Adding one the supplier has already changes nothing.
+      const twice = yield* client
+        .upsertOutsideProcessContract({
+          processCode: process,
+          supplierCode: one,
+          cost: 99,
+          create: true,
+        })
+        .pipe(Effect.flip);
+      expect(twice._tag).toBe("ValidationFailed");
 
       const costs = yield* client
         .listOutsideProcessContracts({ processCode: process })

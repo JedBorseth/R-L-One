@@ -104,6 +104,8 @@ export class EmptyPalletSize extends Schema.Class<EmptyPalletSize>("EmptyPalletS
 }) {}
 
 export const UpsertPalletSizeInput = Schema.Struct({
+  /** Adding a size: refused when the code is taken, so it can't write over that one. */
+  create: Schema.optionalKey(Schema.Boolean),
   /** The code items pick; a new code adds a size. */
   code: Code,
   description: PalletSizeDescription,

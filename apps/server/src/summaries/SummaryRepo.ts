@@ -296,7 +296,8 @@ export class SummaryRepo extends Context.Service<
           )
           SELECT
             (SELECT coalesce(json_agg(m ORDER BY m.month), '[]'::json) FROM (
-               SELECT to_char(order_date, 'YYYY-MM') AS month, count(*)::int AS orders,
+               SELECT to_char(order_date, 'YYYY-MM') AS month,
+                      (count(*) FILTER (WHERE status <> 'cancelled'))::int AS orders,
                       coalesce(sum(order_value) FILTER (WHERE status <> 'cancelled'), 0)::float8
                         AS "intakeValue"
                FROM orders
@@ -354,7 +355,6 @@ export class SummaryRepo extends Context.Service<
         const start = firstDay(keys[0] ?? monthOf(asOf));
         const thisMonth = firstDay(monthOf(asOf));
         const lastMonth = firstDay(monthOf(asOf, -1));
-        const nextMonth = firstDay(monthOf(asOf, 1));
         const dayOfMonth = Number(asOf.slice(8, 10));
         const rows = yield* sql`
           WITH docs AS (
@@ -368,12 +368,12 @@ export class SummaryRepo extends Context.Service<
             WHERE i.status <> 'void'
               AND (i.status IN ('pending', 'issued')
              OR ${sql.literal(CHANGED_SINCE_EXPORT)}
-                   OR (i.invoice_date >= ${start}::date AND i.invoice_date < ${nextMonth}::date))
+                   OR (i.invoice_date >= ${start}::date AND i.invoice_date <= ${asOf}::date))
           ),
           -- Issued or posted, as the finance reports count: one still to issue is no sale yet.
           window_docs AS (
             SELECT * FROM docs
-            WHERE status <> 'pending' AND invoice_date >= ${start}::date AND invoice_date < ${nextMonth}::date
+            WHERE status <> 'pending' AND invoice_date >= ${start}::date AND invoice_date <= ${asOf}::date
           )
           SELECT
             (SELECT coalesce(json_agg(m ORDER BY m.month), '[]'::json) FROM (
@@ -401,7 +401,7 @@ export class SummaryRepo extends Context.Service<
                       sum(tax)::float8 AS tax
                FROM docs
                WHERE status <> 'pending'
-                 AND invoice_date >= ${thisMonth}::date AND invoice_date < ${nextMonth}::date
+                 AND invoice_date >= ${thisMonth}::date AND invoice_date <= ${asOf}::date
                GROUP BY type
              ) t) AS "thisMonthByType",
             (SELECT coalesce(json_agg(x), '[]'::json) FROM (

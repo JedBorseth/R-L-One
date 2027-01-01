@@ -76,6 +76,7 @@ export const ReferenceHandlers = ReferenceRpcs.toLayer(
           const saved = yield* repo.setActive(kind, code, active);
           return redactReferenceCode(yield* CurrentUser, saved);
         }),
+      referenceCodeUses: ({ kind, code }) => repo.uses(kind, code),
       listOutsideProcessContracts: ({ processCode }) =>
         contracts.list(processCode).pipe(Effect.flatMap(Effect.forEach(redactContract))),
       upsertOutsideProcessContract: (input) =>

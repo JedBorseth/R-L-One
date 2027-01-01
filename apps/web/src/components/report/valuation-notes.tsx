@@ -1,6 +1,8 @@
 import { TriangleAlertIcon } from "lucide-react";
-import type { ReactNode } from "react";
-import { formatNumber, money, qty } from "@/lib/format";
+import { Fragment, type ReactNode } from "react";
+import { MachineSetupLink } from "@/components/production/no-speed";
+import { money, qty } from "@/lib/format";
+import type { ReportNote } from "./report-notes";
 
 /** A warning line above a report's table: what its figures leave out. */
 export function ReportWarning({ children }: { readonly children: ReactNode }) {
@@ -32,60 +34,40 @@ export const totalValueText = (valuation: {
     ? "Not costed"
     : money(valuation.totalValue);
 
-/** For the printed copy, which leaves the warning on screen out. */
-export const noCostCriteria = (noCostLines: number, noCostOnly: boolean) =>
-  noCostLines === 0 || noCostOnly
-    ? []
-    : [
-        `${formatNumber(noCostLines)} ${noCostLines === 1 ? "part" : "parts"} at no cost, not in the total`,
-      ];
-
-interface Valuation {
-  readonly lines: ReadonlyArray<unknown>;
-  /** Every line the totals cover; left out when `lines` is all of them. */
-  readonly lineCount?: number;
-  readonly noCostLines: number;
+/** A report's notes on screen: a warning each, its machines linked to their setup. */
+export function ReportNotes({ notes }: { readonly notes: ReadonlyArray<ReportNote> }) {
+  return notes.map(({ text, machines }) => (
+    <ReportWarning key={text}>
+      {text}
+      {machines?.map((code, i) => (
+        <Fragment key={code}>
+          {i === 0 ? " " : ", "}
+          <MachineSetupLink machineCode={code} className="font-mono font-medium" />
+        </Fragment>
+      ))}
+      {machines && "."}
+    </ReportWarning>
+  ));
 }
 
-/**
- * What to know about a valuation's total: it covers every part even when only the first are
- * listed, and it is short by stock held at no cost.
- */
-export function ValuationNotes({
-  valuation,
+/** Under a valuation's notes: list only the parts at no cost. */
+export function NoCostOnlyButton({
+  noCostLines,
   noCostOnly,
   onNoCostOnly,
 }: {
-  readonly valuation: Valuation;
+  readonly noCostLines: number;
   readonly noCostOnly: boolean;
   readonly onNoCostOnly: (only: boolean) => void;
 }) {
-  const cut = cutText(
-    valuation.lines.length,
-    valuation.lineCount ?? valuation.lines.length,
-    "parts",
-  );
-  const { noCostLines } = valuation;
+  if (noCostLines === 0 || noCostOnly) return null;
   return (
-    <>
-      {cut && (
-        <ReportWarning>
-          {cut}. The totals cover all of them: narrow the filters to list the rest.
-        </ReportWarning>
-      )}
-      {noCostLines > 0 && !noCostOnly && (
-        <ReportWarning>
-          {noCostLines === 1 ? "1 part holds" : `${formatNumber(noCostLines)} parts hold`} stock at
-          no cost, so the total is short by what it is worth.{" "}
-          <button
-            type="button"
-            className="font-medium underline underline-offset-2 print:hidden"
-            onClick={() => onNoCostOnly(true)}
-          >
-            Show only {noCostLines === 1 ? "it" : "them"}
-          </button>
-        </ReportWarning>
-      )}
-    </>
+    <button
+      type="button"
+      className="text-warning-ink text-sm font-medium underline underline-offset-2 print:hidden"
+      onClick={() => onNoCostOnly(true)}
+    >
+      Show only the {noCostLines === 1 ? "part" : "parts"} at no cost
+    </button>
   );
 }

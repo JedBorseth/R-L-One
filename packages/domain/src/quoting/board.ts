@@ -304,6 +304,42 @@ export const DEFAULT_BOARD_GRADE: Readonly<Record<Wall, string>> = { SW: "ECT32"
 /** The flute a new board, or a board changed to this wall, starts in. */
 export const DEFAULT_BOARD_FLUTE: Readonly<Record<Wall, string>> = { SW: "C", DW: "BC" };
 
+/** Every flute a price book names: on its grades, adders and surcharges. */
+const flutesOf = (book: BookFlutes) =>
+  [...book.grades, ...book.adders, ...book.surcharges].flatMap((row) => row.flutes ?? []);
+interface BookFlutes {
+  readonly grades: ReadonlyArray<NamesFlutes>;
+  readonly adders: ReadonlyArray<NamesFlutes>;
+  readonly surcharges: ReadonlyArray<NamesFlutes>;
+}
+interface NamesFlutes {
+  readonly flutes?: ReadonlyArray<string> | null | undefined;
+}
+
+/**
+ * The flutes in `book` nobody knows: not a standard one (`FLUTE_ORDER`), not in Setup > Flutes,
+ * and not in the book as it was saved. Each flute a book names is a button on everyone's quotes,
+ * so a slip of the keyboard must not become one.
+ */
+export const unknownFlutes = (
+  book: BookFlutes,
+  inSetup: ReadonlyArray<{ readonly code: string; readonly boardFlutes: ReadonlyArray<string> }>,
+  saved?: BookFlutes,
+): ReadonlyArray<string> => {
+  const known = new Set([
+    ...FLUTE_ORDER,
+    ...inSetup.flatMap((f) => [f.code, ...f.boardFlutes, f.boardFlutes.join("")]),
+    ...(saved === undefined ? [] : flutesOf(saved)),
+  ]);
+  return [...new Set(flutesOf(book))].filter((f) => !known.has(f));
+};
+
+/** What to say about `unknownFlutes`; null when there are none. */
+export const unknownFlutesText = (flutes: ReadonlyArray<string>): string | null =>
+  flutes.length === 0
+    ? null
+    : `${flutes.join(", ")} ${flutes.length === 1 ? "is not a flute" : "are not flutes"} in Setup > Flutes. Correct the price book, or add ${flutes.length === 1 ? "it" : "them"} there first.`;
+
 /** The flute to pick for `wall` from the flutes offered: the default when offered, else the first. */
 export const defaultBoardFlute = (wall: Wall, offered: ReadonlyArray<string>): string =>
   !offered.length || offered.includes(DEFAULT_BOARD_FLUTE[wall])

@@ -59,6 +59,7 @@ export const taxProblemOptions: ReadonlyArray<{
   { value: "no_code", label: "No tax code" },
   { value: "no_place_code", label: "Province not in Setup" },
   { value: "no_pst", label: "PST left off" },
+  { value: "retired", label: "Code is retired" },
 ];
 
 export const creditStatusOptions: ReadonlyArray<FacetOption> = creditStatuses.map((value) => ({

@@ -470,7 +470,9 @@ test("bills a PO's charge and its duty with tax, and records the supplier's cred
   await expect(page.getByRole("row").filter({ hasText: "ZZ US tariff" })).toContainText("No rate", {
     timeout: 30_000,
   });
-  await expect(page.getByText(/^One purchase order is in\s+another currency/)).toBeVisible();
+  await expect(
+    page.getByText(/^1 purchase order, or a charge on it, is in another currency/),
+  ).toBeVisible();
 });
 
 test("asks for the credit note when goods already billed go back", async ({ page, request }) => {

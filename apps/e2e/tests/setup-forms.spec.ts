@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE, signIn } from "./auth.ts";
+import { drawnRow } from "./long-table.ts";
 import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
 import { newPriceBook, retirePriceBook } from "./quotes-helpers.ts";
 
@@ -68,7 +69,8 @@ test("two people changing different fields of a setup record both keep their cha
   // A machine's labour rate, and its description here.
   const machine = await createTestMachine(request, { description: "ZZ press", labourRate: 10 });
   await open(page, "/setup/machines");
-  await page.getByRole("button", { name: `Edit ${machine}` }).click();
+  const pressRow = await drawnRow(page, machine);
+  await pressRow.getByRole("button", { name: `Edit ${machine}` }).click();
   await dialog.getByLabel("Description").fill("ZZ press, renamed");
   await rpc(request, "updateMachine", { code: machine, labourRate: 47 });
   await dialog.getByRole("button", { name: "Save machine" }).click();
@@ -159,7 +161,7 @@ test("adding a record that is already there says so and changes nothing", async 
   await expect(dialog.getByRole("alert")).toContainText(driver);
   await rpc(request, "setDriverActive", { code: driver, active: false });
 
-  // A code that was retired says it is, instead of only "Saved".
+  // A code that was retired says it is, and stays as it was.
   const area = testCode();
   await rpc(request, "upsertReferenceCode", { kind: "area", code: area, description: "ZZ First" });
   await rpc(request, "setReferenceCodeActive", { kind: "area", code: area, active: false });
@@ -167,11 +169,9 @@ test("adding a record that is already there says so and changes nothing", async 
   await page.getByLabel("Code", { exact: true }).fill(area);
   await page.getByLabel("Description").fill("ZZ Third");
   await page.getByRole("button", { name: "Save" }).click();
-  const retired = page.getByRole("status").filter({ hasText: "it is retired" });
-  await expect(retired).toContainText(area);
-  await retired.getByRole("button", { name: "Restore" }).click();
-  await expect(page.getByRole("row").filter({ hasText: area })).toContainText("ZZ Third");
-  await rpc(request, "setReferenceCodeActive", { kind: "area", code: area, active: false });
+  await expect(page.getByText(`${area} is already in this table, retired`)).toBeVisible();
+  await page.getByLabel("Include retired").click();
+  await expect(page.getByRole("row").filter({ hasText: area })).toContainText("ZZ First");
 
   // The same code in small letters is the same code.
   await page.getByLabel("Code", { exact: true }).fill(area.toLowerCase());
