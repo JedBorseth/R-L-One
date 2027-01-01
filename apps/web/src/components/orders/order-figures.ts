@@ -1,6 +1,6 @@
 import type { SalesOrderLine } from "@rl-one/domain";
 import type { PriceUnits } from "@/hooks/use-price-units";
-import { isClosedShort, shippedOf } from "./order-status";
+import { isClosedShort, shippedOf, wholePercent } from "./order-status";
 
 /**
  * The value still to ship on a line: its share by quantity, except that a lot price is billed
@@ -15,6 +15,10 @@ const valueToShip = (l: SalesOrderLine, units: PriceUnits) => {
 /** How much of a line's quantity has shipped, 0 to 1, whatever became of the rest. */
 const shippedShare = (l: SalesOrderLine) =>
   l.quantity > 0 ? Math.min(Math.max(l.despatchedQty / l.quantity, 0), 1) : 1;
+
+/** Some of the order is still to ship, or never will be: a line with no price counts too. */
+const notAllShipped = (live: ReadonlyArray<SalesOrderLine>) =>
+  live.some((l) => isClosedShort(l) || (l.status === "open" && l.outstandingQty > 0));
 
 /**
  * What is still to ship of the order, by value, or by quantity for staff who can't see prices
@@ -45,11 +49,12 @@ export const orderFigures = (
   // An order with no prices on it goes by its pieces.
   const weight = prices && total > 0 ? value : pieces;
   const ordered = sum(live, weight);
+  const shipped = ordered > 0 ? sum(live, (l) => weight(l) * shippedShare(l)) / ordered : 0;
   return {
     live,
     total,
     outstanding,
-    shippedPct: ordered > 0 ? sum(live, (l) => weight(l) * shippedShare(l)) / ordered : 0,
+    shippedPct: notAllShipped(live) ? Math.min(shipped, 0.99) : shipped,
   };
 };
 
@@ -61,8 +66,6 @@ export const shippedText = (live: ReadonlyArray<SalesOrderLine>, shippedPct: num
   const short = live.filter(isClosedShort);
   const [only] = live.length === 1 ? short : [];
   if (only) return `${shippedOf(only)} shipped, closed short`;
-  const notAll = short.length > 0 || live.some((l) => l.status === "open" && l.outstandingQty > 0);
-  const pct = Math.min(Math.round(shippedPct * 100), notAll ? 99 : 100);
   const closed = short.map((l) => `line ${l.lineNo} closed short at ${shippedOf(l)}`);
-  return [`${pct}% shipped`, ...closed].join(", ");
+  return [`${wholePercent(shippedPct * 100)}% shipped`, ...closed].join(", ");
 };

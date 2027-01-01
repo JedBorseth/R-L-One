@@ -1,6 +1,7 @@
 import type { SalesOrderLine } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { orderFigures, shippedText } from "../src/components/orders/order-figures";
+import { wholePercent } from "../src/components/orders/order-status";
 import { priceUnitsFrom } from "../src/hooks/use-price-units";
 
 /** A line as the server sends it: nothing is outstanding on one that is no longer open. */
@@ -55,6 +56,15 @@ describe("how much of an order has shipped", () => {
         line(3, "cancelled", 1000, 0),
       ]),
     ).toEqual({ bar: 75, text: "75% shipped", outstanding: 100 });
+  });
+
+  it("says 100 only when all of it shipped, on the bar as in the words", () => {
+    expect([99.4, 99.6, 99.99, 100].map(wholePercent)).toEqual([99, 99, 99, 100]);
+    expect([0, 0.4, 66.7].map(wholePercent)).toEqual([0, 0, 67]);
+    // A free line still to ship weighs nothing by value: the order is not all shipped.
+    expect(
+      shipped([line(1, "complete", 100, 100), line(2, "open", 10, 0, { lineValue: 0 })]),
+    ).toMatchObject({ bar: 99, text: "99% shipped" });
   });
 
   it("goes by pieces on an order with no prices", () => {

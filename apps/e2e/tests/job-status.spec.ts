@@ -33,8 +33,22 @@ async function rpc<A = unknown>(
   return exit.value as A;
 }
 
-/** A ZZ customer's order line for 1,000 boxes, its job routed over two made-up machines. */
-async function newJob(request: APIRequestContext) {
+/** A machine with a code as short as the plant's own, made once: only its code matters here. */
+async function shortCodeMachine(request: APIRequestContext) {
+  const code = "ZZW";
+  try {
+    await rpc(request, "createMachine", { code, description: "ZZ short code press" });
+  } catch (error) {
+    if (!(error instanceof Error && error.message.includes('"AlreadyExists"'))) throw error;
+  }
+  return code;
+}
+
+/**
+ * A ZZ customer's order line for 1,000 boxes, its job routed over two made-up machines, the first
+ * of them `onPress` when given.
+ */
+async function newJob(request: APIRequestContext, onPress?: string) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Job Status ${code}` });
   const spec = await rpc<{ specNo: string }>(request, "createSpec", {
@@ -56,7 +70,7 @@ async function newJob(request: APIRequestContext) {
   );
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
-  const press = await createTestMachine(request, { description: "ZZ status press" });
+  const press = onPress ?? (await createTestMachine(request, { description: "ZZ status press" }));
   const gluer = await createTestMachine(request, { description: "ZZ status gluer" });
   await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode: press });
   await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: gluer });
@@ -134,37 +148,45 @@ test("keeps which step is next on a late job, on the office's smaller screens", 
   page,
   request,
 }) => {
-  const { woNo, press } = await newJob(request);
-  const { operations } = await rpc<{
-    operations: ReadonlyArray<{ id: number; machineCode: string }>;
-  }>(request, "getWorksOrder", { woNo });
-  for (const [i, { id }] of operations.entries()) {
-    await rpc(request, "planOperation", {
-      operationId: id,
-      plannedOn: businessDaysFromToday(40 + i),
-    });
+  // A three-letter machine code, as the plant's are, and one of six, the longest there is.
+  const jobs = [await newJob(request, await shortCodeMachine(request)), await newJob(request)];
+  for (const { woNo } of jobs) {
+    const { operations } = await rpc<{
+      operations: ReadonlyArray<{ id: number; machineCode: string }>;
+    }>(request, "getWorksOrder", { woNo });
+    for (const [i, { id }] of operations.entries()) {
+      await rpc(request, "planOperation", {
+        operationId: id,
+        plannedOn: businessDaysFromToday(40 + i),
+      });
+    }
   }
   for (const size of [
     { width: 1280, height: 720 },
     { width: 1366, height: 768 },
   ]) {
     await page.setViewportSize(size);
-    await page.goto(`/production/${woNo}`);
-    const status = page.getByRole("table", { name: "Job status" });
-    // Said whole, not cut: which is the step to run, and what the gluer waits for.
-    const turn = status.getByTitle("Step 1 of 2, the current step");
-    await expect(turn).toBeVisible({ timeout: 30_000 });
-    const words = turn.getByText("Current", { exact: true });
-    expect(await words.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-    await expect(status.getByTitle(`Step 2 of 2, after step 1, ${press}`)).toContainText(
-      `After 1: ${press}`,
-    );
-    await expect(status.getByRole("columnheader", { name: "Turn", exact: true })).toBeVisible();
-    const over = () =>
-      status.evaluate((el) => {
-        const box = el.closest("[data-fit]");
-        return box === null ? Number.NaN : box.scrollWidth - box.clientWidth;
-      });
-    await expect.poll(over).toBeLessThanOrEqual(1);
+    for (const { woNo, press } of jobs) {
+      await page.goto(`/production/${woNo}`);
+      const status = page.getByRole("table", { name: "Job status" });
+      // Said whole, not cut: which is the step to run, and the machine the gluer waits for.
+      for (const [title, words] of [
+        ["Step 1 of 2, the current step", "Current"],
+        [`Step 2 of 2, after step 1, ${press}`, `After ${press}`],
+      ] as const) {
+        const said = status.getByTitle(title).getByText(words, { exact: true });
+        await expect(said).toBeVisible({ timeout: 30_000 });
+        await expect
+          .poll(() => said.evaluate((el) => el.scrollWidth - el.clientWidth))
+          .toBeLessThanOrEqual(0);
+      }
+      await expect(status.getByRole("columnheader", { name: "Turn", exact: true })).toBeVisible();
+      const over = () =>
+        status.evaluate((el) => {
+          const box = el.closest("[data-fit]");
+          return box === null ? Number.NaN : box.scrollWidth - box.clientWidth;
+        });
+      await expect.poll(over).toBeLessThanOrEqual(1);
+    }
   }
 });

@@ -80,7 +80,7 @@ On **Details**:
   - Some columns show only when a step has something in them: **Late** ("Behind plan" or "After
     due date"), **Suggested** (a day for a step with none), **Start by**, **Completed**, and
     **Turn** on a job of several steps, which always stays on screen (**▶ 2/3 Current** marks the one to run now, "3/3
-    After 2: ZZM1" the ones that wait for step 2 on ZZM1; hover for it in full). A job with a supplier's step has **Supplier**,
+    After ZZM1" the ones that wait for the step on ZZM1; hover for its number). A job with a supplier's step has **Supplier**,
     **PO**, **Due back** and **Sent**.
   - **Book to stock** (not on a sample's job): the job quantity against what is in stock, with
     **Book to stock** (**Assemble kits** on a kit).
