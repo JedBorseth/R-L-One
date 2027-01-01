@@ -195,8 +195,7 @@ export class AcknowledgementRepo extends Context.Service<
           JOIN customers lc ON lc.code = so.customer_code
           LEFT JOIN delivery_addresses lda ON lda.id = l.delivery_address_id
           CROSS JOIN LATERAL (
-            SELECT coalesce((SELECT (r.attributes ->> 'perValue')::numeric FROM reference_codes r
-                             WHERE r.kind = 'unit' AND r.code = l.price_unit_code), 1) AS per
+            SELECT unit_per(l.price_unit_code) AS per
           ) un
           -- A cancelled order's says what was cancelled.
           WHERE l.order_no = ${orderNo} AND (l.status <> 'cancelled' OR so.status = 'cancelled')

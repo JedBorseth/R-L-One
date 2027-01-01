@@ -59,7 +59,7 @@ const REPAIR_JSON = `json_build_object(
  * A tooling PO line `tl` (on PO `tpo`): its home-currency value, and what customers are charged
  * for what it buys (the proposals it fills).
  */
-export const TOOLING_LINE_COST = `round(purchase_value(tl.quantity, tl.price, tl.unit_code)
+export const TOOLING_LINE_COST = `round(priced_value(tl.quantity, tl.price, tl.unit_code)
   * (1 - tl.discount_pct / 100) * coalesce(tpo.exchange_rate, 1), 2)`;
 export const TOOLING_LINE_CHARGE = `(SELECT sum(cn.charge) FROM tooling_needs cn
   WHERE cn.po_line_id = tl.id)`;

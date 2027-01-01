@@ -307,9 +307,8 @@ export const reconcile = Effect.fn("OrderlineImport.reconcile")(function* (run: 
     SELECT l.order_no || '/' || l.line_no AS key,
            (l.quantity - l.despatched_qty)::float8 AS qty,
            ((l.quantity - l.despatched_qty) * l.price
-             / coalesce(nullif((u.attributes ->> 'perValue')::numeric, 0), 1))::float8 AS value
+             / coalesce(nullif(unit_per(l.price_unit_code), 0), 1))::float8 AS value
     FROM sales_order_lines l
-    LEFT JOIN reference_codes u ON u.kind = 'unit' AND u.code = l.price_unit_code
     WHERE l.status = 'open' AND l.order_no IN ${sql.in(orderNos)}
   `.pipe(Effect.flatMap(decodeRows(OpenLine)), Effect.orDie);
   const ours = new Map(openLines.map((l) => [l.key, l]));

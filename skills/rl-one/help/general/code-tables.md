@@ -45,7 +45,8 @@ keep (`rates.edit`).
 ## Details some tables have
 
 - **Units**: the kind of unit (Quantity, Measure, Weight, Volume, Pallet, Percent) and how many
-  one price covers (0 for a lot price).
+  one price covers (0 for a lot price). That number is for units that count pieces: a tonne, a
+  pallet or 1,000 ft² is always priced per one of itself.
 - **Tax codes**: the rate, optionally split into named parts (such as GST and PST), and a
   registration number that prints for that tax.
 - **Classifications**: a margin range (from % to %) and a nominal code.

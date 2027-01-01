@@ -132,6 +132,29 @@ layer(
     }),
   );
 
+  it.effect("bills a charge item set up per tonne by its count of tonnes", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode } = yield* setup;
+      // The old system's table has a tonne as 1,000 (kg); 2 tonnes at $100 came to $0.20.
+      const tonne = zz("TNE");
+      yield* sql`
+        INSERT INTO reference_codes (kind, code, description, attributes)
+        VALUES ('unit', ${tonne}, 'ZZ tonne', '{"unitType":"weight","perValue":1000}')
+      `;
+      const chargeType = yield* fixtures.referenceCode("charge_type", zz("CH"), {
+        price: 100,
+        priceUnit: tonne,
+      });
+      const invoice = yield* invoices.createManualInvoice({
+        customerCode,
+        lines: [{ description: "", chargeType, quantity: 2 }],
+      });
+      expect(invoice.lines[0]).toMatchObject({ price: 100, goodsValue: 200 });
+    }),
+  );
+
   it.effect("amends an issued line to a price per 1,000 ft², and rounds prices to 3 decimals", () =>
     Effect.gen(function* () {
       const invoices = yield* RpcTest.makeClient(InvoiceRpcs);

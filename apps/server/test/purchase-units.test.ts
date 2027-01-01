@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { PurchaseInvoiceRpcs, PurchasingRpcs } from "@rl-one/domain";
+import { PurchaseInvoiceRpcs, PurchasingRpcs, priceUnitOf } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -57,6 +57,12 @@ layer(testLayer(Layer.mergeAll(PurchasingHandlers, PurchaseInvoiceHandlers)))(
             INSERT INTO reference_codes (kind, code, description, attributes)
             VALUES ('unit', ${code}, ${`ZZ ${code}`}, ${JSON.stringify({ unitType, perValue })}::jsonb)
           `;
+          // The screens work a value out for themselves, by the same rule.
+          const [rule] = yield* sql<{ per: number }>`SELECT unit_per(${code})::float8 AS per`;
+          expect(priceUnitOf({ code, attributes: { unitType, perValue } }).perValue).toBe(
+            rule!.per,
+          );
+
           const supplierCode = yield* fixtures.supplier();
           const [part] = yield* sql<{ id: number }>`
             INSERT INTO parts (part_no, kind, description, unit_code)

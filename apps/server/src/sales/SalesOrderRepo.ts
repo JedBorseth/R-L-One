@@ -1976,9 +1976,7 @@ export class SalesOrderRepo extends Context.Service<
             AND l.price_source IS DISTINCT FROM 'manual' AND l.rolled_back_at IS NULL
             AND NOT EXISTS (SELECT 1 FROM order_line_price_changes ch
                             WHERE ch.sales_order_line_id = l.id AND ch.status = 'pending')
-            AND NOT EXISTS (SELECT 1 FROM reference_codes u
-                            WHERE u.kind = 'unit' AND u.code = l.price_unit_code
-                              AND (u.attributes->>'perValue')::float8 = 0)
+            AND unit_per(l.price_unit_code) <> 0
           ORDER BY l.line_no
         `.pipe(Effect.flatMap(decodeRedatedLines), Effect.orDie);
         for (const { deliveryAddressId, ...l } of lines) {
@@ -2582,9 +2580,7 @@ export class SalesOrderRepo extends Context.Service<
                  l.line_no AS "lineNo", l.price::float8 AS price,
                  l.pallet_price::float8 AS "palletPrice",
                  l.cost_price::float8 AS "costPrice", l.price_unit_code AS "priceUnitCode",
-                 coalesce((SELECT (u.attributes->>'perValue')::float8 FROM reference_codes u
-                           WHERE u.kind = 'unit' AND u.code = l.price_unit_code), 1)
-                   AS "unitPer",
+                 unit_per(l.price_unit_code)::float8 AS "unitPer",
                  l.due_on::text AS "dueOn", so.order_date::text AS "orderDate",
                  ${sql.literal(LINE_SHIP_TO("l"))} AS "deliveryAddressId",
                  so.currency_code AS "currencyCode",

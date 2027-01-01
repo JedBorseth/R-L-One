@@ -5,7 +5,6 @@ import {
   NO_MEASURES,
   PieceMeasures,
   type PriceUnit,
-  pieceUnitFor,
   unpriceable,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -35,8 +34,7 @@ const PIECE_UNITS: ReadonlySet<string> = new Set(["EAC", "HUN", "THO", "LOT"]);
 
 const findUnit = (sql: SqlClient.SqlClient, code: string) =>
   sql`
-    SELECT code, attributes->>'unitType' AS "unitType",
-           (attributes->>'perValue')::float8 AS "perValue"
+    SELECT code, attributes->>'unitType' AS "unitType", unit_per(code)::float8 AS "perValue"
     FROM reference_codes WHERE kind = 'unit' AND code = ${code}
   `.pipe(
     Effect.flatMap(decodeUnits),
@@ -50,19 +48,25 @@ const findUnit = (sql: SqlClient.SqlClient, code: string) =>
     Effect.orDie,
   );
 
-/**
- * The unit to keep for quantities counted in `code`: itself when it counts pieces, else the
- * piece unit of the same size (PAL each, MSF per 1,000), so the line comes to the same money.
- * For a price per piece that carries an old unit, and a charge whose quantity is in its unit.
- */
-export const asPieceUnit = (sql: SqlClient.SqlClient, code: string): Effect.Effect<string> =>
+/** `code` when it counts pieces, else `otherwise`. */
+const pieceUnitOr = (sql: SqlClient.SqlClient, code: string, otherwise: string) =>
   PIECE_UNITS.has(code)
     ? Effect.succeed(code)
-    : findUnit(sql, code).pipe(
-        Effect.map((unit) =>
-          isPieceUnit(unit) ? code : (pieceUnitFor(unit.perValue ?? 1) ?? code),
-        ),
-      );
+    : findUnit(sql, code).pipe(Effect.map((unit) => (isPieceUnit(unit) ? code : otherwise)));
+
+/**
+ * The unit to bill a charge in. Its quantity is in its own unit, so one that measures is billed
+ * each and comes to the same money: 3 pallets at $45, 2 tonnes at $100.
+ */
+export const chargeUnit = (sql: SqlClient.SqlClient, code: string): Effect.Effect<string> =>
+  pieceUnitOr(sql, code, "EAC");
+
+/**
+ * The unit to price an item in when asked for it per `code`. One that measures prices it per
+ * 1,000 pieces, as a price typed per that unit becomes (`typedLinePrice`).
+ */
+export const asPieceUnit = (sql: SqlClient.SqlClient, code: string): Effect.Effect<string> =>
+  pieceUnitOr(sql, code, "THO");
 
 /** Refuses a unit that does not count pieces, for an item's price unit. */
 export const requirePieceUnit = Effect.fn("priceUnits.requirePieceUnit")(function* (

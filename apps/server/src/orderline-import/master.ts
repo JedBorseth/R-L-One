@@ -3,6 +3,7 @@
  * (with contacts) and board materials (with supplier price bands). These are merged into
  * what RL One already holds: a code that exists gets OrderlineBOX's description.
  */
+import { isPieceUnit, pieceUnitFor, priceUnitOf } from "@rl-one/domain";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -86,6 +87,14 @@ export const REFERENCE_NOT_IMPORTED = [
 const decodeCodes = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ kind: Schema.String, code: Schema.String })),
 );
+const decodeOldUnits = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      code: Schema.String,
+      attributes: Schema.Record(Schema.String, Schema.Unknown),
+    }),
+  ),
+);
 const decodeTextKeys = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ key: Schema.String })),
 );
@@ -149,6 +158,22 @@ export const ensureCode = (
     warn(run, "Codes created because records use them", `${kind} ${code}`);
     return code;
   });
+
+/**
+ * The unit an old item or order line is kept in. The old system values a line as quantity / the
+ * unit's "per" x price whatever the unit measures, so one per MSF is one per 1,000 pieces here:
+ * the only place that reads a measuring unit's own "per" (everything else goes by `unit_per`).
+ */
+export const oldPieceUnit = (run: Run, code: string): Effect.Effect<string, SqlError> =>
+  run.sql`SELECT code, attributes FROM reference_codes WHERE kind = 'unit' AND code = ${code}`.pipe(
+    Effect.flatMap(decodeOldUnits),
+    Effect.orDie,
+    Effect.map(([unit]) =>
+      !unit || isPieceUnit(priceUnitOf(unit))
+        ? code
+        : (pieceUnitFor(Number(unit.attributes.perValue ?? 1)) ?? code),
+    ),
+  );
 
 /**
  * The old system keeps each pallet size under two codes ("4048" and "40 x 48"): after a load,

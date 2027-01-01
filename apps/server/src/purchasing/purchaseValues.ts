@@ -6,16 +6,16 @@ import type * as Statement from "effect/sql/Statement";
 
 /**
  * SQL for a PO line's value, over `purchase_order_lines l`: per MSF of sheet area for board, per ton of
- * 2,000 lb for rolls, else per its unit (`purchase_value`), less the line's discount.
+ * 2,000 lb for rolls, else per its unit (`priced_value`), less the line's discount.
  */
 export const purchaseValueSql = (sql: SqlClient.SqlClient) => {
   const lineValue = sql`round(
     (CASE WHEN l.price_basis = 'per_msf' THEN l.quantity * l.sheet_ft2 / 1000 * l.price
           WHEN l.price_basis = 'per_ton' THEN l.quantity / ${LB_PER_TON}::numeric * l.price
-          ELSE purchase_value(l.quantity, l.price, l.unit_code) END)
+          ELSE priced_value(l.quantity, l.price, l.unit_code) END)
     * (1 - l.discount_pct / 100), 2)`;
   /** A price for the lot: the line's value whatever the quantity, even none. */
-  const isLot = sql`(l.price_basis = 'per_unit' AND purchase_value(0, 1, l.unit_code) = 1)`;
+  const isLot = sql`(l.price_basis = 'per_unit' AND priced_value(0, 1, l.unit_code) = 1)`;
   /** The value of `quantity` of the line, its share of the line's value. */
   const worthOf = (quantity: Statement.Fragment) =>
     sql`(CASE WHEN l.quantity > 0 THEN round(${lineValue} * ${quantity} / l.quantity, 2)

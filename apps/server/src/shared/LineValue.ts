@@ -4,10 +4,7 @@
  */
 
 /** Whether price unit `code` is a lot: one sum whatever the quantity (per-value 0). */
-export const IS_LOT_UNIT = (code: string) => `
-  EXISTS (SELECT 1 FROM reference_codes u
-          WHERE u.kind = 'unit' AND u.code = ${code}
-            AND (u.attributes->>'perValue')::numeric = 0)`;
+export const IS_LOT_UNIT = (code: string) => `(unit_per(${code}) = 0)`;
 
 /** The line's value, to the cent (`priced_value`). */
 export const LINE_VALUE = (l = "l") =>

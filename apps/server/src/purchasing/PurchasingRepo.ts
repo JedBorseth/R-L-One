@@ -697,7 +697,7 @@ export class PurchasingRepo extends Context.Service<
       const invoices = yield* InvoiceStore;
 
       // Expressions over `purchase_order_lines l`.
-      const perValue = sql`purchase_unit_per(l.unit_code)`;
+      const perValue = sql`unit_per(l.unit_code)`;
       const unitCost = sql`round(
         (CASE WHEN l.price_basis = 'per_msf' THEN l.sheet_ft2 / 1000 * l.price
               WHEN l.price_basis = 'per_ton' THEN l.price / ${LB_PER_TON}::numeric

@@ -388,7 +388,7 @@ export class QueueRepo extends Context.Service<
                             'exchangeRate', CASE su.currency_code WHEN 'CAD' THEN 1
                                             WHEN 'USD' THEN ${usd}::float8 END,
                             'packSize', spp.pack_size::float8, 'supplierRef', spp.supplier_ref)
-                          ORDER BY purchase_value(t.to_order::numeric, spp.price, spp.unit_code)
+                          ORDER BY priced_value(t.to_order::numeric, spp.price, spp.unit_code)
                                    * (CASE su.currency_code WHEN 'CAD' THEN 1
                                       WHEN 'USD' THEN ${usd}::numeric END), su.code)
                    FROM supplier_part_prices spp

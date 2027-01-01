@@ -1,5 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import { kgToLb, lbToKg, type ReferenceCodeKind, referenceAttributesSchema } from "@rl-one/domain";
+import {
+  kgToLb,
+  lbToKg,
+  priceUnitOf,
+  type ReferenceCodeKind,
+  referenceAttributesSchema,
+} from "@rl-one/domain";
 import { quoteChargeKinds } from "@rl-one/domain/literals";
 import { ClientOnly } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -436,7 +442,7 @@ export function describeAttributes(
     case "unit": {
       if (a.unitType === undefined) return "—";
       const type = unitTypes.find((t) => t.value === a.unitType)?.label ?? String(a.unitType);
-      const per = Number(a.perValue);
+      const per = priceUnitOf({ code: "", attributes: a }).perValue ?? 1;
       return `${type}, ${per === 0 ? "priced per lot" : `priced per ${formatNumber(per)}`}`;
     }
     case "tax_code": {
@@ -587,7 +593,8 @@ export function AttributeFields({
             />
           </div>
           <p className="text-muted-foreground text-sm sm:pb-2">
-            How many one price covers: 1 each, 100, 1000. 0 is a price for the whole lot.
+            How many one price covers: 1 each, 100, 1000. 0 is a price for the whole lot. A unit
+            that measures, such as a tonne, is always priced per 1.
           </p>
         </div>
       );

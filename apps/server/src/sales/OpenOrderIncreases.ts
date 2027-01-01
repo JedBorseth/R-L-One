@@ -235,8 +235,7 @@ export class OpenOrderIncreases extends Context.Service<
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
           LEFT JOIN specs s ON s.id = v.spec_id
           CROSS JOIN LATERAL (
-            SELECT coalesce((SELECT (r.attributes->>'perValue')::numeric FROM reference_codes r
-                             WHERE r.kind = 'unit' AND r.code = l.price_unit_code), 1) AS per
+            SELECT unit_per(l.price_unit_code) AS per
           ) u
           CROSS JOIN LATERAL (
             SELECT json_agg(json_build_object(
