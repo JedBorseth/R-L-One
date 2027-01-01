@@ -476,19 +476,29 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
         client
           .listDespatchHistory({ despatchNo })
           .pipe(Effect.map(([row]) => [row!.timing, row!.daysLate]));
-      const ship = (dueOn: IsoDate, despatchDate: IsoDate) =>
+      const ship = (
+        dueOn: IsoDate,
+        despatchDate: IsoDate,
+        deliveryMethod: "carrier" | "pickup" | "own_truck" = "carrier",
+      ) =>
         Effect.gen(function* () {
           const line = yield* order(dueOn);
-          return yield* shipStock(client, line, { deliveryMethod: "carrier", despatchDate });
+          return yield* shipStock(client, line, { deliveryMethod, despatchDate });
         });
 
-      // Left on its due date and nobody said it arrived: late once that day has passed.
-      const quiet = yield* ship(day(-2), day(-2));
+      // A carrier took it, and never tells us when it arrives: by the day it left.
+      const carried = yield* ship(day(-2), day(-2));
+      expect(yield* timingOf(carried.despatchNo)).toEqual(["on_time", 0]);
+      expect(yield* timingOf((yield* ship(day(3), day())).despatchNo)).toEqual(["early", -3]);
+      // A pickup or our own truck, and nobody said they have it: late once its day has passed.
+      const driven = yield* ship(day(-2), day(-2), "own_truck");
+      expect(yield* timingOf(driven.despatchNo)).toEqual(["late", 2]);
+      const quiet = yield* ship(day(-2), day(-2), "pickup");
       expect(yield* timingOf(quiet.despatchNo)).toEqual(["late", 2]);
       // Its signed copy is on file: it arrived, and the day it left is the best we know.
       yield* client.setProofOnFile({ despatchNos: [quiet.despatchNo], onFile: true });
       expect(yield* timingOf(quiet.despatchNo)).toEqual(["on_time", 0]);
-      // Left on time, delivered today: two days late.
+      // Recorded all the same, a carrier's delivery takes over: today, two days late.
       const late = yield* ship(day(-2), day(-2));
       yield* recordedAs(client, late.despatchNo, "delivered");
       expect(yield* timingOf(late.despatchNo)).toEqual(["late", 2]);
@@ -512,7 +522,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
         notDelivered: 0,
       });
 
-      // Not gone yet, whatever its method or ship date: neither early nor on time.
+      // Not gone yet, or a carrier's dated ahead: neither early nor on time.
       for (const [deliveryMethod, leaves] of [
         ["own_truck", day()],
         ["pickup", day()],
@@ -538,7 +548,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
 
       // Brought from the old system, which recorded no deliveries: by the day it left.
       const sql = yield* SqlClient.SqlClient;
-      const old = yield* ship(day(-2), day(-3));
+      const old = yield* ship(day(-2), day(-3), "own_truck");
       yield* sql`
         INSERT INTO auth_user (id, name, email, email_verified)
         VALUES (${ORDER_IMPORT_USER_ID}, 'ZZ Import', 'zz-import@rlpackaging.ca', true)

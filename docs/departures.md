@@ -1677,8 +1677,9 @@ its share of the despatch's net weight (gross when no net was keyed) by quantity
 with no weight shows none. A line's on-time result is early, on time or late against its due
 date (a call-off instalment's own date), and the history's on-time share counts early and on
 time together, as the morning numbers do. It goes by the day the customer took the goods, and
-counts only once that is recorded, where the old system only knows the ship date; a load refused, on
-its way or not gone yet is not on time ([sales.md](sales.md#moved-dates)).
+counts only once that is recorded, where the old system only knows the ship date. A carrier's load
+counts by its ship date, as nobody tells us when it arrives. One refused, out on our truck or not gone
+yet is not on time ([sales.md](sales.md#moved-dates)).
 
 Why: specs carry no weight per box, and staff key the consignment's weight when they despatch.
 `DespatchHistory.list`.

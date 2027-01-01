@@ -55,10 +55,13 @@ Three buttons sit above the shipped lines (**By shipped line**):
 ## Good to know
 
 - **On time** goes by the day the customer took the goods, so a load counts only once its arrival is
-  recorded: our driver's delivery, [one recorded from the office](record-delivery-from-the-office.md)
-  (a carrier's load, a pickup), a signed copy uploaded or marked **Signed copy on file**, or the
-  supplier's receipt for goods shipped direct. Until then it is **Not delivered**, whatever its ship
-  date, and turns Late once its due date passes. With only a signed copy, the ship date counts.
+  recorded: our driver's delivery, a pickup
+  [recorded as collected](record-delivery-from-the-office.md), a signed copy uploaded or marked
+  **Signed copy on file**, or the supplier's receipt for goods shipped direct. Until then it is
+  **Not delivered**, whatever its ship date, and turns Late once its due date passes. With only a
+  signed copy, the ship date counts.
+- **A carrier's load** counts by its ship date, from that day on: nobody has to record its delivery.
+  If someone does, that day counts instead.
 - A refused load is **Not delivered**, and so is one brought back until it goes again. Shipments
   brought over from the old system count by their ship date.
 - Due is the call-off instalment's date when there is one, else the order line's.

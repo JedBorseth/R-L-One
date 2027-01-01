@@ -137,8 +137,8 @@ Click a row to open the quote and send it (**Send 4 prices**). **View all** open
 The owner's daily figures, under the work queues:
 
 - **On-time shipping**, this week and this month: deliveries that arrived on or before their due date
-  ("3 of 4 on or before due"). One still on its way, or that nobody recorded as delivered, isn't
-  counted until its due date passes; then it is late. When we moved a date, the day first promised counts, not the new
+  ("3 of 4 on or before due"). A carrier's load counts by its ship date. One on our truck or to be
+  picked up isn't counted until someone records it as delivered or its due date passes; then it is late. When we moved a date, the day first promised counts, not the new
   one, unless the customer asked for it or the first date was a mistake. A delivery that is late now
   and not all shipped counts as late too, however old, by the date it is due now. It opens the lines
   shipped this week.

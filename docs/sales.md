@@ -509,10 +509,11 @@ against what the customer was told and not against the last date we gave ourselv
   it is made and not shipped.
 - **On time** (Shipping history, the morning numbers and the line's own result) is the day the
   customer accepted the goods against the promise, and only once somebody recorded that they did: the
-  delivery recorded (a pickup's or a carrier's too), for a drop-ship the day its receipt says, or a
-  signed copy (uploaded or on file), which counts for the ship date, as nobody gave another day.
-  Shipped and no more is **not delivered**: waiting for a trip, on its way, not collected, or dated
-  ahead. It is neither early nor on time, and late once the promise has passed; so is a load brought
+  delivery recorded, for a drop-ship the day its receipt says, or a signed copy (uploaded or on file),
+  which counts for the ship date, as nobody gave another day. A carrier never tells us when it
+  arrives, so its load counts for the ship date once that day has come, unless a delivery is recorded.
+  Otherwise shipped and no more is **not delivered**: waiting for a trip, out on our truck, not
+  collected, or dated ahead. It is neither early nor on time, and late once the promise has passed; so is a load brought
   back until it goes again. Refused is never on time. BOLs imported from the old system, which kept
   no deliveries, go by their ship date. One rule: `apps/server/src/despatch/onTime.ts`. The morning numbers also count
   a line late now and not all shipped, once. "Late" work queues still go by the date now due.

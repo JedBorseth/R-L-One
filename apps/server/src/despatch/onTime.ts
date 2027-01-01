@@ -5,8 +5,9 @@ import { signedAtSql } from "../transport/stopDeliveries.ts";
 /*
  * When a shipment got to its customer, for "on time" (docs/sales.md, "On time"): the one rule
  * behind BOLs > By shipped line, its counts and the dashboard's tile. It is judged by the day the
- * goods were accepted, not the day they left, and only once somebody recorded that they were: a
- * load waiting for a trip, still on its way, not collected, refused or brought back is not on time.
+ * goods were accepted, and only once somebody recorded that they were: a load waiting for a trip,
+ * on our truck, not collected, refused or brought back is not on time. Nobody tells us when a
+ * carrier's truck arrives, so its load counts for the day the carrier took it.
  */
 
 const dateOf = (at: string) => `(${at} AT TIME ZONE '${BUSINESS_TIME_ZONE}')::date`;
@@ -35,7 +36,8 @@ const SUPPLIER_DELIVERED = `
 /**
  * How BOL line `dl` of BOL `d` stands: `refused` (or it came back and was returned, or the BOL was
  * cancelled), `arrived` once a delivery, a signed copy or the supplier's delivery is recorded, else
- * `open`. A load from before RL One, whose deliveries nobody recorded, arrived the day it left.
+ * `open`. With nothing recorded, a carrier's load arrived the day it left, once that day has come;
+ * so did one from before RL One, whose deliveries nobody recorded.
  */
 export const ARRIVAL = `
   (CASE
@@ -47,8 +49,9 @@ export const ARRIVAL = `
                               WHERE grl.despatch_line_id = dl.id AND gr.cancelled_at IS NULL)
                  THEN 'refused' ELSE 'open' END
      WHEN ${SUPPLIER_DELIVERED} THEN 'arrived'
-     WHEN d.created_by = '${ORDER_IMPORT_USER_ID}' AND on_trip.trip_no IS NULL
-          AND d.despatch_date <= current_date THEN 'arrived'
+     WHEN ((d.delivery_method = 'carrier' AND NOT dl.drop_ship)
+           OR d.created_by = '${ORDER_IMPORT_USER_ID}')
+          AND on_trip.trip_no IS NULL AND d.despatch_date <= current_date THEN 'arrived'
      ELSE 'open' END)`;
 
 /**
