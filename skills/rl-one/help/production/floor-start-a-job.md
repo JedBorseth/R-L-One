@@ -71,7 +71,8 @@ number, **Customer PO**, **Customer** and **Due** date (MM/DD/YY). Beside the it
 - **Packing**: how many on a pallet, bundles.
 - **Route**: every step of the job. "This machine" is yours; "runs before this machine" is the
   step you wait for.
-- **Booked here**: what is already booked, so you don't count it twice.
+- **Booked here**: what is already booked, so you don't count it twice. A correction the
+  office made says "Corrected by" and who made it.
 - **Up next: get them ready**: the next jobs on today's list, so their die, plates and board can
   be got ready. Press one to open it.
 

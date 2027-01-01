@@ -23,15 +23,15 @@ import {
 import { printTable } from "@/components/report/report-print";
 import { useAccess } from "@/lib/access";
 import { date, formatInteger, formatMoney } from "@/lib/format";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { day, literal, searchParams, string } from "@/lib/search-params";
 import { productionDowntimeQuery } from "@/rpc/production-reports";
 
 const groupings = ["reason", "machine"] as const;
 type Grouping = (typeof groupings)[number];
 
 const downtimeSearch = searchParams({
-  from: string,
-  to: string,
+  from: day,
+  to: day,
   machine: string,
   group: literal(groupings),
 });

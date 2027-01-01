@@ -37,7 +37,7 @@ import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { date, formatNumber, todayIso } from "@/lib/format";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams, string } from "@/lib/search-params";
 import { describePartNo, purchaseUnit } from "@/lib/units";
 import { outworkKeys } from "@/rpc/outwork";
 import { purchasingKey } from "@/rpc/purchasing";
@@ -49,7 +49,7 @@ import { RlOneClient } from "@/rpc-client";
  * lines of several POs is booked in one go: a GRN per PO, each with the delivery note number.
  */
 
-const receiveSearch = searchParams({ supplier: string, from: string, to: string });
+const receiveSearch = searchParams({ supplier: string, from: day, to: day });
 
 export const Route = createFileRoute("/_staff/goods-in/by-supplier")({
   validateSearch: receiveSearch,

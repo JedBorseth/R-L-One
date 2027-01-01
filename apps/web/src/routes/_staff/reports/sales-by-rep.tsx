@@ -11,10 +11,10 @@ import {
   StockReportResult,
 } from "@/components/report/stock-report";
 import { formatNumber } from "@/lib/format";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams, string } from "@/lib/search-params";
 import { salesByRepQuery } from "@/rpc/finance";
 
-const salesSearch = searchParams({ from: string, to: string, rep: string });
+const salesSearch = searchParams({ from: day, to: day, rep: string });
 
 export const Route = createFileRoute("/_staff/reports/sales-by-rep")({
   validateSearch: salesSearch,

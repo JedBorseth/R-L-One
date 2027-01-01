@@ -19,11 +19,11 @@ import {
 import { printTable } from "@/components/report/report-print";
 import { statusText } from "@/components/status-badge";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams, string } from "@/lib/search-params";
 import { redoCostsQuery } from "@/rpc/production-reports";
 
 export const Route = createFileRoute("/_staff/reports/redo-cost")({
-  validateSearch: searchParams({ from: string, to: string, customer: string }),
+  validateSearch: searchParams({ from: day, to: day, customer: string }),
   component: RedoCostPage,
 });
 

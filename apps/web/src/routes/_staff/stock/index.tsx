@@ -68,7 +68,7 @@ import {
   formatNumber,
   formatPercent,
 } from "@/lib/format";
-import { literal, searchParams } from "@/lib/search-params";
+import { literal, onlyParams, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
@@ -92,10 +92,10 @@ const tabLabel = (tab: Tab) =>
 const typeSearch = searchParams({ type: literal([...stockCategories, "warehouseUse"] as const) });
 
 export const Route = createFileRoute("/_staff/stock/")({
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: onlyParams((search: Record<string, unknown>) => ({
     ...tableSearch(search),
     ...typeSearch(search),
-  }),
+  })),
   component: StockPage,
 });
 

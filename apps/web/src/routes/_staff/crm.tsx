@@ -17,7 +17,7 @@ import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
 import { date, formatDate, money } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
-import { literal, number, searchParams, string } from "@/lib/search-params";
+import { day, literal, number, searchParams, string } from "@/lib/search-params";
 import { crmTasksKey } from "@/rpc/customers";
 import { unapprovedSpecsCreatedByQuery } from "@/rpc/specs";
 
@@ -26,7 +26,7 @@ const crmSearch = searchParams({
   /** Whose tasks, by staff email; omitted, the viewer's own unless `whose` says everyone. */
   assignedTo: string,
   whose: literal(["everyone"]),
-  dueTo: string,
+  dueTo: day,
   /** Only this task, whatever its status: what a notification about a comment on it opens. */
   task: number,
 });

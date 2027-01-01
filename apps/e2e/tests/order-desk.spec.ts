@@ -183,8 +183,13 @@ test("an invoice waits for its order's price hold and the PO its customer requir
 test("cancels an order whole, with its jobs", async ({ page, request }) => {
   const { code, specNo } = await newItem(request);
   const { orderNo, woNo } = await newOrder(request, specNo, { customerPo: `PO-${code}` });
+  await rpc(request, "setOrderCharges", {
+    orderNo,
+    charges: [{ description: "ZZ cutting die", value: 850 }],
+  });
 
   await page.goto(`/orders/${orderNo}`);
+  await expect(page.getByText("1 line + $850.00 charges")).toBeVisible();
   await page.getByRole("button", { name: "More order actions" }).click();
   await page.getByRole("menuitem", { name: "Cancel order…" }).click();
   const dialog = page.getByRole("dialog", { name: `Cancel order ${orderNo}?` });
@@ -192,6 +197,7 @@ test("cancels an order whole, with its jobs", async ({ page, request }) => {
   await dialog.getByRole("button", { name: "Cancel order", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Cancelled");
+  await expect(page.getByText("1 line cancelled, $850.00 charges not billed")).toBeVisible();
   const job = await rpc<{ status: string }>(request, "getWorksOrder", { woNo });
   expect(job.status).toBe("cancelled");
 });

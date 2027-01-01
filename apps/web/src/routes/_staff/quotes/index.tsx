@@ -9,12 +9,10 @@ import { QuoteQuickLook } from "@/components/quotes/quote-quick-look";
 import { type QuoteTab, quoteTabs } from "@/components/quotes/quote-tabs";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { day, onlyParams } from "@/lib/search-params";
 
 /** "2026-12-31", as a date box gives it. */
-const isDay = (value: unknown): value is string =>
-  typeof value === "string" &&
-  /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-  !Number.isNaN(Date.parse(value));
+const isDay = (value: unknown): value is string => day(value) !== undefined;
 
 interface QuotesSearch extends TableSearch {
   readonly tab?: QuoteTab;
@@ -37,7 +35,7 @@ interface QuotesSearch extends TableSearch {
 const canExpire = (tab: unknown) => tab !== "convert" && tab !== "won" && tab !== "lost";
 
 export const Route = createFileRoute("/_staff/quotes/")({
-  validateSearch: (search: Record<string, unknown>): QuotesSearch => {
+  validateSearch: onlyParams((search: Record<string, unknown>): QuotesSearch => {
     const table: QuotesSearch = {
       ...tableSearch(search),
       ...(typeof search.quote === "number" && Number.isInteger(search.quote) && search.quote > 0
@@ -55,7 +53,7 @@ export const Route = createFileRoute("/_staff/quotes/")({
     return tab === "lost" && typeof search.reason === "string" && search.reason !== ""
       ? { ...table, tab, reason: search.reason }
       : { ...table, tab };
-  },
+  }),
   component: QuotesPage,
 });
 
