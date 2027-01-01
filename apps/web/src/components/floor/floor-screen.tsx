@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeError } from "@/lib/errors";
 import { parseJobNumber } from "@/lib/scan";
+import { useTouchScreen } from "@/lib/touch-screen";
 import { cn } from "@/lib/utils";
 import {
   findFloorJobAtom,
@@ -72,6 +73,7 @@ export function FloorScreen({
     onMachineTaken();
   }, []);
   useScreenAwake();
+  useTouchScreen();
   return picking || machine === null ? (
     <MachinePicker
       current={machine}

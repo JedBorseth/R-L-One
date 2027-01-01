@@ -281,7 +281,10 @@ test("a clock on since yesterday has no time filled in, and what was booked is s
   await expect(dialog).toContainText("Did the run really take 20 h?");
   await expect(dialog.getByRole("button", { name: "Book", exact: true })).toBeDisabled();
   await dialog.getByRole("button", { name: "1", exact: true }).click();
-  await dialog.getByRole("button", { name: "Next, with 1 h" }).click();
+  // Enter after the hours goes to the minutes, which would else be typed as the good count.
+  await dialog.getByRole("textbox", { name: "Hours" }).press("Enter");
+  await expect(dialog.getByRole("textbox", { name: "Minutes" })).toBeFocused();
+  await page.keyboard.press("Enter");
   await dialog.getByRole("textbox", { name: "Good" }).fill("36");
   await dialog.getByRole("button", { name: "Stop and book" }).click();
   await expect(dialog).toBeHidden();

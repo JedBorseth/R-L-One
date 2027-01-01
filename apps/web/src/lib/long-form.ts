@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { isTouchScreen, openOnTouchScreen, SCAN_TARGET } from "@/lib/touch-screen";
 
 /** From this many boxes a form is long: Enter in one goes on to the next, and does not save. */
 export const LONG_FORM_BOXES = 6;
@@ -70,9 +71,10 @@ const submitsOnEnter = (root: HTMLElement) => {
  */
 const saveIn = (root: HTMLElement) =>
   submitsOf(root).at(-1) ??
+  root.querySelector<HTMLButtonElement>("button[data-save]") ??
   [
     ...root.querySelectorAll<HTMLButtonElement>(
-      'button[type="submit"], button[data-save], [data-slot$="-footer"] button[data-variant="default"]',
+      'button[type="submit"], [data-slot$="-footer"] button[data-variant="default"]',
     ),
   ].at(-1);
 
@@ -152,6 +154,8 @@ const pressSave = (root: HTMLElement, box: HTMLElement) => {
 };
 
 const CONTENT = '[data-slot="dialog-content"], [data-slot="sheet-content"]';
+/** A drop-down's own button, which Enter opens. */
+const DROP_DOWN = 'button[role="combobox"], button[aria-haspopup="listbox"]';
 /** The form `box` is in: its `<form>`, else the dialog or page part that is one without. */
 const formOf = (box: HTMLElement) =>
   box.closest<HTMLElement>("form") ?? box.closest<HTMLElement>(`${CONTENT}, [data-form]`);
@@ -179,6 +183,8 @@ const onEnter = (event: KeyboardEvent) => {
     if (!event.repeat) pressSave(root, box);
     return;
   }
+  // A scan's own: it looks up what was scanned, and the next one is scanned over it.
+  if (box.matches(SCAN_TARGET)) return;
   // Held down, it stops at the next box, and never runs on into the button that saves.
   if (event.repeat && box === saveIn(root)) return event.preventDefault();
   const ticks = isTick(box) && box.getAttribute("role") !== "switch";
@@ -192,8 +198,6 @@ const onEnter = (event: KeyboardEvent) => {
   moveOn(root, box);
 };
 
-/** A drop-down's own button, which Enter opens. */
-const DROP_DOWN = 'button[role="combobox"], button[aria-haspopup="listbox"]';
 /** What is pressed to pick from an open list. */
 const LISTS = '[role="option"], [role="listbox"], [cmdk-root]';
 
@@ -210,6 +214,15 @@ const watchPicks = (page: Window) => {
     (event) => {
       const at = event.target;
       if (!(at instanceof HTMLElement)) return;
+      // Here, before the drop-down opens for it.
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && at.matches(DROP_DOWN)) {
+        const root = formOf(at);
+        if (root === null || saveIn(root) === undefined) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) pressSave(root, at);
+        return;
+      }
       if (event.key === "Enter" && at === picked && !event.ctrlKey && !event.metaKey) {
         const root = formOf(at);
         if (root === null) return;
@@ -270,7 +283,7 @@ export const openAtFirstBox = (event: Event) => {
   const content = event.currentTarget;
   if (event.defaultPrevented || !(content instanceof HTMLElement)) return;
   const first = () => (saveIn(content) === undefined ? undefined : boxesIn(content)[0]);
-  const box = first();
+  const box = isTouchScreen() ? undefined : first();
   if (box !== undefined) {
     event.preventDefault();
     return goTo(box);
@@ -278,6 +291,16 @@ export const openAtFirstBox = (event: Event) => {
   const buttons = [...content.querySelectorAll<HTMLElement>("button")].filter(
     (button) => !button.matches(":disabled") && button.tabIndex >= 0 && button.checkVisibility(),
   );
+  if (isTouchScreen()) {
+    event.preventDefault();
+    // One that saves may still be fetching its boxes.
+    const typing = saveIn(content) !== undefined || boxesIn(content).some((b) => !isTick(b));
+    return openOnTouchScreen(
+      content,
+      typing,
+      buttons.filter((b) => !b.matches(ASIDE) && !isTick(b)),
+    );
+  }
   const button = buttons.find((b) => !b.matches(ASIDE));
   if (button !== undefined) {
     if (buttons[0]?.matches(ASIDE)) {
@@ -312,6 +335,8 @@ const isBox = (target: EventTarget | null) =>
 export const holdBoxes = (root: HTMLElement): (() => void) => {
   const stop = (event: Event) => {
     if (!isBox(event.target)) return;
+    // What is scanned meanwhile waits its turn (`useScans`).
+    if (event.target instanceof Element && event.target.matches(SCAN_TARGET)) return;
     if (event instanceof globalThis.KeyboardEvent && ["Tab", "Escape"].includes(event.key)) return;
     event.preventDefault();
     event.stopPropagation();

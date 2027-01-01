@@ -8,7 +8,7 @@ import {
   RotateCwIcon,
   SearchXIcon,
 } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, ReactNode, Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { DashboardBackLink } from "@/lib/from-dashboard";
 import { cn } from "@/lib/utils";
@@ -22,13 +22,18 @@ export function Page({
   children,
   className,
   width = "default",
+  ...form
 }: {
   readonly children: ReactNode;
   readonly className?: string;
   readonly width?: "default" | "narrow" | "full";
+  /** With `data-form`, of a page that is one form without a `<form>` (`useLongForm`). */
+  readonly ref?: Ref<HTMLDivElement>;
+  readonly "data-form"?: string;
 }) {
   return (
     <div
+      {...form}
       data-slot="page"
       className={cn(
         "mx-auto flex w-full flex-col gap-6 compact:gap-3 px-4 py-6 compact:px-4 compact:pt-3 sm:px-6 lg:px-8 lg:py-8",

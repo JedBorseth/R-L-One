@@ -411,7 +411,23 @@ again. A note and a box that searches keep their own Enter. On a page with no `<
 asks before it is left with `LeaveGuard`.
 
 **Where a dialog opens.** At its first box, not on a "?" or the corner × (`openAtFirstBox`). Give
-another box `autoFocus` when that is the one to start from.
+another box `autoFocus` when that is the one to start from. Not on a touch screen: see below.
+
+**Screens for a finger or a scanner.** The shop floor's tablet, the forklift's, the driver's phone and
+the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two rules above differ there:
+
+- A dialog opens with the cursor in no box, so no keyboard covers what there is to press and a job
+  sheet scanned is not typed into a percent. One of buttons only starts at its main one, never the ×.
+  The one box that gets the cursor is the one scans go into, marked `{...scanTarget}`. `autoFocus`
+  still counts: keep it to a box that opens no keyboard (the tablet's own keypad), or that is all the
+  dialog was opened for (a note).
+- Enter in a scan target, on any screen, is the scan's own (look it up), never "on to the next box",
+  and a save under way doesn't hold that box.
+
+A box that takes one code after another uses `useScans` (`lib/use-scans.ts`: Move a pallet, the jobs
+of a batch). Each Enter ends one code; one that comes while the last is looked up or saved waits its
+turn, so none is dropped or run into the next, and a scan made with the focus on a button lands in the
+box. The stocktake count keeps a queue of its own, since each code there has a quantity.
 
 **Confirming destructive actions.** Deleting, cancelling, removing or replacing something
 goes through `ConfirmButton` (a button that opens the confirmation) or `ConfirmDialog` (when

@@ -1885,7 +1885,8 @@
         "apps/web/src/routes/_staff/bookings_.batch.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/production-batch.spec.ts"
+        "apps/e2e/tests/production-batch.spec.ts",
+        "apps/e2e/tests/scan-screens.spec.ts"
       ],
       "gaps": [],
       "notes": "Batch bookings (/bookings/batch, from the Bookings page and the menu): add a machine's outstanding jobs planned through a day, bookable or not (one whose job sheet is not printed or that is not loaded is marked with a warning), or jobs by number, then enter good, scrap, setup, run and down hours per line with the batch's operator or the line's own, and book up to 100 lines in one call. Each line is booked on its own through bookProduction's service, so every booking rule applies; a refused line stays on the screen with the reason and the booked ones leave it. The shop-floor tablets (PCKt037) book each timer as it stops, which leaves less to enter in a batch."
@@ -3434,7 +3435,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/stocktake.spec.ts",
-        "apps/e2e/tests/stock-parity.spec.ts"
+        "apps/e2e/tests/stock-parity.spec.ts",
+        "apps/e2e/tests/scan-screens.spec.ts"
       ],
       "gaps": [],
       "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). A stocktake freezes the book stock per part and location as its count list and prints from the stocktake screen as count sheets with a blank per pallet and no costs; counts come in on the count screen, not written on sheets (docs/departures.md, \"Stocktakes are counted live and posted in one step\")."
@@ -4169,7 +4171,8 @@
         "apps/e2e/tests/stock-actions.spec.ts",
         "apps/e2e/tests/stock-parity.spec.ts",
         "apps/e2e/tests/board-trim.spec.ts",
-        "apps/e2e/tests/finished-stock.spec.ts"
+        "apps/e2e/tests/finished-stock.spec.ts",
+        "apps/e2e/tests/scan-screens.spec.ts"
       ],
       "gaps": []
     },

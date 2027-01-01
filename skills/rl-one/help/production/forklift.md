@@ -69,6 +69,9 @@ it only when the forklift is stopped.
   window stays open for the next pallet, with **Put at … again** for the same place, and **Undo**
   puts the last one back. If somebody has moved the pallet since you found it, nothing is moved: it
   says where the pallet is now and who took it there, and pressing a location again moves it from there.
+  You can go on scanning while a move saves: the next pallets are listed and come up one at a time.
+  Scan the wrong tag, and the next one takes its place. Under **Where to** you can scan or type the
+  location and press Enter in place of pressing it.
 - **Deliveries coming in** opens the forklift view of Expected deliveries (with `stock.view`).
 
 Pressing **Got it** or **Delivered** needs `production.book` or `stock.edit` (Production / Planning,

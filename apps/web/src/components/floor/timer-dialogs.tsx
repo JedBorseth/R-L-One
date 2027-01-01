@@ -10,7 +10,7 @@ import {
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CirclePauseIcon, PackagePlusIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type FocusEvent, type ReactNode, useRef, useState } from "react";
 import { bookingWarningText } from "@/components/production/booking-warning";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -397,14 +397,17 @@ export function ClockTimeDialog({
   const [hours, setHours] = useState(forgotten ? "" : String(Math.floor(counted / 60)));
   const [minutes, setMinutes] = useState(forgotten ? "" : String(counted % 60));
   const [field, setField] = useState<"hours" | "minutes">("hours");
+  const hoursBox = useRef<HTMLInputElement>(null);
+  const minutesBox = useRef<HTMLInputElement>(null);
   // The first key pressed in a field starts it over: the clock's figure is there to be replaced.
   const [fresh, setFresh] = useState(true);
   const typed = typedMinutes(hours, minutes);
   const what = kindLabel[timer.kind].toLowerCase();
   const tooLong = typed !== null && typed > counted;
-  const focus = (next: "hours" | "minutes") => () => {
+  const focus = (next: "hours" | "minutes") => (event: FocusEvent<HTMLInputElement>) => {
     setField(next);
     setFresh(true);
+    event.currentTarget.select();
   };
   const type = (value: string) => {
     const shown = field === "hours" ? hours : minutes;
@@ -436,11 +439,20 @@ export function ClockTimeDialog({
           if (busy || ended || typed === null || tooLong) return;
           onAnswer(typed === counted ? null : typed);
         }}
+        onKeyDown={(event) => {
+          // From the hours to the minutes: what is typed next is them, not the count asked after.
+          if (event.key !== "Enter" || event.ctrlKey || event.metaKey) return;
+          if (event.target !== hoursBox.current) return;
+          event.preventDefault();
+          if (!event.repeat) minutesBox.current?.focus();
+        }}
       >
         <div className="flex min-w-0 flex-col gap-4">
           <div className="grid grid-cols-2 gap-3">
             <NumberField
               id="floor-hours"
+              ref={hoursBox}
+              autoFocus
               label="Hours"
               value={hours}
               active={field === "hours"}
@@ -449,6 +461,7 @@ export function ClockTimeDialog({
             />
             <NumberField
               id="floor-minutes"
+              ref={minutesBox}
               label="Minutes"
               value={minutes}
               active={field === "minutes"}

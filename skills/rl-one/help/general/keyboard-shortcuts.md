@@ -18,9 +18,9 @@ On Windows, use Ctrl wherever this page says ⌘.
 | Enter or Space | lists that open a side panel | Open the focused row |
 | ↑ ↓, Enter | pickers (staff, codes, customers) | Move through suggestions, pick one |
 | ⌘S | quote editor | Save the quote |
-| ⌘Enter | forms and dialogs | Save, from any box. While a price is still being worked out, it waits a moment for it |
+| ⌘Enter | forms and dialogs | Save, from any box or drop-down. While a price is still being worked out, it waits a moment for it |
 | Enter | short forms | Save. Where it can't save yet, it goes on to the next box |
-| Enter | long forms (6 boxes or more, such as **New customer** and **New order**), forms with rows of boxes, such as **Price breaks**, and **New purchase order** | Go on to the next box; from the last box, to the save button, where Enter saves. In a note of several lines or a search box it does what it always does there |
+| Enter | long forms (6 boxes or more, such as **New customer** and **New order**), forms with rows of boxes, such as **Price breaks** and **Batch bookings**, and **New purchase order** | Go on to the next box; from the last box, to the save button, where Enter saves. In a note of several lines or a search box it does what it always does there |
 | Enter | drop-downs | Open the list, then pick from it. After a pick, Enter goes on to the next box |
 | Esc | dialogs and side panels | Close (asks first if you've typed something) |
 
@@ -31,6 +31,9 @@ On Windows, use Ctrl wherever this page says ⌘.
 - **Barcode scanners** that type like a keyboard work on the shop-floor tablet and stocktake
   counts: scan with the cursor outside a text box and RL One picks the scan up. The scanner's
   Enter doesn't press whatever button has focus.
+- On the shop-floor tablet, the Forklift screen, the driver's phone and the stocktake count, a window
+  opens without the cursor in a box (a scan box, a note and the tablet's own keypad aside), so no
+  keyboard covers the buttons. Tap a box to type in it.
 - Use the browser's own Print (⌘P) on a print page, or its **Print** button
   ([Printing](printing.md)).
 

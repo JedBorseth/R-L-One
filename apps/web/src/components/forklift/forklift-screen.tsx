@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger } from "@/lib/format";
+import { useTouchScreen } from "@/lib/touch-screen";
 import { cn } from "@/lib/utils";
 import {
   deliverSheetRequestAtom,
@@ -53,6 +54,7 @@ import {
  * yet. Large text, a sound for a new request, no prices and no board locations.
  */
 export function ForkliftScreen() {
+  useTouchScreen();
   const result = useAtomValue(forkliftBoardAtom);
   const board = AsyncResult.isSuccess(result)
     ? result.value

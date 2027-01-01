@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { dateTime, qty } from "@/lib/format";
+import { scanTarget, useTouchScreen } from "@/lib/touch-screen";
 import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { myCountsAtom, stocktakeAtom } from "@/rpc/stocktakes";
@@ -45,6 +46,7 @@ export const Route = createFileRoute("/_staff/stock/stocktakes/$stocktakeId_/cou
  * presses Enter). Scan or type a part or pallet number, enter the quantity, Enter again.
  */
 function CountPage() {
+  useTouchScreen();
   const { stocktakeId } = Route.useParams();
   const id = parseStocktakeId(stocktakeId);
   if (id === null) return <StocktakeNotFound id={stocktakeId} />;
@@ -389,6 +391,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
             <ScanBarcodeIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-6 -translate-y-1/2" />
             <Input
               id="count-code"
+              {...scanTarget}
               ref={codeRef}
               value={picked ? picked.partNo : code}
               autoComplete="off"

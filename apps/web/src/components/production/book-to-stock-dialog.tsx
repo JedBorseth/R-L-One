@@ -538,7 +538,7 @@ function BookToStockFields({
         )}
       </div>
 
-      <StockBookingFields stock={stock} autoFocus />
+      <StockBookingFields stock={stock} autoFocus={!floor} />
 
       <Field>
         <FieldLabel htmlFor="stock-notes">Notes</FieldLabel>
