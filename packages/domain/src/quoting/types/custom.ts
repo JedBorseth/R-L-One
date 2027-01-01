@@ -34,6 +34,7 @@ import {
   toConfirmIf,
   toolingStatusIf,
 } from "../one-time.ts";
+import { fitsInRows, overLayout } from "../over-layout.ts";
 import { outsideWorkPart, priceExtraLabel } from "../price-extras.ts";
 import type {
   BaseInputs,
@@ -43,6 +44,7 @@ import type {
   JobPrint,
   OneTimeCharge,
   OrderSheet,
+  OverLayout,
   QuoteDescription,
   QuoteEngine,
   QuotingContext,
@@ -54,6 +56,7 @@ import type {
 import {
   type DieSheet,
   type DieSheetLayout,
+  dieGoesOn,
   dieOnSheet,
   dieSheetLayout,
   dieSheetNote,
@@ -573,6 +576,22 @@ export const withCustomDie = <I extends Pick<CustomInputs, "style" | "dieRef" | 
     ...I,
     board: [{ ...line, sheetW: lay.sheetW, sheetL: lay.sheetL, outs: lay.out }, ...rest],
   };
+};
+
+/** The outs typed on the first line above what its sheet gives of the quote's blank. */
+export const customOverLayout = (I: CustomInputs): ReadonlyArray<OverLayout> => {
+  const line = I.board[0];
+  if (!line || !I.blank) return [];
+  const die = customDieLayout(I);
+  const on = (lay: DieSheetLayout | CustomBoardLine) => ({ w: lay.sheetW, l: lay.sheetL });
+  // A die that goes on its sheet cuts what it says: its pieces may nest.
+  if (die && dieGoesOn(die, die.sheetW, die.sheetL)) return [];
+  return overLayout(
+    "board.0",
+    "blanks",
+    die?.out ?? line.outs,
+    fitsInRows(I.blank, on(die ?? line)),
+  );
 };
 
 const normalizeLine = (v: unknown): CustomBoardLine => {

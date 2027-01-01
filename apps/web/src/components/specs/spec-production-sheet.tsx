@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { blanksOnSheet } from "@rl-one/domain";
+import { layoutFitsText, mostInRows } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { LayoutGridIcon } from "lucide-react";
 import { useState } from "react";
@@ -101,6 +102,10 @@ export function ProductionSheetPlanner({
         100
       : null;
   const fits = !known || !blanks || (trimW >= 0 && trimL >= 0);
+  const most = mostInRows(
+    { w: sheet.blankWidth16ths / 16, l: sheet.blankLength16ths / 16 },
+    { w: sheet.sheetDeckle16ths / 16, l: sheet.sheetChop16ths / 16 },
+  );
   const count = Math.max(0, Math.round(Number(qty) || 0));
   const sheets = Math.ceil(count / up);
 
@@ -147,6 +152,7 @@ export function ProductionSheetPlanner({
               The blanks do not fit: {sheet.numberOutDeckle} × {sheet.numberOutChop} blanks need{" "}
               {formatSixteenths(sheet.blankWidth16ths * sheet.numberOutDeckle)} ×{" "}
               {formatSixteenths(sheet.blankLength16ths * sheet.numberOutChop)}.
+              {up > most && ` ${layoutFitsText({ fits: most })}.`}
             </p>
           )}
         </dl>

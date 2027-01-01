@@ -63,6 +63,7 @@ import {
   SelectInput,
   TextInput,
 } from "../fields.tsx";
+import { useOverLayout } from "../over-layout.tsx";
 import { StockSheetDialog } from "../stock-sheets-card.tsx";
 import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
 import { ratesFor } from "./boxes/shared.tsx";
@@ -495,6 +496,7 @@ function BoardLineRow({
   readonly onTyped: (patch: Partial<CustomBoardLine>) => void;
   readonly onRemove: () => void;
 }) {
+  const over = useOverLayout();
   const [choosing, setChoosing] = useState(false);
   const pieces = blank
     ? [{ ...blank, trimW: line.dieSheet?.trimW ?? 0, trimL: line.dieSheet?.trimL ?? 0 }]
@@ -550,6 +552,7 @@ function BoardLineRow({
               value={line.outs}
               min={0}
               onChange={(outs) => onChange({ outs: outs ?? 1 })}
+              hint={over.at(`board.${i}`, line.outs)}
             />
           </>
         )}

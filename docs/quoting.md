@@ -1401,7 +1401,9 @@ Pads are one piece and lay out as before. `types/partition/sets.ts`:
   high) is 4 rows of 2 long + 3 short on a 40 × 54 custom sheet, 4 up, no trim; with pieces 12
   high it is the card's 48 × 54.
 - **By hand.** **Partitions a sheet** fixes the number up; the layout is then the least trim
-  for that many, and a warning says when they don't fit. **Use the worked-out number** clears it. **Type in
+  for that many, and a warning says when they don't fit. A number the sheet can't hold is asked about
+  before it is kept, and the sheets to order then follow it
+  ([surprising-numbers.md](surprising-numbers.md#a-number-a-sheet-the-layout-cant-hold)). **Use the worked-out number** clears it. **Type in
   sheets to order** keeps one sheet line for the whole partitions, with its size and partitions
   a sheet typed.
 - **What follows.** One sheet line, "Whole partitions": sheets = ⌈partitions ÷ partitions a

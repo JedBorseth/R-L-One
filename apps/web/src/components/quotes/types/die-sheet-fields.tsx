@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { CheckChip } from "../fields.tsx";
+import { useOverLayout } from "../over-layout.tsx";
 
 /**
  * The sizes of a die-cut quote (docs/quoting.md, "Finished size and sheet size"): one piece, how
@@ -211,6 +212,7 @@ export function DieSheetFields({
   readonly pieceNote?: ReactNode;
   readonly readOnly?: boolean | undefined;
 }) {
+  const over = useOverLayout();
   const asked = dieSheetLayout(value, piece, gutter);
   const lay = stock ? dieOnSheet(asked, stock.sheetW, stock.sheetL) : asked;
   const worked = dieSheetLayout({ ...value, finishedW: null, finishedL: null }, piece, gutter);
@@ -285,7 +287,12 @@ export function DieSheetFields({
                 </td>
               ))}
             </SizeRow>
-            <SizeRow name="Number out" note={`${lay.out} cut at a time`}>
+            <SizeRow
+              name="Number out"
+              note={
+                over.at("die", lay.out) ?? over.at("board.0", lay.out) ?? `${lay.out} cut at a time`
+              }
+            >
               <td className={cell}>
                 <SizeCell
                   whole

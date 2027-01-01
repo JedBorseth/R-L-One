@@ -10,8 +10,10 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 import { StaffAskRepo } from "../asks/StaffAskRepo.ts";
 import { RouteOps } from "../estimating/RouteOps.ts";
+import { askAboutItem } from "../shared/AskFirst.ts";
 import { offsetPage, onRows } from "../shared/Paging.ts";
 import { CustomerPriceRepo } from "./CustomerPriceRepo.ts";
 import { redactSample, redactSpec, redactSpecSummary } from "./redact.ts";
@@ -65,6 +67,7 @@ export const SpecHandlers = SpecRpcs.toLayer(
     const documents = yield* SpecDocumentRepo;
     const samples = yield* SampleJobs;
     const asks = yield* StaffAskRepo;
+    const ask = askAboutItem(yield* SqlClient.SqlClient);
     /** Blanks the prices and costs the caller may not see. */
     const visible = <E, R>(spec: Effect.Effect<SpecDetail, E, R>) =>
       Effect.gen(function* () {
@@ -92,9 +95,15 @@ export const SpecHandlers = SpecRpcs.toLayer(
       // An approved or ordered version changes in place only for staff with `prices.edit`.
       updateSpecVersion: (input) =>
         Effect.gen(function* () {
-          return yield* specs.update(input, (yield* CurrentUser).can("prices.edit"));
+          const inPlace = (yield* CurrentUser).can("prices.edit");
+          return yield* ask(specs.getWithoutHistory(input), specs.update(input, inPlace));
         }).pipe(visible),
-      raiseSpecVersion: (input) => visible(specs.raiseVersion(input)),
+      raiseSpecVersion: (input) =>
+        visible(
+          input.design === undefined
+            ? specs.raiseVersion(input)
+            : ask(specs.getWithoutHistory({ specNo: input.specNo }), specs.raiseVersion(input)),
+        ),
       markSpecChecked: ({ part, ...ref }) => visible(specs.markChecked(ref, part)),
       cloneSpec: (input) => visible(specs.clone(input)),
       /**

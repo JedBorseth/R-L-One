@@ -12,6 +12,7 @@ import { withJobPrint } from "./job-print.ts";
 import { withMsfBands } from "./msf-bands.ts";
 import { withOneTimeCharges } from "./one-time.ts";
 import { withOrderMinimum } from "./order-minimum.ts";
+import { fitsInRows, overLayout, withOverLayout } from "./over-layout.ts";
 import { withPiecesPerPallet } from "./pallet-quantity.ts";
 import { withPriceExtras } from "./price-extras.ts";
 import { withBoardNearBreaks } from "./quote-boards.ts";
@@ -20,9 +21,11 @@ import {
   type BoxesInputs,
   boxesRatesOf,
   boxGeometry,
+  boxOverLayout,
   type DieCutter,
   type DieSheet,
   diecutEngine,
+  numberOutOf,
   padEngine,
   slottedEngine,
   specialtyEngine,
@@ -31,7 +34,7 @@ import {
   withSheetSize,
   wrapEngine,
 } from "./types/boxes.ts";
-import { customEngine, customRates } from "./types/custom.ts";
+import { customEngine, customOverLayout, customRates } from "./types/custom.ts";
 import { customLaminationEngine, customLaminationSheetType } from "./types/custom-lamination.ts";
 import { withBlankFit, withCutterFit } from "./types/cutter-fit.ts";
 import { RATED_CUTTERS, withCutterRate } from "./types/cutter-rates.ts";
@@ -50,6 +53,7 @@ import {
   type PartitionInputs,
   partitionEngine,
   partitionMachinesOn,
+  partitionOverLayout,
   partitionRates,
   withOtherAssembly,
 } from "./types/partition.ts";
@@ -82,6 +86,7 @@ export * from "./machine-rates.ts";
 export * from "./msf-bands.ts";
 export * from "./new-tooling.ts";
 export * from "./one-time.ts";
+export * from "./over-layout.ts";
 export * from "./paid-tooling.ts";
 export * from "./pallet.ts";
 export * from "./pallet-quantity.ts";
@@ -130,6 +135,9 @@ const pricedFrom = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
 ) => withZoneFreight(withOneTimeCharges(withOrderMinimum(withPriceExtras(engine), minimumOf)));
 
+/** A box type whose number a sheet can be typed. */
+const boxTyped = (engine: QuoteEngine<BoxesInputs>) => withOverLayout(engine, boxOverLayout);
+
 const boxHourly = (engine: QuoteEngine<BoxesInputs>) =>
   withHourlyRate(engine, (col) => num(col.values.material) + num(col.values.insertCharge));
 
@@ -167,7 +175,7 @@ const dieSheetOnProcess = (
 const boxCutterCode = (cutter: DieCutter, ctx: QuotingContext) =>
   boxesRatesOf(ctx).machines.find((m) => m.key === cutter)?.machineCode;
 const fittedDieCut = withCutterRate(
-  withCutterFit(diecutEngine, (inputs) => inputs.dcMachine, boxCutterCode),
+  withCutterFit(boxTyped(diecutEngine), (inputs) => inputs.dcMachine, boxCutterCode),
   "Boxes",
   (inputs) => [inputs.dcMachine],
 );
@@ -198,7 +206,7 @@ const dieCutBoxes = withDieProcesses<BoxesInputs>(fittedDieCut, {
 
 const fittedPartitions = withCutterRate(
   withCutterFit<PartitionInputs>(
-    partitionEngine,
+    withOverLayout(partitionEngine, partitionOverLayout),
     (inputs) => (partitionMachinesOn(inputs)[inputs.dcMachine] ? inputs.dcMachine : null),
     (cutter, ctx) => (cutter === "jumbo" ? null : partitionRates(ctx).machines[cutter].machineCode),
   ),
@@ -250,7 +258,14 @@ const laminatedSheetOnProcess = (
   ctx: QuotingContext,
 ): { readonly sheet?: DieSheet } => {
   if (!sheet) return {};
-  return { sheet: (piece && dieSheetOnProcess(sheet, piece, p, ctx)) ?? sheet };
+  const laid = piece && dieSheetOnProcess(sheet, piece, p, ctx);
+  if (laid) return { sheet: laid };
+  if (!(piece && p.sheetW && p.sheetL)) return { sheet };
+  // A sheet too small for the pieces laid side by side: it is the one bought all the same.
+  const next = p.up ? withNumberOut(sheet, p.up, piece) : sheet;
+  return {
+    sheet: { ...next, finishedW: p.sheetW, finishedL: p.sheetL, trimW: 0, trimL: 0 },
+  };
 };
 
 /** A laminated type: die cut and glued after laminating, with breaks by MSF. */
@@ -299,6 +314,17 @@ const laminated = <I extends LaminationDieCutInputs & LaminationGluingInputs>(
                       die: p.die,
                     },
                   }),
+                  over: (inputs, p) => {
+                    const piece = opts.sheet.piece(inputs);
+                    const sheet = inputs.dieCut?.sheet;
+                    if (!(piece && sheet && p.sheetW && p.sheetL)) return [];
+                    return overLayout(
+                      "die",
+                      "pieces",
+                      p.up ?? numberOutOf(sheet),
+                      fitsInRows(piece, { w: p.sheetW, l: p.sheetL }),
+                    );
+                  },
                 },
               ),
               opts.joints,
@@ -321,11 +347,13 @@ const perPiece = (col: CalcColumn, ...keys: ReadonlyArray<string>) =>
  */
 // biome-ignore lint/suspicious/noExplicitAny: each engine has its own inputs type.
 export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
-  slotted: priced(boxHourly(fittedBox(slottedEngine))),
-  pad: priced(withJobPrint(boxHourly(padEngine), (inputs) => inputs.rollStock !== undefined)),
-  tray: priced(boxHourly(fittedBox(trayEngine))),
-  wrap: priced(boxHourly(fittedBox(wrapEngine))),
-  specialty: priced(boxHourly(fittedBox(specialtyEngine))),
+  slotted: priced(boxHourly(fittedBox(boxTyped(slottedEngine)))),
+  pad: priced(
+    withJobPrint(boxHourly(boxTyped(padEngine)), (inputs) => inputs.rollStock !== undefined),
+  ),
+  tray: priced(boxHourly(fittedBox(boxTyped(trayEngine)))),
+  wrap: priced(boxHourly(fittedBox(boxTyped(wrapEngine)))),
+  specialty: priced(boxHourly(fittedBox(boxTyped(specialtyEngine)))),
   diecut: priced(boxHourly(dieCutBoxes)),
   partition: priced(
     withJobPrint(
@@ -396,8 +424,17 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
       (ctx) => customRates(ctx).minOrderCharge,
       withMsfBands(
         withBoardNearBreaks(
-          withHourlyRate(withCutterRate(customEngine, "Custom", customCutters), (col) =>
-            perPiece(col, "boardCost", "insertCharge", "extrasCost", "toolingCost", "freightCost"),
+          withHourlyRate(
+            withCutterRate(withOverLayout(customEngine, customOverLayout), "Custom", customCutters),
+            (col) =>
+              perPiece(
+                col,
+                "boardCost",
+                "insertCharge",
+                "extrasCost",
+                "toolingCost",
+                "freightCost",
+              ),
           ),
         ),
         { missing: "Enter a board line's sheet size to work out how many units each MSF takes." },

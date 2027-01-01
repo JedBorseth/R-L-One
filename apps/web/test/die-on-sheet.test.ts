@@ -8,7 +8,9 @@ import {
   dieSheetFacts,
   dieText,
   hasDieSheet,
+  partitionFlute,
   partitionSheetDrawings,
+  stackDrawings,
 } from "@/components/production/die-on-sheet";
 import { DocketDrawings } from "@/components/production/docket-drawings";
 import { docketFigures } from "@/components/production/pdf/drawings";
@@ -181,6 +183,92 @@ describe("the sheet's layout on a job sheet", () => {
       partition: { ...p, sheets: p.sheets.map((s) => ({ ...s, up: 9 })) },
     });
     expect(partitionSheetDrawings(tooMany)).toEqual([]);
+  });
+});
+
+/** A partition cut in two kinds of sheet, its pieces `high` by 12 and by 9 inches. */
+const separate = (
+  high: number,
+  ...sheets: ReadonlyArray<readonly [w: number, l: number, up: number]>
+) => {
+  const p = fx.partition.partition!;
+  return new JobSheet({
+    ...fx.partition,
+    partition: {
+      ...p,
+      pieces: p.pieces.map((x) => ({
+        ...x,
+        label: `${x.label} pieces`,
+        heightIn: high,
+        lengthIn: x.key === "long" ? 12 : 9,
+      })),
+      sheets: p.sheets.map((s, i) => ({
+        ...s,
+        label: `${s.label} pieces`,
+        widthIn: sheets[i]![0],
+        lengthIn: sheets[i]![1],
+        up: sheets[i]![2],
+      })),
+    },
+  });
+};
+
+describe("the flutes on a partition's drawings", () => {
+  const html = (sheet: JobSheet) =>
+    renderToStaticMarkup(createElement(DocketDrawings, { sheet, docket: sheet.docketType }));
+
+  it("run the way the sheet's layout lays each piece, on its own drawing too", () => {
+    // Long pieces 12 across the width, short ones with their height across it.
+    const turned = separate(10, [48, 20, 8], [20, 36, 8]);
+    expect(partitionFlute(turned, "long")).toBe("horizontal");
+    expect(partitionFlute(turned, "short")).toBe("vertical");
+    const ways = (sheet: JobSheet) => figures(sheet).map((f) => [f.key, f.flute]);
+    expect(ways(turned)).toEqual([
+      ["long", "horizontal"],
+      ["short", "vertical"],
+      ["sheet", "vertical"],
+    ]);
+    expect(ways(fx.partition).map(([, flute]) => flute)).toEqual(Array(3).fill("vertical"));
+    // The mark is under all three on the screen's copy, one of them turned.
+    expect(html(turned).match(/Flute direction/g)).toHaveLength(3);
+    expect(html(turned).match(/rotate\(90deg\)/g)).toHaveLength(1);
+    expect(html(fx.partition)).not.toContain("rotate(90deg)");
+  });
+
+  it("names the pieces beside the sheet when they are too small to be named in it", () => {
+    const keys = (sheet: JobSheet) =>
+      partitionSheetDrawings(sheet).map((d) => d.key.map((k) => k.text));
+    expect(keys(separate(10, [20, 48, 8], [20, 36, 8]))).toEqual([[], []]);
+    const small = separate(2, [40, 72, 120], [40, 72, 160]);
+    expect(keys(small)).toEqual([["Long pieces"], ["Short pieces"]]);
+    expect(html(small)).toContain(">Long pieces</text>");
+    expect(html(small)).toContain(">Short pieces</text>");
+    // Each stays under its own sheet, and inside the figure.
+    const { drawings, height } = stackDrawings(partitionSheetDrawings(small));
+    for (const d of drawings) {
+      const [key] = d.key;
+      expect(key!.y).toBeGreaterThan(Math.max(...d.labels.map((l) => l.y)));
+      expect(key!.y).toBeLessThan(height);
+    }
+    expect(drawings[0]!.key[0]!.y).toBeLessThan(drawings[1]!.sheet.y);
+  });
+
+  it("keys whole partitions by the shade of their long pieces", () => {
+    const p = fx.partitionTogether.partition!;
+    const tiny = new JobSheet({
+      ...fx.partitionTogether,
+      partition: {
+        ...p,
+        pieces: p.pieces.map((x) => ({ ...x, heightIn: 2, lengthIn: x.key === "long" ? 12 : 10 })),
+        sheets: p.sheets.map((s) => ({ ...s, up: 20 })),
+      },
+    });
+    const [d] = partitionSheetDrawings(tiny);
+    expect(d!.key.map((k) => [k.text, k.swatch?.shaded])).toEqual([
+      ["Long", true],
+      ["Short", false],
+    ]);
+    expect(partitionSheetDrawings(fx.partitionTogether)[0]!.key).toEqual([]);
   });
 });
 

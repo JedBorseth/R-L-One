@@ -16,6 +16,7 @@ The rule is in one place, `packages/domain/src/Surprising.ts`, for the screens a
 | One charge (die, plates, freight) | Over $25,000 |
 | A price typed on a quote | Over 10 times what the quote works out at. On a Custom quote, or one whose board has no price, the costs are often only partly in, so only the amounts for nothing on record count |
 | Overs on a quote (Spoilage on a partition, and called that) | Over 50% |
+| A number a sheet typed on a quote or an item (number out, number up, partitions a sheet) | Above what the sheet can physically hold: [below](#a-number-a-sheet-the-layout-cant-hold) |
 | Stock adjustments, counts and hours | Against the stock, the order or the day: asked in the form itself |
 | Date of a BOL, a sales invoice, a credit, a supplier's bill or credit, a goods receipt or a payment | More than 60 days ahead, or more than a year (366 days) back |
 | Due date of a new order line or PO line | Already passed |
@@ -37,10 +38,31 @@ What is refused outright: a quantity over 10,000,000, a price over $1,000,000, a
 $100,000,000, overs over 100% on a quote (`LIMITS` in `Common.ts`), and a line of $100 billion or more. The box says so and
 gives the limit.
 
+## A number a sheet the layout can't hold
+
+Forty partitions typed where the sheet holds three makes a job ask for 25 sheets instead of 334, so it
+runs short on the floor. One rule, in `packages/domain/src/quoting/over-layout.ts`, covers every place a
+person can overrule the layout: partitions and their pieces (the layout, each die and the sheets to
+order), die cut on a stock sheet, boxes and pads by hand, small runs, pads off a roll, custom board, a
+die cutting process's own number out, and the sheets of an item (`ItemOverLayout.ts`).
+
+- **The most a sheet holds** is the pieces in rows, whichever way round gives more, side by side with no
+  trim and a sixteenth of slack. Only a number that can't be cut is asked about, never a tight one. A
+  number typed for a partition's own layout is held to the room inside its die trim.
+- **A die that goes on its sheet is not asked about**, whatever it says it cuts: its pieces may nest.
+  One a sheet never is, nor a number with no sheet size to hold it to (a laminated box's number out
+  before it has a sheet). A sheeter quote has no number a sheet to type.
+- **The box says so** as it is typed ("The layout fits 3 a sheet"), from `CalcResult.overLayout`.
+- **Saving asks**, once: a number already kept is not asked about when something else is saved.
+- **Converting asks again**, whoever kept it and whenever, for the quantities being made: from there
+  the floor is told that number.
+- **Sheets follow what is kept**: the sheets to order, the item and the job all divide by it. A job
+  sheet leaves out the drawing of a sheet that can't be cut so.
+
 ## How it works
 
-1. **The server asks.** The handler wraps its save in `askAboutOrder`, `askAboutPurchase` or
-   `askAboutQuote` (`apps/server/src/shared/AskFirst.ts`). The save runs, the record is read back,
+1. **The server asks.** The handler wraps its save in `askAboutOrder`, `askAboutPurchase`,
+   `askAboutQuote` or `askAboutItem` (`apps/server/src/shared/AskFirst.ts`). The save runs, the record is read back,
    and if a number on it is surprising the call fails with `NeedsConfirming`, whose `question` has the
    figures. The save's transaction is rolled back, so nothing is kept. Dates need no reading back:
    `AuthenticationLive` asks about them for every save in `DatesAsked.ts`, also once it has run.
@@ -58,7 +80,7 @@ Work no person is saving (nightly jobs, imports, seeds) is never asked.
 
 ## When you add a save
 
-If it writes a quantity or price onto an order, PO or quote, add `NeedsConfirming` to its error in the
+If it writes a quantity or price onto an order, PO or quote, or a number out onto an item, add `NeedsConfirming` to its error in the
 contract and wrap the handler's save in the matching `askAbout…`. If it dates a document that moves
 money, or adds a line with a due date, add it to `DatesAsked.ts` and `NeedsConfirming` to its error.
 Nothing is needed on the screen.

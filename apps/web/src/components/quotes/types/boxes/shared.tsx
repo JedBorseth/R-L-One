@@ -43,6 +43,7 @@ import {
   TextInput,
 } from "../../fields.tsx";
 import type { HexOffer } from "../../hex-board.tsx";
+import { useOverLayout } from "../../over-layout.tsx";
 import { StockSheetDialog, StockSheetsCard } from "../../stock-sheets-card.tsx";
 import { BoardAndPrice } from "../board-and-price.tsx";
 import { withFlag } from "../flags.ts";
@@ -563,6 +564,7 @@ export function OrderSheetSection({
   readonly smallRuns?: boolean | undefined;
 }) {
   const st = BOX_STYLES[inputs.style];
+  const over = useOverLayout();
   const line = inputs.orderSheets[0] ?? { auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct: null };
   const byLayout = st.padSheet && inputs.padSheet.mode !== "manual";
   const setLine = (patch: Partial<typeof line>) =>
@@ -660,6 +662,7 @@ export function OrderSheetSection({
                 value={line.up}
                 whole
                 onChange={(v) => setLine({ up: Math.max(1, Math.round(v ?? 1)) })}
+                hint={over.at("sheet", line.up)}
               />
             )}
           </>
@@ -704,6 +707,7 @@ export function OrderSheetSection({
               min={0}
               value={inputs.perSheet}
               onChange={(perSheet) => set({ perSheet })}
+              hint={over.at("small", inputs.perSheet)}
             />
           </>
         )}

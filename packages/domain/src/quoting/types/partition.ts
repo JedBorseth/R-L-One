@@ -34,6 +34,7 @@ import {
   oneTimeCharge,
   toolingStatusIf,
 } from "../one-time.ts";
+import { mostInRows, overLayout, SHEET_SLACK_IN } from "../over-layout.ts";
 import { SHIP_FLAT, suppliedBoardNote } from "../route-notes.ts";
 import type {
   Alternative,
@@ -44,6 +45,7 @@ import type {
   NearBreak,
   OneTimeCharge,
   OrderSheet,
+  OverLayout,
   QuoteDescription,
   QuoteEngine,
   QuotingContext,
@@ -615,6 +617,50 @@ const boardLabelOf = (I: PartitionInputs, ctx: QuotingContext) =>
 /** The one sheet line of the "sets" layout. */
 export const PARTITION_SET_KEY = "set";
 
+/** The number out typed for the layout of whole partitions, or of one kind of piece; 0 for none. */
+const typedOnLayout = (
+  I: PartitionInputs,
+  g: PartitionGeometry,
+  part: PartitionPart | null,
+): number =>
+  g.mode === "manual"
+    ? 0
+    : Math.max(
+        0,
+        Math.round(num(part === null ? I.sheet.sets : cutDie(I) ? dieInputOf(I, part.key).out : 0)),
+      );
+
+/** The largest sheets the layout may use: the stock sheet, or the longest off each roll. */
+const largestSheets = (
+  I: PartitionInputs,
+  R: PartitionRates,
+  g: PartitionGeometry,
+): ReadonlyArray<{ readonly w: number; readonly l: number }> => {
+  const maxL = num(I.sheet.maxL) > 0 ? num(I.sheet.maxL) : numOr(R.maxSheetL, 80);
+  const sheets =
+    g.mode === "roll"
+      ? (num(I.sheet.rollW) > 0 ? [num(I.sheet.rollW)] : R.rollWidths).map((w) => ({ w, l: maxL }))
+      : [{ w: num(I.sheet.stockW), l: num(I.sheet.stockL) }];
+  return sheets.filter((s) => s.w > 0 && s.l > 0);
+};
+
+/**
+ * The sheet and number of a layout that can't hold the number typed for it: once that number is
+ * kept, the sheets to order follow it, on the largest sheet the layout may use.
+ */
+const keptOnLayout = (
+  I: PartitionInputs,
+  R: PartitionRates,
+  g: PartitionGeometry,
+  part: PartitionPart | null,
+): { readonly sheetW: number; readonly sheetL: number; readonly up: number } | null => {
+  const up = typedOnLayout(I, g, part);
+  const [first, ...rest] = largestSheets(I, R, g);
+  if (!(up > 0) || first === undefined) return null;
+  const sheet = rest.reduce((a, b) => (b.w * b.l > a.w * a.l ? b : a), first);
+  return { sheetW: sheet.w, sheetL: sheet.l, up };
+};
+
 /**
  * One order line per piece type, or one for the whole partitions ("sets"); stored lines keep
  * the estimator's size, up and overs.
@@ -640,7 +686,12 @@ export const partitionOrderLines = (
   if (setsLayoutOf(I, g.cell)) {
     const x = I.orderSheets.find((o) => o.key === PARTITION_SET_KEY);
     const auto = x === undefined || x.auto;
-    const lay = auto && g.set !== null && g.set.sets > 0 ? g.set : null;
+    const lay =
+      auto && g.set !== null && g.set.sets > 0
+        ? { ...g.set, up: g.set.sets }
+        : auto
+          ? keptOnLayout(I, R, g, null)
+          : null;
     // Typed by hand with nothing typed yet: one row of a partition's pieces end to end.
     const rowL = g.long * g.L + g.short * g.W;
     return [
@@ -649,7 +700,7 @@ export const partitionOrderLines = (
         label: "Whole partitions",
         sheetW: lay ? lay.sheetW : auto ? g.H : num(x?.sheetW),
         sheetL: lay ? lay.sheetL : auto ? rowL : num(x?.sheetL),
-        up: lay ? lay.sets : Math.max(1, Math.round(numOr(x?.up, 1))),
+        up: lay ? lay.up : Math.max(1, Math.round(numOr(x?.up, 1))),
         piecesPerUnit: 1,
         oversPct: oversOf(x),
         boardLabel,
@@ -660,7 +711,8 @@ export const partitionOrderLines = (
   return g.parts.map((p) => {
     const x = I.orderSheets.find((o) => o.key === p.key);
     const auto = x === undefined || x.auto;
-    const lay = auto && p.lay !== null && p.lay.up > 0 ? p.lay : null;
+    const lay =
+      auto && p.lay !== null && p.lay.up > 0 ? p.lay : auto ? keptOnLayout(I, R, g, p) : null;
     const oversPct = oversOf(x);
     return {
       key: p.key,
@@ -673,6 +725,56 @@ export const partitionOrderLines = (
       boardLabel,
       pieceSqft: p.sq,
     };
+  });
+};
+
+/** The most the pieces' sheet can hold, whatever number was typed; null when it has no size. */
+const partitionMost = (
+  I: PartitionInputs,
+  R: PartitionRates,
+  g: PartitionGeometry,
+  line: SheetLine,
+  part: PartitionPart | null,
+  /** The number was typed for the layout, not on the sheet to order. */
+  onLayout: boolean,
+): number | null => {
+  const t = onLayout ? dieTrimOf(I) : 0;
+  const sheets = onLayout
+    ? largestSheets(I, R, g)
+    : line.sheetW > 0 && line.sheetL > 0
+      ? [{ w: line.sheetW, l: line.sheetL }]
+      : [];
+  if (sheets.length === 0) return null;
+  const room = sheets.map((s) => ({ w: s.w - 2 * t, l: s.l - 2 * t }));
+  if (part) {
+    if (!(part.w > 0 && part.l > 0)) return null;
+    return Math.max(...room.map((s) => mostInRows({ w: part.w, l: part.l }, s)));
+  }
+  if (!(g.H > 0 && g.L > 0 && g.W > 0)) return null;
+  const pieces = { h: g.H, longL: g.L, longN: g.long, shortL: g.W, shortN: g.short };
+  return Math.max(
+    ...room.map(
+      (s) => partitionSetsOnSheet(pieces, s.w + SHEET_SLACK_IN, s.l + SHEET_SLACK_IN).sets,
+    ),
+  );
+};
+
+/** The numbers a sheet typed above what the pieces' sheet, or their layout, can hold. */
+export const partitionOverLayout = (
+  I: PartitionInputs,
+  ctx: QuotingContext,
+): ReadonlyArray<OverLayout> => {
+  const R = partitionRates(ctx);
+  const g = partitionGeometry(I, R);
+  return partitionOrderLines(I, g, ctx).flatMap((line) => {
+    if (!(line.piecesPerUnit > 0)) return [];
+    const part = line.key === PARTITION_SET_KEY ? null : g.parts.find((p) => p.key === line.key);
+    if (part === undefined) return [];
+    const byHand = I.orderSheets.some((o) => o.key === line.key && !o.auto);
+    const typed = byHand ? line.up : typedOnLayout(I, g, part);
+    if (!(typed > 1)) return [];
+    const what = part === null ? "whole partitions" : part.label.toLowerCase();
+    return overLayout(line.key, what, typed, partitionMost(I, R, g, line, part, !byHand));
   });
 };
 
