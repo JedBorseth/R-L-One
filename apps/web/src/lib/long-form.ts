@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 /** From this many boxes a form is long: Enter in one goes on to the next, and does not save. */
 export const LONG_FORM_BOXES = 6;
@@ -296,6 +296,6 @@ export const savedWith = (button: Element): HTMLElement | null => {
  */
 export function useLongForm<E extends HTMLElement = HTMLFormElement>(saving: boolean) {
   const ref = useRef<E>(null);
-  useEffect(() => (saving && ref.current ? holdBoxes(ref.current) : undefined), [saving]);
+  useLayoutEffect(() => (saving && ref.current ? holdBoxes(ref.current) : undefined), [saving]);
   return { ref, "data-form": "" };
 }

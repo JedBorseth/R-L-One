@@ -11,6 +11,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -389,10 +390,11 @@ export function DirtyDialogProvider({
 }
 
 const useReport = (report: Report | null, on: boolean) => {
-  useEffect(() => {
+  // As it is drawn, not after: a box still held once a refusal shows would drop what is typed.
+  useLayoutEffect(() => {
     report?.(on);
   }, [report, on]);
-  useEffect(() => () => report?.(false), [report]);
+  useLayoutEffect(() => () => report?.(false), [report]);
 };
 
 /**

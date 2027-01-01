@@ -145,7 +145,7 @@ export const stopSave = (tag: string): BoxUnread | null => {
 interface Saving {
   readonly by: Press;
   calls: number;
-  readonly letGo: ReadonlyArray<() => void>;
+  letGo: ReadonlyArray<() => void>;
 }
 const saving: Array<Saving> = [];
 /** How long after one answer the next call of the same save may be sent: an order, then its files. */
@@ -157,7 +157,7 @@ const savingNow = (): Saving | undefined => {
   const by = pressed;
   const begun = saving.find((save) => save.by === by);
   if (begun !== undefined) return begun;
-  const save: Saving = { by, calls: 0, letGo: by.forms.map(holdBoxes) };
+  const save: Saving = { by, calls: 0, letGo: [] };
   saving.push(save);
   return save;
 };
@@ -166,18 +166,22 @@ const savingNow = (): Saving | undefined => {
  * Told of each save sent: while it is under way, no box of the form whose button sent it takes
  * typing, which would show and not be saved (`holdBoxes`). So every dialog and form has it without
  * asking for it. Gives what to call once it is answered.
+ *
+ * The boxes are let go at the answer, before the screen shows it: a refusal is there to be put
+ * right, and what is typed as it appears counts. The next call of the same save holds them again.
  */
 export const holdForSave = (tag: string): (() => void) => {
   const save = savesWhatIsTyped(tag) ? savingNow() : undefined;
   if (save === undefined) return () => {};
+  if (save.calls === 0) save.letGo = save.by.forms.map(holdBoxes);
   save.calls += 1;
   return () => {
     save.calls -= 1;
+    if (save.calls > 0) return;
+    for (const letGo of save.letGo) letGo();
     setTimeout(() => {
       const at = saving.indexOf(save);
-      if (save.calls > 0 || at < 0) return;
-      saving.splice(at, 1);
-      for (const letGo of save.letGo) letGo();
+      if (save.calls === 0 && at >= 0) saving.splice(at, 1);
     }, NEXT_CALL_MS);
   };
 };
