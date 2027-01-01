@@ -1,5 +1,5 @@
 import type * as SqlClient from "effect/sql/SqlClient";
-import { BOARD_NEEDS, coveredFor } from "../production/boardPromises.ts";
+import { BOARD_NEEDS, coveredFor, JOB_STOCK_PARTS } from "../production/boardPromises.ts";
 import { HELD_QTY, ON_ORDER_QTY, TO_MAKE_QTY, USED_QTY } from "../production/kitRows.ts";
 import { INK_JOB_WHERE, INK_JOBS_FROM } from "./inkSql.ts";
 import type { RollNeed } from "./rollDemand.ts";
@@ -26,7 +26,10 @@ const KIT_NEEDS = `
  * print with it usually take (docs/ink.md); for a roll the pounds in `rolls` (`rollNeeds`, read
  * first: which width a job runs off is worked out in the domain). A kit's component, made or
  * bought in, adds what open kit jobs still need of it. `r.uncovered` is what of it no stock is held or on
- * order for: what is still to come off free stock and stock on order for stock.
+ * order for: what is still to come off free stock and stock on order for stock. `av.available` is
+ * the one figure every screen shows as available: free stock and what is on order for stock, less
+ * `r.uncovered`. It is stock - set aside + on order - required, apart from stock held or on order
+ * for a job beyond what the job needs, which nobody else has either. Below 0, jobs are short.
  */
 export const partFigures = (sql: SqlClient.SqlClient, rolls: ReadonlyArray<RollNeed>) => sql`
   CROSS JOIN LATERAL (
@@ -74,7 +77,40 @@ export const partFigures = (sql: SqlClient.SqlClient, rolls: ReadonlyArray<RollN
       WHERE p.kind = 'roll' AND rn.part_id = p.id
     ) x
   ) r
+  CROSS JOIN LATERAL (SELECT s.free + o.on_order_stock - r.uncovered AS available) av
 `;
+
+/** `av.available` of `partFigures` for board part `p` by itself, for a count of sizes. */
+const BOARD_AVAILABLE = `(
+  coalesce((SELECT sum(pl.quantity) FROM pallets pl
+            WHERE pl.part_id = p.id AND pl.quantity > 0 AND pl.works_order_no IS NULL
+              AND pl.not_as_ordered IS NULL), 0)
+  + coalesce((SELECT sum(greatest(ol.quantity - ol.received_qty, 0))
+              FROM purchase_order_lines ol
+              WHERE ol.part_id = p.id AND ol.status IN ('open', 'part_received')
+                AND ol.works_order_no IS NULL), 0)
+  - coalesce((SELECT sum(greatest(b.need - b.covered, 0)) FROM (${BOARD_NEEDS}) b), 0))`;
+
+/**
+ * Whether Board inventory lists board part `p` of `available` sheets: an active stock sheet
+ * size, and any size open jobs are cut from and short of, custom or inactive, so a job's board is
+ * always on a list to buy. Trim is never bought.
+ */
+export const stockSheetListed = (available: string) => `(NOT p.is_trim
+  AND ((p.is_stock_board AND p.active) OR (p.id IN ${JOB_STOCK_PARTS} AND ${available} < 0)))`;
+
+/**
+ * How many stock sheet sizes are due a re-order, as Board inventory works it out
+ * (`stockBoardLevel`): jobs are short of them, or they are below their minimum or at or below
+ * their re-order level.
+ */
+export const STOCK_BOARD_TO_REORDER_COUNT = `(
+  SELECT count(*)::int
+  FROM parts p CROSS JOIN LATERAL (SELECT ${BOARD_AVAILABLE} AS available) av
+  WHERE p.kind = 'board' AND p.deckle_16ths > 0 AND p.chop_16ths > 0
+    AND ${stockSheetListed("av.available")}
+    AND (av.available < 0 OR (p.min_stock > 0 AND av.available < p.min_stock)
+         OR (p.reorder_level > 0 AND av.available <= p.reorder_level)))`;
 
 export interface PartRangeInput {
   readonly partFrom?: string | undefined;

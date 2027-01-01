@@ -496,6 +496,31 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
     }),
   );
 
+  it.effect("frees what a job made over when it finishes after its order has shipped", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const { client, woNo, op, m2, operatorCode, lineId } = yield* newJob({ order: true });
+      const booked = yield* client.bookToStock({
+        woNo,
+        quantity: 40,
+        reason: "ZZ the rest went on the truck",
+      });
+      yield* sql`
+        UPDATE sales_order_lines SET despatched_qty = 1000, status = 'complete' WHERE id = ${lineId}`;
+      yield* client.bookProduction({
+        operationId: op(m2).id,
+        goodQty: 1040,
+        operatorCode,
+        completeOperation: true,
+      });
+      const job = yield* client.getWorksOrder({ woNo });
+      expect(job.status).toBe("complete");
+      expect(job.leftovers.map((l) => [l.quantity, l.disposition])).toEqual([[40, "stock"]]);
+      const pallet = yield* (yield* StockLedger).lockPallet(booked.palletIds[0]!);
+      expect([pallet.quantity, pallet.worksOrderNo]).toEqual([40, null]);
+    }),
+  );
+
   it.effect("keeps a short job's stock and line for the call-offs still to ship", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

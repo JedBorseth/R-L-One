@@ -30,6 +30,7 @@ import {
   FileTextIcon,
   HistoryIcon,
   MoreHorizontalIcon,
+  PackageCheckIcon,
   PencilIcon,
   PlusIcon,
   PrinterIcon,
@@ -81,9 +82,11 @@ import {
 } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { AmendLineDialog, kitChangeText } from "@/components/orders/amend-line-dialog";
+import { BoardOrderedNotice } from "@/components/orders/board-ordered-notice";
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
 import { ChangeItemDialog } from "@/components/orders/change-item-dialog";
+import { CloseLineShortDialog } from "@/components/orders/close-line-short-dialog";
 import { CrossBorderBadge } from "@/components/orders/cross-border";
 import {
   addressLabel,
@@ -105,6 +108,7 @@ import {
   BoardAfterDueNotice,
   componentJobRows,
   jobLabel,
+  LatePlanNotice,
   LineJobCell,
   OrderJobSheetPanel,
   OrderLineJobsProvider,
@@ -448,7 +452,9 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
 
   const details = (
     <>
+      <LatePlanNotice lines={live} />
       <BoardAfterDueNotice lines={live} />
+      <BoardOrderedNotice orderNo={order.orderNo} onlyUnpriced />
       <div className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:divide-y-0 lg:grid-cols-4 lg:divide-x [&>*]:border-border/70">
         {prices ? (
           <Figure label="Order value" value={formatMoneyIn(total, order)}>
@@ -1205,6 +1211,9 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
   const { canCall } = useAccess();
   const mayRollBack = canCall("rollBackOrderLinePrices");
   const mayCancel = canCall("cancelOrderLine");
+  const [closingShort, setClosingShort] = useState(false);
+  const canCloseShort =
+    canCall("closeOrderLineShort") && line.status === "open" && line.despatchedQty > 0;
   const canRollBack =
     mayRollBack &&
     line.status === "open" &&
@@ -1325,7 +1334,13 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
               Roll back price increase…
             </DropdownMenuItem>
           )}
-          {mayCancel && (
+          {canCloseShort && (
+            <DropdownMenuItem onSelect={() => setClosingShort(true)}>
+              <PackageCheckIcon />
+              Close the rest short…
+            </DropdownMenuItem>
+          )}
+          {mayCancel && !canCloseShort && (
             <DropdownMenuItem
               variant="destructive"
               disabled={!canCancel}
@@ -1343,6 +1358,9 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
       </DropdownMenu>
       {mayCancel && canCancel && (
         <CancelLineDialog line={line} open={confirming} onOpenChange={setConfirming} />
+      )}
+      {canCloseShort && (
+        <CloseLineShortDialog line={line} open={closingShort} onOpenChange={setClosingShort} />
       )}
       {canBuy && (
         <RaiseOutworkDialog
@@ -1447,6 +1465,13 @@ function AmendmentRow({
 }) {
   const { unitPrice } = usePriceUnits();
   const changes: Array<string> = [];
+  // Only its note says what such a change was: the item, or the line closed short.
+  const noted =
+    a.note !== "" &&
+    a.priceOption === "keep" &&
+    a.oldQuantity === a.newQuantity &&
+    a.oldDueOn === a.newDueOn &&
+    a.oldPrice === a.newPrice;
   if (a.oldQuantity !== a.newQuantity) {
     changes.push(`Qty ${formatInteger(a.oldQuantity)} → ${formatInteger(a.newQuantity)}`);
   }
@@ -1454,7 +1479,9 @@ function AmendmentRow({
     changes.push(`Due ${formatDate(a.oldDueOn)} → ${formatDate(a.newDueOn)}`);
   }
   // Without `prices.view` the server sends no prices: say only what happened to the price.
-  if (a.oldPrice === null || a.newPrice === null) {
+  if (noted) {
+    changes.push(a.note);
+  } else if (a.oldPrice === null || a.newPrice === null) {
     changes.push(
       a.priceOption === "keep" ? "Price kept" : `Price ${priceOptionLabel[a.priceOption]}`,
     );
@@ -1473,7 +1500,7 @@ function AmendmentRow({
     job.push(`due ${formatDate(a.jobDueFrom)} → ${formatDate(a.jobDueTo)}`);
   }
   const details: Array<string> = [];
-  if (a.worksOrderNo !== null) {
+  if (a.worksOrderNo !== null && !noted) {
     details.push(
       job.length > 0
         ? `Job ${a.worksOrderNo} ${job.join(", ")}`
@@ -1506,7 +1533,9 @@ function AmendmentRow({
             ))}
           </ul>
         )}
-        {a.note && <div className="text-muted-foreground mt-0.5 text-xs italic">{a.note}</div>}
+        {a.note && !noted && (
+          <div className="text-muted-foreground mt-0.5 text-xs italic">{a.note}</div>
+        )}
       </div>
     </li>
   );

@@ -36,9 +36,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { stockPromises } from "../production/boardPromises.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
-import { partFigures } from "../stock/figures.ts";
+import { partFigures, stockSheetListed } from "../stock/figures.ts";
 import { boardSupplierRules } from "./BoardSupplierRules.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
@@ -87,6 +88,8 @@ const PartRow = Schema.Struct({
   length16ths: Schema.Int,
   onHand: Schema.Number,
   allocated: Schema.Number,
+  setAside: Schema.Number,
+  available: Schema.Number,
   onOrder: Schema.Number,
   required: Schema.Number,
   minStock: Schema.Number,
@@ -156,8 +159,11 @@ const TERMS = `su.code AS "supplierCode", su.name AS "supplierName",
  * sheets that would bring it back up. A buyer ticks the sizes and raises the board POs; nothing
  * is ordered by itself.
  *
- * Available is on hand less allocated, plus what is on order for stock. Board on order for a job
- * is left out: goods in holds it for that job, so it never tops up the stock.
+ * Available is `partFigures`' one figure, as the Board to order page and the stock reports show
+ * it: what is free and on order for stock, less what open jobs still need with no board held or on
+ * order for them. Board on order for a job is left out of it: goods in holds it for that job, so it
+ * never tops up the stock. Below 0 open jobs are short, and the size is due a re-order with no
+ * minimum set.
  */
 export class StockBoardPurchasing extends Context.Service<
   StockBoardPurchasing,
@@ -222,11 +228,14 @@ export class StockBoardPurchasing extends Context.Service<
           sql`p.kind = 'board'`,
           sql`p.deckle_16ths > 0`,
           sql`p.chop_16ths > 0`,
-          ...(input.includeJobBoard || input.partIds ? [] : [sql`p.is_stock_board`]),
-          // Trim (offcuts) is never bought, so it has no place among sizes to re-order.
-          ...(input.partIds ? [] : [sql`NOT p.is_trim`]),
-          ...(input.includeInactive || input.partIds ? [] : [sql`p.active`]),
-          ...(input.partIds ? [sql`p.id IN ${sql.in(input.partIds)}`] : []),
+          ...(input.partIds
+            ? [sql`p.id IN ${sql.in(input.partIds)}`]
+            : [
+                sql`(${sql.literal(stockSheetListed("av.available"))}
+                     OR (NOT p.is_trim
+                         ${input.includeJobBoard ? sql`` : sql`AND p.is_stock_board`}
+                         ${input.includeInactive ? sql`` : sql`AND p.active`}))`,
+              ]),
         ];
         const parts = yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", p.description,
@@ -235,7 +244,8 @@ export class StockBoardPurchasing extends Context.Service<
                  m.burst_lbs AS "burstLbs",
                  p.deckle_16ths AS "width16ths", p.chop_16ths AS "length16ths",
                  (s.physical - s.set_aside)::float8 AS "onHand", s.allocated::float8 AS allocated,
-                 o.on_order_stock::float8 AS "onOrder", r.required::float8 AS required,
+                 s.set_aside::float8 AS "setAside", av.available::float8 AS available,
+                 o.on_order::float8 AS "onOrder", r.required::float8 AS required,
                  p.min_stock::float8 AS "minStock", p.reorder_level::float8 AS "reorderLevel",
                  p.sheet_cost::float8 AS "sheetCost",
                  last.supplier_code AS "lastSupplierCode",
@@ -332,8 +342,16 @@ export class StockBoardPurchasing extends Context.Service<
           return bands.length > 0 ? { bands, priceBook: s.priceBookCode } : { bands: [] };
         };
 
+        // The open jobs a size is short for: those promised its free sheets last go without.
+        const promises = yield* stockPromises(
+          sql,
+          parts.filter((p) => p.available < 0).map((p) => p.partId),
+        );
+        const shortFor = (partId: number) =>
+          promises.filter((n) => n.partId === partId).map(({ woNo, sheets }) => ({ woNo, sheets }));
+
         const lines = parts.map((p) => {
-          const available = p.onHand - p.allocated + p.onOrder;
+          const { available } = p;
           const figures = { available, minStock: p.minStock, reorderLevel: p.reorderLevel };
           const level = stockBoardLevel(figures);
           const reorderSheets = stockBoardReorderSheets(figures);
@@ -380,10 +398,12 @@ export class StockBoardPurchasing extends Context.Service<
             // Unrounded: an order exactly on a price break must reach it.
             sheetFt2,
             onHand: p.onHand,
+            setAside: p.setAside,
             allocated: p.allocated,
             onOrder: p.onOrder,
             required: p.required,
             available,
+            shortFor: available < 0 ? shortFor(p.partId) : [],
             minStock: p.minStock,
             reorderLevel: p.reorderLevel,
             level,
@@ -477,7 +497,8 @@ export class StockBoardPurchasing extends Context.Service<
                 message: "Not a board sheet size: only board parts with a width and length",
               });
             }
-            if (!size.isStockBoard || !size.active) {
+            // A custom size is bought here only when jobs cut from it are short.
+            if ((!size.isStockBoard && size.available >= 0) || !size.active) {
               return yield* new InvalidState({
                 entity: "Part",
                 key: size.partNo,

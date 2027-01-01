@@ -266,6 +266,14 @@ export const supplierLinesToComeAtom = (supplierCode: string) =>
     { reactivityKeys: [purchasingKey] },
   );
 
+/** The board on order for a sales order's jobs. */
+export const boardLinesForOrderAtom = (salesOrderNo: number) =>
+  RlOneClient.query(
+    "listPurchaseOrderLines",
+    { salesOrderNo, type: "board", limit: 500 },
+    { reactivityKeys: [purchasingKey] },
+  );
+
 /** One purchase order's lines with the sales order, customer and item each is bought for. */
 export const purchaseOrderBookLinesAtom = (poNo: number) =>
   RlOneClient.query(

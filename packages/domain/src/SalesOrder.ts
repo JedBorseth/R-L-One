@@ -1169,6 +1169,17 @@ const CancelChoices = {
   madeStock: Schema.optionalKey(CancelLineMadeStock),
 };
 
+/**
+ * Closes a part shipped line with the rest never to ship: `cancelOrderLine`'s choices for what was
+ * made or is on order for the rest. Its quantity stays what was ordered.
+ */
+export const CloseOrderLineShortInput = Schema.Struct({
+  lineId: RowId,
+  boardPo: Schema.optionalKey(CancelLineBoardPo),
+  madeStock: Schema.optionalKey(CancelLineMadeStock),
+});
+export type CloseOrderLineShortInput = typeof CloseOrderLineShortInput.Type;
+
 /** Cancels every open line of an order, one set of choices for them all. */
 export const CancelSalesOrderInput = Schema.Struct({ orderNo: PositiveInt, ...CancelChoices });
 export type CancelSalesOrderInput = typeof CancelSalesOrderInput.Type;
@@ -1508,6 +1519,17 @@ export class SalesOrderRpcs extends RpcGroup.make(
   Rpc.make("cancelOrderLine", {
     payload: { lineId: RowId, ...CancelChoices, repriceOtherLines: RepriceOtherLines },
     success: SalesOrderLine,
+    error: Schema.Union([Forbidden, NotFound, InvalidState, ValidationFailed, BoardOnOrder]),
+  }),
+  /**
+   * Closes an open line that has shipped in part, with the rest never to ship: what ticking it
+   * short on its BOL does, for a line left open then. Its job is closed by the rules of
+   * `cancelOrderLine`, with its `madeStock` and `boardPo`. A line with nothing shipped, or with
+   * call-offs still to deliver, is refused (`InvalidState`).
+   */
+  Rpc.make("closeOrderLineShort", {
+    payload: CloseOrderLineShortInput,
+    success: SalesOrder,
     error: Schema.Union([Forbidden, NotFound, InvalidState, ValidationFailed, BoardOnOrder]),
   }),
   /**

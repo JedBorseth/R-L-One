@@ -551,6 +551,34 @@ test("warns on the order of late board, and sets aside board of the wrong size u
   await expect(notice).toHaveCount(0);
 });
 
+test("receives a whole delivery at once and issues its board to the jobs", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const { mill, stockJob, orderJob } = await twoJobsOnOneGrade(request);
+  const jobs = [stockJob, orderJob];
+  // A PO for each job: one delivery brings both.
+  for (const woNo of jobs) {
+    await rpc(request, "raiseJobBoardPurchaseOrders", {
+      lines: [{ worksOrderNo: woNo, component: 1, supplierCode: mill.code, quantity: 350 }],
+    });
+  }
+  await page.goto(`/goods-in/by-supplier?supplier=${mill.code}`);
+  const quantities = page.getByLabel(/^Quantity received for PO/);
+  await expect(quantities).toHaveCount(2, { timeout: 30_000 });
+  await page.getByRole("button", { name: "Receive all" }).click();
+  for (const i of [0, 1]) await expect(quantities.nth(i)).toHaveValue("350");
+  const issue = page.getByRole("checkbox", { name: "Issue the board to its job now" });
+  await expect(issue).not.toBeChecked();
+  await issue.click();
+  await page.getByRole("button", { name: "Book delivery" }).click();
+  await expect(page.getByText(/^700 sheets issued to jobs/)).toBeVisible({ timeout: 30_000 });
+  for (const woNo of jobs) {
+    expect(await rpc(request, "getWorksOrder", { woNo })).toMatchObject({ issuedQty: 350 });
+  }
+});
+
 test("issues a job's board to it as it is received, when asked", async ({ page, request }) => {
   test.setTimeout(90_000);
   const { mill, orderJob: woNo } = await twoJobsOnOneGrade(request);

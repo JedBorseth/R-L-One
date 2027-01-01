@@ -106,6 +106,24 @@ const pallet = (partId: number, quantity: number, worksOrderNo: number | null = 
     });
   });
 
+/** Finished goods job `woNo` booked to stock, held for it. */
+const madePallet = (partId: number, quantity: number, woNo: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [receipt] = yield* sql`
+      INSERT INTO job_receipts (wo_no, quantity) VALUES (${woNo}, ${quantity}) RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
+    return yield* (yield* StockLedger).receive({
+      type: "production_receipt",
+      partId,
+      quantity,
+      unitCost: 0.4,
+      reference: "test stock",
+      worksOrderNo: woNo,
+      sourceJobReceiptId: receipt!.id,
+    });
+  }).pipe(Effect.orDie);
+
 const palletQty = (palletId: number) =>
   Effect.gen(function* () {
     return (yield* (yield* StockLedger).lockPallet(palletId)).quantity;
@@ -506,6 +524,76 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       expect(yield* palletQty(stock)).toBe(600);
       const [due] = yield* client.listDespatchableLines({ customerCode });
       expect(due).toMatchObject({ salesOrderLineId: lineId, outstanding: 600 });
+    }),
+  );
+
+  it.effect("frees what a finished job made over its order once the line has shipped", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [
+        { partId, quantity: 1000, price: 1, withJob: true },
+      ]);
+      const { lineId, woNo } = order.lines[0]!;
+      const first = yield* madePallet(partId, 600, woNo!);
+      const over = yield* madePallet(partId, 440, woNo!);
+      const heldFor = (palletId: number) =>
+        sql<{ job: number | null }>`
+          SELECT works_order_no AS job FROM pallets WHERE id = ${palletId}
+        `.pipe(
+          Effect.map(([row]) => row!.job),
+          Effect.orDie,
+        );
+      yield* client.createDespatch({
+        customerCode,
+        lines: [
+          {
+            salesOrderLineId: lineId,
+            quantity: 600,
+            pallets: [{ palletId: first, quantity: 600 }],
+          },
+        ],
+      });
+      yield* sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${woNo}`;
+      // The line still waits for 400, so the job keeps what it made.
+      expect(yield* heldFor(over)).toBe(woNo);
+
+      const last = yield* client.createDespatch({
+        customerCode,
+        lines: [
+          { salesOrderLineId: lineId, quantity: 400, pallets: [{ palletId: over, quantity: 400 }] },
+        ],
+      });
+      expect(yield* lineState(lineId)).toEqual({ qty: 1000, status: "complete" });
+      expect(yield* palletQty(over)).toBe(40);
+      expect(yield* heldFor(over)).toBeNull();
+
+      // Cancelled, the line is open again: what its job made is its again.
+      yield* client.cancelDespatch({ despatchNo: last.despatchNo, reason: "ZZ wrong truck" });
+      expect(yield* palletQty(over)).toBe(440);
+      expect(yield* heldFor(over)).toBe(woNo);
+    }),
+  );
+
+  it.effect("keeps the leftovers of a job still running when its line has shipped", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [
+        { partId, quantity: 100, price: 1, withJob: true },
+      ]);
+      const { lineId, woNo } = order.lines[0]!;
+      const stock = yield* pallet(partId, 130, woNo);
+      yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: lineId, quantity: 100 }],
+      });
+      // Completing the job asks where they go: stock, or waste.
+      const [row] = yield* sql<{ job: number | null }>`
+        SELECT works_order_no AS job FROM pallets WHERE id = ${stock}`;
+      expect(row!.job).toBe(woNo);
     }),
   );
 

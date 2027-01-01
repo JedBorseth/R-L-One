@@ -119,6 +119,32 @@ export const BOARD_NEEDS = `
     AND w.status IN ('open', 'in_progress')
     AND w.board_issue_completed_at IS NULL AND NOT ${RACK_TRIM}`;
 
+/** The stock sheets open jobs are cut from: their item's, or those a board decision chose. */
+const FIRST_STOCK_PARTS = `(
+        SELECT ov.stock_board_part_id FROM works_orders ow
+        JOIN parts op ON op.id = ow.part_id
+        JOIN LATERAL job_design(op.spec_version_id, ow.kept_design) ov ON true
+        WHERE ow.status IN ('open', 'in_progress') AND ov.stock_board_part_id IS NOT NULL
+        UNION
+        SELECT od.stock_part_id FROM works_orders ow
+        JOIN board_decisions od ON od.wo_no = ow.wo_no
+        WHERE ow.status IN ('open', 'in_progress') AND od.stock_part_id IS NOT NULL)`;
+
+/**
+ * Every board part `BOARD_NEEDS` can find a need of: the stock sheets open jobs are cut from, and
+ * the board of the same grade at their second component's sheet size.
+ */
+export const JOB_STOCK_PARTS = `(
+    SELECT fs.id FROM parts fs WHERE fs.id IN ${FIRST_STOCK_PARTS}
+    UNION
+    SELECT ss.id FROM works_orders w
+    JOIN parts fp ON fp.id = w.part_id
+    JOIN LATERAL job_design(fp.spec_version_id, w.kept_design) v ON true
+    JOIN parts sbp ON sbp.id = v.stock_board_part_id
+    JOIN parts ss ON ss.kind = 'board' AND ss.material_id = sbp.material_id
+      AND ${isSecondSheet("ss")}
+    WHERE w.status IN ('open', 'in_progress'))`;
+
 /**
  * Free sheets of board part `part`, the stock sheet open job `w` is cut from, that are promised
  * to open jobs ahead of it; 0 for a job that needs no more board. The subquery reads nothing of
@@ -132,15 +158,7 @@ export const PROMISED_AHEAD = (part: string) => `coalesce(((
                PARTITION BY p.id ORDER BY n.promised_at, n.wo_no
                ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS ahead
       FROM parts p CROSS JOIN LATERAL (${BOARD_NEEDS}) n
-      WHERE p.id IN (
-        SELECT ov.stock_board_part_id FROM works_orders ow
-        JOIN parts op ON op.id = ow.part_id
-        JOIN LATERAL job_design(op.spec_version_id, ow.kept_design) ov ON true
-        WHERE ow.status IN ('open', 'in_progress') AND ov.stock_board_part_id IS NOT NULL
-        UNION
-        SELECT od.stock_part_id FROM works_orders ow
-        JOIN board_decisions od ON od.wo_no = ow.wo_no
-        WHERE ow.status IN ('open', 'in_progress') AND od.stock_part_id IS NOT NULL)) q
+      WHERE p.id IN ${FIRST_STOCK_PARTS}) q
     ) ->> (${part} || '/' || w.wo_no))::float8, 0)`;
 
 /** Sheets of a board part an open job is promised and nothing is held or on order for. */

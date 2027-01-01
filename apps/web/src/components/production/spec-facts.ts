@@ -144,7 +144,7 @@ export const specFacts = (
     if (mill.length > 0) {
       facts.push({
         key: "mill",
-        label: shape === "box" ? millScoresLabel(slotted) : "Scores",
+        label: shape === "box" ? millScoresLabel(slotted, asDrawn) : "Scores",
         value: scoresInches(mill),
         detail: scoresMm(mill),
       });
@@ -153,7 +153,7 @@ export const specFacts = (
       facts.push({
         key: "cross",
         label: asDrawn
-          ? "Cross scores (panels, glue flap)"
+          ? "Cross scores as drawn (panels, glue flap)"
           : shape === "box"
             ? "Cross scores (glue flap, panels)"
             : "Cross scores",
@@ -215,13 +215,17 @@ export const specFacts = (
   return facts;
 };
 
-/** What the mill scores are, in the order they are drawn: a half-slotted box has one flap. */
-const millScoresLabel = (g: ReturnType<typeof slottedGeometry>) => {
-  if (!g) return "Mill scores";
+/**
+ * What the mill scores are, in the order they are drawn: a half-slotted box has one flap. "As
+ * drawn" says why they can read the other way round from the board PO and the item.
+ */
+const millScoresLabel = (g: ReturnType<typeof slottedGeometry>, asDrawn: boolean) => {
+  const scores = asDrawn ? "Mill scores as drawn" : "Mill scores";
+  if (!g) return scores;
   if (flapsOf(g).length === 1) {
-    return g.bodyFrom === 0 ? "Mill scores (flap–depth)" : "Mill scores (depth–flap)";
+    return g.bodyFrom === 0 ? `${scores} (flap–depth)` : `${scores} (depth–flap)`;
   }
-  return g.mill.length === 3 ? "Mill scores (flap–depth–flap)" : "Mill scores (flap, body, flap)";
+  return g.mill.length === 3 ? `${scores} (flap–depth–flap)` : `${scores} (flap, body, flap)`;
 };
 
 /** A partition piece's count and size, and how far apart its slots are. */

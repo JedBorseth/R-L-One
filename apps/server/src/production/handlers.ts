@@ -77,6 +77,7 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       updateWorksOrder: (input) => job(jobs.update(input)),
       getJobSheet: ({ woNo }) => sheets.get(woNo).pipe(visible(redactJobSheet)),
       markJobSheetPrinted: ({ woNo }) => job(jobs.markPrinted(woNo)),
+      markJobSheetsPrinted: ({ woNos }) => jobs.markManyPrinted(woNos),
       listOrderLineJobs: ({ orderNo, asOf }) => orderJobs.list(orderNo, asOf),
       getOrderJobSheet: ({ orderNo, woNo }) =>
         orderJobs.sheet(orderNo, woNo).pipe(visible(redactJobSheet)),

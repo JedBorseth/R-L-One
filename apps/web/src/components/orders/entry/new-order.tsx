@@ -46,6 +46,7 @@ import { StandingInstructionsNote } from "@/components/customers/standing-instru
 import { TaxProblemNote } from "@/components/customers/tax-warning";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import { JobLink, SpecLink } from "@/components/links";
+import { BoardOrderedNotice } from "@/components/orders/board-ordered-notice";
 import {
   DeliveryAddressSelect,
   useDeliveryAddresses,
@@ -71,6 +72,7 @@ import { uploadAttachmentFile } from "@/rpc/attachments";
 import { complaintsKey, linkComplaintAtom } from "@/rpc/complaints";
 import { customerAtom } from "@/rpc/customers";
 import { enterSalesOrderAtom, orderEntryKeys, orderItemsQuery } from "@/rpc/order-entry";
+import { BoardAfterDueNotice, LatePlanNotice, OrderLineJobsProvider } from "../line-jobs";
 import { Labelled } from "./line-card";
 import { isDate } from "./line-draft";
 import { LinesEditor } from "./lines-editor";
@@ -813,6 +815,11 @@ function OrderEntered({
           .
         </p>
       )}
+      <OrderLineJobsProvider orderNo={order.orderNo}>
+        <LatePlanNotice lines={order.lines} />
+        <BoardAfterDueNotice lines={order.lines} />
+      </OrderLineJobsProvider>
+      <BoardOrderedNotice orderNo={order.orderNo} />
       <Panel title="Lines">
         <ul className="divide-border/70 -my-2 divide-y text-sm">
           {order.lines.map((line) => (

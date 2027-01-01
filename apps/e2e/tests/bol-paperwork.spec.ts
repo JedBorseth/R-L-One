@@ -3,6 +3,7 @@ import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, rpc } from "./print-helpers.ts";
+import { restFollows } from "./shipping-helpers.ts";
 
 /**
  * What an order and a ship-to say about shipping reaches whoever ships and drives it: special
@@ -43,6 +44,7 @@ test("ships by carrier with the order's instructions and the carrier's details o
   await dialog.getByLabel("Freight class").fill("70");
   await dialog.getByLabel("Declared value ($)").fill("1250.50");
   await dialog.getByLabel("Bill freight to").fill("ZZ Freight Payers, 9 ZZ Audit Way");
+  await restFollows(dialog, ref);
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden();
 

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { restFollows } from "./shipping-helpers.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -74,6 +75,7 @@ test("ships a delivery tagged blind on a blind BOL, with its morning window for 
     await expect(form.getByRole("checkbox", { name: /Blind BOL/ })).toBeChecked();
     await expect(form).toContainText("Tagged to ship blind on the delivery board.");
     await expect(form).toContainText("From the delivery board: Morning");
+    await restFollows(form, `${orderNo}/${line.lineNo}`);
     await form.getByRole("button", { name: "Ship and invoice" }).click();
     // The new BOL opens over the day; the trip is behind it.
     await expect(page.getByRole("dialog", { name: /^BOL \d+$/ })).toBeVisible({ timeout: 30_000 });
