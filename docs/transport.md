@@ -560,7 +560,7 @@ rule in `packages/domain/src/DeliveryPlan.ts` (server and browser use the same f
 
 Each day's board starts empty, so a load or a truck from the day before could go out of sight at
 midnight. Today's day board and the delivery board say what earlier days left behind, a line a day
-with a link to it ("From 12/31/26: 3 loads not on a trip, 2 trips still out"; `TripBoard.left`,
+with a link to it ("From 12/31/26: 3 loads not on a trip, 2 trips still out, 1 trip not started"; `TripBoard.left`,
 `DeliveryBoard.left`, read by `leftBefore` in `earlierDays.ts`):
 
 - **Loads not on a trip**: BOLs shipped that day on our own truck that never went on one, with no
@@ -568,6 +568,8 @@ with a link to it ("From 12/31/26: 3 loads not on a trip, 2 trips still out"; `T
   delivered). They are counted, not listed among today's: Plan the day would take them all. One that
   came back or was taken off a trip is in today's list already, so it isn't counted.
 - **Trips still out**: trips of that day not back, however long ago.
+- **Trips not started**: trips planned for that day that never left, with a stop on them, however long
+  ago. The office moves their BOLs to another trip or deletes them.
 
 ### Shipped, not on a trip
 
@@ -601,7 +603,9 @@ phone (375 px wide) first.
   no other screens. "Navigate" opens Google Maps to the stop, "Call" rings its phone, and the
   call-ahead tick is the same one the office sees on the trip.
 - **Over midnight.** A trip that is out stays on the phone until it is done, whatever the date: today
-  has the trips of earlier days still out, first, saying which day each is from, and keeps one just
+  has the trips of earlier days still out, first, saying which day each is from. One of an earlier day
+  that never left ("from 12/31/26: not started") stays too, until it is done or the office deletes it,
+  empties it or gives it to another driver: nobody may have marked it out. It keeps one just
   done for the 30 minutes its deliveries can be changed (`tripsToDrive`). The phone asks for
   "today" and RL One says which day that is, so the screen stays the same one at midnight and a
   form that is open stays open. It says a BOL has come off its trip only when the trip is there without

@@ -24,7 +24,7 @@ where they are under **Waiting for a trip** ([Not delivered](not-delivered.md)).
 **Shipped, not on a trip** lists the BOLs taken off a trip after they shipped: **Add to trip** puts
 one on any planned trip from today on, without changing its ship date or invoice.
 **Left from earlier days** counts, for each day before today, the loads shipped that never went on a trip
-and the trips still out. Click the day to open it on the [day board](trips-day-board.md).
+and the trips still out or not started. Click the day to open it on the [day board](trips-day-board.md).
 
 **Unscheduled** stays at the left of the screen whichever day you scroll to (on a phone, above the
 other lanes). The other lanes slide sideways, and the board opens on today: days gone by are to
