@@ -334,7 +334,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
     open: fields(`
       id job_operation_id good_qty scrap_qty setup_hours run_hours down_hours reason_code
       operator_code booked_at notes corrects_id created_by downtime_reason_code
-      waste_reason_code crew_size
+      waste_reason_code crew_size timer_id
     `),
   },
   purchase_orders: {

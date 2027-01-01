@@ -17,7 +17,12 @@ import {
   bookingWarning,
   bookingWarningText,
 } from "@/components/production/booking-warning";
-import { madeOnPayload, madeOnProblem, madeOnText } from "@/components/production/made-on";
+import {
+  madeOnDoubt,
+  madeOnPayload,
+  madeOnProblem,
+  madeOnText,
+} from "@/components/production/made-on";
 import {
   type ChosenComplete,
   completePayload,
@@ -25,6 +30,7 @@ import {
   shortOfPlan,
 } from "@/components/production/operation-complete";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
+import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -74,6 +80,8 @@ interface Line {
   readonly remainingQty: number;
   readonly plannedQty: number;
   readonly bookedQty: number;
+  /** The day its job was raised: work made before it is asked about. */
+  readonly raisedOn: string | undefined;
   /** The job's last step: completing it completes the job. */
   readonly last: boolean;
   /** Why the old system would refuse it (PCKt003): warned on the line, booked anyway. */
@@ -178,6 +186,7 @@ function BatchBookingsPage() {
         remainingQty: j.remainingQty,
         plannedQty: j.plannedQty,
         bookedQty: j.bookedQty,
+        raisedOn: j.raisedOn,
         last: j.step !== undefined && j.step.no === j.step.of,
         warning: bookingWarning(j.jobSheetPrinted, j.loadedQty),
       })),
@@ -214,6 +223,7 @@ function BatchBookingsPage() {
           remainingQty: Math.max(0, o.plannedQty - o.bookedQty),
           plannedQty: o.plannedQty,
           bookedQty: o.bookedQty,
+          raisedOn: job.raisedOn,
           last: o.seq === lastSeq,
           warning: bookingWarning(job.jobSheetPrintedAt !== null, o.loadedQty),
         })),
@@ -234,6 +244,7 @@ function BatchBookingsPage() {
   const invalid = filled.some(badNumber);
   const wrongDay = madeOnProblem(madeOn);
 
+  const sure = useSure();
   const submit = async () => {
     const bookings: Array<BookProductionInput> = filled.map((l) => ({
       operationId: l.operationId,
@@ -249,6 +260,7 @@ function BatchBookingsPage() {
     }));
     const [first, ...rest] = bookings;
     if (first === undefined) return;
+    if (!sure.ask(madeOnDoubt(madeOn, filled))) return;
     setBusy(true);
     const exit = await book({
       payload: { bookings: [first, ...rest] },
@@ -417,6 +429,16 @@ function BatchBookingsPage() {
             {wrongDay}
           </p>
         )}
+        {/* A form of its own, for the question's button to send. */}
+        <form
+          className="mb-3 empty:hidden"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          {sure.notice}
+        </form>
         {(missingOperator || invalid) && (
           <p role="alert" className="text-critical-ink mb-3 text-sm">
             {missingOperator

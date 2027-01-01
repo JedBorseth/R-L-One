@@ -29,8 +29,10 @@ On the job → **Bookings** → **Edit** on the row. Needs `production.book`.
   what the booking stands at now. Close it, open it again and correct from there.
 - The difference is booked as a new correction row, under the original. Edit the original, not
   the correction.
-- In reports, a correction counts on the day, and under the operator, of the booking it
-  corrects.
+- A correction counts on the day, and under the operator, of the booking it corrects: in every
+  report, in Planning's hours and in the tablet's **Booked today**. When it was made on a later
+  day, the row says so: "Corrected by … on 01/02/27".
+- One correction takes off as much as was booked, however much that was.
 - If the correction takes the last step back below the planned quantity, a job that completed
   by itself reopens.
 - To move a booking to a different job, correct this one to 0 and book the right job.

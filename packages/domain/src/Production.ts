@@ -8,6 +8,7 @@ import {
   AlreadyExists,
   atMost,
   Code,
+  correcting,
   FlagIds,
   FollowFilters,
   InsufficientStock,
@@ -503,6 +504,11 @@ export type LateFinish = typeof LateFinish.Type;
 
 export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   ...WorksOrderSummaryFields,
+  /**
+   * The day the job was raised, or its order's date when that is earlier (a job brought over from
+   * OrderlineBOX): nothing was made on it before then.
+   */
+  raisedOn: Schema.optionalKey(IsoDate),
   /**
    * The job changed after its sheet was printed, so that copy is void: "Job sheet printed
    * 12/18/26 is void: item changed to ZZ100.1". Empty when no copy was voided. Until the sheet is
@@ -1494,6 +1500,8 @@ export class MachineJob extends Schema.Class<MachineJob>("MachineJob")({
   cadReady: Schema.optionalKey(Schema.NullOr(JobCadReady)),
   /** Rush: its order line is, its kit is, or it was marked itself. */
   rush: Schema.optionalKey(Schema.Boolean),
+  /** The day it was raised (`WorksOrder.raisedOn`). */
+  raisedOn: Schema.optionalKey(IsoDate),
 }) {}
 
 export const MachineJobsInput = Schema.Struct({
@@ -2090,9 +2098,9 @@ export const CorrectBookingInput = Schema.Struct({
   /** Deltas: negative to reduce. */
   goodQty: Schema.optionalKey(Schema.Number.check(within("quantity"))),
   scrapQty: Schema.optionalKey(Schema.Number.check(within("quantity"))),
-  setupHours: Schema.optionalKey(Schema.Number.check(within("hours"))),
-  runHours: Schema.optionalKey(Schema.Number.check(within("hours"))),
-  downHours: Schema.optionalKey(Schema.Number.check(within("hours"))),
+  setupHours: Schema.optionalKey(Schema.Number.check(correcting("hours"))),
+  runHours: Schema.optionalKey(Schema.Number.check(correcting("hours"))),
+  downHours: Schema.optionalKey(Schema.Number.check(correcting("hours"))),
   notes: Schema.optionalKey(Schema.String),
   /**
    * What the booking stood at, corrections included, when the new figures were typed: refused

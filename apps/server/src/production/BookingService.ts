@@ -76,7 +76,13 @@ export interface IssueOptions {
 
 /** The operation (or id) of a booking being corrected, and its crew. */
 const decodeCorrected = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, crewSize: Schema.NullOr(Schema.Int) })),
+  Schema.Array(
+    Schema.Struct({
+      id: Schema.Int,
+      crewSize: Schema.NullOr(Schema.Int),
+      bookedAt: Schema.Date,
+    }),
+  ),
 );
 
 const decodeNet = Schema.decodeUnknownEffect(
@@ -181,7 +187,7 @@ const cents = (quantity: number) => Math.round(quantity * 100);
 /** Float tolerance for quantities stored with 2 decimals. */
 const EPSILON = 0.000_001;
 /** Clock drift allowed on a date given as "now" by a browser. */
-const FUTURE_SLACK_MS = 5 * 60_000;
+export const FUTURE_SLACK_MS = 5 * 60_000;
 
 /**
  * Production bookings (good, scrap and time against a machine operation), material issued
@@ -196,6 +202,8 @@ export class BookingService extends Context.Service<
   {
     readonly book: (
       input: BookProductionInput,
+      /** The clock it is an earlier day's part of. */
+      options?: { readonly timerId?: number },
     ) => Effect.Effect<
       ProductionBooking,
       NotFound | InvalidState | ValidationFailed | UnknownReference,
@@ -410,7 +418,10 @@ export class BookingService extends Context.Service<
         yield* requireBoard(op.woNo, "booking production");
       });
 
-      const book = Effect.fn("BookingService.book")(function* (input: BookProductionInput) {
+      const book = Effect.fn("BookingService.book")(function* (
+        input: BookProductionInput,
+        options: { readonly timerId?: number } = {},
+      ) {
         const id = yield* Effect.gen(function* () {
           if (input.idempotencyKey !== undefined) {
             const existing = yield* sql`
@@ -510,6 +521,7 @@ export class BookingService extends Context.Service<
               booked_at: input.bookedAt ?? new Date(),
               notes: input.notes ?? "",
               idempotency_key: input.idempotencyKey ?? null,
+              timer_id: options.timerId ?? null,
               created_by: yield* actorId,
             })}
             RETURNING id
@@ -598,7 +610,7 @@ export class BookingService extends Context.Service<
       const correct = Effect.fn("BookingService.correct")(function* (input: CorrectBookingInput) {
         const id = yield* Effect.gen(function* () {
           const found = yield* sql`
-            SELECT job_operation_id AS id, crew_size AS "crewSize"
+            SELECT job_operation_id AS id, crew_size AS "crewSize", booked_at AS "bookedAt"
             FROM production_bookings WHERE id = ${input.bookingId}
           `.pipe(Effect.flatMap(decodeCorrected));
           const [booking] = found;
@@ -692,6 +704,8 @@ export class BookingService extends Context.Service<
               notes: input.notes ?? "",
               // Costed with the crew it corrects.
               crew_size: booking.crewSize,
+              // It counts on the day of the booking; created_at says when it was corrected.
+              booked_at: booking.bookedAt,
               corrects_id: input.bookingId,
               idempotency_key: input.idempotencyKey ?? null,
               created_by: yield* actorId,
@@ -1226,7 +1240,7 @@ export class BookingService extends Context.Service<
           });
         }
         const [latest] = yield* sql`
-          SELECT id, crew_size AS "crewSize" FROM production_bookings
+          SELECT id, crew_size AS "crewSize", booked_at AS "bookedAt" FROM production_bookings
           WHERE job_operation_id = ${op.id} AND corrects_id IS NULL
           ORDER BY booked_at DESC, id DESC LIMIT 1
         `.pipe(Effect.flatMap(decodeCorrected), Effect.orDie);
@@ -1250,6 +1264,7 @@ export class BookingService extends Context.Service<
             // its crew (`correct` does the same).
             corrects_id: latest?.id ?? null,
             crew_size: latest?.crewSize ?? null,
+            ...(latest ? { booked_at: latest.bookedAt } : {}),
             created_by: yield* actorId,
           })}
           RETURNING id
