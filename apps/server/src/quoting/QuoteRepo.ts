@@ -294,6 +294,7 @@ const QuoteRowSchema = Schema.Struct({
   priceOverrides: Schema.Unknown,
   fxUSDCAD: Schema.NullOr(Schema.Number),
   usdSell: Schema.NullOr(Schema.Number),
+  customerCurrency: Schema.NullOr(Schema.String),
   customerNotes: Schema.String,
   internalNotes: Schema.String,
   notesDoc: Schema.Unknown,
@@ -563,7 +564,7 @@ const QUOTE_SUMMARY_SELECT = `
 
 const QUOTE_SELECT = `
   ${QUOTE_SUMMARY_SELECT},
-  q.contact_id AS "contactId", q.valid_days AS "validDays", q.lost_note AS "lostNote",
+  c.currency_code AS "customerCurrency", q.contact_id AS "contactId", q.valid_days AS "validDays", q.lost_note AS "lostNote",
   q.sent_at AS "sentAt", q.inputs, q.results,
   q.price_overrides AS "priceOverrides", q.fx_usdcad::float8 AS "fxUSDCAD",
   q.usd_sell::float8 AS "usdSell", q.customer_notes AS "customerNotes",
@@ -1447,6 +1448,7 @@ export class QuoteRepo extends Context.Service<
           costMissingWhy: missingCostOf(row!, breaks),
           approvedWithoutCost: row!.approvedWithoutCost,
           asked: askedOf(row!.askedIntake),
+          customerCurrency: row!.customerCurrency,
           contactId: row!.contactId,
           validDays: row!.validDays,
           lostNote: row!.lostNote,

@@ -218,7 +218,7 @@ export function QuoteEditor({
   // Everything below prices at the quote's own exchange rates (docs/quoting.md, "A quote's own
   // exchange rates"), buying board from the suppliers preferred for its customer.
   const { customerCode } = draft.header;
-  const currency = useCustomerCurrency(customerCode, draft.rates.usdSell);
+  const currency = useCustomerCurrency(customerCode, draft.rates.usdSell, saved);
   const ctx = useMemo(
     () => withQuoteRates(forCustomer(setupCtx, customerCode), draft.rates),
     [setupCtx, customerCode, draft.rates],

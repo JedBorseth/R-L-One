@@ -10,11 +10,14 @@ import { exchangeRatesAtom } from "@/rpc/quoting-setup";
 /**
  * What a customer pays in. Quotes and items keep their prices in Canadian dollars; for a US dollar
  * customer the screens show and take both. `usdSell` is a quote's own US$ selling rate; without
- * it, Setup's, which a new order would take.
+ * it, Setup's, which a new order would take. `known` is what a quote says of its own customer,
+ * for until the customer has loaded: a price box that gained its second one then would be a new
+ * box, and whoever was typing in it would lose their place.
  */
 export function useCustomerCurrency(
   customerCode: string | null,
   usdSell: number | null = null,
+  known?: Pick<Quote, "customerCode" | "customerCurrency">,
 ): PriceCurrency {
   const { canCall } = useAccess();
   const customer = AsyncResult.getOrElse(
@@ -26,15 +29,16 @@ export function useCustomerCurrency(
     () => null,
   );
   const { selling } = useCadRates();
-  return selling({
-    currencyCode: customer?.currencyCode,
-    exchangeRate: customer?.currencyCode === "USD" ? usdSell : null,
-  });
+  const currencyCode =
+    customer?.currencyCode ??
+    (known?.customerCode === customerCode ? (known?.customerCurrency ?? undefined) : undefined);
+  return selling({ currencyCode, exchangeRate: currencyCode === "USD" ? usdSell : null });
 }
 
 /** The currency of a quote's customer, at the rate their copy of the quote prints at. */
-export const useQuoteCurrency = (quote: Pick<Quote, "customerCode" | "usdSell">) =>
-  useCustomerCurrency(quote.customerCode, quote.usdSell);
+export const useQuoteCurrency = (
+  quote: Pick<Quote, "customerCode" | "customerCurrency" | "usdSell">,
+) => useCustomerCurrency(quote.customerCode, quote.usdSell, quote);
 
 /**
  * The standard US$ price per pallet, which an order in US dollars charges whatever an item's own

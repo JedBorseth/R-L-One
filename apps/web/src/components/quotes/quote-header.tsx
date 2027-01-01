@@ -242,10 +242,10 @@ function CustomerShipToSelect({
   const defaultName = noDefault ? "No default delivery address" : "Their default delivery address";
   const withoutDefault = !noDefault
     ? ""
-    : active[0] === undefined
+    : active.length === 0
       ? "None on file: ships to the customer's own address"
       : active.length === 1
-        ? `The order ships to the only one on file, ${shipToName(active[0])}`
+        ? "None is marked default: ships to the only one on file"
         : "None is marked default: pick where it ships";
   return (
     <Select
@@ -266,7 +266,8 @@ function CustomerShipToSelect({
               oneLine
             />
           ) : value === null ? (
-            <ShipToOption name={defaultName} where={withoutDefault} oneLine />
+            // One line: a second would move the whole form down once the addresses have loaded.
+            defaultName
           ) : AsyncResult.isSuccess(result) ? (
             `Address ${value}`
           ) : (
