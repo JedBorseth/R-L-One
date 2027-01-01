@@ -659,7 +659,6 @@ const addressColumns = (canEdit: boolean): ReadonlyArray<Column<SupplierAddress>
   },
   {
     header: "Address",
-    wrap: true,
     className: fillColumn,
     cell: (a) => <address className="not-italic">{addressText(a) || "—"}</address>,
     sort: addressText,

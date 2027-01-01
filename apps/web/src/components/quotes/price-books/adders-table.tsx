@@ -45,6 +45,7 @@ export function AddersTable({
       ) : (
         <div className="overflow-x-auto">
           <table
+            data-many-lines=""
             className={cn("min-w-full border-separate border-spacing-0 text-sm", condensedTable)}
           >
             <caption className="sr-only">Adders and upgrades, {currency}</caption>

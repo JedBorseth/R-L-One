@@ -353,6 +353,7 @@ export function JobStatusTable({
         >
           <ShownColumns.Provider value={shown.map((c) => c.id)}>
             <table
+              data-own-order=""
               aria-label="Job status"
               className={cn("w-full caption-bottom text-[13px]", condensedTable)}
             >

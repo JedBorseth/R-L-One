@@ -76,7 +76,6 @@ const columns: ReadonlyArray<Column<AccountingExport>> = [
       ),
     sort: (e) => e.changed.length + e.removed.length,
     csv: changedText,
-    wrap: true,
   },
 ];
 

@@ -5,6 +5,7 @@ import {
   columnFilteringFeature,
   columnVisibilityFeature,
   constructFilterFn,
+  constructSortFn,
   createColumnHelper,
   createFacetedRowModel,
   createFacetedUniqueValues,
@@ -46,6 +47,40 @@ export const filterFn_searchText = constructFilterFn({
   autoRemove: (value: unknown) => String(value ?? "").trim() === "",
 });
 
+const blank = (value: unknown) => value === null || value === undefined || value === "";
+
+const inText = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+/** How a column sorts unless it says otherwise: figures by size, words by letter and number. */
+export const sortFn_inOrder = constructSortFn({
+  sort: (a: unknown, b: unknown) => {
+    if (blank(a) || blank(b)) return Number(blank(a)) - Number(blank(b));
+    if (typeof a === "number" && typeof b === "number") return a - b;
+    return inText.compare(String(a), String(b));
+  },
+});
+
+/** Rows with nothing in the column they are sorted by come last, whichever way it is sorted. */
+const blanksLast =
+  (sorted: ReturnType<typeof createSortedRowModel>): ReturnType<typeof createSortedRowModel> =>
+  (table) => {
+    const model = sorted(table);
+    let last: { readonly of: unknown; readonly is: ReturnType<typeof model> } | undefined;
+    return () => {
+      const now = model();
+      const by = table.atoms.sorting?.get()?.[0]?.id;
+      if (by === undefined) return now;
+      if (last?.of === now) return last.is;
+      const full = now.rows.filter((row) => !blank(row.getValue(by)));
+      const is =
+        full.length === now.rows.length
+          ? now
+          : { ...now, rows: [...full, ...now.rows.filter((row) => blank(row.getValue(by)))] };
+      last = { of: now, is };
+      return is;
+    };
+  };
+
 /**
  * The one feature set every staff list uses: client-side sorting, a global search box,
  * faceted column filters, column visibility and pagination. Lists load at most a few
@@ -54,7 +89,7 @@ export const filterFn_searchText = constructFilterFn({
  */
 export const dataTableFeatures = tableFeatures({
   rowSortingFeature,
-  sortedRowModel: createSortedRowModel(),
+  sortedRowModel: blanksLast(createSortedRowModel()),
   sortFns: {
     alphanumeric: sortFn_alphanumeric,
     text: sortFn_text,
@@ -106,8 +141,6 @@ declare module "@tanstack/react-table" {
      * Leave it out for a column the screen is no use without.
      */
     priority?: 0 | 1 | 2 | 3;
-    /** Long text (a description, a name): wraps onto more lines rather than widen the list. */
-    wrap?: boolean;
     /** Extra classes for this column's cells. */
     cellClassName?: string;
     /** Offer a faceted filter for this column in the toolbar. */

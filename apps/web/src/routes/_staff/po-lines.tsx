@@ -26,6 +26,7 @@ import {
   PurchaseOrderLink,
   SpecLink,
 } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PeriodFilter } from "@/components/period-filter";
@@ -40,7 +41,7 @@ import { useAccess } from "@/lib/access";
 import { type RateFor, useCadRates } from "@/lib/cad-rates";
 import { cents, downloadCsv, toCsv } from "@/lib/csv";
 import { describeCause } from "@/lib/errors";
-import { date, formatMoneyIn, label, money, price, qty, rowsSoFar } from "@/lib/format";
+import { date, label, money, price, qty, rowsSoFar } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { boolean, day, literal, searchParams, string } from "@/lib/search-params";
 import { perWord, purchaseLineText } from "@/lib/units";
@@ -213,7 +214,7 @@ const costColumns = (
         NO_PRICE
       ) : (
         <span className="whitespace-nowrap">
-          {formatMoneyIn(l.price, buying(l), price)}{" "}
+          {moneyIn(l.price, buying(l), price)}{" "}
           <span className="text-muted-foreground">{priceBasisText(l)}</span>
           {l.discountPct > 0 && (
             <span className="text-muted-foreground"> less {qty(l.discountPct)}%</span>
@@ -226,7 +227,7 @@ const costColumns = (
   {
     header: "Value",
     priority: 1,
-    cell: (l) => worth(l, l.value, (v) => formatMoneyIn(v, buying(l), money)),
+    cell: (l) => worth(l, l.value, (v) => moneyIn(v, buying(l), money)),
     numeric: true,
     sort: (l) => l.value,
   },
@@ -242,8 +243,7 @@ const costColumns = (
     priority: 1,
     wrapHeading: true,
     hint: "What came, at the line's price",
-    cell: (l) =>
-      worth(l, l.receivedValue, (v) => formatMoneyIn(v, buying(l), money), l.receivedQty),
+    cell: (l) => worth(l, l.receivedValue, (v) => moneyIn(v, buying(l), money), l.receivedQty),
     numeric: true,
     sort: (l) => l.receivedValue,
   },
@@ -252,7 +252,7 @@ const costColumns = (
     priority: 1,
     wrapHeading: true,
     hint: "What the supplier has billed for the line",
-    cell: (l) => formatMoneyIn(l.invoicedValue, buying(l), money),
+    cell: (l) => moneyIn(l.invoicedValue, buying(l), money),
     numeric: true,
     sort: (l) => l.invoicedValue,
   },
@@ -261,7 +261,7 @@ const costColumns = (
     priority: 1,
     wrapHeading: true,
     hint: "What the supplier's credit notes gave back",
-    cell: (l) => (l.creditedValue ? formatMoneyIn(l.creditedValue, buying(l), money) : "—"),
+    cell: (l) => (l.creditedValue ? moneyIn(l.creditedValue, buying(l), money) : "—"),
     numeric: true,
     sort: (l) => l.creditedValue,
   },
@@ -271,9 +271,7 @@ const costColumns = (
     wrapHeading: true,
     hint: "Received and on no supplier invoice yet",
     cell: (l) =>
-      l.unbilledQty > 0
-        ? worth(l, l.unbilledValue, (v) => formatMoneyIn(v, buying(l), money))
-        : "—",
+      l.unbilledQty > 0 ? worth(l, l.unbilledValue, (v) => moneyIn(v, buying(l), money)) : "—",
     numeric: true,
     sort: (l) => l.unbilledValue,
   },
@@ -285,7 +283,7 @@ const costColumns = (
     cell: (l) =>
       l.billedNotReceivedQty > 0 ? (
         <span className="text-warning-ink font-medium">
-          {formatMoneyIn(l.billedNotReceivedValue, buying(l), money)}
+          {moneyIn(l.billedNotReceivedValue, buying(l), money)}
         </span>
       ) : (
         "—"

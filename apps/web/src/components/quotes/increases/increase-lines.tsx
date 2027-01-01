@@ -7,7 +7,7 @@ import { LinePrice } from "@/components/app/line-price";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, OrderRef, PartLink, SpecLink } from "@/components/links";
-import { fillColumn, OneLine, wrapsWithin } from "@/components/one-line";
+import { fillColumn, OneLine, oneLineRoom } from "@/components/one-line";
 import { LinePriceNotes } from "@/components/orders/price-notes";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
 import { Button } from "@/components/ui/button";
@@ -24,7 +24,7 @@ const lineColumns: ReadonlyArray<Column<SalesOrderLine>> = [
   {
     header: "Order",
     cell: (l) => (
-      <span className={wrapsWithin}>
+      <span className={oneLineRoom}>
         <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />
       </span>
     ),

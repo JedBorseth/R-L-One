@@ -268,7 +268,6 @@ function QtyBreaksForm({
                 <TableCell>
                   <PriceInput
                     twin={foreignTwin(currency)}
-                    stacked
                     inputMode="decimal"
                     className="tabular"
                     aria-label={`Break ${i + 1} price`}
@@ -635,7 +634,6 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
                 <TableCell>
                   <PriceInput
                     twin={foreignTwin(currency)}
-                    stacked
                     inputMode="decimal"
                     className="tabular"
                     aria-label={`Charge ${i + 1} price`}
@@ -647,7 +645,6 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
                   <TableCell key={q}>
                     <PriceInput
                       twin={foreignTwin(currency)}
-                      stacked
                       inputMode="decimal"
                       className="tabular"
                       aria-label={`Charge ${i + 1} at ${q.toLocaleString("en-CA")}`}

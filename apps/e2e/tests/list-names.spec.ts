@@ -1,29 +1,38 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { tableFaults } from "./one-line.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
-/** How much of the name in the row holding `text` is cut off, and how far its list scrolls. */
-const cutIn = (page: Page, text: string) =>
-  page
+/**
+ * The name in the row holding `text`: whether it can be read whole, in its column or, cut short, in
+ * the tooltip; how much of it shows; and how far its list scrolls.
+ */
+const nameIn = async (page: Page, text: string, name: string) => {
+  const cell = page
     .getByRole("row")
     .filter({ hasText: text })
     .first()
     .locator("[data-name]")
-    .first()
-    .evaluate((name) => {
-      const table = name.closest("table") as HTMLTableElement;
-      const box = table.closest("[data-fit]") as HTMLElement;
-      return {
-        cut: Math.max(0, name.scrollHeight - name.clientHeight - 2),
-        scroll: Math.max(0, box.scrollWidth - box.clientWidth - 1),
-      };
-    });
+    .first();
+  // The tooltip of text cut short is made as it is pointed at.
+  await cell.hover();
+  return cell.evaluate((el, whole) => {
+    const box = el.closest("[data-fit]") as HTMLElement;
+    const cut = el.scrollWidth > el.clientWidth + 1;
+    return {
+      whole: !cut || (el.closest("[title]")?.getAttribute("title") ?? "").includes(whole),
+      enough: el.clientWidth >= 90,
+      scroll: Math.max(0, box.scrollWidth - box.clientWidth - 1),
+    };
+  }, name);
+};
+const READS = { whole: true, enough: true, scroll: 0 };
 
-/** A list too wide for a laptop narrows a customer's name last, and wraps it before cutting it. */
-test("the delivery schedule shows who an order is for and where it goes in full", async ({
+/** A list too wide for a laptop cuts a customer's name last, and never wraps a row for it. */
+test("the delivery schedule shows who an order is for and where it goes, a line each", async ({
   page,
   request,
 }) => {
@@ -37,18 +46,12 @@ test("the delivery schedule shows who an order is for and where it goes in full"
     await page.goto(`/trips/schedule?from=${due}&to=${due}`);
     const names = page.getByRole("row").filter({ hasText: name }).locator("[data-name]");
     await expect(names).toHaveCount(2, { timeout: 30_000 });
-    await expect
-      .poll(() =>
-        names.evaluateAll((all) =>
-          all.map((n) => Math.max(0, n.scrollHeight - n.clientHeight - 2)),
-        ),
-      )
-      .toEqual([0, 0]);
-    await expect.poll(() => cutIn(page, name)).toEqual({ cut: 0, scroll: 0 });
+    await expect.poll(() => nameIn(page, name, name)).toEqual(READS);
+    expect(await tableFaults(page)).toEqual([]);
   }
 });
 
-test("a customer's name is whole in every list that shows it, and none scrolls sideways", async ({
+test("a customer's name reads in every list that shows it, on one line, and none scrolls sideways", async ({
   page,
   request,
 }) => {
@@ -73,7 +76,7 @@ test("a customer's name is whole in every list that shows it, and none scrolls s
     quantity: 1000,
     price: 1.5,
     dueOn: businessDaysFromToday(10),
-    // Longer than its column: it wraps, and doesn't take the room the name needs.
+    // Longer than its column: it is cut short, and doesn't take the room the name needs.
     customerPo: `${code} BLANKET ORDER SPRING RELEASE NUMBER 4 REV 2`,
   });
   await rpc(request, "createSpecSample", {
@@ -95,7 +98,8 @@ test("a customer's name is whole in every list that shows it, and none scrolls s
         await expect(page.getByRole("row").filter({ hasText: code }).first()).toBeVisible({
           timeout: 30_000,
         });
-        await expect.poll(() => cutIn(page, code)).toEqual({ cut: 0, scroll: 0 });
+        await expect.poll(() => nameIn(page, code, name)).toEqual(READS);
+        expect(await tableFaults(page)).toEqual([]);
       });
     }
   }

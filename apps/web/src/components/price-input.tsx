@@ -14,15 +14,12 @@ import { cn } from "@/lib/utils";
 export function PriceInput({
   twin,
   decimals = 4,
-  stacked = false,
   className,
   ...props
 }: Omit<ComponentProps<typeof Input>, "ref" | "defaultValue"> & {
   readonly twin: PriceTwin | null;
   /** The decimals the price is kept to. */
   readonly decimals?: number | undefined;
-  /** One box above the other, for a table's column; else they are side by side where they fit. */
-  readonly stacked?: boolean;
 }) {
   const own = useRef<HTMLInputElement>(null);
   /** What is being typed in the second box; null when it is not being typed in. */
@@ -36,7 +33,7 @@ export function PriceInput({
   const label = props["aria-label"];
   const other = currencySign(twin.other);
   return (
-    <span className={cn("flex min-w-0 gap-1.5", stacked ? "w-fit flex-col gap-1" : "flex-wrap")}>
+    <span className="flex min-w-0 flex-wrap gap-1.5">
       <Boxed sign={currencySign(twin.own)}>
         <Input
           {...props}

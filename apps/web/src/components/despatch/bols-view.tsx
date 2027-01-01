@@ -23,6 +23,7 @@ import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, DespatchLink, InvoiceLink, TripLink } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
 import { PeriodFilter } from "@/components/period-filter";
 import { LoadingRows } from "@/components/query-view";
@@ -32,15 +33,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
 import { describeCause } from "@/lib/errors";
-import {
-  date,
-  dateTime,
-  dateTimeForCsv,
-  daysBetween,
-  formatMoneyIn,
-  qty,
-  todayIso,
-} from "@/lib/format";
+import { date, dateTime, dateTimeForCsv, daysBetween, qty, todayIso } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { despatchHistoryPaging, despatchKey, setProofOnFileAtom } from "@/rpc/despatch";
 import { type BolsViewProps, CustomerFilter, positive } from "./bols-search";
@@ -132,7 +125,7 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
     priority: 2,
     sort: (d) => d.invoiceTotal,
     csv: (d) => cents(d.invoiceTotal),
-    cell: (d) => formatMoneyIn(d.invoiceTotal, invoiceIn(d)),
+    cell: (d) => moneyIn(d.invoiceTotal, invoiceIn(d)),
     numeric: true,
   },
   {

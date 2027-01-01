@@ -46,7 +46,8 @@ import { type TableSearch, tableSearch } from "@/components/data-table/url-state
 import { useMayEmail } from "@/components/email/email-access";
 import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
 import { salesOrderCsvColumns, withRepNames } from "@/components/exports/list-columns";
-import { wrapsWithin } from "@/components/one-line";
+import { moneyIn } from "@/components/money-in";
+import { oneLineRoom } from "@/components/one-line";
 import { CrossBorderBadge } from "@/components/orders/cross-border";
 import { OrderBatchBar } from "@/components/orders/email-acknowledgement";
 import { OrderStageBadge, orderStageOptions } from "@/components/orders/order-stage";
@@ -74,7 +75,6 @@ import {
   formatDue,
   formatInteger,
   formatMoneyCompact,
-  formatMoneyIn,
   formatMonth,
   formatPercent,
   monthKey,
@@ -423,9 +423,7 @@ const columns = columnHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
     cell: (info) =>
       info.getValue() ? (
-        <span className={cn(wrapsWithin, "max-w-24 font-medium lg:max-w-[130px]")}>
-          {info.getValue()}
-        </span>
+        <span className={cn(oneLineRoom, "max-w-36 font-medium")}>{info.getValue()}</span>
       ) : (
         <span className="text-muted-foreground/50">—</span>
       ),
@@ -447,7 +445,6 @@ const columns = columnHelper.columns([
     id: "rep",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Rep" />,
     cell: (info) => <RepLabel code={info.row.original.repCode} />,
-    enableSorting: false,
     meta: { priority: 2, label: "Rep" },
   }),
   columnHelper.accessor("orderDate", {
@@ -480,7 +477,6 @@ const columns = columnHelper.columns([
   columnHelper.accessor("stage", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Production" />,
     cell: (info) => <OrderStageBadge stage={info.getValue()} />,
-    enableSorting: false,
     filterFn: "oneOf",
     meta: { priority: 1, label: "Production", facet: { options: orderStageOptions } },
   }),
@@ -501,7 +497,6 @@ const columns = columnHelper.columns([
     id: "priceFlags",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Price check" />,
     cell: (info) => <PriceFlagBadges order={info.row.original} />,
-    enableSorting: false,
     filterFn: "oneOf",
     meta: { priority: 2, label: "Price check", facet: { options: priceFlagOptions } },
   }),
@@ -512,14 +507,14 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("orderValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
-    cell: (info) => formatMoneyIn(info.getValue(), info.row.original),
+    cell: (info) => moneyIn(info.getValue(), info.row.original),
     meta: { priority: 2, label: "Value", align: "right" },
   }),
   columnHelper.accessor("outstandingValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Outstanding" />,
     cell: (info) =>
       (info.getValue() ?? 0) > 0 ? (
-        <span className="font-medium">{formatMoneyIn(info.getValue(), info.row.original)}</span>
+        <span className="font-medium">{moneyIn(info.getValue(), info.row.original)}</span>
       ) : (
         <span className="text-muted-foreground/50">—</span>
       ),
@@ -565,7 +560,10 @@ function DueCell({ due }: { readonly due: string | null }) {
       <span data-whole="" className={cn(late ? "text-warning-ink font-medium" : "text-foreground")}>
         {formatDate(due)}
       </span>
-      <span className={cn("text-xs", late ? "text-warning-ink" : "text-muted-foreground")}>
+      <span
+        data-aside="note"
+        className={cn("text-xs", late ? "text-warning-ink" : "text-muted-foreground")}
+      >
         {formatDue(due)}
       </span>
     </span>
@@ -646,7 +644,7 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
   const { result, rows } = list;
   const table = useDataTable({
     urlState: true,
-    server: { sorts: serverSorts },
+    server: { sorts: serverSorts, list },
     data: rows,
     columns: useMemo(
       () => (mayEmail ? [pickColumn(picked, pick), ...columns] : columns),

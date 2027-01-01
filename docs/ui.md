@@ -191,25 +191,37 @@ function Orders({ rows }: { rows: ReadonlyArray<SalesOrderSummary> }) {
 
 Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
 
-- **One record, one line.** A row in compact view is a single line of ruled cells, like the
-  Customers list. Each fact has its own column with its own heading: no "Status / making" cell
-  with two badges, a job and a button stacked in it, and no name under a code when the name can be
-  a column. A small note that belongs to the value goes beside it (`cellWithNote` in
-  `data-table/condensed.ts`), and a second badge beside the first (`besideStatus`, same file). The
-  same goes for dashboard panels and the tables in dialogs: widen the dialog before stacking.
-  What may take more lines: text a list is read for (contact log notes, a question sent back, a
-  customer's price bands), a price grid with a column per quantity or supplier, touch screens, and
-  phones. Give reference columns `priority: 3`; they are left out before
-  any text wraps. A report's column of a few words some rows have (why one is late) may go
-  `under` another while there is no room for it (`ReportColumn`). `priority: 0` goes last of all: who, what and value on a list too wide for a laptop. A customer's or supplier's name
-  (`customerColumn`, `CustomerCell`, `SupplierCell`, `NameAndCode`) wraps, to four lines at most, and
-  is narrowed after every other column of text. A customer's PO wraps too (`wrapsWithin`). Other long text (a description, notes) is cut
-  short with the whole of it in the tooltip: `<OneLine>` from `components/one-line.tsx`, or
-  `<OneLine fill>` in a `fillColumn` for the column that takes the room the others leave. Row buttons sit side by side
-  in one last column.
+- **One record, one line.** A row is a single line of ruled cells, like the Customers list, at
+  every width from a tablet up, in both densities, in lists, panels and dialogs alike. The shared
+  tables see to it: no cell wraps (`styles.css`), and a table too wide for its box gives way in
+  the order written at the top of `data-table/fit.ts` (text cut short, reference columns left
+  out, then scrolling sideways in its own box). What is cut short has the whole of it in its
+  tooltip by itself: `title` is only for saying more than the cell does.
+  - Each fact has its own column with its own heading: no "Status / making" cell with two badges,
+    a job and a button stacked in it, and no name under a code when the name can be a column. A
+    small note that belongs to the value goes beside it (`cellWithNote` in
+    `data-table/condensed.ts`), and a second badge beside the first (`besideStatus`, same file).
+    Several of a thing (a pallet's jobs) are the first and "+2", the rest in the tooltip. Row
+    buttons sit side by side in one last column.
+  - Say what a list is read for. `priority: 3` is a reference column, left out first; `0` goes
+    last of all. A name (`customerColumn`, `CustomerCell`, `SupplierCell`, `NameAndCode`) is cut
+    after every other column of text. `data-aside="note"` is for words beside a value that can go
+    before a column does ("in 5 days"); `data-aside="last"` for the Canadian figure beside a US$
+    one (`moneyIn`, `components/money-in.tsx`), which goes last. Long text is `<OneLine>`
+    (`components/one-line.tsx`), or `<OneLine fill>` in a `fillColumn` for the column that takes
+    the room the others leave.
+  - `data-many-lines` on a `<table>` lets it off: only a sheet that is filled in or read like a
+    page, such as a price grid. Phones wrap, since nothing there can be pointed at, and paper
+    prints the text in full.
+- **Every heading sorts.** Give a plain table's or a report's column a `sort` only where what it
+  shows is not what it should sort by; otherwise the table works it out. `sort: null` is for a column
+  that has no order (buttons, boxes to type in). A table written by hand uses `useSortedRows`
+  (`data-table/sort-heading.tsx`). Blanks come last either way. `data-own-order` on a `<table>` is
+  for one whose order is the point, like a job's steps. `tableFaults` (`apps/e2e/tests/one-line.ts`)
+  checks both rules, and runs with every test that measures a page sideways (`sideways.ts`).
 - **Which table.** A main list with a search box, filters or an export uses the TanStack
   `DataTable`. A short list or a record page's panel may use the plain one
-  (`components/data-table.tsx`), which rules its cells the same way; give its columns `sort`. A
+  (`components/data-table.tsx`), which rules its cells the same way. A
   plain one that is a screen's list takes `exportAs="<file name>"`, which puts **Export CSV** above
   it: the file has each column's `sort` value, or its `csv` where that is not what staff should
   read (a status's words, a cell with two facts, a column with no `sort`). A list with neither
@@ -275,8 +287,8 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   cap. `useServerListQuery()` reads the table's search, filters and sort from the URL (or
   `useTableStateQuery()` for a table that keeps them in component state); turn them into the
   RPC's payload, pass it to `useInfiniteList(tag, payload, paging)` (`lib/paged-list.ts`), and
-  give the table `server: { sorts }` so it stops filtering and sorting in the browser and only
-  offers the sorts the server has. `DataTableLoadMore` goes under the table in place of
+  give the table `server: { sorts, list }` so it stops filtering and sorting in the browser. A
+  heading the server has no sort for still sorts: the table loads the rest of the list first. `DataTableLoadMore` goes under the table in place of
   `DataTableScrollRows`: it loads the next page as it scrolls into view, and says how many rows
   are loaded. Give `ExportCsvButton` the list's `fetchAll` so the export covers every matching
   row, not just the loaded ones. Each page is its own query, so live updates refresh every page
@@ -288,7 +300,7 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   const query = useServerListQuery();
   const payload = useMemo(() => ({ ...(query.search ? { search: query.search } : {}) }), [query]);
   const list = useInfiniteList("pageSalesOrders", payload, orderBookPaging);
-  const table = useDataTable({ urlState: true, server: { sorts: salesOrderSorts }, data: list.rows, columns });
+  const table = useDataTable({ urlState: true, server: { sorts: salesOrderSorts, list }, data: list.rows, columns });
   // ...
   <DataTable table={table} />
   <DataTableLoadMore list={list} noun="orders" />
@@ -414,7 +426,7 @@ A figure or a price that can be in US dollars always shows Canadian dollars too
   customer with `formatCadIn`, and a total of several documents with `formatTotals`.
 - Take a price with `PriceInput` (or `twin` on `TextField` and `NumberField`), never a bare
   `Input`: `cadTwin(currency)` for a price kept in the record's currency, `foreignTwin(currency)`
-  for one kept in Canadian dollars. `decimals={2}` for an amount of money, `stacked` in a table.
+  for one kept in Canadian dollars. `decimals={2}` for an amount of money.
 - Documents sent out and CSV files keep to their own currency.
 
 ## Data

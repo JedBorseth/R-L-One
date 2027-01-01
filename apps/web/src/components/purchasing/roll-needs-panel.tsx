@@ -283,7 +283,6 @@ function RaiseRollPo({
         </FieldLabel>
         <PriceInput
           twin={cadTwin(currency)}
-          stacked
           id={ids.price}
           type="number"
           inputMode="decimal"

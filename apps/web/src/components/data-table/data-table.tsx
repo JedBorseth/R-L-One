@@ -26,7 +26,8 @@ import {
   Settings2Icon,
   XIcon,
 } from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useMemo, useRef } from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import type { InfiniteList } from "@/lib/paged-list";
 import { preloadable } from "@/lib/preloadable";
 import { myPreferencesAtom } from "@/rpc/access";
 
@@ -47,9 +48,15 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { type DataTableFeatures, dataTableFeatures, type FacetOption } from "./features";
+import {
+  type DataTableFeatures,
+  dataTableFeatures,
+  type FacetOption,
+  sortFn_inOrder,
+} from "./features";
 import { actedOn, useFitColumns, useFitMenu, useFitToWidth } from "./fit";
 import { ListHead, scrollToListStart, TableFrame } from "./frozen";
+import { useGrowingRows } from "./growing";
 import { clickableRowClass, clickableRowProps, followLinkIn } from "./row-click";
 import {
   decodeFilters,
@@ -150,20 +157,25 @@ export function useDataTable<TData extends RowData>({
    * The server searches, filters and sorts the list and sends it a page at a time
    * (`useInfiniteList`): the table shows every row loaded, in the order they came, and its
    * search box, faceted filters and sort only say what to ask for (`useServerListQuery`).
-   * `sorts` names the columns the server can sort by; the others can't be sorted.
+   * `sorts` names the columns the server can sort by. The others are sorted here, once `list` has
+   * loaded every row; without it they can't be.
    */
-  readonly server?: { readonly sorts: ReadonlyArray<string> };
+  readonly server?: {
+    readonly sorts: ReadonlyArray<string>;
+    readonly list?: Pick<InfiniteList<unknown, unknown>, "hasMore" | "loadAll" | "whole">;
+  };
 }): DataTableInstance<TData> {
   const sortKey = server?.sorts.join(",");
+  const everySort = server === undefined || server.list !== undefined;
   const columns = useMemo(
     () =>
-      server === undefined
-        ? allColumns
-        : allColumns.map((column) =>
-            server.sorts.includes(columnId(column)) ? column : { ...column, enableSorting: false },
-          ),
+      allColumns.map((column) => ({
+        sortFn: sortFn_inOrder,
+        ...column,
+        ...(everySort || server?.sorts.includes(columnId(column)) ? {} : { enableSorting: false }),
+      })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allColumns, sortKey],
+    [allColumns, sortKey, everySort],
   );
   const rows = (data ?? emptyRows) as Array<TData>;
   const atATime = useRowsAtATime();
@@ -205,15 +217,28 @@ export function useDataTable<TData extends RowData>({
       autoRemove: (value: unknown) => String(value ?? "").trim() === "",
     });
   }, [searchText]);
+  /** Sorted here, by a heading the server can't sort by: every row has come. */
+  const [sortedHere, setSortedHere] = useState(false);
   const table = useTable({
     features: dataTableFeatures,
     columns: columns as Array<ColumnDef<DataTableFeatures, TData, unknown>>,
     data: rows,
     initialState: initial,
     globalFilterFn: byWords ?? "searchText",
-    ...(server ? { manualFiltering: true, manualSorting: true, manualPagination: true } : {}),
+    ...(server
+      ? { manualFiltering: true, manualSorting: !sortedHere, manualPagination: true }
+      : {}),
     ...(getRowId ? { getRowId: (row: TData) => getRowId(row) } : {}),
   });
+  const list = server?.list;
+  const wantsAll =
+    list !== undefined && table.state.sorting.some((sort) => !server?.sorts.includes(sort.id));
+  const loadAll = list?.loadAll;
+  useEffect(() => {
+    if (wantsAll && list?.hasMore) loadAll?.();
+    setSortedHere(wantsAll && list?.hasMore === false);
+  }, [wantsAll, list?.hasMore, loadAll]);
+  if (list) wholeLists.set(table.store, list.whole);
   useUrlSync(table, urlState, search, defaults);
   // Another search, filter or sort starts again from the first rows. So does the preference
   // when it arrives after the table first rendered.
@@ -267,6 +292,9 @@ const tableSearchOf = <TData extends RowData>(
  * rows arrive between the typing and the click.
  */
 const pendingWrites = new WeakMap<object, () => void>();
+
+/** The server-paged lists that have every row on screen: their tables draw them as they scroll. */
+const wholeLists = new WeakMap<object, boolean>();
 
 /** One string per state, so two can be compared. */
 const stateKey = (s: TableSearch) => JSON.stringify([s.q, s.f, s.sort]);
@@ -350,9 +378,6 @@ export interface SubRow {
   readonly key: string | number;
   readonly cells: Readonly<Record<string, ReactNode>>;
 }
-
-/** A column of long text (`meta.wrap`): it wraps onto more lines rather than widen the table. */
-const wrapClass = "min-w-32 whitespace-normal";
 
 /** A heading row's headings, less the columns left out to fit the screen. */
 const visibleHeaders = <H extends { readonly column: { readonly id: string } }>(
@@ -456,29 +481,38 @@ export function DataTable<TData extends RowData>({
     scrollToListStart(frame.current);
   }, [listed]);
 
+  // A list loaded whole to sort it is long: its first rows, then more as it is scrolled.
+  const growing = useGrowingRows(rows.length, {
+    id: shownColumns.map((c) => c.id).join(),
+  });
+  const inParts = wholeLists.get(table.store) === true;
+  const drawnRows = inParts ? rows.slice(0, growing.drawn) : rows;
+
   return (
     <TableFrame
       frameRef={frame}
       scrollerRef={scroller}
       className={className}
       footer={
-        leftOut.length > 0 &&
-        !fit.hasMenu && (
-          <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs">
-            <span>
-              Left out to fit the screen:{" "}
-              {leftOut.map((c) => c.columnDef.meta?.label ?? c.id).join(", ")}
-            </span>
-            <Button
-              variant="link"
-              size="sm"
-              className="h-auto p-0 text-xs"
-              onClick={() => fit.keep(leftOut.map((c) => c.id))}
-            >
-              Show them
-            </Button>
-          </p>
-        )
+        <>
+          {inParts && growing.foot}
+          {leftOut.length > 0 && !fit.hasMenu && (
+            <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs">
+              <span>
+                Left out to fit the screen:{" "}
+                {leftOut.map((c) => c.columnDef.meta?.label ?? c.id).join(", ")}
+              </span>
+              <Button
+                variant="link"
+                size="sm"
+                className="h-auto p-0 text-xs"
+                onClick={() => fit.keep(leftOut.map((c) => c.id))}
+              >
+                Show them
+              </Button>
+            </p>
+          )}
+        </>
       }
     >
       <table className="w-full caption-bottom border-separate border-spacing-0 text-sm compact:text-[13px]">
@@ -498,10 +532,17 @@ export function DataTable<TData extends RowData>({
                   className={cn(
                     "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:bg-muted compact:text-foreground/75 compact:first:rounded-l-none compact:last:rounded-r-none",
                     alignClass(header.column.columnDef.meta?.align),
-                    header.column.columnDef.meta?.wrap && "whitespace-normal",
                   )}
                 >
-                  {header.isPlaceholder ? null : <table.FlexRender header={header} />}
+                  {header.isPlaceholder ? null : typeof header.column.columnDef.header ===
+                    "string" ? (
+                    <DataTableColumnHeader
+                      column={header.column}
+                      title={header.column.columnDef.header}
+                    />
+                  ) : (
+                    <table.FlexRender header={header} />
+                  )}
                 </th>
               ))}
             </tr>
@@ -525,7 +566,7 @@ export function DataTable<TData extends RowData>({
               </td>
             </tr>
           ) : (
-            rows.map((row) => {
+            drawnRows.map((row) => {
               const link = getRowLink?.(row.original);
               const opens =
                 onRowClick !== undefined && (canClickRow?.(row.original) ?? true)
@@ -561,7 +602,6 @@ export function DataTable<TData extends RowData>({
                         dense ? "h-(--row-h-dense)" : "h-(--row-h)",
                         alignClass(cell.column.columnDef.meta?.align),
                         cell.column.columnDef.meta?.align === "right" && "tabular",
-                        cell.column.columnDef.meta?.wrap && wrapClass,
                         cell.column.columnDef.meta?.cellClassName,
                       )}
                     >

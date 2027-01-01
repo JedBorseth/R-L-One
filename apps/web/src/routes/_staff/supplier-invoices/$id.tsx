@@ -19,6 +19,7 @@ import {
   PurchaseOrderLink,
   SupplierLink,
 } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { EditSupplierInvoiceAction } from "@/components/purchasing/edit-supplier-invoice";
@@ -138,20 +139,19 @@ const lineColumns = (
   },
   {
     header: "PO value",
-    cell: (l) =>
-      !isGoods(l) && l.poChargeId === null ? "" : formatMoneyIn(l.receiptValue, invoice),
+    cell: (l) => (!isGoods(l) && l.poChargeId === null ? "" : moneyIn(l.receiptValue, invoice)),
     numeric: true,
     sort: (l) => (!isGoods(l) && l.poChargeId === null ? null : l.receiptValue),
   },
   {
     header: "Invoiced",
-    cell: (l) => formatMoneyIn(l.value, invoice),
+    cell: (l) => moneyIn(l.value, invoice),
     numeric: true,
     sort: (l) => l.value,
   },
   {
     header: "Variance",
-    cell: (l) => (Math.abs(l.variance) >= 0.005 ? formatMoneyIn(l.variance, invoice) : ""),
+    cell: (l) => (Math.abs(l.variance) >= 0.005 ? moneyIn(l.variance, invoice) : ""),
     numeric: true,
     sort: (l) => l.variance,
   },

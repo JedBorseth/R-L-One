@@ -413,7 +413,7 @@ function BoardStockContent({
 
 /** A size open jobs are short of, and the jobs waiting for it. */
 function ShortForJobs({ line: { shortFor = [] } }: { readonly line: StockBoardLine }) {
-  const shown = shortFor.slice(0, 2);
+  const shown = shortFor.slice(0, 1);
   return (
     <span
       className="flex flex-wrap items-center gap-x-1.5"
@@ -882,8 +882,7 @@ function BoardStockLoaded({
                         )}
                       </td>
                       <td
-                        // On two lines on a narrower screen, which leaves "Short for jobs" room.
-                        className="px-3 py-2 tabular 2xl:whitespace-nowrap"
+                        className="px-3 py-2 tabular"
                         data-testid={`standard-${l.partId}`}
                         title={standardText || undefined}
                       >
@@ -1040,7 +1039,6 @@ function ReorderTable({
     },
     {
       header: "Supplier",
-      wrap: true,
       cell: ({ line, draft }) =>
         line.suppliers.length === 0 ? (
           <span className="text-critical-ink">
@@ -1105,7 +1103,6 @@ function ReorderTable({
         <span className="flex items-center gap-1.5">
           <PriceInput
             twin={cadTwin(option ?? HOME_PRICE_CURRENCY)}
-            stacked
             type="number"
             inputMode="decimal"
             min={0}

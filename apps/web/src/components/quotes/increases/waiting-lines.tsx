@@ -11,7 +11,7 @@ import { Panel } from "@/components/app/page";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, OrderRef, PartLink, SpecLink } from "@/components/links";
-import { fillColumn, OneLine, wrapsWithin } from "@/components/one-line";
+import { fillColumn, OneLine, oneLineRoom } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -52,7 +52,7 @@ const columns: ReadonlyArray<Column<IncreaseOrderLine>> = [
   {
     header: "Order",
     cell: (l) => (
-      <span className={wrapsWithin}>
+      <span className={oneLineRoom}>
         <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />
       </span>
     ),

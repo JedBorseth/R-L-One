@@ -40,8 +40,8 @@ Customer, Customer ref, Item, Description, Quantity, Value (or Weight (lb)), **O
 On time, Late or Not delivered, against the day first promised when we moved the date) **Off by** (how many days early or late) and **Why** a line is late or not delivered: "Came back:
 Customer closed. Going again 01/04/27 on RT-103", "On no trip yet", "Not collected yet", "Arrived
 01/04/27". Above the table: "… lines: … early, … on time, … late, … not delivered", then the share
-on time: "76.9% · 30 of 39 on or before due". On a narrow screen **Why** goes under the result, and Value,
-Customer PO and Code are left out to fit: Due and Off by always show. Also filters by **BOL**, **Style** (e.g. 0201), **Late only** and
+on time: "76.9% · 30 of 39 on or before due". On a narrow screen Value,
+Customer PO and Code are left out to fit, and **Why** is read by pointing at the result: Due and Off by always show. Also filters by **BOL**, **Style** (e.g. 0201), **Late only** and
 **Bought-in only**; **Order by** sorts by date, BOL or order, and **Show** picks value or weight.
 
 Three buttons sit above the shipped lines (**By shipped line**):
@@ -79,8 +79,7 @@ Three buttons sit above the shipped lines (**By shipped line**):
 - Weight is the line's share of the BOL's net weight (gross if no net was keyed), by quantity;
   a BOL with no weight shows none.
 - Without `prices.view` the shipped lines show weight only, and the export has no Value column.
-- Click a heading to sort by it, once every row has loaded: scroll to the end of a long list, or
-  narrow it down.
+- Click any heading to sort the whole list by it. On a long one it loads the rest of the rows first.
 - More lines load as you scroll. The early, on time and late counts, Print list and Export CSV
   cover every line that matches, loaded or not.
 - One print run takes 100 BOLs at most. **Print BOLs** is greyed out when the list holds more,

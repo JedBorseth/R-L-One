@@ -3,12 +3,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { PeriodFilter } from "@/components/period-filter";
 import { returnKind } from "@/components/purchasing/supplier-returns";
 import { codeOf, OrderReportPage, rangeText } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
 import { useAccess } from "@/lib/access";
-import { date, formatMoneyIn, formatNumber, todayIso } from "@/lib/format";
+import { date, formatNumber, todayIso } from "@/lib/format";
 import { day, searchParams, string } from "@/lib/search-params";
 import { supplierReturnsAtom } from "@/rpc/supplier-invoices";
 
@@ -62,7 +63,7 @@ const baseColumns: ReadonlyArray<ReportColumn<SupplierReturn>> = [
 const valueColumn: ReportColumn<SupplierReturn> = {
   header: "Value",
   value: (r) => r.value ?? "",
-  cell: (r) => formatMoneyIn(r.value, r),
+  cell: (r) => moneyIn(r.value, r),
   numeric: true,
 };
 

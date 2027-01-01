@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { moneyIn } from "@/components/money-in";
 import { PriceInput } from "@/components/price-input";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { Refusal } from "@/components/refusal";
@@ -93,7 +94,7 @@ export function OrderPaymentsPanel({ order }: { readonly order: SalesOrder }) {
             header: "Amount",
             numeric: true,
             cell: (p: OrderPayment) =>
-              p.amount === 0 ? "No payment" : formatMoneyIn(p.amount ?? 0, order),
+              p.amount === 0 ? "No payment" : moneyIn(p.amount ?? 0, order),
           },
         ]
       : []),

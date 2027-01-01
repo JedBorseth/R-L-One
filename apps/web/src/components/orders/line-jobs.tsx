@@ -6,6 +6,7 @@ import { ExternalLinkIcon, PrinterIcon } from "lucide-react";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
 import type { SubRow } from "@/components/data-table/data-table";
+import { sortableWords, wordsIn } from "@/components/data-table/sort-by-cell";
 import { JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { boardStateText, boardStateTone } from "@/components/production/board-status";
@@ -242,6 +243,16 @@ export function LatePlanNotice({
     </div>
   );
 }
+
+/** Whether a column of the order's Lines table is a fact of the line's own job. */
+export const isJobFact = (id: string | undefined): id is keyof typeof jobCells =>
+  id !== undefined && id in jobCells;
+
+/** What such a column sorts by: what its cell says. */
+export const lineJobFact =
+  (byLine: ReadonlyMap<number, ReadonlyArray<OrderLineJob>>, fact: keyof typeof jobCells) =>
+  (line: { readonly id: number }) =>
+    sortableWords(wordsIn(jobCells[fact](ownJob(byLine.get(line.id) ?? []))), fact === "made");
 
 /** One fact of a line's own job (`jobCells`), for the order's Lines table. */
 export function LineJobCell({

@@ -195,11 +195,6 @@ function ShipCell({ row }: { readonly row: ScheduleRow }) {
 /** Its day has passed and it hasn't shipped. */
 export const isOverdue = (r: ScheduleRow) => r.dueOn < todayIso();
 
-const DESCRIPTION = "Description";
-/** The columns for a screen, where the description is under the item; paper and CSV have both. */
-export const onScreen = (columns: ReadonlyArray<ReportColumn<ScheduleRow>>) =>
-  columns.filter((c) => c.header !== DESCRIPTION);
-
 const deliverToText = (r: ScheduleRow) => [r.deliverToName, r.city].filter(Boolean).join(", ");
 
 /**
@@ -218,9 +213,11 @@ export const scheduleColumns = (
     value: (r) => r.dueOn,
     cell: (r) =>
       isOverdue(r) ? (
-        <span className="text-critical-ink font-medium whitespace-nowrap">
-          {formatDate(r.dueOn)}
-          <span className="block text-xs">Overdue</span>
+        <span className="text-critical-ink font-medium">
+          <span data-whole="">{formatDate(r.dueOn)}</span>{" "}
+          <span data-aside="note" className="text-xs">
+            Overdue
+          </span>
         </span>
       ) : (
         formatDate(r.dueOn)
@@ -261,21 +258,18 @@ export const scheduleColumns = (
   {
     header: "Item",
     value: (r) => r.partNo,
-    // What it is, under its number: every row is two lines high as it is.
     cell: (r) => (
-      <>
-        <ItemLink specNo={r.specNo} versionNo={r.versionNo} partId={r.partId}>
-          {r.partNo}
-        </ItemLink>
-        {r.description && (
-          <OneLine fill className="text-muted-foreground min-w-24 text-xs">
-            {r.description}
-          </OneLine>
-        )}
-      </>
+      <ItemLink specNo={r.specNo} versionNo={r.versionNo} partId={r.partId}>
+        {r.partNo}
+      </ItemLink>
     ),
   },
-  { header: DESCRIPTION, value: (r) => r.description },
+  {
+    header: "Description",
+    priority: 2,
+    value: (r) => r.description,
+    cell: (r) => <OneLine className="text-muted-foreground max-w-56">{r.description}</OneLine>,
+  },
   { header: "Quantity", value: (r) => r.quantity, numeric: true, format: qty, total: "sum" },
   // Left out only when leaving out Stock isn't enough (long item numbers at 1280 px).
   { header: "Pallets", priority: 1, value: (r) => r.pallets, numeric: true, total: "sum" },

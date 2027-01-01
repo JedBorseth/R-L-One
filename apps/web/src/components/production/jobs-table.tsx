@@ -19,8 +19,9 @@ import {
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
+import type { InfiniteList } from "@/lib/paged-list";
 import { cn } from "@/lib/utils";
-import { JobWaitsFor, useAnyWaits } from "./board-status";
+import { JobWaitsFor, useAnyWaits, useWaitsText } from "./board-status";
 import { SampleBadge } from "./job-sample";
 import {
   DueLabel,
@@ -306,13 +307,13 @@ const pickColumn = (picking: JobPicking) =>
 /** The jobs loaded so far, as the server sent them (it searches, filters, sorts and pages). */
 export function JobsTable({
   rows,
-  complete,
+  list,
   emptyTitle = "No jobs match",
   picking,
 }: {
   readonly rows: ReadonlyArray<WorksOrderSummary>;
-  /** Every job of the list is loaded: only then can its headings sort them. */
-  readonly complete: boolean;
+  /** The list they are of: a heading loads the rest of it to sort every job. */
+  readonly list: Pick<InfiniteList<unknown, unknown>, "hasMore" | "loadAll" | "whole">;
   readonly emptyTitle?: string;
   /** Adds a column to pick jobs (outstanding job sheets, to print). */
   readonly picking?: JobPicking;
@@ -320,16 +321,21 @@ export function JobsTable({
   const starred = useStarred();
   // A column none of these jobs has anything in only takes room from the others.
   const anyWaits = useAnyWaits(rows);
+  const waits = useWaitsText();
   const anyToBook = rows.some((job) => toBook(job) > 0);
   const shown = useMemo(
     () =>
-      columns.filter((c) => (c.id !== "waitsFor" || anyWaits) && (c.id !== "toBook" || anyToBook)),
-    [anyWaits, anyToBook],
+      columns
+        .filter((c) => (c.id !== "waitsFor" || anyWaits) && (c.id !== "toBook" || anyToBook))
+        .map((c) =>
+          c.id === "waitsFor" ? columnHelper.accessor(waits, { ...c, id: "waitsFor" }) : c,
+        ),
+    [anyWaits, anyToBook, waits],
   );
   const table = useDataTable({
     data: rows,
     columns: picking ? [pickColumn(picking), ...shown] : shown,
-    ...(complete ? {} : { server: { sorts: [] } }),
+    server: { sorts: [], list },
     pageSize: rows.length || 1,
     getRowId: (r) => String(r.woNo),
   });

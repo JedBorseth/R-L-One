@@ -97,7 +97,6 @@ const columns = columnHelper.columns([
       ) : (
         <span className="text-muted-foreground">{info.getValue()}</span>
       ),
-    enableSorting: false,
     meta: { label: "Covers" },
   }),
   columnHelper.accessor("effectiveDate", {

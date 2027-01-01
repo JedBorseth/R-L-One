@@ -50,6 +50,7 @@ import {
 import { ShippingStopBadges } from "@/components/despatch/shipping-stops";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, OrderLink, PurchaseOrderLink } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -448,7 +449,7 @@ const readyColumns = readyHelper.columns([
       return v === null ? (
         dash
       ) : (
-        <span className="font-medium">{formatMoneyIn(v, info.row.original)}</span>
+        <span className="font-medium">{moneyIn(v, info.row.original)}</span>
       );
     },
     meta: { label: "Value ready", align: "right", priority: 0 },
@@ -490,7 +491,8 @@ function Availability({ row }: { readonly row: ReadyRow }) {
         {formatNumber(row.readyQty)}
         {row.shipQty > row.readyQty && (
           <span
-            className="text-muted-foreground block text-xs font-normal whitespace-nowrap"
+            data-aside="note"
+            className="text-muted-foreground ml-1 text-xs font-normal"
             title="The rest is promised to orders due first"
           >
             of {formatNumber(row.available)} in stock

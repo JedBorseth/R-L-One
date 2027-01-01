@@ -59,7 +59,7 @@ function LoadedPages<Tag extends PagedTag>({
   }
   const { rows } = result.value;
   return (
-    <RowsComeInPages value={true}>
+    <RowsComeInPages value={!list.whole}>
       <div className="space-y-2">
         <ListRows value={list}>
           <MoreRowsToCome value={list.hasMore}>{children(rows, list)}</MoreRowsToCome>

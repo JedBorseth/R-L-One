@@ -64,6 +64,7 @@ export const Route = createFileRoute("/_staff/production/plan")({
 
 type Row = ProductionPlanRow;
 
+/** The plan's columns. Reference ones (`priority` 3) are left out where not all of them fit. */
 const columns: ReadonlyArray<ReportColumn<Row>> = [
   { header: "Planned", value: (r) => r.plannedOn, cell: (r) => date(r.plannedOn) },
   { header: "Due", value: (r) => r.dueOn, cell: (r) => date(r.dueOn) },
@@ -113,7 +114,7 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
       r.board ? (
         <span className="inline-flex items-center gap-1.5">
           <BoardStockFlag board={r.board} />
-          {boardGradeText(r.board)}
+          <span className="truncate">{boardGradeText(r.board)}</span>
         </span>
       ) : (
         "—"
@@ -122,18 +123,18 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
   // The board column's flag says it too.
   {
     header: "Board in",
-    priority: 2,
+    priority: 3,
     value: (r) => (r.board ? (r.board.inStock ? "Yes" : "Short") : ""),
   },
   {
     header: "Supplier",
-    priority: 2,
+    priority: 3,
     value: (r) => r.board?.supplierName ?? "",
     className: "max-w-36 truncate",
   },
   {
     header: "Board PO",
-    priority: 2,
+    priority: 3,
     value: (r) => r.board?.poNo ?? null,
     cell: (r) => (r.board?.poNo ? <PurchaseOrderLink poNo={r.board.poNo} /> : "—"),
   },
@@ -154,14 +155,14 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
   },
   {
     header: "Where",
-    priority: 2,
+    priority: 3,
     value: (r) => (r.board ? boardWhereText(r.board) : ""),
     className: "max-w-40 truncate",
   },
   { header: "Route", priority: 1, value: (r) => r.route },
   // Where the job is now: its first step not done, before it starts too; blank once all are.
   { header: "Current machine", value: (r) => currentMachineText(r.nextMachineCode) },
-  { header: "Pallets", priority: 2, value: (r) => r.pallets, numeric: true, format: formatInteger },
+  { header: "Pallets", priority: 3, value: (r) => r.pallets, numeric: true, format: formatInteger },
 ];
 
 /** The steps on the list planned with no run speed, by machine, most first. */

@@ -159,7 +159,6 @@ export function FollowUpList({
       ? [
           {
             header: "Note",
-            wrap: true,
             cell: (f: PurchaseFollowUp) => f.note || <OneLine />,
           },
         ]
@@ -168,7 +167,6 @@ export function FollowUpList({
       ? [
           {
             header: "Cleared",
-            wrap: true,
             cell: (f: PurchaseFollowUp) =>
               f.clearedAt === null
                 ? "—"

@@ -11,6 +11,7 @@ import { useMemo } from "react";
 import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { QueryView } from "@/components/query-view";
 import { codeOf, OrderReportPage } from "@/components/report/order-report";
 import { type ReportColumn, type ReportGrouping, sumKnown } from "@/components/report/report";
@@ -18,7 +19,7 @@ import { noExchangeRateNotes, type ReportNote } from "@/components/report/report
 import { ReportFigure } from "@/components/report/stock-report";
 import { cutText } from "@/components/report/valuation-notes";
 import { boardSize } from "@/components/stock/part-no";
-import { date, formatMoney, formatMoneyIn, formatNumber, qty, todayIso } from "@/lib/format";
+import { date, formatMoney, formatNumber, qty, todayIso } from "@/lib/format";
 import { day, literal, searchParams, string } from "@/lib/search-params";
 import { purchaseLineText } from "@/lib/units";
 import {
@@ -294,7 +295,7 @@ const columns: ReadonlyArray<ReportColumn<Unmatched>> = [
   {
     header: "Value",
     value: (r) => r.unallocatedValue,
-    cell: (r) => formatMoneyIn(r.unallocatedValue, r),
+    cell: (r) => moneyIn(r.unallocatedValue, r),
     numeric: true,
   },
   {

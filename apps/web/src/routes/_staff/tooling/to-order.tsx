@@ -590,7 +590,6 @@ function RaiseBody({
               <td>
                 <PriceInput
                   twin={cadTwin(currency)}
-                  stacked
                   inputMode="decimal"
                   autoComplete="off"
                   aria-label={`Price for ${whatOf(n)} for ${n.specNo}`}
@@ -840,7 +839,7 @@ function RepairsPanel() {
       ({ cell, sort, csv: _csv, ...column }): Column<ToolingRepairNeed> => ({
         ...column,
         cell: (n) => (n.uses[0] ? cell(n.uses[0]) : "—"),
-        sort: (n) => (n.uses[0] ? sort(n.uses[0]) : null),
+        sort: (n) => (n.uses[0] && sort ? sort(n.uses[0]) : null),
       }),
     ),
     {

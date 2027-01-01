@@ -372,7 +372,7 @@ function AmendForm({
       </div>
 
       <div className="max-h-[40vh] overflow-auto rounded-lg border">
-        <table className={cn("w-full min-w-[64rem] text-sm", condensedTable)}>
+        <table data-many-lines="" className={cn("w-full min-w-[64rem] text-sm", condensedTable)}>
           <thead className="bg-muted/40 text-muted-foreground text-xs">
             <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
               <th className="text-right">Line</th>
@@ -446,7 +446,6 @@ function AmendForm({
                   <td>
                     <PriceInput
                       twin={cadTwin(invoice)}
-                      stacked
                       aria-label={`Price, line ${line.lineNo}`}
                       type="number"
                       inputMode="decimal"

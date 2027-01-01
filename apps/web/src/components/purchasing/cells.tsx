@@ -1,14 +1,14 @@
 import type { ComponentType, ReactNode } from "react";
 import { CustomerLink, SupplierLink } from "@/components/links";
+import { cutShort } from "@/components/one-line";
 
 /**
- * The room of a customer's or supplier's name in a list. One too long for a line goes onto more,
- * four at most (the whole of it is in the tooltip, and on paper). In a list too wide for the
- * screen it gives way last of the columns of text, and only as far as the table needs: put
- * `data-name` on the same element (`data-table/fit.ts`).
+ * The room of a customer's or supplier's name in a list: one line, and the whole of it in the
+ * tooltip, and on paper. In a list too wide for the screen it gives way last of the columns of
+ * text, and only as far as the table needs: put `data-name` on the same element
+ * (`data-table/fit.ts`).
  */
-const nameRoom =
-  "line-clamp-4 w-max max-w-60 whitespace-normal wrap-break-word min-[1800px]:max-w-80 print:line-clamp-none print:w-auto print:min-w-32 print:max-w-none";
+const nameRoom = `block max-w-80 ${cutShort}`;
 
 /** A name with its code after it, in a row that is itself the link. */
 export function NameAndCode({ name, code }: { readonly name: string; readonly code: string }) {

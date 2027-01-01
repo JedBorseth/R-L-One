@@ -18,10 +18,10 @@ import {
   useIncomeAccounts,
 } from "@/components/invoices/income-account";
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
+import { moneyIn } from "@/components/money-in";
 import { PriceInput } from "@/components/price-input";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
-import { StackedMoney } from "@/components/stacked-money";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import {
@@ -370,7 +370,7 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
           <div>
             <div className="mb-2 text-sm font-medium">Lines</div>
             <div className="overflow-x-auto rounded-lg border">
-              <table className={cn("w-full text-sm", condensedTable)}>
+              <table data-many-lines="" className={cn("w-full text-sm", condensedTable)}>
                 <thead className="bg-muted/40 text-muted-foreground text-xs">
                   <tr className="[&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
                     <th className="min-w-44 pl-3 text-left">Description</th>
@@ -409,7 +409,6 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
                               {(field) => (
                                 <PriceInput
                                   twin={name === "price" ? cadTwin(currency) : null}
-                                  stacked
                                   type="number"
                                   inputMode="decimal"
                                   aria-label={`${name === "quantity" ? "Quantity" : "Price"}, line ${n}`}
@@ -489,13 +488,7 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
                         )}
                         <td className="pt-3 text-right tabular">
                           <form.Subscribe selector={(s) => s.values.lines[i]}>
-                            {(line) =>
-                              line ? (
-                                <StackedMoney value={lineGoods(units, line)} currency={currency} />
-                              ) : (
-                                "—"
-                              )
-                            }
+                            {(line) => (line ? moneyIn(lineGoods(units, line), currency) : "—")}
                           </form.Subscribe>
                         </td>
                         <td>

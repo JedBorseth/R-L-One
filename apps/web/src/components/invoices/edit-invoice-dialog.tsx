@@ -485,7 +485,7 @@ function EditInvoiceForm({
       )}
 
       <div className="max-h-[45vh] overflow-auto rounded-lg border">
-        <table className={cn("w-full min-w-[68rem] text-sm", condensedTable)}>
+        <table data-many-lines="" className={cn("w-full min-w-[68rem] text-sm", condensedTable)}>
           <thead className="bg-muted/40 text-muted-foreground text-xs">
             <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
               <th className="text-right">Line</th>
@@ -586,7 +586,6 @@ function EditInvoiceForm({
                   <td>
                     <PriceInput
                       twin={cadTwin(invoice)}
-                      stacked
                       aria-label={`Price, line ${line.lineNo}`}
                       type="number"
                       inputMode="decimal"
@@ -729,7 +728,6 @@ function EditInvoiceForm({
                   <td>
                     <PriceInput
                       twin={cadTwin(invoice)}
-                      stacked
                       aria-label={`Price, ${name}`}
                       type="number"
                       inputMode="decimal"

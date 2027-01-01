@@ -7,6 +7,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
+import { useSortedRows } from "@/components/data-table/sort-heading";
 import { JobLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
@@ -107,6 +108,18 @@ function SupplierPallets({ proposal }: { readonly proposal: PalletOrderProposal 
   const raise = useAtomSet(raiseEmptyPalletOrderAtom, { mode: "promiseExit" });
   const navigate = useNavigate();
   const [skipped, setSkipped] = useState<ReadonlySet<number>>(new Set());
+  // By what was proposed, so a row stays where it is while its boxes are typed in.
+  const sort = useSortedRows(proposal.lines, {
+    Size: (l) => l.description,
+    Why: (l) => Number(l.belowMin) + 2 * Number(l.shortForJobs),
+    Jobs: (l) => l.jobs[0]?.dueOn,
+    "On hand": (l) => l.onHand,
+    "On order": (l) => l.onOrder,
+    "Jobs need": (l) => l.demand,
+    Minimum: (l) => l.minStock,
+    "To order": (l) => l.quantity,
+    Cost: (l) => l.price,
+  });
   const [quantities, setQuantities] = useState<Record<number, string>>({});
   const [prices, setPrices] = useState<Record<number, string>>({});
   const currency = useSupplierCurrency(proposal.supplierCode);
@@ -201,19 +214,33 @@ function SupplierPallets({ proposal }: { readonly proposal: PalletOrderProposal 
           <thead className="text-muted-foreground border-b text-xs">
             <tr>
               {canRaise && <th className="w-8 py-2" aria-label="Order" />}
-              <th className="py-2 pr-3 text-left font-medium">Size</th>
-              <th className="py-2 pr-3 text-left font-medium">Why</th>
-              <th className={cn("py-2 pr-3 text-left font-medium", fillColumn)}>Jobs</th>
-              <th className="py-2 pr-3 text-right font-medium">On hand</th>
-              <th className="hidden py-2 pr-3 text-right font-medium md:table-cell">On order</th>
-              <th className="hidden py-2 pr-3 text-right font-medium lg:table-cell">Jobs need</th>
-              <th className="hidden py-2 pr-3 text-right font-medium lg:table-cell">Minimum</th>
-              <th className="py-2 pr-3 text-right font-medium">To order</th>
-              {seesCosts && canRaise && <th className="py-2 text-right font-medium">Cost</th>}
+              <th className="py-2 pr-3 text-left font-medium" {...sort.th("Size")} />
+              <th className="py-2 pr-3 text-left font-medium" {...sort.th("Why")} />
+              <th
+                className={cn("py-2 pr-3 text-left font-medium", fillColumn)}
+                {...sort.th("Jobs")}
+              />
+              <th className="py-2 pr-3 text-right font-medium" {...sort.th("On hand", true)} />
+              <th
+                className="hidden py-2 pr-3 text-right font-medium md:table-cell"
+                {...sort.th("On order", true)}
+              />
+              <th
+                className="hidden py-2 pr-3 text-right font-medium lg:table-cell"
+                {...sort.th("Jobs need", true)}
+              />
+              <th
+                className="hidden py-2 pr-3 text-right font-medium lg:table-cell"
+                {...sort.th("Minimum", true)}
+              />
+              <th className="py-2 pr-3 text-right font-medium" {...sort.th("To order", true)} />
+              {seesCosts && canRaise && (
+                <th className="py-2 text-right font-medium" {...sort.th("Cost", true)} />
+              )}
             </tr>
           </thead>
           <tbody className="tabular">
-            {proposal.lines.map((l) => (
+            {sort.rows.map((l) => (
               <tr key={l.partId} className="border-b last:border-0">
                 {canRaise && (
                   <td className="py-2">
@@ -269,7 +296,6 @@ function SupplierPallets({ proposal }: { readonly proposal: PalletOrderProposal 
                   <td className="py-2 text-right">
                     <PriceInput
                       twin={cadTwin(currency)}
-                      stacked
                       aria-label={`Cost of ${l.description}`}
                       className="ml-auto h-8 w-24 text-right"
                       inputMode="decimal"

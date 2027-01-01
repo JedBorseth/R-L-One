@@ -217,8 +217,8 @@ function JobSheetState({ decision: d }: { readonly decision: BoardDecision }) {
   if (d.jobSheetVoidNote !== "") {
     return (
       <>
-        <span className="text-warning-ink font-medium">Reprint needed</span>
-        <span className="text-muted-foreground block">{d.jobSheetVoidNote}</span>
+        <span className="text-warning-ink font-medium">Reprint needed</span>{" "}
+        <span className="text-muted-foreground">{d.jobSheetVoidNote}</span>
       </>
     );
   }
@@ -780,7 +780,6 @@ export function BoardDecisionTable({
       ? [
           {
             header: "Decision",
-            wrap: true,
             className: "min-w-40",
             cell: (d: BoardDecision) => (
               <span className="font-medium" data-testid={`decision-${d.woNo}`}>
@@ -800,7 +799,6 @@ export function BoardDecisionTable({
       : []),
     {
       header: "Job sheet",
-      wrap: true,
       ...(withStatus ? { priority: 1 as const } : {}),
       cell: (d) => (
         <span data-testid={`job-sheet-${d.woNo}`}>
@@ -813,7 +811,6 @@ export function BoardDecisionTable({
       ? [
           {
             header: "Notes and questions",
-            wrap: true,
             cell: (d: BoardDecision) =>
               notesOf(d).length === 0 && questionsAndAnswers(d).length === 0 ? (
                 <OneLine />
@@ -835,7 +832,6 @@ export function BoardDecisionTable({
           {
             header: "Outcome",
             priority: 1 as const,
-            wrap: true,
             cell: (d: BoardDecision) => <Outcome decision={d} />,
           },
         ]

@@ -1111,7 +1111,7 @@ function DueCell({
       )}
     >
       {formatDate(due)}
-      <span className="text-muted-foreground ml-1.5 text-xs font-normal">
+      <span data-aside="note" className="text-muted-foreground ml-1.5 text-xs font-normal">
         {formatDue(due, today)}
       </span>
     </span>

@@ -500,7 +500,6 @@ function NumberInput({
   return (
     <PriceInput
       twin={twin}
-      stacked
       type="number"
       inputMode="decimal"
       min={0}

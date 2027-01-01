@@ -247,7 +247,6 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
             >
               <PriceInput
                 twin={cadTwin(priceIn)}
-                stacked
                 id={`${id}-price`}
                 value={price}
                 inputMode="decimal"

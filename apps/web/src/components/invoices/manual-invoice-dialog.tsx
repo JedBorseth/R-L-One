@@ -54,10 +54,10 @@ import { TaxReasons } from "@/components/invoices/invoice-tax-reasons";
 import { type LineItem, LineItemPicker } from "@/components/invoices/line-item-picker";
 import type { RebilledLine } from "@/components/invoices/rebill";
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
+import { moneyIn } from "@/components/money-in";
 import { PriceInput } from "@/components/price-input";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
-import { StackedMoney } from "@/components/stacked-money";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -1203,17 +1203,17 @@ function Lines({
         <div>
           <div className="mb-2 text-sm font-medium">Lines</div>
           <div className="overflow-x-auto rounded-lg border">
-            <table className={cn("w-full text-sm", condensedTable)}>
+            <table data-many-lines="" className={cn("w-full text-sm", condensedTable)}>
               <thead className="bg-muted/40 text-muted-foreground text-xs">
                 <tr className="[&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
                   {/* Least widths, so a US$ line's two amounts don't squeeze the boxes shut. */}
                   <th className="w-44 min-w-36 pl-3 text-left">Part or charge</th>
-                  <th className="min-w-52 text-left">Description</th>
+                  <th className="min-w-44 text-left">Description</th>
                   <th className="w-24 min-w-24 text-right">Quantity</th>
                   <th className="w-32 min-w-32 text-right">Price</th>
                   <th className="w-28 min-w-24 text-left">Per</th>
-                  <th className="w-44 min-w-40 text-left">Tax</th>
-                  <th className="w-28 min-w-28 text-right">
+                  <th className="w-40 min-w-32 text-left">Tax</th>
+                  <th className="w-28 min-w-24 text-right">
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <button
@@ -1489,13 +1489,7 @@ function Lines({
                       </td>
                       <td className="pt-3 text-right tabular">
                         <form.Subscribe selector={(s) => s.values.lines[i]}>
-                          {(line) =>
-                            line ? (
-                              <StackedMoney value={lineGoods(units, line)} currency={currency} />
-                            ) : (
-                              "—"
-                            )
-                          }
+                          {(line) => (line ? moneyIn(lineGoods(units, line), currency) : "—")}
                         </form.Subscribe>
                       </td>
                       <td>
@@ -1556,7 +1550,6 @@ function NumberCell({
       {(field) => (
         <PriceInput
           twin={cadTwin(currency)}
-          stacked
           type="number"
           inputMode="decimal"
           aria-label={label}

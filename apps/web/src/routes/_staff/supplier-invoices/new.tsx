@@ -19,6 +19,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SearchFilter } from "@/components/filters";
 import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PriceInput } from "@/components/price-input";
@@ -473,7 +474,7 @@ function AllocateInvoicePage() {
       priority: 1,
       cell: (r) => (
         <>
-          {formatMoneyIn(
+          {moneyIn(
             r.sheetFt2 ? round4((r.unitCost / r.sheetFt2) * 1000) : r.unitCost,
             buying(r),
             price,
@@ -488,7 +489,7 @@ function AllocateInvoicePage() {
     },
     {
       header: "PO value",
-      cell: (r) => formatMoneyIn(r.unallocatedValue, buying(r)),
+      cell: (r) => moneyIn(r.unallocatedValue, buying(r)),
       numeric: true,
       sort: (r) => r.unallocatedValue,
     },
@@ -525,7 +526,6 @@ function AllocateInvoicePage() {
         return (
           <PriceInput
             twin={cadTwin(buying(r))}
-            stacked
             decimals={2}
             aria-label={`Invoiced value, ${what(r)}`}
             className="h-8 w-28 text-right"
@@ -544,7 +544,7 @@ function AllocateInvoicePage() {
         const pick = picks.get(r.grnLineId);
         if (!pick) return "";
         const variance = round2(invoicedOf(r, pick) - poValueOf(r, quantityOf(r, pick)));
-        return Math.abs(variance) >= 0.005 ? formatMoneyIn(variance, buying(r)) : "";
+        return Math.abs(variance) >= 0.005 ? moneyIn(variance, buying(r)) : "";
       },
       numeric: true,
     },
@@ -773,7 +773,7 @@ function AllocateInvoicePage() {
                           {
                             header: "Value",
                             numeric: true,
-                            cell: (c) => formatMoneyIn(c.value, buying(c)),
+                            cell: (c) => moneyIn(c.value, buying(c)),
                             sort: (c) => c.value,
                           },
                           {
@@ -1094,7 +1094,6 @@ function BilledAhead({
                     return (
                       <PriceInput
                         twin={cadTwin(buying(l))}
-                        stacked
                         decimals={2}
                         aria-label={`Value billed, ${name(l)}`}
                         className="h-8 w-28 text-right"
