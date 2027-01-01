@@ -26,7 +26,7 @@ The list shows each type, how many dies in use have it, and whether it is **Acti
   of that type shows the new name at once.
 - **Reorder**: press the up and down arrows to move a type. The die form lists them in this
   order.
-- **Retire**: press **Retire**. A retired type stays on the dies that already have it, marked
+- **Retire**: press **Retire**. When dies have the type it says how many and asks first. A retired type stays on the dies that already have it, marked
   "(retired)" on their form, but can't be picked for another die. **Bring back** makes it
   pickable again.
 

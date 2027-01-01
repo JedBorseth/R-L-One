@@ -29,6 +29,8 @@ see costs).
 - "No reason given" collects downtime booked without a reason. Ask operators to pick one.
 - Cost is the down hours at the machine's standard rates: the operation's crew at the labour
   rate, plus the fixed overhead rate.
+- A machine with no labour rate has its crew left out of the cost. A note above the report, on the print
+  and in the CSV names those machines.
 - Reasons are kept in Setup → Code tables → Downtime reasons.
 
 ## Coming from the old system

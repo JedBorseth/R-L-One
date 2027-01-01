@@ -4,6 +4,7 @@ import {
   NumberSequence,
   ReferenceCode,
   type ReferenceCodeKind,
+  type ReferenceCodeUse,
   referenceAttributesSchema,
   singleDefaultKinds,
   ValidationFailed,
@@ -14,6 +15,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { canonical } from "../shared/canonical.ts";
+import { codeUses } from "./codeUses.ts";
 
 const decodeCodes = Schema.decodeUnknownEffect(Schema.Array(ReferenceCode));
 const decodeSequences = Schema.decodeUnknownEffect(Schema.Array(NumberSequence));
@@ -53,6 +55,8 @@ export interface ListReferenceCodesInput {
 export interface UpsertReferenceCodeInput {
   readonly kind: ReferenceCodeKind;
   readonly code: string;
+  /** Refused when the table has the code already. */
+  readonly create?: boolean;
   readonly description?: string;
   readonly attributes?: { readonly [key: string]: unknown };
   /** What the form opened with: an attribute not changed since keeps what is saved now. */
@@ -93,6 +97,11 @@ export class ReferenceRepo extends Context.Service<
       code: string,
       active: boolean,
     ) => Effect.Effect<ReferenceCode, NotFound>;
+    /** What still uses a code, most first. */
+    readonly uses: (
+      kind: ReferenceCodeKind,
+      code: string,
+    ) => Effect.Effect<ReadonlyArray<ReferenceCodeUse>>;
     readonly listSequences: Effect.Effect<ReadonlyArray<NumberSequence>>;
     readonly setSequence: (
       name: string,
@@ -157,10 +166,15 @@ export class ReferenceRepo extends Context.Service<
         function* (input: UpsertReferenceCodeInput) {
           yield* lockDefaults(input.kind);
           const existing = yield* sql`
-            SELECT attributes FROM reference_codes
+            SELECT attributes, active FROM reference_codes
             WHERE kind = ${input.kind} AND code = ${input.code}
             FOR UPDATE
           `.pipe(Effect.orDie);
+          if (input.create && existing.length > 0) {
+            return yield* new ValidationFailed({
+              message: `${input.code} is already in this table${existing[0]!.active === true ? "" : ", retired"}: nothing was changed. Use Edit on its row to change it.`,
+            });
+          }
           if (existing.length === 0) {
             const [twin] = yield* sql<{ code: string }>`
               SELECT code FROM reference_codes
@@ -357,7 +371,15 @@ export class ReferenceRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return ReferenceRepo.of({ list, get: find, upsert, setActive, listSequences, setSequence });
+      return ReferenceRepo.of({
+        list,
+        get: find,
+        upsert,
+        setActive,
+        uses: codeUses(sql),
+        listSequences,
+        setSequence,
+      });
     }),
   );
 }

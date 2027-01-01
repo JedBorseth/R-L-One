@@ -315,7 +315,7 @@ export const SUMMARY_COLUMNS = `
       WHERE tl.invoice_id = i.id AND tl.credited_line_id IS NULL
         AND tl.deposit_invoice_id IS NULL) tx
     CROSS JOIN LATERAL tax_code_problem(tx.code, tx.region, tx.country) tp
-    WHERE tp.problem IN ('no_code', 'no_rate')
+    WHERE tp.problem IN ('no_code', 'no_rate', 'retired')
        OR (tp.problem IN ('wrong_tax', 'no_place_code') AND tx.code = c.tax_code
            AND tx.code IS DISTINCT FROM tx.address_code)
     ORDER BY tp.problem IN ('no_code', 'no_rate') DESC, tx.code NULLS FIRST

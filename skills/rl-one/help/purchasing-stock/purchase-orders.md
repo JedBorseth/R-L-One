@@ -17,14 +17,18 @@ Purchasing → **Purchase orders** (type `po` in the command menu). Needs `purch
 ## What it shows
 
 - Tiles: **Open purchase orders** (and lines to receive), **Value on order** (costs only),
-  **Due this week**, and **Overdue lines** (on how many orders: chase those suppliers).
-- With costs: an **Arriving** chart (value still to receive by when it is due: Overdue, This
+  **Due this week**, and **Overdue lines** (on how many orders; the link opens the
+  [chase list](chase-late-purchase-orders.md) of the same lines).
+- With costs: an **Arriving** chart (value still to receive by when it is expected: Overdue, This
   week, Next week, In 2–4 weeks, Later, No date) and **On order by supplier** (largest balances).
 - Those figures are in Canadian dollars at each PO's exchange rate. A foreign PO with no rate
-  entered is left out, and **Value on order** says how many are.
+  entered is left out, and so is what a line with no price will cost: **Value on order** says how many
+  of each.
+- Due, overdue and arriving all go by the day a line is **expected**: the supplier's last date, or the due
+  date when they gave none.
 - [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds the
   tiles and charts away.
-- The table: **PO**, **Supplier**, **Type**, **Ordered**, **Due**, **Status**, **Sent**,
+- The table: **PO**, **Supplier**, **Type**, **Ordered**, **Expected**, **Status**, **Sent**,
   **Lines**, **Value** (costs only). **Account** (the supplier code) can be switched on.
 - **Sent** shows **Sent** and the date it was last marked sent, **Printed** and the date (marked
   printed from [Print board orders](print-board-orders.md), never marked sent), **Changed since

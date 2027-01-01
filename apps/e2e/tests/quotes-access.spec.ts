@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
+import { drawnRow } from "./long-table.ts";
 import {
   newCustomer,
   newQuote,
@@ -91,7 +92,7 @@ test("read-only staff see setup screens without edit buttons, rates or costs", a
     await page.goto("/setup/machines");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Machines");
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-    await expect(page.getByRole("row").filter({ hasText: code })).toContainText("ZZ access gluer");
+    await expect(await drawnRow(page, code)).toContainText("ZZ access gluer");
     await expect(page.getByRole("button", { name: "New machine" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: `Edit ${code}` })).toHaveCount(0);
     await expect(page.getByRole("columnheader", { name: "Labour /h" })).toHaveCount(0);

@@ -3,7 +3,7 @@ import type { OutstandingOrderLine, PurchaseOrderBookLine } from "@rl-one/domain
 import { itemNumber } from "@rl-one/domain/literals";
 import { ClientOnly } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import type * as Atom from "effect/reactivity/Atom";
+import * as Atom from "effect/reactivity/Atom";
 import type { ReactNode } from "react";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { ListHead } from "@/components/data-table/frozen";
@@ -17,7 +17,7 @@ import {
   SupplierLink,
 } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-import { homeValue, outstandingValue } from "@/components/purchasing/po-meta";
+import { hasNoPrice, homeValue, outstandingValue } from "@/components/purchasing/po-meta";
 import { QueryView } from "@/components/query-view";
 import {
   date,
@@ -29,7 +29,9 @@ import {
   todayIso,
 } from "@/lib/format";
 import { ReportActions, type ReportColumn, type ReportGrouping, ReportTable } from "./report";
+import type { ReportNote } from "./report-notes";
 import { printTable, type ReportPrint } from "./report-print";
+import { ReportNotes } from "./valuation-notes";
 
 /**
  * The order book reports (outstanding sales orders, purchase orders) on the shared report
@@ -38,6 +40,8 @@ import { printTable, type ReportPrint } from "./report-print";
  */
 
 type Rows<T> = Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<T>, unknown>>;
+
+const noNotes: Rows<ReportNote> = Atom.make(AsyncResult.success([]));
 
 export function OrderReportPage<T>({
   title,
@@ -49,6 +53,8 @@ export function OrderReportPage<T>({
   groupBy,
   parameters,
   filters,
+  notes,
+  notesFrom = noNotes,
   summary,
   empty,
 }: {
@@ -63,7 +69,11 @@ export function OrderReportPage<T>({
   /** What the report was run for, as words: printed under its name. */
   readonly parameters: ReadonlyArray<readonly [string, string]>;
   readonly filters: ReactNode;
-  /** What stands above the table: figures, and what they leave out. */
+  /** What the figures leave out: over the table, printed and in the CSV. */
+  readonly notes?: (rows: ReadonlyArray<T>) => ReadonlyArray<ReportNote>;
+  /** More of them, for a report whose rows don't say what is left out. */
+  readonly notesFrom?: Rows<ReportNote>;
+  /** What stands above the table: figures. */
   readonly summary?: ReactNode;
   readonly empty: string;
 }) {
@@ -84,10 +94,12 @@ export function OrderReportPage<T>({
               atom={atom}
               filename={name}
               columns={columns}
-              print={(rows) => ({
+              notesFrom={notesFrom}
+              print={(rows, more) => ({
                 title,
                 description,
                 parameters,
+                notes: [...more, ...(notes?.(rows) ?? [])],
                 tables: [printTable({ columns, rows, rowKey, groupBy, empty })],
               })}
             />
@@ -97,16 +109,24 @@ export function OrderReportPage<T>({
       <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
         <ListHead className="print:hidden">{filters}</ListHead>
         {summary}
+        {notesFrom !== noNotes && (
+          <QueryView atom={notesFrom} loading={null}>
+            {(more) => <ReportNotes notes={more} />}
+          </QueryView>
+        )}
         <QueryView atom={atom}>
           {(rows) => (
-            <ReportTable
-              label={title}
-              rows={rows}
-              columns={columns}
-              rowKey={rowKey}
-              groupBy={groupBy}
-              empty={empty}
-            />
+            <div className="space-y-4">
+              <ReportNotes notes={notes?.(rows) ?? []} />
+              <ReportTable
+                label={title}
+                rows={rows}
+                columns={columns}
+                rowKey={rowKey}
+                groupBy={groupBy}
+                empty={empty}
+              />
+            </div>
           )}
         </QueryView>
       </Panel>
@@ -118,21 +138,26 @@ function LoadedActions<T>({
   atom,
   filename,
   columns,
+  notesFrom,
   print,
 }: {
   readonly atom: Rows<T>;
   readonly filename: string;
   readonly columns: ReadonlyArray<ReportColumn<T>>;
-  readonly print: (rows: ReadonlyArray<T>) => ReportPrint;
+  readonly notesFrom: Rows<ReportNote>;
+  readonly print: (rows: ReadonlyArray<T>, notes: ReadonlyArray<ReportNote>) => ReportPrint;
 }) {
   const result = useAtomValue(atom);
-  const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
+  const notes = useAtomValue(notesFrom);
+  // Not before its notes: a copy never leaves out what the figures are missing.
+  const rows =
+    AsyncResult.isSuccess(result) && AsyncResult.isSuccess(notes) ? result.value : undefined;
   return (
     <ReportActions
       filename={filename}
       columns={columns}
       rows={rows}
-      print={rows ? print(rows) : undefined}
+      print={rows && AsyncResult.isSuccess(notes) ? print(rows, notes.value) : undefined}
     />
   );
 }
@@ -283,9 +308,11 @@ const homeTotal = (value: (l: PoLine) => number | null) => (lines: ReadonlyArray
     return sum + (home && l.value ? ((value(l) ?? 0) * home) / l.value : 0);
   }, 0);
 
-/** Said by the reports that total `poColumns`' money. */
-export const PO_TOTALS_NOTE =
-  "Totals are in C$ at each PO's exchange rate; a foreign PO with no rate entered is left out.";
+/** Said by the reports that total `poColumns`' money; `purchaseOrderNotes` says what is left out. */
+export const PO_TOTALS_NOTE = "Totals are in C$ at each PO's exchange rate.";
+
+/** A line nobody has put a price on yet: not known, and no $0.00. */
+const NO_PRICE = "No price";
 
 export const poColumns = {
   po: {
@@ -352,7 +379,7 @@ export const poColumns = {
   price: {
     header: "Price",
     priority: 2,
-    value: (l) => l.price,
+    value: (l) => (hasNoPrice(l) ? NO_PRICE : l.price),
     numeric: true,
     format: priceFormat,
   },
@@ -372,8 +399,8 @@ export const poColumns = {
   value: {
     header: "Value",
     priority: 2,
-    value: (l) => l.value,
-    cell: (l) => formatMoneyIn(l.value, l),
+    value: (l) => (hasNoPrice(l) ? NO_PRICE : l.value),
+    cell: (l) => (hasNoPrice(l) ? NO_PRICE : formatMoneyIn(l.value, l)),
     numeric: true,
     format: moneyFormat,
     total: homeTotal((l) => l.value),
@@ -383,10 +410,11 @@ export const poColumns = {
     header: "Outstanding value",
     priority: 2,
     value: (l) => {
+      if (hasNoPrice(l)) return NO_PRICE;
       const value = outstandingValue(l);
       return value === null ? null : Math.round(value * 100) / 100;
     },
-    cell: (l) => formatMoneyIn(outstandingValue(l), l),
+    cell: (l) => (hasNoPrice(l) ? NO_PRICE : formatMoneyIn(outstandingValue(l), l)),
     numeric: true,
     format: moneyFormat,
     total: homeTotal(outstandingValue),

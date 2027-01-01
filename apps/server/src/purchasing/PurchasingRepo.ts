@@ -130,6 +130,8 @@ export interface ListPurchaseOrderLinesInput extends Page {
   readonly salesOrderNo?: number;
   readonly status?: PurchaseOrderLineStatus;
   readonly outstandingOnly?: boolean;
+  /** Leaves cancelled lines out: nothing was bought on them. */
+  readonly notCancelled?: boolean;
   readonly dueFrom?: IsoDate;
   readonly dueTo?: IsoDate;
   /** Expected (the supplier's last date, else due) from/to, inclusive. */
@@ -1201,6 +1203,7 @@ export class PurchasingRepo extends Context.Service<
           ...(input.salesOrderNo !== undefined ? [sql`lso.order_no = ${input.salesOrderNo}`] : []),
           ...(input.status ? [sql`l.status = ${input.status}`] : []),
           ...(input.outstandingOnly ? [sql`l.status IN ('open', 'part_received')`] : []),
+          ...(input.notCancelled ? [sql`l.status <> 'cancelled'`] : []),
           ...(input.dueFrom ? [sql`l.due_on >= ${input.dueFrom}::date`] : []),
           ...(input.dueTo ? [sql`l.due_on <= ${input.dueTo}::date`] : []),
           ...(input.expectedFrom ? [sql`${expectedOn} >= ${input.expectedFrom}::date`] : []),

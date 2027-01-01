@@ -34,6 +34,7 @@ import {
   IS_SOLD,
   LANDED_COST,
   MATERIAL_COST,
+  NO_RATE_MACHINES,
   QUOTED_COST,
   SALES_VALUE,
   SOLD_QTY,
@@ -111,6 +112,7 @@ const DowntimeRow = Schema.Struct({
   downHours: Schema.Number,
   stops: Schema.Int,
   downCost: Schema.Number,
+  noLabourRate: Schema.Boolean,
 });
 const decodeDowntimeRows = Schema.decodeUnknownEffect(Schema.Array(DowntimeRow));
 const decodeRedoCosts = Schema.decodeUnknownEffect(Schema.Array(RedoCostLine));
@@ -269,6 +271,7 @@ export const valueLines = (
       stdLabourHours: (previous?.stdLabourHours ?? 0) + labourHours,
       labourValue: (previous?.labourValue ?? 0) + labourHours * line.labourRate,
       fixedOverheadValue: (previous?.fixedOverheadValue ?? 0) + machineHours * line.fixedRate,
+      noLabourRate: line.labourRate === 0,
     });
   }
   return [...byKey.values()]
@@ -539,7 +542,8 @@ export class ProductionReportRepo extends Context.Service<
                  p.part_no AS "partNo",
                  l.down_hours::float8 AS "downHours", l.stops::int AS stops,
                  round(l.down_hours * (m.labour_rate * greatest(o.operators, 1) + m.fixed_rate),
-                       2)::float8 AS "downCost"
+                       2)::float8 AS "downCost",
+                 m.labour_rate = 0 AS "noLabourRate"
           FROM lines l
           JOIN job_operations o ON o.id = l.op_id
           JOIN machines m ON m.code = o.machine_code
@@ -658,6 +662,7 @@ export class ProductionReportRepo extends Context.Service<
                    round(${sql.literal(QUOTED_COST)}, 2)::float8 AS "quotedCost",
                    round(${sql.literal(withSplits(MATERIAL_COST))}, 2)::float8 AS material,
                    round(${sql.literal(withSplits(LABOUR_COST))}, 2)::float8 AS labour,
+                   ${sql.literal(NO_RATE_MACHINES)} AS "noRateMachines",
                    round(${sql.literal(withSplits(OUTWORK_COST))}, 2)::float8 AS outwork,
                    round(${sql.literal(withSplits(LANDED_COST))}, 2)::float8 AS landed
             FROM works_orders w

@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { drawnRow } from "./long-table.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
@@ -43,7 +44,7 @@ test("keeps a machine's panel limits, extra crew, day start and tooling", async 
   const code = await createTestMachine(request, { description: "ZZ limits slotter" });
   await page.goto("/setup/machines");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  const row = page.getByRole("row").filter({ hasText: code });
+  const row = await drawnRow(page, code);
   await row.getByRole("button", { name: `Edit ${code}` }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Panel from").fill("3");

@@ -12,6 +12,7 @@ import {
   rangeText,
 } from "@/components/report/order-report";
 import type { ReportColumn } from "@/components/report/report";
+import { purchaseOrderNotes } from "@/components/report/report-notes";
 import { useAccess } from "@/lib/access";
 import { label } from "@/lib/format";
 import { day, literal, searchParams, string } from "@/lib/search-params";
@@ -80,6 +81,7 @@ function OutstandingPurchaseOrdersPage() {
       atom={atom}
       columns={columns}
       rowKey={poKey}
+      {...(showCosts ? { notes: purchaseOrderNotes } : {})}
       parameters={[
         [dateName, rangeText(search.from, search.to)],
         ["Supplier", supplierCode ?? "All"],

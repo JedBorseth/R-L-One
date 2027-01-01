@@ -27,7 +27,7 @@ Each line shows:
 | Description | What it is. |
 | Customer ref | What the customer calls the item (BOX32), from the item. |
 | Qty, Shipped, Outstanding | Ordered, shipped so far, still to ship. |
-| Value | In the order's currency: US dollars are marked USD. Hidden without `prices.view`. |
+| Outstanding value, or Line value | With **Outstanding only** ticked, what is left to ship is worth, as the dashboard adds up late lines. Otherwise the whole line's value. The CSV has both. In the order's currency: US dollars are marked USD. Hidden without `prices.view`. |
 | Due | The next date to ship (the next call-off's, for a line with call-offs). |
 | Job | Its works order. |
 | Status | Open, Late (still to ship and past its date), Complete or Cancelled. |

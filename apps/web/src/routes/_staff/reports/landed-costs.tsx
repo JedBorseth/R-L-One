@@ -4,11 +4,10 @@ import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-import { QueryView } from "@/components/query-view";
 import { codeOf, OrderReportPage } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
-import { ReportWarning } from "@/components/report/valuation-notes";
-import { addDays, date, formatMoney, formatNumber, todayIso } from "@/lib/format";
+import { noExchangeRateNotes } from "@/components/report/report-notes";
+import { addDays, date, formatMoney, todayIso } from "@/lib/format";
 import { day, searchParams, string } from "@/lib/search-params";
 import { landedCostsAtom } from "@/rpc/supplier-invoices";
 
@@ -74,17 +73,11 @@ const columns: ReadonlyArray<ReportColumn<LandedCost>> = [
 ];
 
 /** What the C$ totals leave out, and how to put it right. */
-function NoRateNote({ rows }: { readonly rows: ReadonlyArray<LandedCost> }) {
-  const without = rows.filter((r) => r.noRate).length;
-  if (without === 0) return null;
-  return (
-    <ReportWarning>
-      {without === 1 ? "One purchase order is" : `${formatNumber(without)} purchase orders are`} in
-      another currency, or {without === 1 ? "has" : "have"} a charge that is, with no exchange rate:
-      not in the landed total. Enter the rate on the purchase order.
-    </ReportWarning>
-  );
-}
+const landedNotes = (rows: ReadonlyArray<LandedCost>) =>
+  noExchangeRateNotes(rows.filter((r) => r.noRate).length, [
+    "purchase order, or a charge on it,",
+    "purchase orders, or charges on them,",
+  ]);
 
 /** Purchase orders with freight, duty, a tariff or another charge, and what their goods landed at. */
 function LandedCostsPage() {
@@ -102,11 +95,7 @@ function LandedCostsPage() {
       description="Purchase orders with charges beside the goods: on the PO itself, and freight, duty and brokerage on any supplier's invoice that names it. Goods count at what was billed, and at the PO price until they are. In Canadian dollars, before tax."
       filename="landed-costs"
       atom={atom}
-      summary={
-        <QueryView atom={atom} loading={null}>
-          {(rows) => <NoRateNote rows={rows} />}
-        </QueryView>
-      }
+      notes={landedNotes}
       columns={columns}
       rowKey={(r) => String(r.poNo)}
       groupBy={bySupplier}

@@ -369,6 +369,10 @@ layer(
         expect(
           yield* reference.taxForShipTo({ customerCode, region: "NS", country: "CA" }),
         ).toEqual({ taxCode, basis: "none", problem: "no_place_code", placeTaxCode: null });
+        // The customer's own code, retired, still taxes them, and says so.
+        yield* reference.setReferenceCodeActive({ kind: "tax_code", code: taxCode, active: false });
+        const home = { customerCode, region: "AB", country: "CA" };
+        expect(yield* reference.taxForShipTo(home)).toMatchObject({ taxCode, problem: "retired" });
         const unknown = yield* reference
           .saveProvinceTaxCodes({ codes: [{ place: "PE", taxCode: hst }] })
           .pipe(Effect.flip);

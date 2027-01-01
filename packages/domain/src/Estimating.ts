@@ -926,6 +926,8 @@ export class EstimatingRpcs extends RpcGroup.make(
   Rpc.make("upsertFlute", {
     payload: {
       code: FluteCode,
+      /** Adding a flute: refused when the code is taken, so it can't write over that one. */
+      create: Schema.optionalKey(Schema.Boolean),
       description: Schema.optionalKey(Schema.String),
       glueFlap16ths: Schema.optionalKey(Sixteenths),
       thickness16ths: Schema.optionalKey(Sixteenths),
@@ -937,6 +939,7 @@ export class EstimatingRpcs extends RpcGroup.make(
       cellDiffTo16ths: Schema.optionalKey(Sixteenths),
     },
     success: Flute,
+    error: AlreadyExists,
   }),
 
   Rpc.make("listStyles", {

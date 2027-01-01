@@ -44,10 +44,14 @@ test("adds a driver and a truck that starts its trips with that driver", async (
   await expect(row).toContainText(`ZZ Driver ${driverCode}`);
 
   // The usual driver of a truck in use can't be retired.
+  const asks = page.getByRole("alertdialog");
   await page.getByRole("button", { name: `Retire ${driverCode}` }).click();
-  await expect(page.getByText(/is the usual driver of/)).toBeVisible();
+  await asks.getByRole("button", { name: "Retire", exact: true }).click();
+  await expect(asks.getByText(/is the usual driver of/)).toBeVisible();
+  await asks.getByRole("button", { name: "Cancel" }).click();
 
   await page.getByRole("button", { name: `Retire ${truckCode}` }).click();
+  await asks.getByRole("button", { name: "Retire", exact: true }).click();
   await expect(page.getByRole("row").filter({ hasText: truckCode })).toHaveCount(0);
   await page.getByLabel("Include retired").check();
   await expect(page.getByRole("row").filter({ hasText: truckCode })).toContainText("Inactive");

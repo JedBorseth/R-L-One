@@ -346,6 +346,10 @@ export class EmptyPalletRepo extends Context.Service<
             return yield* new AlreadyExists({ entity: "PalletSize", key: twins[0].code });
           }
 
+          if (input.create && existing) {
+            return yield* new AlreadyExists({ entity: "PalletSize", key: code });
+          }
+
           const weight =
             input.weightKg === undefined
               ? sql`attributes`

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { csvColumnsOf } from "../src/components/data-table/export-context.ts";
 import { salesOrderCsvColumns } from "../src/components/exports/list-columns.ts";
 import { type ReportColumn, reportCsv } from "../src/components/report/report.tsx";
+import { noLabourRateNotes } from "../src/components/report/report-notes.ts";
 import { cents, csvOf, toCsv } from "../src/lib/csv.ts";
 import { formatMoney, price } from "../src/lib/format.ts";
 
@@ -45,6 +46,14 @@ describe("CSV export", () => {
     ];
     expect(reportCsv(columns, [12.34567891])).toBe(
       "Value,Price,Qty\r\n12.35,12.34567891,12.34567891\r\n",
+    );
+  });
+
+  it("says under the rows what the figures leave out", () => {
+    const columns: ReadonlyArray<ReportColumn<number>> = [{ header: "Labour", value: (n) => n }];
+    const notes = noLabourRateNotes(["ZZGLU", "ZZGLU"], "its labour reads $0.00");
+    expect(reportCsv(columns, [0], notes)).toBe(
+      'Labour\r\n0\r\n\r\n"Note: 1 machine has no labour rate, so its labour reads $0.00. Set the rate in Setup, Machines: ZZGLU."\r\n',
     );
   });
 

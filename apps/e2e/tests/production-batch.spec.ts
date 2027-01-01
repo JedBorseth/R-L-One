@@ -2,6 +2,7 @@ import { type APIRequestContext, expect, type Locator, type Page, test } from "@
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { drop } from "./drag.ts";
+import { drawnRow } from "./long-table.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine, newJob, rpc, stubPrint } from "./print-helpers.ts";
 
@@ -181,7 +182,7 @@ test("keeps a machine's alternates in order with their sheet widths", async ({ p
   const alternate = await createTestMachine(request, { description: "ZZ alternate slotter" });
   await page.goto("/setup/machines");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  const row = page.getByRole("row").filter({ hasText: machine });
+  const row = await drawnRow(page, machine);
   await row.getByRole("button", { name: `Edit ${machine}` }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Add alternate" }).click();

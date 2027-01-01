@@ -14,7 +14,13 @@ import { PartLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { totalValueText, ValuationNotes, valueText } from "@/components/report/valuation-notes";
+import { valuationNotes } from "@/components/report/report-notes";
+import {
+  NoCostOnlyButton,
+  ReportNotes,
+  totalValueText,
+  valueText,
+} from "@/components/report/valuation-notes";
 import { isBelowMinimum } from "@/components/stock/below-minimum";
 import { PartNo } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
@@ -299,8 +305,9 @@ function ValuationPage() {
                     across {qty(valuation.lines.length)} parts
                   </span>
                 </p>
-                <ValuationNotes
-                  valuation={valuation}
+                <ReportNotes notes={valuationNotes(valuation, search.noCost ?? false)} />
+                <NoCostOnlyButton
+                  noCostLines={valuation.noCostLines}
                   noCostOnly={search.noCost ?? false}
                   onNoCostOnly={(only) => setSearch({ noCost: only || undefined })}
                 />

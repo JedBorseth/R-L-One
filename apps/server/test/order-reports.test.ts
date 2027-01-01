@@ -354,6 +354,15 @@ layer(TestLive)("order reports", (it) => {
       });
       yield* purchasing.completePurchaseOrderLine({ id: early.lines[0]!.id });
 
+      // A cancelled line is no money spent: neither in the range nor in the total.
+      const dropped = yield* purchasing.createPurchaseOrder({
+        type: "sundry",
+        supplierCode,
+        orderDate: "2034-01-10" as IsoDate,
+        lines: [{ description: "Tape", quantity: 1, price: 999, dueOn: "2034-02-10" as IsoDate }],
+      });
+      yield* purchasing.cancelPurchaseOrder({ poNo: dropped.poNo });
+
       const placed = yield* reports.purchaseOrderReport({
         dateBasis: "ordered",
         from: "2034-01-01" as IsoDate,
