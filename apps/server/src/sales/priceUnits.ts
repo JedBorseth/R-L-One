@@ -48,25 +48,29 @@ const findUnit = (sql: SqlClient.SqlClient, code: string) =>
     Effect.orDie,
   );
 
-/** `code` when it counts pieces, else `otherwise`. */
-const pieceUnitOr = (sql: SqlClient.SqlClient, code: string, otherwise: string) =>
+/** `code` when it counts pieces, else what `otherwise` says. */
+const pieceUnitOr = (
+  sql: SqlClient.SqlClient,
+  code: string,
+  otherwise: (unit: PriceUnit) => string,
+) =>
   PIECE_UNITS.has(code)
     ? Effect.succeed(code)
-    : findUnit(sql, code).pipe(Effect.map((unit) => (isPieceUnit(unit) ? code : otherwise)));
+    : findUnit(sql, code).pipe(Effect.map((unit) => (isPieceUnit(unit) ? code : otherwise(unit))));
 
 /**
  * The unit to bill a charge in. Its quantity is in its own unit, so one that measures is billed
- * each and comes to the same money: 3 pallets at $45, 2 tonnes at $100.
+ * each and comes to the same money: 3 pallets at $45, 2 tonnes at $100. One set up as a lot stays one.
  */
 export const chargeUnit = (sql: SqlClient.SqlClient, code: string): Effect.Effect<string> =>
-  pieceUnitOr(sql, code, "EAC");
+  pieceUnitOr(sql, code, (unit) => (unit.perValue === 0 ? "LOT" : "EAC"));
 
 /**
  * The unit to price an item in when asked for it per `code`. One that measures prices it per
  * 1,000 pieces, as a price typed per that unit becomes (`typedLinePrice`).
  */
 export const asPieceUnit = (sql: SqlClient.SqlClient, code: string): Effect.Effect<string> =>
-  pieceUnitOr(sql, code, "THO");
+  pieceUnitOr(sql, code, () => "THO");
 
 /** Refuses a unit that does not count pieces, for an item's price unit. */
 export const requirePieceUnit = Effect.fn("priceUnits.requirePieceUnit")(function* (
