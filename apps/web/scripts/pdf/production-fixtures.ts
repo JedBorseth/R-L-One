@@ -546,6 +546,97 @@ export const partition = sheet({
   ],
 });
 
+const PARTITION_12 = [
+  { key: "long", label: "Long pieces", perUnit: 2, slots: 3 },
+  { key: "short", label: "Short pieces", perUnit: 3, slots: 2 },
+] as const;
+
+/** A slotted partition cut from sheets of whole ones, 4 a sheet. */
+export const partitionTogether = sheet({
+  ...partition,
+  woNo: 990130,
+  partNo: "ZZACME-PART12",
+  description: "12 cell - 3 x 4 partition (4 x 3 cells), 12 x 10 x 10 in",
+  length16ths: 192,
+  width16ths: 160,
+  depth16ths: 160,
+  blankWidth16ths: 160,
+  blankLength16ths: 192,
+  partition: {
+    cells: "12 cell - 4 x 3",
+    method: "slotted",
+    together: true,
+    dieTrimIn: 0,
+    pieces: PARTITION_12.map((p) => ({ ...p, heightIn: 10, lengthIn: p.key === "long" ? 12 : 10 })),
+    sheets: [
+      {
+        key: "set",
+        label: "Whole partitions",
+        widthIn: 40,
+        lengthIn: 54,
+        up: 4,
+        stock: false,
+        rollWidthIn: null,
+        dieWidthIn: null,
+        dieLengthIn: null,
+      },
+    ],
+  },
+  board: board({
+    sheetDeckle16ths: 640,
+    sheetChop16ths: 864,
+    numberUp: 4,
+    sheetsRequired: 375,
+    msf: 5.63,
+  }),
+});
+
+/** A chipboard partition given in millimetres (400 × 300.5 × 250), die cut 3 whole ones a sheet. */
+export const partitionDieCut = sheet({
+  ...partitionTogether,
+  woNo: 990131,
+  partNo: "ZZACME-PARTMM",
+  description: "12 cell - 3 x 4 partition (4 x 3 cells), 400 x 300.5 x 250 mm",
+  length16ths: 252,
+  width16ths: 189,
+  depth16ths: 157,
+  blankWidth16ths: 157,
+  blankLength16ths: 252,
+  dieCut: true,
+  dieRef: "ZZD-333",
+  partition: {
+    cells: "12 cell - 4 x 3",
+    method: "diecut",
+    together: true,
+    dieTrimIn: 0.5,
+    pieces: PARTITION_12.map((p) => ({
+      ...p,
+      heightIn: 9.8425,
+      lengthIn: p.key === "long" ? 15.748 : 11.831,
+    })),
+    sheets: [
+      {
+        key: "set",
+        label: "Whole partitions",
+        widthIn: 40.37,
+        lengthIn: 52.241,
+        up: 3,
+        stock: false,
+        rollWidthIn: null,
+        dieWidthIn: 39.37,
+        dieLengthIn: 51.241,
+      },
+    ],
+  },
+  board: board({
+    sheetDeckle16ths: 646,
+    sheetChop16ths: 836,
+    numberUp: 3,
+    sheetsRequired: 500,
+    msf: 7.32,
+  }),
+});
+
 /** An old partition: words and a stand-in size, no piece list and no steps. */
 export const partitionNoPieces = sheet({
   woNo: 990120,

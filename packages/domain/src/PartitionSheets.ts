@@ -110,6 +110,125 @@ export const partitionNest = (
   return across.up > along.up ? across : along;
 };
 
+/** A piece as it lies on its sheet, inches from the sheet's corner: `x`, `w` across its width. */
+export interface PartitionLaidPiece {
+  readonly key: PartitionPieceKey;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly l: number;
+}
+
+/** A sheet of a partition's list with every piece where it is cut, for a drawing of it. */
+export interface PartitionSheetPlan {
+  /** The die's place on a die cut sheet; null when slotted, or its size is not on the item. */
+  readonly die: {
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly l: number;
+  } | null;
+  readonly pieces: ReadonlyArray<PartitionLaidPiece>;
+}
+
+/** Sizes on file are rounded, the sheet's to the sixteenth. */
+const ROUNDING_IN = 1 / 16;
+
+/** The strips of a layout of whole partitions, its long pieces first in each. */
+const laidSets = (
+  lay: PartitionSetLayout,
+  h: number,
+  longL: number,
+  shortL: number,
+): ReadonlyArray<PartitionLaidPiece> => {
+  const out: Array<PartitionLaidPiece> = [];
+  let strip = 0;
+  for (const pattern of lay.patterns) {
+    for (let n = 0; n < pattern.n; n++, strip++) {
+      let at = 0;
+      for (let i = 0; i < pattern.long + pattern.short; i++) {
+        const key = i < pattern.long ? "long" : "short";
+        const size = key === "long" ? longL : shortL;
+        out.push(
+          lay.run === "length"
+            ? { key, x: strip * h, y: at, w: h, l: size }
+            : { key, x: at, y: strip * h, w: size, l: h },
+        );
+        at += size;
+      }
+    }
+  }
+  return out;
+};
+
+/**
+ * Where each piece lies on a sheet of the item's list, `up` of them as the list says: whole
+ * partitions in the strips `partitionNest` puts in words, or rows of one kind of piece. Null when
+ * that many do not fit as listed, so nothing is drawn that is not so.
+ */
+export const partitionSheetPlan = (
+  p: SpecPartition,
+  s: SpecPartitionSheet,
+): PartitionSheetPlan | null => {
+  if (!(s.widthIn > 0 && s.lengthIn > 0 && s.up > 0)) return null;
+  const die =
+    p.method === "diecut" && s.dieWidthIn !== null && s.dieLengthIn !== null
+      ? { w: s.dieWidthIn, l: s.dieLengthIn }
+      : null;
+  const area = die ?? { w: s.widthIn, l: s.lengthIn };
+  const laid = (slack: number): ReadonlyArray<PartitionLaidPiece> | null => {
+    const [W, L] = [area.w + slack, area.l + slack];
+    if (s.key === "set") {
+      const long = pieceOf(p, "long");
+      const short = pieceOf(p, "short");
+      const h = Math.max(0, ...p.pieces.map((x) => x.heightIn));
+      const set = {
+        h,
+        longL: long?.lengthIn ?? 0,
+        longN: long?.perUnit ?? 0,
+        shortL: short?.lengthIn ?? 0,
+        shortN: short?.perUnit ?? 0,
+      };
+      // The layout in words when it gives this many, else one that gives just this many.
+      for (const asked of [0, s.up]) {
+        for (const run of ["length", "width"] as const) {
+          const lay = partitionSetsOnSheet(set, W, L, asked, [run]);
+          if (lay.sets === s.up) return laidSets(lay, h, set.longL, set.shortL);
+        }
+      }
+      return null;
+    }
+    const piece = p.pieces.find((x) => x.key === s.key);
+    if (!piece) return null;
+    const ways = [
+      { w: piece.heightIn, l: piece.lengthIn },
+      { w: piece.lengthIn, l: piece.heightIn },
+    ].map((size) => {
+      const fit = strips(size.w, size.l, W, L);
+      return { ...size, ...fit, up: fit.across * fit.along };
+    });
+    const way = ways.find((x) => x.up === s.up) ?? ways.find((x) => x.up > s.up);
+    return way
+      ? Array.from({ length: s.up }, (_, i) => ({
+          key: piece.key,
+          x: Math.floor(i / way.along) * way.w,
+          y: (i % way.along) * way.l,
+          w: way.w,
+          l: way.l,
+        }))
+      : null;
+  };
+  const pieces = laid(0) ?? laid(ROUNDING_IN);
+  if (!pieces) return null;
+  // In the middle of the sheet, as the die is.
+  const dx = (s.widthIn - Math.max(...pieces.map((x) => x.x + x.w))) / 2;
+  const dy = (s.lengthIn - Math.max(...pieces.map((x) => x.y + x.l))) / 2;
+  return {
+    die: die && { x: (s.widthIn - die.w) / 2, y: (s.lengthIn - die.l) / 2, ...die },
+    pieces: pieces.map((x) => ({ ...x, x: x.x + dx, y: x.y + dy })),
+  };
+};
+
 /**
  * Partitions on a sheet for a partition cut together, as `blanksOnSheet` answers for a blank;
  * null for any other item, whose blank says how many fit. Its blank is one long piece, which

@@ -14,17 +14,26 @@ import {
   View,
 } from "@react-pdf/renderer";
 import type { DocketType, InnerSleeveGeometry, JobSheet } from "@rl-one/domain";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
   DIE_SHEET_TEXT,
+  type DieSheetDrawing,
   dieOnSheet,
   dieSheetDrawing,
   hasDieSheet,
+  LONG_SHADE,
+  partitionSheetDrawings,
   pieceLabel,
+  stackDrawings,
 } from "@/components/production/die-on-sheet";
 import { boardLiner, isChipboard, isKit, productShape } from "@/components/production/docket-facts";
 import type { LaminatedInner } from "@/components/production/laminate-inner";
-import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
+import {
+  type PartitionPiece,
+  partitionPieces,
+  spaceLabelWidth,
+  spaceMm,
+} from "@/components/production/partition-pieces";
 import {
   flapsOf,
   isHalfSlotted,
@@ -226,6 +235,7 @@ function Dim({
   rotate,
   small,
   inchesOnly,
+  mm: given,
 }: {
   readonly x: number;
   readonly y: number;
@@ -234,10 +244,12 @@ function Dim({
   readonly rotate?: boolean;
   readonly small?: boolean;
   readonly inchesOnly?: boolean | undefined;
+  /** The millimetres, when the size was given in them. */
+  readonly mm?: number | undefined;
 }) {
   const fs = small ? DIM_SMALL : DIM_TEXT;
   const inches = inchText(size);
-  const mm = inchesOnly ? "" : String(toMm(size));
+  const mm = inchesOnly ? "" : String(given ?? toMm(size));
   // Laid out by hand: react-pdf drops the space that starts a second tspan and anchors the
   // pair as if it were the first alone.
   const mmSize = fs * 0.85;
@@ -344,16 +356,31 @@ function OverallDims({
   w,
   h,
   inchesOnly,
+  mm,
 }: {
   readonly p: Plan;
   readonly w: number;
   readonly h: number;
   readonly inchesOnly?: boolean;
+  readonly mm?: { readonly w: number; readonly h: number };
 }) {
   return (
     <>
-      <Dim x={p.x0 + (w * p.k) / 2} y={p.y0 + h * p.k + 16} size={w} inchesOnly={inchesOnly} />
-      <Dim x={p.x0 - 15} y={p.y0 + (h * p.k) / 2} size={h} rotate inchesOnly={inchesOnly} />
+      <Dim
+        x={p.x0 + (w * p.k) / 2}
+        y={p.y0 + h * p.k + 16}
+        size={w}
+        inchesOnly={inchesOnly}
+        mm={mm?.w}
+      />
+      <Dim
+        x={p.x0 - 15}
+        y={p.y0 + (h * p.k) / 2}
+        size={h}
+        rotate
+        inchesOnly={inchesOnly}
+        mm={mm?.h}
+      />
     </>
   );
 }
@@ -364,11 +391,14 @@ function PartLabels({
   parts,
   side,
   along,
+  mm,
 }: {
   readonly p: Plan;
   readonly parts: ReadonlyArray<number>;
   readonly side: "top" | "right";
   readonly along: number;
+  /** Each part's millimetres, when they are equal parts of a size given in them. */
+  readonly mm?: number;
 }) {
   let at = 0;
   return (
@@ -379,7 +409,17 @@ function PartLabels({
         const room = part * p.k;
         if (side === "top") {
           if (room < 48) return null;
-          return <Dim key={i} x={p.x0 + mid * p.k} y={p.y0 - 11} size={part} small={room < 84} />;
+          return (
+            <Dim
+              key={i}
+              x={p.x0 + mid * p.k}
+              y={p.y0 - 11}
+              size={part}
+              small={room < 84}
+              mm={mm}
+              inchesOnly={mm !== undefined && spaceLabelWidth(part, mm) > room}
+            />
+          );
         }
         if (room < 14) return null;
         return (
@@ -1109,8 +1149,8 @@ const partitionPieceDrawing = (piece: PartitionPiece, k: number, tint: BoardTint
         <Label x={X(l / 2)} y={labelY + 17} size={DIM_SMALL} halo>
           {slotText}
         </Label>
-        <PartLabels p={p} parts={piece.spaces16ths} side="top" along={l} />
-        <OverallDims p={p} w={l} h={h} />
+        <PartLabels p={p} parts={piece.spaces16ths} side="top" along={l} mm={spaceMm(piece)} />
+        <OverallDims p={p} w={l} h={h} mm={{ w: piece.lengthMm, h: piece.heightMm }} />
       </>
     ),
   };
@@ -1160,87 +1200,127 @@ const partitionStrip = (sheet: JobSheet, tint: BoardTint): FigureSpec | null => 
 
 const dieSheetLayout = (sheet: JobSheet, tint: BoardTint): FigureSpec | null => {
   const d = dieSheetDrawing(sheet);
-  if (!d) return null;
+  return d && cutSheets(sheet, [d], tint);
+};
+
+/** Sheets and what is cut from each, one above the other. */
+const cutSheets = (
+  sheet: JobSheet,
+  drawings: ReadonlyArray<DieSheetDrawing>,
+  tint: BoardTint,
+): FigureSpec => {
+  const all = stackDrawings(drawings);
   return {
     key: "sheet",
-    caption: d.caption,
-    width: d.width,
-    height: d.height,
+    caption: all.caption,
+    width: all.width,
+    height: all.height,
     flute: "vertical",
     body: (id) => (
       <>
-        <Rect
-          x={d.sheet.x}
-          y={d.sheet.y}
-          width={d.sheet.w}
-          height={d.sheet.h}
-          fill="#ebe6df"
-          {...cutStyle}
-        />
-        <Path d={d.trim} fill={INK} fillOpacity={0.28} fillRule="evenodd" />
-        <FluteFill
-          id={`${id}-flute`}
-          direction="vertical"
-          tint={tint}
-          box={d}
-          shapes={d.pieces.map((b) => (
-            <Rect key={`${b.x},${b.y}`} x={b.x} y={b.y} width={b.w} height={b.h} />
-          ))}
-        />
-        {d.pieces.map((b) => (
-          <Rect
-            key={`${b.x},${b.y}`}
-            x={b.x}
-            y={b.y}
-            width={b.w}
-            height={b.h}
-            fill="none"
-            stroke={INK}
-            strokeWidth={1.1}
-          />
+        {all.drawings.map((d, i) => (
+          <Fragment key={d.sheet.y}>{cutSheet(sheet, d, tint, `${id}-${i}`)}</Fragment>
         ))}
-        <Rect
-          x={d.die.x}
-          y={d.die.y}
-          width={d.die.w}
-          height={d.die.h}
-          fill="none"
-          stroke={INK}
-          strokeWidth={1.4}
-          strokeDasharray="5 3"
-        />
-        <PrintedMark sheet={sheet} x={d.die.x} y={d.die.y} w={d.die.w} h={d.die.h} />
-        {d.pieceNote && (
-          <>
-            <Label x={d.pieceNote.x} y={d.pieceNote.y} size={DIM_SMALL} halo>
-              {d.pieceNote.text}
-            </Label>
-            <Label x={d.pieceNote.x} y={d.pieceNote.y + 16} size={DIM_TEXT} weight={600} halo>
-              {d.pieceNote.size}
-            </Label>
-          </>
-        )}
-        {d.lines.map((line) => (
-          <Line key={Object.values(line).join()} {...line} stroke={INK} strokeWidth={0.9} />
-        ))}
-        {d.labels.map((l) => {
-          const label = (
-            <Label x={l.x} y={l.y} size={DIE_SHEET_TEXT} weight={l.bold ? 700 : 500} halo>
-              {l.text}
-            </Label>
-          );
-          return (
-            <G
-              key={`${l.x},${l.y}`}
-              {...(l.rotate ? { transform: `rotate(-90 ${l.x} ${l.y})` } : {})}
-            >
-              {label}
-            </G>
-          );
-        })}
       </>
     ),
   };
+};
+
+const cutSheet = (sheet: JobSheet, d: DieSheetDrawing, tint: BoardTint, id: string) => {
+  const { die } = d;
+  return (
+    <>
+      <Rect
+        x={d.sheet.x}
+        y={d.sheet.y}
+        width={d.sheet.w}
+        height={d.sheet.h}
+        fill="#ebe6df"
+        {...cutStyle}
+      />
+      {d.trim !== "" && <Path d={d.trim} fill={INK} fillOpacity={0.28} fillRule="evenodd" />}
+      <FluteFill
+        id={`${id}-flute`}
+        direction="vertical"
+        tint={tint}
+        box={{ width: d.sheet.x + d.sheet.w, height: d.sheet.y + d.sheet.h }}
+        shapes={d.pieces.map((b) => (
+          <Rect key={`${b.x},${b.y}`} x={b.x} y={b.y} width={b.w} height={b.h} />
+        ))}
+      />
+      {d.pieces.map((b) => (
+        <Rect
+          key={`${b.x},${b.y}`}
+          x={b.x}
+          y={b.y}
+          width={b.w}
+          height={b.h}
+          fill="none"
+          stroke={INK}
+          strokeWidth={1.1}
+        />
+      ))}
+      {d.shaded.map((b) => (
+        <Rect
+          key={`${b.x},${b.y}`}
+          x={b.x}
+          y={b.y}
+          width={b.w}
+          height={b.h}
+          fill={INK}
+          fillOpacity={LONG_SHADE}
+        />
+      ))}
+      {d.names.map((n) => (
+        <Label key={n.text} x={n.x} y={n.y} size={DIM_TEXT} weight={600} halo>
+          {n.text}
+        </Label>
+      ))}
+      {die && (
+        <>
+          <Rect
+            x={die.x}
+            y={die.y}
+            width={die.w}
+            height={die.h}
+            fill="none"
+            stroke={INK}
+            strokeWidth={1.4}
+            strokeDasharray="5 3"
+          />
+          <PrintedMark sheet={sheet} x={die.x} y={die.y} w={die.w} h={die.h} />
+        </>
+      )}
+      {d.pieceNote && (
+        <>
+          <Label x={d.pieceNote.x} y={d.pieceNote.y} size={DIM_SMALL} halo>
+            {d.pieceNote.text}
+          </Label>
+          <Label x={d.pieceNote.x} y={d.pieceNote.y + 16} size={DIM_TEXT} weight={600} halo>
+            {d.pieceNote.size}
+          </Label>
+        </>
+      )}
+      {d.lines.map((line) => (
+        <Line key={Object.values(line).join()} {...line} stroke={INK} strokeWidth={0.9} />
+      ))}
+      {d.labels.map((l) => {
+        const label = (
+          <Label x={l.x} y={l.y} size={DIE_SHEET_TEXT} weight={l.bold ? 700 : 500} halo>
+            {l.text}
+          </Label>
+        );
+        return (
+          <G
+            key={`${l.x},${l.y}`}
+            {...(l.rotate ? { transform: `rotate(-90 ${l.x} ${l.y})` } : {})}
+          >
+            {label}
+          </G>
+        );
+      })}
+    </>
+  );
 };
 
 const sheetLayout = (sheet: JobSheet, tint: BoardTint): FigureSpec | null => {
@@ -1457,7 +1537,9 @@ export const docketFigures = (
     } else {
       figures.push(partitionStrip(sheet, tint));
     }
-    // Whole partitions on a sheet are in the band above: pieces of two sizes, not one blank.
+    // Its pieces are of two sizes, so each is drawn where it lies, not as so many of one blank.
+    const sheets = partitionSheetDrawings(sheet);
+    if (sheets.length > 0) figures.push(cutSheets(sheet, sheets, tint));
     if (manyUp && !sheet.partition) figures.push(layout);
   } else if (shape === "flat") {
     figures.push(missing ? missingFigure(MISSING.blank) : padDrawing(sheet, tint));

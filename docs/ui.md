@@ -392,16 +392,26 @@ deliberate choice and closes without asking.
 
 **While it saves.** A dialog's `SubmitButton` keeps the dialog open until the save is answered,
 so a refusal is not lost behind an Escape. A dialog that saves without one calls
-`useSavingDialog(saving)` (or puts `<KeepOpen while={saving} />` inside its content). Until then no
-box takes typing, which would show and not be saved.
+`useSavingDialog(saving)` (or puts `<KeepOpen while={saving} />` inside its content).
 
-**Enter in a long form.** In a dialog of 6 boxes or more, Enter in a plain box goes on to the next
-one, as Tab does, and from the last to the button that saves (`lib/long-form.ts`): the browser would
-save it half filled. Ctrl+Enter (⌘+Enter) saves from any box, and a short form still saves on Enter.
-A note, a drop-down and a box that searches keep their own Enter. Mark the button that saves with
-`data-save` on a page with no `<form>`. A form that is a page of its own gets this, and the
-rule above, from `{...useLongForm(saving)}` on its `<form>`; it asks before it is left with
-`LeaveGuard`.
+Until the save is answered no box of the form takes typing, which would show and not be saved. Every
+form has this by itself: the RPC client holds the form, or the dialog without one, whose button
+sent the save (`holdForSave`, `lib/pressed-button.ts`). A form that empties its boxes at the press,
+for the next scan, is marked `data-next-at-once` and is not held. A page that saves with no `<form>`,
+or asks or uploads first, adds `{...useLongForm(saving)}` to what holds its boxes.
+
+**Enter in a form.** One rule for every form and dialog, on the window (`lib/long-form.ts`): a short
+form saves, as the browser does it. Where Enter would save a form half filled (6 boxes or more, or
+boxes in the rows of a table) or do nothing (the save button is greyed out, or there is no `<form>`),
+it goes on to the next box, as Tab does, and from the last to the button that saves. Ctrl+Enter
+(⌘+Enter) saves from any box; with the button greyed out while a price is looked up, it waits a moment
+for it. After a pick from a drop-down Enter goes on too, instead of opening it
+again. A note and a box that searches keep their own Enter. On a page with no `<form>`, put
+`useLongForm` on it and mark the button that saves with `data-save`; a form that is a page of its own
+asks before it is left with `LeaveGuard`.
+
+**Where a dialog opens.** At its first box, not on a "?" or the corner × (`openAtFirstBox`). Give
+another box `autoFocus` when that is the one to start from.
 
 **Confirming destructive actions.** Deleting, cancelling, removing or replacing something
 goes through `ConfirmButton` (a button that opens the confirmation) or `ConfirmDialog` (when

@@ -20,11 +20,11 @@ import { ChangeNotices } from "../src/watching/ChangeNotices.ts";
 import { as, fixtures, testLayer, testUser, zz } from "./support.ts";
 
 /**
- * A member of staff with `roles` and a sign-in row. Purchasing opens every record watched here, and
+ * A member of staff with `roles` and a sign-in row. Read-only opens every record watched here, and
  * nothing is ever sent to everyone who holds it: test files running at the same time tell all
  * managers of a stopped machine or returned goods, on the bell and as a push.
  */
-const staff = (name: string, roles: ReadonlyArray<Role> = ["purchasing"]) =>
+const staff = (name: string, roles: ReadonlyArray<Role> = ["readonly"]) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const id = `zz-${zz("W").toLowerCase()}`;

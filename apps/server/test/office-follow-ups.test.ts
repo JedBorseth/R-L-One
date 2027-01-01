@@ -111,7 +111,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, OrderStatusHandlers)), { timeout: 30
         const client = yield* makeClient;
         const line = yield* orderLine("2033-04-01");
         const { poNo, poLineId } = yield* boughtFor(line, "customer", "2033-03-28");
-        const watcher = yield* staff(["sales"], "ZZ Desk");
+        const watcher = yield* staff(["readonly"], "ZZ Desk");
         yield* client
           .setRecordWatch({ kind: "salesOrder", key: String(line.orderNo), watching: true })
           .pipe(as(watcher));
@@ -263,7 +263,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, OrderStatusHandlers)), { timeout: 30
           "company",
           addDays(today, -7),
         );
-        const watcher = yield* staff(["sales"], "ZZ Desk");
+        const watcher = yield* staff(["readonly"], "ZZ Desk");
         yield* client
           .setRecordWatch({ kind: "salesOrder", key: String(line.orderNo), watching: true })
           .pipe(as(watcher));
@@ -302,7 +302,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, OrderStatusHandlers)), { timeout: 30
       Effect.gen(function* () {
         const client = yield* makeClient;
         const line = yield* orderLine("2033-04-01");
-        const watcher = yield* staff(["sales"], "ZZ Desk");
+        const watcher = yield* staff(["readonly"], "ZZ Desk");
         yield* client
           .setRecordWatch({ kind: "salesOrder", key: String(line.orderNo), watching: true })
           .pipe(as(watcher));

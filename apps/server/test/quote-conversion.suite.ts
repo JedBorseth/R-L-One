@@ -19,6 +19,7 @@ import {
 import {
   type BaseInputs,
   BOUGHT_TO_SIZE,
+  CUSTOMER_BOARD_TEXT,
   otherUnitPrice,
   roundUnitPrice,
   storedOtherPrice,
@@ -624,6 +625,7 @@ export const quoteConversionSuite = () =>
         Effect.gen(function* () {
           const quotes = yield* RpcTest.makeClient(QuoteRpcs);
           const production = yield* RpcTest.makeClient(ProductionRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
           const sql = yield* SqlClient.SqlClient;
           const grade = freshGrade();
           const mill = yield* fixtures.supplier();
@@ -631,6 +633,11 @@ export const quoteConversionSuite = () =>
           yield* material(`${grade} C`, [mill]);
           const b = quoteBoard(grade, book);
           const ao = yield* machine;
+          // The machine a supplier's step stands on when the route names none (the first by code),
+          // and the A&O, have work of their own: it is not what the supplier does.
+          const own = yield* fixtures.referenceCode("operation_code", zz("OP"));
+          const lent = yield* fixtures.machine(`0${zz("").slice(-5)}`);
+          yield* sql`UPDATE machines SET operation_code = ${own} WHERE code IN ${sql.in([ao, lent])}`;
           type Fields = Record<string, unknown>;
           const on = (d: unknown, name: string, ...keys: ReadonlyArray<string>) => ({
             ...((d as Fields)[name] as Fields),
@@ -700,7 +707,11 @@ export const quoteConversionSuite = () =>
             custom_lamination: {
               inputs: () => {
                 const layer = { board: b, msfOverride: null, machine: "none" };
-                return { blankW: 40, blankL: 48, layers: [layer, layer] };
+                return {
+                  blankW: 40,
+                  blankL: 48,
+                  layers: [layer, { ...layer, boardSupplied: true }],
+                };
               },
             },
             kitting: {
@@ -772,10 +783,31 @@ export const quoteConversionSuite = () =>
               const its = yield* production.getJobSheet({ woNo: job.woNo });
               expect(its.handHoles, type).toBe("full_cut");
             }
+            // Board the customer sends is named once, whichever sheet it is on.
+            const supplied = yield* Effect.forEach(jobs, (job) =>
+              Effect.map(
+                production.getJobSheet({ woNo: job.woNo }),
+                (its) => its.jobNotes.split(CUSTOMER_BOARD_TEXT).length - 1,
+              ),
+            );
+            expect(
+              supplied.filter((n) => n > 0),
+              type,
+            ).toEqual(type === "custom_lamination" ? [1] : []);
             // A supplier's step says what the work is, and comes once the product is made.
             const steps = sheet.operations.map((op) => op.outsideProcess);
             expect(steps, type).toContain("ZZ wax coating");
             expect(steps.indexOf("ZZ wax coating"), type).toBe(steps.length - 1);
+            // The machine it stands on has an operation, which is not printed for the supplier's.
+            const last = sheet.operations.at(-1)!;
+            const [stands] = yield* sql<{ does: string | null }>`
+              SELECT operation_code AS does FROM machines WHERE code = ${last.machineCode}
+            `;
+            expect(stands?.does, type).toBe(own);
+            expect([last.operationCode, last.operationDescription], type).toEqual([null, ""]);
+            // The item's page names it too.
+            const item = yield* specs.getSpec({ specNo: result.specNo });
+            expect(item.route.at(-1)?.outsideProcess, type).toBe("ZZ wax coating");
             if (type === "tray" || type === "wrap") {
               expect(sheet.operations[0]!.machineCode, type).toBe(ao);
             }

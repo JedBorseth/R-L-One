@@ -118,6 +118,16 @@ const fixtures: ReadonlyArray<{
   { name: "docket-pad", expected: 1, make: () => dockets([docketInput(fx.padSheet)]) },
   { name: "docket-partition", expected: 1, make: () => dockets([docketInput(fx.partition)]) },
   {
+    name: "docket-partition-together",
+    expected: 1,
+    make: () => dockets([docketInput(fx.partitionTogether)]),
+  },
+  {
+    name: "docket-partition-die-cut",
+    expected: 1,
+    make: () => dockets([docketInput(fx.partitionDieCut)]),
+  },
+  {
     name: "docket-partition-no-pieces",
     expected: 1,
     make: () => dockets([docketInput(fx.partitionNoPieces)]),

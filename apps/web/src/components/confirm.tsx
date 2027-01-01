@@ -11,6 +11,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -27,7 +28,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
-import { holdBoxes, keepLongForm } from "@/lib/long-form";
+import { holdBoxes, openAtFirstBox } from "@/lib/long-form";
 
 /** What a confirmation says and does. */
 interface ConfirmOptions {
@@ -249,13 +250,14 @@ function WhileOpen({
  * Cancel button still closes without asking. Text typed into a `<form>` inside counts without
  * the form saying so: a box that no longer holds what it held when it was first entered.
  * `dirty` and `useDirtyDialog` add what that can't see (a select, a tick, rows added). While a save is under way
- * (`useSavingDialog`) they do nothing, and no box takes typing that the save would miss. Enter in a
- * long form goes on to the next box (`keepLongForm`). `close` is a hidden Radix Close the guard clicks once the
- * user chooses to discard, so the dialog's `onOpenChange` runs as usual.
+ * (`useSavingDialog`) they do nothing, and no box takes typing that the save would miss. It opens at
+ * its first box (`openAtFirstBox`). `close` is a hidden Radix Close the guard clicks once the user
+ * chooses to discard, so the dialog's `onOpenChange` runs as usual.
  */
 export function useDirtyGuard<OutsideEvent extends Event>(
   dirtyProp: boolean,
   handlers: {
+    readonly onOpenAutoFocus?: ((event: Event) => void) | undefined;
     readonly onEscapeKeyDown?: ((event: KeyboardEvent) => void) | undefined;
     readonly onInteractOutside?: ((event: OutsideEvent) => void) | undefined;
   },
@@ -319,7 +321,10 @@ export function useDirtyGuard<OutsideEvent extends Event>(
         if (!(box instanceof Element) || !isTextBox(box)) return;
         if (event.currentTarget.contains(box) && box.closest("form")) setTyped(true);
       },
-      onKeyDown: keepLongForm,
+      onOpenAutoFocus: (event: Event) => {
+        handlers.onOpenAutoFocus?.(event);
+        openAtFirstBox(event);
+      },
       onEscapeKeyDown: (event: KeyboardEvent) => {
         handlers.onEscapeKeyDown?.(event);
         guard(event);
@@ -385,10 +390,11 @@ export function DirtyDialogProvider({
 }
 
 const useReport = (report: Report | null, on: boolean) => {
-  useEffect(() => {
+  // As it is drawn, not after: a box still held once a refusal shows would drop what is typed.
+  useLayoutEffect(() => {
     report?.(on);
   }, [report, on]);
-  useEffect(() => () => report?.(false), [report]);
+  useLayoutEffect(() => () => report?.(false), [report]);
 };
 
 /**
