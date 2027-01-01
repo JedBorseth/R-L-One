@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { type TaxCodeInfo, taxBreakdown } from "../src/invoicing/taxBreakdown.ts";
+import { printedBases, type TaxCodeInfo, taxBreakdown } from "../src/invoicing/taxBreakdown.ts";
 
 const codes = new Map<string, TaxCodeInfo>([
   [
@@ -103,5 +103,25 @@ describe("taxBreakdown", () => {
     const [only, ...rest] = taxBreakdown([line("GP12", 11, 100, 11)], codes);
     expect(rest).toEqual([]);
     expect(only).toMatchObject({ name: "GST 5% + PST 7%", ratePct: 11, taxValue: 11 });
+  });
+});
+
+describe("printedBases", () => {
+  const tax = (ratePct: number, goodsValue: number, taxValue: number) => ({
+    taxCode: "ZZ",
+    name: "GST",
+    ratePct,
+    goodsValue,
+    taxValue,
+    registrationNo: "",
+  });
+
+  it("prints what the tax is charged on when some of it was credited before", () => {
+    expect(printedBases([tax(5, 300, 9)], 1)).toEqual([tax(5, 180, 9)]);
+  });
+
+  it("leaves a tax at its rate alone, and one a cent a line off", () => {
+    const fine = [tax(5, 300, 15), tax(5, 300, 15.02), tax(0, 300, 0)];
+    expect(printedBases(fine, 2)).toEqual(fine);
   });
 });

@@ -87,6 +87,7 @@ import {
   FREE_STOCK,
   FREE_STOCK_CLAIMS,
 } from "../shared/freeStock.ts";
+import { BACK_ON_CREDITS } from "../shared/GoodsBack.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { IS_LOT_UNIT, KEPT_QTY, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { ADDRESS_COUNTRY, LINE_SHIP_TO } from "../shared/lineShipTo.ts";
@@ -262,6 +263,7 @@ const LINE_SELECT = `
                    WHERE dp.despatch_line_id = dl.id),
                   '[]'::json) AS pallets,
          dl.pallet_count AS "palletCount", ${LINE_PALLET_GROUPS("dl")} AS "palletGroups",
+         ${BACK_ON_CREDITS("dl")}::float8 AS "backOnCredits",
          dl.drop_ship AS "dropShip",
          CASE WHEN dl.drop_ship THEN (${DROP_SHIP_PO("sol.id")}
            AND pol.status IN ('open', 'part_received')) END AS "openSupplierPoNo",
@@ -1914,11 +1916,17 @@ export class DespatchService extends Context.Service<
               // A price is the one of the day the goods ship: an order entered before a customer
               // increase bills it from its date (docs/departures.md, "Price increases apply by
               // ship date"). A lot already billed has no price left to raise.
-              const shipPrices = yield* openOrders.ship(
+              const increased = yield* openOrders.ship(
                 ids.filter((id) => !lotBilled.has(id)),
                 head!.despatchDate,
               );
-              for (const [id, price] of shipPrices) byId.set(id, { ...byId.get(id)!, price });
+              for (const [id, { price }] of increased) byId.set(id, { ...byId.get(id)!, price });
+
+              /** What the order line was at before this BOL raised it, for the BOL to put back. */
+              const raisedFrom = (lineId: number) => {
+                const from = increased.get(lineId)?.raisedFrom ?? null;
+                return from === null ? null : JSON.stringify(from);
+              };
 
               const shipped: Array<ShippedLine> = [];
               for (const request of input.lines) {
@@ -1935,11 +1943,12 @@ export class DespatchService extends Context.Service<
                 const [despatchLine] = yield* sql`
                   INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity,
                                               complete_line, call_off_id, pallet_count, drop_ship,
-                                              prebilled_qty, pallet_groups)
+                                              prebilled_qty, pallet_groups, raised_from)
                   VALUES (${despatchNo}, ${line.id}, ${line.partId}, ${request.quantity}, ${closes},
                           ${callOff?.id ?? null}, ${palletsOf(request)},
                           ${request.dropShip === true}, ${billedAhead},
-                          ${JSON.stringify(request.palletGroups ?? [])}::jsonb)
+                          ${JSON.stringify(request.palletGroups ?? [])}::jsonb,
+                          ${raisedFrom(line.id)}::jsonb)
                   RETURNING id
                 `.pipe(
                   Effect.flatMap(
@@ -2257,6 +2266,7 @@ export class DespatchService extends Context.Service<
                     narrative = concat_ws(E'\n', nullif(narrative, ''), ${`Cancelled: ${reason}`}::text)
                 WHERE despatch_no = ${despatchNo}
               `.pipe(Effect.orDie);
+              yield* openOrders.unship(despatchNo);
               // What the supplier delivered goes to the order lines' other BOLs now.
               const direct = yield* sql`
                 SELECT DISTINCT sales_order_line_id AS id FROM despatch_lines

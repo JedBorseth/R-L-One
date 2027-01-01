@@ -71,7 +71,8 @@ has no such job: its order line is open again, so buy it or raise what it needs 
 
 ## Good to know
 
-- You can't return more than shipped less what already came back.
+- You can't return more than shipped less what already came back, on another return or on a credit note
+  that said its goods came back. **Left to return** counts both.
 - **Returned on** is from the ship date to today.
 - Use this rather than a credit note's "Back in stock" answer for anything that went on a
   BOL: it can scrap goods and reopen the order line, which the credit note can't.

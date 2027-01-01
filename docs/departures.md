@@ -686,6 +686,9 @@ goods billed after it at the old price would lose the increase on every blanket 
 - A price typed on the order was agreed for that order, so it is only proposed: it goes up from the
   list, never by itself.
 - Undoing the increase puts back the open lines entered before it. What was billed stays billed.
+- Cancelling the BOL that raised a line puts the line back at its price before
+  (`despatch_lines.raised_from`), unless another BOL still ships it at the new price or somebody priced
+  it since. BOLs made before 2027-01-01 kept no such record, so cancelling one leaves the price.
 - A lot price is billed whole with its first shipment, so it follows that shipment's date. An
   invoice raised ahead of shipping bills the price on the order that day.
 
@@ -1810,8 +1813,12 @@ unless the return is.
 
 Why: the stock, the order and the money each need to know what came back
 (docs/quote-to-invoice-gaps.md 5.10). The credit note's own "Back in stock" answer (once a tick) stays
-for credits with no BOL, such as manual invoices; a credit note that ticked it cannot be linked
-to a return, so goods are never restocked twice.
+for credits with no BOL, such as manual invoices, and for goods whose order needs nothing more. What
+has come back of a BOL's line is counted once for both (`apps/server/src/shared/GoodsBack.ts`): its
+returns, and the credit notes that took goods back, into stock or to scrap. Neither takes back more
+than shipped, and both restock at what the goods cost when they left. While a return waits for its
+credit, a credit note on the same line can't say the goods came back, as they are most likely the
+same boxes; and a credit note that said so can't be linked to a return.
 
 **Goods to make again.** Scrapped goods the customer still wants need a job. The return offers to
 raise it (`makeReturnReplacements`), and it makes them for the order line they came back from. The

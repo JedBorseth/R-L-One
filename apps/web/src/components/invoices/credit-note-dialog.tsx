@@ -16,13 +16,14 @@ import {
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { CustomerReturnLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
@@ -51,6 +52,7 @@ import { afterPress } from "@/lib/after-press";
 import { formatDate, formatMoneyIn, formatNumber, linePrice, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
+import { despatchKey } from "@/rpc/despatch";
 import {
   createCreditNoteMutation,
   creditedQuantitiesAtom,
@@ -161,7 +163,7 @@ const goodsBackOptions: ReadonlyArray<{ value: GoodsBackAnswer; hint: string }> 
   { value: "not_returned", hint: "The customer has them, or they were lost on the way." },
   {
     value: "restocked",
-    hint: "Each item credited goes on a new pallet in the warehouse, at its cost.",
+    hint: "Each item credited goes on a new pallet in the warehouse, at what it cost when it shipped.",
   },
   { value: "scrapped", hint: "They came back and were scrapped. No stock is added." },
 ];
@@ -318,6 +320,8 @@ function CreditNoteBody({
       ? undefined
       : (toCents(line.quantity) - toCents(count)) / 100;
   };
+  /** Returns on its BOL still to credit: the goods they took back are credited from there. */
+  const waitingReturns = invoice.returnsToCredit.filter((r) => !r.billedAgain);
   const perOf = (line: InvoiceLine) =>
     invoice.priceUnits.find((u) => u.code === line.priceUnitCode)?.perValue ?? 1;
 
@@ -421,7 +425,11 @@ function CreditNoteBody({
               : [];
           }),
         },
-        reactivityKeys: goodsBack === "restocked" ? [invoicesKey, stockKey] : [invoicesKey],
+        // Goods back leave fewer to return on the BOL.
+        reactivityKeys:
+          goodsBack === "restocked"
+            ? [invoicesKey, stockKey, despatchKey]
+            : [invoicesKey, despatchKey],
       });
       if (Exit.isSuccess(exit)) {
         toast.success(`Credit note ${exit.value.invoiceNo} raised`, {
@@ -985,6 +993,20 @@ function CreditNoteBody({
                 {(field) => (
                   <fieldset className="grid gap-2">
                     <legend className="mb-2 text-sm font-medium">Did the goods come back?</legend>
+                    {waitingReturns.length > 0 && (
+                      <p role="note" className="text-warning-ink text-sm">
+                        {waitingReturns.length === 1 ? "Return" : "Returns"}{" "}
+                        {waitingReturns.map((r, i) => (
+                          <Fragment key={r.returnNo}>
+                            {i > 0 && ", "}
+                            <CustomerReturnLink returnNo={r.returnNo} />
+                          </Fragment>
+                        ))}{" "}
+                        already took goods back on this BOL and{" "}
+                        {waitingReturns.length === 1 ? "waits" : "wait"} for a credit note. Raise it
+                        from the return, so they don't come back twice.
+                      </p>
+                    )}
                     <RadioGroup
                       aria-label="Did the goods come back?"
                       className="gap-2"

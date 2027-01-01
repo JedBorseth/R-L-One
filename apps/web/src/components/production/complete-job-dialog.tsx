@@ -149,7 +149,7 @@ function CompleteJobForm({
         )}
         {!alreadyComplete && shippedInFull(job) && (
           <p>
-            The line on {line} has shipped in full.
+            The line on {line} {job.orderClosedShort ? "was closed short" : "has shipped in full"}.
             {completionProblems(job).length > 0 &&
               " The job is recorded as complete for that reason."}
           </p>

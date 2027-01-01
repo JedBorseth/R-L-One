@@ -822,7 +822,8 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
             {job.orderNo !== null && (
               <OrderRef customerPo={job.customerPo} orderNo={job.orderNo} lineNo={job.lineNo} />
             )}{" "}
-            has shipped in full, but the job is still open.{" "}
+            {job.orderClosedShort ? "was closed short" : "has shipped in full"}, but the job is
+            still open.{" "}
             {canCancel(job)
               ? "Nobody has started it: cancel it, unless the goods are still wanted for stock. That takes it off Production and the tablets, and frees its board."
               : "Complete it so it leaves Production and the tablets."}

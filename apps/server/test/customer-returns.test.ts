@@ -387,11 +387,6 @@ layer(TestLive)("customer returns", (it) => {
       const returns = yield* RpcTest.makeClient(CustomerReturnRpcs);
       const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
       const d = yield* despatched;
-      const ret = yield* returns.recordCustomerReturn({
-        despatchNo: d.despatchNo,
-        reason: "over_delivered",
-        lines: [{ despatchLineId: d.despatchLineId, quantity: 10, disposition: "restock" }],
-      });
       yield* invoices.issueInvoices({ invoiceNos: [d.invoiceNo] });
       const invoice = yield* invoices.getInvoice({ invoiceNo: d.invoiceNo });
       const lineId = invoice.lines.find((l) => l.partId === d.partId)!.id;
@@ -401,6 +396,11 @@ layer(TestLive)("customer returns", (it) => {
         narrative: "ZZ goods back",
         goodsBack: "restocked",
         lines: [{ invoiceLineId: lineId, quantity: 5 }],
+      });
+      const ret = yield* returns.recordCustomerReturn({
+        despatchNo: d.despatchNo,
+        reason: "over_delivered",
+        lines: [{ despatchLineId: d.despatchLineId, quantity: 10, disposition: "restock" }],
       });
       const twice = yield* returns
         .linkCustomerReturnCredit({ returnNo: ret.returnNo, creditNoteNo: restocking.invoiceNo })
@@ -556,6 +556,106 @@ layer(TestLive)("customer returns", (it) => {
         .pipe(asRoles(["readonly"]));
       expect(seen.scrappedValue).toBeNull();
       expect(seen.lines[0]).toMatchObject({ unitCost: null, value: null, quantity: 5 });
+    }),
+  );
+
+  /** Ships 400, issued: its goods line, and ways to credit and to return some of it. */
+  const issued = Effect.gen(function* () {
+    const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+    const returns = yield* RpcTest.makeClient(CustomerReturnRpcs);
+    const d = yield* despatched;
+    yield* invoices.issueInvoices({ invoiceNos: [d.invoiceNo] });
+    const invoice = yield* invoices.getInvoice({ invoiceNo: d.invoiceNo });
+    const invoiceLineId = invoice.lines.find((l) => l.partId === d.partId)!.id;
+    return {
+      ...d,
+      invoices,
+      returns,
+      credit: (quantity: number, goodsBack: "not_returned" | "restocked" | "scrapped") =>
+        invoices.createCreditNote({
+          invoiceNo: d.invoiceNo,
+          narrative: "ZZ goods back",
+          goodsBack,
+          lines: [{ invoiceLineId, quantity }],
+        }),
+      giveBack: (quantity: number) =>
+        returns.recordCustomerReturn({
+          despatchNo: d.despatchNo,
+          reason: "damaged",
+          lines: [{ despatchLineId: d.despatchLineId, quantity, disposition: "restock" }],
+        }),
+    };
+  });
+
+  it.effect("takes no more back than shipped: credited into stock first, then returned", () =>
+    Effect.gen(function* () {
+      const { credit, giveBack, invoices, partId, despatchNo } = yield* issued;
+      const note = yield* credit(150, "restocked");
+      yield* credit(50, "scrapped");
+      const over = yield* giveBack(201).pipe(Effect.flip);
+      expect(over).toMatchObject({ _tag: "InvalidState" });
+      expect(over.message).toContain("Only 200");
+      expect(over.message).toContain("a credit note already took 200 back");
+      const bol = yield* (yield* RpcTest.makeClient(DespatchRpcs)).getDespatch({ despatchNo });
+      expect(bol.lines[0]).toMatchObject({ quantity: 400, backOnCredits: 200 });
+      yield* giveBack(200);
+      expect(yield* stockOf(partId)).toBe(350);
+
+      // Void, the credit note no longer has them back.
+      yield* invoices.voidInvoice({ invoiceNo: note.invoiceNo, reason: "ZZ mistake" });
+      yield* giveBack(150);
+      expect((yield* giveBack(1).pipe(Effect.flip)).message).toContain("has come back");
+      expect(yield* stockOf(partId)).toBe(350);
+    }),
+  );
+
+  it.effect("takes no more back than shipped: returned first, then credited into stock", () =>
+    Effect.gen(function* () {
+      const { credit, giveBack, returns, partId } = yield* issued;
+      const ret = yield* giveBack(300);
+      // The return waits for its credit: these are most likely the same boxes.
+      for (const answer of ["restocked", "scrapped"] as const) {
+        const same = yield* credit(40, answer).pipe(Effect.flip);
+        expect(same).toMatchObject({ _tag: "InvalidState" });
+        expect(same.message).toContain(`return ${ret.returnNo}`);
+      }
+      yield* returns.creditCustomerReturn({ returnNo: ret.returnNo });
+      // The return's own credit note took back nothing more.
+      const over = yield* credit(101, "restocked").pipe(Effect.flip);
+      expect(over._tag).toBe("ValidationFailed");
+      yield* credit(100, "restocked");
+      expect(yield* stockOf(partId)).toBe(400);
+    }),
+  );
+
+  it.effect("refuses goods back on a credit note once a return not to be credited has them", () =>
+    Effect.gen(function* () {
+      const { credit, giveBack, returns, partId } = yield* issued;
+      const ret = yield* giveBack(350);
+      yield* returns.setCustomerReturnNoCredit({ returnNo: ret.returnNo, reason: "ZZ replaced" });
+      const over = yield* credit(60, "restocked").pipe(Effect.flip);
+      expect(over).toMatchObject({ _tag: "InvalidState" });
+      expect(over.message).toContain("shipped 400 and 350 came back already, so only 50 more can");
+      yield* credit(60, "not_returned");
+      expect(yield* stockOf(partId)).toBe(350);
+    }),
+  );
+
+  it.effect("puts goods credited back into stock at what they left at, not the order's cost", () =>
+    Effect.gen(function* () {
+      const { credit, invoiceNo, partId } = yield* issued;
+      const sql = yield* SqlClient.SqlClient;
+      // The order's estimate, which the invoice line carries.
+      yield* sql`
+        UPDATE invoice_lines SET cost_price = 4.5
+        WHERE part_id = ${partId} AND invoice_id = (
+          SELECT id FROM invoices WHERE invoice_no = ${invoiceNo})
+      `.pipe(Effect.orDie);
+      yield* credit(30, "restocked");
+      const [pallet] = yield* sql`
+        SELECT unit_cost::float8 AS value FROM pallets WHERE part_id = ${partId} AND quantity = 30
+      `.pipe(Effect.flatMap(decodeValues), Effect.orDie);
+      expect(pallet?.value).toBe(1.25);
     }),
   );
 });

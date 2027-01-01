@@ -72,7 +72,7 @@ export const startProblems = (
   if (job.shippedInFull) {
     add(
       "shipped",
-      "Its order has already shipped in full, so nobody is waiting for this job.",
+      `Its order ${job.orderClosedShort ? "was closed short" : "has already shipped in full"}, so nobody is waiting for this job.`,
       "Ask the office whether it is still wanted.",
       false,
     );
