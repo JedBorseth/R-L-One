@@ -83,10 +83,14 @@ export function RollGradeNote({
   );
 }
 
-/** A test for boards in a list of matches (a piece's or the inner sleeve's). */
-export const matchOf =
-  (refs: QuoteConversionPreview["pieces"][number]["matchingBoards"]) => (b: ConversionBoard) =>
-    refs.some((r) => r.kind === b.kind && r.id === b.id);
+/** What is different about the board picked from the one the quote priced; nothing when null. */
+export function BoardDifference({ text }: { readonly text: string | null }) {
+  return text === null ? null : (
+    <p role="note" aria-label="Not the board priced" className="text-warning-ink text-sm">
+      {text}
+    </p>
+  );
+}
 
 /**
  * The quote's board has no grade on the board list, so the job has nothing to buy: a board
@@ -204,7 +208,7 @@ export function BoardPicker({
           role="combobox"
           aria-expanded={open}
           aria-invalid={invalid || undefined}
-          className="h-9 w-full justify-between px-3 font-normal"
+          className="h-9 w-full min-w-0 justify-between px-3 font-normal"
         >
           {selected ? (
             <span className="truncate">{boardText(selected)}</span>
@@ -280,7 +284,7 @@ export function StylePicker({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className="h-9 w-full justify-between px-3 font-normal"
+          className="h-9 w-full min-w-0 justify-between px-3 font-normal"
         >
           {selected ? (
             <span className="truncate">{text(selected)}</span>

@@ -64,6 +64,23 @@ describe("one sheet quoted two ways", () => {
     expect(pad.pricePerPc).toBeGreaterThan(result.columns[0]!.pricePerPc);
   });
 
+  it("says the margin the pad was priced at, which a new pad quote need not start at", () => {
+    const said = (patch: object) =>
+      summaryOf(
+        "sheeter",
+        { ...sheet, columns: { mode: "qty", values: [300, 400] }, ...patch },
+        plain,
+      ).result.warnings.find((w) => w.startsWith("As a pad off the roll"));
+    // A 50% markup is a third of the price.
+    expect(said({ markupPct: 50 })).toMatch(
+      /^As a pad off the roll at this quote's 33\.3% margin, /,
+    );
+    // Two margins are each beside their own quantity.
+    const two = said({ markupPct: 50, gpByCol: { q400: 20 } });
+    expect(two).toContain("at this quote's margins, ");
+    expect(two).toMatch(/ at 300 \(33\.3% margin\), not .+ at 400 \(20\.0% margin\), not /);
+  });
+
   it("is not compared once it is laminated, which a pad is not", () => {
     const { result } = summaryOf("sheeter", { ...sheet, laminate: true }, plain);
     expect(result.warnings.join()).not.toContain("As a pad");

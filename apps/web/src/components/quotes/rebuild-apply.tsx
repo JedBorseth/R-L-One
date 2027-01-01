@@ -51,13 +51,19 @@ import {
   rebuildKeptAtom,
 } from "@/rpc/item-rebuild";
 import { conversionPreviewQuery } from "@/rpc/quote-workflow";
-import { pricedOnText } from "./convert-board";
 import {
+  innerBoardDifference,
+  itemBoardDifference,
+  matchOf,
+  pieceBoardDifference,
+  pricedOnText,
+} from "./convert-board";
+import {
+  BoardDifference,
   BoardPicker,
   boardKey,
   choiceOf,
   MissingBoard,
-  matchOf,
   StylePicker,
 } from "./convert-pickers";
 import { PricesAgainstCost } from "./prices-against-cost";
@@ -290,6 +296,7 @@ function ApplyForm({
                 Quoted on {about.boardLabel}.{pricedOnText(about.pricedBy[0])}
               </p>
             )}
+            <BoardDifference text={itemBoardDifference(about, board)} />
             {about.boardRequired && board === null && about.board && (
               <MissingBoard board={about.board} named={about.boardLabel} onAdded={setBoard} />
             )}
@@ -307,6 +314,7 @@ function ApplyForm({
               invalid={piece.boardRequired && picked === null}
               onChange={(key) => setPiece({ ...piecePicked, [piece.key]: key })}
             />
+            <BoardDifference text={pieceBoardDifference(piece, picked)} />
           </div>
         ))}
         {about.innerBoard && (
@@ -321,6 +329,7 @@ function ApplyForm({
               invalid={inner === null}
               onChange={setInner}
             />
+            <BoardDifference text={innerBoardDifference(about.innerBoard, inner)} />
           </div>
         )}
         <div className="grid content-start gap-1.5">
