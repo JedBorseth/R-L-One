@@ -71,6 +71,40 @@ test("a US$ price is typed in its own box, and Tab and Enter go on from it", asy
   await expect(cad).toHaveValue(kept.toFixed(3));
 });
 
+test("a price typed before the customer has loaded keeps its box", async ({ page, request }) => {
+  const customer = await newCustomer(request);
+  await rpc(request, "updateCustomer", { code: customer.code, currencyCode: "USD" });
+  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+  let arrive = () => {};
+  const typed = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  let held = 0;
+  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
+    if (route.request().postData()?.includes('"getCustomer"')) {
+      held += 1;
+      await typed;
+    }
+    await route.continue();
+  });
+  await openQuote(page, quote);
+  // Both boxes are there, though the customer is not.
+  const usd = pricePanel(page).getByRole("textbox", { name: "Price each, 1,000, in US$" });
+  await usd.click();
+  await page.keyboard.type("2.", { delay: 40 });
+  expect(held).toBeGreaterThan(0);
+  const answered = page.waitForResponse((r) =>
+    Boolean(r.request().postData()?.includes('"getCustomer"')),
+  );
+  arrive();
+  await answered;
+  await expect(usd).toBeFocused();
+  await page.keyboard.type("75", { delay: 40 });
+  await expect(usd).toHaveValue("2.75");
+  await usd.blur();
+  await expect(usd).toHaveValue("2.750");
+});
+
 test("Escape leaves a price that was calculated calculated", async ({ page, request }) => {
   const quote = await newQuote(request, { quoteType: "partition", title: "ZZ escape" });
   await openQuote(page, quote);
