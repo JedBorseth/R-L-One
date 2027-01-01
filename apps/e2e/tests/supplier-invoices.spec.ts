@@ -64,7 +64,7 @@ async function openDate(request: APIRequestContext) {
   return addDays(from, 400);
 }
 
-/** The bills are dated far ahead (`openDate`), which is asked about. */
+/** The bills and credits are dated far ahead (`openDate`), which is asked about. */
 const sayYes = (page: Page) => page.getByRole("button", { name: "Yes, save it" }).click();
 
 test("returns goods to the supplier from the receipt, and the PO line is expected again", async ({
@@ -421,6 +421,7 @@ test("bills a PO's charge and its duty with tax, and records the supplier's cred
   await credit.getByLabel("Credit description, 1").fill("ZZ price correction");
   await credit.getByLabel("Credit value, 1").fill("4");
   await credit.getByRole("button", { name: "Record credit note" }).click();
+  await sayYes(page);
   await expect(page.getByRole("heading", { name: `Supplier credit note ${creditNo}` })).toBeVisible(
     {
       timeout: 30_000,
@@ -527,6 +528,7 @@ test("asks for the credit note when goods already billed go back", async ({ page
   await credit.getByLabel("Credit note no.").fill(creditNo);
   await credit.getByLabel("Credit note date").fill(invoiceDate);
   await credit.getByRole("button", { name: "Record credit note" }).click();
+  await sayYes(page);
   await expect(page.getByRole("heading", { name: `Supplier credit note ${creditNo}` })).toBeVisible(
     { timeout: 30_000 },
   );

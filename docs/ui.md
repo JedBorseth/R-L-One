@@ -356,7 +356,8 @@ it is typed. The screen's `onChange` gets an ISO date, or "" once the box is emp
 while a date is half typed or could still become another: that waits for Enter or for leaving the
 box. So don't check in `onChange` whether the date is whole, and never use a bare
 `<input type="date">`. A date left half typed says "Finish the date" and stops a main button, as a
-number does. `DateInput` is the same box for a date kept in the page's address.
+number does. `DateInput` is the same box for a date kept in the page's address, and
+`type="datetime-local"` is the same box with a time box beside it.
 
 **Messages keep off the buttons.** Messages show in the bottom-right corner. The one that says
 which box stopped a button picks its place with `messagePlace` (`lib/unread-number.ts`), so it

@@ -202,22 +202,13 @@ function RecordDeliveryForm({
       </div>
       <div className="grid gap-2">
         <Label htmlFor="delivery-at">{pickup ? "Picked up" : signed ? "Delivered" : "Tried"}</Label>
-        <div className="flex gap-2">
-          <Input
-            id="delivery-at"
-            type="date"
-            value={at.slice(0, 10)}
-            max={plantMinute(new Date()).slice(0, 10)}
-            onChange={(e) => setAt(`${e.currentTarget.value}T${at.slice(11)}`)}
-          />
-          <Input
-            type="time"
-            aria-label="At what time"
-            className="w-36"
-            value={at.slice(11)}
-            onChange={(e) => setAt(`${at.slice(0, 10)}T${e.currentTarget.value}`)}
-          />
-        </div>
+        <Input
+          id="delivery-at"
+          type="datetime-local"
+          value={at}
+          max={plantMinute(new Date())}
+          onChange={(e) => setAt(e.currentTarget.value)}
+        />
       </div>
       {signed && (
         <div className="grid gap-2">

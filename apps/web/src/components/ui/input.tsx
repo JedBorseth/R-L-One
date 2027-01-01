@@ -1,5 +1,6 @@
 import * as React from "react";
 import { DateBox } from "@/components/ui/date-box";
+import { DateTimeBox } from "@/components/ui/date-time-box";
 import { NumberProblem } from "@/components/ui/number-problem";
 import { answering, PlainInput, type Problems, useProblem } from "@/components/ui/plain-input";
 import {
@@ -36,6 +37,7 @@ function Input(props: InputProps) {
   const kind = kindOf(props);
   const { reads: _reads, refuses, onProblem, ...rest } = props;
   if (props.type === "date") return <DateBox {...rest} onProblem={onProblem} />;
+  if (props.type === "datetime-local") return <DateTimeBox {...rest} onProblem={onProblem} />;
   return kind === null ? (
     <PlainInput {...rest} />
   ) : (
