@@ -155,6 +155,9 @@ it("prints a unit price as it was entered, so it comes to the line's value", () 
   expect(formatUnitPrice(61.255)).toBe("$61.255");
   expect(formatUnitPrice(0.0425, "USD")).toMatch(/^USD\s0\.0425$/);
   expect(formatUnitPrice(1200)).toBe("$1,200.00");
+  // A price each has 3 decimals, and keeps a fourth it was entered with.
+  expect(formatUnitPrice(1.05, "CAD", true)).toBe("$1.050");
+  expect(formatUnitPrice(0.0425, "CAD", true)).toBe("$0.0425");
   expect(unitQuantity(12, "CAS")).toBe("12 cases");
   expect(unitQuantity(1, "ROL")).toBe("1 roll");
 });

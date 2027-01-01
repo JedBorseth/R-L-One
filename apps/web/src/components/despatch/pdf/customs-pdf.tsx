@@ -18,7 +18,7 @@ import {
   formatInteger,
   formatMoneyIn,
   formatNumber,
-  price,
+  unitValue,
 } from "@/lib/format";
 import { BOL_FULL_SIZE, LinesTable, piece, scaled } from "./bol-pdf";
 import { AddressBlock, type Fact, FactList, Letterhead, SectionHeading } from "./bol-pdf-parts";
@@ -141,9 +141,7 @@ export function CustomsPage({
           {
             header: "Unit value",
             align: "right",
-            cells: customs.lines.map((l) => [
-              piece(sc, price(l.value === null ? null : l.value / l.quantity), tabular),
-            ]),
+            cells: customs.lines.map((l) => [piece(sc, unitValue(l.unitValue), tabular)]),
           },
           {
             header: "Value",

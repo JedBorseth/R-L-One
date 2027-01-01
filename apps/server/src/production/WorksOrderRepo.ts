@@ -598,7 +598,12 @@ const CompletionCheckRow = Schema.Struct({
 });
 const decodeCompletionChecks = Schema.decodeUnknownEffect(Schema.Array(CompletionCheckRow));
 
-const OrderLineLockRow = Schema.Struct({ status: Schema.String, outstanding: Schema.Number });
+const OrderLineLockRow = Schema.Struct({
+  status: Schema.String,
+  outstanding: Schema.Number,
+  /** Closed before all of it shipped. */
+  short: Schema.Boolean,
+});
 const decodeOrderLineLocks = Schema.decodeUnknownEffect(Schema.Array(OrderLineLockRow));
 
 /** Quantities in integer hundredths (the columns are numeric(14, 2)). */
@@ -2614,7 +2619,8 @@ export class WorksOrderRepo extends Context.Service<
         yield* Effect.gen(function* () {
           // The order line first, as a despatch or an amendment locks it before the rest.
           const [line] = yield* sql`
-            SELECT l.status, ${sql.literal(LINE_OUTSTANDING)}::float8 AS outstanding
+            SELECT l.status, ${sql.literal(LINE_OUTSTANDING)}::float8 AS outstanding,
+                   l.status = 'complete' AND l.despatched_qty < l.quantity AS short
             FROM sales_order_lines l
             WHERE l.id = (SELECT sales_order_line_id FROM works_orders WHERE wo_no = ${woNo})
             FOR UPDATE
@@ -2630,10 +2636,17 @@ export class WorksOrderRepo extends Context.Service<
             if (check.boardMissing) problems.push("its board has not been issued");
             if (check.nothingBooked) problems.push("nothing has been booked on it");
           }
-          // Goods of an order that shipped in full came from somewhere else: that is the reason.
+          // Goods of an order that shipped in full came from somewhere else, and of one closed short
+          // are no longer wanted: that is the reason.
           const shippedInFull =
             line !== undefined && line.status !== "cancelled" && line.outstanding <= 0;
-          const reason = input.reason?.trim() || (shippedInFull ? "Its order shipped in full" : "");
+          const reason =
+            input.reason?.trim() ||
+            (!shippedInFull
+              ? ""
+              : line.short
+                ? "Its order line was closed short"
+                : "Its order shipped in full");
           if (problems.length > 0 && reason === "") {
             return yield* new ValidationFailed({
               message: `job ${woNo} cannot be completed yet: ${problems.join(" and ")}. Give a reason to complete it anyway`,

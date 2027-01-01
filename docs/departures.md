@@ -688,6 +688,9 @@ goods billed after it at the old price would lose the increase on every blanket 
 - A price typed on the order was agreed for that order, so it is only proposed: it goes up from the
   list, never by itself.
 - Undoing the increase puts back the open lines entered before it. What was billed stays billed.
+- Cancelling the BOL that raised a line puts the line back at its price before
+  (`despatch_lines.raised_from`), unless another BOL still ships it at the new price or somebody priced
+  it since. BOLs made before 2027-01-01 kept no such record, so cancelling one leaves the price.
 - A lot price is billed whole with its first shipment, so it follows that shipment's date. An
   invoice raised ahead of shipping bills the price on the order that day.
 
@@ -1812,8 +1815,12 @@ unless the return is.
 
 Why: the stock, the order and the money each need to know what came back
 (docs/quote-to-invoice-gaps.md 5.10). The credit note's own "Back in stock" answer (once a tick) stays
-for credits with no BOL, such as manual invoices; a credit note that ticked it cannot be linked
-to a return, so goods are never restocked twice.
+for credits with no BOL, such as manual invoices, and for goods whose order needs nothing more. What
+has come back of a BOL's line is counted once for both (`apps/server/src/shared/GoodsBack.ts`): its
+returns, and the credit notes that took goods back, into stock or to scrap. Neither takes back more
+than shipped, and both restock at what the goods cost when they left. While a return waits for its
+credit, a credit note on the same line can't say the goods came back, as they are most likely the
+same boxes; and a credit note that said so can't be linked to a return.
 
 **Goods to make again.** Scrapped goods the customer still wants need a job. The return offers to
 raise it (`makeReturnReplacements`), and it makes them for the order line they came back from. The
@@ -5891,7 +5898,8 @@ stays exact underneath. Quotes already sent keep their Canadian prices.
 Orders, invoices and item price lists follow the same rule (they kept 4 decimals before): see
 [sales.md](sales.md#how-a-line-is-priced). Items priced per 1,000 or a lot keep dollars and cents, and
 their price per piece is not rounded to 3, which would move a price per 1,000 to the dollar.
-Purchase prices and stock costs keep their 4 decimals. Prices saved before are not rewritten.
+Purchase prices and stock costs keep their 4 decimals; a price each on a printed purchase order shows
+at least 3. Prices saved before are not rewritten.
 
 Why: prices with 2, 3 and 4 decimals side by side read as mistakes (business feedback, 2026-12-29).
 `roundUnitPrice` and `unitPriceText` in `packages/domain/src/quoting/common.ts`; `roundLinePrice` in
@@ -6282,7 +6290,8 @@ ship-to per line", "Repeating an order"). Migration
 paperwork is typed by hand.
 
 **RL One** marks orders and BOLs that ship outside Canada and prints a commercial invoice after the
-BOL, from the HS code and country of origin kept on each item and the order's prices. It is modest on
+BOL, from the HS code and country of origin kept on each item and what the customer is billed for the goods, a line's surcharge
+and discount included. It is modest on
 purpose: no customs broker, no certificate of origin and no electronic filing. A blank is left for
 what nobody has set, rather than stopping the shipment.
 

@@ -6,7 +6,7 @@ import { RpcTest } from "effect/rpc";
 import { CustomerHandlers } from "../src/customers/handlers.ts";
 import { SupplierHandlers } from "../src/suppliers/handlers.ts";
 import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
-import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 const client = RpcTest.makeClient(TransportSetupRpcs);
 
@@ -107,7 +107,6 @@ layer(testLayer(Layer.mergeAll(TransportSetupHandlers, CustomerHandlers, Supplie
     it.effect("keeps the trip timings and the plant's location", () =>
       Effect.gen(function* () {
         const rpc = yield* client;
-        const before = yield* rpc.getTransportSettings();
         const saved = yield* rpc.updateTransportSettings({
           plantLocation: { lat: 49.05, lng: -122.38 },
           departAt: "06:45",
@@ -126,9 +125,8 @@ layer(testLayer(Layer.mergeAll(TransportSetupHandlers, CustomerHandlers, Supplie
           reloadMinutes: 25,
           dayEndsAt: "16:30",
         });
-        yield* rpc.updateTransportSettings(before);
-        expect(yield* rpc.getTransportSettings()).toEqual(before);
-      }),
+        expect(yield* rpc.getTransportSettings()).toEqual(saved);
+      }).pipe(rolledBack),
     );
 
     it.effect("keeps where a customer and its delivery addresses are on the map", () =>

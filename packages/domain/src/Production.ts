@@ -353,6 +353,8 @@ const WorksOrderSummaryFields = {
   status: WorksOrderStatus,
   /** Not finished, but its order line has nothing left to ship: only completing it is left. */
   shippedInFull: Schema.optionalKey(Schema.Boolean),
+  /** With `shippedInFull`: the line was closed before all of it shipped, so no more will. */
+  orderClosedShort: Schema.optionalKey(Schema.Boolean),
   jobSheetPrintedAt: Schema.NullOr(Schema.Date),
   completedAt: Schema.NullOr(Schema.Date),
   /** Machine of the first operation not done (`JobStep`); "outwork" when a supplier does it. */

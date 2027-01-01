@@ -316,6 +316,12 @@ layer(testLayer(handlers))("order line amendments and multi-line orders", (it) =
         newQuantity: 1000,
         note: "Closed 200 short of 1,000",
       });
+      // The order book doesn't say it shipped in full.
+      const book = yield* client.pageSalesOrders({ search: String(line.orderNo) });
+      expect(book.rows.find((o) => o.orderNo === line.orderNo)).toMatchObject({
+        status: "complete",
+        closedShort: true,
+      });
       // No one makes the rest.
       const [job] = yield* rows(sql<{ status: string }>`
         SELECT status FROM works_orders WHERE wo_no = ${woNo}`);

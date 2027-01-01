@@ -65,7 +65,8 @@ pallets** (`/finance/pallets`, `PalletBalances`) and under "Collected pallets to
 collection is one BOL's count by size. Accounts deal with it (`settlePalletCollection`,
 `invoices.credit`) by linking a credit note of the customer's or saying why none is due; either can
 be put back. A count changed afterwards, or a credit note voided, brings it back
-(`pallet_credits` keeps the quantity they decided on).
+(`pallet_credits` keeps the quantity they decided on). A cancelled BOL's collection asks for nothing,
+and leaves the balance, unless it was dealt with before.
 
 Each waiting collection says what credit is due (`creditDue`): so many pallets, at the price billed,
 from which invoice. The terms bill pallets when they ship and credit them when they come back, so a

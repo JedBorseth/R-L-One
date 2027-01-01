@@ -115,8 +115,15 @@ US state counts as US even if it was saved as Canadian). Orders with such a line
 marked. The BOL carries what its commercial invoice for customs says (`DespatchDetail.customs`):
 destination, the orders' currency, and each line's description, quantity, HS code, country of origin
 and value, and the importer's tax number (the customer's). The page adds our invoice number, the
-customer's PO, the freight charged and a blank for the terms of sale. The value is the order's price for what shipped; a lot price counts by the share of the
-lot on the BOL, where the customer's invoice bills it whole on the first shipment. Staff without
+customer's PO, the freight charged and a blank for the terms of sale. A line's value is what the
+customer is billed for those goods, its surcharge and discount included: the line's value on the BOL's
+invoice, or at the rate an invoice raised ahead of shipping billed them. So the total is the invoice's
+goods, without the freight, pallets and other charges it bills beside them. Goods no invoice bills are
+at the order's price. The unit value is that price for one piece, with every decimal it has (at least
+3; a price per 1,000 is divided by 1,000), so the quantity times it comes to the value. A lot price
+counts by the share of the lot on the BOL (all of it when the BOL is the line's only one), where the
+customer's invoice bills it whole on the first shipment. Where no one price fits, the unit value has
+as many decimals as it takes to come to the value (`lotUnitValue`). Staff without
 `prices.view` get no values, and no page.
 
 The HS code and origin are on the item (`specs.hs_code`, `specs.origin_country`, set by

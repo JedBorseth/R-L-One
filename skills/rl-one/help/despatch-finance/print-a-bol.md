@@ -83,6 +83,8 @@ gets their own invoice.
   the customer.
 - An item made here is from Canada unless its page says otherwise. A bought-in item has no origin
   until someone sets it.
+- **Value** is what the customer is billed for the goods, with a line's surcharge or discount in it, and
+  **Unit value** is that for one piece, to 3 decimals or more. An item priced per 1,000 shows its price for one.
 - Part of a lot price is valued by the share of the lot on this BOL.
 - It shows prices, so it prints only for staff who can see them (`prices.view`).
 - What makes a BOL cross-border is the country on the address it ships to. If the mark is missing,
@@ -94,7 +96,8 @@ gets their own invoice.
 - **Blind (no RL Packaging)** on the print page makes it a blind packing slip and saves that on
   the BOL ([blind BOL](blind-bol.md)); the PDF is made again straight away. Needs
   `despatch.edit`. A BOL saved as blind prints blind in a batch too; the batch page has no tick
-  of its own.
+  of its own. It is greyed out, with **Only to a named delivery address.** beside it, when the goods
+  went to the customer's own address. The commercial invoice for customs makes no difference to it.
 - The PDF is made from the BOL as it is now: printing again later picks up any change.
 - Once signed, scan or photograph it and upload it as the [proof of delivery](proof-of-delivery.md).
 

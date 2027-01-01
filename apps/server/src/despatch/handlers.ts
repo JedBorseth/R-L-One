@@ -59,7 +59,7 @@ const visible = <E, R>(effect: Effect.Effect<DespatchDetail, E, R>) =>
           customs: despatch.customs && {
             ...despatch.customs,
             total: null,
-            lines: despatch.customs.lines.map((l) => ({ ...l, value: null })),
+            lines: despatch.customs.lines.map((l) => ({ ...l, unitValue: null, value: null })),
           },
         };
   });

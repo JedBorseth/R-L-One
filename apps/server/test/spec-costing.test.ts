@@ -362,8 +362,21 @@ layer(testLayer(Layer.mergeAll(EstimatingHandlers, SpecHandlers, SpecCostingHand
           msfOverride: 100,
           columns: { mode: "qty", values: [500, 1000, 2500] },
         };
-        const costed = yield* cost.costSpec({ specNo: spec.specNo, quoteType: "slotted", inputs });
-        const expected = runSpecCosting(QUOTE_ENGINES.slotted, inputs, yield* serverContext);
+        // Costed and read on the same settings and rates: `withQuoting`, in another file, saves
+        // the company's box rates for a moment.
+        const sql = yield* SqlClient.SqlClient;
+        const [costed, context] = yield* sql`
+          LOCK TABLE quoting_settings, quoting_rates IN SHARE MODE
+        `.pipe(
+          Effect.andThen(
+            Effect.all([
+              cost.costSpec({ specNo: spec.specNo, quoteType: "slotted", inputs }),
+              serverContext,
+            ]),
+          ),
+          sql.withTransaction,
+        );
+        const expected = runSpecCosting(QUOTE_ENGINES.slotted, inputs, context);
         expect(costed.qtyBreaks.map((b) => b.quantity)).toEqual([500, 1000, 2500]);
         const [b500, b1000, b2500] = costed.qtyBreaks;
         expect(b500).toMatchObject({

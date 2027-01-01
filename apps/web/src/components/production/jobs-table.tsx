@@ -161,7 +161,9 @@ const columns = columnHelper.columns([
     cell: (info) => (
       <span className="inline-flex items-center gap-1.5">
         <WorksOrderStatusBadge status={info.getValue()} />
-        {info.row.original.shippedInFull && <ShippedBadge />}
+        {info.row.original.shippedInFull && (
+          <ShippedBadge closedShort={info.row.original.orderClosedShort} />
+        )}
         <RushBadge rush={info.row.original.rush} />
       </span>
     ),
