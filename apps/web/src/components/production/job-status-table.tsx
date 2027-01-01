@@ -188,7 +188,11 @@ function StepName({
       title={title}
     >
       <span className={cn("truncate font-medium", note ? "shrink-0" : "min-w-0")}>{name}</span>
-      {note && <span className="text-muted-foreground min-w-0 truncate text-xs">{note}</span>}
+      {note && (
+        <span data-words="" className="text-muted-foreground min-w-0 truncate text-xs">
+          {note}
+        </span>
+      )}
     </div>
   );
 }

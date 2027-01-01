@@ -7,7 +7,7 @@ import { LinePrice } from "@/components/app/line-price";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, OrderRef, PartLink, SpecLink } from "@/components/links";
-import { fillColumn, OneLine, oneLineRoom } from "@/components/one-line";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { LinePriceNotes } from "@/components/orders/price-notes";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
 import { Button } from "@/components/ui/button";
@@ -23,11 +23,7 @@ const canRollBack = (l: SalesOrderLine) =>
 const lineColumns: ReadonlyArray<Column<SalesOrderLine>> = [
   {
     header: "Order",
-    cell: (l) => (
-      <span className={oneLineRoom}>
-        <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />
-      </span>
-    ),
+    cell: (l) => <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />,
     sort: (l) => l.customerPo || String(l.orderNo),
   },
   {

@@ -129,7 +129,11 @@ export function FollowUpList({
       header: "Item",
       priority: 1,
       className: fillColumn,
-      cell: (f) => <OneLine fill text={purchaseLineText(f)} />,
+      cell: (f) => (
+        <OneLine fill text={purchaseLineText(f)}>
+          <span data-words="">{purchaseLineText(f)}</span>
+        </OneLine>
+      ),
       sort: purchaseLineText,
     },
     {

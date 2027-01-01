@@ -66,6 +66,8 @@ export function SortHeading({
         "hover:text-foreground -mx-1.5 inline-flex h-7 items-center gap-1 rounded px-1.5 transition-colors compact:h-6",
         sorted && "text-foreground",
         right && "flex-row-reverse",
+        // At the table's edge its room around the words would stick out past it.
+        "[.pr-0>&]:mr-0 [.pr-0>&]:pr-0",
       )}
     >
       {children}

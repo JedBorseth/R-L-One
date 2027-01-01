@@ -2,8 +2,11 @@ import type { Page } from "@playwright/test";
 
 /** Something wrong with a table on the screen: see `tableFaults`. */
 export interface TableFault {
-  /** "tall": a row over one line. "no sort": a heading that doesn't sort. "no tooltip": text cut short with nothing to read it by. */
-  readonly fault: "tall" | "no sort" | "no tooltip";
+  /**
+   * "tall": a row over one line. "no sort": a heading that doesn't sort. "no tooltip": text cut
+   * short with nothing to read it by. "cut": a date, a number, an amount or a code cut short.
+   */
+  readonly fault: "tall" | "no sort" | "no tooltip" | "cut";
   /** The table's name or first headings, and the column. */
   readonly where: string;
   /** How many rows, and the first one's text with a mark at each line's end. */
@@ -12,8 +15,10 @@ export interface TableFault {
 
 /**
  * What breaks "one record, one line" (docs/ui.md) in the tables on the screen now: a body row
- * with a cell on more than one line of text, a heading of a list that doesn't sort it, and text
- * cut short with no tooltip. Let off: a sheet that is filled in or read like a page
+ * with a cell on more than one line of text, a heading of a list that doesn't sort it, text cut short
+ * with no tooltip, and a date, time, quantity, amount, percentage, code or document number cut short
+ * at all, tooltip or not, in a cell or in a box to type in. Nothing is let off that last one. Let
+ * off the others: a sheet that is filled in or read like a page
  * (`data-many-lines`), a table whose order is the point, like a job's steps (`data-own-order`), and
  * a column of boxes to type in (`data-no-sort`).
  */
@@ -56,8 +61,72 @@ export const tableFaults = (page: Page): Promise<ReadonlyArray<TableFault>> =>
       }
       return lines.sort((a, b) => a.middle - b.middle);
     };
+    /**
+     * How much of `text` may never be cut: all of a date, a number, an amount, a size or a code
+     * (few letters beside its figures, or one word with figures in it), and the figure or date
+     * that longer words start with. A reference of twenty characters or more is somebody's words,
+     * and under a heading of words (`worded`) only a figure on its own is not part of them.
+     */
+    const factLength = (text: string, worded = false) => {
+      const words = text.trim();
+      if (!/\d/.test(words) || /@|:\/\/|\.[a-z]{2,4}$/i.test(words)) return 0;
+      const letters = words.replace(/[^\p{L}]/gu, "").length;
+      if (worded) return letters === 0 ? text.length : 0;
+      if (letters < 8 || (!/\s/.test(words) && words.length < 20)) return text.length;
+      const figure = /^[^\p{L}\d]*(?:(?:US|CA|C)\$\s?)?\d[\d,.:/]*%?/u.exec(words)?.[0].length ?? 0;
+      return figure === 0 ? 0 : text.length - text.trimStart().length + figure;
+    };
+    /** The dates, numbers, amounts and codes in `cell` that don't show whole. */
+    const cutIn = (cell: Element, heading: string) => {
+      const worded =
+        /\b(descriptions?|notes?|comments?|address|reason|why|names?|title|products?|customer ref|deliver to|ships? to)\b/i.test(
+          heading,
+        );
+      const cut: Array<string> = [];
+      /** Whether something between `from` and the cell hides the right of `box`. */
+      const hides = (box: DOMRect, from: Element | null) => {
+        for (let el = from; el; el = el === cell ? null : el.parentElement) {
+          const style = getComputedStyle(el);
+          if (style.overflowX === "visible") continue;
+          const edge =
+            el.getBoundingClientRect().right -
+            Number.parseFloat(style.borderRightWidth) -
+            Number.parseFloat(style.paddingRight);
+          // The "…" takes the place of the letters before it.
+          const dots =
+            style.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1 ? 8 : 0;
+          if (box.right + dots > edge + 1) return true;
+        }
+        return false;
+      };
+      const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        const parent = node.parentElement;
+        const length = factLength(node.textContent ?? "", worded);
+        if (length === 0 || !parent || parent.closest(".sr-only, option, svg")) continue;
+        // A name is words, its code beside it is not.
+        if (parent.matches("[data-name]")) continue;
+        // A note goes as a whole, and a sentence's figures are part of its words.
+        if (parent.closest("[data-aside=note], [data-words]")) continue;
+        range.setStart(node, 0);
+        range.setEnd(node, length);
+        const fact = range.getBoundingClientRect();
+        if (fact.width < 1) continue;
+        if (hides(fact, parent)) cut.push(clean(node.textContent));
+      }
+      for (const box of cell.querySelectorAll<HTMLInputElement>("input")) {
+        if (box.clientWidth === 0 || factLength(box.value) < box.value.length) continue;
+        if (
+          box.scrollWidth > box.clientWidth + 1 ||
+          hides(box.getBoundingClientRect(), box.parentElement)
+        )
+          cut.push(box.value);
+      }
+      return cut;
+    };
     for (const table of document.querySelectorAll("table")) {
-      if (!shown(table) || table.closest(".print-document, [data-many-lines]")) continue;
+      if (!shown(table) || table.closest(".print-document")) continue;
       const heads = [...(table.tHead?.rows[table.tHead.rows.length - 1]?.cells ?? [])];
       const title =
         clean(table.getAttribute("aria-label")) ||
@@ -69,6 +138,14 @@ export const tableFaults = (page: Page): Promise<ReadonlyArray<TableFault>> =>
       const rows = [...table.tBodies]
         .flatMap((body) => [...body.rows])
         .filter((row) => shown(row) && !row.hasAttribute("data-detail") && row.cells.length > 1);
+      for (const row of [...rows, ...(table.tFoot?.rows ?? [])]) {
+        [...row.cells].forEach((cell, i) => {
+          const heading = clean(heads[i]?.textContent) || `column ${i + 1}`;
+          for (const text of cutIn(cell, heading))
+            add("cut", `${title} › ${heading}`, text.slice(0, 60));
+        });
+      }
+      if (table.closest("[data-many-lines]")) continue;
       for (const row of rows) {
         [...row.cells].forEach((cell, i) => {
           const heading = clean(heads[i]?.textContent) || `column ${i + 1}`;

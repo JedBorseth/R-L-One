@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from "react";
 import { CustomerLink, SupplierLink } from "@/components/links";
 import { cutShort } from "@/components/one-line";
+import { cn } from "@/lib/utils";
 
 /**
  * The room of a customer's or supplier's name in a list: one line, and the whole of it in the
@@ -13,9 +14,14 @@ const nameRoom = `block max-w-80 ${cutShort}`;
 /** A name with its code after it, in a row that is itself the link. */
 export function NameAndCode({ name, code }: { readonly name: string; readonly code: string }) {
   return (
-    <span data-name="" title={`${name} ${code}`} className={nameRoom}>
-      <span className="font-medium">{name}</span>{" "}
-      <span className="text-muted-foreground font-mono text-[11.5px] whitespace-nowrap">
+    // The name is cut, and the code after it stays whole.
+    <span
+      data-name=""
+      title={`${name} ${code}`}
+      className="flex max-w-80 items-baseline gap-1.5 print:max-w-none"
+    >
+      <span className={cn("min-w-0 font-medium", cutShort)}>{name}</span>{" "}
+      <span className="text-muted-foreground shrink-0 font-mono text-[11.5px] whitespace-nowrap">
         {code}
       </span>
     </span>

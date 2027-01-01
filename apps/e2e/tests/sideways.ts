@@ -12,10 +12,12 @@ import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
  * sizes staff use: office laptops and desktops (1280×720 to 1920×1080, sidebar open and
  * folded) and, for the shop floor and driver screens, tablets and phones. The page itself never
  * scrolls sideways; an element may only when it is on `EXCEPTIONS` below and carries the
- * matching `data-scroll-x`.
+ * matching `data-scroll-x`, or is a table that has cut its words as far as they go and would have
+ * to cut a date, a number or a code next (`data-fit-scrolls`, from `data-table/fit.ts`).
  *
  * It also holds every table it passes to one line a record (`one-line.ts`): no row is taller than
- * one line of text at the desktop sizes, what is cut short has a tooltip, and every heading sorts.
+ * one line of text at the desktop sizes, what is cut short has a tooltip, no date, number, amount or
+ * code is cut short, and every heading sorts.
  *
  * Visits every sidebar screen (read from apps/web/src/components/app/nav.ts, so a new screen is
  * covered without a line here) and the main record pages, each with every one of its tabs.
@@ -405,6 +407,7 @@ const measure = (page: Page, exceptions: ReadonlyArray<string>) =>
       if (style.visibility === "hidden") continue;
       const name = el.getAttribute("data-scroll-x");
       if (name && allowed.includes(name)) continue;
+      if (el.hasAttribute("data-fit-scrolls")) continue;
       out.push({ what: label(el), by });
     }
     return out;

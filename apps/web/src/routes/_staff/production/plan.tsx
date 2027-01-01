@@ -71,7 +71,6 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
   { header: "Job", value: (r) => r.woNo, cell: (r) => <JobLink woNo={r.woNo} /> },
   {
     header: "Order",
-    priority: 1,
     value: orderText,
     cell: (r) =>
       r.orderNo === null ? (

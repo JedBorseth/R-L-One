@@ -197,6 +197,14 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   the order written at the top of `data-table/fit.ts` (text cut short, reference columns left
   out, then scrolling sideways in its own box). What is cut short has the whole of it in its
   tooltip by itself: `title` is only for saying more than the cell does.
+  - **A date or a number is never cut.** Half of one reads as another ("160,00" for 160,000), so
+    dates, times, quantities, money, percentages, sizes, codes and document numbers are whole at
+    every width, and only words give way: names, descriptions, notes, addresses. When no words are
+    left to cut, the table scrolls in its own box. `data-table/facts.ts` tells the two apart by what
+    a text says, its `font-mono` and the column's heading (a size in a Description is part of its
+    words; so is a customer's PO of twenty characters or more). Put `data-words` on a sentence with
+    figures in it. Don't put a fixed `max-w-…` on a column of numbers or codes, and show several of
+    them as the first and "+2", not as a list that gets cut.
   - Each fact has its own column with its own heading: no "Status / making" cell with two badges,
     a job and a button stacked in it, and no name under a code when the name can be a column. A
     small note that belongs to the value goes beside it (`cellWithNote` in
@@ -207,7 +215,7 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
     last of all. A name (`customerColumn`, `CustomerCell`, `SupplierCell`, `NameAndCode`) is cut
     after every other column of text. `data-aside="note"` is for words beside a value that can go
     before a column does ("in 5 days"); `data-aside="last"` for the Canadian figure beside a US$
-    one (`moneyIn`, `components/money-in.tsx`), which goes last. Long text is `<OneLine>`
+    one (`moneyIn`, `components/money-in.tsx`), which goes after it. Long text is `<OneLine>`
     (`components/one-line.tsx`), or `<OneLine fill>` in a `fillColumn` for the column that takes
     the room the others leave.
   - `data-many-lines` on a `<table>` lets it off: only a sheet that is filled in or read like a
@@ -218,7 +226,7 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   that has no order (buttons, boxes to type in). A table written by hand uses `useSortedRows`
   (`data-table/sort-heading.tsx`). Blanks come last either way. `data-own-order` on a `<table>` is
   for one whose order is the point, like a job's steps. `tableFaults` (`apps/e2e/tests/one-line.ts`)
-  checks both rules, and runs with every test that measures a page sideways (`sideways.ts`).
+  checks these rules, and runs with every test that measures a page sideways (`sideways.ts`).
 - **Which table.** A main list with a search box, filters or an export uses the TanStack
   `DataTable`. A short list or a record page's panel may use the plain one
   (`components/data-table.tsx`), which rules its cells the same way. A

@@ -150,9 +150,9 @@ const columns = columnHelper.columns([
     },
     meta: { label: "Due" },
   }),
-  columnHelper.display({
+  columnHelper.accessor((job) => job.dueOn, {
     id: "dueIn",
-    header: "Due in",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Due in" />,
     cell: ({ row }) => <DueLabel dueOn={row.original.dueOn} status={row.original.status} />,
     // Due has its colour, so the days are the first to go.
     meta: { label: "Due in", priority: 3 },

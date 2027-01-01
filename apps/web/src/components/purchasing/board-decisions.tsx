@@ -246,6 +246,7 @@ export function NeededBy({ on, estimated }: { readonly on: string; readonly esti
       {date(on)}
       {estimated && (
         <span
+          data-aside="note"
           className="text-muted-foreground"
           title="Nothing is planned for the job yet: worked out from the customer's due date, less the board lead days on Setup › Production calendar."
         >

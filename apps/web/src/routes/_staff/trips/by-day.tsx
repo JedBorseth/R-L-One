@@ -167,6 +167,7 @@ const SHOWN = new Set([
   "Zone",
   "Customer PO",
   "Item",
+  "Description",
   "Quantity",
   "Pallets",
   "Where",
@@ -195,8 +196,10 @@ function Days({ days }: { readonly days: ReadonlyArray<ScheduleDay> }) {
     ...scheduleColumns(null, comments)
       .filter((c) => SHOWN.has(c.header))
       .map(
-        ({ value, cell, lines: _, total, ...column }): ReportColumn<Line> => ({
+        ({ value, cell, lines: _, total, priority, ...column }): ReportColumn<Line> => ({
           ...column,
+          // How staff find a delivery here: it stays, as the description does.
+          ...(priority === undefined || column.header === "Customer PO" ? {} : { priority }),
           value: (l) => value(l.row),
           ...(cell ? { cell: (l: Line) => cell(l.row) } : {}),
           ...(total === "sum" ? { total } : {}),

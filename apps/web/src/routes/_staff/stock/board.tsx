@@ -806,7 +806,10 @@ function BoardStockLoaded({
                             <span className="font-medium">{l.grade}</span>
                           </PartLink>
                           {l.fluteCode && (
-                            <span className="text-muted-foreground"> · {l.fluteCode} flute</span>
+                            <span data-aside="note" className="text-muted-foreground">
+                              {" "}
+                              · {l.fluteCode} flute
+                            </span>
                           )}
                           {!l.isStockBoard && (
                             <span className="text-muted-foreground"> · custom sheet</span>

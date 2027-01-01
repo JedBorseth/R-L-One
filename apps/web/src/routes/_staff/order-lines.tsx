@@ -10,7 +10,7 @@ import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/component
 import { ItemFlags } from "@/components/item-flags";
 import { JobLink, OrderRef, PartLink, SpecLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
-import { fillColumn, OneLine, oneLineRoom } from "@/components/one-line";
+import { fillColumn, OneLine } from "@/components/one-line";
 import {
   isClosedShort,
   isLateLine,
@@ -83,11 +83,7 @@ const columnsOf = (
   },
   {
     header: "PO / order",
-    cell: (l) => (
-      <span className={oneLineRoom}>
-        <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />
-      </span>
-    ),
+    cell: (l) => <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />,
     sort: (l) => l.customerPo || String(l.orderNo),
     csv: [
       { header: "Customer PO", value: (l) => l.customerPo },

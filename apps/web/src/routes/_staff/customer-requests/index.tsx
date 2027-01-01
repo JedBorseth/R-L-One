@@ -51,7 +51,9 @@ const columns: ReadonlyArray<Column<CustomerRequest>> = [
     header: "Customer",
     cell: (r) => (
       <span data-whole="" className="block max-w-48 truncate" title={r.customerName}>
-        <CustomerLink code={r.customerCode}>{r.customerName}</CustomerLink>
+        <CustomerLink code={r.customerCode}>
+          <span className="font-sans">{r.customerName}</span>
+        </CustomerLink>
       </span>
     ),
     sort: (r) => r.customerName,

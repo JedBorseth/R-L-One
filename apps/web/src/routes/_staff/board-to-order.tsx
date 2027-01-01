@@ -1100,7 +1100,7 @@ function ProposalTable({
               onClick={() => setUsingStock(p)}
             >
               <BoxesIcon />
-              {wide && "Use stock"}
+              {wide && <span className="in-data-fit-tight:hidden">Use stock</span>}
             </Button>
           )}
         </span>
@@ -1206,10 +1206,10 @@ function Checks({
         </Link>
       )}
       {p.freeSheets > 0 && <HoldFreeSheets proposal={p} />}
-      {shown.map((b) => (
-        <StatusBadge key={b.text} tone={b.tone}>
-          {b.text}
-        </StatusBadge>
+      {shown.map((b, i) => (
+        <span key={b.text} data-aside={i === 0 ? undefined : "note"}>
+          <StatusBadge tone={b.tone}>{b.text}</StatusBadge>
+        </span>
       ))}
       {more.length > 0 && (
         <span

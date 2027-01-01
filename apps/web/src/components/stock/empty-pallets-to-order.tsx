@@ -75,28 +75,21 @@ function Why({ line }: { readonly line: PalletOrderLine }) {
   );
 }
 
-/** The jobs waiting on a size, with their pallets and due dates: every one is in the tooltip. */
+/** The first job waiting on a size, with its pallets and due date; every one is in the tooltip. */
 function Jobs({ jobs }: { readonly jobs: PalletOrderLine["jobs"] }) {
+  const [first] = jobs;
+  if (!first) return <OneLine />;
   return (
-    <OneLine
-      fill
-      text={jobs
+    <span
+      data-whole=""
+      title={jobs
         .map((j) => `${j.woNo} (${formatInteger(j.pallets)}) due ${formatDate(j.dueOn)}`)
         .join(", ")}
     >
-      {jobs.length > 0 && (
-        <>
-          {jobs.slice(0, 4).map((j, i) => (
-            <span key={j.woNo}>
-              {i > 0 && ", "}
-              <JobLink woNo={j.woNo}>{j.woNo}</JobLink> ({formatInteger(j.pallets)}) due{" "}
-              {formatDate(j.dueOn)}
-            </span>
-          ))}
-          {jobs.length > 4 && ` and ${jobs.length - 4} more`}
-        </>
-      )}
-    </OneLine>
+      <JobLink woNo={first.woNo}>{first.woNo}</JobLink> ({formatInteger(first.pallets)}) due{" "}
+      {formatDate(first.dueOn)}
+      {jobs.length > 1 && <span className="text-muted-foreground"> +{jobs.length - 1}</span>}
+    </span>
   );
 }
 

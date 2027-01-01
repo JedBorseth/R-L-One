@@ -11,7 +11,7 @@ import { Panel } from "@/components/app/page";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, OrderRef, PartLink, SpecLink } from "@/components/links";
-import { fillColumn, OneLine, oneLineRoom } from "@/components/one-line";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -51,11 +51,7 @@ const basisText = (line: IncreaseOrderLine) =>
 const columns: ReadonlyArray<Column<IncreaseOrderLine>> = [
   {
     header: "Order",
-    cell: (l) => (
-      <span className={oneLineRoom}>
-        <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />
-      </span>
-    ),
+    cell: (l) => <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />,
     sort: (l) => l.customerPo || String(l.orderNo),
   },
   {

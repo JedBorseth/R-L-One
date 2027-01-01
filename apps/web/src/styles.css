@@ -626,6 +626,24 @@
     column-gap: 0.375rem;
   }
 }
+/* A date, a number, an amount or a code (data-table/facts.ts) is never cut short or squeezed. */
+@media screen and (width >= 48rem) {
+  [data-fit] td :is([data-fact], [data-fact] .truncate) {
+    flex-shrink: 0;
+    min-width: max-content;
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+    contain: none;
+  }
+}
+/* Nor does a width of its own hold back an order's reference: its PO has one (below). */
+@media screen and (width >= 48rem) {
+  :where([data-fit]) td:where(:has([data-ref])).truncate,
+  :where([data-fit] td) .truncate:where(:has([data-ref])) {
+    max-width: none;
+  }
+}
 /* An order's reference, cut short: the customer's PO gives way, and the order number stays. */
 @media screen and (width >= 48rem) {
   [data-fit] td [data-ref] {
@@ -636,6 +654,7 @@
     vertical-align: bottom;
   }
   [data-fit] td [data-ref] > :first-child {
+    max-width: 12rem;
     overflow: hidden;
     text-overflow: ellipsis;
   }
