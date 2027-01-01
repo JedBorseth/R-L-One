@@ -192,6 +192,8 @@ original quote files and the note of where it was read from and who checked it.
 
 ## Good to know
 
+- A quantity quoted at the minimum order value is ordered at that amount. With so many pieces that
+  a price each can't come to it (more than 5 cents out), the order line is priced as one **lot**.
 - With an order, the item is approved with it, and the quote's one-time charges (plates, dies)
   go on that order to bill on its first invoice.
 - **New die** and **New print plates** put the die or plates on

@@ -42,6 +42,7 @@ import {
 import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AddBoardDialog } from "./add-board-dialog";
+import { CutLine } from "./editor/result-panels";
 import { gradeChangeText, type WallChange, withFlute } from "./flute-change";
 import { HexBoard, HexButton, type HexOffer } from "./hex-board";
 import { PriceBookLink } from "./price-book-link";
@@ -183,7 +184,12 @@ export function BoardPicker({
     <button
       type="button"
       onClick={() => setAdding(true)}
-      className="text-info-ink min-h-8 text-left text-sm font-medium hover:underline"
+      className={cn(
+        "text-info-ink min-h-8 text-left text-sm font-medium hover:underline",
+        // Beside "Grade", when there is room: that is where a board turns out not to be listed.
+        board.books.length > 0 &&
+          "@xl/quote-form:absolute @xl/quote-form:top-0 @xl/quote-form:right-0 @xl/quote-form:min-h-0 @xl/quote-form:text-xs @xl/quote-form:leading-4",
+      )}
     >
       + Add a board that isn't listed
     </button>
@@ -423,19 +429,17 @@ export function BoardPicker({
         </fieldset>
       </Group>
       <div className={cn("flex min-w-0 flex-wrap items-end", gap, "gap-x-5")}>
-        <NativeSelect
-          label="Grade"
-          className="min-w-[9rem] flex-[1_1_12rem]"
-          value={s.grade}
-          onChange={(grade) => commit({ ...s, grade })}
-        >
-          {gradeOpts.map((g) => (
-            <option key={g.key} value={g.key}>
-              {g.label}
-              {selGrades && sel && !selGrades.has(g.key) ? ` — not at ${sel.name}` : ""}
-            </option>
-          ))}
-        </NativeSelect>
+        <div className="relative min-w-[9rem] flex-[1_1_14rem]">
+          <NativeSelect label="Grade" value={s.grade} onChange={(grade) => commit({ ...s, grade })}>
+            {gradeOpts.map((g) => (
+              <option key={g.key} value={g.key}>
+                {g.label}
+                {selGrades && sel && !selGrades.has(g.key) ? ` — not at ${sel.name}` : ""}
+              </option>
+            ))}
+          </NativeSelect>
+          {addLink}
+        </div>
         <Group label="Liner">
           <Seg
             label="Outside liner"
@@ -587,7 +591,6 @@ export function BoardPicker({
           }}
         />
       )}
-      {addLink}
       {addDialog}
       {compareOn && (
         <div>
@@ -832,6 +835,7 @@ export function PriceLine({
       </div>
     );
   const cur = r.currency;
+  const asListed = r.basePerMSF === r.perMSF && !r.adders.length && !r.surchargePct;
   if (r.custom)
     return (
       <div
@@ -867,7 +871,7 @@ export function PriceLine({
   return (
     <div
       role="status"
-      className="border-brand bg-muted/60 rounded-md border-l-4 px-3 py-2 text-sm leading-relaxed tabular-nums [overflow-wrap:anywhere]"
+      className="border-brand bg-muted/60 compact:py-1 compact:leading-5 rounded-md border-l-4 px-3 py-2 text-sm leading-relaxed tabular-nums [overflow-wrap:anywhere]"
     >
       {r.auto && <span className="text-muted-foreground">Auto → </span>}
       <span className="font-semibold">
@@ -876,7 +880,8 @@ export function PriceLine({
         </PriceBookLink>
       </span>{" "}
       <span className="text-muted-foreground">{r.tier?.label}</span>:{" "}
-      {boardMoney(r.basePerMSF, cur)}
+      {/* The list price with nothing on it is the price: said once. */}
+      {asListed ? "" : boardMoney(r.basePerMSF, cur)}
       {r.adders
         .filter((a) => !a.size)
         .map((a) => (
@@ -894,8 +899,9 @@ export function PriceLine({
             + {n2(a.perMSF)} small sheet
             {/small.?sheet/i.test(a.label) ? "" : ` (${a.label})`}
           </span>
-        ))}{" "}
-      = <span className="font-semibold">{boardMoney(r.perMSF, cur)}/MSF</span>
+        ))}
+      {asListed ? "" : " = "}
+      <span className="font-semibold">{boardMoney(r.perMSF, cur)}/MSF</span>
       {cur === "USD" && (
         <>
           {" "}
@@ -923,16 +929,23 @@ export function PriceLine({
         <span className="text-muted-foreground"> · for {formatNumber(msf)} MSF</span>
       )}
       {r.grade && (r.grade.code || r.grade.combo || r.make) && (
-        <div className="text-muted-foreground text-xs" data-testid="board-made-of">
-          {[r.grade.code, r.make ? boardMakeText(r.make) : r.grade.combo]
-            .filter(Boolean)
-            .join(" · ")}
-        </div>
+        <span className="text-muted-foreground text-xs">
+          {" · "}
+          <span data-testid="board-made-of">
+            {[r.grade.code, r.make ? boardMakeText(r.make) : r.grade.combo]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </span>
       )}
+      {/* A price list's notes run long: a line each, all of it on hover or a press. */}
       {r.warnings.length > 0 && (
-        <ul className="text-warning-ink mt-1 list-disc space-y-0.5 pl-4 text-xs">
+        <ul className="text-warning-ink mt-0.5 space-y-0.5 text-xs leading-4">
           {r.warnings.map((w) => (
-            <li key={w}>{w}</li>
+            <li key={w} className="flex gap-1.5">
+              <span aria-hidden>•</span>
+              <CutLine text={w} />
+            </li>
           ))}
         </ul>
       )}

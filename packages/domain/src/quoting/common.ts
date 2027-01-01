@@ -139,6 +139,7 @@ export const otherWayBreak = <
     readonly unitPrice: number | null;
     readonly total: number | null;
     readonly deliveredUnitPrice?: number | null;
+    readonly atMinimum?: boolean | undefined;
   },
 >(
   other: OtherPrice,
@@ -152,6 +153,8 @@ export const otherWayBreak = <
     ...b,
     unitPrice,
     total: unitPrice === null ? null : r2(unitPrice * b.quantity),
+    // Always to 3 decimals, and its total from that, so never at a minimum's exact amount.
+    ...(b.atMinimum === undefined ? {} : { atMinimum: false }),
     ...(b.deliveredUnitPrice === undefined ? {} : { deliveredUnitPrice: at(b.deliveredUnitPrice) }),
   };
 };
@@ -594,7 +597,59 @@ export interface PricedBreak {
   readonly labourHours: number;
   /** Unit price + freight per piece, rounded as a unit price; null with no freight. */
   readonly deliveredUnitPrice: number | null;
+  /** Billed at a minimum: its total is the amount, and its price each only what that divides to. */
+  readonly atMinimum?: boolean;
 }
+
+/** What a break's price in another currency is worked out from. */
+interface SoldBreak {
+  readonly quantity: number;
+  readonly unitPrice: number;
+  readonly total: number | null;
+  readonly atMinimum?: boolean | undefined;
+}
+
+/** Its total is the amount and its price each only follows: only such a price has 4 decimals. */
+const totalRules = (b: SoldBreak): b is SoldBreak & { readonly total: number } =>
+  b.total !== null &&
+  b.quantity > 0 &&
+  (b.atMinimum === true || roundUnitPrice(b.unitPrice) !== b.unitPrice);
+
+/**
+ * A break's price each in a currency worth `rate` Canadian dollars: to 3 decimals, as the
+ * customer's copy prints it and the order bills it. One billed at a minimum is not rounded, for
+ * an order to keep to 4, as its Canadian price is, so that it multiplies out to the minimum.
+ */
+export const foreignUnitPrice = (b: SoldBreak, rate: number): number =>
+  totalRules(b) ? b.total / b.quantity / rate : roundUnitPrice(b.unitPrice / rate);
+
+/**
+ * What a break comes to in that currency: the price each above times the quantity, which is what
+ * the order bills. Converting the Canadian total instead can be dollars off. A break billed at a
+ * minimum is the other way round: the amount is what was agreed, so that is converted.
+ */
+export const foreignTotal = (b: SoldBreak, rate: number): number =>
+  totalRules(b) ? r2(b.total / rate) : r2(foreignUnitPrice(b, rate) * b.quantity);
+
+/**
+ * Whether a saved break is billed at a minimum, from the quote's stored results and typed prices
+ * (any JSON): a minimum set its price, or it was carried over from a break sent at one.
+ */
+export const savedAtMinimum = (
+  results: unknown,
+  overrides: unknown,
+  b: { readonly quantity: number; readonly priceOverride: boolean; readonly total: number },
+): boolean => {
+  if (b.priceOverride) {
+    return (
+      isRecord(overrides) && overrides[sentTotalKey(overrideKey({ qty: b.quantity }))] === b.total
+    );
+  }
+  const columns = isRecord(results) && Array.isArray(results.columns) ? results.columns : [];
+  return columns
+    .filter(isPricedColumn)
+    .some((c) => round(c.qty, 2) === round(b.quantity, 2) && c.values.minApplied === 1);
+};
 
 /** Override key for a column: its quantity. */
 export const overrideKey = (col: Pick<CalcColumn, "qty">) => String(round(col.qty, 2));
@@ -611,13 +666,17 @@ const sentTotalKey = (key: string) => `total:${key}`;
  * price that does not multiply out to its total, so its total goes with it.
  */
 export const sentPriceOverrides = (
-  breaks: ReadonlyArray<Pick<PricedBreak, "quantity" | "unitPrice" | "total">>,
+  breaks: ReadonlyArray<Pick<PricedBreak, "quantity" | "unitPrice" | "total" | "atMinimum">>,
 ): Record<string, number> => {
   const out: Record<string, number> = {};
   for (const b of breaks) {
     const key = overrideKey({ qty: b.quantity });
     out[key] = b.unitPrice;
-    if (roundUnitPrice(b.unitPrice) !== b.unitPrice || r2(b.unitPrice * b.quantity) !== b.total) {
+    if (
+      b.atMinimum === true ||
+      roundUnitPrice(b.unitPrice) !== b.unitPrice ||
+      r2(b.unitPrice * b.quantity) !== b.total
+    ) {
       out[sentTotalKey(key)] = b.total;
     }
   }
@@ -680,6 +739,7 @@ export const priceBreaks = (
         typeof freightPc === "number" && Number.isFinite(freightPc) && freightPc > 0
           ? roundUnitPrice(unitPrice + freightPc)
           : null,
+      atMinimum: minApplied || sentTotal !== null,
     };
   });
 
