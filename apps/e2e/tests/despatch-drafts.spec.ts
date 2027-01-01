@@ -144,6 +144,8 @@ test("ships the pallet that was loaded, not the one on the pick list", async ({ 
     },
   );
 
+  await rpc(page.request, "markDraftDespatchPrinted", { draftNo: draft.draftNo });
+
   await page.goto(`/despatches/drafts/${draft.draftNo}`);
   await page.getByRole("button", { name: "Confirm shipment…" }).click({ timeout: 30_000 });
   const confirm = page.getByRole("dialog", { name: `Confirm D${draft.draftNo}` });
@@ -151,6 +153,8 @@ test("ships the pallet that was loaded, not the one on the pick list", async ({ 
     confirm.getByRole("spinbutton", { name: `Loaded from pallet ${palletId} for line ${ref}` });
   // The pick list's pallet stands until somebody says otherwise.
   await expect(from(picked.palletId)).toHaveValue("200");
+  // Only another draft's pick list is worth a warning, not its own.
+  await expect(confirm.getByText(/on D\d+'s pick list/)).toHaveCount(0);
   await confirm.getByRole("button", { name: /other pallets?$/ }).click();
   await from(picked.palletId).fill("");
   // 10 short, off the pallet that went.
