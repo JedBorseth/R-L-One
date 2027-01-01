@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { describeCause } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -93,8 +94,9 @@ export function FloorSearch({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          // A whole job number opens the job without waiting for the list.
-          if (/^\d{4,}$/.test(text.trim())) void openJob(Number(text.trim()));
+          // A whole job number opens the job without waiting for the list; a longer one (a carton's
+          // barcode) is no job, and the list says what it found.
+          if (/^\d{4,9}$/.test(text.trim())) void openJob(Number(text.trim()));
           else if (hits[0]) open(hits[0]);
         }}
       >
@@ -192,7 +194,7 @@ function ToolingCard({ id, onBack }: { readonly id: number; readonly onBack: () 
         Back to the search
       </button>
       {AsyncResult.isFailure(result) ? (
-        <Alert>Couldn't load it. Check the connection and try again.</Alert>
+        <Alert>{describeCause(result.cause)}</Alert>
       ) : tool === null ? (
         <Skeleton className="h-60 rounded-2xl" />
       ) : (

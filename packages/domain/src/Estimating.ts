@@ -6,13 +6,16 @@ import { BoardCombination } from "./BoardCombination.ts";
 import {
   AccountCode,
   AlreadyExists,
+  atMost,
   Code,
   InvalidState,
   IsoDate,
+  limitFields,
   NonNegative,
   NonNegativeInt,
   NonNegativeUpTo,
   NotFound,
+  Opened,
   PositiveInt,
   RowId,
   Sixteenths,
@@ -204,11 +207,11 @@ export const StyleRouteOpInput = Schema.Struct({
   /** Defaults to the machine's standard operation. */
   operationCode: Schema.optionalKey(Schema.NullOr(Code)),
   /** Defaults to the machine's setup time. */
-  setupMinutes: Schema.optionalKey(NonNegativeInt),
+  setupMinutes: Schema.optionalKey(NonNegativeInt.check(atMost("minutes"))),
   /** Defaults to the machine's run speed. */
   runSpeed: Schema.optionalKey(Rate),
   /** Defaults to the machine's crew. */
-  operators: Schema.optionalKey(NonNegativeInt),
+  operators: Schema.optionalKey(NonNegativeInt.check(atMost("few"))),
   /** An `outside_process` code when a supplier does the step. */
   outsideProcessCode: Schema.optionalKey(Schema.NullOr(Code)),
   /** Defaults to the machine's cost centre. */
@@ -389,6 +392,7 @@ export const UpdateMaterialInput = Schema.Struct({
   id: RowId,
   grade: Schema.optionalKey(Schema.NonEmptyString),
   ...MaterialPatchFields,
+  ...Opened,
 });
 export type UpdateMaterialInput = typeof UpdateMaterialInput.Type;
 
@@ -818,8 +822,30 @@ export const standardCrew = (
   return big ? machine.operators + machine.extraOperators : machine.operators;
 };
 
+/** A machine's settings as a save takes them: no size, crew or time that can't be real. */
+const TypedMachineFields = limitFields(MachineSettingFields, {
+  machineSixteenths: [
+    "minSheetWidth16ths",
+    "maxSheetWidth16ths",
+    "minSheetLength16ths",
+    "maxSheetLength16ths",
+    "minPanel16ths",
+    "maxPanel16ths",
+    "minChop16ths",
+    "maxChop16ths",
+    "deckleTrim16ths",
+    "chopTrim16ths",
+    "extraOperatorsWidth16ths",
+    "extraOperatorsLength16ths",
+    "alternates",
+  ],
+  few: ["operators", "extraOperators", "maxTools", "maxKnives", "maxReverseTools"],
+  minutes: ["setupMinutes"],
+  quantity: ["minOrderQty", "maxOrderQty"],
+});
+
 const MachinePatchFields = Object.fromEntries(
-  Object.entries(MachineSettingFields).map(([key, schema]) => [key, Schema.optionalKey(schema)]),
+  Object.entries(TypedMachineFields).map(([key, schema]) => [key, Schema.optionalKey(schema)]),
 ) as {
   [K in keyof typeof MachineSettingFields]: Schema.optionalKey<(typeof MachineSettingFields)[K]>;
 };
@@ -827,7 +853,11 @@ const MachinePatchFields = Object.fromEntries(
 export const CreateMachineInput = Schema.Struct({ code: MachineCode, ...MachinePatchFields });
 export type CreateMachineInput = typeof CreateMachineInput.Type;
 
-export const UpdateMachineInput = Schema.Struct({ code: MachineCode, ...MachinePatchFields });
+export const UpdateMachineInput = Schema.Struct({
+  code: MachineCode,
+  ...MachinePatchFields,
+  ...Opened,
+});
 export type UpdateMachineInput = typeof UpdateMachineInput.Type;
 
 // ---------------------------------------------------------------------------------------
@@ -929,14 +959,14 @@ export class EstimatingRpcs extends RpcGroup.make(
       /** Adding a flute: refused when the code is taken, so it can't write over that one. */
       create: Schema.optionalKey(Schema.Boolean),
       description: Schema.optionalKey(Schema.String),
-      glueFlap16ths: Schema.optionalKey(Sixteenths),
-      thickness16ths: Schema.optionalKey(Sixteenths),
-      stackHeight: Schema.optionalKey(NonNegativeInt),
+      glueFlap16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
+      thickness16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
+      stackHeight: Schema.optionalKey(NonNegativeInt.check(atMost("few"))),
       active: Schema.optionalKey(Schema.Boolean),
       boardFlutes: Schema.optionalKey(BoardFlutes),
       takeUp: Schema.optionalKey(NonNegativeUpTo(999)),
-      cellDiffFrom16ths: Schema.optionalKey(Sixteenths),
-      cellDiffTo16ths: Schema.optionalKey(Sixteenths),
+      cellDiffFrom16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
+      cellDiffTo16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
     },
     success: Flute,
     error: AlreadyExists,
@@ -1012,7 +1042,7 @@ export class EstimatingRpcs extends RpcGroup.make(
   Rpc.make("updateMaterial", {
     payload: UpdateMaterialInput,
     success: Material,
-    error: Schema.Union([AlreadyExists, NotFound]),
+    error: Schema.Union([AlreadyExists, InvalidState, NotFound]),
   }),
   /** The grades it added; refuses (ValidationFailed) a key that is not a standard grade. */
   Rpc.make("addStandardMaterials", {
@@ -1066,7 +1096,7 @@ export class EstimatingRpcs extends RpcGroup.make(
   Rpc.make("updateMachine", {
     payload: UpdateMachineInput,
     success: Machine,
-    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+    error: Schema.Union([InvalidState, NotFound, UnknownReference, ValidationFailed]),
   }),
 
   Rpc.make("listCalendarDays", {

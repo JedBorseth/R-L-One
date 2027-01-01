@@ -94,7 +94,8 @@ On **Needs my approval** a row opens the quote in a **quick look** on the right 
 author's note, each quantity's cost, price and margin, the customer requirements and the quote's
 details, with **Approve**, **Send back with comments** and **Reject**
 ([Approve a quote](approve-a-quote.md)). The arrows at its top step to the previous and next quote
-waiting; **Open full quote** opens its page.
+waiting, and answering one opens the next; **Open full quote** opens its page. This tab lists the oldest
+first.
 
 **Export CSV** saves every quote that matches, one a line, with each of its prices in columns of
 its own from the smallest quantity up: Qty 1, Unit price 1, Margin % 1, Total 1, Qty 2…

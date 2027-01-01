@@ -3,6 +3,7 @@ import {
   deliveryTimeText,
   type GeoPoint,
   type MapStop,
+  minutesText,
   routeLinks,
   type Trip,
   type TripLine,
@@ -10,6 +11,7 @@ import {
   type TripStop,
   tripLabel,
   tripRoute,
+  tripWarnings,
   truckPallets,
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
@@ -48,6 +50,7 @@ import {
   type TripRow,
   tripRows,
 } from "@/components/trips/collection-stop";
+import { MoveRestButton } from "@/components/trips/move-rest-button";
 import { MoveStopMenu } from "@/components/trips/move-stop-menu";
 import { leaveProblems, TripLeaveCheck } from "@/components/trips/trip-leave-check";
 import { stopBols, unweighedText, weightText } from "@/components/trips/trip-rows";
@@ -57,7 +60,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatDate, formatPlace, qty } from "@/lib/format";
+import { formatDate, formatPlace, qty, timeOfDay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   deleteTripMutation,
@@ -94,6 +97,25 @@ export function DeliveryTime({
     </>
   );
 }
+
+/** "250 of 500" of a stop that came up short; null when the driver counted nothing. */
+const deliveredCount = (stop: TripStop) => {
+  const short = stop.delivery?.shortLines ?? [];
+  const lines = stop.lines ?? [];
+  if (short.length === 0 || lines.length === 0) return null;
+  const left = new Map(short.map((s) => [s.despatchLineId, s.delivered]));
+  const sent = lines.reduce((sum, l) => sum + l.quantity, 0);
+  return `${qty(lines.reduce((sum, l) => sum + (left.get(l.despatchLineId) ?? l.quantity), 0))} of ${qty(sent)}`;
+};
+
+/** What became of a stop: "4:28 p.m. · ZZ Dock · 250 of 500", with the note where it says why. */
+const deliveredText = (stop: TripStop, delivery: NonNullable<TripStop["delivery"]>) =>
+  [
+    timeOfDay(delivery.capturedAt),
+    ...(delivery.receiverName === "" ? [] : [delivery.receiverName]),
+    ...[deliveredCount(stop) ?? []].flat(),
+    ...(delivery.outcome === "delivered" || delivery.note === "" ? [] : [delivery.note]),
+  ].join(" · ");
 
 /** What a stop is: who, where, when, how big. */
 export function StopSummary({
@@ -138,6 +160,11 @@ export function StopSummary({
           <span key={r}>{restrictionLabels[r]}</span>
         ))}
         {extra}
+        {stop.supplierDelivers && stop.delivery === null && (
+          <span className="text-warning-ink font-medium">
+            The supplier delivers this one: take it off the trip
+          </span>
+        )}
         {stop.offTripNo != null && (
           <span className="text-warning-ink font-medium">
             Shipped, not on a trip: taken off {tripLabel(stop.offTripNo)}
@@ -150,7 +177,7 @@ export function StopSummary({
             {stop.cameBack.note}
           </span>
         )}
-        {stop.delivery?.outcome === "not_delivered" && <span>{stop.delivery.note}</span>}
+        {stop.delivery && <span>{deliveredText(stop, stop.delivery)}</span>}
       </p>
       <OrderInstructionsText
         instructions={stop.orderInstructions}
@@ -255,6 +282,8 @@ export function TripCard({
   const planLines = useAtomSet(planOrderLinesMutation, { mode: "promiseExit" });
   const label = tripLabel(trip.tripNo);
   const unweighed = unweighedText(trip);
+  const warnings = tripWarnings(trip);
+  const left = trip.stops.filter((s) => s.delivery === null && s.cancelled !== true).length;
   const editable = canEdit && trip.status === "planned";
   const cardRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -267,7 +296,7 @@ export function TripCard({
     } else toast.error(describeExit(exit) ?? "Could not change the trip");
   };
 
-  const { can } = useAccess();
+  const { can, canCall } = useAccess();
   const [leaveCheck, setLeaveCheck] = useState(false);
   const changeStatus = async (n: { readonly status: TripStatus; readonly label: string }) =>
     report(
@@ -335,7 +364,8 @@ export function TripCard({
   }, [trip]);
   const [pickupTarget, setPickupTarget] = useState<PickupTarget | null>(null);
   const bolNos = stopBols(trip.stops);
-  const canPrintBols = useAccess().canCall("getDespatch");
+  const canPrintBols = canCall("getDespatch");
+  const canMoveRest = canCall("moveRestOfTrip");
   const move = (from: number, to: number) => {
     const next = rows.slice();
     const [moved] = next.splice(from, 1);
@@ -371,8 +401,9 @@ export function TripCard({
             {trip.estimate && (
               <span className="tabular">
                 {" "}
-                · {trip.estimate.leavesAt}–{trip.estimate.backAt} · about{" "}
-                {qty(trip.estimate.totalKm)} km
+                · {trip.estimate.leavesAt}–{trip.estimate.backAt}
+                {trip.estimate.backNextDay && " the next day"} · about {qty(trip.estimate.totalKm)}{" "}
+                km
               </span>
             )}
             {plant && unmapped > 0 && (
@@ -449,6 +480,15 @@ export function TripCard({
           ))}
         </ul>
       )}
+      {warnings.map((warning) => (
+        <p
+          key={warning}
+          className="bg-warning-soft text-warning-ink flex items-start gap-1.5 rounded-lg px-3 py-2 text-xs"
+        >
+          <TriangleAlertIcon className="mt-px size-3.5 shrink-0" />
+          {warning}
+        </p>
+      ))}
       {trip.estimate && trip.estimate.lateStops > 0 && (
         <p className="text-destructive text-xs">
           {trip.estimate.lateStops} stop{trip.estimate.lateStops === 1 ? "" : "s"} may miss
@@ -484,9 +524,11 @@ export function TripCard({
                   stop={stop}
                   extra={
                     <>
-                      {stop.arriveAt && <span className="tabular">ETA {stop.arriveAt}</span>}
+                      {stop.arriveAt && stop.delivery === null && (
+                        <span className="tabular">ETA {stop.arriveAt}</span>
+                      )}
                       {stop.lateMinutes > 0 && (
-                        <Badge variant="destructive">{stop.lateMinutes} min late</Badge>
+                        <Badge variant="destructive">{minutesText(stop.lateMinutes)} late</Badge>
                       )}
                     </>
                   }
@@ -706,6 +748,9 @@ export function TripCard({
             </a>
           </Button>
         ))}
+        {canMoveRest && trip.status === "dispatched" && left > 0 && (
+          <MoveRestButton trip={trip} left={left} />
+        )}
         {canEdit &&
           NEXT[trip.status].map((n) => (
             <Button
@@ -714,7 +759,7 @@ export function TripCard({
               variant={n.status === "planned" ? "ghost" : "default"}
               title={n.hint}
               onClick={() => {
-                // Truck has left on a trip with no stops or unshipped lines asks first.
+                // Truck has left asks first when something about the load is wrong.
                 if (n.status === "dispatched" && trip.status === "planned" && leaveProblems(trip))
                   setLeaveCheck(true);
                 else void changeStatus(n);

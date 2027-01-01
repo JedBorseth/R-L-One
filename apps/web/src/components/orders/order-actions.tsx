@@ -3,6 +3,7 @@ import type { SalesOrder } from "@rl-one/domain";
 import { HandCoinsIcon, MoreHorizontalIcon, UserRoundPenIcon, XCircleIcon } from "lucide-react";
 import { useState } from "react";
 import { ClearHoldButton, PriceHoldDialog, PriceHoldNotice } from "@/components/app/price-hold";
+import { KeepOpen } from "@/components/keep-open";
 import { CancelOrderDialog } from "@/components/orders/cancel-order-dialog";
 import { ChangeCustomerDialog } from "@/components/orders/change-customer-dialog";
 import { Button } from "@/components/ui/button";
@@ -44,7 +45,7 @@ export function OrderActions({ order }: { readonly order: SalesOrder }) {
   const mayHold =
     order.status !== "cancelled" && order.priceHold === null && canCall("setOrderPriceHold");
   const mayCancel = open && canCall("cancelSalesOrder");
-  if (!mayChange && !mayHold && !mayCancel) return null;
+  if (!mayChange && !mayHold && !mayCancel && dialog === null) return null;
   const fixed = customerFixed(order);
   const show = (which: NonNullable<typeof dialog>) => ({
     open: dialog === which,
@@ -82,8 +83,10 @@ export function OrderActions({ order }: { readonly order: SalesOrder }) {
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {mayChange && fixed === null && <ChangeCustomerDialog order={order} {...show("customer")} />}
-      {mayHold && (
+      <KeepOpen when={mayChange && fixed === null} open={dialog === "customer"}>
+        <ChangeCustomerDialog order={order} {...show("customer")} />
+      </KeepOpen>
+      <KeepOpen when={mayHold} open={dialog === "hold"}>
         <PriceHoldDialog
           title={`Hold order ${order.orderNo} for a price dispute`}
           hold={setHold}
@@ -92,8 +95,10 @@ export function OrderActions({ order }: { readonly order: SalesOrder }) {
           None of its invoices can be issued until the hold is cleared. Production and shipping
           carry on.
         </PriceHoldDialog>
-      )}
-      {mayCancel && <CancelOrderDialog order={order} {...show("cancel")} />}
+      </KeepOpen>
+      <KeepOpen when={mayCancel} open={dialog === "cancel"}>
+        <CancelOrderDialog order={order} {...show("cancel")} />
+      </KeepOpen>
     </>
   );
 }

@@ -31,9 +31,17 @@ export const conversionPreviewQuery = (quoteNo: number, otherPrice = false) =>
     { reactivityKeys: [quoteKey(quoteNo), estimatingKey] },
   );
 
-/** What the items and bought-in parts of a kitted quote cost each. */
-export const kitPartCostsQuery = (itemNos: ReadonlyArray<string>, partIds: ReadonlyArray<number>) =>
-  RlOneClient.query("getKitPartCosts", { itemNos, partIds }, { reactivityKeys: [specsKey] });
+/** What the items, bought-in parts and quoted parts of a kitted quote cost each. */
+export const kitPartCostsQuery = (
+  itemNos: ReadonlyArray<string>,
+  partIds: ReadonlyArray<number>,
+  quoteNos: ReadonlyArray<number>,
+) =>
+  RlOneClient.query(
+    "getKitPartCosts",
+    { itemNos, partIds, quoteNos },
+    { reactivityKeys: [specsKey, quotesKey] },
+  );
 
 /** The quote a spec was converted from (none for a spec made any other way). */
 export const specSourceQuoteQuery = (specNo: string) =>

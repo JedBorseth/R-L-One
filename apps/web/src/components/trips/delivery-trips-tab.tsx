@@ -33,6 +33,7 @@ import {
   StopsAt,
   TripEntries,
   TripMenu,
+  TripWarnings,
   tripDrop,
   useBoard,
   useTarget,
@@ -307,6 +308,7 @@ function OurTripColumn({ trip }: { readonly trip: DeliveryBoardTrip }) {
             {trip.spotsUsed}/{trip.spots} pallet spaces
             {trip.stops > 0 ? ` · ${trip.stops} BOL${trip.stops === 1 ? "" : "s"}` : ""}
           </span>
+          <TripWarnings trip={trip} />
         </span>
       }
       menu={<TripMenu trip={trip} />}

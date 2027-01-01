@@ -56,7 +56,7 @@ view on the Quote tab; the rest is under **More** → **Customer's copy**:
 | Attention | Blank prints the quote's contact. |
 | Approved by | Only when the quoting settings print an approval line: the name on it; blank leaves a line to sign. |
 | Send (beside each quantity) | Untick a quantity to leave it off the copy. |
-| Show delivered price | Offered when the quote prices freight: adds the price delivered. |
+| Show delivered price | Offered when the quote prices freight: adds the price delivered. Unticked, the copy and the email say the freight on a line of its own: "Freight, not in the prices: $400.00 at 1,000". |
 | Prices on the copy | On a partition priced both ways: both prices, or only the assembled or unassembled one. What was sent is kept on the quote, and converting starts at the one given. |
 | Minimum order, Lead time | Print under the item: "Minimum order 500", "Lead time 10 working days". Blank prints nothing. The item keeps them when the quote is converted, with **How often they order**, which never prints. |
 | Note to the customer (top of the copy) | A line at the top. |

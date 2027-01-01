@@ -109,7 +109,7 @@ async function openJob(page: Page, woNo: number) {
   await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
 }
 
-test("issues board before booking, books with an operator and reason, and closes out", async ({
+test("issues board before booking, books with an operator and reason, and frees the overs", async ({
   page,
   request,
 }) => {
@@ -172,24 +172,47 @@ test("issues board before booking, books with an operator and reason, and closes
   await expect(leftover).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Close out" })).toHaveCount(0);
 
-  // Once they have shipped, the 6 over go to waste by default.
+  // Once they have shipped, the 6 over are anybody's: there is nothing to close out.
   await rpc(request, "createDespatch", {
     customerCode: code,
     lines: [{ salesOrderLineId: lineId, quantity: 100 }],
   });
   await openJob(page, woNo);
-  await expect(leftover).toContainText("with 6 still on the job's pallets");
-  await leftover.getByRole("button", { name: "Close out" }).click();
-  const close = page.getByRole("dialog");
-  await expect(close.getByRole("heading", { name: "Close out job" })).toBeVisible();
-  await expect(close).toContainText("6 finished pieces on the job's pallets are more than");
-  await expect(close.getByRole("radio", { name: "Write off to waste" })).toHaveAttribute(
+  await expect(page.getByRole("heading", { name: "Leftover stock" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Stock", exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/written off to waste/)).toHaveCount(0);
+  await expect(leftover).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Close out" })).toHaveCount(0);
+});
+
+test("completing a job still open after its order shipped writes its overs off by default", async ({
+  page,
+  request,
+}) => {
+  const { code, woNo, lineId, palletId } = await boardJob(request);
+  await rpc(request, "issueMaterial", { woNo, palletId, quantity: 120 });
+  await rpc(request, "bookToStock", {
+    woNo,
+    quantity: 106,
+    reason: "ZZ overs counted on the pallet",
+  });
+  await rpc(request, "createDespatch", {
+    customerCode: code,
+    lines: [{ salesOrderLineId: lineId, quantity: 100 }],
+  });
+  await openJob(page, woNo);
+  const shipped = page.getByRole("status").filter({ hasText: "has shipped in full" });
+  await shipped.getByRole("button", { name: "Complete job" }).click();
+  const complete = page.getByRole("dialog");
+  await expect(complete.getByRole("heading", { name: "Complete job" })).toBeVisible();
+  await expect(complete).toContainText("6 finished pieces on the job's pallets are more than");
+  await expect(complete.getByRole("radio", { name: "Write off to waste" })).toHaveAttribute(
     "aria-checked",
     "true",
   );
-  await close.getByRole("button", { name: "Close out" }).click();
-  await expect(close).toBeHidden();
-  await expect(leftover).toBeHidden();
+  await complete.getByRole("button", { name: "Complete job" }).click();
+  await expect(complete).toBeHidden();
+  await expect(shipped).toBeHidden();
   await expect(page.getByRole("heading", { name: "Leftover stock" })).toBeVisible();
   await expect(page.getByText(/\$\d.*written off to waste, charged to the order/)).toBeVisible();
   await expect(page.getByRole("cell", { name: "Written off" }).first()).toBeVisible();

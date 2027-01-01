@@ -226,4 +226,48 @@ describe("kitting engine", () => {
     // Nobody knows what this one costs, so the kit's margin can't be worked out.
     expect(cost([{ ...item, costs: [] }]).unpriced).toContain("ZZ1001");
   });
+
+  it("costs a part at each quantity of kits, from its quote or as typed", () => {
+    const quoted = {
+      ...newKittingPart("quote", []),
+      quoteNo: 900001,
+      name: "ZZ box",
+      per: 2,
+      costs: [
+        { qty: 500, cost: 2 },
+        { qty: 5000, cost: 1.5 },
+      ],
+    };
+    const kit = quote({
+      columns: { mode: "qty", values: [250, 2500] },
+      lines: [],
+      parts: [quoted],
+    });
+    const costs = (I: KittingInputs) => kittingEngine.calc(I, ctx).columns.map((c) => c.costPerPc);
+    // 250 kits take 500 boxes at $2.00 each; 2,500 take 5,000 at $1.50. Two to a kit.
+    expect(costs(kit)).toEqual([4, 3]);
+    // Typed for each quantity of kits instead.
+    const typed = {
+      ...quoted,
+      costAt: [
+        { kits: 250, cost: 3 },
+        { kits: 2500, cost: 1 },
+      ],
+    };
+    expect(costs({ ...kit, parts: [typed] })).toEqual([6, 2]);
+    // One cost typed for all of them is used, and said to be.
+    const flat = kittingEngine.calc({ ...kit, parts: [{ ...quoted, cost: 1.8 }] }, ctx);
+    expect(flat.columns.map((c) => c.costPerPc)).toEqual([3.6, 3.6]);
+    expect(flat.warnings.join()).toContain("$1.800 typed is used at every quantity");
+    expect(flat.warnings.join()).toContain("$2.000 at 250, $1.500 at 2,500");
+    // Fewer than its quote's smallest quantity is said too.
+    const few = kittingEngine.calc({ ...kit, columns: { mode: "qty", values: [100] } }, ctx);
+    expect(few.warnings.join()).toContain("costed from 500 up");
+  });
+
+  it("names its parts on the customer's copy when nobody wrote them out", () => {
+    const part = { ...newKittingPart("quote", []), quoteNo: 900001, name: "ZZ box", per: 2 };
+    const { lines } = kittingEngine.describe(quote({ desc: "", parts: [part] }), ctx);
+    expect(lines.slice(0, 2)).toEqual(["Kit, packed", "2 × ZZ box"]);
+  });
 });

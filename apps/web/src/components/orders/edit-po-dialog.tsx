@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { describeCause } from "@/lib/errors";
 import { invoicesKey } from "@/rpc/invoices";
 import { salesOrdersKey, updateSalesOrderAtom } from "@/rpc/orders";
 
@@ -97,7 +98,7 @@ function PoForm({ order, onDone }: { readonly order: SalesOrder; readonly onDone
           ? error.message
           : error?._tag === "NotFound"
             ? "The order no longer exists."
-            : "The server did not answer.",
+            : describeCause(exit.cause),
     });
   };
 

@@ -239,7 +239,9 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   double wall switch: every flute the price books list is a button in one row, single-wall
   flutes (B, C, E, F…) first, then double-wall ones (BC, EB…), and clicking a flute picks its
   wall too (hover a flute to see which). The **Grade** list then shows that wall's grades; a
-  grade both walls sell stays picked. This is the same on every quote type with a board:
+  grade both walls sell stays picked. When the other wall doesn't sell the grade, it changes, and a line
+  under the board says from what to what and what that does to the board's price; going back to the
+  first wall gives the grade back. This is the same on every quote type with a board:
   boxes, partitions, sheets, laminated (outer and inner), custom and kitting. A board always
   has a flute: a new board starts in C. A quote saved without a flute opens showing its wall's
   default (C, or BC for double wall), kept once you change the board. Any flute of the wall takes the book's wall price, plus the book's flute upcharge if it
@@ -316,8 +318,10 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     starts its tooling at **Already paid**, with the order's number; set it back to **New** when the
     job needs another.
   - **Items and parts in one kit** (Kitted): add each item or bought-in part that goes in the kit and
-    how many. **Cost each** fills in from the item's costing, or what the part cost in stock; type over it if you
-    know better. The kit is priced at its parts plus the **Labour** and other costs, and the parts
+    how many. A piece that isn't an item yet goes in with **+ Add quoted part**: pick the quote it is
+    priced on. **Cost each** fills in from the item's costing at each quantity of kits, the part's quote, or what the part cost in stock; type over it if you
+    know better. One typed cost is used at every quantity, and the quote says so: **Type a cost for each
+    quantity** gives each its own. The kit is priced at its parts plus the **Labour** and other costs, and the parts
     become the kit's components when it is converted.
   - **Pallets and freight** (laminated, sheeter, kitted and custom quotes): **Pieces per pallet**. It says how many
     pallets each quantity takes and what a price per pallet comes to, and goes on
@@ -327,8 +331,9 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     zone** (**Use this zone** takes the one the ship-to is in) and the **Freight service**. Each
     quantity's pallets give its freight and a delivered price; the price each never changes. Tick
     **Show delivered price** to print it. Freight you type on the quote is used instead. The quote
-    keeps the rates it was given: **Use today's rates** takes newer ones. Converting doesn't bill the
-    freight: use **Work out freight** on the order.
+    keeps the rates it was given: **Use today's rates** takes newer ones.
+  - **Freight is part of the quote**: its total at each quantity shows under the prices, to the
+    approver, and on the customer's copy and email. Converting bills it on the order unless you untick it.
   - **Customer's copy**: Quote date, Valid for, Price per, Show delivered price, **Minimum order**,
     **Lead time**, **How often they order**, the terms for this quote, Our
     ref, Join, Printed, Attention and notes
@@ -421,6 +426,10 @@ On the right, always in view. One row per quantity:
 A box says so when it can't have what you typed: half a box in a quantity, or a margin over 95%.
 What you typed stays, the prices stay as they were, and **Save** stops until you correct it.
 
+**1,000 costs more in total than 1,100** under a quantity: a larger run costs the customer less,
+because of a small-run or board price step. The line says which, and **Add 1,100** puts that quantity
+on the quote.
+
 **Check the prices**, in amber under the rows, names old typed prices, a bigger quantity that costs
 more each than a smaller one, and quantities with no cost. The same box shows when you send the
 quote, submit or approve it, mark it won or convert it. It warns; it doesn't stop you.
@@ -428,7 +437,9 @@ quote, submit or approve it, mark it won or convert it. It warns; it doesn't sto
 Below them: warnings; **Items of this size exist** when any customer has an item with the same
 length, width and depth, this customer's first (open one, or **See same size items** for them all:
 it may only need ordering again); the blank, the sheet to order, the board's price (**Compare** opens every
-supplier's), the pallet, what is billed once (plates, dies) and the terms, with **Edit** where they
+supplier's), **Machine limits** (whether the blank fits the machines ticked, or which were not checked
+because [Setup › Machines](../production/machines.md) has no sheet limits for them), the pallet, the
+freight, what is billed once (plates, dies) and the terms, with **Edit** where they
 can change; a quantity worth adding when one sits just under a cheaper board tier (on laminated
 and custom quotes it names the piece, layer or line that reaches it); and **Another
 way to make it** when it is cheaper (**Use** switches to it).

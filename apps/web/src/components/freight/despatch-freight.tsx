@@ -3,10 +3,11 @@ import type {
   DespatchDetail,
   FreightLineInput,
   FreightProposalResult,
+  FreightTerms,
   PriceCurrency,
   ProposeDespatchFreightPayload,
 } from "@rl-one/domain";
-import { HOME_CURRENCY } from "@rl-one/domain";
+import { FREIGHT_TERMS_LABELS, HOME_CURRENCY, othersPayFreight } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useMemo, useState } from "react";
@@ -32,6 +33,7 @@ import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { freightDespatchKeys, setDespatchFreightMutation } from "@/rpc/freight";
 import { RlOneClient } from "@/rpc-client";
+import { FreightReason, needsFreightReason } from "./freight-reason";
 
 /**
  * What staff chose for a new despatch's freight: what the settings give (`proposed`, sent as
@@ -40,12 +42,18 @@ import { RlOneClient } from "@/rpc-client";
 export type FreightChoice =
   | { readonly kind: "proposed" }
   | { readonly kind: "none" }
-  | { readonly kind: "custom"; readonly description: string; readonly amount: number | undefined };
+  | {
+      readonly kind: "custom";
+      readonly description: string;
+      readonly amount: number | undefined;
+      /** Why it is billed though somebody else pays the carrier (`needsFreightReason`). */
+      readonly reason: string;
+    };
 
-/** The `freight` field of `createDespatch` for a choice: omitted, null or the typed line. */
+/** The freight of `createDespatch` for a choice: omitted, null or the typed line, and its reason. */
 export const freightPayload = (
   choice: FreightChoice,
-): { readonly freight?: FreightLineInput | null } =>
+): { readonly freight?: FreightLineInput | null; readonly freightReason?: string } =>
   choice.kind === "proposed"
     ? {}
     : choice.kind === "none"
@@ -55,12 +63,18 @@ export const freightPayload = (
             description: choice.description.trim() || "Freight",
             amount: choice.amount ?? 0,
           },
+          ...(choice.reason.trim() === "" ? {} : { freightReason: choice.reason.trim() }),
         };
 
-/** A typed freight line is complete: an amount of 0 or more. */
-export const freightChoiceValid = (choice: FreightChoice) =>
-  choice.kind !== "custom" ||
-  (choice.amount !== undefined && !Number.isNaN(choice.amount) && choice.amount >= 0);
+/** What a typed freight line still needs, in words; null when it is complete. */
+export const freightProblem = (choice: FreightChoice, terms: FreightTerms | null): string | null =>
+  choice.kind !== "custom"
+    ? null
+    : choice.amount === undefined || Number.isNaN(choice.amount) || choice.amount < 0
+      ? "Enter the freight amount, or remove the freight."
+      : needsFreightReason(terms, choice.amount) && choice.reason.trim() === ""
+        ? "Say why this load bills freight, or remove the freight."
+        : null;
 
 /** Waits `ms` after the last change before passing a value on, so typing doesn't refetch. */
 function useDebounced<T>(value: T, ms: number): T {
@@ -83,6 +97,7 @@ export function DespatchFreightField({
   onChange,
   prices,
   currency,
+  terms,
 }: {
   readonly request: ProposeDespatchFreightPayload;
   readonly value: FreightChoice;
@@ -90,6 +105,8 @@ export function DespatchFreightField({
   readonly prices: boolean;
   /** The order's: what the invoice, and so its freight, is in. */
   readonly currency: PriceCurrency;
+  /** Who pays the carrier; null until the customer's usual terms are known. */
+  readonly terms: FreightTerms | null;
 }) {
   const key = JSON.stringify(request);
   const settledKey = useDebounced(key, 300);
@@ -101,9 +118,11 @@ export function DespatchFreightField({
     RlOneClient.query("proposeDespatchFreight", payload, { timeToLive: "1 minute" }),
   );
   const proposed: FreightProposalResult | null = AsyncResult.getOrElse(result, () => null);
-  const proposal = proposed?.proposal ?? null;
+  const othersPay = terms !== null && othersPayFreight(terms);
+  // The server adds none to a load whose carrier somebody else pays.
+  const proposal = othersPay ? null : (proposed?.proposal ?? null);
   // Before the owner picks a method and with nothing typed, say so quietly.
-  const quiet = proposed?.method === "none" && value.kind !== "custom";
+  const quiet = (othersPay || proposed?.method === "none") && value.kind !== "custom";
 
   return (
     <div
@@ -117,6 +136,11 @@ export function DespatchFreightField({
             <p>Typed below</p>
           ) : value.kind === "none" ? (
             <p>No freight on this invoice</p>
+          ) : othersPay ? (
+            <p className="text-muted-foreground">
+              None: {terms === "collect" ? "the customer" : "a third party"} pays the carrier (
+              {FREIGHT_TERMS_LABELS[terms]})
+            </p>
           ) : proposed === null ? (
             <p className="text-muted-foreground">Working it out…</p>
           ) : proposal ? (
@@ -149,6 +173,7 @@ export function DespatchFreightField({
                     kind: "custom",
                     description: proposal?.description ?? "Freight",
                     amount: value.kind === "proposed" ? (proposal?.amount ?? undefined) : undefined,
+                    reason: "",
                   })
                 }
               >
@@ -183,7 +208,14 @@ export function DespatchFreightField({
           description={value.description}
           amount={value.amount}
           currency={currency}
-          onChange={(description, amount) => onChange({ kind: "custom", description, amount })}
+          onChange={(description, amount) => onChange({ ...value, description, amount })}
+        />
+      )}
+      {value.kind === "custom" && terms !== null && needsFreightReason(terms, value.amount) && (
+        <FreightReason
+          terms={terms}
+          value={value.reason}
+          onChange={(reason) => onChange({ ...value, reason })}
         />
       )}
     </div>
@@ -282,8 +314,10 @@ function FreightForm({
   const set = useAtomSet(setDespatchFreightMutation, { mode: "promiseExit" });
   const [description, setDescription] = useState(() => freightValues(despatch).description);
   const [amount, setAmount] = useState(() => freightValues(despatch).amount);
+  const [reason, setReason] = useState(despatch.freightReason ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const asks = needsFreightReason(despatch.freightTerms, amount);
   const edit = useSharedEdit({
     record: despatch,
     valuesOf: freightValues,
@@ -308,6 +342,7 @@ function FreightForm({
       payload: {
         despatchNo: despatch.despatchNo,
         ...(freight === undefined ? {} : { freight }),
+        ...(freight && asks ? { freightReason: reason.trim() } : {}),
         opened: {
           freight:
             edit.opened.freight === null
@@ -348,6 +383,7 @@ function FreightForm({
           setAmount(a);
         }}
       />
+      {asks && <FreightReason terms={despatch.freightTerms} value={reason} onChange={setReason} />}
       {edit.notice}
       {error && (
         <p role="alert" className="text-destructive text-sm">
@@ -377,7 +413,13 @@ function FreightForm({
         </div>
         <Button
           type="button"
-          disabled={busy || amount === undefined || Number.isNaN(amount) || amount < 0}
+          disabled={
+            busy ||
+            amount === undefined ||
+            Number.isNaN(amount) ||
+            amount < 0 ||
+            (asks && reason.trim() === "")
+          }
           onClick={() =>
             void send(
               { description: description.trim() || "Freight", amount: amount ?? 0 },

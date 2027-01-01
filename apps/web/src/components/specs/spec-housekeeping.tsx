@@ -50,7 +50,7 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
+import { describeCause, describeExit } from "@/lib/errors";
 import { date, dateTime, formatInteger, todayIso } from "@/lib/format";
 import {
   deleteSpecsMutation,
@@ -71,14 +71,14 @@ import {
 import { SpecStatusBadge } from "./spec-format";
 
 /** The message of a failed call's expected error, or a fallback. */
-const failure = (exit: Exit.Exit<unknown, unknown>, fallback = "The server did not answer.") => {
+const failure = (exit: Exit.Exit<unknown, unknown>, fallback?: string) => {
   if (Exit.isSuccess(exit)) return null;
   const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as
     | { readonly _tag?: string; readonly message?: string; readonly entity?: string }
     | undefined;
   if (error?._tag === "NotFound") return `${error.entity ?? "Record"} not found.`;
   if (error?.message) return error.message.endsWith(".") ? error.message : `${error.message}.`;
-  return fallback;
+  return fallback ?? describeCause(exit.cause);
 };
 
 /* ------------------------------------------------------------------------------------------ */

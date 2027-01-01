@@ -270,12 +270,12 @@ function PartRows({ partId }: { readonly partId: number }) {
   const result = useAtomValue(partInvoicesQuery(partId));
   return AsyncResult.builder(result)
     .onInitial(() => <TableLoading />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Panel>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load invoices"
-          description="The server didn't answer. Check your connection and reload the page."
+          description={describeCause(cause)}
         />
       </Panel>
     ))

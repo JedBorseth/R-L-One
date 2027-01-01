@@ -84,7 +84,8 @@ it. A signed BOL you uploaded opens from the same **Proof of delivery** link whe
 **The customer can open it from their order-status page** is ticked on the BOL
 ([Proof of delivery](../despatch-finance/proof-of-delivery.md)).
 
-A date that has passed reads "To be confirmed" ("Soon" when the goods are ready).
+A date that has passed reads "To be confirmed" ("Soon" when the goods are ready). So does the rest of
+a part shipped line that nothing is making: no job, no PO and none in stock.
 With requests on, a **Requests** section has **Ask for a quote** and **Order again**, and lists
 their requests with our answer. Quantities can be written "2,500", "5k" or "500, 1000": the form
 shows how it read them, and asks again for anything that isn't a whole number. If RL One can't read

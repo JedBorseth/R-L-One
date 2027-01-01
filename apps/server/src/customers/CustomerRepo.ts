@@ -33,7 +33,9 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
+import { withPin } from "../shared/addressPin.ts";
 import { ItemNumbers, References } from "../shared/index.ts";
+import { refuseChanged } from "../shared/openedWith.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { columnsOf, containsPattern, pageOf } from "./sqlHelpers.ts";
 
@@ -170,7 +172,7 @@ export class CustomerRepo extends Context.Service<
       input: UpdateCustomerInput,
     ) => Effect.Effect<
       Customer,
-      CustomerNotFound | UnknownReference | ValidationFailed | ItemPrefixTaken
+      CustomerNotFound | InvalidState | UnknownReference | ValidationFailed | ItemPrefixTaken
     >;
     /** Change the code; foreign keys cascade it to every record that uses it. */
     readonly rename: (
@@ -327,7 +329,7 @@ export class CustomerRepo extends Context.Service<
 
       /** Account fields (and `name`, `accountType`) as columns. */
       const accountColumns = (input: AccountFields & { readonly [key: string]: unknown }) =>
-        columnsOf(input, ["code", "shipTo", "buyer", "moveFollowUps"]);
+        columnsOf(input, ["code", "shipTo", "buyer", "moveFollowUps", "opened"]);
 
       /**
        * An account put on pro forma with no number of orders given keeps the one it has, or takes
@@ -510,7 +512,14 @@ export class CustomerRepo extends Context.Service<
 
       const update = Effect.fn("CustomerRepo.update")(
         function* (input: UpdateCustomerInput) {
+          yield* sql`SELECT code FROM customers WHERE code = ${input.code} FOR UPDATE`;
           const current = yield* find(input.code);
+          if (current) {
+            yield* refuseChanged({ entity: "Customer", key: input.code }, input, {
+              ...current,
+              ...current.sales,
+            });
+          }
           if (current?.mergedInto) {
             return yield* new ValidationFailed({
               message: `${input.code} was merged into ${current.mergedInto}: change that account instead`,
@@ -519,7 +528,7 @@ export class CustomerRepo extends Context.Service<
           yield* checkCodes(input);
           yield* placeCountry(input, false);
           const columns: Record<string, unknown> = {
-            ...accountColumns(input),
+            ...accountColumns(withPin(input, current)),
             ...(yield* prepayDefault(input, current ?? null)),
           };
           const itemPrefix =

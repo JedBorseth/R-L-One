@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { type Quote, type QuotingSetup, seesQuoteWorkings } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useRouteContext } from "@tanstack/react-router";
+import type * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, SearchXIcon } from "lucide-react";
 import { useEffect } from "react";
@@ -12,6 +13,8 @@ import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-q
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
+import { recordNo } from "@/lib/record-no";
 import { literal, recordTab, searchParams } from "@/lib/search-params";
 import { quoteQuery } from "@/rpc/quotes";
 
@@ -23,7 +26,7 @@ export const Route = createFileRoute("/_staff/quotes/$quoteNo")({
 
 function QuotePage() {
   const { quoteNo } = Route.useParams();
-  const parsed = Number(quoteNo);
+  const parsed = recordNo(quoteNo);
   if (!Number.isInteger(parsed) || parsed <= 0) return <QuoteNotFound quoteNo={quoteNo} />;
   return (
     <ClientOnly fallback={<EditorSkeleton />}>
@@ -50,7 +53,7 @@ function OverviewLoader({ quoteNo }: { readonly quoteNo: number }) {
   return AsyncResult.builder(quote)
     .onInitial(() => <EditorSkeleton />)
     .onErrorTag("NotFound", () => <QuoteNotFound quoteNo={String(quoteNo)} />)
-    .onFailure(() => <LoadFailed what="this quote" />)
+    .onFailure((cause) => <LoadFailed cause={cause} what="this quote" />)
     .onSuccess((q) => (
       <Page>
         <QuoteOverview quote={q} userId={user.id} />
@@ -66,11 +69,11 @@ function EditorLoader({ quoteNo }: { readonly quoteNo: number }) {
   return AsyncResult.builder(quote)
     .onInitial(() => <EditorSkeleton />)
     .onErrorTag("NotFound", () => <QuoteNotFound quoteNo={String(quoteNo)} />)
-    .onFailure(() => <LoadFailed what="this quote" />)
+    .onFailure((cause) => <LoadFailed cause={cause} what="this quote" />)
     .onSuccess((q) =>
       AsyncResult.builder(setup)
         .onInitial(() => <EditorSkeleton />)
-        .onFailure(() => <LoadFailed what="the quoting rates and price books" />)
+        .onFailure((cause) => <LoadFailed cause={cause} what="the quoting rates and price books" />)
         .onSuccess((s) => <LoadedEditor quote={q} setup={s} />)
         .render(),
     )
@@ -94,14 +97,20 @@ function LoadedEditor({ quote, setup }: { readonly quote: Quote; readonly setup:
   );
 }
 
-function LoadFailed({ what }: { readonly what: string }) {
+function LoadFailed({
+  what,
+  cause,
+}: {
+  readonly what: string;
+  readonly cause: Cause.Cause<unknown>;
+}) {
   return (
     <Page>
       <Panel>
         <EmptyMessage
           icon={SearchXIcon}
           title={`Couldn't load ${what}`}
-          description="The server did not answer. Check your connection and reload the page."
+          description={describeCause(cause)}
         />
       </Panel>
     </Page>

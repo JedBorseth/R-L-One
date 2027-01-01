@@ -7,7 +7,12 @@ import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useId, useMemo, useState } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
 import { ListHead, TableFrame } from "@/components/data-table/frozen";
-import { balanceQuantities, deliverToLabel, inStock } from "@/components/despatch/model";
+import {
+  balanceQuantities,
+  deliverToLabel,
+  inStock,
+  shipsDirect,
+} from "@/components/despatch/model";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { OrderLink } from "@/components/links";
@@ -298,12 +303,12 @@ function BalanceLines({
                   <td
                     className={cn(
                       "text-right tabular",
-                      l.dropShipPoNo === null &&
+                      !shipsDirect(l) &&
                         inStock(l) < l.outstanding &&
                         "text-warning-ink font-medium",
                     )}
                   >
-                    {l.dropShipPoNo !== null ? "Direct" : qty(inStock(l))}
+                    {shipsDirect(l) ? "Direct" : qty(inStock(l))}
                   </td>
                   <td className="text-right">
                     <Input

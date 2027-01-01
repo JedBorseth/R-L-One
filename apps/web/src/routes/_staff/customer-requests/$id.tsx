@@ -41,6 +41,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, qty, text } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { queryIf } from "@/rpc/allowed";
 import { customerAtom } from "@/rpc/customers";
 import {
@@ -67,7 +68,7 @@ function CustomerRequestPage() {
   const title = `Customer request ${id}`;
   return (
     <QueryView
-      atom={customerRequestQuery(Number(id))}
+      atom={customerRequestQuery(recordNo(id))}
       loading={<DetailPageSkeleton title={title} />}
     >
       {(request) => <RequestView request={request} />}

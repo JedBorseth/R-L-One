@@ -1,7 +1,9 @@
+import { type AnyFormApi, useStore } from "@tanstack/react-form";
 import { UsersIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { changedFields } from "@/lib/changed-fields";
+import { formatNumber } from "@/lib/format";
 import { noteLiveChange } from "@/lib/live-queries";
 import { mergeEdits, openedWith, sameValue } from "@/lib/shared-edit";
 
@@ -130,4 +132,58 @@ export function useSharedEdit<R extends object, V extends object>({
       </div>
     ) : null,
   };
+}
+
+/** A form field's name as its label reads: "maxSheetWidth" is "Max sheet width". */
+const labelOf = (key: string) => {
+  const words = key
+    .replace(/([a-z0-9])([A-Z])/g, (_, before: string, next: string) => `${before} ${next}`)
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/** A field's value in the notice; undefined for one that can't be put in a few words. */
+const inAWord = (value: unknown): string | undefined => {
+  if (value === undefined || value === null) return "";
+  if (typeof value === "boolean") return value ? "ticked" : "not ticked";
+  if (typeof value === "number") return formatNumber(value);
+  // A list's "None" choice.
+  if (typeof value === "string") return value.startsWith("__") ? "" : value;
+  return undefined;
+};
+
+/**
+ * `useSharedEdit` for a form made with `useAppForm`: it reads and fills the form itself. `record`
+ * is undefined while the form adds a new one, which nobody else can have open. `names` is for the
+ * fields whose label isn't their name in words.
+ */
+export function useSharedForm<R extends object, V extends object>(
+  form: AnyFormApi,
+  {
+    record,
+    valuesOf,
+    names = {},
+  }: {
+    readonly record: R | undefined;
+    readonly valuesOf: (record: R | undefined) => V;
+    readonly names?: { readonly [K in keyof V]?: string };
+  },
+) {
+  const values = useStore(form.store, (state) => state.values as V);
+  const [adding] = useState(() => ({}) as R);
+  return useSharedEdit<R, V>({
+    record: record ?? adding,
+    valuesOf: (r) => valuesOf(r === adding ? undefined : r),
+    values,
+    onValues: (changed) => {
+      for (const [name, value] of Object.entries(changed)) form.setFieldValue(name, value as never);
+    },
+    fields: (key) => ({
+      name: names[key] ?? labelOf(String(key)),
+      // One that reads as nothing in words shows only that it changed.
+      ...(inAWord(valuesOf(record)[key]) === undefined
+        ? {}
+        : { show: (value: V[keyof V]) => inAWord(value) ?? "" }),
+    }),
+  });
 }

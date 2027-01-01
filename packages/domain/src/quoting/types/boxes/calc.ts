@@ -371,6 +371,12 @@ export const quoteMachines = (
   });
 };
 
+/** "Set-up charge (Jumbo printing $45.00, Gluing $30.00 a run)": whose it is, small runs more. */
+export const setupLabel = (machines: ReadonlyArray<MachineCost>): string => {
+  const said = machines.filter((m) => m.setup > 0).map((m) => `${m.label} ${money(m.setup)}`);
+  return said.length === 0 ? "Set-up charge" : `Set-up charge (${said.join(", ")} a run)`;
+};
+
 // ---------------------------------------------------------------------------------------
 // Calc
 
@@ -853,7 +859,12 @@ export const calcBoxes = (
   );
   if (cols.some((c) => c.col.values.insertCharge))
     rows.push({ key: "insertCharge", label: INSERT_CHARGE_TEXT, fmt: "money4" });
-  if (anySmall) rows.push({ key: "handling", label: "Small-run handling", fmt: "money4" });
+  if (anySmall)
+    rows.push({
+      key: "handling",
+      label: `Small-run handling (${money(light ? R.smallRun.light : R.smallRun.heavy)} a run)`,
+      fmt: "money4",
+    });
   let first = true;
   const printLabel = coloursText(colours, pr?.inks);
   for (const m of ticked) {
@@ -888,7 +899,7 @@ export const calcBoxes = (
     });
   }
   rows.push(
-    { key: "setup", label: "Set-up charge", fmt: "money4" },
+    { key: "setup", label: setupLabel(ticked), fmt: "money4" },
     ...(customInkRun > 0
       ? [
           {

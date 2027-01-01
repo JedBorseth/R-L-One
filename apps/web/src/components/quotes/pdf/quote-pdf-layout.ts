@@ -209,6 +209,10 @@ export const tableStartHeight = (
     (columns.find((c) => c.key === key)?.width ?? 0) - (key === columns.at(-1)?.key ? 0 : CELL_PAD);
   const lines = (text: string, key: ColumnKey, font = BODY) =>
     text === "" ? 0 : wrappedLines(text, font, width(key));
+  /** A row across the price columns, from Quantity to the end. */
+  const rowWidth = columns
+    .slice(columns.findIndex((c) => c.key === "quantity"))
+    .reduce((sum, c) => sum + c.width, 0);
   const header =
     Math.max(...columns.map((c) => c.head.split("\n").length)) * TABLE_LINE + CELL_Y + 1.5;
   const item = data.items[0];
@@ -229,7 +233,9 @@ export const tableStartHeight = (
           ? lines(`${row.label} (one-time)`, "quantity")
           : row.kind === "palletCounts"
             ? Math.ceil(row.counts.length / 2)
-            : 1;
+            : row.kind === "freight"
+              ? wrappedLines(row.text, BODY, rowWidth)
+              : 1;
     return h + label * TABLE_LINE + (row.kind === "palletCounts" ? CELL_Y / 2 : CELL_Y);
   }, 0);
   return (header + Math.max(lead * TABLE_LINE + CELL_Y, rows)) * 1.1;

@@ -6,6 +6,7 @@ import {
   FREIGHT_TERMS_LABELS,
 } from "@rl-one/domain";
 import { bolLabel, palletCount, shipTo } from "@/components/despatch/bol-copy";
+import { invoiceIn } from "@/components/despatch/model";
 import { itemText } from "@/components/pdf/kit/item-text";
 import { PageFooter, PdfPage } from "@/components/pdf/kit/page";
 import { COLORS, LEADING } from "@/components/pdf/kit/theme";
@@ -25,8 +26,9 @@ import { AddressBlock, type Fact, FactList, Letterhead, SectionHeading } from ".
 /**
  * The commercial invoice for customs that prints after a cross-border BOL (docs/transport.md,
  * "Cross-border"): who sells what to whom, the tariff code, origin and value of each line, and
- * room to sign it. For the border only: it asks for no payment, and the customer's invoice is
- * another document. An HS code or origin nobody has set leaves a blank to write in.
+ * room to sign it. For the border only: it asks for no payment, and the customer's invoice, whose
+ * number it carries, is another document. What nobody has set (an HS code, an origin, the importer's
+ * tax number) leaves a blank to write in, and so do the terms of sale, which RL One doesn't keep.
  *
  * On pages of its own, at full size, so it never changes how the BOL before it fits.
  */
@@ -47,9 +49,15 @@ export function CustomsPage({
   const facts: ReadonlyArray<Fact> = [
     ["Country of export", "Canada"],
     ["Destination", countryName(customs.destinationCountry)],
+    ["Terms of sale", TO_FILL_IN],
     ["Freight", FREIGHT_TERMS_LABELS[d.freightTerms]],
+    ...(d.freight?.amount
+      ? ([["Freight charged", formatMoneyIn(d.freight.amount, invoiceIn(d))]] as const)
+      : []),
   ];
+  const customerPos = [...new Set(d.lines.map((l) => l.customerPo.trim()).filter(Boolean))];
   const packing: ReadonlyArray<Fact> = [
+    ...(customerPos.length > 0 ? ([["Customer PO", customerPos.join(", ")]] as const) : []),
     ["Pallets", formatInteger(palletCount(d))],
     ["Gross weight", d.grossWeight === null ? TO_FILL_IN : `${formatNumber(d.grossWeight)} lb`],
     ["Net weight", d.netWeight === null ? TO_FILL_IN : `${formatNumber(d.netWeight)} lb`],
@@ -66,6 +74,9 @@ export function CustomsPage({
           align="right"
           width="content"
           facts={[
+            ...(d.invoiceNo === null
+              ? []
+              : ([["Invoice no.", String(d.invoiceNo), { mono: true }]] as const)),
             ["BOL no.", String(d.despatchNo), { mono: true }],
             ["Date", formatDate(d.despatchDate)],
             ["Currency", customs.currencyCode],
@@ -88,6 +99,7 @@ export function CustomsPage({
         <View style={{ flexGrow: 1, flexBasis: 0 }}>
           <SectionHeading>Sold to</SectionHeading>
           <AddressBlock address={d.invoiceAddress} />
+          <Text>Importer's tax no. {customs.importerTaxNo || TO_FILL_IN}</Text>
         </View>
         <View style={{ flexGrow: 1, flexBasis: 0 }}>
           <SectionHeading>Ship to</SectionHeading>
@@ -121,7 +133,7 @@ export function CustomsPage({
             ]),
           },
           {
-            header: "Quantity",
+            header: "Quantity (each)",
             align: "right",
             cells: customs.lines.map((l) => [piece(sc, formatNumber(l.quantity), tabular)]),
             footer: piece(sc, formatNumber(d.totalQuantity), strong),

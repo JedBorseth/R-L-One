@@ -30,6 +30,7 @@ import { readBytes } from "../files/FileStorage.ts";
 import { addDays, type CalendarView, ProductionCalendar } from "../production/Calendar.ts";
 import { IN_HOUSE, LINE_DUE_BACK } from "../production/outworkSql.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
+import { REST_JOB, REST_PO } from "../sales/lineRest.ts";
 import { actorId } from "../shared/Actor.ts";
 import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 import { FREE_STOCK_READY } from "../shared/freeStock.ts";
@@ -106,6 +107,7 @@ const LineRow = Schema.Struct({
   boughtIn: Schema.Boolean,
   started: Schema.Boolean,
   waitingForMaterials: Schema.Boolean,
+  moreComing: Schema.Boolean,
   lastOp: Schema.NullOr(
     Schema.Struct({
       machineCode: Schema.String,
@@ -185,6 +187,8 @@ const linesJson = jsonRows(
                              ELSE 0 END)::float8)
            FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
            WHERE o.wo_no = wo.wo_no AND ${IN_HOUSE} ORDER BY o.seq DESC LIMIT 1) AS "lastOp",
+          (${REST_JOB("l")} IS NOT NULL OR ${REST_PO("l")} IS NOT NULL
+           OR ${LINE_DUE_BACK} IS NOT NULL) AS "moreComing",
           ${LINE_DUE_BACK}::text AS "dueBackOn",
           CASE WHEN wo.wo_no IS NOT NULL
                THEN coalesce((SELECT sum(pa.quantity) FROM pallets pa

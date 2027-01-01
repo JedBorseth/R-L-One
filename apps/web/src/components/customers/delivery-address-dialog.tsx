@@ -26,9 +26,11 @@ import {
   LocationText,
   locationOf,
   locationText,
+  movedPin,
 } from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
 import { RegionField, regionCheck } from "@/components/region-field";
+import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -173,19 +175,6 @@ const fieldsOf = (value: AddressForm) => ({
 });
 
 /**
- * What an update sends. A delivery code or zone the address already carries goes unsent: the
- * server refuses a retired code, and an address keeps the one it had before it was retired.
- */
-const changesOf = (value: AddressForm, address: DeliveryAddress) => {
-  const { deliveryCode, zoneCode, ...fields } = fieldsOf(value);
-  return {
-    ...fields,
-    ...(deliveryCode === address.deliveryCode ? {} : { deliveryCode }),
-    ...(zoneCode === address.zoneCode ? {} : { zoneCode }),
-  };
-};
-
-/**
  * Add a delivery address to a customer, or (with `address`) change one. Used on the
  * customer's record, and from order entry and the manual invoice, which pick the new address
  * once it is saved.
@@ -274,9 +263,10 @@ function AddressFields({
       ? COUNTRY_OPTIONS
       : [...COUNTRY_OPTIONS, { value: address.country, label: address.country }];
   const [formError, setFormError] = useState<string | null>(null);
+  const [defaultValues] = useState(() => valuesOf(address));
 
   const form = useAppForm({
-    defaultValues: valuesOf(address),
+    defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(AddressForm) },
     onSubmit: async ({ value }) => {
       setFormError(null);
@@ -288,7 +278,13 @@ function AddressFields({
               reactivityKeys,
             })
           : await update({
-              payload: decodeUpdate({ id: address.id, ...changesOf(value, address) }),
+              payload: decodeUpdate({
+                id: address.id,
+                ...shared.changes(fieldsOf),
+                ...movedPin(value, shared.base),
+                // One kept as Canadian whatever its state is put right (`valuesOf`).
+                ...(value.country === address.country ? {} : { country: value.country }),
+              }),
               reactivityKeys,
             });
       if (exit._tag === "Success") {
@@ -300,9 +296,11 @@ function AddressFields({
         onSaved(exit.value);
         return;
       }
+      shared.refused();
       setFormError(describeCustomerError(failureOf(exit)));
     },
   });
+  const shared = useSharedForm(form, { record: address, valuesOf });
 
   return (
     <form
@@ -540,6 +538,7 @@ function AddressFields({
           )}
         </form.AppField>
       </div>
+      {shared.notice}
       {formError && (
         <p role="alert" className="text-destructive text-sm">
           {formError}

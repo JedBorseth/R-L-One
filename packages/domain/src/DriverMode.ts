@@ -3,7 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { CollectionTrip } from "./CollectionTrip.ts";
-import { InvalidState, IsoDate, NotFound, RowId, ValidationFailed } from "./Common.ts";
+import { InvalidState, IsoDate, NotFound, RowId, ValidationFailed, within } from "./Common.ts";
 import {
   DeliveryCounts,
   DeliveryOutcome,
@@ -14,7 +14,7 @@ import {
 import { PROOF_MAX_BYTES } from "./Despatch.ts";
 import { GeoPoint } from "./Geo.ts";
 import { Driver, TransportCode } from "./Transport.ts";
-import { Trip, TripNo } from "./Trip.ts";
+import { MoveRestOfTripPayload, Trip, TripNo } from "./Trip.ts";
 
 /**
  * Driver mode: the driver's phone screen (docs/transport.md, "Driver mode"). A driver signs
@@ -182,6 +182,16 @@ export class DriverRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**
+   * The truck can't finish its trip (it broke down): everything on it not delivered goes on another
+   * trip, planned already or made here. Each is recorded as not delivered on the first, with why.
+   * Gives the trip they go on.
+   */
+  Rpc.make("moveRestOfTrip", {
+    payload: MoveRestOfTripPayload,
+    success: Trip,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
    * What became of a BOL a carrier took or the customer picked up, from the office. Refused for
    * one on a trip or going on our own truck (its driver records it), and once a delivery is
    * recorded: `changeDelivery` is for that. Nobody outside RL is emailed.
@@ -212,7 +222,9 @@ export class DriverRpcs extends RpcGroup.make(
       tripNo: TripNo,
       poLineId: RowId,
       collected: Schema.Boolean,
-      quantity: Schema.optionalKey(Schema.Number.check(Schema.isGreaterThan(0))),
+      quantity: Schema.optionalKey(
+        Schema.Number.check(within("quantity")).check(Schema.isGreaterThan(0)),
+      ),
     },
     success: CollectionTrip,
     error: Schema.Union([NotFound, ValidationFailed]),

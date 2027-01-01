@@ -5,9 +5,11 @@ import { Authentication, Forbidden } from "./Auth.ts";
 import { ItemFlutes } from "./BoardGrades.ts";
 import {
   AccountCode,
+  atMost,
   Code,
   InvalidState,
   IsoDate,
+  limited,
   NonNegative,
   NotFound,
   Paging,
@@ -246,14 +248,14 @@ export const PreviewOrderLineInput = Schema.Struct({
   versionNo: PositiveInt,
   /** Whose prices and last order: defaults to the spec's customer; give it for a stock item. */
   customerCode: Schema.optionalKey(AccountCode),
-  quantity: PositiveInt,
+  quantity: PositiveInt.check(atMost("quantity")),
   /**
    * How many of the item the other lines being entered with it take, so they share a break. Lines
    * already on `orderNo` are counted without being given.
    */
   otherQuantity: Schema.optionalKey(NonNegative),
   /** Value the line at this price instead of the proposed one. */
-  price: Schema.optionalKey(NonNegative),
+  price: Schema.optionalKey(NonNegative.check(atMost("price"))),
   /** The line's delivery address, the order's unless it has its own; null or omitted for the account's own address. */
   deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   /** Defaults to today. */
@@ -268,7 +270,7 @@ export type PreviewOrderLineInput = typeof PreviewOrderLineInput.Type;
 
 export const NewCallOffInput = Schema.Struct({
   dueOn: IsoDate,
-  quantity: PositiveInt,
+  quantity: PositiveInt.check(atMost("quantity")),
   reference: Schema.optionalKey(Schema.String),
 });
 export type NewCallOffInput = typeof NewCallOffInput.Type;
@@ -277,13 +279,13 @@ export const NewOrderLineInput = Schema.Struct({
   specNo: ItemNo,
   /** Defaults to the latest version. */
   versionNo: Schema.optionalKey(PositiveInt),
-  quantity: PositiveInt,
+  quantity: PositiveInt.check(atMost("quantity")),
   /**
    * The price staff saw and accepted. One that is on file for the line keeps its source and
    * any price increase it carries; any other is the line's own. Omit to take the proposed
    * price. Never changes the customer's price list (go-live questionnaire Q3).
    */
-  price: Schema.optionalKey(NonNegative),
+  price: Schema.optionalKey(NonNegative.check(atMost("price"))),
   priceReason: PriceReason,
   /**
    * Take the price before the customer price increase it carries, as an exception, with the
@@ -294,7 +296,7 @@ export const NewOrderLineInput = Schema.Struct({
    * The price per pallet, in the order's currency; null for no pallet charge. Omit to take the
    * item's, converted at the order's rate. Needs `prices.edit`; the item keeps its own.
    */
-  palletPrice: Schema.optionalKey(PalletPrice),
+  palletPrice: Schema.optionalKey(limited(PalletPrice, "price")),
   /** Take the line although its value is below the break's minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
   /** Defaults to sales_and_works; a bought-in spec always becomes `bought_in`. */
@@ -342,7 +344,7 @@ export const NewOrderLineInput = Schema.Struct({
   buy: Schema.optionalKey(
     Schema.Struct({
       supplierCode: Schema.optionalKey(AccountCode),
-      price: Schema.optionalKey(NonNegative),
+      price: Schema.optionalKey(NonNegative.check(atMost("price"))),
     }),
   ),
   ...OrderLineFlagsInput,

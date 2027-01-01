@@ -65,7 +65,8 @@ approve one; that is done on the screen.
    **Needs my approval**.
 2. Open the quote. The Approval panel shows the author's note, why the quote needs approval, the
    **Minimum margin**, and, per quantity, cost,
-   price, totals and margin (margins under the **Minimum margin** are flagged). **Check the prices**
+   price, totals and margin (margins under the **Minimum margin** are flagged). Under them is what is
+   billed beside the prices: each die, plate or tooling charge, and the freight. **Check the prices**
    above it names typed prices older than the job, prices lower than the version the customer has, a
    bigger quantity that costs more each, and quantities with no cost. On a requote, a column gives
    the earlier version's price at each quantity. On a quote made from a request, **Asked for** says
@@ -81,8 +82,8 @@ approve one; that is done on the screen.
    or reject.
 
 On **Needs my approval**, clicking a row opens the quote in a quick look beside the list with the
-same Approval panel, so you can decide there and use the arrows at the top to go to the next one
-waiting. To edit a quote first, click **Open full quote**.
+same Approval panel. Once you approve it, send it back or reject it, the next one waiting opens. The
+oldest is first. The arrows at the top move between them without answering. To edit a quote first, click **Open full quote**.
 
 A quantity you didn't approve can't go to the customer: its **Send** tick comes off. With a minimum,
 the author can change a typed price down to it without asking you again.

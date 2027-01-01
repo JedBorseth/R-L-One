@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { newJob, rpc } from "./print-helpers.ts";
+import { restFollows } from "./shipping-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
@@ -218,6 +219,7 @@ test("picks lines for one delivery address per shipment, and blind only to a nam
   dialog = page.getByRole("dialog", { name: "Create BOL" });
   await expect(dialog).toContainText("ZZ Site · Othertown");
   await dialog.getByRole("checkbox", { name: /Blind BOL/ }).check();
+  await restFollows(dialog, awayRef);
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden();
   const [despatch] = await rpc<ReadonlyArray<{ blind: boolean }>>(page.request, "listDespatches", {

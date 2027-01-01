@@ -3,6 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
+  atMost,
   Code,
   InvalidState,
   IsoDate,
@@ -45,7 +46,7 @@ export class JobCustomerSheets extends Schema.Class<JobCustomerSheets>("JobCusto
 
 export const ReceiveCustomerSheetsInput = Schema.Struct({
   woNo: PositiveInt,
-  sheets: PositiveInt,
+  sheets: PositiveInt.check(atMost("quantity")),
   description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
   reference: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
   locationCode: Schema.optionalKey(Code),

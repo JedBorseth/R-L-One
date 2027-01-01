@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { LoadingRows, QueryView } from "@/components/query-view";
+import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -32,7 +33,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
-import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import { label } from "@/lib/format";
 import {
@@ -299,6 +299,9 @@ const valuesOf = (m: Machine): MachineValues => ({
   active: m.active,
 });
 
+const formValuesOf = (machine: Machine | undefined): MachineValues =>
+  machine === undefined ? newMachine : valuesOf(machine);
+
 /** The rates and minimum charge, which only staff with `costs.view` see and send. */
 const costsOf = (v: MachineValues) => ({
   labourRate: v.labourRate ?? 0,
@@ -370,7 +373,7 @@ export function MachineDialog({
   return (
     <Dialog open={target !== null} onOpenChange={onOpenChange}>
       <DialogContent className="gap-0 p-0 sm:max-w-2xl">
-        {target?.kind === "new" && <MachineFormBody initial={newMachine} isNew onDone={close} />}
+        {target?.kind === "new" && <MachineFormBody onDone={close} />}
         {target?.kind === "edit" && <EditMachine code={target.code} onDone={close} />}
       </DialogContent>
     </Dialog>
@@ -388,18 +391,17 @@ function EditMachine({ code, onDone }: { readonly code: string; readonly onDone:
         </div>
       }
     >
-      {(machine) => <MachineFormBody initial={valuesOf(machine)} isNew={false} onDone={onDone} />}
+      {(machine) => <MachineFormBody machine={machine} onDone={onDone} />}
     </QueryView>
   );
 }
 
 function MachineFormBody({
-  initial,
-  isNew,
+  machine,
   onDone,
 }: {
-  readonly initial: MachineValues;
-  readonly isNew: boolean;
+  /** The machine to change; omit to add one. */
+  readonly machine?: Machine;
   readonly onDone: () => void;
 }) {
   const create = useAtomSet(createMachineMutation, { mode: "promiseExit" });
@@ -414,23 +416,22 @@ function MachineFormBody({
   const canRecost = access.canCall("previewSpecRecost");
   const navigate = useNavigate();
 
-  // The machine is read live: keep what this form opened with, to save only what changed in it.
-  const [opened] = useState(initial);
+  const isNew = machine === undefined;
+  const [opened] = useState(() => formValuesOf(machine));
   const form = useAppForm({
     defaultValues: opened,
     validators: { onChange: Schema.toStandardSchemaV1(MachineForm) },
     onSubmit: async ({ value }) => {
       setServerError(null);
-      const settings = settingsOf(value, seeCosts);
-      const exit = isNew
+      const exit: Exit.Exit<Machine, unknown> = isNew
         ? await create({
-            payload: { code: value.code, ...settings },
+            payload: { code: value.code, ...settingsOf(value, seeCosts) },
             reactivityKeys: [machinesKey],
           })
         : await update({
             payload: {
               code: value.code,
-              ...changedFields(settings, settingsOf(opened, seeCosts)),
+              ...shared.changes((v) => settingsOf(v, seeCosts)),
             },
             reactivityKeys: [machinesKey],
           });
@@ -466,9 +467,15 @@ function MachineFormBody({
         }
         onDone();
       } else {
+        shared.refused();
         setServerError(describeExit(exit));
       }
     },
+  });
+  const shared = useSharedForm(form, {
+    record: machine,
+    valuesOf: formValuesOf,
+    names: { operators: "Crew", planning: "Planning board line" },
   });
 
   const codeOptions = (codes: ReadonlyArray<{ code: string; description: string }>) => [
@@ -482,9 +489,7 @@ function MachineFormBody({
     { value: OWN_LINE, label: "Its own line on the board" },
     { value: NONE, label: "Not on the board" },
     ...machines
-      .filter(
-        (m) => m.code !== initial.code && (m.isPlanningResource || m.code === initial.planning),
-      )
+      .filter((m) => m.code !== opened.code && (m.isPlanningResource || m.code === opened.planning))
       .map((m) => ({ value: m.code, label: `On ${m.code}'s line · ${m.description}` })),
   ];
 
@@ -498,7 +503,7 @@ function MachineFormBody({
       }}
     >
       <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>{isNew ? "New machine" : `Machine ${initial.code}`}</DialogTitle>
+        <DialogTitle>{isNew ? "New machine" : `Machine ${opened.code}`}</DialogTitle>
         <DialogDescription>
           Speeds, crew and hourly rates, what the machine can do, and where it sits on the planning
           board.
@@ -582,10 +587,10 @@ function MachineFormBody({
                 :{" "}
                 <Link
                   to="/setup/calendar"
-                  search={{ machine: initial.code }}
+                  search={{ machine: opened.code }}
                   className="underline underline-offset-2"
                 >
-                  {initial.code}'s working week
+                  {opened.code}'s working week
                 </Link>
                 .
               </>
@@ -707,7 +712,7 @@ function MachineFormBody({
           {(field) => {
             const rows = field.state.value;
             const set = (next: ReadonlyArray<AlternateValues>) => field.handleChange(next);
-            const choices = machines.filter((m) => m.code !== initial.code);
+            const choices = machines.filter((m) => m.code !== opened.code);
             return (
               <FieldSet>
                 <FieldLegend>Alternate machines</FieldLegend>
@@ -860,6 +865,7 @@ function MachineFormBody({
           </form.AppField>
         )}
 
+        {shared.notice}
         {serverError && (
           <div
             role="alert"

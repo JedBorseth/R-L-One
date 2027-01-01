@@ -117,6 +117,12 @@ it("says beside the price when it is another quantity's, or there is none", () =
   });
   expect(note(500, of500)).toBeNull();
   expect(note(750, of500)?.check).toBe(false);
+  // Ten times the break would have been quoted lower.
+  expect(note(4999, of500)?.check).toBe(false);
+  expect(note(5000, of500)).toEqual({
+    text: "The price for 500, far fewer than this: check the price",
+    check: true,
+  });
   expect(note(750, { ...of500, source: "band" })).toBeNull();
   expect(note(132, { ...of500, source: "band" })?.text).toContain("price list starts");
   expect(note(132, null)?.text).toBe("This item has no price on file: type one");

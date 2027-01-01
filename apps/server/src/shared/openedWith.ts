@@ -4,11 +4,14 @@ import { canonical } from "./canonical.ts";
 
 /** The fields of the records edited this way, as staff call them. */
 const NAMES: Readonly<Record<string, string>> = {
+  addressLines: "address",
+  assignedTo: "person it is for",
   callAhead: "call ahead",
   callAheadNote: "call-ahead note",
   charges: "charges",
   contactId: "contact",
   customerDeliveryAddressId: "delivery address",
+  currencyCode: "currency",
   customerPo: "customer PO",
   declaredValue: "declared value",
   deliverTo: "delivery address",
@@ -21,6 +24,7 @@ const NAMES: Readonly<Record<string, string>> = {
   discountPct: "discount",
   disposablePallets: "disposable pallets",
   driverNote: "note for the driver",
+  deliveryCode: "delivery code",
   dueOn: "due date",
   exactQty: "exact quantity",
   exchangeRate: "exchange rate",
@@ -33,7 +37,10 @@ const NAMES: Readonly<Record<string, string>> = {
   freightTerms: "freight terms",
   grossWeight: "gross weight",
   haulier: "carrier",
+  inactive: "status",
+  isMain: "main contact",
   jobNotes: "job notes",
+  location: "place on the map",
   linePallets: "pallets",
   machineCode: "machine",
   narrative: "notes",
@@ -47,10 +54,15 @@ const NAMES: Readonly<Record<string, string>> = {
   palletCount: "pallets",
   palletPrice: "price per pallet",
   plannedQty: "planned quantity",
+  poEmail: "PO email",
+  postcode: "postal code",
   price: "price",
   proNumber: "PRO number",
   quantity: "quantity",
+  ratingPct: "rating",
   reason: "reason",
+  region: "province or state",
+  repCode: "rep",
   runSpeed: "run speed",
   rush: "rush",
   salesOrderNo: "sales order",
@@ -60,6 +72,8 @@ const NAMES: Readonly<Record<string, string>> = {
   specialRequirements: "special requirements",
   supplierAddressId: "supplier address",
   supplierRef: "supplier reference",
+  taskTypeCode: "type",
+  taxCode: "tax code",
   tooling: "die or plates",
   unitCode: "unit",
   vOnFlats: "V on flats",
@@ -67,6 +81,13 @@ const NAMES: Readonly<Record<string, string>> = {
   withMillScores: "mill scores",
   worksOrderNo: "job",
 };
+
+/** A field's name as words: "minSheetWidth" is "min sheet width". */
+const inWords = (field: string) =>
+  field.replace(
+    /([a-z0-9])([A-Z])/g,
+    (_, before: string, next: string) => `${before} ${next.toLowerCase()}`,
+  );
 
 /** Whether `now` still holds everything `opened` says; a field `opened` leaves out is not asked. */
 const holds = (opened: unknown, now: unknown): boolean => {
@@ -105,7 +126,7 @@ export const refuseChanged = (
     holds(value, now[field]) ||
     (wanted[field] !== undefined && canonical(wanted[field]) === canonical(now[field]))
       ? []
-      : [NAMES[field] ?? field],
+      : [NAMES[field] ?? inWords(field)],
   );
   if (clashes.length === 0) return Effect.void;
   const names = [...new Set(clashes)];

@@ -6,6 +6,7 @@ import {
   businessDate,
   type CancelLineBoardPo,
   type CancelLineMadeStock,
+  type CloseOrderLineShortInput,
   type CurrentUser,
   dateText,
   type Forbidden,
@@ -44,6 +45,7 @@ import { actorId } from "../shared/Actor.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { CALL_OFF_DESPATCHED } from "./CallOffRepo.ts";
 import { closeLineJob } from "./closeLineJob.ts";
 import type { SaleCurrency } from "./currency.ts";
 import {
@@ -214,6 +216,17 @@ export class OrderLineAmendments extends Context.Service<
       | ValidationFailed
       | BelowMinimumOrderValue
       | BoardOnOrder,
+      CurrentUser
+    >;
+    /**
+     * Closes a part shipped line with the rest never to ship, and its job with it
+     * (`closeLineJob`), in its own transaction; returns the line's order number.
+     */
+    readonly closeShort: (
+      input: CloseOrderLineShortInput,
+    ) => Effect.Effect<
+      number,
+      Forbidden | NotFound | InvalidState | ValidationFailed | BoardOnOrder,
       CurrentUser
     >;
     /** The customer has been told of the date a move left (`order_date_changes`). */
@@ -593,6 +606,18 @@ export class OrderLineAmendments extends Context.Service<
         });
       });
 
+      /** Touches the order, and completes it once none of its lines is open. */
+      const closeFinishedOrder = (orderNo: number) =>
+        sql`
+          UPDATE sales_orders so
+          SET updated_at = now(),
+              status = CASE WHEN so.status = 'open'
+                              AND NOT EXISTS (SELECT 1 FROM sales_order_lines l
+                                              WHERE l.order_no = so.order_no AND l.status = 'open')
+                            THEN 'complete' ELSE so.status END
+          WHERE so.order_no = ${orderNo}
+        `.pipe(Effect.orDie, Effect.asVoid);
+
       const apply = Effect.fn("OrderLineAmendments.apply")(function* (
         lineId: number,
         options: Options,
@@ -920,15 +945,65 @@ export class OrderLineAmendments extends Context.Service<
           });
         }
         // Down to the despatched quantity closes the line, and the order with its last line.
-        yield* sql`
-          UPDATE sales_orders so
-          SET updated_at = now(),
-              status = CASE WHEN so.status = 'open'
-                              AND NOT EXISTS (SELECT 1 FROM sales_order_lines l
-                                              WHERE l.order_no = so.order_no AND l.status = 'open')
-                            THEN 'complete' ELSE so.status END
-          WHERE so.order_no = ${line.orderNo}
-        `.pipe(Effect.orDie);
+        yield* closeFinishedOrder(line.orderNo);
+      });
+
+      const closeShort = Effect.fn("OrderLineAmendments.closeShort")(function* (
+        input: CloseOrderLineShortInput,
+      ) {
+        return yield* Effect.gen(function* () {
+          const line = yield* readLine(input.lineId, true);
+          yield* requireOpen(line);
+          const refuse = (message: string) =>
+            new InvalidState({ entity: "SalesOrderLine", key: String(line.id), message });
+          if (line.despatchedQty <= 0) {
+            return yield* refuse("nothing of the line has shipped: cancel it instead");
+          }
+          // As on a BOL: closing it would drop the instalments nothing has shipped of.
+          const waiting = yield* sql`
+            SELECT co.id FROM sales_order_call_offs co
+            WHERE co.sales_order_line_id = ${line.id}
+              AND ${sql.literal(CALL_OFF_DESPATCHED)} = 0
+          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          if (waiting.length > 0) {
+            return yield* refuse(
+              "it has call-offs still to deliver: change them before closing it short",
+            );
+          }
+          const job = yield* jobs.progressOfLine(line.id);
+          yield* sql`
+            UPDATE sales_order_lines SET status = 'complete' WHERE id = ${line.id}
+          `.pipe(Effect.orDie);
+          yield* closeLineJob(
+            { sql, ledger, jobs, kits },
+            {
+              lineId: line.id,
+              reason: "Order line closed short",
+              boardPo: input.boardPo,
+              madeStock: input.madeStock,
+            },
+          );
+          const short = Math.round((line.quantity - line.despatchedQty) * 100) / 100;
+          yield* sql`
+            INSERT INTO sales_order_line_amendments ${sql.insert({
+              sales_order_line_id: line.id,
+              amended_by: yield* actorId,
+              old_quantity: line.quantity,
+              new_quantity: line.quantity,
+              old_due_on: line.dueOn,
+              new_due_on: line.dueOn,
+              old_price: line.price,
+              new_price: line.price,
+              price_option: "keep",
+              old_cost_price: line.costPrice,
+              new_cost_price: line.costPrice,
+              wo_no: job?.woNo ?? null,
+              note: `Closed ${short.toLocaleString("en-CA")} short of ${line.quantity.toLocaleString("en-CA")}`,
+            })}
+          `.pipe(Effect.orDie);
+          yield* closeFinishedOrder(line.orderNo);
+          return line.orderNo;
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
       });
 
       const amend = Effect.fn("OrderLineAmendments.amend")(function* (input: AmendOrderLineInput) {
@@ -955,6 +1030,7 @@ export class OrderLineAmendments extends Context.Service<
       return OrderLineAmendments.of({
         preview,
         amend,
+        closeShort,
         otherLines,
         repriceOthers,
         lockOrderLines,

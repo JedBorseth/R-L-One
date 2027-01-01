@@ -146,7 +146,7 @@ test("prints a commercial invoice with a BOL to the US", async ({ page }) => {
   await expect(details).toBeHidden();
   await expect(page.getByText("Cross-border").first()).toBeVisible();
 
-  const bol = await rpc<{ despatchNo: number; deliveryAddressId: number }>(
+  const bol = await rpc<{ despatchNo: number; invoiceNo: number; deliveryAddressId: number }>(
     page.request,
     "createDespatch",
     {
@@ -159,8 +159,9 @@ test("prints a commercial invoice with a BOL to the US", async ({ page }) => {
   await page.goto(`/despatches/${bol.despatchNo}/print`);
   const tick = page.getByRole("checkbox", { name: "Commercial invoice for customs" });
   await expect(tick).toBeChecked();
+  await expect(page.getByTestId("customs-note")).toContainText("No gross or net weight");
   const { text } = await downloadPdf(page);
-  for (const printed of ["COMMERCIAL INVOICE", "4819.10", "United States"]) {
+  for (const printed of ["COMMERCIAL INVOICE", "4819.10", "United States", String(bol.invoiceNo)]) {
     expect(text).toContain(printed);
   }
 });

@@ -79,6 +79,11 @@ what was typed.
   that day". A step that arrives while it is open is unticked and marked **New**
   (`components/planning/seen-steps.ts`).
 
+- **A box whose action ends** because the record moved on (an invoice issued, an order cancelled)
+  stays open with its text and says what happened: wrap it in `KeepOpen`
+  (`components/keep-open.tsx`) with the condition that used to take it away. The server still
+  refuses the save.
+
 A new edit form on a record two people may open uses the same two halves.
 
 ## When you change things

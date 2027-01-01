@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, text, todayIso } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { quoteRequestAtom, quoteRequestsKey, updateQuoteRequestAtom } from "@/rpc/quote-requests";
 
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/_staff/quote-requests/$requestNo")({
 
 function QuoteRequestPage() {
   const { requestNo } = Route.useParams();
-  const no = Number(requestNo);
+  const no = recordNo(requestNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <Page title="Quote request">

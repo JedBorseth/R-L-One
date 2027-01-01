@@ -147,10 +147,52 @@ const isTagged = (error: unknown): error is { readonly _tag: string } =>
   "_tag" in error &&
   typeof (error as { _tag: unknown })._tag === "string";
 
+/** A field's name in the contract, as the box is called: "length16ths" → "length". */
+const boxName = (field: string) =>
+  fieldNames[field] ??
+  entityName(field.replace(/(?:16ths|Pct|Code|Qty|Cents)$/, (end) => unitEndings[end] ?? ""));
+const unitEndings: Record<string, string> = { Pct: " percentage", Code: "", Qty: " quantity" };
+
+/** What only a programmer would follow: a pattern, a type's name, an encoding. */
+const TECHNICAL = /RegExp|string|object|array|entr(?:y|ies)|size of|decoded|undefined|null|"|\|/i;
+
+/**
+ * The library's "a value less than or equal to 9999" → "It can be at most 9,999."; the
+ * contract's own words ("10,000,000 or less") → "It takes 10,000,000 or less." Null for what
+ * only a programmer would follow.
+ */
+const whatItTakes = (expected: string, field: string): string | null => {
+  // Sizes are kept in sixteenths of an inch, and typed in inches.
+  const inches = field.endsWith("16ths");
+  const shown = (n: string) => {
+    const value = Number(n.replaceAll(",", ""));
+    return inches ? `${formatNumber(value / 16)}"` : formatNumber(value);
+  };
+  const number = "(-?[\\d.,]+(?:e[+-]?\\d+)?)";
+  const is = (pattern: string) => new RegExp(`^(?:${pattern})$`).exec(expected);
+  const most = is(`a value less than or equal to ${number}`) ?? is(`${number} or less`);
+  if (most) return `It can be at most ${shown(most[1]!)}.`;
+  const under = is(`a value less than ${number}`);
+  if (under) return `It must be under ${shown(under[1]!)}.`;
+  const least = is(`a value greater than or equal to ${number}`);
+  if (least) return `It can't be less than ${shown(least[1]!)}.`;
+  const over = is(`a value greater than ${number}`);
+  if (over) return `It must be more than ${shown(over[1]!)}.`;
+  const between =
+    is(`a value between ${number} and ${number}`) ?? is(`a number from ${number} to ${number}`);
+  if (between) return `It must be between ${shown(between[1]!)} and ${shown(between[2]!)}.`;
+  const short = is("a value with a length of at most (\\d+)");
+  if (short) return `It can be at most ${formatNumber(Number(short[1]))} characters long.`;
+  if (is("a value with a length of at least 1")) return "It can't be empty.";
+  if (is("an integer|a 32-bit integer")) return "It must be a whole number.";
+  if (is("a finite number|number")) return "It must be a number.";
+  return TECHNICAL.test(expected) ? null : `It takes ${expected}.`;
+};
+
 /**
  * What was typed doesn't fit the contract, so the call never left the browser: which box, and
- * what it takes. "Expected … at ["lines"][0]["quantity"]" → "Line 1: check the quantity. It
- * takes a value less than or equal to 999999999999."
+ * what it takes. "Expected … at ["lines"][0]["quantity"]" → "Line 1: check the quantity. It can
+ * be at most 999,999,999,999."
  */
 const describeRefusedInput = (message: string): string | null => {
   const [expected = "", at = ""] = message.split("\n");
@@ -158,8 +200,10 @@ const describeRefusedInput = (message: string): string | null => {
   const field = path.findLast((part) => part[1] !== undefined)?.[1];
   if (!field || !expected.startsWith("Expected ")) return null;
   const line = path.find((part) => part[2] !== undefined)?.[2];
-  const name = fieldNames[field] ?? entityName(field);
-  const check = `heck the ${name}. It takes ${expected.slice("Expected ".length)}.`;
+  const takes =
+    whatItTakes(expected.slice("Expected ".length).replace(/, got .*$/, ""), field) ??
+    "RL One can't read what is there.";
+  const check = `heck the ${boxName(field)}. ${takes}`;
   return line === undefined ? `C${check}` : `Line ${Number(line) + 1}: c${check}`;
 };
 
@@ -195,6 +239,15 @@ export function describeError(error: unknown, overrides?: ErrorOverrides): strin
   if (isNetworkFailure(error)) return overrides?.RpcClientError?.() ?? OFFLINE;
   return overrides?.unknown?.() ?? SOMETHING_WRONG;
 }
+
+/**
+ * Whether the server answered with one of the contract's own errors, so the connection is fine.
+ * An ended session doesn't count: nothing was looked up.
+ */
+export const wasAnswered = (cause: Cause.Cause<unknown>): boolean => {
+  const error = Cause.squash(cause);
+  return isTagged(error) && error._tag !== "Unauthorized" && Object.hasOwn(messages, error._tag);
+};
 
 /** `describeError` for a failed RPC's cause: its typed failure, else whatever squashed it. */
 export const describeCause = (cause: Cause.Cause<unknown>, overrides?: ErrorOverrides): string =>

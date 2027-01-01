@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime, text } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { attachmentsKey, attachmentsQuery, copyAttachmentsMutation } from "@/rpc/attachments";
 import { designRequestAtom } from "@/rpc/design-requests";
@@ -39,7 +40,7 @@ export const Route = createFileRoute("/_staff/design-requests/$requestNo")({
 
 function DesignRequestPage() {
   const { requestNo } = Route.useParams();
-  const no = Number(requestNo);
+  const no = recordNo(requestNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <Page title="Design request">

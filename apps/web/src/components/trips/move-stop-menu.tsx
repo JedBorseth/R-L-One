@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { TruckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
+import { FreeSpaces } from "@/components/trips/free-spaces";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -135,7 +136,10 @@ function Trips({
             .filter((t) => t.tripDate === day)
             .map((t) => (
               <DropdownMenuItem key={t.tripNo} onSelect={() => void put(t.tripNo)}>
-                {tripLabel(t.tripNo)} · {t.truckName}
+                <span className="min-w-0 flex-1 truncate">
+                  {tripLabel(t.tripNo)} · {t.truckName}
+                </span>
+                <FreeSpaces trip={t} />
               </DropdownMenuItem>
             ))}
         </div>

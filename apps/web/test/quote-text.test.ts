@@ -33,13 +33,14 @@ const text = (
   copyPatch: object = {},
   rest: Partial<Omit<QuoteTextInput, "item">> & Partial<QuoteTextInput["item"]> = {},
 ) => {
-  const { oneTime = [], perPallet = null, otherPrice = null, ...input } = rest;
+  const { oneTime = [], perPallet = null, otherPrice = null, freight, ...input } = rest;
   return quoteText({
     item: {
       description: null,
       oneTime,
       perPallet,
       otherPrice,
+      freight,
       quote: {
         quoteType: "slotted",
         quoteNo: 1,
@@ -105,6 +106,17 @@ describe("the quote as text to email", () => {
       "",
       "ZZ glued",
     ]);
+  });
+
+  it("says the freight beside the prices, for the quantities the copy prints", () => {
+    const freight = [
+      { quantity: 500, each: 0.5, total: 250 },
+      { quantity: 1000, each: 0.25, total: 250 },
+    ];
+    const said = (copyPatch: object) => text({}, copyPatch, { freight }).join("\n");
+    expect(said({})).toMatch(/Freight.*\$250\.00 at 500 and 1,000/);
+    expect(said({ hiddenQuantities: [1000] })).toMatch(/Freight.*\$250\.00 at 500(?! and)/);
+    expect(text({}).join("\n")).not.toMatch(/Freight/);
   });
 
   it("prices per M, delivered and by the pallet as the customer's copy does", () => {

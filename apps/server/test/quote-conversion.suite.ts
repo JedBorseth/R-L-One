@@ -80,14 +80,21 @@ export const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>)
 /** A grade key no other run quotes: "ECT" and six random digits. */
 export const freshGrade = () => `ECT${100000 + Math.floor(Math.random() * 899999)}`;
 
-/** A price book for `grade` (single and double wall, every flute) sold by `supplierCode`. */
-export const priceBook = (grade: string, supplierCode: string) =>
+/**
+ * A price book for `grade` (single and double wall, every flute) sold by `supplierCode`, at a
+ * price per MSF from each number of MSF; null for a book that goes with no supplier on file.
+ */
+export const priceBook = (
+  grade: string,
+  supplierCode: string | null,
+  byMsf: ReadonlyArray<readonly [from: number, perMSF: number]> = [[0, 100]],
+) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const code = zz("B");
     const body = {
       source: "ZZ test list",
-      tiers: [{ key: "t1", label: "Any", minMsf: 0 }],
+      tiers: byMsf.map(([minMsf], i) => ({ key: `t${i + 1}`, label: `From ${minMsf}`, minMsf })),
       grades: [
         {
           id: "sw",
@@ -98,7 +105,7 @@ export const priceBook = (grade: string, supplierCode: string) =>
           liner: "kraft",
           top: "35",
           mediums: 1,
-          prices: [100],
+          prices: byMsf.map(([, perMSF]) => perMSF),
         },
         {
           id: "dw",
@@ -109,7 +116,7 @@ export const priceBook = (grade: string, supplierCode: string) =>
           liner: "kraft",
           top: "42",
           mediums: 2,
-          prices: [180],
+          prices: byMsf.map(([, perMSF]) => perMSF * 1.8),
         },
       ],
       adders: [],
@@ -572,8 +579,10 @@ export const quoteConversionSuite = () =>
               expect(spec.dieCut, c.type).toBe(true);
               expect(spec.dieRef, c.type).toBe(c.dieRef);
             }
-            if (c.blank !== false && c.type !== "sheeter") {
-              expect(spec.blankWidth16ths, c.type).toBeGreaterThan(0);
+            if (c.blank !== false) expect(spec.blankWidth16ths, c.type).toBeGreaterThan(0);
+            if (c.type === "sheeter") {
+              // The 40 × 48 it starts at.
+              expect([spec.width16ths, spec.length16ths]).toEqual([40 * 16, 48 * 16]);
             }
             // It keeps what it was costed from: recosted today it comes to the quoted cost, and
             // its blank and board stay (docs/quoting.md).
@@ -616,7 +625,9 @@ export const quoteConversionSuite = () =>
           const other = yield* fixtures.supplier();
           const mill = yield* fixtures.supplier();
           yield* priceBook(grade, mill);
-          const only = yield* priceBook(unlisted, mill);
+          yield* priceBook(unlisted, mill);
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`UPDATE suppliers SET name = 'ZZ Priced Mill' WHERE code = ${mill}`;
           // The other supplier is first on the board list, and has no price for either.
           const both = yield* material(`${grade} C`, [other, mill]);
           const theirs = yield* material(`${unlisted} C`, [other]);
@@ -626,7 +637,7 @@ export const quoteConversionSuite = () =>
           const { quote } = yield* quoted(grade);
           const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
           expect(preview.suggestedBoard?.id).toBe(both.supplierMaterialIds[1]);
-          expect(preview.quotedSupplier).toBeNull();
+          expect(preview.pricedBy[0]).toMatchObject({ seq: 1, supplierCode: mill });
           const { specNo } = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
           expect((yield* specs.getSpec({ specNo })).supplierMaterialId).toBe(
             both.supplierMaterialIds[1],
@@ -635,7 +646,93 @@ export const quoteConversionSuite = () =>
           const second = yield* quoted(unlisted);
           const said = yield* quotes.previewQuoteConversion({ quoteNo: second.quote.quoteNo });
           expect(said.suggestedBoard?.id).toBe(theirs.supplierMaterialIds[0]);
-          expect(said.quotedSupplier).toBe(`ZZ book ${only}`);
+          // The board is another supplier's than the one priced, which the dialog can tell.
+          // It names the supplier, not what their price book is called.
+          expect(said.pricedBy[0]).toMatchObject({
+            supplier: "ZZ Priced Mill",
+            supplierCode: mill,
+            suggestedBoard: said.suggestedBoard,
+          });
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "buys the board from whoever priced the quantity ordered, and owns up to a price list with no supplier",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const [grade, loose] = [freshGrade(), freshGrade()];
+          const [few, many] = [yield* fixtures.supplier(), yield* fixtures.supplier()];
+          // One is cheaper for a little board, the other from 20 MSF.
+          yield* priceBook(grade, few);
+          yield* priceBook(grade, many, [
+            [0, 150],
+            [20, 60],
+          ]);
+          const board = yield* material(`${grade} C`, [few, many]);
+          const quoted = (key: string) =>
+            quoteFor("slotted", (d) => ({
+              ...(d as object),
+              board: quoteBoard(key, "auto"),
+              columns: { mode: "qty", values: [500, 20000] },
+            }));
+          const { quote } = yield* quoted(grade);
+          const { pricedBy } = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+          expect(pricedBy.map((p) => [p.seq, p.supplierCode, p.suggestedBoard?.id])).toEqual([
+            [1, few, board.supplierMaterialIds[0]],
+            [2, many, board.supplierMaterialIds[1]],
+          ]);
+          const { specNo } = yield* quotes.convertQuote({
+            quoteNo: quote.quoteNo,
+            order: { breakSeq: 2, customerOrderRef: "ZZ-PO" },
+          });
+          expect((yield* specs.getSpec({ specNo })).supplierMaterialId).toBe(
+            board.supplierMaterialIds[1],
+          );
+
+          const book = yield* priceBook(loose, null);
+          yield* material(`${loose} C`, [few]);
+          const other = yield* quoted(loose);
+          const about = yield* quotes.previewQuoteConversion({ quoteNo: other.quote.quoteNo });
+          expect(about.pricedBy[0]).toMatchObject({
+            supplier: `ZZ book ${book}`,
+            supplierCode: null,
+          });
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a kit's parts cost what their own quotes say at each quantity",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const { quote } = yield* quoteFor("partition", (d) => ({
+            ...(d as object),
+            columns: { mode: "qty", values: [500, 5000] },
+          }));
+          const costs = quotes.getKitPartCosts({
+            itemNos: [],
+            partIds: [],
+            quoteNos: [quote.quoteNo],
+          });
+          const [part] = yield* costs;
+          expect(part).toMatchObject({ quoteNo: quote.quoteNo, itemNo: null, partId: null });
+          const columns = (
+            quote.results as unknown as {
+              readonly columns: ReadonlyArray<{ readonly costPerPc: number }>;
+            }
+          ).columns;
+          expect(part!.costs.map((c) => c.qty)).toEqual([500, 5000]);
+          part!.costs.forEach((c, i) => {
+            expect(c.cost).toBeCloseTo(columns[i]!.costPerPc, 3);
+          });
+          expect(part!.costs[0]!.cost).toBeGreaterThan(part!.costs[1]!.cost);
+          // What it costs is for those who see costs, or price quotes.
+          const [barred] = yield* costs.pipe(asRoles(["readonly"]));
+          expect(barred?.costs ?? []).toEqual([]);
         }).pipe(withQuoting({})),
       60_000,
     );
@@ -1687,7 +1784,8 @@ export const quoteConversionSuite = () =>
           const result = yield* quotes.convertQuote({
             ...q,
             deliveryAddressId: second,
-            order: { breakSeq: 1, chargeFreight: true },
+            // Freight is part of the quote: it is charged unless somebody says not to.
+            order: { breakSeq: 1 },
           });
           const shipped = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
           expect(shipped.deliveryAddressId).toBe(second);

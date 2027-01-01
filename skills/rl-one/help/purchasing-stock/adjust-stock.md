@@ -90,6 +90,10 @@ only).
 
 ## Good to know
 
+- A quantity far beyond the stock on hand (more than 10 times it) is asked about: **Is that
+  right?**, with both figures. Press **Yes, save it** if it is, or correct it. Amending a stock
+  receipt and correcting a booking ask the same way.
+- Board and boxes are counted whole: 1.5 sheets is refused. Rolls, ink and glue may have decimals.
 - **Date** is the day it happened, today unless you change it, never ahead. The stock value at a date
   goes by it, so stock used in December and keyed in January still counts in December.
 - After a pallet's count changes (not board), the message offers **Load tag** to print its new tag

@@ -30,7 +30,8 @@ at the top switch between **Day board**, **All trips**, **Delivery schedule**, *
   trip: taken off RT-…", until it is on another. Each has **Add to trip**: any planned trip from
   today on, or **New trip**. To add several at once, tick them (or **All**) and press **Add 3 to
   trip**: a planned trip of this day, or **New trip**. One planned for a trip shows "Planned for
-  RT-…".
+  RT-…". Each trip in these menus says how many pallet spaces it has free. A BOL the supplier
+  delivers straight to the customer (a drop-ship) never waits here.
 - **Trips**: a card per trip. Buttons **Plan the day** and **New trip** at the top. A trip
   number clicked elsewhere (an order, a BOL, the delivery schedule) opens the board on its day
   with its card outlined and scrolled to.
@@ -45,6 +46,10 @@ at the top switch between **Day board**, **All trips**, **Delivery schedule**, *
   BOL has no gross weight. **Weight unknown for 2 stops** means the load weighs more than the
   "at least" shown: put the gross weight on those BOLs, or the board grade's weight in Setup →
   Board grades.
+- An amber warning when its **driver is on two trucks at once**, or its truck on two trips, naming
+  both trips and when the other runs. Change the driver, the truck or the time; RL One doesn't stop you.
+- An amber warning when it is back after **Trucks back by** in
+  [transport setup](transport-setup.md).
 - Warnings when the truck lacks a tail lift or isn't a short vehicle for a site that needs one.
 - **Stops**, in driving order: customer (a link to the customer), BOL, ETA, delivery window (and how late, if it will
   miss it), **Shipped** (a stop is a BOL already made) or, once recorded, how the delivery went,
@@ -52,7 +57,10 @@ at the top switch between **Day board**, **All trips**, **Delivery schedule**, *
   customer was rung, the spots the stop takes, up and down arrows, **Move** (to another planned trip, today's or a later day's) and a button to take it off. The
   appointment or morning/afternoon window and the tags set on the
   [delivery board](delivery-board.md) show on it. "Not on the map" when the ship-to has no
-  location.
+  location. Once a delivery is recorded, the stop shows when, who received it and how many, and the
+  ETAs of the stops after it move.
+- **Move what's left to another truck**, on a trip that is out: when the truck can't finish
+  ([details](trip-status.md)).
 - **Collection stops**, marked as such among the stops, and **Add collection stop**
   ([collection stop on a delivery trip](collection-stops.md)).
 - **Planned, not shipped yet (n)**: order lines planned on the trip, each with **Ship**, which
@@ -66,10 +74,20 @@ at the top switch between **Day board**, **All trips**, **Delivery schedule**, *
 - Status buttons, which say where the truck is: **Truck has left** (the trip goes Out),
   **Truck is back** (Done), **Back to planned** and **Not back yet**; edit and delete. They
   don't ship anything: each line's **Ship** does that. **Truck has left** warns first when the
-  trip has no stops or lines not shipped ([details](trip-status.md)).
+  trip has no stops, lines not shipped or too much on the truck ([details](trip-status.md)).
+
+## Addresses not on the map
+
+The line **… addresses not on the map** under the trips opens the list of every address with goods
+to go there on our trucks that RL One can't place, whatever the day, the soonest first. Click
+**Look it up**, copy the long link from the address bar once the place is open, paste it in the box
+and **Save**. Do this before planning: a stop not on the map has no ETA and Plan the day leaves it
+out. Needs `contacts.view`; saving needs `sales.edit`.
 
 ## Good to know
 
+- Changing a customer's or delivery address clears its place on the map, so it comes back on this
+  list until someone places it.
 - Only a **Planned** trip can change; an Out trip is locked until it goes back to planned.
 - ETAs, return time and km are estimates from straight-line distance times the road factor. The
   return time and km count the planned order lines not shipped yet as well as the BOLs.

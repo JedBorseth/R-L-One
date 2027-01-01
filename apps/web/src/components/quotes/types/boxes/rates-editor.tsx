@@ -3,8 +3,10 @@ import {
   type BoxMachineRate,
   boxesRates,
   boxMachineCost,
+  cutterRatesDiffer,
   defaultBoxesRates,
   inchesText,
+  RATED_CUTTERS,
   unitPriceText,
 } from "@rl-one/domain/quoting";
 import { type ReactNode, useMemo, useState } from "react";
@@ -23,6 +25,27 @@ import {
 import type { RatesEditorProps } from "../form-types.ts";
 import { fedBy, MachineCodeField, useMachineFedRates } from "../machine-code-field.tsx";
 import { StartingRate } from "../starting-rate.tsx";
+
+/** The die cutters that cost a different amount an hour on another quote type, as last saved. */
+function CutterRates({ ctx }: Pick<RatesEditorProps, "ctx">) {
+  const differ = RATED_CUTTERS.flatMap((cutter) => cutterRatesDiffer(cutter, ctx) ?? []);
+  if (differ.length === 0) return null;
+  return (
+    <div
+      role="note"
+      aria-label="Die cutter rates that differ"
+      className="bg-warning-soft text-warning-ink grid gap-1 rounded-md px-3 py-2 text-sm"
+    >
+      <p className="font-medium">
+        The same die cutter has more than one rate. Give each row its RL One machine, and one rate
+        under Setup › Machines, to have one.
+      </p>
+      {differ.map((text) => (
+        <p key={text}>{text}</p>
+      ))}
+    </div>
+  );
+}
 
 /**
  * The boxes rate table on the Quoting rates screen (rl-erp's "B&P Hourly" and box & pad rules).
@@ -258,10 +281,12 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
         </div>
         <QuoteHint>
           Set-up charge = set-up hrs × wages incl. benefits; small runs × the small set-up factor.
-          Die cutters take a total $/h (no benefits) and run sheets. A row on an RL One machine
-          takes its rates, set-up and speed from Setup › Machines (its hydro is the machine's
-          overheads) and puts the step on a won quote's route.
+          Die cutters run sheets, and their $/h is usually a total: tick No benefits for one that
+          is, or benefits are added to it. A row on an RL One machine takes its rates, set-up and
+          speed from Setup › Machines (its hydro is the machine's overheads) and puts the step on a
+          won quote's route.
         </QuoteHint>
+        <CutterRates ctx={ctx} />
       </QuoteSection>
 
       <QuoteSection title="Small runs, waste and freight">

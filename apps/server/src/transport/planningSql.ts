@@ -1,3 +1,5 @@
+import { KEPT_SHIP_TO } from "../shared/lineShipTo.ts";
+
 /**
  * SQL the trips and the delivery schedule share, so a planned line counts the same pallets
  * and the same restrictions on both (docs/transport.md, "Delivery schedule").
@@ -41,3 +43,7 @@ export const SHIP_TO_ADDRESS = `
                               'phone', coalesce(nullif(da.phone, ''), c.phone),
                               'contactName', da.contact_name)
   END`;
+
+/** `SHIP_TO_ADDRESS` of BOL `d`: the address it went to, when that has changed since. */
+export const BOL_SHIP_TO = `
+  CASE WHEN d.kept_address IS NOT NULL THEN ${KEPT_SHIP_TO}::json ELSE (${SHIP_TO_ADDRESS}) END`;

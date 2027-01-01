@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   knowsRegionsOf,
+  MAX_NAME,
   type ReferenceCode,
   regionCountryMismatch,
   regionToSave,
@@ -19,9 +20,11 @@ import {
   LocationText,
   locationOf,
   locationText,
+  movedPin,
 } from "@/components/delivery/location-field";
 import { useAppForm, useFormDirty, withForm } from "@/components/form";
 import { RegionField, regionCheck } from "@/components/region-field";
+import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose } from "@/components/ui/dialog";
 import {
@@ -36,6 +39,7 @@ import {
   WideFormFooter,
   WideFormHeader,
 } from "@/components/wide-form";
+import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeCause } from "@/lib/errors";
 import { cadTwin } from "@/lib/price-twin";
@@ -61,6 +65,11 @@ const optionalEmail = Schema.String.pipe(
 
 const DECIMAL = /^\s*\d+(\.\d+)?\s*$/;
 const OPTIONAL_DECIMAL = /^\s*(\d+(\.\d+)?)?\s*$/;
+/** Says a figure is too much, rather than saving another one in its place. */
+const atMost = (most: number, unit: string) =>
+  Schema.makeFilter((text: string) => !(Number(text) > most), {
+    message: `At most ${most}${unit}`,
+  });
 const OPTIONAL_WHOLE = /^\s*\d*\s*$/;
 
 /**
@@ -79,6 +88,7 @@ const SupplierFormValues = Schema.Struct({
   ),
   name: Schema.String.pipe(
     Schema.check(Schema.isPattern(/\S/, { message: "Enter the supplier's name" })),
+    Schema.check(Schema.isMaxLength(MAX_NAME, { message: `At most ${MAX_NAME} characters` })),
   ),
   kind: Schema.Literals(["supplier", "outworker"]),
   status: Schema.Literals(["active", "inactive"]),
@@ -115,16 +125,25 @@ const SupplierFormValues = Schema.Struct({
     Schema.check(Schema.isPattern(OPTIONAL_DECIMAL, { message: "A dollar amount, or blank" })),
   ),
   boardTolerancePct: Schema.String.pipe(
-    Schema.check(Schema.isPattern(DECIMAL, { message: "A percentage, like 10" })),
+    Schema.check(Schema.isPattern(DECIMAL, { message: "A percentage, like 10" }), atMost(100, "%")),
   ),
   boardLeadDays: Schema.String.pipe(
-    Schema.check(Schema.isPattern(OPTIONAL_WHOLE, { message: "Whole days, or blank" })),
+    Schema.check(
+      Schema.isPattern(OPTIONAL_WHOLE, { message: "Whole days, or blank" }),
+      atMost(365, " days"),
+    ),
   ),
   boardCoverWeeks: Schema.String.pipe(
-    Schema.check(Schema.isPattern(OPTIONAL_DECIMAL, { message: "A number of weeks, or blank" })),
+    Schema.check(
+      Schema.isPattern(OPTIONAL_DECIMAL, { message: "A number of weeks, or blank" }),
+      atMost(104, " weeks"),
+    ),
   ),
   boardMaxCoverWeeks: Schema.String.pipe(
-    Schema.check(Schema.isPattern(OPTIONAL_DECIMAL, { message: "A number of weeks, or blank" })),
+    Schema.check(
+      Schema.isPattern(OPTIONAL_DECIMAL, { message: "A number of weeks, or blank" }),
+      atMost(104, " weeks"),
+    ),
   ),
   boardBreaks: Schema.Literals(["line", "order"]),
   notes: Schema.String,
@@ -198,6 +217,9 @@ const valuesOf = (s: Supplier): SupplierFormValues => ({
   notes: s.notes,
 });
 
+const formValuesOf = (supplier: Supplier | undefined): SupplierFormValues =>
+  supplier === undefined ? emptyValues : valuesOf(supplier);
+
 const fieldsOf = (v: SupplierFormValues) => ({
   name: v.name.trim(),
   isOutworker: v.kind === "outworker",
@@ -224,12 +246,10 @@ const fieldsOf = (v: SupplierFormValues) => ({
   boardMinMsf: Number(v.boardMinMsf),
   boardSmallOrderPremium:
     v.boardSmallOrderPremium.trim() === "" ? null : Number(v.boardSmallOrderPremium),
-  boardTolerancePct: Math.min(100, Number(v.boardTolerancePct)),
-  boardLeadDays: v.boardLeadDays.trim() === "" ? null : Math.min(365, Number(v.boardLeadDays)),
-  boardCoverWeeks:
-    v.boardCoverWeeks.trim() === "" ? null : Math.min(104, Number(v.boardCoverWeeks)),
-  boardMaxCoverWeeks:
-    v.boardMaxCoverWeeks.trim() === "" ? null : Math.min(104, Number(v.boardMaxCoverWeeks)),
+  boardTolerancePct: Number(v.boardTolerancePct),
+  boardLeadDays: v.boardLeadDays.trim() === "" ? null : Number(v.boardLeadDays),
+  boardCoverWeeks: v.boardCoverWeeks.trim() === "" ? null : Number(v.boardCoverWeeks),
+  boardMaxCoverWeeks: v.boardMaxCoverWeeks.trim() === "" ? null : Number(v.boardMaxCoverWeeks),
   boardBreaksPerOrder: v.boardBreaks === "order",
   notes: v.notes.trim(),
 });
@@ -259,38 +279,62 @@ const codeOptions = (result: AsyncResult.AsyncResult<ReadonlyArray<ReferenceCode
 /* -------------------------------------------------------------------------------------------- */
 
 function useSupplierForm({
-  mode,
-  initial,
+  supplier,
   onSaved,
 }: {
-  readonly mode: "create" | "edit";
-  readonly initial: SupplierFormValues;
+  /** The supplier to change; omit to add one. */
+  readonly supplier?: Supplier;
   readonly onSaved: (supplier: Supplier) => void;
 }) {
   const createSupplier = useAtomSet(createSupplierAtom, { mode: "promiseExit" });
   const updateSupplier = useAtomSet(updateSupplierAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
+  const [defaultValues] = useState(() => formValuesOf(supplier));
 
   const form = useAppForm({
-    defaultValues: initial,
+    defaultValues,
     validators: { onChange: validator },
     onSubmit: async ({ value }) => {
       setServerError(null);
-      const fields = fieldsOf(value);
-      const payload = { code: value.code, ...fields };
-      const exit: Exit.Exit<Supplier, unknown> =
-        mode === "create"
-          ? await createSupplier({ payload, reactivityKeys: [suppliersKey] })
-          : await updateSupplier({ payload, reactivityKeys: [suppliersKey] });
+      const reactivityKeys = [suppliersKey];
+      const exit: Exit.Exit<Supplier, unknown> = supplier
+        ? await updateSupplier({
+            payload: {
+              code: supplier.code,
+              ...shared.changes(fieldsOf),
+              ...movedPin(value, shared.base),
+            },
+            reactivityKeys,
+          })
+        : await createSupplier({
+            payload: { code: value.code, ...fieldsOf(value) },
+            reactivityKeys,
+          });
       if (Exit.isSuccess(exit)) {
         onSaved(exit.value);
       } else {
+        shared.refused();
         setServerError(failureMessage(exit.cause, value.code));
       }
     },
   });
+  const shared = useSharedForm(form, {
+    record: supplier,
+    valuesOf: formValuesOf,
+    names: {
+      kind: "Type",
+      buyerCode: "Buyer",
+      currencyCode: "Currency",
+      homeImport: "Home or import",
+      poEmail: "PO email",
+      boardMinMsf: "Board minimum",
+      boardSmallOrderPremium: "Small-order premium",
+      boardTolerancePct: "Shipping tolerance",
+      boardBreaks: "Price breaks count",
+    },
+  });
   useDirtyDialog(useFormDirty(form));
-  return { form, serverError, setServerError };
+  return { form, serverError, setServerError, notice: shared.notice };
 }
 
 const HELP_SUPPLIER: FormHelp = [
@@ -329,6 +373,7 @@ const SupplierFields = withForm({
     const buyers = codeOptions(useAtomValue(buyersAtom));
     const AppField = form.AppField;
     const { buying } = useCadRates();
+    const seesCosts = useAccess().can("costs.view");
 
     return (
       <WideFormBody>
@@ -533,21 +578,23 @@ const SupplierFields = withForm({
                   <f.TextField label="Board minimum (MSF)" inputMode="decimal" autoComplete="off" />
                 )}
               </AppField>
-              <form.Subscribe selector={(s) => s.values.currencyCode}>
-                {(currencyCode) => (
-                  <AppField name="boardSmallOrderPremium">
-                    {(f) => (
-                      <f.TextField
-                        label="Small-order premium ($)"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        twin={cadTwin(buying({ currencyCode }))}
-                        decimals={2}
-                      />
-                    )}
-                  </AppField>
-                )}
-              </form.Subscribe>
+              {seesCosts && (
+                <form.Subscribe selector={(s) => s.values.currencyCode}>
+                  {(currencyCode) => (
+                    <AppField name="boardSmallOrderPremium">
+                      {(f) => (
+                        <f.TextField
+                          label="Small-order premium ($)"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          twin={cadTwin(buying({ currencyCode }))}
+                          decimals={2}
+                        />
+                      )}
+                    </AppField>
+                  )}
+                </form.Subscribe>
+              )}
               <AppField name="boardTolerancePct">
                 {(f) => (
                   <f.TextField
@@ -650,8 +697,6 @@ export function NewSupplierDialog({
 
 function NewSupplierForm({ onDone }: { readonly onDone: (supplier: Supplier) => void }) {
   const { form, serverError, setServerError } = useSupplierForm({
-    mode: "create",
-    initial: emptyValues,
     onSaved: onDone,
   });
   return (
@@ -715,9 +760,8 @@ function EditSupplierForm({
   readonly supplier: Supplier;
   readonly onDone: () => void;
 }) {
-  const { form, serverError, setServerError } = useSupplierForm({
-    mode: "edit",
-    initial: valuesOf(supplier),
+  const { form, serverError, setServerError, notice } = useSupplierForm({
+    supplier,
     onSaved: onDone,
   });
   return (
@@ -734,7 +778,16 @@ function EditSupplierForm({
         {supplier.name} · <span className="font-mono">{supplier.code}</span>
       </WideFormHeader>
       <SupplierFields form={form} mode="edit" />
-      <WideFormFooter error={serverError && <ServerError message={serverError} />}>
+      <WideFormFooter
+        error={
+          notice || serverError ? (
+            <>
+              {notice}
+              {serverError && <ServerError message={serverError} />}
+            </>
+          ) : null
+        }
+      >
         <DialogClose asChild>
           <Button type="button" variant="outline">
             Cancel

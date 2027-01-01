@@ -8,11 +8,14 @@ import {
   AddressPlace,
   AddressPlaceInput,
   AlreadyExists,
+  atMost,
   Code,
   InvalidState,
   ListPage,
+  NewName,
   NonNegative,
   NotFound,
+  Opened,
   PageRequest,
   Paging,
   RowId,
@@ -90,8 +93,8 @@ const SupplierFields = {
   currencyCode: Schema.optionalKey(Code),
   taxCode: Schema.optionalKey(Schema.NullOr(Code)),
   isOutworker: Schema.optionalKey(Schema.Boolean),
-  boardMinMsf: Schema.optionalKey(NonNegative),
-  boardSmallOrderPremium: Schema.optionalKey(Schema.NullOr(NonNegative)),
+  boardMinMsf: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
+  boardSmallOrderPremium: Schema.optionalKey(Schema.NullOr(NonNegative.check(atMost("price")))),
   boardTolerancePct: Schema.optionalKey(
     NonNegative.pipe(Schema.check(Schema.isLessThanOrEqualTo(100))),
   ),
@@ -121,15 +124,16 @@ const SupplierFields = {
 
 export const CreateSupplierInput = Schema.Struct({
   code: SupplierCode,
-  name: Schema.NonEmptyString,
+  name: NewName,
   ...SupplierFields,
 });
 export type CreateSupplierInput = typeof CreateSupplierInput.Type;
 
 export const UpdateSupplierInput = Schema.Struct({
   code: SupplierCode,
-  name: Schema.optionalKey(Schema.NonEmptyString),
+  name: Schema.optionalKey(NewName),
   ...SupplierFields,
+  ...Opened,
 });
 export type UpdateSupplierInput = typeof UpdateSupplierInput.Type;
 
@@ -206,6 +210,7 @@ export const UpdateSupplierContactInput = Schema.Struct({
   id: RowId,
   surname: Schema.optionalKey(Schema.NonEmptyString),
   ...SupplierContactFields,
+  ...Opened,
 });
 export type UpdateSupplierContactInput = typeof UpdateSupplierContactInput.Type;
 
@@ -246,6 +251,7 @@ export const UpdateSupplierAddressInput = Schema.Struct({
   id: RowId,
   ...SupplierAddressFields,
   active: Schema.optionalKey(Schema.Boolean),
+  ...Opened,
 });
 export type UpdateSupplierAddressInput = typeof UpdateSupplierAddressInput.Type;
 
@@ -277,7 +283,7 @@ export class SupplierRpcs extends RpcGroup.make(
   Rpc.make("updateSupplier", {
     payload: UpdateSupplierInput,
     success: Supplier,
-    error: Schema.Union([NotFound, UnknownReference]),
+    error: Schema.Union([InvalidState, NotFound, UnknownReference]),
   }),
   /** Change a supplier's code on every record that uses it. */
   Rpc.make("renameSupplier", {
@@ -300,7 +306,7 @@ export class SupplierRpcs extends RpcGroup.make(
   Rpc.make("updateSupplierContact", {
     payload: UpdateSupplierContactInput,
     success: SupplierContact,
-    error: NotFound,
+    error: Schema.Union([InvalidState, NotFound]),
   }),
   Rpc.make("deleteSupplierContact", {
     payload: { id: RowId },
@@ -325,7 +331,7 @@ export class SupplierRpcs extends RpcGroup.make(
   Rpc.make("updateSupplierAddress", {
     payload: UpdateSupplierAddressInput,
     success: SupplierAddress,
-    error: NotFound,
+    error: Schema.Union([InvalidState, NotFound]),
   }),
   /** Refused (`InvalidState`) once a purchase order uses it: make it inactive instead. */
   Rpc.make("deleteSupplierAddress", {

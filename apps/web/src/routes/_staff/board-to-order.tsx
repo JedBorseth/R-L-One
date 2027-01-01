@@ -101,6 +101,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useWideScreen } from "@/hooks/use-wide-screen";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { date, formatMoneyIn, formatNumber, moneyUnit, qty } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { cadTwin } from "@/lib/price-twin";
@@ -469,12 +470,12 @@ function BoardToOrderContent() {
   const result = useAtomValue(jobBoardProposalsInRangeAtom(useDueRange()));
   return AsyncResult.builder(result)
     .onInitial(() => <LoadingState />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Panel>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load the board to order"
-          description="Check your connection and reload the page."
+          description={describeCause(cause)}
         />
       </Panel>
     ))
@@ -866,6 +867,22 @@ function CoveredText({ proposal: p }: { readonly proposal: BoardProposal }) {
 }
 
 /**
+ * The sheet size under its board, on a laptop. A table with no room left puts the length on a
+ * line of its own: neither figure is broken.
+ */
+function SheetSizeUnder({ proposal: p }: { readonly proposal: BoardProposal }) {
+  const [width, length] = sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths).split(" × ");
+  return (
+    <span className="text-muted-foreground tabular block text-xs">
+      <span data-whole="">{width} ×</span> <span data-whole="">{length}</span>
+    </span>
+  );
+}
+
+/** The room of a job's customer and order under its number: less on the smallest laptop. */
+const jobLine = "max-w-32 min-[1360px]:max-w-40";
+
+/**
  * The board RL One proposes, one row a line: what the job needs, what the buyer orders of it, and
  * in "Check" what to look at first. A row opens to the hints in full, with their buttons,
  * whether its sheets are ordered with mill scores, and on a laptop its price and due date. A
@@ -928,7 +945,7 @@ function ProposalTable({
         return (
           <>
             {job}
-            <OneLine text={p.customerName ?? p.customerCode} className="max-w-40 text-xs" />
+            <OneLine text={p.customerName ?? p.customerCode} className={cn(jobLine, "text-xs")} />
             {p.salesOrderNo !== null && (
               <OneLine
                 text={orderText({
@@ -936,7 +953,7 @@ function ProposalTable({
                   orderNo: p.salesOrderNo,
                   lineNo: p.lineNo,
                 })}
-                className="text-muted-foreground max-w-40 text-xs"
+                className={cn(jobLine, "text-muted-foreground text-xs")}
               >
                 <OrderRef
                   link
@@ -964,9 +981,7 @@ function ProposalTable({
         ) : (
           <>
             <Code>{p.grade}</Code>
-            <span data-whole="" className="text-muted-foreground tabular block text-xs">
-              {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)}
-            </span>
+            <SheetSizeUnder proposal={p} />
           </>
         ),
       sort: (l) => l.proposal.grade,
@@ -1038,7 +1053,7 @@ function ProposalTable({
               aria-label={`Supplier for ${nameOf(p)}`}
               title={p.suppliers.find((s) => s.supplierCode === d.supplierCode)?.supplierName}
               // A long name goes onto a second line instead of being cut off.
-              className="w-40 whitespace-normal text-left leading-tight data-[size=default]:h-auto data-[size=default]:min-h-(--control-h) py-1 *:data-[slot=select-value]:line-clamp-none 2xl:w-48"
+              className="w-36 min-[1360px]:w-40 whitespace-normal text-left leading-tight data-[size=default]:h-auto data-[size=default]:min-h-(--control-h) py-1 *:data-[slot=select-value]:line-clamp-none 2xl:w-48"
             >
               <SelectValue placeholder="Choose a supplier">
                 {p.suppliers.find((s) => s.supplierCode === d.supplierCode)?.supplierName}

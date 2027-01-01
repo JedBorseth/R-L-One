@@ -35,6 +35,8 @@ Admin).
 
 ## Good to know
 
+- Sizes are kept to 1/16 of an inch. A size that isn't near one is asked about: 9.03 says "enter 9 or
+  9.0625". Enter both the length and the width, or neither.
 - With a style that has a FEFCO layout, RL One works out the blank and scores from the size and
   the flute's allowances, the glue flap from the flute, and copies the style's route steps whose
   conditions the design meets. A style with manual dimensions leaves the blank for you to key.

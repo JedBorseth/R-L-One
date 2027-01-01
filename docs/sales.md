@@ -507,8 +507,11 @@ against what the customer was told and not against the last date we gave ourselv
 - **Will be late** and **Already late**, in the same panel, hold order lines without a job beside the
   jobs (`lateLines` in `BriefRepo`): each names the PO it waits for and when that is expected, or that
   it is made and not shipped.
-- **On time** (Shipping history, the morning numbers and the line's own result) is the ship date
-  against the promise. "Late" work queues still go by the date now due.
+- **On time** (Shipping history, the morning numbers and the line's own result) is the day the
+  customer accepted the goods against the promise: the delivery recorded, for a drop-ship the day its
+  receipt says, else the ship date. Refused is never on time. Brought back is not delivered until it
+  goes again, and late once the promise has passed. One rule: `apps/server/src/despatch/onTime.ts`. The morning numbers also count
+  a line late now and not all shipped, once. "Late" work queues still go by the date now due.
 - Moves are kept in `order_date_changes`, one row a move. The migration that added it
   (`rush_promises_new_jobs`) took the promise of a line already moved later from its amendments,
   as its first due date, with no reason.

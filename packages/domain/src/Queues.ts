@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  atMost,
   InvalidState,
   IsoDate,
   NonNegative,
@@ -500,9 +501,9 @@ export type BoughtInLineToOrder = typeof BoughtInLineToOrder.Type;
 export const ConfirmedBoughtInLine = Schema.Struct({
   salesOrderLineId: RowId,
   supplierCode: AccountCode,
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   /** Per `unitCode`; defaults to the supplier's price on file. */
-  price: Schema.optionalKey(NonNegative),
+  price: Schema.optionalKey(NonNegative.check(atMost("price"))),
   /** Defaults to the unit of the supplier's price on file, else each. */
   unitCode: Schema.optionalKey(Schema.String),
   /** Defaults to the order line's due date. */

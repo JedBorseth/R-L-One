@@ -42,6 +42,7 @@ import {
   takeBackQuoteApprovalAtom,
   withdrawQuoteAtom,
 } from "@/rpc/quote-workflow";
+import { AlsoBilled } from "./also-billed";
 import { type QuoteApprovers, useQuoteApprovers } from "./approvers";
 import { AskedFor } from "./asked-for";
 import { earlierPricesOf } from "./earlier-prices";
@@ -912,6 +913,7 @@ function ApproverPanel({
         </div>
       )}
       {seeMargins && <MarginTable quote={quote} />}
+      <AlsoBilled quote={quote} />
       <QuotePriceCautions quote={quote} />
       <AskedFor asked={quote.asked} board={boardOf(quote, ctx)} />
       {warnings.length > 0 && (

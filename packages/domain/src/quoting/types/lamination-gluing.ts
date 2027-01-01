@@ -101,7 +101,7 @@ export const withLaminationGluing = <I extends LaminationGluingInputs>(
   },
   describe: (inputs, ctx) => {
     const d = engine.describe(inputs, ctx);
-    return inputs.gluing ? { ...d, lines: [...d.lines, "Glued"] } : d;
+    return inputs.gluing ? { ...d, lines: [...d.lines, "Glued"], join: "Glued" } : d;
   },
   toSpec: (inputs, column, ctx) => {
     const draft = engine.toSpec(inputs, column, ctx);

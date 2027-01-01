@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { recordNo } from "@/lib/record-no";
 import { code, searchParams } from "@/lib/search-params";
 import { collectionTripAtom } from "@/rpc/collection-trips";
 
@@ -55,7 +56,7 @@ function Back({ tripNo }: { readonly tripNo: string }) {
 
 function CollectionSheetPage() {
   const { tripNo } = Route.useParams();
-  const no = Number(tripNo);
+  const no = recordNo(tripNo);
   const title = `Collection sheet ${Number.isInteger(no) ? tripLabel(no) : ""}`;
   if (!Number.isInteger(no) || no <= 0) {
     return (

@@ -1,5 +1,6 @@
 import * as React from "react";
 import { NumberProblem } from "@/components/ui/number-problem";
+import { sayCut } from "@/lib/cut-paste";
 import {
   asTyped,
   limitProblem,
@@ -60,6 +61,7 @@ function PlainInput({
   type,
   onBlur,
   onKeyDown,
+  onPaste,
   ...props
 }: React.ComponentProps<"input">) {
   const isDate = type === "date";
@@ -73,6 +75,10 @@ function PlainInput({
       onKeyDown={(event) => {
         if (isDate && event.key === "Enter") fixYear(event.currentTarget);
         onKeyDown?.(event);
+      }}
+      onPaste={(event) => {
+        sayCut(event);
+        onPaste?.(event);
       }}
       data-slot="input"
       className={cn(

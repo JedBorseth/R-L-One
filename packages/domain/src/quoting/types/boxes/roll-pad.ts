@@ -33,6 +33,7 @@ import {
   palletRows,
   palletSummary,
   planColumns,
+  setupLabel,
   sizeText,
 } from "./calc.ts";
 import { blankInUse, DIE_CUTTER_LABELS, missingBoxSize, strippedByHand } from "./geometry.ts";
@@ -313,13 +314,17 @@ export const calcRollPad = (
     ...materialPartRows(columns),
   ];
   if (plan.some((c) => c.small))
-    rows.push({ key: "handling", label: "Small-run handling", fmt: "money4" });
+    rows.push({
+      key: "handling",
+      label: `Small-run handling (${money(R.smallRun.light)} a run)`,
+      fmt: "money4",
+    });
   ran.forEach((m, i) => {
     rows.push({
       key: `m_${m.key}`,
       label: dieCut
         ? `${m.label} (${intText(num(m.pcsPerHr))} sheets/hr ÷ ${intText(upN)} out)`
-        : m.label,
+        : `${m.label} (a run for each pad, not each cut)`,
       fmt: "money4",
       ...(i === 0 ? { section: "Production" } : {}),
       ...(m.hourly > 0 ? {} : { hint: "no rate" }),
@@ -329,7 +334,7 @@ export const calcRollPad = (
     rows.push({ key: "strip", label: `Hand stripping (difficulty ${stripDiff})`, fmt: "money4" });
   if (inp.band) rows.push({ key: "band", label: "Count & band (added to price)", fmt: "money4" });
   rows.push(
-    { key: "setup", label: "Set-up charge", fmt: "money4" },
+    { key: "setup", label: setupLabel(ran), fmt: "money4" },
     { key: "production", label: "Production / pad", fmt: "money4" },
     { key: "costPerPc", label: "Total cost / pad", fmt: "money4", strong: true, section: "Price" },
     { key: "gp", label: "Gross profit", fmt: "pct" },
@@ -363,6 +368,15 @@ export const calcRollPad = (
       : []),
     { label: "Sq ft / pad", value: `${fixed(sqftPc, 3)} of roll, ${fixed(padSqft, 3)} of pad` },
     { label: "$/MSF", value: perMSF > 0 ? money(perMSF) : "no price" },
+    ...(dieCut
+      ? []
+      : [
+          {
+            label: "Beside a sheeter quote",
+            value:
+              "This price has the roll's trim, the sheeter's set-up and small-run handling in it; Sheeter & laminating charges none of them",
+          },
+        ]),
     ...(perMSF > 0
       ? [
           {

@@ -6,13 +6,16 @@ import {
   AddressLines,
   AddressPlace,
   AddressPlaceInput,
+  atMost,
   Code,
   InvalidState,
   IsoDate,
   ListPage,
   ListSort,
+  NewName,
   NonNegative,
   NotFound,
+  Opened,
   PageRequest,
   Paging,
   PositiveInt,
@@ -305,7 +308,7 @@ const CustomerFields = {
   emailProofOfDelivery: Schema.optionalKey(Schema.Boolean),
   signedBolRequired: Schema.optionalKey(Schema.Boolean),
   location: Schema.optionalKey(Schema.NullOr(GeoPoint)),
-  creditLimit: Schema.optionalKey(NonNegative),
+  creditLimit: Schema.optionalKey(NonNegative.check(atMost("amount"))),
   creditStatus: Schema.optionalKey(CreditStatus),
   taxNumber: Schema.optionalKey(Schema.String),
   emailInvoices: Schema.optionalKey(Schema.Boolean),
@@ -340,7 +343,7 @@ const CustomerFields = {
  */
 export const NewShipToAddress = Schema.Struct({
   /** The site or consignee; a blind BOL shows only this name and the address. */
-  name: Schema.NonEmptyString,
+  name: NewName,
   addressLines: Schema.optionalKey(AddressLines(4)),
   ...AddressPlaceInput,
   postcode: Schema.optionalKey(Schema.String),
@@ -363,7 +366,7 @@ export type NewBuyer = typeof NewBuyer.Type;
 
 export const CreateCustomerInput = Schema.Struct({
   code: CustomerCode,
-  name: Schema.NonEmptyString,
+  name: NewName,
   /** Defaults to `customer`. */
   accountType: Schema.optionalKey(CustomerAccountType),
   ...CustomerFields,
@@ -379,7 +382,7 @@ export type CreateCustomerInput = typeof CreateCustomerInput.Type;
 
 export const UpdateCustomerInput = Schema.Struct({
   code: CustomerCode,
-  name: Schema.optionalKey(Schema.NonEmptyString),
+  name: Schema.optionalKey(NewName),
   ...CustomerFields,
   /**
    * Make the account the house account, or stop it being one. Needs `setup.edit`
@@ -392,6 +395,7 @@ export const UpdateCustomerInput = Schema.Struct({
    * (`ValidationFailed`) when no member of staff is the new rep (Setup › Users and roles).
    */
   moveFollowUps: Schema.optionalKey(Schema.Boolean),
+  ...Opened,
 });
 export type UpdateCustomerInput = typeof UpdateCustomerInput.Type;
 
@@ -559,6 +563,7 @@ export const UpdateContactInput = Schema.Struct({
   id: RowId,
   surname: Schema.optionalKey(Schema.NonEmptyString),
   ...ContactFields,
+  ...Opened,
 });
 export type UpdateContactInput = typeof UpdateContactInput.Type;
 
@@ -632,6 +637,7 @@ export const UpdateDeliveryAddressInput = Schema.Struct({
   id: RowId,
   ...DeliveryAddressFields,
   active: Schema.optionalKey(Schema.Boolean),
+  ...Opened,
 });
 export type UpdateDeliveryAddressInput = typeof UpdateDeliveryAddressInput.Type;
 
@@ -684,6 +690,7 @@ export const UpdateCrmTaskInput = Schema.Struct({
   dueOn: Schema.optionalKey(IsoDate),
   notes: Schema.optionalKey(Schema.String),
   ratingPct: Schema.optionalKey(Schema.NullOr(RatingPct)),
+  ...Opened,
 });
 export type UpdateCrmTaskInput = typeof UpdateCrmTaskInput.Type;
 
@@ -821,6 +828,7 @@ export class CustomerRpcs extends RpcGroup.make(
     success: Customer,
     error: Schema.Union([
       Forbidden,
+      InvalidState,
       CustomerNotFound,
       UnknownReference,
       ValidationFailed,
@@ -896,7 +904,7 @@ export class CustomerRpcs extends RpcGroup.make(
   Rpc.make("updateContact", {
     payload: UpdateContactInput,
     success: Contact,
-    error: NotFound,
+    error: Schema.Union([InvalidState, NotFound]),
   }),
   /** Fails with `InvalidState` when a spec still names the contact. */
   Rpc.make("deleteContact", {
@@ -927,7 +935,7 @@ export class CustomerRpcs extends RpcGroup.make(
   Rpc.make("updateDeliveryAddress", {
     payload: UpdateDeliveryAddressInput,
     success: DeliveryAddress,
-    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+    error: Schema.Union([InvalidState, NotFound, UnknownReference, ValidationFailed]),
   }),
 
   /** Newest first. */

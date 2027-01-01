@@ -406,7 +406,7 @@ function Icon({
   return (
     <Svg
       viewBox="0 0 16 16"
-      style={{ width: size * 0.7, height: size * 0.7, marginRight: size * 0.25 }}
+      style={{ width: size * 0.7, height: size * 0.7, marginRight: size * 0.25, flexShrink: 0 }}
     >
       <Path
         d={kind === "tick" ? "M2.5 8.5 L6 12 L13.5 3.5" : "M3.5 3.5 L12.5 12.5 M12.5 3.5 L3.5 12.5"}

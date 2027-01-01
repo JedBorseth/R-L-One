@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { orderItemsQuery } from "@/rpc/order-entry";
 import { specQuery, specSummaryQuery } from "@/rpc/specs";
 
@@ -171,7 +172,7 @@ function SetUpItem({ specNo }: { readonly specNo: string }) {
         </div>
       </>
     ))
-    .onFailure(() => (
+    .onFailure((cause) => (
       <>
         <SheetHeader className="border-b p-5">
           <SheetTitle className="font-mono">{specNo}</SheetTitle>
@@ -180,7 +181,7 @@ function SetUpItem({ specNo }: { readonly specNo: string }) {
         <EmptyMessage
           icon={RulerIcon}
           title={`Item ${specNo} couldn't be loaded`}
-          description="The server did not answer. Close this and open it again."
+          description={describeCause(cause)}
         />
       </>
     ))

@@ -51,6 +51,7 @@ import { OrderStatusBadge } from "@/components/orders/order-status";
 import { AddressPricesButton } from "@/components/prices/address-prices-dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import {
   formatDate,
   formatDue,
@@ -96,7 +97,7 @@ function TabResult<A>({
       <EmptyMessage
         icon={CircleAlertIcon}
         title={`Couldn't load ${what}`}
-        description="The server didn't answer. Reload the page to try again."
+        description={describeCause(result.cause)}
       />
     </Panel>
   );
@@ -768,6 +769,9 @@ function AddressCard({
             </StatusBadge>
           )}
           {!a.active && <StatusBadge tone="neutral">Inactive</StatusBadge>}
+          {a.active && a.location === null && (
+            <StatusBadge tone="warning">Not on the map</StatusBadge>
+          )}
           {actions}
         </div>
       </div>

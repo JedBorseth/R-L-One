@@ -20,6 +20,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { TaskNotices } from "../notifications/TaskNotices.ts";
 import { actorEmail, actorId } from "../shared/Actor.ts";
 import { References } from "../shared/index.ts";
+import { refuseChanged } from "../shared/openedWith.ts";
 import { accountRepEmail } from "../shared/reps.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
 import { columnsOf, firstId, pageOf } from "./sqlHelpers.ts";
@@ -163,8 +164,9 @@ export class CrmTaskRepo extends Context.Service<
         function* (input: UpdateCrmTaskInput) {
           const task = yield* lockTask(input.id);
           if (task.completedAt !== null) return yield* readOnly(task);
+          yield* refuseChanged({ entity: "CrmTask", key: String(input.id) }, input, task);
           yield* references.check("taskTypeCode", "crm_task_type", input.taskTypeCode);
-          const columns = columnsOf(input, ["id"]);
+          const columns = columnsOf(input, ["id", "opened"]);
           if (Object.keys(columns).length === 0) return task;
           yield* sql`UPDATE crm_tasks SET ${sql.update(columns)} WHERE id = ${input.id}`.pipe(
             Effect.orDie,

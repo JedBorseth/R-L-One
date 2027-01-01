@@ -38,6 +38,11 @@ that is moved to a carrier or pickup comes off the trip.
 2. Type another description or amount and click **Save freight**, or click **Work out again**
    to use the current freight settings, or **Remove freight** to leave it off the invoice.
 
+On a **Collect** or **Third party** load the customer or a third party pays the carrier, so freight on
+our invoice would charge for it twice. It warns, and saves only once you say why it is billed all the
+same. So does **Change delivery**, when it changes a load that bills freight to those terms. The reason
+shows on the BOL's page.
+
 After the invoice is issued, correct freight with a [credit note](raise-a-credit-note.md) or a
 [manual invoice](raise-a-manual-invoice.md).
 
@@ -49,6 +54,7 @@ After the invoice is issued, correct freight with a [credit note](raise-a-credit
 - Freight is added automatically only for accounts with **Apply delivery charge**, and only
   once a freight method is chosen in [Freight setup](freight-setup.md). Until then nothing is
   added, but the shipper can type a freight line in the Create BOL dialog.
+- A Collect or Third party load never gets automatic freight.
 - An order that already has a charge starting "Freight" gets no automatic freight, so it isn't billed
   twice.
 - The freight line goes on the invoice as a charge, taxed like the rest.

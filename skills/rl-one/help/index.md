@@ -328,7 +328,7 @@ README: what the area is for, its screens and its words.
 - [Override credit for an account on stop](despatch-finance/credit-overrides.md): Let one order or one shipment through for a customer on stop, with a reason, and see who let what through.
 - [Part shipments and over/under](despatch-finance/part-shipments-and-over-under.md): Ship less than a line owes and leave the balance open, or ship more up to the over/under allowance.
 - [Plan an order line onto a trip](despatch-finance/plan-an-order-line-onto-a-trip.md): Put an open order line on a planned trip before it ships, so the load and pick list include it.
-- [Plan the day](despatch-finance/plan-the-day.md): Let RL One pack the day's waiting BOLs into the fewest trips, morning deliveries first, each in driving order.
+- [Plan the day](despatch-finance/plan-the-day.md): Let RL One pack the day's waiting BOLs into the fewest trips, on trucks that suit each site and back by the end of the day, and see what it could not meet.
 - [Print a balance list](despatch-finance/balance-list.md): For one customer, print what goes now and what each line still owes after it.
 - [Print a BOL](despatch-finance/print-a-bol.md): Print or reprint the bill of lading for a shipment, or several in one run, with both addresses, the pallets and signature boxes.
 - [Print a trip's pick and drop lists](despatch-finance/trip-pick-and-drop-lists.md): Print or download the loading list (last drop first, with pallets and locations) and the driver's stop list for a trip, each a one-page PDF, or for every trip of a day in one print.

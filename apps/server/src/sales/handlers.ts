@@ -155,6 +155,11 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
         orders
           .cancelLine(lineId, boardPo, boughtInPo, madeStock, repriceOtherLines)
           .pipe(visible(redactOrderLine)),
+      closeOrderLineShort: (input) =>
+        amendments.closeShort(input).pipe(
+          Effect.flatMap((orderNo) => Effect.orDie(orders.get(orderNo))),
+          visible(redactOrder),
+        ),
       cancelSalesOrder: (input) => orders.cancelOrder(input).pipe(visible(redactOrder)),
       changeOrderCustomer: (input) => orders.changeCustomer(input).pipe(visible(redactOrder)),
       listOrdersWithPo: (input) => orders.withPo(input),

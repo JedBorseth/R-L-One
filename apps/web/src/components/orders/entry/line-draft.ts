@@ -158,6 +158,9 @@ export const optionLabel = (option: LinePriceOption) => {
   return option.fromQuantity > 0 ? `${list}, from ${formatInteger(option.fromQuantity)}` : list;
 };
 
+/** An order this many times its price break would have been quoted lower: the price is checked. */
+const FAR_ABOVE_BREAK = 10;
+
 /**
  * What to say beside a line's price while it is the one proposed and not one quoted for the
  * quantity: `check` when nobody quoted that few, or when there is no price at all. Null once a
@@ -186,9 +189,14 @@ export const priceNote = (
   if (proposed.firstOrderPrice) {
     return { text: "What the first order paid: the item has no quantity break", check: true };
   }
-  return source === "break" && fromQuantity !== orderQuantity && fromQuantity !== quantity
-    ? { text: `The price for ${from}, the break below`, check: false }
-    : null;
+  if (source !== "break" || fromQuantity === orderQuantity || fromQuantity === quantity)
+    return null;
+  return orderQuantity >= fromQuantity * FAR_ABOVE_BREAK
+    ? {
+        text: `The price for ${from}, far fewer than this: check the price`,
+        check: true,
+      }
+    : { text: `The price for ${from}, the break below`, check: false };
 };
 
 /** How many of a line's item the other lines being entered take: together they set its break. */

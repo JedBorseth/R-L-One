@@ -25,8 +25,8 @@ that order alone with its lines ticked, so go straight to step 2.
    1 and 2).
 2. Click **Create shipment…** in the bar at the bottom. The **Create BOL** dialog opens.
 3. Check each line's **Ship** quantity (it starts at what is in stock, up to what is
-   outstanding, shown beside it; when lines share an item, at what the lines above leave) and, if you know them, its **Pallets**. Shipping less for good? Tick
-   [**Close … short**](part-shipments-and-over-under.md).
+   outstanding, shown beside it; when lines share an item, at what the lines above leave) and, if you know them, its **Pallets**. Shipping less than is owed? Say
+   whether [the rest will follow or the line closes short](part-shipments-and-over-under.md).
    Under the line are the pallets it comes off, with their locations: change any that differ from
    what was loaded ([Which pallets went](draft-despatch-notes.md#which-pallets-went)).
    The customer's PO is under each line. If the order came without one, type it there: it is
@@ -77,7 +77,8 @@ that order alone with its lines ticked, so go straight to step 2.
     already when the address is marked **Always ship blind** or the delivery is tagged blind on the
     delivery board; untick it to ship this one with our
     name.
-11. If freight is set up, check the freight line (**Change freight**, **Remove freight**).
+11. If freight is set up, check the freight line (**Change freight**, **Remove freight**). On a
+    Collect or Third party load there is none, and adding some asks why.
 12. If the dialog says **Notify first** or **Invoice before shipping**, do it, then tick
     **Customer told** or **Invoice sent** ([below](#notify-first-and-invoice-before-shipping)).
 13. Above the buttons, "This also raises the invoice" gives what the invoice will come to before tax,

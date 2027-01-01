@@ -40,6 +40,8 @@ Delivery and invoicing → Trucks and drivers → **Trips** (Day board). Needs `
 - A BOL with no gross weight, a planned order line and a collected PO line get an estimated weight.
   Where the board grade has no weight either, the trip says **Weight unknown** for how many, and
   shows "at least" the weight it knows: check those before the truck is full.
+- RL One warns when you save a trip whose driver or truck is on another trip then, naming both, and
+  when it will be back after the day's end. The trip is saved all the same.
 - To change a trip's truck, driver, time or notes, click its edit button (Planned only).
 - Delete a trip with its delete button (it asks first); only a Planned trip can be deleted, and
   its BOLs go back to Waiting for a trip.

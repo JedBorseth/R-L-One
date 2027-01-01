@@ -259,8 +259,10 @@ export const quotesHandlers = Effect.gen(function* () {
           ? preview
           : new QuoteConversionPreview({ ...preview, freight: [] });
       }),
-    getKitPartCosts: ({ itemNos, partIds }) =>
-      kitPartCosts(itemNos, partIds).pipe(Effect.provideService(SqlClient.SqlClient, sql)),
+    getKitPartCosts: ({ itemNos, partIds, quoteNos = [] }) =>
+      kitPartCosts(itemNos, partIds, quoteNos).pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+      ),
     getMissingRouteSteps: missingSteps.get,
     addMissingRouteSteps: missingSteps.add,
     convertQuote: (input) =>

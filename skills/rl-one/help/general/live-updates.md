@@ -35,10 +35,14 @@ second or two.
   the same thing. It shows on a record's page (an order, a quote, an item) and on setup, tooling
   and planning screens; someone only looking doesn't count, and nor does your own other tab.
   Someone who stops for 15 minutes with a change unsaved drops off until they carry on.
-- Two people changing the same order, item, quote, purchase order or BOL: neither loses anything.
+- Two people, or you in two tabs, changing the same order, item, quote, purchase order, BOL,
+  customer, supplier, contact, address, part, board grade, machine or CRM task: neither loses anything.
   What only they changed comes into your open form. Where you both changed the same thing, yours
   stays and theirs shows beside it: choose **Keep what I typed** or **Use theirs**, then save.
   Look at the record's [History](record-history.md) to see who changed what.
+- If the record moves on while you have a form open (someone issues the invoice you are editing, or
+  cancels the order), the form stays and says what happened. It can't be saved any more, but what
+  you typed is there to copy.
 
 ## Coming from the old system
 

@@ -476,11 +476,13 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
         early: 1,
         onTime: 1,
         late: 1,
+        notDelivered: 0,
       });
       expect(yield* client.despatchTimingCounts({ customerCode, lateOnly: true })).toEqual({
         early: 0,
         onTime: 0,
         late: 1,
+        notDelivered: 0,
       });
       expect(yield* client.listDespatchHistory({ customerCode, styleNo: "zz0201" })).toHaveLength(
         3,

@@ -10,6 +10,7 @@ import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/pr
 import { makePackingSlipPdf, packingSlipTitle } from "@/components/specs/pdf/make-packing-slip-pdf";
 import { describeCause } from "@/lib/errors";
 import { date } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { companySettingsAtom } from "@/rpc/invoices";
 import { samplePackingSlipQuery } from "@/rpc/specs";
 
@@ -32,7 +33,7 @@ const back = (
 
 function PackingSlipPage() {
   const { id } = Route.useParams();
-  const no = Number(id);
+  const no = recordNo(id);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <PrintShell title={TITLE} back={back}>

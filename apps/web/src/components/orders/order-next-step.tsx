@@ -124,22 +124,23 @@ function UsualNextStep({ order }: { readonly order: SalesOrder }) {
     );
   }
 
-  const [toIssue] = (AsyncResult.isSuccess(invoicesResult) ? (invoicesResult.value ?? []) : [])
-    .filter((invoice) => invoice.status === "pending")
-    .map((invoice) => invoice.invoiceNo);
+  const [toIssue] = (
+    AsyncResult.isSuccess(invoicesResult) ? (invoicesResult.value ?? []) : []
+  ).filter((invoice) => invoice.status === "pending");
   if (toIssue !== undefined) {
     return (
       <NextStep
         icon={ReceiptTextIcon}
         action={
           <Button size="sm" asChild>
-            <Link to="/invoices/$invoiceNo" params={{ invoiceNo: String(toIssue) }}>
-              Open invoice
+            <Link to="/invoices/$invoiceNo" params={{ invoiceNo: String(toIssue.invoiceNo) }}>
+              {toIssue.type === "credit_note" ? "Open credit note" : "Open invoice"}
             </Link>
           </Button>
         }
       >
-        Invoice {toIssue} is waiting to be issued.
+        {toIssue.type === "credit_note" ? "Credit note" : "Invoice"} {toIssue.invoiceNo} is waiting
+        to be issued.
       </NextStep>
     );
   }

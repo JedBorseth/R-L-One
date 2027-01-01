@@ -5,6 +5,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { describeCause } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { productionKey } from "@/rpc/production";
 import { calendarKey, machinesKey } from "@/rpc/setup";
@@ -116,7 +117,7 @@ export function FloorCalendar({
         </Button>
       </div>
       {AsyncResult.isFailure(result) && days === null ? (
-        <Alert>Couldn't load the calendar. Check the connection and try again.</Alert>
+        <Alert>Couldn't load the calendar. {describeCause(result.cause)}</Alert>
       ) : days === null ? (
         <Skeleton className="h-96 rounded-2xl" />
       ) : (

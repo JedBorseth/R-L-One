@@ -13,6 +13,7 @@ import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/pr
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { planningBack, planningBackLabel } from "@/lib/planning-back";
+import { recordNo } from "@/lib/record-no";
 import { searchParams, string } from "@/lib/search-params";
 import { despatchKey, draftDespatchAtom, markDraftDespatchPrintedAtom } from "@/rpc/despatch";
 import { tripsKey } from "@/rpc/trips";
@@ -71,7 +72,7 @@ function Back({ draftNo }: { readonly draftNo: number | null }) {
 
 function DraftNotePrintPage() {
   const { draftNo } = Route.useParams();
-  const no = Number(draftNo);
+  const no = recordNo(draftNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <PrintShell title="Draft note" back={<Back draftNo={null} />}>

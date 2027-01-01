@@ -1,13 +1,16 @@
 import { expect, it } from "vitest";
 import { plannedPallets } from "../src/index.ts";
 
-it("counts a line's pallets by the item only when its stock is booked in as one lump", () => {
-  const lump = { piecesPerPallet: 200, largestPallet: 1000 };
-  expect(plannedPallets(lump, 1000)).toBe(5);
-  expect(plannedPallets(lump, 1001)).toBe(6);
-  expect(plannedPallets(lump, undefined)).toBeUndefined();
+const takes = (...quantities: ReadonlyArray<number>) =>
+  quantities.map((quantity) => ({ quantity }));
+
+it("counts a line's pallets by the item only for what comes off a lump", () => {
+  expect(plannedPallets(200, takes(1000))).toBe(5);
+  expect(plannedPallets(200, takes(1001))).toBe(6);
+  // A part pallet used up first is one more, whatever the quantity comes to.
+  expect(plannedPallets(200, takes(40, 960))).toBe(6);
   // Booked in pallet by pallet, the stock says it, a part pallet included.
-  expect(plannedPallets({ piecesPerPallet: 200, largestPallet: 200 }, 1000)).toBeUndefined();
-  expect(plannedPallets({ piecesPerPallet: null, largestPallet: 1000 }, 1000)).toBeUndefined();
-  expect(plannedPallets({ piecesPerPallet: 200 }, 1000)).toBeUndefined();
+  expect(plannedPallets(250, takes(120, ...Array(9).fill(250), 130))).toBeUndefined();
+  expect(plannedPallets(200, [])).toBeUndefined();
+  expect(plannedPallets(null, takes(1000))).toBeUndefined();
 });

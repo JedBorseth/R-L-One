@@ -32,7 +32,7 @@ import {
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { itemFlagsAtom } from "@/rpc/item-flags";
-import { jobSheetQuery, markJobSheetPrintedAtom, productionKey } from "@/rpc/production";
+import { jobSheetQuery, markJobSheetsPrintedAtom, productionKey } from "@/rpc/production";
 
 /**
  * The job sheet print page for one job (`/production/$woNo/print`) or several
@@ -147,8 +147,8 @@ export function JobSheetsPrint({
   }, [key]);
   const results = useAtomValue(atom);
   const flagsResult = useAtomValue(itemFlagsAtom);
-  const markPrinted = useAtomSet(markJobSheetPrintedAtom, { mode: "promiseExit" });
-  const canMarkPrinted = useAccess().canCall("markJobSheetPrinted");
+  const markPrinted = useAtomSet(markJobSheetsPrintedAtom, { mode: "promiseExit" });
+  const canMarkPrinted = useAccess().canCall("markJobSheetsPrinted");
   const [seeCad, setSeeCad] = useState(false);
   // The PDF, once every job and the item flags have loaded (a failed flags load prints none).
   const made = useMemo(() => {
@@ -230,24 +230,22 @@ export function JobSheetsPrint({
     return shape === "box" || shape === "tray";
   });
 
-  /** Users who can't release jobs to the floor (`markJobSheetPrinted`) print without recording it. */
+  /** Users who can't release jobs to the floor (`markJobSheetsPrinted`) print without recording it. */
   const recordPrint = async () => {
     if (!canMarkPrinted) return;
     const toMark = printable.filter((s) => s.jobSheetPrintedAt === null);
     setPrinting(true);
-    const errors: Array<string> = [];
-    for (const s of toMark) {
-      const exit = await markPrinted({
-        payload: { woNo: s.woNo },
-        reactivityKeys: [productionKey],
-      });
-      if (Exit.isFailure(exit)) errors.push(`Job ${s.woNo}: ${describeFailure(exit)}`);
-    }
-    if (errors.length > 0) {
-      toast.error("Couldn't record every job sheet as printed", {
-        description: errors.join("\n"),
-      });
-    } else if (toMark.length > 0) {
+    if (toMark.length === 0) return;
+    const exit = await markPrinted({
+      payload: { woNos: toMark.map((s) => s.woNo) },
+      reactivityKeys: [productionKey],
+    });
+    const problem = Exit.isFailure(exit)
+      ? describeFailure(exit)
+      : exit.value.refused.map((r) => `Job ${r.woNo}: ${r.message}`).join("\n");
+    if (problem !== "") {
+      toast.error("Couldn't record every job sheet as printed", { description: problem });
+    } else {
       toast.success(
         toMark.length === 1
           ? `Job sheet for job ${toMark[0]?.woNo} marked printed`

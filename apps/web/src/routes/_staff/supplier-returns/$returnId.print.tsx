@@ -18,6 +18,7 @@ import {
 import { companyAddress, orderAddress } from "@/components/purchasing/po-wording";
 import { SupplierDetails } from "@/components/purchasing/supplier-details";
 import { formatDate, formatNumber } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { returnUnit } from "@/lib/units";
 import { companySettingsAtom } from "@/rpc/invoices";
 import { purchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
@@ -53,7 +54,7 @@ function BackToReceipt({ grnNo }: { readonly grnNo: number | null }) {
 
 function ReturnsNotePage() {
   const { returnId } = Route.useParams();
-  const id = Number(returnId);
+  const id = recordNo(returnId);
   if (!Number.isInteger(id) || id <= 0) {
     return (
       <PrintShell title="Returns note" back={<BackToReceipt grnNo={null} />}>

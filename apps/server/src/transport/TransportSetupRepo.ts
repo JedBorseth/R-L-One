@@ -242,7 +242,7 @@ export class TransportSetupRepo extends Context.Service<
                END AS "plantLocation",
                depart_at AS "departAt", average_kmh::float8 AS "averageKmh",
                road_factor::float8 AS "roadFactor", stop_minutes AS "stopMinutes",
-               reload_minutes AS "reloadMinutes"
+               reload_minutes AS "reloadMinutes", day_ends_at AS "dayEndsAt"
         FROM transport_settings
       `.pipe(
         Effect.flatMap(decodeSettings),
@@ -265,7 +265,8 @@ export class TransportSetupRepo extends Context.Service<
               average_kmh = ${kept(input.averageKmh, "average_kmh")},
               road_factor = ${kept(input.roadFactor, "road_factor")},
               stop_minutes = ${kept(input.stopMinutes, "stop_minutes")},
-              reload_minutes = ${kept(input.reloadMinutes, "reload_minutes")}, updated_at = now()
+              reload_minutes = ${kept(input.reloadMinutes, "reload_minutes")},
+              day_ends_at = ${kept(input.dayEndsAt, "day_ends_at")}, updated_at = now()
         `.pipe(Effect.orDie);
         return yield* settings;
       });

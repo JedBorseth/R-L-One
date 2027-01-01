@@ -25,7 +25,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatInteger, formatMoney } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
-import { kitPartCostsQuery } from "@/rpc/quote-workflow";
+import { customerQuotesQuery, kitPartCostsQuery } from "@/rpc/quote-workflow";
 import { partsOfKindAtom } from "@/rpc/stock";
 import {
   FieldGrid,
@@ -106,7 +106,7 @@ export function KittingForm({
         <KitParts
           parts={inputs.parts ?? []}
           customerCode={customerCode}
-          top={top}
+          columns={result.columns}
           readOnly={readOnly}
           onChange={(parts) => set({ parts })}
         />
@@ -279,23 +279,41 @@ const sameCosts = (a: KittingPart["costs"], b: KittingPart["costs"]) =>
   a.length === b.length && a.every((x, i) => x.qty === b[i]?.qty && x.cost === b[i]?.cost);
 
 /**
- * The items and bought-in parts in one kit. Picking one reads what it costs; a cost typed over it
- * stays. The convert dialog starts from these.
+ * The items, bought-in parts and quoted parts in one kit. Picking one reads what it costs at each
+ * quantity; a cost typed over it stays, one for every quantity or one for each. The convert dialog
+ * starts from these.
  */
 function KitParts({
   parts,
   customerCode,
-  top,
+  columns,
   readOnly,
   onChange,
 }: {
   readonly parts: ReadonlyArray<KittingPart>;
   readonly customerCode: string | null;
-  readonly top: CalcColumn | null;
+  readonly columns: ReadonlyArray<CalcColumn>;
   readonly readOnly: boolean;
   readonly onChange: (parts: ReadonlyArray<KittingPart>) => void;
 }) {
   const { canCall } = useAccess();
+  const top = topColumn(columns);
+  const quantities = columns.map((c) => c.qty).filter((q) => q > 0);
+  const quoted = useAtomValue(
+    queryIf(
+      customerCode !== null && canCall("listQuotes") && parts.some((p) => p.kind === "quote"),
+      () => customerQuotesQuery(customerCode ?? ""),
+    ),
+  );
+  /** The customer's quotes a kit can take a part from. */
+  const quotes = (AsyncResult.isSuccess(quoted) ? (quoted.value ?? []) : [])
+    .filter((q) => q.quoteType !== "kitting")
+    .map((q) => ({
+      id: q.quoteNo,
+      partNo: q.reference,
+      description: q.title || q.description,
+      note: q.breaks.map((b) => formatInteger(b.quantity)).join(", "),
+    }));
   const stocked = AsyncResult.getOrElse(
     useAtomValue(queryIf(canCall("pageParts"), () => partsOfKindAtom("other"))),
     () => null,
@@ -305,13 +323,20 @@ function KitParts({
     return p.kind === "item" && isItemNo(no) ? [no] : [];
   });
   const partIds = parts.flatMap((p) => (p.kind === "part" && p.partId > 0 ? [p.partId] : []));
+  const quoteNos = parts.flatMap((p) => (p.kind === "quote" && p.quoteNo ? [p.quoteNo] : []));
   const looked = useAtomValue(
-    queryIf(itemNos.length + partIds.length > 0, () => kitPartCostsQuery(itemNos, partIds)),
+    queryIf(itemNos.length + partIds.length + quoteNos.length > 0, () =>
+      kitPartCostsQuery(itemNos, partIds, quoteNos),
+    ),
   );
   const found = AsyncResult.isSuccess(looked) ? (looked.value ?? []) : [];
   const foundFor = (p: KittingPart) =>
     found.find((f) =>
-      p.kind === "item" ? f.itemNo === p.itemNo.trim().toUpperCase() : f.partId === p.partId,
+      p.kind === "quote"
+        ? f.quoteNo !== null && f.quoteNo === p.quoteNo
+        : p.kind === "item"
+          ? f.quoteNo === null && f.itemNo === p.itemNo.trim().toUpperCase()
+          : f.partId !== null && f.partId === p.partId,
     );
   // One just picked has no name and no costs yet: they come with the answer.
   const filled = parts.map((p) => {
@@ -338,11 +363,22 @@ function KitParts({
         const each = top === null ? null : kittingPartCost(p, top.qty);
         const today = foundFor(p)?.costs;
         const moved =
-          p.cost === null && today !== undefined && today.length > 0 && !sameCosts(p.costs, today);
+          p.cost === null &&
+          p.costAt === undefined &&
+          today !== undefined &&
+          today.length > 0 &&
+          !sameCosts(p.costs, today);
+        const { costAt } = p;
         return (
           <LineItem
             key={p.id}
-            title={p.kind === "item" ? `Item ${n}` : `Bought-in part ${n}`}
+            title={
+              p.kind === "item"
+                ? `Item ${n}`
+                : p.kind === "quote"
+                  ? `Quoted part ${n}`
+                  : `Bought-in part ${n}`
+            }
             hint={
               top !== null && each !== null && isPickedPart(p)
                 ? `${unitPriceText(each * p.per)} a kit at ${formatInteger(top.qty)}`
@@ -356,6 +392,20 @@ function KitParts({
                 value={p.itemNo}
                 customerCode={customerCode}
                 onChange={(itemNo) => update(p.id, { itemNo, name: "", costs: [] })}
+              />
+            ) : p.kind === "quote" ? (
+              <PartPicker
+                id={`kit-quote-${p.id}`}
+                parts={quotes}
+                value={p.quoteNo ?? 0}
+                onChange={(quoteNo) => update(p.id, { quoteNo, name: "", costs: [] })}
+                placeholder={
+                  customerCode === null
+                    ? "Pick the quote's customer first"
+                    : "Choose the part's quote…"
+                }
+                searchPlaceholder="Search quote no. or title…"
+                emptyText="No quotes match."
               />
             ) : (
               <PartPicker
@@ -373,16 +423,72 @@ function KitParts({
                 value={p.per}
                 onChange={(per) => update(p.id, { per: per ?? 0 })}
               />
-              <NumberInput
-                label="Cost each"
-                prefix="$"
-                min={0}
-                allowBlank
-                value={p.cost}
-                placeholder={each === null ? "not known" : unitPriceText(each).replace("$", "")}
-                onChange={(cost) => update(p.id, { cost })}
-              />
+              {costAt === undefined ? (
+                <NumberInput
+                  label="Cost each"
+                  prefix="$"
+                  min={0}
+                  allowBlank
+                  value={p.cost}
+                  placeholder={each === null ? "not known" : unitPriceText(each).replace("$", "")}
+                  onChange={(cost) => update(p.id, { cost })}
+                />
+              ) : (
+                quantities.map((q) => (
+                  <NumberInput
+                    key={q}
+                    label={`Cost each at ${formatInteger(q)} kits`}
+                    prefix="$"
+                    min={0}
+                    value={kittingPartCost(p, q)}
+                    onChange={(cost) =>
+                      update(p.id, {
+                        costAt: [
+                          ...costAt.filter((c) => c.kits !== q),
+                          { kits: q, cost: cost ?? 0 },
+                        ],
+                      })
+                    }
+                  />
+                ))
+              )}
             </FieldGrid>
+            {isPickedPart(p) && p.cost === null && costAt === undefined && p.costs.length > 1 && (
+              <p className="text-muted-foreground text-xs tabular-nums">
+                Costs{" "}
+                {quantities
+                  .map((q) => `${unitPriceText(kittingPartCost(p, q) ?? 0)} at ${formatInteger(q)}`)
+                  .join(", ")}
+                {p.kind === "quote" && ". Its dies and plates are billed on its own quote"}.
+              </p>
+            )}
+            {isPickedPart(p) && !readOnly && quantities.length > 1 && (
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                className="justify-self-start"
+                onClick={() => {
+                  if (costAt === undefined) {
+                    update(p.id, {
+                      costAt: quantities.map((q) => ({
+                        kits: q,
+                        cost: kittingPartCost(p, q) ?? 0,
+                      })),
+                    });
+                    return;
+                  }
+                  const { costAt: _, ...rest } = p;
+                  onChange(parts.map((x) => (x.id === p.id ? { ...rest, cost: null } : x)));
+                }}
+              >
+                {costAt === undefined
+                  ? "Type a cost for each quantity"
+                  : p.costs.length > 0
+                    ? "Use its own costing"
+                    : "Type one cost"}
+              </Button>
+            )}
             {isPickedPart(p) && each === null && (
               <p className="text-warning-ink text-xs">
                 RL One has no cost for it: type what one costs, or 0 when the customer supplies it.
@@ -403,7 +509,7 @@ function KitParts({
         );
       })}
       <div className="flex flex-wrap gap-2">
-        {(["item", "part"] as const).map((kind) => (
+        {(["item", "quote", "part"] as const).map((kind) => (
           <Button
             key={kind}
             type="button"
@@ -411,7 +517,11 @@ function KitParts({
             variant="outline"
             onClick={() => onChange([...parts, newKittingPart(kind, parts)])}
           >
-            {kind === "item" ? "+ Add item" : "+ Add bought-in part"}
+            {kind === "item"
+              ? "+ Add item"
+              : kind === "quote"
+                ? "+ Add quoted part"
+                : "+ Add bought-in part"}
           </Button>
         ))}
       </div>

@@ -161,4 +161,10 @@ describe("sheeter engine", () => {
     expect(odd.sheetW).toBe(30);
     expect(odd.rolls.do).toBe(60);
   });
+
+  it("makes an item of the sheet's own size, not 0 × 0", () => {
+    const I = inputs({ sheetW: 40, sheetL: 48, columns: { mode: "qty", values: [1000] } });
+    const column = sheeterEngine.calc(I, ctx).columns[0]!;
+    expect(sheeterEngine.toSpec(I, column, ctx)).toMatchObject({ widthIn: 40, lengthIn: 48 });
+  });
 });

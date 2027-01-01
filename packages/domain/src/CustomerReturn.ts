@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  atMost,
   Code,
   InvalidState,
   IsoDate,
@@ -134,7 +135,7 @@ export const returnToCredit = (r: CustomerReturn): boolean =>
 
 export const CustomerReturnLineInput = Schema.Struct({
   despatchLineId: RowId,
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   disposition: CustomerReturnDisposition,
 });
 export type CustomerReturnLineInput = typeof CustomerReturnLineInput.Type;
@@ -222,7 +223,9 @@ export class CustomerReturnRpcs extends RpcGroup.make(
       creditRef: Schema.optionalKey(Schema.String),
       /** Charges of the invoice to credit with the goods, such as the pallets they went on. */
       charges: Schema.optionalKey(
-        Schema.Array(Schema.Struct({ invoiceLineId: RowId, quantity: Positive })),
+        Schema.Array(
+          Schema.Struct({ invoiceLineId: RowId, quantity: Positive.check(atMost("quantity")) }),
+        ),
       ),
     },
     success: CustomerReturn,

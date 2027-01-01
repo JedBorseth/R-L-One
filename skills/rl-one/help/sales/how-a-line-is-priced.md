@@ -21,7 +21,7 @@ A price you type on the line always wins. Otherwise:
    quantity falls in. If the order's delivery address has its own (deliver-to) list with a band
    at or below the quantity, that list is used first ("ZZ Warehouse price list, from 500").
 3. **The nearest price**: else, between two quoted breaks, the break below ("The price for 500, the
-   break below"). Below the first break, the first break's price, with **Below the first break of
+   break below"). At ten times that break or more it says **far fewer than this: check the price**. Below the first break, the first break's price, with **Below the first break of
    240: check the price** under it: a short run usually costs more each, so check before you save.
    An item with no quantity break takes what its first order paid, and says so.
 4. **Nothing**: only when the item has no price at all. The line says "This item has no price on

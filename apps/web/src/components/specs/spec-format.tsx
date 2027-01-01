@@ -1,8 +1,9 @@
-import type { SpecStatus } from "@rl-one/domain";
+import { LIMITS, type SpecStatus } from "@rl-one/domain";
 import { parseInches } from "@rl-one/domain/quoting";
 import * as Schema from "effect/Schema";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
+import { formatNumber } from "@/lib/format";
 import { inchText } from "@/lib/units";
 
 /** Sixteenths of an inch as decimal inches, as on the job sheet: 293 → 18.3125″, 296 → 18.5″. */
@@ -19,12 +20,35 @@ export const parseSixteenths = (text: string): number | undefined => {
 export const sixteenthsText = (value: number) =>
   value === 0 ? "" : formatSixteenths(value).replace("″", "");
 
+/** Decimals cut short still mean the sixteenth beside them: 18.31 is 18 5/16, and so is 18.3. */
+const CUT_SHORT = 0.0126;
+
+/**
+ * Why a typed size can't be taken, or undefined. Sizes are kept in sixteenths of an inch, so one
+ * that isn't near a sixteenth (9.03) is asked about rather than changed without a word.
+ */
+export const sizeProblem = (text: string): string | undefined => {
+  const sixteenths = parseSixteenths(text);
+  if (sixteenths === undefined) return "Enter inches, e.g. 18.3125";
+  if (text.trim() === "") return undefined;
+  if (sixteenths > LIMITS.sixteenths) {
+    return `That is over ${formatNumber(LIMITS.inches)} inches: check the size`;
+  }
+  const inches = parseInches(text);
+  const gone = sixteenths === 0 && inches > 0;
+  if (!gone && Math.abs(inches - sixteenths / 16) <= CUT_SHORT) return undefined;
+  const under = Math.floor(inches * 16);
+  return `Sizes are kept to 1/16 of an inch: enter ${under === 0 ? "" : `${inchText(under)} or `}${inchText(under + 1)}`;
+};
+
+/** A box or sheet with a length but no width, or the other way round. */
+export const halfSize = (length: string, width: string): string | undefined =>
+  (parseSixteenths(length) ?? 0) > 0 === (parseSixteenths(width) ?? 0) > 0
+    ? undefined
+    : "Enter both the length and the width";
+
 /** A form field holding inches. */
-export const InchesField = Schema.String.check(
-  Schema.makeFilter((v: string) =>
-    parseSixteenths(v) === undefined ? "Enter inches, e.g. 18.3125" : undefined,
-  ),
-);
+export const InchesField = Schema.String.check(Schema.makeFilter((v: string) => sizeProblem(v)));
 
 /** L × W × D, dropping a zero depth (sheets and pads have two dimensions). */
 export const formatDimensions = (length: number, width: number, depth: number) =>

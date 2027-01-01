@@ -18,6 +18,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatNumber, money, qty, text } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { styleAtom } from "@/rpc/estimating";
 
 export const Route = createFileRoute("/_staff/setup/styles/$styleId")({ component: StylePage });
@@ -43,7 +44,7 @@ const componentColumns: ReadonlyArray<Column<StyleComponent>> = [
 
 function StylePage() {
   const { styleId } = Route.useParams();
-  const id = Number(styleId);
+  const id = recordNo(styleId);
   if (!Number.isInteger(id) || id <= 0) {
     return (
       <Page title="Style">

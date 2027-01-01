@@ -1,5 +1,6 @@
 import { pdf } from "@react-pdf/renderer";
 import type { ReactElement } from "react";
+import { makePrintable } from "./printable";
 
 /**
  * What react-pdf laid out, read back: how many pages a document took, how full each is, which
@@ -111,11 +112,14 @@ export interface Rendered {
  */
 export const renderPdf = async (doc: (onLayout: OnLayout) => ReactElement): Promise<Rendered> => {
   let pages: ReadonlyArray<PageLayout> | null = null;
-  const blob = await pdf(
+  const made = pdf(
     doc((layout) => {
       pages = readPages(layout);
     }) as Parameters<typeof pdf>[0],
-  ).toBlob();
+  );
+  const { document } = made.container as { readonly document: Parameters<typeof makePrintable>[0] };
+  makePrintable(document);
+  const blob = await made.toBlob();
   if (pages === null) throw new Error("The PDF document was not given onLayout");
   return { blob, pages };
 };

@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import {
@@ -38,7 +39,7 @@ export const Route = createFileRoute("/_staff/trips/collections/$tripNo")({
 
 function CollectionTripPage() {
   const { tripNo } = Route.useParams();
-  const no = Number(tripNo);
+  const no = recordNo(tripNo);
   const valid = Number.isInteger(no) && no > 0;
   return (
     <Page

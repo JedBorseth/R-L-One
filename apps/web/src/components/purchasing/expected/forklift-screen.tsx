@@ -15,6 +15,7 @@ import { StatusBadge } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { addDays, date, formatNumber, todayIso } from "@/lib/format";
 import { deliveryUnit } from "@/lib/units";
 import { expectedDeliveriesAtom } from "@/rpc/expected-deliveries";
@@ -73,7 +74,7 @@ export function ForkliftScreen() {
         >
           <span>
             {rows === null
-              ? "Couldn't load the deliveries. Check the connection."
+              ? `Couldn't load the deliveries. ${AsyncResult.isFailure(result) ? describeCause(result.cause) : ""}`
               : "Couldn't refresh the deliveries: this is the last list that loaded."}
           </span>
           <Button variant="outline" size="lg" onClick={refresh}>
