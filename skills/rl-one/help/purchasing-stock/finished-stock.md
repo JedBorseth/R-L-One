@@ -35,7 +35,9 @@ in, not issued** queue.
 
 ## Filters
 
-- **Location** (a location code) and **Job** (a job number).
+- **Pallet**: a pallet's number, `274` or `#274`. It finds the pallet whatever stock it is and even
+  if it is used up. **Ctrl+K** finds a pallet by its number too, and says where it is.
+- **Location** (a location code, in any capitals, with or without spaces) and **Job** (a job number).
 - **Customer** (by name) and **Part**.
 - **Stock**: Finished boxes (the start), Board and material, or All stock.
 - **Free only**: pallets not allocated to a job.
@@ -62,6 +64,13 @@ Production / Planning, Purchasing, Warehouse / Shipping, Manager, Admin).
 
 1. Press **Move** on the pallet (here or on the part's page).
 2. Press the location it goes to. Type part of its code or name to shorten the list.
+
+To move several at once, tick them (the box in the heading ticks every one shown), press **Move N
+pallets** above the list and pick the location: they all go, or none does. **Undo** in the message
+puts them back where each was.
+
+If somebody else has moved a pallet since your list showed it, nothing is moved. The dialog says
+where the pallet is now, who took it there and when; pick the location again to move it from there.
 
 The forklift driver does the same with **Move a pallet** on the
 [Forklift screen](../production/forklift.md). Board has no location, so it can't be moved. A customer's

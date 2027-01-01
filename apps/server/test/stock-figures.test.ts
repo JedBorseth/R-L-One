@@ -280,7 +280,7 @@ layer(TestLive)("minimum stock list", (it) => {
         lines: [{ partId, quantity: 500, price: 1, worksOrderNo: woNo }],
       });
       const board = (yield* boards.listStockBoard({})).find((l) => l.partId === partId)!;
-      expect([board.onOrder, board.level, board.reorderSheets]).toEqual([0, "below_min", 100]);
+      expect([board.onOrder, board.level, board.reorderSheets]).toEqual([500, "below_min", 100]);
       const short = () =>
         stock
           .minimumStockList({ partFrom: partNo, partTo: partNo })

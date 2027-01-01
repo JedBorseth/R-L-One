@@ -38,8 +38,8 @@ export interface UpsertSupplierPartPriceInput {
 }
 
 /**
- * Bought-in products (finished parts whose spec version is bought in to receive to stock)
- * and what each supplier charges for them. A stocked-product PO line defaults its price,
+ * Bought-in products (finished parts whose spec version is bought in to receive to stock, and
+ * stocked "Other" parts: tape, wrap and the like) and what each supplier charges for them. A stocked-product PO line defaults its price,
  * unit, pack size and supplier ref from here.
  */
 export class SupplierPartPrices extends Context.Service<
@@ -67,14 +67,16 @@ export class SupplierPartPrices extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
 
-      /** Finished parts bought in to receive to stock (the "purchased products"). */
+      /** What is bought into stock: finished parts bought in to receive to it, and "Other" parts. */
       const boughtInFrom = sql`
         FROM parts p
-        JOIN spec_versions v ON v.id = p.spec_version_id
-        JOIN specs sp ON sp.id = v.spec_id
+        LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+        LEFT JOIN specs sp ON sp.id = v.spec_id
       `;
       const boughtInWhere = sql`
-        p.kind = 'finished' AND p.active AND v.bought_in AND v.bought_in_type = 'receive_to_stock'
+        p.active AND (p.kind = 'other'
+                      OR (p.kind = 'finished' AND v.bought_in
+                          AND v.bought_in_type = 'receive_to_stock'))
       `;
 
       const selectPrice = sql`
@@ -155,7 +157,7 @@ export class SupplierPartPrices extends Context.Service<
           }
           return yield* new ValidationFailed({
             message:
-              "Only bought-in products (bought in to receive to stock) take a supplier price",
+              "Only bought-in products (bought in to receive to stock) and other stocked parts take a supplier price",
           });
         }
         const unitCode = input.unitCode ?? part.unitCode;

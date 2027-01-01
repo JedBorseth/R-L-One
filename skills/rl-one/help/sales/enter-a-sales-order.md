@@ -146,7 +146,10 @@ price choice to make. It shows:
 - For a kit: **Use component stock on hand before making more**.
 - **Board required**: when the board is wanted (empty: the job's first planned step).
 - With `purchasing.edit`: **Order the board now** raises the job's board PO with the order
-  (free sheets of the job's own size are held for it instead of bought);
+  (free sheets of the job's own size are held for it instead of bought), at the supplier's price on
+  file or the last one paid them. The page after saving says the PO and its price. With no price
+  known it says so, there and on the order, and the PO prints "Price to be confirmed" until somebody
+  sets one (staff who see costs);
   **Raise the supplier PO now** for a bought-in item.
 - **Call-offs**: see [Schedule call-offs](call-offs.md).
 

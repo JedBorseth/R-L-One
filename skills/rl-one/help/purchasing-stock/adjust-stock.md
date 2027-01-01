@@ -38,7 +38,7 @@ at the top of it.
    **Pallet type** if you want one recorded (see below). A new pallet also takes a **Cost per
    unit** (costs only); leave it blank for the usual cost (see below).
 4. **Date**: the day it happened (see below). Optionally a **Reason code**, then the **Reason** (for example "Stock count found 40 more on
-   the pallet").
+   the pallet"): **Save adjustment** stays grey until there is one.
 5. Board and bought-in parts are shared stock: tick **Confirm shared stock adjustment**.
 6. Click **Save adjustment**.
 

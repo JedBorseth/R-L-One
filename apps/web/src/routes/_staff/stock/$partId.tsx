@@ -434,7 +434,7 @@ function PartDetail({ id }: { id: number }) {
                 <MovePalletDialog
                   open={moving !== null}
                   onOpenChange={(open) => !open && setMoving(null)}
-                  pallet={moving}
+                  pallets={moving ? [moving] : []}
                 />
                 <SplitPalletDialog
                   pallet={splitting}

@@ -695,6 +695,7 @@ export const RPC_PERMISSIONS = {
   splitPallet: "stock.edit",
   // The forklift driver holds only Shop floor: moving a pallet changes no quantity or value.
   movePallet: ["production.book", "stock.edit"],
+  movePallets: ["production.book", "stock.edit"],
   listLoadTags: "stock.view",
   // Board by the sheet, traced by PO, and trim (docs/departures.md).
   listBoardLots: "stock.view",
@@ -797,6 +798,7 @@ export const RPC_PERMISSIONS = {
   // Despatch
   listDespatchableLines: "despatch.view",
   pageDespatchableLines: "despatch.view",
+  listLinePallets: "despatch.view",
   createDespatch: "despatch.edit",
   // The delivery terms, instructions and addresses a shipper needs, who may not open the
   // customer; the preview blanks its amounts without `prices.view`.

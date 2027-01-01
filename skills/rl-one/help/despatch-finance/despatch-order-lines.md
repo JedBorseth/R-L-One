@@ -27,6 +27,8 @@ that order alone with its lines ticked, so go straight to step 2.
 3. Check each line's **Ship** quantity (it starts at what is in stock, up to what is
    outstanding, shown beside it; when lines share an item, at what the lines above leave) and, if you know them, its **Pallets**. Shipping less for good? Tick
    [**Close … short**](part-shipments-and-over-under.md).
+   Under the line are the pallets it comes off, with their locations: change any that differ from
+   what was loaded ([Which pallets went](draft-despatch-notes.md#which-pallets-went)).
    The customer's PO is under each line. If the order came without one, type it there: it is
    saved on the order line and prints on the BOL and the invoice. A warning names the lines
    without one when the customer wants a PO on every order: they can ship, but the invoice can't
@@ -89,8 +91,7 @@ Or click **Save as draft** to print a note for picking first ([drafts](draft-des
 
 ## Shipping from stock when the line has a job
 
-A line set to be made can ship from stock instead. Its job then stays open, with its board still to
-buy, until somebody cancels it. RL One never cancels it by itself, as the goods may still be wanted
+A line set to be made can ship from stock instead. Its job then stays open, until somebody cancels it. RL One never cancels it by itself, as the goods may still be wanted
 for stock.
 
 - **Before you ship**, the Create BOL dialog says "Job 300456 to make these has not started", and
@@ -99,8 +100,8 @@ for stock.
   takes it off Production and the planning board and frees board held for it. If its board is on
   a PO, you choose whether to cancel that or keep it as free stock. Needs `production.edit` (Order
   desk, Production / Planning, Manager, Admin); for anyone else the notice names who can.
-- Until then the job is marked **Order shipped** on Board to order and **Shipped** on the
-  planning board, and **Tick all** on Board to order leaves it out.
+- Until then the job is marked **Shipped** on the planning board. Board to order leaves it out: no
+  board is bought for an order that has gone.
 
 ## Notify first and Invoice before shipping
 

@@ -257,7 +257,7 @@ README: what the area is for, its screens and its words.
 - [Print or send a purchase order](purchasing-stock/send-a-purchase-order.md): Email a PO to the supplier with its files, or print or download it, and record that it was sent and how.
 - [Purchase orders](purchasing-stock/purchase-orders.md): The purchase order list: what is open, due and overdue, value on order, and where new POs start.
 - [Purchasing reports](purchasing-stock/purchasing-reports.md): Outstanding POs, POs by supplier, unmatched receipts and supplier invoices, supplier price differences, landed costs (freight, duty, tariffs) and supplier returns, to filter, print and download.
-- [Raise a purchase order](purchasing-stock/raise-a-purchase-order.md): Raise a PO for sundries, bought-in stocked products or stock board sheets, then add its lines.
+- [Raise a purchase order](purchasing-stock/raise-a-purchase-order.md): Raise a PO for sundries, bought-in stocked products, stocked tape and wrap or stock board sheets, then add its lines.
 - [Read stock valuations](purchasing-stock/stock-valuation-reports.md): Material and finished stock valued as at any day, at pallet cost, rebuilt from the stock audit.
 - [Receive a delivery by supplier](purchasing-stock/receive-by-supplier.md): Book one supplier delivery note against lines of several POs at once.
 - [Receive goods against a purchase order](purchasing-stock/receive-goods.md): Book what arrived on a PO, including part deliveries, closing a line short, over-deliveries, damage, splitting a line over pallets, and rolls.

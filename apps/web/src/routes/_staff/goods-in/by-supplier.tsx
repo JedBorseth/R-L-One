@@ -22,8 +22,19 @@ import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import type { PalletRow } from "@/components/production/pallet-quantities";
 import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
+import {
+  IssueOnReceiptField,
+  isBoardLine,
+  useIssueOnReceipt,
+} from "@/components/purchasing/issue-on-receipt";
 import { LinePallets, takesPallets, typedPallets } from "@/components/purchasing/receipt-pallets";
+import {
+  ReceivingLocationField,
+  takesLocation,
+  useReceivingLocation,
+} from "@/components/purchasing/receiving-location";
 import { QueryView } from "@/components/query-view";
+import { isRoll } from "@/components/stock/roll-figures";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -156,6 +167,9 @@ function DeliveryForm({
   const canReceive = useAccess().can("goods.receive");
   const goodsReceived = useGoodsReceived();
   const receive = useAtomSet(receiveSupplierDeliveryAtom, { mode: "promiseExit" });
+  // Board bought for jobs can go to them in the same press; the choice is kept.
+  const issuing = useIssueOnReceipt();
+  const putIn = useReceivingLocation();
   const [adviceNo, setAdviceNo] = useState("");
   const [receivedOn, setReceivedOn] = useState(todayIso());
   const [entries, setEntries] = useState<Record<number, Entry>>({});
@@ -178,6 +192,24 @@ function DeliveryForm({
     ),
     ...closed,
   ];
+
+  const forJobs =
+    issuing.allowed && outstanding.some((r) => isBoardLine(r.poType, r) && r.worksOrderNo !== null);
+  /**
+   * The lines "Receive all" fills: those shown with nothing typed. Not rolls, which are weighed,
+   * nor dies and plates, which are checked as they are received on their own PO.
+   */
+  const fillable = rows.filter(
+    (r) =>
+      live.has(r.id) &&
+      !isTyped(entries[r.id]) &&
+      !isRoll(r) &&
+      r.tooling === null &&
+      r.outstandingQty > 0,
+  );
+  const receiveAll = () => {
+    for (const row of fillable) set(row, { quantity: String(row.outstandingQty) });
+  };
 
   const set = (row: PurchaseOrderBookLine, patch: Partial<Omit<Entry, "row">>) => {
     setError(null);
@@ -241,6 +273,7 @@ function DeliveryForm({
         poLineId: row.id,
         quantity,
         ...(pallets ? { pallets } : {}),
+        ...(putIn.code && takesLocation(row.poType, row) ? { locationCode: putIn.code } : {}),
         ...(entry.close ? { markComplete: true } : {}),
         ...(isOver ? { acceptOverReceipt: true } : {}),
       });
@@ -275,6 +308,17 @@ function DeliveryForm({
       setEntries({});
       setAdviceNo("");
       setKey(crypto.randomUUID());
+      if (!forJobs || !issuing.on) return;
+      const sent = new Map(rows.map((r) => [r.id, r]));
+      await issuing.issue(
+        lines.flatMap(({ poLineId, quantity }) => {
+          const row = sent.get(poLineId)!;
+          return isBoardLine(row.poType, row) && row.worksOrderNo !== null
+            ? [{ poLineId, woNo: row.worksOrderNo, partId: row.partId!, quantity }]
+            : [];
+        }),
+        idempotencyKey,
+      );
     } else {
       setError(
         describeCause(exit.cause, {
@@ -485,6 +529,24 @@ function DeliveryForm({
               onChange={(e) => setReceivedOn(e.target.value)}
             />
           </div>
+          {rows.some((row) => takesLocation(row.poType, row)) && (
+            <ReceivingLocationField id="delivery-put-in" location={putIn} />
+          )}
+        </div>
+      )}
+      {canReceive && forJobs && <IssueOnReceiptField id="delivery-issue" issuing={issuing} />}
+      {canReceive && (
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busy || fillable.length === 0}
+            title="Fills in what is outstanding on every line shown that is still blank. Rolls are weighed, and dies and plates checked, on their own PO."
+            onClick={receiveAll}
+          >
+            Receive all
+          </Button>
         </div>
       )}
       <DataTable rows={rows} columns={columns} rowKey={(row) => row.id} />

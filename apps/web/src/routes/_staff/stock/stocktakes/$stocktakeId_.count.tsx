@@ -98,7 +98,7 @@ const goingOnFrom = (
 };
 
 const isQuestion = (count: QueuedCount) =>
-  count.state.tag === "where" || count.state.tag === "asking";
+  count.state.tag === "where" || count.state.tag === "asking" || count.state.tag === "elsewhere";
 
 /** Clear of the page's own bar, which stays on top of what scrolls under it. */
 const belowHeader = "scroll-mt-[calc(var(--app-header-h)+0.5rem)]";
@@ -184,7 +184,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         </p>
         <NotSaved
           counts={counts.map((count) =>
-            count.state.tag === "where" || count.state.tag === "asking"
+            isQuestion(count)
               ? { ...count, state: { tag: "refused", why: "Its question was never answered." } }
               : count,
           )}
@@ -255,7 +255,13 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
     // Taken out of the boxes at once: the next one is typed while this one saves.
     reset();
     if (lineId !== null) setLastPicked(lineId);
-    if (lineId !== null || isPallet) return queue?.add(entry);
+    if (lineId !== null) return queue?.add(entry);
+    if (isPallet) {
+      // The server knows where the books have the pallet: it asks when that isn't here.
+      return queue?.add(
+        location === null ? entry : { ...entry, elsewhere: { at: location, act: "ask" } },
+      );
+    }
     if (location !== null && (matches.length === 0 || match?.locationCode === location)) {
       return queue?.add({ ...entry, locationCode: location });
     }
@@ -722,6 +728,36 @@ function QuestionPanel({
         onAnswer={onAnswer}
         onDrop={onDrop}
       />
+    );
+  }
+  if (state.tag === "elsewhere") {
+    const { palletId, partNo, locationCode, quantity, at, canLeave } = state.pallet;
+    return (
+      <Question
+        title={`Pallet P${palletId} is at ${locationCode} on the books, not at ${at}`}
+        quantity={entry.quantity}
+        after={after}
+        answers={[
+          {
+            label: `It is here: move it to ${at} and count it`,
+            pick: () => onAnswer({ elsewhere: { at, act: "move" } }),
+          },
+          ...(canLeave
+            ? [
+                {
+                  label: `It is at ${locationCode}: count it there`,
+                  pick: () => onAnswer({ elsewhere: { at, act: "leave" } }),
+                },
+              ]
+            : []),
+        ]}
+        onDrop={onDrop}
+      >
+        <p>
+          The books have {qty(quantity)} of {partNo} on it. Moving it is recorded as a move, not as
+          stock lost at {locationCode} and found at {at}.
+        </p>
+      </Question>
     );
   }
   if (state.tag !== "where") return null;

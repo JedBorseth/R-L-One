@@ -141,7 +141,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKp030` | Material Stocktake Valuation | `phase-1` | `done` | 2 |  |
 | `PCKp021` | Material Stocktake | `phase-1` | `done` | 3 |  |
 | `PCKt010` | Adjust Pallet Stock | `phase-1` | `done` | 19 |  |
-| `PCKt012` | Transfer Spec Stock | `phase-1` | `done` | 3 |  |
+| `PCKt012` | Transfer Spec Stock | `phase-1` | `done` | 4 |  |
 | `PCKs007` | Enter Stock Take | `phase-1` | `done` | 7 |  |
 | `PCKs028` | Import Stock Take | `phase-1` | `done` | 1 |  |
 | `PCKt019` | Transfer Customer Location Stock | `phase-1` | `e2e` | 2 | Stock moved to a customer location is not invoiced on transfer or on use: which of the two RL does is waiting on the owner, so it is invoiced only when a despatch picks its pallets by hand. |
@@ -156,7 +156,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `SOPe017` | Delivery Requirements | `phase-1` | `done` | 8 |  |
 | `PCKt004` | Despatch Order | `phase-1` | `e2e` | 16 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
 | `PCKt009` | Despatch By Customer | `phase-1` | `e2e` | 9 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
-| `PCKt027` | Draft Despatch | `phase-1` | `done` | 8 |  |
+| `PCKt027` | Draft Despatch | `phase-1` | `done` | 9 |  |
 | `PCKt028` | Confirm Draft Despatch | `phase-1` | `done` | 4 |  |
 | `PCKt031` | Balance List | `phase-1` | `done` | 3 |  |
 

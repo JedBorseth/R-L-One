@@ -7,6 +7,7 @@ import {
   IsoDate,
   NotFound,
   OpenStocktake,
+  PalletElsewhere,
   PartStocktake,
   Stocktake,
   StocktakeCount,
@@ -29,6 +30,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
+import { holdsPart } from "../shared/customerLocations.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 
@@ -54,6 +56,8 @@ export interface RecordCountInput {
   readonly countsSeen?: ReadonlyArray<number>;
   /** The part is listed at another location, and was found at `locationCode` too. */
   readonly foundHere?: boolean;
+  /** Where the counter is, and what to do with a pallet the books have in another location. */
+  readonly elsewhere?: { readonly at: string; readonly act: "ask" | "move" | "leave" };
   /** `quantity` is the line's whole count: refused when the line has a count. */
   readonly wholeLine?: boolean;
 }
@@ -66,7 +70,13 @@ export interface ListCountsInput {
   readonly offset?: number;
 }
 
-type CountError = NotFound | InvalidState | ValidationFailed | UnknownReference | AlreadyCounted;
+type CountError =
+  | NotFound
+  | InvalidState
+  | ValidationFailed
+  | UnknownReference
+  | AlreadyCounted
+  | PalletElsewhere;
 
 /** What became of one count: where it went, or why it wasn't taken. */
 type Entered =
@@ -115,6 +125,18 @@ const placedPart = {
   customerCode: Schema.NullOr(Schema.String),
 };
 const decodePlacedParts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct(placedPart)));
+const decodeFoundPallets = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      id: Schema.Int,
+      locationCode: Schema.String,
+      quantity: Schema.Number,
+      partNo: Schema.String,
+      kind: Schema.String,
+      customerCode: Schema.NullOr(Schema.String),
+    }),
+  ),
+);
 const decodePlacedPallets = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ ...placedPart, palletId: Schema.Int, locationCode: Schema.String })),
 );
@@ -336,8 +358,13 @@ export class StocktakeRepo extends Context.Service<
             SELECT sum(m.quantity_delta) AS net, max(m.occurred_at) AS at
             FROM stock_movements m
             WHERE m.part_id = l.part_id AND m.location_code = l.location_code
-              AND m.occurred_at > coalesce((SELECT min(counted_at) FROM stocktake_counts
-                                            WHERE line_id = l.id), s.frozen_at)
+              AND m.occurred_at > coalesce(
+                    -- A pallet counted by its number is right from its own count on: one moved
+                    -- here and then counted has not moved since.
+                    (SELECT min(counted_at) FROM stocktake_counts
+                     WHERE line_id = l.id AND pallet_id = m.pallet_id),
+                    (SELECT min(counted_at) FROM stocktake_counts WHERE line_id = l.id),
+                    s.frozen_at)
             GROUP BY m.pallet_id
           ) x
         ) mv
@@ -984,8 +1011,47 @@ export class StocktakeRepo extends Context.Service<
         return { entered, countIds: saved.map((row) => row.id) };
       });
 
+      /** Asks about a pallet the books have in another location, or moves it to this one. */
+      const placePallet = Effect.fn("StocktakeRepo.placePallet")(function* (
+        stocktakeId: number,
+        code: string,
+        { at, act }: NonNullable<RecordCountInput["elsewhere"]>,
+      ) {
+        const id = palletNumber(code);
+        if (id === undefined || act === "leave") return;
+        const header = yield* lockHeader(stocktakeId, "share");
+        const [pallet] = yield* sql`
+          SELECT pl.id, pl.location_code AS "locationCode", pl.quantity::float8 AS quantity,
+                 p.part_no AS "partNo", p.kind, p.customer_code AS "customerCode"
+          FROM pallets pl JOIN parts p ON p.id = pl.part_id
+          WHERE pl.id = ${id} AND p.kind <> 'board'
+            AND NOT EXISTS (SELECT 1 FROM parts named WHERE upper(named.part_no) = ${code.toUpperCase()})
+          FOR UPDATE OF pl
+        `.pipe(Effect.flatMap(decodeFoundPallets), Effect.orDie);
+        if (!pallet || pallet.locationCode === at) return;
+        if (act === "ask") {
+          return yield* new PalletElsewhere({
+            palletId: pallet.id,
+            partNo: pallet.partNo,
+            locationCode: pallet.locationCode,
+            quantity: pallet.quantity,
+            at,
+            canLeave: header.locationCode === null,
+          });
+        }
+        yield* references.check("locationCode", "location", at);
+        yield* holdsPart(sql, at, pallet);
+        yield* ledger.relocate(pallet.id, at, {
+          reference: `TO ${at}`,
+          toReference: `FROM ${pallet.locationCode}`,
+        });
+      });
+
       const recordCount = Effect.fn("StocktakeRepo.recordCount")(
-        function* ({ stocktakeId, ...input }: RecordCountInput) {
+        function* ({ stocktakeId, elsewhere, ...input }: RecordCountInput) {
+          if (elsewhere !== undefined && input.lineId === undefined) {
+            yield* placePallet(stocktakeId, input.code?.trim() ?? "", elsewhere);
+          }
           const { entered, countIds } = yield* enter(stocktakeId, [input]);
           const [result] = entered;
           if (result!.error) return yield* result!.error;

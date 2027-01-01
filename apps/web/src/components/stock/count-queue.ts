@@ -2,6 +2,7 @@ import { RegistryContext } from "@effect/atom-react";
 import {
   AlreadyCounted,
   type Code,
+  PalletElsewhere,
   SAVE_KEY_HEADER,
   type StocktakeCountResult,
 } from "@rl-one/domain";
@@ -38,6 +39,10 @@ const CountEntry = Schema.Struct({
   foundHere: Schema.optionalKey(Schema.Boolean),
   ifCounted: Schema.optionalKey(Schema.Literals(["replace", "add"])),
   countsSeen: Schema.optionalKey(Schema.Array(Schema.Int)),
+  /** A pallet's number: where it was counted, and what to do if the books have it elsewhere. */
+  elsewhere: Schema.optionalKey(
+    Schema.Struct({ at: Schema.String, act: Schema.Literals(["ask", "move", "leave"]) }),
+  ),
   /** The location chosen on the screen when it was typed; `null` with none chosen. */
   here: Schema.NullOr(Schema.String),
 });
@@ -47,6 +52,8 @@ export type CountEntry = typeof CountEntry.Type;
 export type SendResult =
   | { readonly tag: "saved"; readonly result: StocktakeCountResult }
   | { readonly tag: "asking"; readonly earlier: AlreadyCounted }
+  /** The books have the pallet in another location. */
+  | { readonly tag: "elsewhere"; readonly pallet: PalletElsewhere }
   | { readonly tag: "refused"; readonly why: string }
   /** No answer: it may be saved or not. */
   | { readonly tag: "lost" };
@@ -207,6 +214,7 @@ export const unsavedCounts = (counts: ReadonlyArray<QueuedCount>) =>
   counts.filter((c) => c.state.tag !== "saved");
 
 const isAlreadyCounted = Schema.is(AlreadyCounted);
+const isPalletElsewhere = Schema.is(PalletElsewhere);
 
 /** After this long without an answer the call is given up, and sent again under the same key. */
 const ANSWER_MS = 30_000;
@@ -227,6 +235,7 @@ const sendCount =
           ...(entry.foundHere ? { foundHere: true } : {}),
           ...(entry.ifCounted ? { ifCounted: entry.ifCounted } : {}),
           ...(entry.countsSeen ? { countsSeen: entry.countsSeen } : {}),
+          ...(entry.elsewhere ? { elsewhere: entry.elsewhere } : {}),
         },
         headers: { [SAVE_KEY_HEADER]: id },
         reactivityKeys: [stocktakeKey],
@@ -243,6 +252,7 @@ const sendCount =
       if (Exit.isSuccess(exit)) return { tag: "saved", result: exit.value };
       const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
       if (isAlreadyCounted(error)) return { tag: "asking", earlier: error };
+      if (isPalletElsewhere(error)) return { tag: "elsewhere", pallet: error };
       // Not an answer about the count: the server wasn't reached, or the session has ended
       // (it is sent once they have signed in again), or the page is being left.
       if (

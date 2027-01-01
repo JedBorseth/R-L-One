@@ -326,6 +326,7 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
         }),
       listOrderNotes: ({ orderNo }) => requirements.listNotes(orderNo),
       addOrderNote: ({ orderNo, note }) => requirements.addNote(orderNo, note),
+      listLinePallets: ({ salesOrderLineIds }) => despatches.linePallets(salesOrderLineIds),
       createDraftDespatch: (input) => visibleDraft(drafts.create(input)),
       listDraftDespatches: (input) => drafts.list(input),
       pageDraftDespatches: (input) => offsetPage(drafts.list, input),

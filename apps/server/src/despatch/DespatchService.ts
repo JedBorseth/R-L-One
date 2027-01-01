@@ -24,11 +24,13 @@ import {
   InvalidState,
   type IsoDate,
   isWholeEnough,
+  LinePallet,
   type ListDespatchableLinesPayload,
   type ListDespatchesPayload,
   laterDate,
   NotFound,
   OrderInstructions,
+  type OrderLinePallets,
   OverShipment,
   originOf,
   type PageDespatchesPayload,
@@ -460,6 +462,9 @@ const decodeLineStock = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, own: Schema.Number, free: Schema.Number })),
 );
 const decodeCandidates = Schema.decodeUnknownEffect(Schema.Array(PalletCandidate));
+const decodeLinePallets = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ salesOrderLineId: Schema.Int, ...LinePallet.fields })),
+);
 
 const ChargeRow = Schema.Struct({
   id: Schema.Int,
@@ -507,18 +512,28 @@ const decodeTrips = Schema.decodeUnknownEffect(
 );
 
 /**
- * The order a BOL takes pallets `pa` in for order line `sol`: the line's job pallets first, then
- * free pallets of the part, oldest first. Of the free ones, those bought for this line go first
- * and those bought for another line last. A draft note tells the picker the same pallets.
+ * The order a BOL takes pallets `pa` in for order line `sol` when nobody says which were loaded:
+ * the line's job pallets first, then free pallets of the part, oldest first. Of the free ones,
+ * those bought for this line go first and those bought for another line last. Pallets named on
+ * another open draft's printed pick list (`draftPick`) come after all of these.
  */
-export const PICK_JOINS = `
+const PICK_JOINS = `
   LEFT JOIN goods_receipt_lines gl ON gl.id = pa.source_grn_line_id
   LEFT JOIN purchase_order_lines pol ON pol.id = gl.po_line_id`;
-export const PICK_ORDER = `
+const PICK_ORDER = `
+  (pick.draft_no IS NOT NULL),
   (pa.works_order_no IS NULL),
   (CASE WHEN pol.sales_order_line_id = sol.id THEN 0
         WHEN pol.sales_order_line_id IS NULL THEN 1 ELSE 2 END),
   pa.created_at, pa.id`;
+
+/** The other open draft whose printed pick list names pallet `pa`, if one does. */
+const draftPick = (own: number | null) => `
+  LEFT JOIN LATERAL (
+    SELECT min(k.draft_no) AS draft_no FROM draft_despatch_picks k
+    JOIN draft_despatches kd ON kd.draft_no = k.draft_no AND kd.status = 'open'
+    WHERE k.pallet_id = pa.id AND k.draft_no IS DISTINCT FROM ${own === null ? "NULL" : Number(own)}
+  ) pick ON true`;
 
 /** Quantities in integer hundredths (the columns are numeric(14, 2)). */
 export const cents = (value: number) => Math.round(value * 100);
@@ -544,6 +559,15 @@ export class DespatchService extends Context.Service<
     readonly listDespatchable: (
       input: ListDespatchableLinesPayload & Followed,
     ) => Effect.Effect<ReadonlyArray<DespatchableLine>>;
+    /**
+     * The pallets each of these order lines can ship from, in the order they are taken when
+     * nobody says which were loaded. `forDraft`: the draft asking, whose own pick list is not
+     * another's.
+     */
+    readonly linePallets: (
+      salesOrderLineIds: ReadonlyArray<number>,
+      forDraft?: number,
+    ) => Effect.Effect<ReadonlyArray<OrderLinePallets>>;
     /**
      * What the invoice of `create(input)` would come to, worked out by making the shipment and
      * undoing it, so it is the figure the invoice will show. Null when it could not be made.
@@ -1005,6 +1029,35 @@ export class DespatchService extends Context.Service<
         }
       });
 
+      const linePallets = Effect.fn("DespatchService.linePallets")(function* (
+        salesOrderLineIds: ReadonlyArray<number>,
+        forDraft?: number,
+      ) {
+        if (salesOrderLineIds.length === 0) return [];
+        const rows = yield* sql`
+          SELECT sol.id AS "salesOrderLineId", pa.id AS "palletId",
+                 pa.quantity::float8 AS quantity, pa.location_code AS "locationCode",
+                 pa.works_order_no AS "worksOrderNo", pick.draft_no AS "onDraftNo",
+                 (dense_rank() OVER (ORDER BY loc.sort_order, pa.location_code, pa.id))::int AS walk
+          FROM sales_order_lines sol
+          LEFT JOIN works_orders wo ON wo.sales_order_line_id = sol.id
+          JOIN pallets pa ON pa.part_id = sol.part_id AND pa.quantity > 0
+                         AND (pa.works_order_no IS NULL OR pa.works_order_no = wo.wo_no)
+          LEFT JOIN reference_codes loc ON loc.kind = 'location' AND loc.code = pa.location_code
+          ${sql.literal(PICK_JOINS)}
+          ${sql.literal(draftPick(forDraft ?? null))}
+          WHERE sol.id IN ${sql.in(salesOrderLineIds)} AND sol.status = 'open'
+            AND NOT ${atCustomerLocation(sql, "pa")}
+          ORDER BY sol.id, ${sql.literal(PICK_ORDER)}
+        `.pipe(Effect.flatMap(decodeLinePallets), Effect.orDie);
+        return salesOrderLineIds.map((id) => ({
+          salesOrderLineId: id,
+          pallets: rows.flatMap(({ salesOrderLineId, ...pallet }) =>
+            salesOrderLineId === id ? [pallet] : [],
+          ),
+        }));
+      });
+
       /** Take `line`'s quantity from pallets and record them on the despatch line. */
       const takeStock = Effect.fn("DespatchService.takeStock")(function* (
         despatchNo: number,
@@ -1063,6 +1116,7 @@ export class DespatchService extends Context.Service<
           SELECT pa.id, pa.quantity::float8 AS quantity FROM pallets pa
           JOIN sales_order_lines sol ON sol.id = ${request.salesOrderLineId}
           ${sql.literal(PICK_JOINS)}
+          ${sql.literal(draftPick(null))}
           WHERE pa.part_id = ${line.partId} AND pa.quantity > 0
             AND (pa.works_order_no IS NULL OR pa.works_order_no = ${line.worksOrderNo})
             AND NOT ${atCustomerLocation(sql, "pa")}
@@ -2558,6 +2612,7 @@ export class DespatchService extends Context.Service<
 
       return DespatchService.of({
         listDespatchable,
+        linePallets,
         create,
         previewInvoice,
         cancel,

@@ -2138,6 +2138,7 @@
         "listDespatchableLines",
         "pageDespatchableLines",
         "createDraftDespatch",
+        "listLinePallets",
         "listDraftDespatches",
         "pageDraftDespatches",
         "getDraftDespatch",
@@ -2620,7 +2621,8 @@
       "e2e": [
         "apps/e2e/tests/record-panels.spec.ts",
         "apps/e2e/tests/purchasing.spec.ts",
-        "apps/e2e/tests/purchasing-parity.spec.ts"
+        "apps/e2e/tests/purchasing-parity.spec.ts",
+        "apps/e2e/tests/board-decisions.spec.ts"
       ]
     },
     "PCKt008": {
@@ -4140,7 +4142,8 @@
       "rpcs": [
         "transferStock",
         "splitPallet",
-        "movePallet"
+        "movePallet",
+        "movePallets"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",

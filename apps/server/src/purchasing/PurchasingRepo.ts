@@ -247,6 +247,7 @@ export interface ReceiveGoodsInput {
     readonly notAsOrdered?: string;
     readonly damagedQty?: number;
     readonly damageNote?: string;
+    readonly locationCode?: string;
     readonly pallets?: ReadonlyArray<{
       readonly quantity: number;
       readonly palletTypeCode?: string;
@@ -1768,8 +1769,17 @@ export class PurchasingRepo extends Context.Service<
             break;
           }
           case "stocked_product": {
+            // Tape, wrap and the like: stocked, but no item of ours, so no version to check.
+            if (part?.kind === "other") {
+              ({ defaultPrice, defaultUnit, packSize, supplierRef } = yield* fromPriceOnFile(
+                part.id,
+              ));
+              break;
+            }
             if (part?.kind !== "finished") {
-              return yield* refuse("A stocked-product PO line needs a finished part");
+              return yield* refuse(
+                "A stocked-product PO line needs a finished part or an other stocked part",
+              );
             }
             const [spec] = yield* sql`
               SELECT v.bought_in AS "boughtIn", v.bought_in_type AS "boughtInType",
@@ -2886,6 +2896,14 @@ export class PurchasingRepo extends Context.Service<
               message: `Line ${line.lineNo} went straight to the customer: it takes no pallets`,
             });
           }
+          if (request.locationCode !== undefined) {
+            if (line.partId === null || line.partKind === "board" || direct) {
+              return yield* new ValidationFailed({
+                message: `Line ${line.lineNo} goes to no stock location: only stock kept on pallets does`,
+              });
+            }
+            yield* references.check("locationCode", "location", request.locationCode);
+          }
           if (request.pallets !== undefined) {
             if (line.partId === null) {
               return yield* new ValidationFailed({
@@ -3013,7 +3031,7 @@ export class PurchasingRepo extends Context.Service<
                 quantity: pallet.quantity,
                 // Stock is costed in the home currency: a foreign PO's price at its rate.
                 unitCost: roundUnitCost((lotCost ?? line.unitCost) * line.exchangeRate),
-                locationCode: pallet.locationCode,
+                locationCode: pallet.locationCode ?? request.locationCode,
                 palletTypeCode: pallet.palletTypeCode ?? null,
                 worksOrderNo: line.worksOrderNo,
                 sourceGrnLineId: grnLineId,

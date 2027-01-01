@@ -29,6 +29,7 @@ const decodeTools = decode(
     condition: Schema.String,
   }),
 );
+const decodeNumbers = decode(Schema.Struct({ key: Schema.String, number: Schema.String }));
 const decodeSpecs = decode(Schema.Struct({ id: Schema.Int, itemNo: Schema.String }));
 const decodeNeeds = decode(
   Schema.Struct({
@@ -210,6 +211,22 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
     }
   }
   if (allColours.length > 6) return yield* refuse("A plate set has at most six colours");
+
+  // A new die's number, when the item it is for (and so its quote and its row on Tooling to order)
+  // has one that no die in use has.
+  if (lineId === null && kind === "die" && toolingId === null && number === "" && needIds.length) {
+    const named = yield* sql`
+      SELECT DISTINCT upper(btrim(v.die_ref)) AS key, btrim(v.die_ref) AS number
+      FROM specs s
+      JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+      WHERE s.id IN ${sql.in(specIds)} AND btrim(v.die_ref) <> ''
+        AND length(btrim(v.die_ref)) <= 30
+        AND NOT EXISTS (SELECT 1 FROM tooling t
+                        WHERE t.kind = 'die' AND t.condition <> 'retired'
+                          AND upper(t.number) = upper(btrim(v.die_ref)))
+    `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
+    if (new Set(named.map((n) => n.key)).size === 1) number = named[0]!.number;
+  }
 
   // What the maker needs to know (Trello card 114): as given; when a line is added, a die's
   // from its first item where the item has it; when a line is changed, as it was.

@@ -69,7 +69,8 @@ them (**Pick all** ticks every row) and press **Raise tooling PO**. Either way:
    the files on it for their line, without uploading them again. The rows move to **On order**.
 5. On each line (**Actions** → **Edit**) check what the maker needs: dies have **Number up**,
    **Die size**, **Press sheet** and **Board grade and flute**, filled in from the item where it
-   has them; plates have **Print size**. Type the maker's **Number** for a new die or plate set
+   has them; plates have **Print size**. A new die's **Number** starts as the one its quote or item
+   gives; plates have none until you type it. Type the maker's **Number** for one without
    once you have it (or leave it for the receiver), and the **Price** if you left it blank.
 6. [Print or send it](send-a-purchase-order.md). The printed PO shows each line's number up,
    sizes, board and the CAD revision it is made to, and lists the files that go with it.
