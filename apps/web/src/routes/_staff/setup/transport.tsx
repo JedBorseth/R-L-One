@@ -137,7 +137,9 @@ function TransportSetupPage() {
       kind === "truck" ? await setTruckActive(payload) : await setDriverActive(payload);
     if (Exit.isSuccess(exit))
       toast.success(`${row.name} ${row.active ? "retired" : "back in use"}`);
-    else toast.error(describeExit(exit) ?? "Could not change it");
+    // Retiring asks first, and its dialog stays open to say why not.
+    else if (!row.active) toast.error(describeExit(exit) ?? "Could not change it");
+    return exit;
   };
 
   const actions = <T extends { code: string; name: string; active: boolean }>(

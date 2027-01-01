@@ -148,7 +148,7 @@ test("the dashboard's efficiency is the report's total for the same days", async
     await page.goto("/");
     const tile = page.getByTestId("morning-Efficiency");
     await expect(tile).toContainText("%", { timeout: 20_000 });
-    const shown = await tile.innerText();
+    const shown = (await tile.textContent()) ?? "";
     await tile.click();
     await expect(page).toHaveURL(/\/reports\/production-efficiency\?/);
     await expect(

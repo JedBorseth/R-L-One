@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { drawnRow } from "./long-table.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 
@@ -27,7 +28,7 @@ test("adds a machine, changes it and retires it", async ({ page }) => {
   await dialog.getByRole("button", { name: "Add machine" }).click();
   await expect(dialog).toBeHidden();
 
-  const row = page.getByRole("row").filter({ hasText: code });
+  const row = await drawnRow(page, code);
   await expect(row).toContainText("ZZ test gluer");
   await expect(row).toContainText("1,500");
   await expect(row).toContainText("Gluer");
@@ -101,6 +102,6 @@ test("asks before a click outside throws away a half-filled machine", async ({ p
 test("says which machines have no run speed", async ({ page }) => {
   const code = await createTestMachine(page.request, { description: "ZZ speedless gluer" });
   await page.goto("/setup/machines");
-  await expect(page.getByRole("row").filter({ hasText: code })).toContainText("No speed set");
+  await expect(await drawnRow(page, code)).toContainText("No speed set");
   await expect(page.getByRole("note", { name: "No speed set" })).toContainText(code);
 });
