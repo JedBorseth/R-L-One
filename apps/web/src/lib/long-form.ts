@@ -1,6 +1,6 @@
-import { type KeyboardEvent, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 
-/** From this many boxes, a form is long: Enter in one of them goes on to the next. */
+/** From this many boxes a form is long: Enter in one goes on to the next, and does not save. */
 export const LONG_FORM_BOXES = 6;
 
 const BOXES = [
@@ -38,15 +38,38 @@ const isTick = (box: Element) =>
   ["checkbox", "radio", "switch"].includes(box.getAttribute("role") ?? "") ||
   (box instanceof HTMLInputElement && ["checkbox", "radio", "file"].includes(box.type));
 
-/** Ticks are quick to pass over, so they don't make a form long. */
-const isLong = (root: HTMLElement) =>
-  boxesIn(root).filter((box) => !isTick(box)).length >= LONG_FORM_BOXES;
+/**
+ * Whether Enter in a box of `root` goes on to the next one: it is long, or it has rows of boxes,
+ * which stay the same to fill in with one row or ten. Ticks are quick to pass over, so they don't
+ * make a form long.
+ */
+const isLong = (root: HTMLElement) => {
+  const boxes = boxesIn(root).filter((box) => !isTick(box));
+  return boxes.length >= LONG_FORM_BOXES || boxes.some((box) => box.closest("table") !== null);
+};
+
+/** The buttons the browser would press for Enter, a form's own wherever they are on the page. */
+const submitsOf = (root: HTMLElement) =>
+  root instanceof HTMLFormElement
+    ? [...root.elements].filter(
+        (el): el is HTMLButtonElement => el instanceof HTMLButtonElement && el.type === "submit",
+      )
+    : [];
+
+/** Whether the browser itself does something with Enter in a box of `root`: it submits it. */
+const submitsOnEnter = (root: HTMLElement) => {
+  if (!(root instanceof HTMLFormElement)) return false;
+  const [first] = submitsOf(root);
+  if (first !== undefined) return !first.disabled;
+  return boxesIn(root).filter((box) => box instanceof HTMLInputElement).length === 1;
+};
 
 /**
  * The button that saves `root`: its form's own, the last button of a dialog that has no form, or
  * the one a page marks `data-save`.
  */
 const saveIn = (root: HTMLElement) =>
+  submitsOf(root).at(-1) ??
   [
     ...root.querySelectorAll<HTMLButtonElement>(
       'button[type="submit"], button[data-save], [data-slot$="-footer"] button[data-variant="default"]',
@@ -66,46 +89,159 @@ const moveOn = (root: HTMLElement, box: HTMLElement) => {
   if (next !== undefined) return goTo(next);
   const save = saveIn(root);
   if (save !== undefined && !save.disabled) return goTo(save);
-  // Greyed out: to what says why, else to a box still empty.
+  // Greyed out: to what says why, else to a box still empty, else round to the first.
   goTo(
     root.querySelector<HTMLElement>("[data-why-not]") ??
-      boxes.find((b) => b instanceof HTMLInputElement && !isTick(b) && b.value === ""),
+      boxes.find((b) => b !== box && b instanceof HTMLInputElement && !isTick(b) && !b.value) ??
+      boxes[0],
   );
 };
 
+const CONTENT = '[data-slot="dialog-content"], [data-slot="sheet-content"]';
+/** The form `box` is in: its `<form>`, else the dialog or page part that is one without. */
+const formOf = (box: HTMLElement) =>
+  box.closest<HTMLElement>("form") ?? box.closest<HTMLElement>(`${CONTENT}, [data-form]`);
+
 /**
- * Put on a form, or around it. Enter in a plain box of a long form goes on to the next box, as Tab
- * does, and from the last to the button that saves, where Enter presses it: the browser would save
- * the form half filled from any box. Ctrl+Enter (⌘+Enter) saves from every box, and a short form (a
- * name and a code) still saves on Enter. A note of several lines, a drop-down and a box that
- * searches keep their own Enter.
+ * Enter in a box, in any form: a short one (a name and a code) saves, as the browser does it. Where
+ * it would save a long form half filled, or do nothing (the save button is greyed out, or there is no
+ * `<form>`), it goes on to the next box, as Tab does, and from the last to the button that saves,
+ * where Enter presses it. Ctrl+Enter (⌘+Enter) saves from every box. A note of several lines, an
+ * open list and a box that searches keep their own Enter.
  */
-export const keepLongForm = (event: KeyboardEvent<HTMLElement>) => {
+const onEnter = (event: KeyboardEvent) => {
   const box = event.target;
-  if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-  // A list opened from the form is drawn elsewhere on the page, but its keys come here too.
-  if (!(box instanceof HTMLElement) || !event.currentTarget.contains(box)) return;
-  const root = box.closest("form") ?? event.currentTarget;
-  // Enter held down stops at the next box, and never runs on into the button that saves.
-  if (event.repeat && (box === saveIn(root) || box instanceof HTMLInputElement) && isLong(root)) {
-    return event.preventDefault();
-  }
+  if (event.key !== "Enter" || event.isComposing || !(box instanceof HTMLElement)) return;
+  const root = formOf(box);
+  if (root === null) return;
+  const plain =
+    box.matches("select") ||
+    (box instanceof HTMLInputElement && !["submit", "button", "image", "reset"].includes(box.type));
   // A tick refuses Enter; anything else that has used it is left alone.
   if (event.defaultPrevented && !isTick(box)) return;
-  const plain =
-    box instanceof HTMLInputElement && !["submit", "button", "image", "reset"].includes(box.type);
   if (event.ctrlKey || event.metaKey) {
     if (!plain && !isTick(box) && !(box instanceof HTMLTextAreaElement)) return;
     event.preventDefault();
-    saveIn(root)?.click();
+    if (!event.repeat) saveIn(root)?.click();
     return;
   }
+  // Held down, it stops at the next box, and never runs on into the button that saves.
+  if (event.repeat && box === saveIn(root)) return event.preventDefault();
   const ticks = isTick(box) && box.getAttribute("role") !== "switch";
-  if ((!plain && !ticks) || !isLong(root)) return;
+  if (!plain && !ticks) return;
+  const refused = ticks && !(box instanceof HTMLInputElement);
+  if (!refused && !isLong(root) && submitsOnEnter(root)) return;
   event.preventDefault();
+  if (event.repeat) return;
   // A list open under the box, or a search, has nothing to pick yet.
   if (plain && (box.getAttribute("aria-expanded") === "true" || box.type === "search")) return;
   moveOn(root, box);
+};
+
+/** A drop-down's own button, which Enter opens. */
+const DROP_DOWN = 'button[role="combobox"], button[aria-haspopup="listbox"]';
+/** What is pressed to pick from an open list. */
+const LISTS = '[role="option"], [role="listbox"], [cmdk-root]';
+
+/**
+ * After a pick from a drop-down, Enter goes on instead of opening it again: the list gives the
+ * focus back to the button it opened from. The arrows, Space and a click still open it, and so does
+ * Enter once the button has been left.
+ */
+const watchPicks = (page: Window) => {
+  let picking = false;
+  let picked: Element | null = null;
+  page.addEventListener(
+    "keydown",
+    (event) => {
+      const at = event.target;
+      if (!(at instanceof HTMLElement)) return;
+      if (event.key === "Enter" && at === picked && !event.ctrlKey && !event.metaKey) {
+        const root = formOf(at);
+        if (root === null) return;
+        event.preventDefault();
+        event.stopPropagation();
+        // The Enter that picked, still held down.
+        if (!event.repeat) moveOn(root, at);
+        return;
+      }
+      if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) picked = null;
+      picking = ["Enter", " ", "Tab"].includes(event.key) && at.closest(LISTS) !== null;
+    },
+    true,
+  );
+  // A pick with the mouse ends with its click, or with the button let go in a list that closes then.
+  for (const kind of ["pointerdown", "pointerup", "click"]) {
+    page.addEventListener(
+      kind,
+      (event) => {
+        const at = event.target;
+        if (!(at instanceof Element)) return;
+        if (at.closest('[role="option"]') !== null) picking = true;
+        else if (kind === "pointerdown") {
+          picking = false;
+          picked = null;
+        }
+      },
+      true,
+    );
+  }
+  page.addEventListener(
+    "focusin",
+    (event) => {
+      const at = event.target;
+      picked = picking && at instanceof Element && at.matches(DROP_DOWN) ? at : null;
+      if (picked !== null) picking = false;
+    },
+    true,
+  );
+};
+
+/** Gives every form on the page its Enter. On the window, so it comes after the screen's own. */
+export const watchEnter = (page: Window) => {
+  page.addEventListener("keydown", onEnter);
+  watchPicks(page);
+};
+
+/** Not where a dialog opens: a "?" and the corner × do nothing for who came to fill it in. */
+const ASIDE = '[data-slot="help-tip"], [data-corner-close]';
+
+/**
+ * Where the focus goes in a dialog or sheet that has just opened, for Radix's `onOpenAutoFocus`:
+ * the first box of one that saves something; else the first button that does something. One that
+ * is still fetching what it shows gets it once its boxes are there, unless it has been used by then.
+ * A box with `autoFocus` has it already, and Radix doesn't ask.
+ */
+export const openAtFirstBox = (event: Event) => {
+  const content = event.currentTarget;
+  if (event.defaultPrevented || !(content instanceof HTMLElement)) return;
+  const first = () => (saveIn(content) === undefined ? undefined : boxesIn(content)[0]);
+  const box = first();
+  if (box !== undefined) {
+    event.preventDefault();
+    return goTo(box);
+  }
+  const buttons = [...content.querySelectorAll<HTMLElement>("button")].filter(
+    (button) => !button.matches(":disabled") && button.tabIndex >= 0 && button.checkVisibility(),
+  );
+  const button = buttons.find((b) => !b.matches(ASIDE));
+  if (button !== undefined) {
+    if (buttons[0]?.matches(ASIDE)) {
+      event.preventDefault();
+      button.focus();
+    }
+    return;
+  }
+  const late = new MutationObserver(() => {
+    const at = document.activeElement;
+    const unused = at === content || (at !== null && content.contains(at) && at.matches(ASIDE));
+    if (!content.isConnected || !unused) return late.disconnect();
+    const now = first();
+    if (now === undefined) return;
+    late.disconnect();
+    goTo(now);
+  });
+  late.observe(content, { childList: true, subtree: true });
 };
 
 const isBox = (target: EventTarget | null) =>
@@ -128,16 +264,38 @@ export const holdBoxes = (root: HTMLElement): (() => void) => {
   };
   const kinds = ["beforeinput", "keydown", "pointerdown", "click"] as const;
   for (const kind of kinds) root.addEventListener(kind, stop, true);
+  holds.set(root, (holds.get(root) ?? 0) + 1);
   root.setAttribute("data-saving", "");
+  let held = true;
   return () => {
+    if (!held) return;
+    held = false;
     for (const kind of kinds) root.removeEventListener(kind, stop, true);
-    root.removeAttribute("data-saving");
+    const left = (holds.get(root) ?? 1) - 1;
+    holds.set(root, left);
+    if (left === 0) root.removeAttribute("data-saving");
   };
 };
+/** How many hold each form now: its own screen may, besides the save itself (`holdForSave`). */
+const holds = new WeakMap<HTMLElement, number>();
 
-/** For a form that is a page of its own, as dialogs have by themselves: goes on its `<form>`. */
+/**
+ * What a save pressed with `button` takes its values from: its form, else the dialog it is in. Not
+ * a form marked `data-next-at-once`, which empties its boxes at the press for the next entry.
+ */
+export const savedWith = (button: Element): HTMLElement | null => {
+  const root =
+    (button instanceof HTMLButtonElement ? button.form : null) ??
+    button.closest<HTMLElement>(`${CONTENT}, [data-form]`);
+  return root?.hasAttribute("data-next-at-once") ? null : root;
+};
+
+/**
+ * For a form that is a page of its own and has no `<form>`, or asks or uploads before it saves: goes
+ * on what holds its boxes, which stay as they are while `saving`.
+ */
 export function useLongForm<E extends HTMLElement = HTMLFormElement>(saving: boolean) {
   const ref = useRef<E>(null);
   useEffect(() => (saving && ref.current ? holdBoxes(ref.current) : undefined), [saving]);
-  return { ref, onKeyDown: keepLongForm };
+  return { ref, "data-form": "" };
 }
