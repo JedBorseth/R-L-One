@@ -49,6 +49,12 @@ export const usdTotal = moneyFormat("USD", false);
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** What the engine warned of when the quote was saved; none for staff who don't see the results. */
+export const savedWarnings = (results: unknown): ReadonlyArray<string> => {
+  const warnings = (results as { readonly warnings?: unknown } | null)?.warnings;
+  return Array.isArray(warnings) ? warnings.filter((w) => typeof w === "string") : [];
+};
+
 /** The stored result's one-time charges (the server's numbers), read tolerantly. */
 export const storedOneTime = (results: unknown): ReadonlyArray<OneTimeCharge> | null => {
   if (!isRecord(results) || !Array.isArray(results.oneTime)) return null;

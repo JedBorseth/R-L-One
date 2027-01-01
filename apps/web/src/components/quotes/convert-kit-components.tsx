@@ -5,7 +5,7 @@ import { isPickedPart, type KittingInputs, kittingPartCost } from "@rl-one/domai
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon, Trash2Icon } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ItemNumberField } from "@/components/kits/item-number-field";
 import { PartPicker } from "@/components/stock/part-picker";
 import { Button } from "@/components/ui/button";
@@ -225,6 +225,12 @@ export function KitComponentsField({
   const parts = AsyncResult.getOrElse(useAtomValue(partsOfKindAtom("other")), () => []);
   const update = (key: string, patch: Partial<ComponentRow>) =>
     onChange(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  /** The line just added: the cursor goes to it, for its name to be typed. */
+  const [added, setAdded] = useState<string | null>(null);
+  const add = (row: ComponentRow) => {
+    setAdded(row.key);
+    onChange([...rows, row]);
+  };
   return (
     <div className="grid gap-2">
       {rows.map((row, index) => {
@@ -233,6 +239,7 @@ export function KitComponentsField({
           <div key={row.key} className="grid gap-2">
             {row.kind === "part" && (
               <PartPicker
+                startOpen={row.key === added}
                 id={`convert-component-${row.key}`}
                 parts={parts}
                 value={row.partId}
@@ -243,6 +250,7 @@ export function KitComponentsField({
             <div className="grid grid-cols-[1fr_6rem_2.25rem] gap-2">
               {row.kind === "spec" ? (
                 <ItemNumberField
+                  autoFocus={row.key === added}
                   label={`Component ${n} item`}
                   value={row.specNo}
                   customerCode={customerCode}
@@ -284,12 +292,7 @@ export function KitComponentsField({
         );
       })}
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => onChange([...rows, newComponentRow()])}
-        >
+        <Button type="button" variant="outline" size="sm" onClick={() => add(newComponentRow())}>
           <PlusIcon />
           Add item
         </Button>
@@ -297,7 +300,7 @@ export function KitComponentsField({
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => onChange([...rows, newComponentRow("part")])}
+          onClick={() => add(newComponentRow("part"))}
         >
           <PlusIcon />
           Add bought-in part

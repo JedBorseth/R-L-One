@@ -199,7 +199,7 @@ export class ItemRebuilds extends Context.Service<
           const newer = newerOf(spec);
           if (input.discardNewer) {
             for (const { versionNo } of newer) {
-              yield* specs.setStatus({ specNo: spec.specNo, versionNo, status: "dead" });
+              yield* specs.unread.setStatus({ specNo: spec.specNo, versionNo, status: "dead" });
             }
           }
           const seed = yield* (yield* costing.rebuild(spec)).seed(input.quoteType);
@@ -277,9 +277,9 @@ export class ItemRebuilds extends Context.Service<
         const ref = { specNo: made.specNo, versionNo: made.versionNo };
         if (approve) {
           for (const piece of made.pieces) {
-            yield* specs.setStatus({ ...piece, status: "approved" });
+            yield* specs.unread.setStatus({ ...piece, status: "approved" });
           }
-          yield* specs.setStatus({ ...ref, status: "approved" });
+          yield* specs.unread.setStatus({ ...ref, status: "approved" });
         }
         if (moveStock) {
           yield* specs.moveStock({

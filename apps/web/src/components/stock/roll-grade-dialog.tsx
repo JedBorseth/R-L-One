@@ -4,7 +4,7 @@ import * as Exit from "effect/Exit";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
-import { useDirtyDialog } from "@/components/confirm";
+import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -113,6 +113,7 @@ function RollGradeForm({
   );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useSavingDialog(busy);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [openedWidths] = useState(widths);
   useDirtyDialog(
@@ -422,6 +423,7 @@ function RuleForm({
   const [maxLbs, setMaxLbs] = useState(rule?.maxLbs == null ? "" : String(rule.maxLbs));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useSavingDialog(busy);
 
   const save = async () => {
     setError(null);

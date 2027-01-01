@@ -16,6 +16,7 @@ import {
   CHIPBOARD_DOUBT,
   coloursText,
   inchesText,
+  isDieNotSaid,
   isNamelessStep,
   oneTimeForQty,
   otherWayBreak,
@@ -118,7 +119,7 @@ import {
 import { convertedItem } from "./converted-spec";
 import { ExpiredNotice } from "./expired-notice";
 import { QuotePriceCautions } from "./price-cautions";
-import { shipToAddress, storedOneTime } from "./quote-copy";
+import { savedWarnings, shipToAddress, storedOneTime } from "./quote-copy";
 import { ApplyRebuildForm } from "./rebuild-apply";
 import { increasePctText } from "./requote-dialog";
 import { StepMachines, stepsWithoutMachine } from "./step-machines";
@@ -537,6 +538,8 @@ function ConvertForm({
     ...(saysChipboardButCorrugated(quote.title, quote.quoteType, quote.inputs as BaseInputs)
       ? [CHIPBOARD_DOUBT]
       : []),
+    // A die number typed here says which die it is.
+    ...(making && dieRef.trim() === "" ? savedWarnings(quote.results).filter(isDieNotSaid) : []),
     ...(nameless === 0
       ? []
       : [

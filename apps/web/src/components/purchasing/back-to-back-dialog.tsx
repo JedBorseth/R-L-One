@@ -19,7 +19,7 @@ import { Loader2Icon, MapPinPlusIcon, PlusIcon, Trash2Icon, XIcon } from "lucide
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code, StatusBadge } from "@/components/app/page";
-import { useDirtyDialog } from "@/components/confirm";
+import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { DeliveryAddressSelect } from "@/components/orders/delivery-address-select";
 import { ItemBox, itemSize, StockItemBadge } from "@/components/orders/entry/item-picker";
@@ -180,6 +180,7 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
       items !== opened,
   );
   const [busy, setBusy] = useState(false);
+  useSavingDialog(busy);
   const [error, setError] = useState<string | null>(null);
 
   /** An item on a line is this customer's, at this customer's price. */

@@ -238,7 +238,6 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: "Component 1 item" }).fill(String(box));
   await dialog.getByRole("button", { name: "Add bought-in part" }).click();
-  await dialog.getByRole("combobox").filter({ hasText: "Choose bought-in part 2" }).click();
   await page
     .getByPlaceholder(/Search/)
     .last()

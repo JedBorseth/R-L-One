@@ -363,6 +363,12 @@ function EditComponents({
   const parts = AsyncResult.getOrElse(useAtomValue(partsOfKindAtom("other")), () => []);
   const update = (key: string, patch: Partial<Row>) =>
     setRows((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  /** The line just added: the cursor goes to it, for its name to be typed. */
+  const [added, setAdded] = useState<string | null>(null);
+  const add = (row: Row) => {
+    setAdded(row.key);
+    setRows((current) => [...current, row]);
+  };
 
   const onSave = async () => {
     setError(null);
@@ -455,6 +461,7 @@ function EditComponents({
             <div key={row.key} className="grid gap-2">
               {row.kind === "part" && (
                 <PartPicker
+                  startOpen={row.key === added}
                   id={`component-${row.key}-part`}
                   parts={parts}
                   value={row.partId}
@@ -465,6 +472,7 @@ function EditComponents({
               <div className="grid grid-cols-[minmax(10rem,1.4fr)_5.5rem_1fr_2.25rem] gap-2">
                 {row.kind === "spec" ? (
                   <ItemNumberField
+                    autoFocus={row.key === added}
                     label={`Component ${n} item`}
                     value={row.specNo}
                     customerCode={spec.customerCode}
@@ -556,21 +564,11 @@ function EditComponents({
           );
         })}
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setRows((current) => [...current, newRow()])}
-          >
+          <Button type="button" variant="outline" size="sm" onClick={() => add(newRow())}>
             <PlusIcon />
             Add component
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setRows((current) => [...current, newRow("part")])}
-          >
+          <Button type="button" variant="outline" size="sm" onClick={() => add(newRow("part"))}>
             <PlusIcon />
             Add bought-in part
           </Button>

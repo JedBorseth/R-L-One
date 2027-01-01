@@ -61,6 +61,7 @@ import {
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { date, formatMoneyIn, price, qty, todayIso } from "@/lib/format";
+import { useLongForm } from "@/lib/long-form";
 import { cadTwin } from "@/lib/price-twin";
 import { searchParams, string } from "@/lib/search-params";
 import { perWord, purchaseLineGrade, purchaseLineText, purchaseUnit } from "@/lib/units";
@@ -262,6 +263,7 @@ function AllocateInvoicePage() {
     ReadonlyMap<number, AheadPick & { readonly line: PurchaseOrderBookLine }>
   >(new Map());
   const [busy, setBusy] = useState(false);
+  const longForm = useLongForm<HTMLDivElement>(busy);
   const [error, setError] = useState<string | null>(null);
 
   /** Set once it is saved, so opening the invoice doesn't ask. */
@@ -577,412 +579,420 @@ function AllocateInvoicePage() {
         shouldBlock={() => typed && !leaving.current}
         description="This supplier invoice has not been saved. Leaving now throws away what you entered."
       />
-      <Section title="Invoice">
-        <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          <Field>
-            <FieldLabel htmlFor={`${id}-supplier`}>Supplier</FieldLabel>
-            <SupplierPicker
-              id={`${id}-supplier`}
-              value={supplierCode ?? null}
-              onChange={(code) => setSupplier(code ?? undefined)}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-no`}>Supplier invoice no.</FieldLabel>
-            <Input
-              id={`${id}-no`}
-              autoComplete="off"
-              value={invoiceNo}
-              onChange={(e) => setInvoiceNo(e.target.value)}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-ref`}>Internal ref</FieldLabel>
-            <Input
-              id={`${id}-ref`}
-              autoComplete="off"
-              value={internalRef}
-              onChange={(e) => setInternalRef(e.target.value)}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-date`}>Invoice date</FieldLabel>
-            <Input
-              id={`${id}-date`}
-              type="date"
-              value={invoiceDate}
-              onChange={(e) => setInvoiceDate(e.target.value)}
-            />
-            <ClosedDateNote date={invoiceDate} supplier />
-            <NoPeriodNote dates={[invoiceDate]} />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-due`}>Due date</FieldLabel>
-            <Input
-              id={`${id}-due`}
-              type="date"
-              value={dueDate}
-              onChange={(e) => setTypedDue(e.target.value)}
-            />
-            {typedDue === null && termsDue !== null && (
-              <FieldDescription>From the supplier's terms, {terms}</FieldDescription>
-            )}
-          </Field>
-        </div>
-        {existing && <ExistingInvoiceNote invoice={existing} />}
-      </Section>
-      {supplierCode ? (
-        <QueryView atom={unallocatedReceiptsAtom({ supplierCode })}>
-          {(rows) => {
-            const picked = rows.filter((r) => picks.has(r.grnLineId));
-            const aheadLines = [...ahead.values()];
-            const goods = round2(
-              picked.reduce((total, r) => total + invoicedOf(r, picks.get(r.grnLineId)!), 0) +
-                aheadLines.reduce((total, pick) => total + aheadInvoiced(pick.line, pick), 0),
-            );
-            // What the supplier billed and did not send, as it will be kept.
-            const notReceived = [
-              ...picked.flatMap((r) => {
-                const excess = excessOf(r, picks.get(r.grnLineId)!);
-                return excess === 0
-                  ? []
-                  : [
-                      {
-                        key: `r${r.grnLineId}`,
-                        text: `${countText(r, excess)} on PO ${r.poNo} line ${r.lineNo}`,
-                        value: poValueOf(r, excess),
-                      },
-                    ];
-              }),
-              ...aheadLines.map((pick) => ({
-                key: `l${pick.line.id}`,
-                text: `${countText(pick.line, aheadQuantity(pick.line, pick))} on PO ${pick.line.poNo} line ${pick.line.lineNo}`,
-                value: aheadInvoiced(pick.line, pick),
-              })),
-            ];
-            const extra = round2(
-              charges.reduce((total, c) => total + (typedNumber(c.value) || 0), 0),
-            );
-            const variances = [
-              ...picked.map((r) => {
-                const pick = picks.get(r.grnLineId)!;
-                return round2(invoicedOf(r, pick) - poValueOf(r, quantityOf(r, pick)));
-              }),
-              ...aheadLines.map((pick) =>
-                round2(
-                  aheadInvoiced(pick.line, pick) -
-                    aheadPoValue(pick.line, aheadQuantity(pick.line, pick)),
+      <div {...longForm} className="contents">
+        <Section title="Invoice">
+          <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
+            <Field>
+              <FieldLabel htmlFor={`${id}-supplier`}>Supplier</FieldLabel>
+              <SupplierPicker
+                id={`${id}-supplier`}
+                value={supplierCode ?? null}
+                onChange={(code) => setSupplier(code ?? undefined)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-no`}>Supplier invoice no.</FieldLabel>
+              <Input
+                id={`${id}-no`}
+                autoComplete="off"
+                value={invoiceNo}
+                onChange={(e) => setInvoiceNo(e.target.value)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-ref`}>Internal ref</FieldLabel>
+              <Input
+                id={`${id}-ref`}
+                autoComplete="off"
+                value={internalRef}
+                onChange={(e) => setInternalRef(e.target.value)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-date`}>Invoice date</FieldLabel>
+              <Input
+                id={`${id}-date`}
+                type="date"
+                value={invoiceDate}
+                onChange={(e) => setInvoiceDate(e.target.value)}
+              />
+              <ClosedDateNote date={invoiceDate} supplier />
+              <NoPeriodNote dates={[invoiceDate]} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-due`}>Due date</FieldLabel>
+              <Input
+                id={`${id}-due`}
+                type="date"
+                value={dueDate}
+                onChange={(e) => setTypedDue(e.target.value)}
+              />
+              {typedDue === null && termsDue !== null && (
+                <FieldDescription>From the supplier's terms, {terms}</FieldDescription>
+              )}
+            </Field>
+          </div>
+          {existing && <ExistingInvoiceNote invoice={existing} />}
+        </Section>
+        {supplierCode ? (
+          <QueryView atom={unallocatedReceiptsAtom({ supplierCode })}>
+            {(rows) => {
+              const picked = rows.filter((r) => picks.has(r.grnLineId));
+              const aheadLines = [...ahead.values()];
+              const goods = round2(
+                picked.reduce((total, r) => total + invoicedOf(r, picks.get(r.grnLineId)!), 0) +
+                  aheadLines.reduce((total, pick) => total + aheadInvoiced(pick.line, pick), 0),
+              );
+              // What the supplier billed and did not send, as it will be kept.
+              const notReceived = [
+                ...picked.flatMap((r) => {
+                  const excess = excessOf(r, picks.get(r.grnLineId)!);
+                  return excess === 0
+                    ? []
+                    : [
+                        {
+                          key: `r${r.grnLineId}`,
+                          text: `${countText(r, excess)} on PO ${r.poNo} line ${r.lineNo}`,
+                          value: poValueOf(r, excess),
+                        },
+                      ];
+                }),
+                ...aheadLines.map((pick) => ({
+                  key: `l${pick.line.id}`,
+                  text: `${countText(pick.line, aheadQuantity(pick.line, pick))} on PO ${pick.line.poNo} line ${pick.line.lineNo}`,
+                  value: aheadInvoiced(pick.line, pick),
+                })),
+              ];
+              const extra = round2(
+                charges.reduce((total, c) => total + (typedNumber(c.value) || 0), 0),
+              );
+              const variances = [
+                ...picked.map((r) => {
+                  const pick = picks.get(r.grnLineId)!;
+                  return round2(invoicedOf(r, pick) - poValueOf(r, quantityOf(r, pick)));
+                }),
+                ...aheadLines.map((pick) =>
+                  round2(
+                    aheadInvoiced(pick.line, pick) -
+                      aheadPoValue(pick.line, aheadQuantity(pick.line, pick)),
+                  ),
                 ),
-              ),
-              ...charges.map(chargeVariance),
-            ];
-            const listed =
-              find.trim() === ""
-                ? rows
-                : rows.filter((r) => picks.has(r.grnLineId) || receiptMatches(r, find));
-            const variance = round2(variances.reduce((total, v) => total + v, 0));
-            const varied = variances.some((v) => Math.abs(v) >= 0.005);
-            const tax = taxTotal(taxes, round2(goods + extra), taxCodes);
-            // One PO's goods are ticked: a charge added is most likely on that PO.
-            const pickedPos = new Set(picked.map((r) => r.poNo));
-            const usualFor = pickedPos.size === 1 ? forPo([...pickedPos][0]!) : forNothing;
-            const waiting = onPos.filter((c) => !charges.some((o) => o.poCharge?.id === c.id));
-            const currency = buying(picked[0] ?? supplier);
-            return (
-              <>
-                <Section
-                  title="Receipts not yet invoiced"
-                  description={`Goods received from ${supplierCode} that no supplier invoice covers yet. Billed for more than came? Type the quantity on the invoice.`}
-                >
-                  {(rows.length > 5 || find !== "") && (
-                    <FilterBar>
-                      <SearchFilter
-                        label="Find a receipt"
-                        placeholder="PO, GRN, advice no., size…"
-                        value={find}
-                        onChange={setFind}
-                      />
-                    </FilterBar>
-                  )}
-                  <DataTable
-                    rows={listed}
-                    columns={receiptColumns()}
-                    rowKey={(r) => r.grnLineId}
-                    empty={
-                      find.trim() === ""
-                        ? `Nothing received from ${supplierCode} is waiting for an invoice.`
-                        : `No receipt waiting for an invoice matches "${find.trim()}".`
-                    }
-                  />
-                </Section>
-                <BilledAhead
-                  key={supplierCode}
-                  supplierCode={supplierCode}
-                  picks={ahead}
-                  onChange={setAhead}
-                />
-                <Section
-                  title="Charges"
-                  description="Delivery, duty and other charges with no receipt behind them. One for a PO or a job is added to what that job cost."
-                  actions={
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        setCharges((prev) => [
-                          ...prev,
-                          {
-                            key: rowKey(),
-                            type: "",
-                            description: "",
-                            value: "",
-                            nominal: "",
-                            ...usualFor,
-                          },
-                        ])
+                ...charges.map(chargeVariance),
+              ];
+              const listed =
+                find.trim() === ""
+                  ? rows
+                  : rows.filter((r) => picks.has(r.grnLineId) || receiptMatches(r, find));
+              const variance = round2(variances.reduce((total, v) => total + v, 0));
+              const varied = variances.some((v) => Math.abs(v) >= 0.005);
+              const tax = taxTotal(taxes, round2(goods + extra), taxCodes);
+              // One PO's goods are ticked: a charge added is most likely on that PO.
+              const pickedPos = new Set(picked.map((r) => r.poNo));
+              const usualFor = pickedPos.size === 1 ? forPo([...pickedPos][0]!) : forNothing;
+              const waiting = onPos.filter((c) => !charges.some((o) => o.poCharge?.id === c.id));
+              const currency = buying(picked[0] ?? supplier);
+              return (
+                <>
+                  <Section
+                    title="Receipts not yet invoiced"
+                    description={`Goods received from ${supplierCode} that no supplier invoice covers yet. Billed for more than came? Type the quantity on the invoice.`}
+                  >
+                    {(rows.length > 5 || find !== "") && (
+                      <FilterBar>
+                        <SearchFilter
+                          label="Find a receipt"
+                          placeholder="PO, GRN, advice no., size…"
+                          value={find}
+                          onChange={setFind}
+                        />
+                      </FilterBar>
+                    )}
+                    <DataTable
+                      rows={listed}
+                      columns={receiptColumns()}
+                      rowKey={(r) => r.grnLineId}
+                      empty={
+                        find.trim() === ""
+                          ? `Nothing received from ${supplierCode} is waiting for an invoice.`
+                          : `No receipt waiting for an invoice matches "${find.trim()}".`
                       }
-                    >
-                      <PlusIcon />
-                      Add charge
-                    </Button>
-                  }
-                >
-                  {waiting.length > 0 && (
-                    <div className="mb-3">
-                      <DataTable
-                        rows={waiting}
-                        rowKey={(c) => c.id}
-                        label="Charges on its purchase orders"
-                        columns={[
-                          {
-                            header: "PO",
-                            cell: (c) => <PurchaseOrderLink poNo={c.poNo} />,
-                            sort: (c) => c.poNo,
-                          },
-                          {
-                            header: "Charge",
-                            className: fillColumn,
-                            cell: (c) => <OneLine fill text={c.description} />,
-                            sort: (c) => c.description,
-                          },
-                          {
-                            header: "Goods",
-                            cell: (c) => (c.received ? "Received" : "Nothing received yet"),
-                            sort: (c) => (c.received ? 1 : 0),
-                          },
-                          {
-                            header: "Value",
-                            numeric: true,
-                            cell: (c) => moneyIn(c.value, buying(c)),
-                            sort: (c) => c.value,
-                          },
-                          {
-                            header: "",
-                            cell: (c) => (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                aria-label={`Bill ${c.description} on PO ${c.poNo}`}
-                                onClick={() =>
-                                  setCharges((prev) => [
-                                    ...prev,
-                                    {
-                                      key: rowKey(),
-                                      type: "",
-                                      description: c.description,
-                                      value: c.value.toFixed(2),
-                                      nominal: c.nominal,
-                                      ...forPo(c.poNo),
-                                      poCharge: c,
-                                    },
-                                  ])
-                                }
-                              >
-                                <PlusIcon />
-                                On this invoice
-                              </Button>
-                            ),
-                          },
-                        ]}
-                      />
-                    </div>
-                  )}
-                  {charges.length === 0 ? (
-                    <p className="text-muted-foreground text-sm">No charges.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {charges.map((c, i) => (
-                        <div key={c.key} className="flex flex-wrap items-center gap-2">
-                          {chargeTypes.length > 0 && !c.poCharge && (
-                            <Select value={c.type} onValueChange={(code) => setChargeType(c, code)}>
-                              <SelectTrigger className="w-44" aria-label={`Charge type, ${i + 1}`}>
-                                <SelectValue placeholder="Type of charge" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {chargeTypes.map((t) => (
-                                  <SelectItem key={t.code} value={t.code}>
-                                    {t.description || t.code}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          )}
-                          <Input
-                            aria-label={`Charge description, ${i + 1}`}
-                            className="min-w-48 flex-1"
-                            placeholder="e.g. Delivery, advice note 1234"
-                            value={c.description}
-                            onChange={(e) => setCharge(c.key, { description: e.target.value })}
-                          />
-                          <PriceInput
-                            twin={cadTwin(currency)}
-                            decimals={2}
-                            aria-label={`Charge value, ${i + 1}`}
-                            className="w-32 text-right"
-                            inputMode="decimal"
-                            value={c.value}
-                            onChange={(e) => setCharge(c.key, { value: e.target.value })}
-                          />
-                          <Input
-                            aria-label={`Expense account, charge ${i + 1}`}
-                            className="w-40"
-                            autoComplete="off"
-                            maxLength={40}
-                            placeholder="Expense account"
-                            value={c.nominal}
-                            onChange={(e) => setCharge(c.key, { nominal: e.target.value })}
-                          />
-                          {c.poCharge ? (
-                            <span className="w-36 text-sm">On PO {c.poCharge.poNo}</span>
-                          ) : (
-                            <ChargeForFields
-                              name={`charge ${i + 1}`}
-                              value={c}
-                              onChange={(value) => setCharge(c.key, value)}
-                            />
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Remove charge ${i + 1}`}
-                            onClick={() =>
-                              setCharges((prev) => prev.filter((other) => other.key !== c.key))
-                            }
-                          >
-                            <Trash2Icon />
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </Section>
-                <Section
-                  title="Tax"
-                  description={
-                    existing
-                      ? "The invoice already entered keeps its tax. Add tax only to replace it, with the whole invoice's."
-                      : "GST, PST or HST as the supplier printed it. Left blank, it is the code's rate on the goods and charges."
-                  }
-                >
-                  {starting.old !== null && (
-                    <OldTaxCodeNote supplierCode={supplierCode} code={starting.old} />
-                  )}
-                  <TaxFields
-                    rows={taxes}
-                    onChange={setTypedTaxes}
-                    base={round2(goods + extra)}
-                    currency={currency}
+                    />
+                  </Section>
+                  <BilledAhead
+                    key={supplierCode}
+                    supplierCode={supplierCode}
+                    picks={ahead}
+                    onChange={setAhead}
                   />
-                </Section>
-                <Section title="Allocate">
-                  <div className="space-y-4">
-                    <dl
-                      className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4"
-                      data-testid="allocation-totals"
-                    >
-                      <dt className="text-muted-foreground">Goods</dt>
-                      <dd className="tabular-nums">{formatMoneyIn(goods, currency)}</dd>
-                      <dt className="text-muted-foreground">Charges</dt>
-                      <dd className="tabular-nums">{formatMoneyIn(extra, currency)}</dd>
-                      <dt className="text-muted-foreground">Before tax</dt>
-                      <dd className="tabular-nums">
-                        {formatMoneyIn(round2(goods + extra), currency)}
-                      </dd>
-                      <dt className="text-muted-foreground">Tax</dt>
-                      <dd className="tabular-nums">{formatMoneyIn(tax, currency)}</dd>
-                      <dt className="text-muted-foreground">Invoice total</dt>
-                      <dd className="font-medium tabular-nums">
-                        {formatMoneyIn(round2(goods + extra + tax), currency)}
-                      </dd>
-                      <dt className="text-muted-foreground">Variance from PO prices</dt>
-                      <dd className="tabular-nums">{formatMoneyIn(variance, currency)}</dd>
-                    </dl>
-                    {notReceived.length > 0 && (
-                      <div
-                        role="status"
-                        aria-label="Billed and not received"
-                        className="bg-warning-soft text-warning-ink space-y-2 rounded-xl px-4 py-3 text-sm"
+                  <Section
+                    title="Charges"
+                    description="Delivery, duty and other charges with no receipt behind them. One for a PO or a job is added to what that job cost."
+                    actions={
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setCharges((prev) => [
+                            ...prev,
+                            {
+                              key: rowKey(),
+                              type: "",
+                              description: "",
+                              value: "",
+                              nominal: "",
+                              ...usualFor,
+                            },
+                          ])
+                        }
                       >
-                        <p className="font-medium">
-                          Billed and not received:{" "}
-                          {formatMoneyIn(
-                            round2(notReceived.reduce((total, n) => total + n.value, 0)),
-                            currency,
-                          )}
-                        </p>
-                        <ul className="list-disc pl-5">
-                          {notReceived.map((n) => (
-                            <li key={n.key}>
-                              {n.text}, {formatMoneyIn(n.value, currency)}
-                            </li>
-                          ))}
-                        </ul>
-                        <p>
-                          It is kept apart from the goods that came. If they come later they are not
-                          billed again; until then a follow-up asks the supplier for a credit.
-                        </p>
-                        <div className="flex items-center gap-2">
-                          <Checkbox
-                            id={`${id}-not-received`}
-                            checked={acceptNotReceived}
-                            onCheckedChange={(checked) => setAcceptNotReceived(checked === true)}
-                          />
-                          <Label htmlFor={`${id}-not-received`} className="font-normal">
-                            Yes, the supplier billed goods that have not come
-                          </Label>
-                        </div>
+                        <PlusIcon />
+                        Add charge
+                      </Button>
+                    }
+                  >
+                    {waiting.length > 0 && (
+                      <div className="mb-3">
+                        <DataTable
+                          rows={waiting}
+                          rowKey={(c) => c.id}
+                          label="Charges on its purchase orders"
+                          columns={[
+                            {
+                              header: "PO",
+                              cell: (c) => <PurchaseOrderLink poNo={c.poNo} />,
+                              sort: (c) => c.poNo,
+                            },
+                            {
+                              header: "Charge",
+                              className: fillColumn,
+                              cell: (c) => <OneLine fill text={c.description} />,
+                              sort: (c) => c.description,
+                            },
+                            {
+                              header: "Goods",
+                              cell: (c) => (c.received ? "Received" : "Nothing received yet"),
+                              sort: (c) => (c.received ? 1 : 0),
+                            },
+                            {
+                              header: "Value",
+                              numeric: true,
+                              cell: (c) => moneyIn(c.value, buying(c)),
+                              sort: (c) => c.value,
+                            },
+                            {
+                              header: "",
+                              cell: (c) => (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  aria-label={`Bill ${c.description} on PO ${c.poNo}`}
+                                  onClick={() =>
+                                    setCharges((prev) => [
+                                      ...prev,
+                                      {
+                                        key: rowKey(),
+                                        type: "",
+                                        description: c.description,
+                                        value: c.value.toFixed(2),
+                                        nominal: c.nominal,
+                                        ...forPo(c.poNo),
+                                        poCharge: c,
+                                      },
+                                    ])
+                                  }
+                                >
+                                  <PlusIcon />
+                                  On this invoice
+                                </Button>
+                              ),
+                            },
+                          ]}
+                        />
                       </div>
                     )}
-                    {varied ? (
-                      <div className="flex items-center gap-2 text-sm">
-                        <Checkbox
-                          id={`${id}-variance`}
-                          checked={acceptVariance}
-                          onCheckedChange={(checked) => setAcceptVariance(checked === true)}
-                        />
-                        <Label htmlFor={`${id}-variance`} className="font-normal">
-                          Accept the difference from the PO prices
-                        </Label>
+                    {charges.length === 0 ? (
+                      <p className="text-muted-foreground text-sm">No charges.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {charges.map((c, i) => (
+                          <div key={c.key} className="flex flex-wrap items-center gap-2">
+                            {chargeTypes.length > 0 && !c.poCharge && (
+                              <Select
+                                value={c.type}
+                                onValueChange={(code) => setChargeType(c, code)}
+                              >
+                                <SelectTrigger
+                                  className="w-44"
+                                  aria-label={`Charge type, ${i + 1}`}
+                                >
+                                  <SelectValue placeholder="Type of charge" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {chargeTypes.map((t) => (
+                                    <SelectItem key={t.code} value={t.code}>
+                                      {t.description || t.code}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            )}
+                            <Input
+                              aria-label={`Charge description, ${i + 1}`}
+                              className="min-w-48 flex-1"
+                              placeholder="e.g. Delivery, advice note 1234"
+                              value={c.description}
+                              onChange={(e) => setCharge(c.key, { description: e.target.value })}
+                            />
+                            <PriceInput
+                              twin={cadTwin(currency)}
+                              decimals={2}
+                              aria-label={`Charge value, ${i + 1}`}
+                              className="w-32 text-right"
+                              inputMode="decimal"
+                              value={c.value}
+                              onChange={(e) => setCharge(c.key, { value: e.target.value })}
+                            />
+                            <Input
+                              aria-label={`Expense account, charge ${i + 1}`}
+                              className="w-40"
+                              autoComplete="off"
+                              maxLength={40}
+                              placeholder="Expense account"
+                              value={c.nominal}
+                              onChange={(e) => setCharge(c.key, { nominal: e.target.value })}
+                            />
+                            {c.poCharge ? (
+                              <span className="w-36 text-sm">On PO {c.poCharge.poNo}</span>
+                            ) : (
+                              <ChargeForFields
+                                name={`charge ${i + 1}`}
+                                value={c}
+                                onChange={(value) => setCharge(c.key, value)}
+                              />
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Remove charge ${i + 1}`}
+                              onClick={() =>
+                                setCharges((prev) => prev.filter((other) => other.key !== c.key))
+                              }
+                            >
+                              <Trash2Icon />
+                            </Button>
+                          </div>
+                        ))}
                       </div>
-                    ) : null}
-                    <Refusal message={error} />
-                    <Button disabled={busy} onClick={() => submit(rows)}>
-                      {busy && <Loader2Icon className="animate-spin" />}
-                      Allocate invoice
-                    </Button>
-                  </div>
-                </Section>
-              </>
-            );
-          }}
-        </QueryView>
-      ) : (
-        <Section title="Receipts not yet invoiced">
-          <p className="text-muted-foreground text-sm">
-            Choose the supplier to list its receipts not yet invoiced.
-          </p>
-        </Section>
-      )}
+                    )}
+                  </Section>
+                  <Section
+                    title="Tax"
+                    description={
+                      existing
+                        ? "The invoice already entered keeps its tax. Add tax only to replace it, with the whole invoice's."
+                        : "GST, PST or HST as the supplier printed it. Left blank, it is the code's rate on the goods and charges."
+                    }
+                  >
+                    {starting.old !== null && (
+                      <OldTaxCodeNote supplierCode={supplierCode} code={starting.old} />
+                    )}
+                    <TaxFields
+                      rows={taxes}
+                      onChange={setTypedTaxes}
+                      base={round2(goods + extra)}
+                      currency={currency}
+                    />
+                  </Section>
+                  <Section title="Allocate">
+                    <div className="space-y-4">
+                      <dl
+                        className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4"
+                        data-testid="allocation-totals"
+                      >
+                        <dt className="text-muted-foreground">Goods</dt>
+                        <dd className="tabular-nums">{formatMoneyIn(goods, currency)}</dd>
+                        <dt className="text-muted-foreground">Charges</dt>
+                        <dd className="tabular-nums">{formatMoneyIn(extra, currency)}</dd>
+                        <dt className="text-muted-foreground">Before tax</dt>
+                        <dd className="tabular-nums">
+                          {formatMoneyIn(round2(goods + extra), currency)}
+                        </dd>
+                        <dt className="text-muted-foreground">Tax</dt>
+                        <dd className="tabular-nums">{formatMoneyIn(tax, currency)}</dd>
+                        <dt className="text-muted-foreground">Invoice total</dt>
+                        <dd className="font-medium tabular-nums">
+                          {formatMoneyIn(round2(goods + extra + tax), currency)}
+                        </dd>
+                        <dt className="text-muted-foreground">Variance from PO prices</dt>
+                        <dd className="tabular-nums">{formatMoneyIn(variance, currency)}</dd>
+                      </dl>
+                      {notReceived.length > 0 && (
+                        <div
+                          role="status"
+                          aria-label="Billed and not received"
+                          className="bg-warning-soft text-warning-ink space-y-2 rounded-xl px-4 py-3 text-sm"
+                        >
+                          <p className="font-medium">
+                            Billed and not received:{" "}
+                            {formatMoneyIn(
+                              round2(notReceived.reduce((total, n) => total + n.value, 0)),
+                              currency,
+                            )}
+                          </p>
+                          <ul className="list-disc pl-5">
+                            {notReceived.map((n) => (
+                              <li key={n.key}>
+                                {n.text}, {formatMoneyIn(n.value, currency)}
+                              </li>
+                            ))}
+                          </ul>
+                          <p>
+                            It is kept apart from the goods that came. If they come later they are
+                            not billed again; until then a follow-up asks the supplier for a credit.
+                          </p>
+                          <div className="flex items-center gap-2">
+                            <Checkbox
+                              id={`${id}-not-received`}
+                              checked={acceptNotReceived}
+                              onCheckedChange={(checked) => setAcceptNotReceived(checked === true)}
+                            />
+                            <Label htmlFor={`${id}-not-received`} className="font-normal">
+                              Yes, the supplier billed goods that have not come
+                            </Label>
+                          </div>
+                        </div>
+                      )}
+                      {varied ? (
+                        <div className="flex items-center gap-2 text-sm">
+                          <Checkbox
+                            id={`${id}-variance`}
+                            checked={acceptVariance}
+                            onCheckedChange={(checked) => setAcceptVariance(checked === true)}
+                          />
+                          <Label htmlFor={`${id}-variance`} className="font-normal">
+                            Accept the difference from the PO prices
+                          </Label>
+                        </div>
+                      ) : null}
+                      <Refusal message={error} />
+                      <Button data-save disabled={busy} onClick={() => submit(rows)}>
+                        {busy && <Loader2Icon className="animate-spin" />}
+                        Allocate invoice
+                      </Button>
+                    </div>
+                  </Section>
+                </>
+              );
+            }}
+          </QueryView>
+        ) : (
+          <Section title="Receipts not yet invoiced">
+            <p className="text-muted-foreground text-sm">
+              Choose the supplier to list its receipts not yet invoiced.
+            </p>
+          </Section>
+        )}
+      </div>
     </Page>
   );
 }

@@ -20,7 +20,7 @@ import * as Schema from "effect/Schema";
 import { EyeIcon, HourglassIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useDirtyDialog } from "@/components/confirm";
+import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { MoreRowsToCome } from "@/components/data-table/growing";
 import { FilterBar, SearchFilter } from "@/components/filters";
@@ -330,6 +330,7 @@ function RolesForm({
   const [roles, setRolesState] = useState<ReadonlyArray<Role>>(opened);
   useDirtyDialog(!sameRoles(roles, opened));
   const [pending, setPending] = useState(false);
+  useSavingDialog(pending);
   const [error, setError] = useState<string | null>(null);
 
   const save = async () => {
@@ -525,6 +526,7 @@ function ExpectedStaffForm({
   const [roles, setRoles] = useState(opened);
   useDirtyDialog(!sameRoles(roles, opened));
   const [pending, setPending] = useState(false);
+  useSavingDialog(pending);
   const [error, setError] = useState<string | null>(null);
 
   const save = async (wanted: ReadonlyArray<Role>) => {

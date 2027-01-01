@@ -148,6 +148,17 @@ test("a US$ order's pallet price is seen and set in US dollars, at entry and onc
   await line.getByLabel("Quantity", { exact: true }).fill("1000");
   await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(15));
 
+  // Left, the price box shows what the order will save, and its C$ price never runs past 3 decimals.
+  const each = line.getByLabel("Price each", { exact: true });
+  const eachInCad = line.getByLabel("The same price in C$").first();
+  await each.fill("6.2156");
+  await expect(eachInCad).toHaveValue(/^\d+\.\d{2,3}$/);
+  await each.press("Tab");
+  await expect(each).toHaveValue("6.216");
+  await each.fill("");
+  await each.press("Tab");
+  await expect(each).not.toHaveValue("");
+
   // The item's Canadian price, converted, is on the line before anything is saved.
   const pallets = line.getByRole("group", { name: "Pallet charge" });
   await expect(pallets).toContainText("The item's $18.00 CAD is", { timeout: 20_000 });

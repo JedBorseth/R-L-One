@@ -81,8 +81,9 @@ checking.
      [multi-part quote](multi-part-quotes.md) the list starts from the items the other parts became,
      and names the parts that are not items yet. A piece has to be an item before the kit is ordered:
      convert its own quote first with the order unticked, approve the item, then come back.
-   - **Check before converting**: the title says chipboard but the board is corrugated, or a step has
-     no name. Put it right on the quote first; it still converts.
+   - **Check before converting**: the title says chipboard but the board is corrugated, a step has
+     no name, or the job is die cut and nothing says what the die costs. Put it right on the quote
+     first; it still converts.
    - **Prospect**: a quote for a prospect can't raise an order. **Convert to customer** is in the
      dialog; then carry on.
    - **Charges to be confirmed**: plates or tooling quoted without an amount. Type what each costs

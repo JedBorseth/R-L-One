@@ -3,6 +3,7 @@ import { DEFAULT_INK_UNIT, defaultPailSize, type Ink, type InkType } from "@rl-o
 import * as Exit from "effect/Exit";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
+import { useSavingDialog } from "@/components/confirm";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { CustomerPicker } from "@/components/quotes/quote-header";
@@ -110,6 +111,7 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
   const [active, setActive] = useState(ink?.active ?? true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useSavingDialog(busy);
   const isStock = inkType === "stock";
   // A pail size still at the old unit's default follows the unit: 20 for litres, else none.
   const changeUnit = (next: string) => {

@@ -534,7 +534,8 @@ function PriceRow({
           }
           shown={intText(row.value)}
           disabled={readOnly}
-          className={sqft && row.place !== "small" ? "w-20" : "w-16"}
+          // Seven digits with their commas: "1,600,000".
+          className="w-22"
           onFocus={() => {
             own.current = {
               gpPct: row.ownGp,
@@ -595,7 +596,7 @@ function PriceRow({
               editing={realMargin && p.priceOverride ? p.marginPct.toFixed(1) : gpText(c.gpPct)}
               disabled={readOnly}
               className={cn(
-                "w-[3.75rem]",
+                "w-17",
                 realMargin && [
                   "font-medium",
                   // With no cost, or a cost that leaves the board out, a margin says nothing good.
@@ -653,7 +654,7 @@ function PriceRow({
                 cell="price"
                 label={`Price each, ${label}`}
                 // Two boxes each say their currency, so the first drops its "$".
-                shown={twin ? String(p.unitPrice) : unitPriceText(p.unitPrice)}
+                shown={twin ? unitPriceText(p.unitPrice).slice(1) : unitPriceText(p.unitPrice)}
                 twin={twin}
                 decimals={3}
                 editing={String(p.unitPrice)}
@@ -694,7 +695,8 @@ function PriceRow({
                 <span
                   className={cn(
                     note,
-                    p.unitPrice < was && "text-warning-ink font-medium whitespace-normal",
+                    (twin !== null || p.unitPrice < was) && "whitespace-normal",
+                    p.unitPrice < was && "text-warning-ink font-medium",
                   )}
                   title={`Quote ${earlier?.reference}, which the customer has`}
                 >
@@ -719,7 +721,14 @@ function PriceRow({
               )}
               {p.priceOverride && (
                 <span className={cn(note, "flex items-center justify-end gap-1")}>
-                  calc {formatCadIn(p.calcUnitPrice, currency, unitPriceText)}
+                  <span>
+                    calc {unitPriceText(p.calcUnitPrice)}
+                    {twin && (
+                      <span className="block">
+                        {unitPriceText(p.calcUnitPrice * twin.per)} {twin.other}
+                      </span>
+                    )}
+                  </span>
                   {!readOnly && onPriceChange && (
                     <button
                       type="button"
@@ -800,7 +809,7 @@ function CellInput({
   readonly shown: string;
   readonly editing?: string | undefined;
   readonly twin?: PriceTwin | null | undefined;
-  /** The decimals `twin`'s box shows. */
+  /** The decimals a price shows, in `twin`'s box too. */
   readonly decimals?: number | undefined;
   readonly disabled: boolean;
   readonly className?: string | undefined;
@@ -816,20 +825,27 @@ function CellInput({
   const input = useRef<HTMLInputElement | null>(null);
   const entered = useRef(false);
   /** What was there when the box was entered, put back when the first keys of a refused text were taken ("2" of "2.5"). */
-  const undo = useRef<{ taken: boolean; readonly put: () => void }>({
+  const undo = useRef<{ taken: boolean; readonly was: string; readonly put: () => void }>({
     taken: false,
+    was: "",
     put: () => {},
   });
-  // Select the number once the one to type over is in the field.
+  // Select the number once the one to type over is in the field. A price in two currencies enters
+  // here from either of its boxes, and selecting the other one would take the cursor to it.
   useLayoutEffect(() => {
     if (!entered.current || text === null) return;
     entered.current = false;
-    input.current?.select();
+    const at = document.activeElement;
+    if (at instanceof HTMLInputElement && at.closest("td") === input.current?.closest("td")) {
+      at.select();
+    }
   }, [text]);
   return (
     <PriceInput
       twin={twin}
       decimals={decimals}
+      least={decimals}
+      twinCell={`${cell}-twin`}
       reads={cell === "quantity" ? "whole" : cell === "margin" ? "percent" : "number"}
       refuses={refuses}
       inputMode="decimal"
@@ -844,7 +860,7 @@ function CellInput({
         onFocus?.();
         // Something typed that could not be read is still in the box: it stays, to be put right.
         if (text !== null) return;
-        undo.current = { taken: false, put: restorePoint() };
+        undo.current = { taken: false, was: editing, put: restorePoint() };
         entered.current = true;
         setText(editing);
       }}
@@ -858,6 +874,14 @@ function CellInput({
         if (!taken && undo.current.taken) undo.current.put();
         undo.current.taken = taken;
         setBad(!taken && e.target.value.trim() !== "");
+      }}
+      onKeyDown={(e) => {
+        // Back to what the box had when it was entered, as Escape does in a spreadsheet.
+        if (e.key !== "Escape" || text === null) return;
+        if (undo.current.taken) undo.current.put();
+        undo.current.taken = false;
+        setText(undo.current.was);
+        setBad(false);
       }}
       className={cn("ml-auto h-9 px-1.5 text-right text-[13px] tabular-nums", className)}
     />

@@ -27,17 +27,20 @@ export const foreignTwin = (currency: PriceCurrency): PriceTwin | null => {
 export const currencySign = (code: string) =>
   code === HOME_CURRENCY ? "C$" : code === "USD" ? "US$" : code;
 
-/** A price as a box holds it: to `decimals` places, with no more zeros than cents need. */
-const asTyped = (value: number, decimals: number) => {
+/**
+ * A price as a box holds it: to `decimals` places, with no more zeros than cents need, or than
+ * `least` places where a screen shows more.
+ */
+const asTyped = (value: number, decimals: number, least = 2) => {
   const [whole, part = ""] = value.toFixed(decimals).split(".");
-  const kept = part.replace(/0+$/, "").padEnd(Math.min(2, decimals), "0");
+  const kept = part.replace(/0+$/, "").padEnd(Math.min(least, decimals), "0");
   return kept === "" ? String(whole) : `${whole}.${kept}`;
 };
 
 /** A typed price times `per`, as its box shows it; "" for what is blank or not a number. */
-export const convertedPrice = (value: unknown, per: number, decimals: number) => {
+export const convertedPrice = (value: unknown, per: number, decimals: number, least?: number) => {
   const n = value === undefined || value === null ? null : readNumber(String(value));
-  return n === null ? "" : asTyped(n * per, decimals);
+  return n === null ? "" : asTyped(n * per, decimals, least);
 };
 
 /** "US$1 = C$1.38": the rate two linked boxes convert at. */

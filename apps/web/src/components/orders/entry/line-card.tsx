@@ -65,6 +65,7 @@ import {
   parseQuantity,
   priceNote,
   rollBackOf,
+  savedPriceText,
 } from "./line-draft";
 import { lineElementId } from "./use-entry-lines";
 
@@ -350,8 +351,12 @@ export function LineCard({
                 : (line.priceText ?? (shown?.proposed ? String(shown.proposed.price) : ""))
             }
             onChange={(e) => change({ priceText: e.target.value, acceptBelowMinimum: false })}
-            // Emptied: back to the price on file.
-            onBlur={() => line.priceText?.trim() === "" && change({ priceText: null })}
+            onBlur={() => {
+              if (line.priceText === null) return;
+              // Emptied: back to the price on file. Else it shows what the order will save.
+              const kept = line.priceText.trim() === "" ? null : savedPriceText(line.priceText);
+              if (kept !== line.priceText) change({ priceText: kept });
+            }}
           />
           {shown && (
             <span className="sr-only">

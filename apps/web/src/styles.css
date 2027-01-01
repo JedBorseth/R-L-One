@@ -644,3 +644,9 @@
 [data-radix-popper-content-wrapper]:has(> [data-press-through]) {
   pointer-events: none;
 }
+
+/* While a form saves its boxes keep what they hold (lib/long-form.ts): they look it, too. */
+[data-saving] :is(input, textarea, [role="combobox"]) {
+  cursor: progress;
+  opacity: 0.6;
+}

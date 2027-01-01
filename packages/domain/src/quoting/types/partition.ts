@@ -27,7 +27,13 @@ import {
   unitPriceText,
 } from "../common.ts";
 import { refreshFigures, setupFiguresPart } from "../copied-rates.ts";
-import { isFreeTooling, oneTimeAmountText, oneTimeCharge, toolingStatusIf } from "../one-time.ts";
+import {
+  dieNotSaid,
+  isFreeTooling,
+  oneTimeAmountText,
+  oneTimeCharge,
+  toolingStatusIf,
+} from "../one-time.ts";
 import type {
   Alternative,
   CalcColumn,
@@ -1275,9 +1281,7 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
   // A die the customer is not charged for, and nobody said is on file, is a cost left out.
   const askDie = (cost: number, settled: boolean, piece: string) => {
     if (cost > 0 || settled) return;
-    warnings.push(
-      `Die cut, and nothing says what the ${piece}die costs: type its cost, tick To be confirmed, or say it is on file.`,
-    );
+    warnings.push(dieNotSaid(piece));
   };
   if (dieCuts(on) && C.g.sqft > 0) {
     const two = C.dieN === 2;

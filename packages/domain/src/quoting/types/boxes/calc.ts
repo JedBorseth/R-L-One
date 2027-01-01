@@ -22,7 +22,7 @@ import {
   unitPriceText,
 } from "../../common.ts";
 import { largestSheet, sheetTooBig } from "../../machine-rates.ts";
-import { oneTimeAmountText, oneTimeCharge } from "../../one-time.ts";
+import { dieNotSaid, oneTimeAmountText, oneTimeCharge } from "../../one-time.ts";
 import type { PalletFacts } from "../../pallet.ts";
 import type {
   Alternative,
@@ -629,6 +629,7 @@ export const calcBoxes = (
       DIE_CUTTER_LABELS[inp.dcMachine],
     );
     if (tooBig) warnings.push(tooBig);
+    if (g.sqftBlank > 0 && isDieUnsaid(inp.die)) warnings.push(dieNotSaid());
   }
   for (const m of ticked) {
     // "To be decided" is never priced, and the die cutter is said above.
@@ -1040,6 +1041,10 @@ export const dieCharges = (die: CuttingDie): ReadonlyArray<OneTimeCharge> =>
 /** The job runs on a die they already have: it has a number and nothing is said of its cost. */
 export const isExistingDie = (die: CuttingDie): boolean =>
   die.number !== "" && dieCharges(die).length === 0;
+
+/** Nothing says what the die costs, or that there is one already. */
+export const isDieUnsaid = (die: CuttingDie): boolean =>
+  die.number === "" && dieCharges(die).length === 0;
 
 /** What to say of a die cutter whose rate row is empty. */
 export const noCutterRate = (cutter: DieCutter, table = "Boxes"): string =>
