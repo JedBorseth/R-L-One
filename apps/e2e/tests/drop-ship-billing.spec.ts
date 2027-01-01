@@ -2,6 +2,7 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { newTaxCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
@@ -126,8 +127,11 @@ test("the Issue window says a pickup was not collected, and freight on a Collect
   request,
 }) => {
   const { code, woNo } = await newJob(request);
+  const tax = await newTaxCode(request, 0);
   await rpc(request, "updateCustomer", {
     code,
+    // An invoice can't be issued without one.
+    taxCode: tax.code,
     deliveryMethod: "pickup",
     freightTerms: "collect",
   });
