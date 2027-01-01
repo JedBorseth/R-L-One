@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { DespatchHistoryLine, DespatchTiming, IsoDate } from "@rl-one/domain";
+import {
+  type DespatchHistoryLine,
+  type DespatchTiming,
+  type IsoDate,
+  notOnTimeText,
+} from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { DownloadIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
@@ -18,7 +23,7 @@ import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { PagedView } from "@/components/paged-view";
 import { PrintPdfDialog } from "@/components/pdf/report/viewer";
-import { type ReportColumn, ReportTable } from "@/components/report/report";
+import { type ReportColumn, ReportTable, whyColumn } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -28,6 +33,7 @@ import {
   formatDate,
   formatInteger,
   formatNumber,
+  formatPercent,
   money,
   qty,
   rowsSoFar,
@@ -55,6 +61,9 @@ const daysOff = ({ daysLate }: DespatchHistoryLine) => {
   const days = Math.abs(daysLate ?? 0);
   return days === 0 ? "" : `${days} ${days === 1 ? "day" : "days"}`;
 };
+
+/** Why it is late or not delivered, in words; "" when it is neither. */
+const whyText = ({ why }: DespatchHistoryLine) => (why ? notOnTimeText(why) : "");
 
 /**
  * The list's columns. A column left out to fit the screen still prints (`ReportTable`), so the
@@ -145,6 +154,7 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
         ),
       },
       { header: "Off by", priority: 1, value: daysOff },
+      { header: "Why", value: whyText, className: whyColumn },
     ] satisfies ReadonlyArray<ReportColumn<DespatchHistoryLine>>
   ).map((column: ReportColumn<DespatchHistoryLine>) => ({
     ...column,
@@ -176,6 +186,7 @@ const csvColumns = (prices: boolean): ReadonlyArray<CsvColumn<DespatchHistoryLin
   { header: "Weight (lb)", value: (l) => l.weight },
   { header: "On time", value: (l) => timingMeta[l.timing].label },
   { header: "Days late", value: (l) => l.daysLate },
+  { header: "Why", value: whyText },
 ];
 
 /** What the filters in the URL ask the server for. */
@@ -212,22 +223,35 @@ const printedFilters = (search: BolsSearch): ReadonlyArray<readonly [string, str
   ...(search.boughtIn ? ([["Bought-in", "Only"]] as const) : []),
 ];
 
-/** How many lines went early, on time and late, and the share on time or early: every line. */
+/**
+ * How many of the lines went early, on time and late, and the share of deliveries on time, which is
+ * the dashboard's and the On-time shipping report's for the same dates.
+ */
 function TimingSummary({ search }: { readonly search: BolsSearch }) {
   const { sort: _sort, ...filters } = historyPayload(search);
   const result = useAtomValue(RlOneClient.query("despatchTimingCounts", filters, shippedLineKeys));
   if (!AsyncResult.isSuccess(result)) return null;
-  const { early, onTime, late, notDelivered } = result.value;
+  const { early, onTime, late, notDelivered, share } = result.value;
   const total = early + onTime + late + notDelivered;
   if (total === 0) return null;
-  const onTimePct = Math.round(((early + onTime) / total) * 100);
   return (
-    <p className="text-muted-foreground text-sm" data-testid="timing-summary">
-      {formatInteger(total)} {total === 1 ? "line" : "lines"}: {formatInteger(early)} early,{" "}
-      {formatInteger(onTime)} on time, {formatInteger(late)} late
-      {notDelivered > 0 && `, ${formatInteger(notDelivered)} not delivered`} · {onTimePct}% on or
-      before the due date
-    </p>
+    <div className="text-muted-foreground min-w-0 flex-1 basis-80 space-y-0.5 text-sm">
+      <p data-testid="timing-summary">
+        {formatInteger(total)} {total === 1 ? "line" : "lines"}: {formatInteger(early)} early,{" "}
+        {formatInteger(onTime)} on time, {formatInteger(late)} late
+        {notDelivered > 0 && `, ${formatInteger(notDelivered)} not delivered`}
+      </p>
+      {share && share.counted > 0 && (
+        <p data-testid="on-time-share">
+          <span className="text-foreground font-medium">
+            {formatPercent(share.onTime / share.counted)}
+          </span>{" "}
+          · {formatInteger(share.onTime)} of {formatInteger(share.counted)} on or before due,
+          counted as On-time shipping does: each order line once, late ones not shipped too, and
+          none that isn't due yet.
+        </p>
+      )}
+    </div>
   );
 }
 

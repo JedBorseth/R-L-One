@@ -29,7 +29,7 @@ const direct = (column: string) => `
   (SELECT ${column} FROM direct_arrivals(dl.despatch_no) da WHERE da.despatch_line_id = dl.id)`;
 
 /** The supplier delivered BOL line `dl`, or as much of it as is to come. */
-const SUPPLIER_DELIVERED = `
+export const SUPPLIER_DELIVERED = `
   (dl.drop_ship
    AND coalesce(${direct("da.arrived > 0 AND (da.arrived >= da.shipped OR da.closed)")}, false))`;
 

@@ -20,7 +20,8 @@ opens it for this week.
 1. Set **Shipped from** and **To**. They start at the first of this month to today.
 2. Narrow it to one **Customer** if you like.
 3. Read the share at the top ("44% · 4 of 9 on or before due"), then the rows, those against us
-   first.
+   first. **Why** says what kept each from being on time: "Came back: Customer closed. Going again
+   01/04/27 on RT-103", "On no trip yet", "132 still to ship".
 4. **Download CSV** opens the same rows in Excel. **Print** opens a landscape PDF.
 
 ## What counts
@@ -50,8 +51,11 @@ before its due date, and is **Late** once that has passed.
 - **Due** is the day first promised when we moved the date, unless the customer asked for the move
   or the first date was a mistake. For one not all shipped it is the day it is due now.
 - Shipments brought over from the old system count by their ship date.
+- **Off by** of a load still on its way goes by the soonest it can arrive: today, or the day of the
+  trip it is on.
+- **Why** is about the BOL that came last, and names it when that isn't the one in the **BOL** column.
 - [BOLs](bols.md), **By shipped line** has a row for each load, so a line shipped in two loads is
-  there twice and its count differs.
+  there twice. Its share on or before due is the same as here for the same dates.
 - Shipped and still to ship are as they stand today, also when the dates are in the past.
 
 ## Related

@@ -389,7 +389,9 @@ test("a load that comes back goes on another trip, and what was recorded can be 
     );
     await page.goto(`/despatches/${drop.despatchNo}`);
     const attempt = page.getByRole("region", { name: "Not delivered" });
-    await expect(attempt).toContainText(`Going again on RT-${second.tripNo}`);
+    await expect(attempt).toContainText(
+      new RegExp(`Going again \\d\\d/\\d\\d/98 on RT-${second.tripNo}`),
+    );
     await expect(attempt).toContainText("Customer closed");
 
     // Signed for on the second trip, by the wrong name: put right in driver mode.

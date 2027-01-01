@@ -1,10 +1,12 @@
 import { describe, expect, layer } from "@effect/vitest";
 import {
   CompanyRpcs,
+  DespatchRpcs,
   type DowntimeLine,
   efficiencyOf,
   InvoiceRpcs,
   type IsoDate,
+  notOnTimeText,
   ProductionReportRpcs,
   ProductionRpcs,
   SummaryRpcs,
@@ -15,6 +17,7 @@ import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { it as plain } from "vitest";
 import { CompanyHandlers } from "../src/company/handlers.ts";
+import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { addDays } from "../src/production/Calendar.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
@@ -159,6 +162,7 @@ layer(
   testLayer(
     Layer.mergeAll(
       SummaryHandlers,
+      DespatchHandlers,
       ProductionHandlers,
       ProductionReportHandlers,
       InvoiceHandlers,
@@ -410,11 +414,12 @@ layer(
   );
 
   // In a snapshot: the tile and the report read every customer's, and other files ship meanwhile.
-  it.effect("counts a load nobody says arrived the same in the tile and in the report", () =>
+  it.effect("counts the same loads in the tile, the report and over the shipped lines", () =>
     inSnapshot(
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
         const summaries = yield* RpcTest.makeClient(SummaryRpcs);
+        const despatches = yield* RpcTest.makeClient(DespatchRpcs);
         const y = freshYear();
         let m = 8;
         while (new Date(Date.UTC(Number(y), 2, m)).getUTCDay() !== 1) m++;
@@ -435,7 +440,10 @@ layer(
             yield* sql`UPDATE sales_order_lines SET despatched_qty = quantity WHERE id = ${lineId}`;
             return { lineId, despatchNo };
           }).pipe(Effect.orDie);
-        /** The rows the report lists of these lines, once it agrees with the tile's two figures. */
+        /**
+         * The rows the report lists of these lines, once it and the share over the shipped lines
+         * agree with the tile's two figures.
+         */
         const listed = Effect.gen(function* () {
           const { onTime } = yield* summaries.morningNumbers({ asOf });
           for (const figure of [onTime!.week, onTime!.month]) {
@@ -445,6 +453,14 @@ layer(
               rows.filter((r) => r.result === "on_time").length,
               rows.filter((r) => r.result === "not_shipped").length,
             ]).toEqual([figure.delivered + figure.overdue, figure.onTime, figure.overdue]);
+            const { share } = yield* despatches.despatchTimingCounts({
+              from: figure.from,
+              to: asOf,
+            });
+            expect(share).toEqual({
+              onTime: figure.onTime,
+              counted: figure.delivered + figure.overdue,
+            });
           }
           const rows = yield* summaries.onTimeDeliveries({
             from: onTime!.week.from,
@@ -455,6 +471,7 @@ layer(
             delivered: onTime!.week.delivered,
             onTime: onTime!.week.onTime,
             rows: new Map(rows.map((r) => [r.salesOrderLineId, [r.result, r.deliveredOn]])),
+            whys: rows.flatMap((r) => (r.why ? [notOnTimeText(r.why)] : [])),
           };
         });
 
@@ -462,7 +479,7 @@ layer(
         const far = "2300-03-01";
         const driven = yield* shipped("own_truck", far);
         yield* shipped("pickup", far);
-        expect(yield* listed).toEqual({ delivered: 0, onTime: 0, rows: new Map() });
+        expect(yield* listed).toEqual({ delivered: 0, onTime: 0, rows: new Map(), whys: [] });
 
         // Once due, such a load is late in both; a carrier's counts by its ship date.
         const overdue = yield* shipped("own_truck", mon);
@@ -474,7 +491,22 @@ layer(
             [overdue.lineId, ["late", null]],
             [carried.lineId, ["on_time", mon]],
           ]),
+          whys: ["On no trip yet"],
         });
+
+        // One due and never shipped counts against all three, on no BOL.
+        const waiting = yield* orderLine(customerCode, partId, mon);
+        const short = yield* listed;
+        expect(short).toMatchObject({ delivered: 2, onTime: 1 });
+        expect(short.rows.get(waiting)).toEqual(["not_shipped", null]);
+        // Of one order the share is that order's; of one BOL, or the late ones alone, there is none.
+        const shareOf = (input: { lateOnly?: true; despatchNo?: number }) =>
+          despatches
+            .despatchTimingCounts({ customerCode, from: day(mon), to: asOf, ...input })
+            .pipe(Effect.map((counts) => counts.share));
+        expect(yield* shareOf({})).toEqual({ onTime: 1, counted: 3 });
+        expect(yield* shareOf({ lateOnly: true })).toBeNull();
+        expect(yield* shareOf({ despatchNo: carried.despatchNo })).toBeNull();
 
         // Signed for, the first is on time in both.
         yield* sql`

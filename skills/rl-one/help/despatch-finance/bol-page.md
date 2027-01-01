@@ -30,7 +30,7 @@ with something in it is tinted and shows how many; see
 - **Proof of delivery**: the signed receipt or scan, or "Missing". For a delivery our driver
   confirmed, **Emailed to the customer** lists each proof of delivery email (Automatic or Sent
   by hand) and each that didn't go out, with why ("Proof of delivery not emailed: no email
-  address"). A load that came back shows **Not delivered**, why, and the trip it is going again on
+  address"). A load that came back shows **Not delivered**, why, and the date and trip it is going again on
   or that it waits for one ([Not delivered](not-delivered.md)). Also how many of a short line
   arrived and the empty pallets collected. **Earlier records** lists the
   attempts and records before the one that stands.

@@ -1,6 +1,7 @@
 import {
   DespatchHistoryLine,
   DespatchTimingCounts,
+  type IsoDate,
   type ListDespatchHistoryPayload,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -10,6 +11,8 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { shipmentPromisedOn } from "../sales/deliveries.ts";
 import { ARRIVAL_JOINS, ARRIVED_ON, SHIPMENT_TIMING } from "./onTime.ts";
+import { onTimeDeliveries } from "./onTimeDeliveries.ts";
+import { WHY_NOT_ON_TIME } from "./whyNotOnTime.ts";
 
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(DespatchHistoryLine));
 const decodeTiming = Schema.decodeUnknownEffect(Schema.Array(DespatchTimingCounts));
@@ -17,6 +20,9 @@ const decodeTiming = Schema.decodeUnknownEffect(Schema.Array(DespatchTimingCount
 /** When the line was first promised, whatever it was moved to since (docs/sales.md, "Moved dates"). */
 const DUE_ON = shipmentPromisedOn("sol", "co");
 const TIMING = SHIPMENT_TIMING(DUE_ON);
+
+/** Before anything shipped: a list with no first date. */
+const FIRST_DAY = "1900-01-01" as IsoDate;
 
 /**
  * The despatch history line by line (SOPe018): what went, against which order and PO, when it
@@ -28,7 +34,10 @@ export class DespatchHistory extends Context.Service<
     readonly list: (
       input: ListDespatchHistoryPayload,
     ) => Effect.Effect<ReadonlyArray<DespatchHistoryLine>>;
-    /** How many of those lines were early, on time, late and not delivered, every one counted. */
+    /**
+     * How many of those lines were early, on time, late and not delivered, every one counted, and
+     * the share of deliveries on time as the On-time shipping report has it for the same filters.
+     */
     readonly timing: (input: ListDespatchHistoryPayload) => Effect.Effect<DespatchTimingCounts>;
   }
 >()("rl-one/despatch/DespatchHistory") {
@@ -49,6 +58,15 @@ export class DespatchHistory extends Context.Service<
           LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id
           ${sql.literal(ARRIVAL_JOINS)}`;
 
+      /** Those about the order line, whichever BOL it went on. */
+      const itemFiltersOf = (input: ListDespatchHistoryPayload) => [
+        ...(input.orderNo === undefined ? [] : [sql`sol.order_no = ${input.orderNo}`]),
+        ...(input.styleNo === undefined || input.styleNo.trim() === ""
+          ? []
+          : [sql`st.style_no = ${input.styleNo.trim().toUpperCase()}`]),
+        ...(input.boughtInOnly === true ? [sql`coalesce(v.bought_in, false)`] : []),
+      ];
+
       const filtersOf = (input: ListDespatchHistoryPayload) =>
         sql.and([
           ...(input.includeCancelled === true ? [] : [sql`d.status = 'confirmed'`]),
@@ -57,23 +75,48 @@ export class DespatchHistory extends Context.Service<
           ...(input.customerCode === undefined
             ? []
             : [sql`d.customer_code = ${input.customerCode}`]),
-          ...(input.orderNo === undefined ? [] : [sql`sol.order_no = ${input.orderNo}`]),
+          ...itemFiltersOf(input),
           ...(input.despatchNo === undefined ? [] : [sql`d.despatch_no = ${input.despatchNo}`]),
-          ...(input.styleNo === undefined || input.styleNo.trim() === ""
-            ? []
-            : [sql`st.style_no = ${input.styleNo.trim().toUpperCase()}`]),
-          ...(input.boughtInOnly === true ? [sql`coalesce(v.bought_in, false)`] : []),
           ...(input.lateOnly === true ? [sql`${sql.literal(TIMING)} = 'late'`] : []),
         ]);
 
+      /**
+       * The deliveries of these filters that were on time, of those On-time shipping counts. One BOL,
+       * or the late ones alone, have no such share.
+       */
+      const share = (input: ListDespatchHistoryPayload) =>
+        input.despatchNo !== undefined || input.lateOnly === true
+          ? sql`SELECT NULL::json AS share`
+          : sql`
+              SELECT json_build_object(
+                       'onTime', (count(*) FILTER (WHERE j.result = 'on_time'))::int,
+                       'counted', count(*)::int) AS share
+              FROM judged j
+              JOIN sales_order_lines sol ON sol.id = j.line_id
+              JOIN sales_orders so ON so.order_no = sol.order_no
+              JOIN parts p ON p.id = sol.part_id
+              LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+              LEFT JOIN styles st ON st.id = v.style_id
+              WHERE ${sql.and([
+                sql`true`,
+                ...(input.customerCode === undefined
+                  ? []
+                  : [sql`so.customer_code = ${input.customerCode}`]),
+                ...itemFiltersOf(input),
+              ])}`;
+
       const timing = (input: ListDespatchHistoryPayload) =>
         sql`
-          SELECT count(*) FILTER (WHERE x.timing = 'early')::int AS early,
-                 count(*) FILTER (WHERE x.timing = 'on_time')::int AS "onTime",
-                 count(*) FILTER (WHERE x.timing = 'late')::int AS late,
-                 count(*) FILTER (WHERE x.timing = 'not_delivered')::int AS "notDelivered"
-          FROM (SELECT ${sql.literal(TIMING)} AS timing ${historyFrom}
-                WHERE ${filtersOf(input)}) x
+          WITH ${onTimeDeliveries(sql, input.from ?? FIRST_DAY, input.to ?? sql`current_date`)}
+          SELECT x.*, s.share
+          FROM (
+            SELECT count(*) FILTER (WHERE x.timing = 'early')::int AS early,
+                   count(*) FILTER (WHERE x.timing = 'on_time')::int AS "onTime",
+                   count(*) FILTER (WHERE x.timing = 'late')::int AS late,
+                   count(*) FILTER (WHERE x.timing = 'not_delivered')::int AS "notDelivered"
+            FROM (SELECT ${sql.literal(TIMING)} AS timing ${historyFrom}
+                  WHERE ${filtersOf(input)}) x
+          ) x CROSS JOIN (${share(input)}) s
         `.pipe(
           Effect.flatMap(decodeTiming),
           Effect.map(([counts]) => counts!),
@@ -105,6 +148,8 @@ export class DespatchHistory extends Context.Service<
                  CASE WHEN ${sql.literal(TIMING)} <> 'not_delivered'
                       THEN (${sql.literal(ARRIVED_ON)} - ${sql.literal(DUE_ON)})::int
                  END AS "daysLate",
+                 CASE WHEN ${sql.literal(TIMING)} IN ('late', 'not_delivered')
+                      THEN ${sql.literal(WHY_NOT_ON_TIME)} END AS why,
                  il.value::float8 AS value,
                  CASE WHEN coalesce(d.net_weight, d.gross_weight) IS NULL OR t.qty <= 0 THEN NULL
                       ELSE round(coalesce(d.net_weight, d.gross_weight) * dl.quantity / t.qty, 2)

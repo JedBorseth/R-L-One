@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { atMost, NonNegative, PositiveInt, RowId } from "./Common.ts";
+import { atMost, dateText, IsoDate, NonNegative, PositiveInt, RowId } from "./Common.ts";
 import { GeoPoint } from "./Geo.ts";
 
 /**
@@ -472,6 +472,21 @@ export const invoiceDeliveryWarning = (invoice: {
     : `BOL ${p.despatchNo} was ${PROBLEM_WORDS[p.outcome]}${p.goesAgain ? " and waits for another trip" : ""}${p.note === "" ? "" : `: ${p.note}`}`;
 };
 
+/** What goods not known to have reached the customer wait for (`NotDeliveredYet`). */
+const WAITS_FOR = [
+  "supplier_not_sent",
+  "supplier_waiting",
+  "supplier_part",
+  "supplier_unrecorded",
+  "supplier_cancelled",
+  "trip_planned",
+  "trip_out",
+  "trip_unrecorded",
+  "no_trip",
+  "pickup",
+  "carrier",
+] as const;
+
 /**
  * Why the goods a pending invoice bills are not known to have reached the customer, when nothing
  * went wrong as far as anyone said:
@@ -485,19 +500,7 @@ export const invoiceDeliveryWarning = (invoice: {
  *   (`carrier`).
  */
 export const NotDeliveredYet = Schema.Struct({
-  kind: Schema.Literals([
-    "supplier_not_sent",
-    "supplier_waiting",
-    "supplier_part",
-    "supplier_unrecorded",
-    "supplier_cancelled",
-    "trip_planned",
-    "trip_out",
-    "trip_unrecorded",
-    "no_trip",
-    "pickup",
-    "carrier",
-  ]),
+  kind: Schema.Literals(WAITS_FOR),
   despatchNo: RowId,
   poNo: Schema.NullOr(RowId),
   tripNo: Schema.NullOr(RowId),
@@ -539,5 +542,90 @@ export const notDeliveredText = (
       return "Not collected yet";
     case "carrier":
       return "No delivery or signed BOL recorded yet: a carrier took it";
+  }
+};
+
+/**
+ * Why a shipped order line counts as late or not delivered, by the same rule as the result itself
+ * (docs/sales.md, "On time"). The goods were:
+ *
+ * - known to have `arrived` on a day, `signed` for and counted as that day, or `shipped` after they
+ *   were due, by a carrier that never says when it arrives;
+ * - `refused`, brought back and `returned`, or on a BOL since `cancelled`;
+ * - still to arrive, for the reason of `NotDeliveredYet` it names.
+ */
+export const NotOnTimeWhy = Schema.Struct({
+  kind: Schema.Literals([
+    "arrived",
+    "signed",
+    "shipped",
+    "refused",
+    "returned",
+    "cancelled",
+    ...WAITS_FOR,
+  ]),
+  despatchNo: RowId,
+  /** What was written down when it was refused or came back; null for one that did neither. */
+  note: Schema.NullOr(Schema.String),
+  /** The day it counts as arrived, else that of the trip it is on, else its ship date. */
+  on: IsoDate,
+  /** The trip it is on now, not one it came back from. */
+  tripNo: Schema.NullOr(RowId),
+  poNo: Schema.NullOr(RowId),
+});
+export type NotOnTimeWhy = typeof NotOnTimeWhy.Type;
+
+/** That, in words: "Came back: Customer closed. Going again 01/04/27 on RT-103". */
+export const notOnTimeText = (why: NotOnTimeWhy): string => {
+  const on = dateText(why.on);
+  const trip = `RT-${why.tripNo}`;
+  const po = `PO ${why.poNo}`;
+  const note = why.note?.trim().replace(/\.$/, "") ?? "";
+  const noted = (what: string) => (note === "" ? what : `${what}: ${note}`);
+  const cameBack = why.note !== null;
+  const waits = (): string => {
+    switch (why.kind) {
+      case "trip_planned":
+        return cameBack ? `Going again ${on} on ${trip}` : `On ${trip} for ${on}, not left yet`;
+      case "trip_out":
+        return cameBack ? `Out again on ${trip}` : `Out on ${trip}`;
+      case "trip_unrecorded":
+        return `${trip} is done, but nobody recorded its delivery`;
+      case "no_trip":
+        return cameBack ? "Waiting for another trip" : "On no trip yet";
+      // A carrier, a pickup or a supplier that brought it back has no trip to go again on.
+      case "pickup":
+        return cameBack ? "" : "Not collected yet";
+      case "carrier":
+        return cameBack ? "" : `Goes by carrier on ${on}`;
+      case "supplier_not_sent":
+        return cameBack ? "" : `${po} is not sent to the supplier`;
+      case "supplier_waiting":
+        return cameBack ? "" : `Nothing received on ${why.poNo === null ? "its PO" : po}`;
+      case "supplier_part":
+        return cameBack ? "" : `Only part received on ${po}`;
+      case "supplier_unrecorded":
+        return cameBack ? "" : `${po} was closed with nothing received`;
+      case "supplier_cancelled":
+        return cameBack ? "" : "Its supplier PO was cancelled";
+      default:
+        return "";
+    }
+  };
+  switch (why.kind) {
+    case "arrived":
+      return `Arrived ${on}`;
+    case "signed":
+      return `Signed for, counted as ${on}`;
+    case "shipped":
+      return "Shipped after it was due";
+    case "refused":
+      return noted("Refused");
+    case "returned":
+      return `${noted("Came back")}. Returned`;
+    case "cancelled":
+      return "BOL cancelled";
+    default:
+      return [cameBack ? noted("Came back") : "", waits()].filter((part) => part !== "").join(". ");
   }
 };

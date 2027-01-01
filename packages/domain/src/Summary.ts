@@ -3,6 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { AccountCode, FlagIds, IsoDate, RowId } from "./Common.ts";
+import { NotOnTimeWhy } from "./Delivery.ts";
 import { InvoiceSummary, InvoiceType } from "./Invoice.ts";
 import { orderStages } from "./literals.ts";
 import { WorksOrderStatus } from "./Production.ts";
@@ -293,6 +294,11 @@ export const OnTimeDelivery = Schema.Struct({
   result: OnTimeResult,
   /** Days past its due date, negative when early; null when it was not delivered. */
   daysLate: Schema.NullOr(Schema.Int),
+  /**
+   * Why one shipped is late or not delivered (`notOnTimeText`), of the BOL that decided it; null
+   * when it is neither, or not all shipped.
+   */
+  why: Schema.optionalKey(Schema.NullOr(NotOnTimeWhy)),
 });
 export type OnTimeDelivery = typeof OnTimeDelivery.Type;
 

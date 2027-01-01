@@ -1,4 +1,4 @@
-import type { OnTimeDelivery, OnTimeResult } from "@rl-one/domain";
+import { notOnTimeText, type OnTimeDelivery, type OnTimeResult } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { CustomerFilter } from "@/components/account-filter";
 import { StatusBadge, type Tone } from "@/components/app/page";
@@ -7,7 +7,7 @@ import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import { codeOf, OrderReportPage } from "@/components/report/order-report";
 import { rangeText, reportRange } from "@/components/report/production-filters";
-import type { ReportColumn, ReportGrouping } from "@/components/report/report";
+import { type ReportColumn, type ReportGrouping, whyColumn } from "@/components/report/report";
 import { date, formatInteger, formatNumber, formatPercent } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
 import { day, searchParams, string } from "@/lib/search-params";
@@ -32,6 +32,15 @@ const daysOff = ({ daysLate }: Line) =>
   daysLate === null || daysLate === 0
     ? ""
     : `${Math.abs(daysLate)} ${Math.abs(daysLate) === 1 ? "day" : "days"} ${daysLate > 0 ? "late" : "early"}`;
+
+/** What keeps it from being on time; the BOL is named when it is not the row's own. */
+const whyText = ({ why, despatchNo, toShip }: Line) => {
+  if (why) {
+    const text = notOnTimeText(why);
+    return why.despatchNo === despatchNo ? text : `BOL ${why.despatchNo}: ${text}`;
+  }
+  return toShip > 0 ? `${formatNumber(toShip)} still to ship` : "";
+};
 
 const columns: ReadonlyArray<ReportColumn<Line>> = [
   {
@@ -82,6 +91,7 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
     cell: (l) => <StatusBadge tone={results[l.result].tone}>{results[l.result].label}</StatusBadge>,
   },
   { header: "Off by", value: daysOff },
+  { header: "Why", value: whyText, className: whyColumn },
 ];
 
 const byResult: ReportGrouping<Line> = {

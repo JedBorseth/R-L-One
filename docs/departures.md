@@ -2191,8 +2191,8 @@ home screen does, each linking to the list or report behind it:
   today with some still to ship counts as late in both periods, by the due date it has now, as the
   late order lines do: otherwise a line counts against us only once it goes, and the worst weeks
   read best. It opens **Reports → On-time shipping**, which lists those deliveries, each once, from
-  the same query (`despatch/onTimeDeliveries.ts`); BOLs, By shipped line has a row for each
-  shipment, so it counts otherwise.
+  the same query (`despatch/onTimeDeliveries.ts`). BOLs, By shipped line has a row for each
+  shipment, so it counts those otherwise, but its share on or before due is from that query too.
 - **Downtime this week** (Monday to today, the catch-up Monday included), with the reason and
   the machine with the most down hours, from the Downtime report.
 - **Quotes won** this week and this month: quotes marked won (the customer accepted) on those

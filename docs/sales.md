@@ -518,8 +518,14 @@ against what the customer was told and not against the last date we gave ourselv
   system, which kept no deliveries, go by their ship date. One rule:
   `apps/server/src/despatch/onTime.ts`. The morning numbers, and the On-time shipping report behind
   them (`onTimeDeliveries.ts`), count a line or call-off once, at its last shipment, and also one late
-  now and not all shipped; one not delivered counts once its promise has passed. "Late" work queues
-  still go by the date now due.
+  now and not all shipped; one not delivered counts once its promise has passed. The share over the
+  shipped lines comes from that same query, for the list's dates (up to today without a last one),
+  customer, order and items, so the three agree; the counts beside it are of rows, one a BOL. "Late"
+  work queues still go by the date now due.
+- **Why** it is late or not delivered is said where the result shows, by the same rule
+  (`WHY_NOT_ON_TIME` in `whyNotOnTime.ts`, in words by `notOnTimeText`): "Came back: Customer
+  closed. Going again 01/04/27 on RT-103", "On no trip yet", "Not collected yet". The On-time
+  shipping report gives the BOL that decided the line, and names it when it is not the row's own.
 - Moves are kept in `order_date_changes`, one row a move. The migration that added it
   (`rush_promises_new_jobs`) took the promise of a line already moved later from its amendments,
   as its first due date, with no reason.

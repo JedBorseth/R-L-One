@@ -28,7 +28,7 @@ import {
   ValidationFailed,
   within,
 } from "./Common.ts";
-import { DeliveryOutcome } from "./Delivery.ts";
+import { DeliveryOutcome, NotOnTimeWhy } from "./Delivery.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { orderStages, salesOrderStatuses } from "./literals.ts";
 import { OrderDateMove, OrderDateReason } from "./OrderDates.ts";
@@ -769,6 +769,8 @@ export const OrderUndelivered = Schema.Struct({
   shipped: Schema.Number,
   /** How much of it did not arrive; null for a load that came short with nobody counting. */
   missing: Schema.NullOr(Schema.Number),
+  /** What became of a load refused or not delivered (`notOnTimeText`); null for one short. */
+  why: Schema.optionalKey(Schema.NullOr(NotOnTimeWhy)),
 });
 export type OrderUndelivered = typeof OrderUndelivered.Type;
 

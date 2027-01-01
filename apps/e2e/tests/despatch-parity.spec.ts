@@ -243,12 +243,17 @@ test("lists shipping history line by line, late ones flagged, by value or weight
   // Shipped is not arrived: early only once somebody says the customer has it.
   const summary = page.getByTestId("timing-summary");
   await expect(summary).toContainText("0 early, 0 on time, 1 late, 1 not delivered");
+  // Nothing is due yet, so there is no share to give.
+  const share = page.getByTestId("on-time-share");
+  await expect(share).toBeHidden();
   await rpc(page.request, "setProofOnFile", { despatchNos: [despatchNo], onFile: true });
   await page.reload();
   await expect(summary).toContainText("1 early, 0 on time, 1 late", { timeout: 30_000 });
+  await expect(share).toContainText("100% · 1 of 1 on or before due");
   const late = rows.filter({ hasText: "Late" });
   await expect(late).toContainText("400");
   await expect(late).toContainText("2 days");
+  await expect(late).toContainText("On no trip yet");
   await expect(late).toContainText("$600.00");
 
   await page.getByRole("checkbox", { name: "Late only" }).check();

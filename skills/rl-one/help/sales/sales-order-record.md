@@ -73,7 +73,8 @@ how many lines were cancelled, and what of its charges was billed and not billed
 Above the lines, notices when something needs deciding:
 
 - **Not all delivered** (amber): each BOL that was delivered short, refused or not delivered, with how
-  many arrived and how many are outstanding. The line's status and the shipment say so too. It goes when the
+  many arrived and how many are outstanding. The line's status and the shipment say so too, the status with why
+  and when it goes again ("Came back: Customer closed. Going again 01/04/27 on RT-103"). It goes when the
   load is delivered, returned, credited or
   [closed](../despatch-finance/deliveries-with-a-problem.md).
 - **On hold for a price dispute** (amber): what is in dispute, who held it and when. **Clear hold**

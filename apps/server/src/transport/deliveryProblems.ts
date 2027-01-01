@@ -1,5 +1,5 @@
 import { RETURN_TO_CREDIT } from "../despatch/returnsToCredit.ts";
-import { PO_SEND_STATE } from "../purchasing/sendState.ts";
+import { SUPPLIER_WAITS, WHY_NOT_ON_TIME } from "../despatch/whyNotOnTime.ts";
 import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
 import { cameBackSql } from "./stopDeliveries.ts";
 
@@ -173,12 +173,7 @@ export const INVOICE_NOT_DELIVERED_JSON = `
       SELECT v.kind, v.po_no, NULL::int AS trip_no, v.rank
       FROM (
         SELECT da.po_no,
-               CASE WHEN da.po_no IS NULL THEN 'supplier_cancelled'
-                    WHEN da.received THEN CASE WHEN NOT da.closed THEN 'supplier_part' END
-                    WHEN da.closed THEN 'supplier_unrecorded'
-                    WHEN (SELECT ${PO_SEND_STATE} FROM purchase_orders po
-                          WHERE po.po_no = da.po_no) = 'not_sent' THEN 'supplier_not_sent'
-                    ELSE 'supplier_waiting' END AS kind,
+               ${SUPPLIER_WAITS} AS kind,
                CASE WHEN da.po_no IS NULL THEN 1 WHEN da.received THEN 3 ELSE 2 END AS rank
         FROM direct_arrivals(d.despatch_no) da WHERE da.arrived < da.shipped
       ) v
@@ -225,7 +220,8 @@ export const orderUndelivered = (orderNo: string) => `
                               JOIN customer_returns cr ON cr.id = rl.return_id
                               WHERE rl.despatch_line_id = dl.id AND cr.reopen_lines
                                 AND cr.cancelled_at IS NULL), 0), 0)
-           END::float8 AS missing
+           END::float8 AS missing,
+           CASE WHEN dp.outcome <> 'short' THEN ${WHY_NOT_ON_TIME} END AS why
     FROM despatch_lines dl
     JOIN sales_order_lines ul ON ul.id = dl.sales_order_line_id
     JOIN despatch_notes d ON d.despatch_no = dl.despatch_no

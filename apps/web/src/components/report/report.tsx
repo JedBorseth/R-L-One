@@ -66,6 +66,9 @@ export interface ReportColumn<T> {
   readonly priority?: 0 | 1 | 2 | 3;
 }
 
+/** Class of a column of reasons in words: it wraps, so a reason is never cut short. */
+export const whyColumn = "min-w-44 whitespace-normal";
+
 export interface ReportGrouping<T> {
   /** Rows with the same key form a group; groups sort by key (numbers in keys by value). */
   readonly key: (row: T) => string;
