@@ -13,7 +13,12 @@ import { BOX_STOPPED, type StoppedBy } from "@/lib/unread-number";
 /** One message at a time, however often the button is pressed. */
 const sayWhatStopped = (event: Event) => {
   const { box, why } = (event as CustomEvent<StoppedBy>).detail;
-  toast.error(`Check ${box} first`, { id: BOX_STOPPED, description: why });
+  // At the top: the button it stopped is at the foot of most forms, and pressed again next.
+  toast.error(`Check ${box} first`, {
+    id: BOX_STOPPED,
+    description: why,
+    position: "top-center",
+  });
 };
 
 const Toaster = ({ ...props }: ToasterProps) => {

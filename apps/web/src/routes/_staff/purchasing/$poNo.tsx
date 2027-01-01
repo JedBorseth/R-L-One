@@ -40,6 +40,7 @@ import { RecordTabs } from "@/components/app/record-tabs";
 import { AskStaff } from "@/components/asks/ask-staff";
 import { type Column, DataTable } from "@/components/data-table";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
+import { KeepOpen } from "@/components/keep-open";
 import { CustomerLink, JobLink, OrderLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
@@ -99,7 +100,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
+import { describeCause, describeExit } from "@/lib/errors";
 import {
   dateTime,
   formatDate,
@@ -110,6 +111,7 @@ import {
   formatPercent,
   price,
 } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { perWord, purchaseLineGrade, purchaseLineText, purchaseUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -130,7 +132,7 @@ export const Route = createFileRoute("/_staff/purchasing/$poNo")({
 
 function PurchaseOrderPage() {
   const { poNo } = Route.useParams();
-  const n = Number(poNo);
+  const n = recordNo(poNo);
   return (
     <ClientOnly fallback={<LoadingState />}>
       {Number.isInteger(n) && n > 0 ? <PurchaseOrderContent poNo={n} /> : <Missing poNo={poNo} />}
@@ -192,7 +194,7 @@ function PurchaseOrderContent({ poNo }: { readonly poNo: number }) {
             <EmptyMessage
               icon={CircleAlertIcon}
               title="Couldn't load this purchase order"
-              description="Check your connection and reload the page."
+              description={describeCause(cause)}
             />
           </Panel>
         </Page>
@@ -513,16 +515,24 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
         }
         onClose={() => setSending(null)}
       />
-      {canReceive && (
+      <KeepOpen when={canReceive} open={receiving}>
         <ReceiveGoodsDialog order={order} open={receiving} onOpenChange={setReceiving} />
-      )}
-      {canAddLine && <AddPoLineDialog order={order} open={adding} onOpenChange={setAdding} />}
-      {canEdit && <EditPoHeaderDialog order={order} open={editing} onOpenChange={setEditing} />}
-      {canMarkSent && (
+      </KeepOpen>
+      <KeepOpen when={canAddLine} open={adding}>
+        <AddPoLineDialog order={order} open={adding} onOpenChange={setAdding} />
+      </KeepOpen>
+      <KeepOpen when={canEdit} open={editing}>
+        <EditPoHeaderDialog order={order} open={editing} onOpenChange={setEditing} />
+      </KeepOpen>
+      <KeepOpen when={canMarkSent} open={markingSent}>
         <MarkSentDialog order={order} open={markingSent} onOpenChange={setMarkingSent} />
-      )}
-      {canCancel && <CancelPoDialog order={order} open={cancelling} onOpenChange={setCancelling} />}
-      {canUnlock && <UnlockPoDialog order={order} open={unlocking} onOpenChange={setUnlocking} />}
+      </KeepOpen>
+      <KeepOpen when={canCancel} open={cancelling}>
+        <CancelPoDialog order={order} open={cancelling} onOpenChange={setCancelling} />
+      </KeepOpen>
+      <KeepOpen when={canUnlock} open={unlocking}>
+        <UnlockPoDialog order={order} open={unlocking} onOpenChange={setUnlocking} />
+      </KeepOpen>
     </Page>
   );
 }

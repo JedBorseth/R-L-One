@@ -30,6 +30,7 @@ import {
   FileTextIcon,
   HistoryIcon,
   MoreHorizontalIcon,
+  PackageCheckIcon,
   PencilIcon,
   PlusIcon,
   PrinterIcon,
@@ -68,6 +69,7 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { ReturnCredit } from "@/components/despatch/customer-returns";
 import { BilledNotShippedPanel } from "@/components/invoices/billed-not-shipped";
 import { ItemFlags } from "@/components/item-flags";
+import { KeepOpen } from "@/components/keep-open";
 import { KitProgressPanel } from "@/components/kits/kit-progress";
 import {
   CustomerReturnLink,
@@ -85,6 +87,7 @@ import { BoardOrderedNotice } from "@/components/orders/board-ordered-notice";
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
 import { ChangeItemDialog } from "@/components/orders/change-item-dialog";
+import { CloseLineShortDialog } from "@/components/orders/close-line-short-dialog";
 import { CrossBorderBadge } from "@/components/orders/cross-border";
 import {
   addressLabel,
@@ -106,6 +109,7 @@ import {
   BoardAfterDueNotice,
   componentJobRows,
   jobLabel,
+  LatePlanNotice,
   LineJobCell,
   OrderJobSheetPanel,
   OrderLineJobsProvider,
@@ -146,6 +150,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { type PriceUnits, usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import {
   dateTime,
   daysBetween,
@@ -159,6 +164,7 @@ import {
   todayIso,
 } from "@/lib/format";
 import { palletLines, palletPriceText, palletSumText } from "@/lib/pallet-charge";
+import { recordNo } from "@/lib/record-no";
 import { boolean, recordTab, searchParams } from "@/lib/search-params";
 import { purchaseLineText } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -176,7 +182,7 @@ export const Route = createFileRoute("/_staff/orders/$orderNo")({
 
 function OrderPage() {
   const { orderNo } = Route.useParams();
-  const parsed = Number(orderNo);
+  const parsed = recordNo(orderNo);
   if (!Number.isInteger(parsed) || parsed <= 0) return <OrderNotFound orderNo={orderNo} />;
   return (
     <ClientOnly fallback={<OrderSkeleton />}>
@@ -196,13 +202,13 @@ function OrderView({ orderNo }: { readonly orderNo: number }) {
   return AsyncResult.builder(result)
     .onInitial(() => <OrderSkeleton />)
     .onErrorTag("NotFound", () => <OrderNotFound orderNo={String(orderNo)} />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Page>
         <Panel>
           <EmptyMessage
             icon={FileTextIcon}
             title="Couldn't load this order"
-            description="The server did not answer. Check your connection and reload the page."
+            description={describeCause(cause)}
           />
         </Panel>
       </Page>
@@ -449,6 +455,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
 
   const details = (
     <>
+      <LatePlanNotice lines={live} />
       <BoardAfterDueNotice lines={live} />
       <BoardOrderedNotice orderNo={order.orderNo} onlyUnpriced />
       <div className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:divide-y-0 lg:grid-cols-4 lg:divide-x [&>*]:border-border/70">
@@ -650,16 +657,16 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           {order.status !== "cancelled" && <StatusLinksPanel scope={{ orderNo: order.orderNo }} />}
           <ChargesPanel order={order} />
           <DepositsPanel order={order} />
-          {canEdit && (
-            <>
-              <EditPoDialog order={order} open={editingPo} onOpenChange={setEditingPo} />
-              <EditOrderDialog
-                order={order}
-                open={editingDelivery}
-                onOpenChange={setEditingDelivery}
-              />
-            </>
-          )}
+          <KeepOpen when={canEdit} open={editingPo}>
+            <EditPoDialog order={order} open={editingPo} onOpenChange={setEditingPo} />
+          </KeepOpen>
+          <KeepOpen when={canEdit} open={editingDelivery}>
+            <EditOrderDialog
+              order={order}
+              open={editingDelivery}
+              onOpenChange={setEditingDelivery}
+            />
+          </KeepOpen>
         </div>
       </div>
     </>
@@ -1207,6 +1214,9 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
   const { canCall } = useAccess();
   const mayRollBack = canCall("rollBackOrderLinePrices");
   const mayCancel = canCall("cancelOrderLine");
+  const [closingShort, setClosingShort] = useState(false);
+  const canCloseShort =
+    canCall("closeOrderLineShort") && line.status === "open" && line.despatchedQty > 0;
   const canRollBack =
     mayRollBack &&
     line.status === "open" &&
@@ -1327,7 +1337,13 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
               Roll back price increase…
             </DropdownMenuItem>
           )}
-          {mayCancel && (
+          {canCloseShort && (
+            <DropdownMenuItem onSelect={() => setClosingShort(true)}>
+              <PackageCheckIcon />
+              Close the rest short…
+            </DropdownMenuItem>
+          )}
+          {mayCancel && !canCloseShort && (
             <DropdownMenuItem
               variant="destructive"
               disabled={!canCancel}
@@ -1343,9 +1359,12 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {mayCancel && canCancel && (
+      <KeepOpen when={mayCancel && canCancel} open={confirming}>
         <CancelLineDialog line={line} open={confirming} onOpenChange={setConfirming} />
-      )}
+      </KeepOpen>
+      <KeepOpen when={canCloseShort} open={closingShort}>
+        <CloseLineShortDialog line={line} open={closingShort} onOpenChange={setClosingShort} />
+      </KeepOpen>
       {canBuy && (
         <RaiseOutworkDialog
           target={
@@ -1364,28 +1383,28 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
           onClose={() => setBuying(false)}
         />
       )}
-      {canAmend && (
+      <KeepOpen when={canAmend} open={amending}>
         <AmendLineDialog
           line={line}
           priceAwaited={menu.priceAwaited.has(line.id)}
           open={amending}
           onOpenChange={setAmending}
         />
-      )}
-      {canChangeItem && (
+      </KeepOpen>
+      <KeepOpen when={canChangeItem} open={changingItem}>
         <ChangeItemDialog line={line} open={changingItem} onOpenChange={setChangingItem} />
-      )}
-      {mayDescribe && line.status === "open" && (
+      </KeepOpen>
+      <KeepOpen when={mayDescribe && line.status === "open"} open={describing}>
         <LineDetailsDialog
           line={line}
           orderAddressId={menu.orderAddressId}
           open={describing}
           onOpenChange={setDescribing}
         />
-      )}
-      {canRollBack && (
+      </KeepOpen>
+      <KeepOpen when={canRollBack} open={rollingBack}>
         <RollBackDialog lines={[line]} open={rollingBack} onOpenChange={setRollingBack} />
-      )}
+      </KeepOpen>
       {jobs.length > 0 && (
         <OrderJobSheetPanel
           orderNo={line.orderNo}
@@ -1449,6 +1468,13 @@ function AmendmentRow({
 }) {
   const { unitPrice } = usePriceUnits();
   const changes: Array<string> = [];
+  // Only its note says what such a change was: the item, or the line closed short.
+  const noted =
+    a.note !== "" &&
+    a.priceOption === "keep" &&
+    a.oldQuantity === a.newQuantity &&
+    a.oldDueOn === a.newDueOn &&
+    a.oldPrice === a.newPrice;
   if (a.oldQuantity !== a.newQuantity) {
     changes.push(`Qty ${formatInteger(a.oldQuantity)} → ${formatInteger(a.newQuantity)}`);
   }
@@ -1456,7 +1482,9 @@ function AmendmentRow({
     changes.push(`Due ${formatDate(a.oldDueOn)} → ${formatDate(a.newDueOn)}`);
   }
   // Without `prices.view` the server sends no prices: say only what happened to the price.
-  if (a.oldPrice === null || a.newPrice === null) {
+  if (noted) {
+    changes.push(a.note);
+  } else if (a.oldPrice === null || a.newPrice === null) {
     changes.push(
       a.priceOption === "keep" ? "Price kept" : `Price ${priceOptionLabel[a.priceOption]}`,
     );
@@ -1475,7 +1503,7 @@ function AmendmentRow({
     job.push(`due ${formatDate(a.jobDueFrom)} → ${formatDate(a.jobDueTo)}`);
   }
   const details: Array<string> = [];
-  if (a.worksOrderNo !== null) {
+  if (a.worksOrderNo !== null && !noted) {
     details.push(
       job.length > 0
         ? `Job ${a.worksOrderNo} ${job.join(", ")}`
@@ -1508,7 +1536,9 @@ function AmendmentRow({
             ))}
           </ul>
         )}
-        {a.note && <div className="text-muted-foreground mt-0.5 text-xs italic">{a.note}</div>}
+        {a.note && !noted && (
+          <div className="text-muted-foreground mt-0.5 text-xs italic">{a.note}</div>
+        )}
       </div>
     </li>
   );
@@ -1559,14 +1589,16 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
         )
       }
     >
-      {mayEditPallets && (
+      <KeepOpen when={mayEditPallets} open={editingPallets}>
         <OrderPalletPricesDialog
           order={order}
           open={editingPallets}
           onOpenChange={setEditingPallets}
         />
-      )}
-      {mayEdit && <EditChargesDialog order={order} open={editing} onOpenChange={setEditing} />}
+      </KeepOpen>
+      <KeepOpen when={mayEdit} open={editing}>
+        <EditChargesDialog order={order} open={editing} onOpenChange={setEditing} />
+      </KeepOpen>
       {order.charges.length === 0 && pallets.length === 0 ? (
         <p className="text-muted-foreground text-sm">No extra charges.</p>
       ) : (

@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
+  atMost,
   Code,
   IsoDate,
   NonNegative,
@@ -331,7 +332,7 @@ export const UpsertOutsideProcessContractInput = Schema.Struct({
   create: Schema.optionalKey(Schema.Boolean),
   processCode: Code,
   supplierCode: AccountCode,
-  cost: NonNegative,
+  cost: NonNegative.check(atMost("price")),
   /** Default each (EAC). */
   unitCode: Schema.optionalKey(Code),
   /** Marking a supplier preferred clears the process's other preferred supplier. */

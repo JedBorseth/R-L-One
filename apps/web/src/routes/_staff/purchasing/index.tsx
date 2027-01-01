@@ -43,6 +43,7 @@ import { buildPoRows, pickColumn, poColumns } from "@/components/purchasing/po-t
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import {
   addDays,
   daysBetween,
@@ -157,12 +158,12 @@ function PurchasingContent() {
   const lines = useAtomValue(outstandingLinesAtom);
   return AsyncResult.builder(lines)
     .onInitial(() => <LoadingState />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Panel>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load purchase orders"
-          description="Check your connection and reload the page."
+          description={describeCause(cause)}
         />
       </Panel>
     ))
@@ -365,11 +366,11 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
         </DataTableToolbar>
         {AsyncResult.builder(list.result)
           .onInitial(() => <DataTableSkeleton columns={8} />)
-          .onFailure(() => (
+          .onFailure((cause) => (
             <EmptyMessage
               icon={CircleAlertIcon}
               title="Couldn't load purchase orders"
-              description="Check your connection and reload the page."
+              description={describeCause(cause)}
             />
           ))
           .onSuccess(() => (

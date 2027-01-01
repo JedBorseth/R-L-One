@@ -95,7 +95,7 @@ weaken one unless the behaviour itself goes.
 
 **`apps/e2e/tests/booking-rules.spec.ts`**
 
-- issues board before booking, books with an operator and reason, and closes out
+- issues board before booking, books with an operator and reason, and frees the overs
 
 **`apps/e2e/tests/booking-warnings.spec.ts`**
 

@@ -3,12 +3,14 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication, Forbidden } from "./Auth.ts";
 import {
+  atMost,
   Code,
   FlagIds,
   InvalidState,
   IsoDate,
   NonNegative,
   NotFound,
+  PieceCount,
   PositiveInt,
   RowId,
   StaffEmail,
@@ -364,8 +366,8 @@ export type SetTimerHelpersInput = typeof SetTimerHelpersInput.Type;
 export const StopTimerInput = Schema.Struct({
   timerId: RowId,
   /** Required to stop a run (0 when none); refused on setup and downtime. */
-  goodQty: Schema.optionalKey(NonNegative),
-  scrapQty: Schema.optionalKey(NonNegative),
+  goodQty: Schema.optionalKey(PieceCount),
+  scrapQty: Schema.optionalKey(PieceCount),
   /** Only with a scrap quantity. Optional. */
   wasteReasonCode: Schema.optionalKey(Code),
   /** As on `bookProduction`: omitted, the last operation completes once its quantity is made. */
@@ -377,7 +379,7 @@ export const StopTimerInput = Schema.Struct({
    * minutes (pauses left out), which is what is booked. Never more than it counted. A `next`
    * timer still starts at `stoppedAt`, so the time between is nobody's.
    */
-  workedMinutes: Schema.optionalKey(NonNegative),
+  workedMinutes: Schema.optionalKey(NonNegative.check(atMost("minutes"))),
   notes: Schema.optionalKey(Schema.String),
   /**
    * Start another timer on the same operation the moment this one stops: setup to run, run to

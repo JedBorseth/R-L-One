@@ -11,6 +11,7 @@ import {
   type MapStop,
   mapsRouteUrls,
   mapsStopUrl,
+  minutesText,
   RECEIPT_NOTE_MAX,
   RECEIVER_NAME_MAX,
   receiverNeeded,
@@ -42,6 +43,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { restrictionLabels } from "@/components/customers/delivery-restrictions";
 import {
   countLines,
   EmptyPalletFields,
@@ -75,7 +77,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { keepDriverPage } from "@/lib/driver-page";
-import { describeExit } from "@/lib/errors";
+import { describeCause, describeExit, wasAnswered } from "@/lib/errors";
 import { dateTime, formatNumber, formatPlace, timeOfDay, todayIso } from "@/lib/format";
 import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -219,7 +221,10 @@ export function DriverScreen({
   }, [live, account, cacheKey]);
   useCatchUp(atom, { tellOffline: true });
   const slow = useSlow(AsyncResult.isInitial(result));
-  const offline = AsyncResult.isFailure(result) || slow;
+  // The server said no: another driver's day, or no such driver. The connection is fine.
+  const refused =
+    AsyncResult.isFailure(result) && wasAnswered(result.cause) ? describeCause(result.cause) : null;
+  const offline = (AsyncResult.isFailure(result) && refused === null) || slow;
   const kept = useMemo(
     () => (offline ? cachedDay(account, cacheKey) : null),
     [offline, account, cacheKey],
@@ -393,8 +398,14 @@ export function DriverScreen({
             }}
             onCancel={() => onStopChange(undefined)}
             onSigned={async (item) => {
-              const sent = await queue.add(item);
+              // Confirmed: it is kept on the phone while it is sent, so leaving loses nothing.
               hasInk.current = false;
+              const sent = await queue.add(item).catch((error: unknown) => {
+                hasInk.current = true;
+                throw error;
+              });
+              // They went back to the stops, or to another one, while it was sending.
+              if (shownStop.current !== item.despatchNo) return;
               setScreen({
                 kind: "done",
                 trip: screen.trip,
@@ -467,7 +478,16 @@ export function DriverScreen({
         )}
 
         {screen.kind === "list" &&
-          (day === null ? (
+          (refused !== null ? (
+            <div className="bg-card space-y-3 rounded-xl p-6 text-sm">
+              <p role="alert">{refused}</p>
+              {driverParam !== undefined && (
+                <Button variant="outline" onClick={() => onDriverChange(undefined)}>
+                  Show my own stops
+                </Button>
+              )}
+            </div>
+          ) : day === null ? (
             <p className="text-muted-foreground p-6 text-center text-sm">
               {offline
                 ? "This phone has no stops kept for this day. They load once there is signal."
@@ -677,8 +697,29 @@ function TripStops({
                     <span>
                       {stop.pallets} pallet{stop.pallets === 1 ? "" : "s"}
                     </span>
-                    {stop.arriveAt && <span>ETA {stop.arriveAt}</span>}
+                    {stop.delivery ? (
+                      <span>{timeOfDay(stop.delivery.capturedAt)}</span>
+                    ) : (
+                      stop.arriveAt && <span>ETA {stop.arriveAt}</span>
+                    )}
+                    {!done && stop.lateMinutes > 0 && (
+                      <span className="text-destructive font-semibold">
+                        {minutesText(stop.lateMinutes)} late
+                      </span>
+                    )}
                   </p>
+                  {stop.restrictions.length > 0 && (
+                    <p className="mt-1 flex flex-wrap gap-1.5 text-sm font-semibold">
+                      {stop.restrictions.map((r) => (
+                        <span key={r} className="bg-warning/15 rounded px-2 py-0.5 text-xs">
+                          {restrictionLabels[r]}
+                          {trip.restrictionProblems.some(
+                            (p) => p.despatchNo === stop.despatchNo && p.restriction === r,
+                          ) && ": this truck doesn't have one"}
+                        </span>
+                      ))}
+                    </p>
+                  )}
                   {(time !== null || (stop.tags?.length ?? 0) > 0) && (
                     <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
                       {time}

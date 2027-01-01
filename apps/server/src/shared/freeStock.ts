@@ -1,3 +1,4 @@
+import { PO_SEND_STATE } from "../purchasing/sendState.ts";
 import { outstandingDeliveries } from "../sales/deliveries.ts";
 import { AT_CUSTOMER_LOCATION } from "./customerLocations.ts";
 
@@ -17,6 +18,19 @@ export const DROP_SHIP_PO = (lineId: string) => `
   JOIN purchase_orders po ON po.po_no = pol.po_no
   WHERE pol.sales_order_line_id = ${lineId} AND po.type = 'back_to_back'
     AND po.deliver_to = 'customer' AND po.status <> 'cancelled' AND pol.status <> 'cancelled'`;
+
+/**
+ * `DropShipSupply` of order line `lineId` as JSON, null when no supplier delivers it straight to
+ * the customer.
+ */
+export const DROP_SHIP_SUPPLY = (lineId: string) => `
+  (SELECT json_build_object(
+     'poNo', po.po_no,
+     'supplierName', (SELECT su.name FROM suppliers su WHERE su.code = po.supplier_code),
+     'notSent', ${PO_SEND_STATE} IS NOT DISTINCT FROM 'not_sent' AND ds.received = 0,
+     'delivered', CASE WHEN ds.closed AND ds.received > 0
+                       THEN greatest(ds.received - shipped_direct(${lineId}, NULL), 0)::float8 END)
+   FROM direct_supply(${lineId}) ds JOIN purchase_orders po ON po.po_no = ds.po_no)`;
 
 /** The free stock of part `partId`: on no job's pallets, and not already at the customer. */
 export const FREE_STOCK = (partId: string) => `

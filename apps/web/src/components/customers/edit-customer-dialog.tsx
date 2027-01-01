@@ -3,6 +3,7 @@ import {
   type CreditStatus,
   type Customer,
   type HomeOrExport,
+  MAX_NAME,
   type PipelineStage,
   regionCountryMismatch,
   regionToSave,
@@ -11,7 +12,7 @@ import {
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PencilIcon } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AskStaff } from "@/components/asks/ask-staff";
 import {
@@ -25,9 +26,11 @@ import {
   LocationText,
   locationOf,
   locationText,
+  movedPin,
 } from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
 import { RegionField, regionCheck } from "@/components/region-field";
+import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import {
@@ -94,6 +97,7 @@ const optionalEmail = Schema.String.check(
 const EditCustomerForm = Schema.Struct({
   name: Schema.String.check(
     Schema.makeFilter((s: string) => s.trim() !== "", { message: "Enter a name" }),
+    Schema.isMaxLength(MAX_NAME, { message: `At most ${MAX_NAME} characters` }),
   ),
   address: Schema.String.check(
     Schema.makeFilter((s: string) => s.split("\n").filter((l) => l.trim()).length <= 4, {
@@ -283,6 +287,63 @@ export function EditCustomerDialog({ customer }: { readonly customer: Customer }
   );
 }
 
+/** The account as the form holds it. */
+const valuesOf = (customer: Customer) => ({
+  name: customer.name,
+  address: customer.addressLines.join("\n"),
+  city: customer.city,
+  region: customer.region,
+  country: customer.country as string,
+  postcode: customer.postcode,
+  phone: customer.phone,
+  fax: customer.fax,
+  email: customer.email,
+  repCode: customer.repCode ?? NO_REP,
+  status: (customer.inactive ? "inactive" : "active") as "active" | "inactive",
+  altCode: customer.altCode,
+  classificationCode: customer.classificationCode ?? NO_CODE,
+  areaCode: customer.areaCode ?? NO_CODE,
+  marketCode: customer.marketCode ?? NO_CODE,
+  sectorCode: customer.sectorCode ?? NO_CODE,
+  enquirySourceCode: customer.enquirySourceCode ?? NO_CODE,
+  noFurtherContact: customer.sales.noFurtherContact,
+  lapsedReasonCode: customer.sales.lapsedReasonCode ?? NO_CODE,
+  pipelineStage: customer.pipelineStage ?? NO_CODE,
+  creditStatus: customer.creditStatus as CreditStatus,
+  prepayOrders: customer.prepayOrders ?? (undefined as number | undefined),
+  creditLimit: customer.creditLimit as number | undefined,
+  paymentTerms: customer.paymentTerms,
+  taxNumber: customer.taxNumber,
+  emailInvoices: customer.emailInvoices,
+  taxCode: customer.taxCode ?? "",
+  currencyCode: customer.currencyCode as string,
+  poRequired: customer.poRequired,
+  homeOrExport: customer.homeOrExport as HomeOrExport,
+  cashAccount: customer.cashAccount,
+  applyDeliveryCharge: customer.applyDeliveryCharge,
+  emailProofOfDelivery: customer.emailProofOfDelivery,
+  signedBolRequired: customer.signedBolRequired,
+  notifyBeforeShipping: customer.notifyBeforeShipping,
+  invoiceBeforeShipping: customer.invoiceBeforeShipping,
+  carrierName: customer.carrierName,
+  freightBillTo: customer.freightBillTo,
+  freightClass: customer.freightClass,
+  deliveryCode: customer.deliveryCode ?? NO_DELIVERY_CODE,
+  houseAccount: customer.houseAccount,
+  itemPrefix: customer.itemPrefix ?? "",
+  delivery: draftOf(customer),
+  zoneCode: customer.zoneCode ?? NO_CODE,
+  trailer_40ft: customer.deliveryRestrictions.includes("trailer_40ft"),
+  short_vehicle: customer.deliveryRestrictions.includes("short_vehicle"),
+  tail_lift: customer.deliveryRestrictions.includes("tail_lift"),
+  pallet_truck: customer.deliveryRestrictions.includes("pallet_truck"),
+  booking_24h: customer.deliveryRestrictions.includes("booking_24h"),
+  location: locationText(customer.location),
+  deliveryInstructions: customer.deliveryInstructions,
+  driverNote: customer.driverNote,
+  notes: customer.notes,
+});
+
 function EditCustomerFields({
   customer,
   onDone,
@@ -350,66 +411,7 @@ function EditCustomerFields({
       newRep: repCode === NO_REP ? null : repCode,
     });
 
-  /**
-   * The account as the form opened. A colleague's save reaches `customer` while the form is
-   * open: only what is changed here is sent, so theirs stays. A retired code the account still
-   * carries goes unsent too, as the server refuses one.
-   */
-  const [opened] = useState(() => ({
-    name: customer.name,
-    address: customer.addressLines.join("\n"),
-    city: customer.city,
-    region: customer.region,
-    country: customer.country as string,
-    postcode: customer.postcode,
-    phone: customer.phone,
-    fax: customer.fax,
-    email: customer.email,
-    repCode: customer.repCode ?? NO_REP,
-    status: (customer.inactive ? "inactive" : "active") as "active" | "inactive",
-    altCode: customer.altCode,
-    classificationCode: customer.classificationCode ?? NO_CODE,
-    areaCode: customer.areaCode ?? NO_CODE,
-    marketCode: customer.marketCode ?? NO_CODE,
-    sectorCode: customer.sectorCode ?? NO_CODE,
-    enquirySourceCode: customer.enquirySourceCode ?? NO_CODE,
-    noFurtherContact: customer.sales.noFurtherContact,
-    lapsedReasonCode: customer.sales.lapsedReasonCode ?? NO_CODE,
-    pipelineStage: customer.pipelineStage ?? NO_CODE,
-    creditStatus: customer.creditStatus as CreditStatus,
-    prepayOrders: customer.prepayOrders ?? (undefined as number | undefined),
-    creditLimit: customer.creditLimit as number | undefined,
-    paymentTerms: customer.paymentTerms,
-    taxNumber: customer.taxNumber,
-    emailInvoices: customer.emailInvoices,
-    taxCode: customer.taxCode ?? "",
-    currencyCode: customer.currencyCode as string,
-    poRequired: customer.poRequired,
-    homeOrExport: customer.homeOrExport as HomeOrExport,
-    cashAccount: customer.cashAccount,
-    applyDeliveryCharge: customer.applyDeliveryCharge,
-    emailProofOfDelivery: customer.emailProofOfDelivery,
-    signedBolRequired: customer.signedBolRequired,
-    notifyBeforeShipping: customer.notifyBeforeShipping,
-    invoiceBeforeShipping: customer.invoiceBeforeShipping,
-    carrierName: customer.carrierName,
-    freightBillTo: customer.freightBillTo,
-    freightClass: customer.freightClass,
-    deliveryCode: customer.deliveryCode ?? NO_DELIVERY_CODE,
-    houseAccount: customer.houseAccount,
-    itemPrefix: customer.itemPrefix ?? "",
-    delivery: draftOf(customer),
-    zoneCode: customer.zoneCode ?? NO_CODE,
-    trailer_40ft: customer.deliveryRestrictions.includes("trailer_40ft"),
-    short_vehicle: customer.deliveryRestrictions.includes("short_vehicle"),
-    tail_lift: customer.deliveryRestrictions.includes("tail_lift"),
-    pallet_truck: customer.deliveryRestrictions.includes("pallet_truck"),
-    booking_24h: customer.deliveryRestrictions.includes("booking_24h"),
-    location: locationText(customer.location),
-    deliveryInstructions: customer.deliveryInstructions,
-    driverNote: customer.driverNote,
-    notes: customer.notes,
-  }));
+  const [opened] = useState(() => valuesOf(customer));
   const fieldsOf = (value: typeof opened) => ({
     name: value.name.trim(),
     addressLines: value.address
@@ -475,7 +477,7 @@ function EditCustomerFields({
     validators: { onChange: Schema.toStandardSchemaV1(EditCustomerForm) },
     onSubmit: async ({ value }) => {
       setFormError(null);
-      const before: Record<string, unknown> = fieldsOf(opened);
+      const before: Record<string, unknown> = fieldsOf(shared.base);
       const after = fieldsOf(value);
       const terms = Object.keys(termsOf(value.delivery));
       const differs = (key: string) =>
@@ -488,10 +490,12 @@ function EditCustomerFields({
           differs(key) || together.some((group) => group.includes(key) && group.some(differs)),
       );
       if (changed.length === 0) return onDone();
+      const pin = movedPin(value, opened);
       const moving = movingTo(value.repCode);
       const move = differs("repCode") && moveFollowUps && moving.to !== null && moving.count > 0;
       const payload = decodeInput({
         code: customer.code,
+        opened: shared.changes(fieldsOf).opened,
         ...Object.fromEntries(
           // Never offered the usual number, so an empty one wasn't chosen: the server fills it in.
           changed.filter(
@@ -502,6 +506,7 @@ function EditCustomerFields({
               opened.creditStatus === "pro_forma",
           ),
         ),
+        ...pin,
         ...(move ? { moveFollowUps: true } : {}),
       });
       const keys = customerKeys(customer.code);
@@ -518,7 +523,27 @@ function EditCustomerFields({
         onDone();
         return;
       }
+      shared.refused();
       setFormError(describeCustomerError(failureOf(exit)));
+    },
+  });
+  // Where the account stands in sales is a record of its own within it.
+  const record = useMemo(() => ({ ...customer, ...customer.sales }), [customer]);
+  const shared = useSharedForm(form, {
+    record,
+    valuesOf: (from: typeof record | undefined) => valuesOf(from ?? customer),
+    names: {
+      altCode: "Alternate code",
+      country: "Country",
+      currencyCode: "Currency",
+      enquirySourceCode: "Enquiry source",
+      itemPrefix: "Item letters",
+      pipelineStage: "Stage",
+      prepayOrders: "Orders to prepay",
+      poRequired: "PO number required",
+      repCode: "Rep",
+      region: "Province / state",
+      zoneCode: "Zone",
     },
   });
 
@@ -940,11 +965,16 @@ function EditCustomerFields({
       </WideFormBody>
       <WideFormFooter
         error={
-          formError && (
-            <p role="alert" className="text-destructive">
-              {formError}
-            </p>
-          )
+          shared.notice || formError ? (
+            <>
+              {shared.notice}
+              {formError && (
+                <p role="alert" className="text-destructive">
+                  {formError}
+                </p>
+              )}
+            </>
+          ) : null
         }
       >
         <Button type="button" variant="outline" onClick={onDone}>

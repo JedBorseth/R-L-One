@@ -32,7 +32,7 @@ import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
 import { describeExit } from "@/lib/errors";
 import { stylesAtom } from "@/rpc/estimating";
 import { createSpecMutation, specsKey } from "@/rpc/specs";
-import { parseSixteenths } from "./spec-format";
+import { halfSize, parseSixteenths, sizeProblem } from "./spec-format";
 
 /** "New spec" on the spec list or a customer's page, and the dialog it opens. */
 export function NewSpecButton({ customerCode }: { readonly customerCode?: string }) {
@@ -107,12 +107,15 @@ function NewSpecForm({
   const submit = async () => {
     if (!customerCode) return setError("Choose the customer.");
     if (!description.trim()) return setError("Describe the product.");
-    const length16ths = parseSixteenths(size.length);
-    const width16ths = parseSixteenths(size.width);
-    const depth16ths = parseSixteenths(size.depth);
-    if (length16ths === undefined || width16ths === undefined || depth16ths === undefined) {
-      return setError("Enter the sizes in inches, e.g. 18.3125.");
+    const length16ths = parseSixteenths(size.length) ?? 0;
+    const width16ths = parseSixteenths(size.width) ?? 0;
+    const depth16ths = parseSixteenths(size.depth) ?? 0;
+    for (const [name, text] of Object.entries(size)) {
+      const problem = sizeProblem(text);
+      if (problem) return setError(`The ${name}: ${problem}.`);
     }
+    const half = halfSize(size.length, size.width);
+    if (half) return setError(`${half}.`);
     setPending(true);
     setError(null);
     const exit = await create({

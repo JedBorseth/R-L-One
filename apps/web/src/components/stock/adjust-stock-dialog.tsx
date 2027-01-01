@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm } from "@/components/form";
+import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,6 +24,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { formatNumber, todayIso } from "@/lib/format";
+import { surprising } from "@/lib/surprising";
 import { palletTypesAtom } from "@/rpc/specs";
 import {
   adjustStockAtom,
@@ -123,6 +125,7 @@ function AdjustStockFormBody({
   const navigate = useNavigate();
   const adjust = useAtomSet(adjustStockAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
+  const sure = useSure();
 
   const defaultValues: AdjustStockValues = {
     partId: part?.id ?? 0,
@@ -154,6 +157,12 @@ function AdjustStockFormBody({
       setServerError("Tick the box to confirm adjusting shared stock.");
       return;
     }
+    // Taking off more than a pallet holds is refused; only adding can run away.
+    const doubt =
+      value.direction === "add"
+        ? surprising(quantity, target?.physical ?? 0, (n) => `the ${n} in stock`)
+        : null;
+    if (!sure.ask(doubt)) return;
     const reference = value.reference.trim();
     const exit = await adjust({
       payload: {
@@ -376,6 +385,7 @@ function AdjustStockFormBody({
         </form.Subscribe>
 
         <FormAlert message={serverError} />
+        {sure.notice}
       </div>
 
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">

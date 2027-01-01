@@ -542,6 +542,33 @@
 }
 
 /*
+ * Ctrl-P on an ordinary screen prints the screen: its menu and bar stay out, and a table too wide
+ * for the paper wraps in smaller type instead of being cut off. Unlayered, so it wins over the
+ * utilities.
+ */
+@media print {
+  [data-slot="sidebar"],
+  [data-app-header],
+  [data-sonner-toaster] {
+    display: none;
+  }
+  [data-slot="sidebar-inset"] {
+    margin: 0;
+    box-shadow: none;
+  }
+  [data-slot="sidebar-inset"] :has(> table:not(.print-document *)) {
+    overflow: visible;
+  }
+  [data-slot="sidebar-inset"] table:not(.print-document *, [class*="print:"]) {
+    font-size: 9px;
+  }
+  [data-slot="sidebar-inset"] table:not(.print-document *) :is(th, td) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/*
  * Printed documents set in the static fonts imported above, so a print or PDF embeds real
  * TrueType outlines. Unlayered, so these win over the font utilities.
  */

@@ -122,7 +122,11 @@ export function BookToStockDialog({
   );
 }
 
-const toNumber = (text: string) => (text.trim() === "" ? 0 : Number(text));
+/** The quantity typed; 0 while it isn't a whole number yet (`useStockBooking` says so). */
+const toNumber = (text: string) => {
+  const typed = text.trim() === "" ? 0 : Number(text);
+  return Number.isInteger(typed) ? typed : 0;
+};
 
 /** Where this browser remembers "Print pallet labels" (OrderlineBOX's `printlabels`). */
 const PRINT_LABELS_KEY = "rl-one.bookToStock.printLabels";
@@ -262,6 +266,9 @@ export function useStockBooking(
         })),
   ];
   const problem =
+    (quantityText.trim() !== "" && !Number.isInteger(Number(quantityText))
+      ? "Enter a whole number: part of a box can't go into stock."
+      : null) ??
     split.problem ??
     (warnings.length > 0 && reason.trim() === "" ? "Say why this stock is going in." : null);
 

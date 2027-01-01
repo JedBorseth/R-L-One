@@ -173,7 +173,7 @@ export function AddressBlock({
 /** A tick, drawn: Inter has no ✓, which the browser takes from another font. */
 export function CheckMark() {
   return (
-    <Svg viewBox="0 0 12 12" style={{ width: p(10), height: p(16) }}>
+    <Svg viewBox="0 0 12 12" style={{ width: p(10), height: p(16), flexShrink: 0 }}>
       <Path d="M2 6.4 L4.8 9.2 L10 2.8" stroke={COLORS.foreground} strokeWidth={1.3} fill="none" />
     </Svg>
   );

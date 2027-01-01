@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AlreadyExists,
+  atMost,
   Code,
   InsufficientStock,
   InvalidState,
@@ -11,6 +12,7 @@ import {
   ListPage,
   NonNegative,
   NotFound,
+  Opened,
   PageRequest,
   Paging,
   Positive,
@@ -19,6 +21,7 @@ import {
   Sixteenths,
   UnknownReference,
   ValidationFailed,
+  within,
 } from "./Common.ts";
 import {
   minimumStockModes,
@@ -449,14 +452,14 @@ export const CustomerLocationTransferLine = Schema.Struct({
   partId: RowId,
   fromLocationCode: Code,
   toLocationCode: Code,
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
 });
 export type CustomerLocationTransferLine = typeof CustomerLocationTransferLine.Type;
 
 /** A pallet row of Adjust Pallet Stock and its new quantity (0 empties it). */
 export const PalletQuantityChange = Schema.Struct({
   palletId: RowId,
-  quantity: NonNegative,
+  quantity: NonNegative.check(atMost("quantity")),
   /** What the pallet held when the new quantity was typed: refused if that has changed since. */
   was: Schema.optionalKey(NonNegative),
 });
@@ -465,9 +468,9 @@ export type PalletQuantityChange = typeof PalletQuantityChange.Type;
 /** New pallets to add: `pallets` of `quantity` each. */
 export const NewPalletsInput = Schema.Struct({
   pallets: PositiveInt.pipe(Schema.check(Schema.isLessThanOrEqualTo(100))),
-  quantity: Positive,
+  quantity: Positive.check(atMost("quantity")),
   /** Cost per unit; defaults to a finished part's item cost, else the part's sheet cost. */
-  unitCost: Schema.optionalKey(NonNegative),
+  unitCost: Schema.optionalKey(NonNegative.check(atMost("price"))),
   locationCode: Schema.optionalKey(Code),
   palletTypeCode: Schema.optionalKey(Code),
   /** The pallets' reference; defaults to "Adjustment". */
@@ -625,23 +628,23 @@ export class StockRpcs extends RpcGroup.make(
       partNo: Schema.optionalKey(Schema.String),
       description: Schema.optionalKey(Schema.String),
       materialId: Schema.optionalKey(RowId),
-      deckle16ths: Schema.optionalKey(Sixteenths),
-      chop16ths: Schema.optionalKey(Sixteenths),
+      deckle16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
+      chop16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
       /** Roll parts: the grade, e.g. "40pt chipboard". */
       grade: Schema.optionalKey(Schema.String),
       /** Roll parts (required): width, inches. */
-      rollWidthIn: Schema.optionalKey(Positive),
+      rollWidthIn: Schema.optionalKey(Positive.check(atMost("inches"))),
       /** Roll parts (required): basis weight, lb per MSF. */
-      lbPerMsf: Schema.optionalKey(Positive),
+      lbPerMsf: Schema.optionalKey(Positive.check(atMost("weight"))),
       /** Defaults to EAC, LB for a roll (its stock is weighed). */
       unitCode: Schema.optionalKey(Code),
       isStockBoard: Schema.optionalKey(Schema.Boolean),
       /** Board parts: reusable offcuts (trim), never a stock sheet. */
       isTrim: Schema.optionalKey(Schema.Boolean),
       /** Cost per unit: per sheet for board, per lb for a roll. */
-      sheetCost: Schema.optionalKey(NonNegative),
-      minStock: Schema.optionalKey(NonNegative),
-      reorderLevel: Schema.optionalKey(NonNegative),
+      sheetCost: Schema.optionalKey(NonNegative.check(atMost("price"))),
+      minStock: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
+      reorderLevel: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
     },
     success: StockPart,
     error: Schema.Union([NotFound, UnknownReference, ValidationFailed, AlreadyExists]),
@@ -652,19 +655,20 @@ export class StockRpcs extends RpcGroup.make(
       description: Schema.optionalKey(Schema.String),
       unitCode: Schema.optionalKey(Code),
       isStockBoard: Schema.optionalKey(Schema.Boolean),
-      sheetCost: Schema.optionalKey(NonNegative),
-      minStock: Schema.optionalKey(NonNegative),
-      reorderLevel: Schema.optionalKey(NonNegative),
+      sheetCost: Schema.optionalKey(NonNegative.check(atMost("price"))),
+      minStock: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
+      reorderLevel: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
       /** Finished parts: the most to keep, not under the minimum or re-order level; null = none. */
-      maxStock: Schema.optionalKey(Schema.NullOr(Positive)),
+      maxStock: Schema.optionalKey(Schema.NullOr(Positive.check(atMost("quantity")))),
       active: Schema.optionalKey(Schema.Boolean),
       /** Roll parts only: a corrected basis weight, lb per MSF. */
-      lbPerMsf: Schema.optionalKey(Positive),
+      lbPerMsf: Schema.optionalKey(Positive.check(atMost("weight"))),
       /** Used in our warehouse (`StockPart.warehouseUse`). */
       warehouseUse: Schema.optionalKey(Schema.Boolean),
+      ...Opened,
     },
     success: StockPart,
-    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+    error: Schema.Union([InvalidState, NotFound, UnknownReference, ValidationFailed]),
   }),
   Rpc.make("listPallets", {
     payload: { ...listPalletsFilters, ...Paging },
@@ -681,14 +685,14 @@ export class StockRpcs extends RpcGroup.make(
     payload: {
       partId: RowId,
       /** Positive adds stock, negative removes it (needs `palletId`). */
-      quantityDelta: Schema.Number,
+      quantityDelta: Schema.Number.check(within("quantity")),
       /** Pallet to change; omit on a positive adjustment to put the stock on a new pallet. */
       palletId: Schema.optionalKey(RowId),
       /**
        * Cost per unit of a new pallet; defaults to a finished part's item cost (its spec's
        * costing at the quantity), else the part's sheet cost.
        */
-      unitCost: Schema.optionalKey(NonNegative),
+      unitCost: Schema.optionalKey(NonNegative.check(atMost("price"))),
       reasonCode: Schema.optionalKey(Code),
       reasonText: Schema.String,
       locationCode: Schema.optionalKey(Code),
@@ -744,7 +748,7 @@ export class StockRpcs extends RpcGroup.make(
   Rpc.make("recordWarehouseUse", {
     payload: {
       partId: RowId,
-      quantity: Positive,
+      quantity: Positive.check(atMost("quantity")),
       /** The pallet to take it from; omit to take free stock oldest pallet first. */
       palletId: Schema.optionalKey(RowId),
       /** Optional note for the stock audit, e.g. "Packing bench". */
@@ -757,7 +761,7 @@ export class StockRpcs extends RpcGroup.make(
   Rpc.make("transferStock", {
     payload: {
       palletId: RowId,
-      quantity: Positive,
+      quantity: Positive.check(atMost("quantity")),
       toPartId: RowId,
       /** Reference of the new pallet. */
       reference: Schema.optionalKey(Schema.String),
@@ -782,7 +786,7 @@ export class StockRpcs extends RpcGroup.make(
    * Board is not split: it is kept by the sheet.
    */
   Rpc.make("splitPallet", {
-    payload: { palletId: RowId, quantity: Positive },
+    payload: { palletId: RowId, quantity: Positive.check(atMost("quantity")) },
     success: StockTransferResult,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, InsufficientStock]),
   }),

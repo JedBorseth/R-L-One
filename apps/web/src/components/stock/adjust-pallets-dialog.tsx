@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
 import { ClosedDateNote } from "@/components/finance/closed-date";
+import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -36,6 +37,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { formatNumber, stockReference, text, todayIso } from "@/lib/format";
+import { surprising } from "@/lib/surprising";
 import { palletTypesAtom } from "@/rpc/specs";
 import { adjustPalletStockAtom, locationCodesAtom, reasonCodesAtom, stockKey } from "@/rpc/stock";
 import { FormAlert } from "./form-alert";
@@ -112,6 +114,7 @@ function AdjustPalletsBody({
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const sure = useSure();
 
   const save = async () => {
     setError(null);
@@ -173,6 +176,11 @@ function AdjustPalletsBody({
       setError("Tick the box to confirm adjusting shared stock.");
       return;
     }
+    const after =
+      part.physical +
+      changes.reduce((sum, c) => sum + c.quantity - c.was, 0) +
+      (count ?? 0) * (each ?? 0);
+    if (!sure.ask(surprising(after, part.physical, (n) => `the ${n} in stock`))) return;
     const reference = addReference.trim();
     setSaving(true);
     const exit = await adjust({
@@ -432,6 +440,8 @@ function AdjustPalletsBody({
         )}
 
         <FormAlert message={error} />
+
+        {sure.notice}
       </div>
 
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">

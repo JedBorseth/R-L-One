@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { type DraftDespatchSummary, HOME_PRICE_CURRENCY, tripLabel } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import type * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   AlertTriangleIcon,
@@ -63,6 +64,7 @@ import {
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import {
   addDays,
   dateTime,
@@ -342,8 +344,18 @@ const readyColumns = readyHelper.columns([
     id: "dropShipPo",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Back-to-back PO" />,
     cell: (info) => {
-      const { dropShipPoNo } = info.row.original.line;
-      return dropShipPoNo === null ? dash : <PurchaseOrderLink poNo={dropShipPoNo} />;
+      const { dropShipPoNo, dropShipSupply } = info.row.original.line;
+      if (dropShipPoNo === null) return dash;
+      return (
+        <span className="flex items-center gap-1.5">
+          <PurchaseOrderLink poNo={dropShipPoNo} />
+          {dropShipSupply?.notSent && (
+            <span title="The supplier has not been sent this PO, so nobody has asked them to ship">
+              <StatusBadge tone="warning">Not sent</StatusBadge>
+            </span>
+          )}
+        </span>
+      );
     },
     sortFn: "alphanumeric",
     meta: { label: "Back-to-back PO", priority: 1 },
@@ -777,7 +789,7 @@ function DespatchScreen() {
           <TabsContent value="ready" className="space-y-4">
             {AsyncResult.builder(linesResult)
               .onInitial(() => <DataTableSkeleton columns={7} />)
-              .onFailure(() => <FailedMessage what="the lines ready to ship" />)
+              .onFailure((cause) => <FailedMessage cause={cause} what="the lines ready to ship" />)
               .onSuccess(() => (
                 <SelectionContext.Provider value={selection}>
                   <DataTable
@@ -809,7 +821,7 @@ function DespatchScreen() {
           <TabsContent value="drafts" className="space-y-4">
             {AsyncResult.builder(draftsResult)
               .onInitial(() => <DataTableSkeleton columns={6} />)
-              .onFailure(() => <FailedMessage what="the draft notes" />)
+              .onFailure((cause) => <FailedMessage cause={cause} what="the draft notes" />)
               .onSuccess(() => (
                 <>
                   <DataTable
@@ -1023,12 +1035,18 @@ function ValueSkeleton() {
   return <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-7 w-24" />;
 }
 
-function FailedMessage({ what }: { readonly what: string }) {
+function FailedMessage({
+  what,
+  cause,
+}: {
+  readonly what: string;
+  readonly cause: Cause.Cause<unknown>;
+}) {
   return (
     <EmptyMessage
       icon={AlertTriangleIcon}
       title={`Couldn't load ${what}`}
-      description="Check your connection and reload the page."
+      description={describeCause(cause)}
     />
   );
 }

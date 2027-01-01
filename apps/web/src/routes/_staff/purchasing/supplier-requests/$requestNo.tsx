@@ -95,6 +95,7 @@ import { useSupplierCurrency } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate, formatNumber, todayIso } from "@/lib/format";
 import { cadTwin, currencySign } from "@/lib/price-twin";
+import { recordNo } from "@/lib/record-no";
 import { endOn } from "@/lib/sentence";
 import { pricedPerWords } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
@@ -135,7 +136,7 @@ function BackToRequests() {
 
 function SupplierRequestPage() {
   const { requestNo } = Route.useParams();
-  const no = Number(requestNo);
+  const no = recordNo(requestNo);
   const title = `Quote request ${requestNo}`;
   if (!Number.isInteger(no) || no <= 0) {
     return (

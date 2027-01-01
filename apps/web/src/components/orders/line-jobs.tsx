@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { OrderLineJob } from "@rl-one/domain";
+import type { LateFinish, OrderLineJob } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ExternalLinkIcon, PrinterIcon } from "lucide-react";
@@ -176,6 +176,55 @@ export function BoardAfterDueNotice({
         <p key={job.woNo}>
           Line {line.lineNo} is due {formatDate(line.dueOn)}, but the board for{" "}
           <JobLink woNo={job.woNo} /> is expected {formatDate(job.boardAfterLineDue)}.
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** "ZZ Gluer 01/05/27": where and when a job planned too late is to finish. */
+export const lateFinishText = (late: LateFinish) =>
+  `${late.machineName ?? late.machineCode ?? "its last step"} ${formatDate(late.on)}`;
+
+/**
+ * The order's lines whose jobs are planned to finish after they are due, or that are due on a day
+ * the plant is closed, said as the order is entered and at the top of it afterwards: the job is
+ * planned sooner, or the customer is asked for another date. The rule is At risk's.
+ */
+export function LatePlanNotice({
+  lines,
+}: {
+  readonly lines: ReadonlyArray<{ readonly id: number; readonly lineNo: number }>;
+}) {
+  const byLine = useOrderLineJobs();
+  const outstanding = lines.flatMap((line) =>
+    (byLine.get(line.id) ?? [])
+      .filter((job) => job.status === "open" || job.status === "in_progress")
+      .map((job) => ({ line, job })),
+  );
+  const late = outstanding.filter(({ job }) => job.lateFinish);
+  const closed = outstanding.filter(
+    ({ line, job }) =>
+      job.dueClosed && !job.orderShipped && job === ownJob(byLine.get(line.id) ?? []),
+  );
+  if (late.length === 0 && closed.length === 0) return null;
+  return (
+    <div
+      role="status"
+      data-testid="planned-after-due"
+      className="bg-critical-soft text-critical-ink grid gap-1 rounded-xl px-4 py-3 text-sm"
+    >
+      {late.map(({ line, job }) => (
+        <p key={job.woNo}>
+          Line {line.lineNo} is due {formatDate(job.dueOn)}, but job <JobLink woNo={job.woNo} /> is
+          planned to finish on {lateFinishText(job.lateFinish as LateFinish)}. Plan it sooner, or
+          agree another date with the customer.
+        </p>
+      ))}
+      {closed.map(({ line, job }) => (
+        <p key={`closed-${job.woNo}`}>
+          Line {line.lineNo} is due {formatDate(job.dueOn)},{" "}
+          {job.dueClosed === "holiday" ? "a holiday" : "a day the plant is closed"}.
         </p>
       ))}
     </div>

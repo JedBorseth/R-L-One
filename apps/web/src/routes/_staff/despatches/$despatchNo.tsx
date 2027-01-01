@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { DespatchLine } from "@rl-one/domain";
+import type { DespatchDetail, DespatchLine } from "@rl-one/domain";
 import { deliveryTimeText, FREIGHT_TERMS_LABELS } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -31,6 +31,7 @@ import { ReadyForPickup } from "@/components/despatch/ready-for-pickup";
 import { DetailList } from "@/components/detail-list";
 import { DespatchFreightDialog } from "@/components/freight/despatch-freight";
 import { ItemFlags } from "@/components/item-flags";
+import { KeepOpen } from "@/components/keep-open";
 import {
   CustomerLink,
   InvoiceLink,
@@ -47,8 +48,10 @@ import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { customsGaps, hasCustomsPage } from "@/lib/customs";
 import { date, dateTime, formatMoney, formatMoneyIn, formatPlace, qty, text } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
+import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
 import { despatchAtom } from "@/rpc/despatch";
@@ -160,6 +163,21 @@ function DirectFromSupplier({ lines }: { readonly lines: ReadonlyArray<DespatchL
   );
 }
 
+/** What its commercial invoice for customs will print blank, said before anyone prints it. */
+function CustomsGaps({ despatch }: { readonly despatch: DespatchDetail }) {
+  const gaps = customsGaps(despatch);
+  if (gaps === null) return null;
+  return (
+    <p
+      role="note"
+      className="bg-warning-soft text-warning-ink rounded-lg px-3.5 py-2.5 text-sm"
+      data-testid="customs-gaps"
+    >
+      This ships outside Canada, and its commercial invoice for customs is not complete. {gaps}
+    </p>
+  );
+}
+
 /** For a number that is nobody's: what it is and where to look. */
 const missing = (no: string | number) => ({
   kind: "BOL",
@@ -169,7 +187,7 @@ const missing = (no: string | number) => ({
 
 function DespatchNotePage() {
   const { despatchNo } = Route.useParams();
-  const no = Number(despatchNo);
+  const no = recordNo(despatchNo);
   if (!Number.isInteger(no) || no <= 0) {
     return <RecordNotFound {...missing(despatchNo)} />;
   }
@@ -279,38 +297,39 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
               </div>
             }
           >
-            {mayCorrect && d.status === "confirmed" && (
+            <KeepOpen when={mayCorrect && d.status === "confirmed"} open={correcting}>
               <CorrectDespatchDialog despatch={d} open={correcting} onOpenChange={setCorrecting} />
-            )}
-            {mayChangeDelivery && (
+            </KeepOpen>
+            <KeepOpen when={mayChangeDelivery} open={changingDelivery}>
               <DespatchDeliveryDialog
                 despatch={d}
                 open={changingDelivery}
                 onOpenChange={setChangingDelivery}
               />
-            )}
-            {freightEditable && (
+            </KeepOpen>
+            <KeepOpen when={freightEditable} open={changingFreight}>
               <DespatchFreightDialog
                 despatch={d}
                 open={changingFreight}
                 onOpenChange={setChangingFreight}
               />
-            )}
-            {mayReturn && d.status === "confirmed" && (
+            </KeepOpen>
+            <KeepOpen when={mayReturn && d.status === "confirmed"} open={returning}>
               <RecordReturnDialog
                 despatch={d}
                 returns={returns}
                 open={returning}
                 onOpenChange={setReturning}
               />
-            )}
-            {mayCancel && (
+            </KeepOpen>
+            <KeepOpen when={mayCancel} open={cancelling}>
               <CancelDespatchDialog despatch={d} open={cancelling} onOpenChange={setCancelling} />
-            )}
+            </KeepOpen>
             <BolJobsLeftOpen despatch={d} />
             <DeliveryProblemPanel despatch={d} />
             <ReadyForPickup despatch={d} />
             {d.status === "confirmed" && <DirectFromSupplier lines={d.lines} />}
+            {d.status === "confirmed" && hasCustomsPage(d) && <CustomsGaps despatch={d} />}
             <RecordTabs
               kind="despatch"
               recordKey={d.despatchNo}
@@ -330,11 +349,18 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                               </span>,
                             ],
                             ["Ship date", date(d.despatchDate)],
-                            ["Delivery", deliveryMethodText(d.deliveryMethod, d.haulier)],
+                            [
+                              "Delivery",
+                              deliveryMethodText(d.deliveryMethod, d.haulier, d.supplierDelivers),
+                            ],
                             [
                               "Trip",
                               d.tripNo === null ? (
-                                "Not on a trip"
+                                d.supplierDelivers ? (
+                                  "None: the supplier delivers it"
+                                ) : (
+                                  "Not on a trip"
+                                )
                               ) : (
                                 <TripLink key="t" tripNo={d.tripNo} tripDate={d.tripDate} />
                               ),
@@ -372,6 +398,14 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                                     .join("\n")
                                 : "Account address",
                             ],
+                            ...(d.addressChangedSince
+                              ? [
+                                  [
+                                    "Address",
+                                    "Changed since this went: the BOL keeps where it was sent",
+                                  ] as const,
+                                ]
+                              : []),
                             [
                               "Invoice",
                               d.invoiceNo ? (
@@ -399,6 +433,9 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                                 ? `${d.freight.description}${d.freight.amount === null ? "" : ` · ${formatMoneyIn(d.freight.amount, invoiceIn(d))}`}${d.freight.method === "manual" ? " (typed)" : ""}`
                                 : "None",
                             ],
+                            ...(d.freightReason
+                              ? [["Why freight is billed", d.freightReason] as const]
+                              : []),
                             ["Lines", d.lineCount],
                             ["Total quantity", qty(d.totalQuantity)],
                             [

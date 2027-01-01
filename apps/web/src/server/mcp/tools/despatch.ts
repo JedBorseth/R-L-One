@@ -128,7 +128,8 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
     title: "What shipped, and was it on time",
     description:
       "Shipped lines, newest first: item, order, customer PO, quantity, value, due date and " +
-      "timing (early, on_time or late, the ship date against the due date as it stands now) " +
+      "timing (early, on_time, late or not_delivered: the day the customer took it, else the ship " +
+      "date, against the due date as it stands now; a refused load is never on time) " +
       "with daysLate. lateOnly: true gives only the late ones. Filter by customerCode, orderNo, " +
       "dates (from, to), styleNo or boughtInOnly; cancelled shipments are left out unless " +
       "includeCancelled. Rows stop at limit (50): raise it, or use a shorter range, before " +

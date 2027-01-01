@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { NeedsRole } from "@/components/app/needs-role";
+import { KeepOpen } from "@/components/keep-open";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { AmendInvoiceDialog, canAmendInvoice } from "./amend-invoice-dialog";
@@ -92,28 +93,36 @@ export function InvoiceActions({
           Void
         </Button>
       )}
-      {editable && (
+      <KeepOpen
+        when={editable}
+        open={dialog === "edit"}
+        movedOn={`Invoice ${invoice.invoiceNo} was ${invoice.status} while you had it open, so it can't be edited here any more. What you typed is still here to copy.${
+          canAmendInvoice(invoice)
+            ? " Close this, then press Amend to change it with a reason."
+            : ""
+        }`}
+      >
         <EditInvoiceDialog
           invoice={invoice}
           open={dialog === "edit"}
           onOpenChange={(open) => setDialog(open ? "edit" : null)}
         />
-      )}
-      {holdable && (
+      </KeepOpen>
+      <KeepOpen when={holdable} open={dialog === "hold"}>
         <InvoiceHoldDialog
           invoiceNo={invoice.invoiceNo}
           open={dialog === "hold"}
           onOpenChange={(open) => setDialog(open ? "hold" : null)}
         />
-      )}
-      {amendable && (
+      </KeepOpen>
+      <KeepOpen when={amendable} open={dialog === "amend"}>
         <AmendInvoiceDialog
           invoice={invoice}
           open={dialog === "amend"}
           onOpenChange={(open) => setDialog(open ? "amend" : null)}
         />
-      )}
-      {credit && (
+      </KeepOpen>
+      <KeepOpen when={credit} open={dialog === "credit"}>
         <CreditNoteDialog
           invoice={invoice}
           open={dialog === "credit"}
@@ -123,14 +132,14 @@ export function InvoiceActions({
             onCredited(no);
           }}
         />
-      )}
-      {voidable && (
+      </KeepOpen>
+      <KeepOpen when={voidable} open={dialog === "void"}>
         <VoidInvoiceDialog
           invoice={invoice}
           open={dialog === "void"}
           onOpenChange={(open) => setDialog(open ? "void" : null)}
         />
-      )}
+      </KeepOpen>
     </>
   );
 }

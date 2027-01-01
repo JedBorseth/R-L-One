@@ -48,6 +48,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern } from "../customers/sqlHelpers.ts";
 import { References } from "../shared/index.ts";
+import { refuseChanged } from "../shared/openedWith.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { copyStyle } from "./copyStyle.ts";
 import { replaceBands } from "./priceHistory.ts";
@@ -274,7 +275,7 @@ export class EstimatingRepo extends Context.Service<
     ) => Effect.Effect<Material, AlreadyExists | NotFound>;
     readonly updateMaterial: (
       input: UpdateMaterialInput,
-    ) => Effect.Effect<Material, AlreadyExists | NotFound>;
+    ) => Effect.Effect<Material, AlreadyExists | InvalidState | NotFound>;
     readonly addStandardMaterials: (
       input: AddStandardMaterialsInput,
     ) => Effect.Effect<ReadonlyArray<Material>, NotFound | ValidationFailed>;
@@ -298,7 +299,9 @@ export class EstimatingRepo extends Context.Service<
     readonly createMachine: (
       input: CreateMachineInput,
     ) => Effect.Effect<Machine, AlreadyExists | Errors>;
-    readonly updateMachine: (input: UpdateMachineInput) => Effect.Effect<Machine, Errors>;
+    readonly updateMachine: (
+      input: UpdateMachineInput,
+    ) => Effect.Effect<Machine, Errors | InvalidState>;
 
     readonly listCalendarDays: (
       query: CalendarQuery,
@@ -704,23 +707,24 @@ export class EstimatingRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      const updateMaterial = Effect.fn("EstimatingRepo.updateMaterial")(function* (
-        input: UpdateMaterialInput,
-      ) {
-        const before = yield* getMaterial(input.id);
-        if (input.fluteCode) yield* requireFlute(input.fluteCode);
-        const renamed = input.grade !== undefined && input.grade !== before.grade;
-        if (renamed && (yield* gradeTaken(input.grade, input.id))) {
-          return yield* new AlreadyExists({ entity: "Material", key: input.grade });
-        }
-        const patch = { ...toColumns(input, materialColumns), ...combinationColumn(input) };
-        if (Object.keys(patch).length > 0) {
-          yield* sql`UPDATE materials SET ${sql.update(patch)} WHERE id = ${input.id}`.pipe(
-            Effect.orDie,
-          );
-        }
-        return yield* getMaterial(input.id);
-      });
+      const updateMaterial = Effect.fn("EstimatingRepo.updateMaterial")(
+        function* (input: UpdateMaterialInput) {
+          yield* sql`SELECT id FROM materials WHERE id = ${input.id} FOR UPDATE`;
+          const before = yield* getMaterial(input.id);
+          yield* refuseChanged({ entity: "Material", key: before.grade }, input, before);
+          if (input.fluteCode) yield* requireFlute(input.fluteCode);
+          const renamed = input.grade !== undefined && input.grade !== before.grade;
+          if (renamed && (yield* gradeTaken(input.grade, input.id))) {
+            return yield* new AlreadyExists({ entity: "Material", key: input.grade });
+          }
+          const patch = { ...toColumns(input, materialColumns), ...combinationColumn(input) };
+          if (Object.keys(patch).length === 0) return before;
+          yield* sql`UPDATE materials SET ${sql.update(patch)} WHERE id = ${input.id}`;
+          return yield* getMaterial(input.id);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
       // -- Supplier materials ---------------------------------------------------------
 
@@ -1006,19 +1010,21 @@ export class EstimatingRepo extends Context.Service<
         return yield* getMachine(input.code);
       });
 
-      const updateMachine = Effect.fn("EstimatingRepo.updateMachine")(function* (
-        input: UpdateMachineInput,
-      ) {
-        const before = yield* getMachine(input.code);
-        const { patch, alternates } = yield* machinePatch(input.code, input, before);
-        yield* Effect.gen(function* () {
+      const updateMachine = Effect.fn("EstimatingRepo.updateMachine")(
+        function* (input: UpdateMachineInput) {
+          yield* sql`SELECT code FROM machines WHERE code = ${input.code} FOR UPDATE`;
+          const before = yield* getMachine(input.code);
+          yield* refuseChanged({ entity: "Machine", key: input.code }, input, before);
+          const { patch, alternates } = yield* machinePatch(input.code, input, before);
           if (Object.keys(patch).length > 0) {
             yield* sql`UPDATE machines SET ${sql.update(patch)} WHERE code = ${input.code}`;
           }
           if (alternates !== undefined) yield* saveAlternates(input.code, alternates);
-        }).pipe(sql.withTransaction, Effect.orDie);
-        return yield* getMachine(input.code);
-      });
+          return yield* getMachine(input.code);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
       // -- Calendar -------------------------------------------------------------------
 

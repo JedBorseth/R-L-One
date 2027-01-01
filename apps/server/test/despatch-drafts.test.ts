@@ -187,7 +187,9 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
         status: "confirmed",
       });
       expect(despatch.invoiceNo).not.toBeNull();
-      expect(despatch.lines[0]).toMatchObject({ quantity: 55, palletCount: 2, dropShip: false });
+      // The 2 pallets drafted were of 50: loaded otherwise, the BOL goes by the one it lists.
+      expect(despatch.lines[0]).toMatchObject({ quantity: 55, palletCount: null, dropShip: false });
+      expect(despatch.lines[0]!.pallets).toHaveLength(1);
       expect(yield* palletQty(palletId)).toBe(5);
 
       const confirmed = yield* client.getDraftDespatch({ draftNo: draft.draftNo });
@@ -404,6 +406,7 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
 
       const despatch = yield* client.createDespatch({
         customerCode: line.customerCode as never,
+        supplierHasOrder: true,
         lines: [{ salesOrderLineId: line.lineId, quantity: 100, dropShip: true }],
       });
       expect(despatch.lines[0]).toMatchObject({

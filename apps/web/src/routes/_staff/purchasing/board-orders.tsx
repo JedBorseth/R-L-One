@@ -16,7 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
+import { describeCause, describeExit } from "@/lib/errors";
 import { date, dateTime, formatInteger, formatNumber } from "@/lib/format";
 import { boolean, code, literal, searchParams } from "@/lib/search-params";
 import {
@@ -197,11 +197,11 @@ function BoardOrderList({
     >
       {AsyncResult.builder(result)
         .onInitial(() => <Skeleton className="h-40 rounded-lg" />)
-        .onFailure(() => (
+        .onFailure((cause) => (
           <EmptyMessage
             icon={CircleAlertIcon}
             title="Couldn't load the board orders"
-            description="Check your connection and reload the page."
+            description={describeCause(cause)}
           />
         ))
         .onSuccess(() => (

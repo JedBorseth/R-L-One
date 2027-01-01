@@ -22,7 +22,9 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { withPin } from "../shared/addressPin.ts";
 import { References } from "../shared/index.ts";
+import { refuseChanged } from "../shared/openedWith.ts";
 
 const decodeSuppliers = Schema.decodeUnknownEffect(Schema.Array(Supplier));
 const decodeContacts = Schema.decodeUnknownEffect(Schema.Array(SupplierContact));
@@ -77,7 +79,7 @@ export class SupplierRepo extends Context.Service<
     ) => Effect.Effect<Supplier, AlreadyExists | UnknownReference, CurrentUser>;
     readonly update: (
       input: UpdateSupplierInput,
-    ) => Effect.Effect<Supplier, NotFound | UnknownReference>;
+    ) => Effect.Effect<Supplier, InvalidState | NotFound | UnknownReference>;
     /** Change the code; foreign keys cascade it to every record that uses it. */
     readonly rename: (
       input: RenameSupplierInput,
@@ -93,7 +95,7 @@ export class SupplierRepo extends Context.Service<
     ) => Effect.Effect<SupplierContact, NotFound>;
     readonly updateContact: (
       input: UpdateSupplierContactInput,
-    ) => Effect.Effect<SupplierContact, NotFound>;
+    ) => Effect.Effect<SupplierContact, InvalidState | NotFound>;
     readonly deleteContact: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
 
     readonly listAddresses: (input: {
@@ -107,7 +109,7 @@ export class SupplierRepo extends Context.Service<
     ) => Effect.Effect<SupplierAddress, NotFound>;
     readonly updateAddress: (
       input: UpdateSupplierAddressInput,
-    ) => Effect.Effect<SupplierAddress, NotFound>;
+    ) => Effect.Effect<SupplierAddress, InvalidState | NotFound>;
     /** Refused once a purchase order uses the address. */
     readonly deleteAddress: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
   }
@@ -241,17 +243,23 @@ export class SupplierRepo extends Context.Service<
         return (yield* findSupplier(input.code))!;
       });
 
-      const update = Effect.fn("SupplierRepo.update")(function* (input: UpdateSupplierInput) {
-        yield* checkCodes(input);
-        const columns = columnsOf(input, ["code"]);
-        if (Object.keys(columns).length > 0) {
+      const update = Effect.fn("SupplierRepo.update")(
+        function* (input: UpdateSupplierInput) {
+          yield* ensureSupplier(input.code, true);
+          const current = yield* get(input.code);
+          yield* refuseChanged({ entity: "Supplier", key: input.code }, input, current);
+          yield* checkCodes(input);
+          const columns = columnsOf(withPin(input, current), ["code", "opened"]);
+          if (Object.keys(columns).length === 0) return current;
           yield* sql`
             UPDATE suppliers SET ${sql.update(columns)}, updated_at = now()
             WHERE code = ${input.code}
-          `.pipe(Effect.orDie);
-        }
-        return yield* get(input.code);
-      });
+          `;
+          return yield* get(input.code);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
       const rename = Effect.fn("SupplierRepo.rename")(
         function* (input: RenameSupplierInput) {
@@ -320,7 +328,12 @@ export class SupplierRepo extends Context.Service<
             yield* ensureSupplier(owner.supplierCode, true);
             yield* clearMain(owner.supplierCode, input.id);
           }
-          const columns = columnsOf(input, ["id"]);
+          yield* sql`SELECT id FROM supplier_contacts WHERE id = ${input.id} FOR UPDATE`;
+          const current = yield* findContact(input.id);
+          if (!current) return yield* notFound("SupplierContact", input.id);
+          const about = { entity: "SupplierContact", key: String(input.id) };
+          yield* refuseChanged(about, input, current);
+          const columns = columnsOf(input, ["id", "opened"]);
           if (Object.keys(columns).length > 0) {
             yield* sql`UPDATE supplier_contacts SET ${sql.update(columns)} WHERE id = ${input.id}`.pipe(
               Effect.orDie,
@@ -382,19 +395,21 @@ export class SupplierRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      const updateAddress = Effect.fn("SupplierRepo.updateAddress")(function* (
-        input: UpdateSupplierAddressInput,
-      ) {
-        const columns = columnsOf(input, ["id"]);
-        if (Object.keys(columns).length > 0) {
-          yield* sql`UPDATE supplier_addresses SET ${sql.update(columns)} WHERE id = ${input.id}`.pipe(
-            Effect.orDie,
-          );
-        }
-        const address = yield* findAddress(input.id);
-        if (!address) return yield* notFound("SupplierAddress", input.id);
-        return address;
-      });
+      const updateAddress = Effect.fn("SupplierRepo.updateAddress")(
+        function* (input: UpdateSupplierAddressInput) {
+          yield* sql`SELECT id FROM supplier_addresses WHERE id = ${input.id} FOR UPDATE`;
+          const address = yield* findAddress(input.id);
+          if (!address) return yield* notFound("SupplierAddress", input.id);
+          const about = { entity: "SupplierAddress", key: String(input.id) };
+          yield* refuseChanged(about, input, address);
+          const columns = columnsOf(withPin(input, address), ["id", "opened"]);
+          if (Object.keys(columns).length === 0) return address;
+          yield* sql`UPDATE supplier_addresses SET ${sql.update(columns)} WHERE id = ${input.id}`;
+          return (yield* findAddress(input.id))!;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
       const deleteAddress = Effect.fn("SupplierRepo.deleteAddress")(function* (id: number) {
         const rows = yield* sql`DELETE FROM supplier_addresses WHERE id = ${id} RETURNING id`.pipe(

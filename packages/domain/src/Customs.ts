@@ -74,6 +74,8 @@ export type CustomsLine = typeof CustomsLine.Type;
 /** What a BOL's commercial invoice for customs says. */
 export const DespatchCustoms = Schema.Struct({
   destinationCountry: Country,
+  /** The customer's tax number, who imports the goods; "" when nobody recorded it. */
+  importerTaxNo: Schema.optionalKey(Schema.String),
   /** The orders' currency; every value is in it. */
   currencyCode: Schema.String,
   lines: Schema.Array(CustomsLine),

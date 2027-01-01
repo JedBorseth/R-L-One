@@ -72,6 +72,7 @@ import { uploadAttachmentFile } from "@/rpc/attachments";
 import { complaintsKey, linkComplaintAtom } from "@/rpc/complaints";
 import { customerAtom } from "@/rpc/customers";
 import { enterSalesOrderAtom, orderEntryKeys, orderItemsQuery } from "@/rpc/order-entry";
+import { BoardAfterDueNotice, LatePlanNotice, OrderLineJobsProvider } from "../line-jobs";
 import { Labelled } from "./line-card";
 import { isDate } from "./line-draft";
 import { LinesEditor } from "./lines-editor";
@@ -814,6 +815,10 @@ function OrderEntered({
           .
         </p>
       )}
+      <OrderLineJobsProvider orderNo={order.orderNo}>
+        <LatePlanNotice lines={order.lines} />
+        <BoardAfterDueNotice lines={order.lines} />
+      </OrderLineJobsProvider>
       <BoardOrderedNotice orderNo={order.orderNo} />
       <Panel title="Lines">
         <ul className="divide-border/70 -my-2 divide-y text-sm">

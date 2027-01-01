@@ -3,6 +3,7 @@ import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/pr
 import { BackToFloor, BackToJob } from "@/components/production/job-sheet-print";
 import type { LabelAddress, LabelOptions } from "@/components/production/pallet-label-run";
 import { PalletLabelsPrint } from "@/components/production/pallet-labels";
+import { recordNo } from "@/lib/record-no";
 import { onlyParams } from "@/lib/search-params";
 
 /**
@@ -55,7 +56,7 @@ function PalletLabelsPage() {
   const { woNo } = Route.useParams();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const no = Number(woNo);
+  const no = recordNo(woNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <PrintShell title="Pallet labels" back={<BackToJob woNo={null} />}>

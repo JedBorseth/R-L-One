@@ -1636,16 +1636,21 @@ file is named "Packing slip <no>", so nothing in the file names RL Packaging eit
 **The old system** lets the shipper tick any line complete on the despatch row (`PCKt009`,
 `PCKt004`), and type over its customer PO, which saves on the order line.
 
-**RL One** offers the tick (**Close … short**) when less ships than the line owes, but not while
+**RL One** asks when less ships than the line owes, and does not ship until it is answered: the
+rest will follow (it says what will bring it: stock, an open job, a PO, or nothing yet), or the line
+closes short. Neither is picked for the shipper. It does not ask while
 other call-offs of the line are still to deliver, which closing it would drop; the server refuses
-that too. The shipper can type a customer PO only on a line that has none; one it has is changed on
+that too. A line left open can be closed later from its menu on the order (**Close the rest
+short…**, `closeOrderLineShort`), which ends its job as cancelling the line would, keeps the quantity
+ordered, and records it in the line's history. While a line is open with nothing in stock and nothing
+coming, the customer's page says "To be confirmed" for the rest, not the line's due date. The shipper can type a customer PO only on a line that has none; one it has is changed on
 the order, by someone who may edit orders. The PO is saved on the order line in the shipment's
 own transaction, so the BOL and its invoice carry it, and on the order as well when it is the
 only line, so the order list finds it. On a draft it is saved at once and stays
 if the draft is cancelled, because it is the order's fact, not the draft's.
 
 Why: a run often comes out a little short, and the line would stay open and owed until somebody
-amended the order. A missing PO is found when the goods go out, but overwriting one on file
+amended the order. As a tick it was missed, and the order stayed open by accident. A missing PO is found when the goods go out, but overwriting one on file
 would change what sales agreed with the customer. `fillCustomerPo`
 (`apps/server/src/despatch/fillCustomerPo.ts`), `completeLine` on the despatch and draft lines.
 
@@ -1671,7 +1676,9 @@ per despatch, it needs a field of its own on the customer. `create-despatch-dial
 its share of the despatch's net weight (gross when no net was keyed) by quantity; a despatch
 with no weight shows none. A line's on-time result is early, on time or late against its due
 date (a call-off instalment's own date), and the history's on-time share counts early and on
-time together, as the morning numbers do.
+time together, as the morning numbers do. It goes by the day the customer took the goods when a
+delivery is recorded, where the old system only knows the ship date; a refused or undelivered load is
+not on time ([sales.md](sales.md#moved-dates)).
 
 Why: specs carry no weight per box, and staff key the consignment's weight when they despatch.
 `DespatchHistory.list`.
@@ -1732,6 +1739,19 @@ happens; whether it should be is with the owner.
 Why: one despatch screen for everything that ships, and drop-ship without receiving stock RL
 never held (docs/quote-to-invoice-gaps.md 5.9). The PO line stays open until it is received
 or completed on the PO, as before.
+
+## A drop-ship bills what the supplier delivered
+
+**The old system** bills a back-to-back despatch for the quantity keyed on it, whatever the supplier
+sent.
+
+**RL One** lowers the pending invoice to what was received once the supplier's PO line is closed short,
+with an amendment that says so, and asks for a credit when the invoice was already issued. It only warns
+while the PO is open, because the rest may still come. Shipping direct on a PO that was never sent asks
+for a tick that the supplier has the order.
+
+Why: a drop-ship received short was billed in full, twice in one week of testing. `billArrived.ts`,
+[transport.md](transport.md) ("Shipped direct").
 
 ## A drop-shipped PO is received without stock
 
@@ -2358,7 +2378,10 @@ the job on the last booking cannot also close the line, or the stock about to sh
 written off; nor can completing it by hand, for a blanket line's stock waits on the job's
 pallets for months. So the line closes when nothing is left to ship. A line that ships short is
 closed on the shipment ("Closing a line short, and a missing PO, while shipping"), or by amending
-its quantity to what shipped. Migration `20261220110000_booking_rules.sql`;
+its quantity to what shipped. What a finished job still holds once its line has closed was made over
+the order, so it becomes free stock by itself: as the last shipment closes the line, or as the job
+finishes after it (`freeOvers`, `madeStock.ts`). Cancelling that BOL holds it for the job again. While
+the job is open nothing moves: completing it asks, waste or stock. Migration `20261220110000_booking_rules.sql`;
 `BookingService`, `WorksOrderRepo.complete`.
 
 ## Board issued costs the job

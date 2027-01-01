@@ -159,6 +159,8 @@ export const DeliveryBoardTrip = Schema.Struct({
    * staff without `contacts.view`.
    */
   route: Schema.Array(RouteStop),
+  /** Its driver or truck is on another trip then, or it is back after trucks should be. */
+  warnings: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type DeliveryBoardTrip = typeof DeliveryBoardTrip.Type;
 

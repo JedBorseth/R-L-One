@@ -42,6 +42,7 @@ import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, formatMoneyIn, qty, text } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { countWord } from "@/lib/units";
 import { purchasingKey } from "@/rpc/purchasing";
@@ -342,7 +343,7 @@ function SupplierInvoicePage() {
   const canPost = access.canCall("markPurchaseInvoicesPosted");
   const canCredit = access.canCall("recordSupplierCredit");
   const { id } = Route.useParams();
-  const number = Number(id);
+  const number = recordNo(id);
   if (!Number.isInteger(number) || number <= 0) {
     return (
       <Page title="Supplier invoice">

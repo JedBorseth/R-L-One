@@ -76,7 +76,13 @@ import {
 } from "./spec-board-combination";
 import { type BoardSource, boardPatch, SpecBoardPicker } from "./spec-board-picker";
 import { closureLabel, handHolesLabel, jointLabel, printLabel, shroudLabel } from "./spec-detail";
-import { formatSixteenths, InchesField, parseSixteenths, sixteenthsText } from "./spec-format";
+import {
+  formatSixteenths,
+  halfSize,
+  InchesField,
+  parseSixteenths,
+  sixteenthsText,
+} from "./spec-format";
 import { InPlaceNotice } from "./spec-in-place";
 import { OrderSheetPanel, useSheetSizeSetup } from "./spec-order-sheet";
 import { ProductionSheetPlanner } from "./spec-production-sheet";
@@ -657,6 +663,11 @@ function SpecDesignFields({
       // changed: in place, a figure is checked when it changes.
       const checks = (...fields: ReadonlyArray<keyof SpecDesignPatch>) =>
         !inPlace || fields.some((field) => field in design);
+      const half = halfSize(value.length, value.width);
+      if (checks("length16ths", "width16ths") && half !== undefined) {
+        setFormError(`${half}.`);
+        return;
+      }
       const sheetDeckle = sixteenths(value.sheetDeckle);
       const sheetChop = sixteenths(value.sheetChop);
       if (

@@ -75,6 +75,8 @@ never changes a tax code by itself: change the lines here, and the customer's co
 
 ## Good to know
 
+- If somebody issues the invoice while you are editing it, the form stays open and says so. Copy what
+  you typed, close it and press **Amend** ([amend an issued invoice](amend-an-issued-invoice.md)).
 - A line added with **Add charge** has a **Take off line …** button (×) at its end until the invoice is issued.
   The lines the shipment raised can't be taken off: set the price to 0 to bill nothing for one.
 - Adding a charge here doesn't touch the order: a one-off charge still on the order goes on its

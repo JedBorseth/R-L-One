@@ -32,6 +32,7 @@ import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, qty, text } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { parseBoardPartNo, purchaseLineText } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
@@ -174,7 +175,7 @@ function GoodsReceiptPage() {
   const canReturn = access.canCall("returnToSupplier");
   const showCosts = access.can("costs.view");
   const { grnNo } = Route.useParams();
-  const number = Number(grnNo);
+  const number = recordNo(grnNo);
   if (!Number.isInteger(number) || number <= 0) {
     return (
       <Page title="Goods receipt">

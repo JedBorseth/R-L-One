@@ -58,6 +58,7 @@ import { ItemFlags } from "@/components/item-flags";
 import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
 import { CustomerLink, DespatchLink, OrderRef, SpecLink } from "@/components/links";
 import { OutdatedVersionNotices } from "@/components/orders/item-version-notices";
+import { lateFinishText } from "@/components/orders/line-jobs";
 import { DateMoveNote, NewDateDialog } from "@/components/orders/new-date";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
@@ -153,6 +154,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, price } from "@/lib/format";
 import { jobCostGap } from "@/lib/job-cost-gap";
+import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { inchText } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -181,7 +183,7 @@ export const Route = createFileRoute("/_staff/production/$woNo")({
 
 function JobPage() {
   const { woNo } = Route.useParams();
-  const number = Number(woNo);
+  const number = recordNo(woNo);
   const valid = Number.isInteger(number) && number > 0;
   return (
     <Page>
@@ -707,6 +709,18 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           className="bg-warning-soft text-warning-ink rounded-xl px-4 py-3 text-sm"
         >
           <DateMoveNote move={job.dateMove} className="text-sm" />
+        </div>
+      )}
+      {job.lateFinish && (
+        <div
+          role="status"
+          data-testid="planned-after-due"
+          className="bg-critical-soft text-critical-ink flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
+        >
+          <TriangleAlertIcon className="size-4 shrink-0" />
+          <span className="flex-1">
+            Due {formatDate(job.dueOn)}, but planned to finish on {lateFinishText(job.lateFinish)}.
+          </span>
         </div>
       )}
       <RedoNotice redo={job.redoFor} />

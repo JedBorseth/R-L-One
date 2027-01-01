@@ -28,6 +28,7 @@ import { useHighlightedRow } from "@/hooks/use-highlighted-row";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { useCountEmptySearch } from "@/lib/analytics";
+import { describeCause } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
@@ -354,7 +355,7 @@ function ItemList({
     <CommandList>
       <CommandEmpty className="px-4">
         {AsyncResult.isFailure(result)
-          ? "Couldn't load the items. Check your connection and try again."
+          ? `Couldn't load the items. ${describeCause(result.cause)}`
           : !AsyncResult.isSuccess(result)
             ? "Loading items…"
             : settled

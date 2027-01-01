@@ -13,6 +13,7 @@ import {
 } from "@/components/trips/pdf/trip-pdf-doc";
 import { useTripPdf } from "@/components/trips/pdf/use-trip-pdf";
 import { Button } from "@/components/ui/button";
+import { recordNo } from "@/lib/record-no";
 import { literal, searchParams } from "@/lib/search-params";
 import { tripSheetAtom } from "@/rpc/trips";
 
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/_staff/trips/$tripNo/print")({
 function TripPrintPage() {
   const { tripNo } = Route.useParams();
   const { doc = "drop" } = Route.useSearch();
-  const no = Number(tripNo);
+  const no = recordNo(tripNo);
   const title = `${TRIP_DOCUMENT_TITLES[doc]} ${Number.isInteger(no) ? tripLabel(no) : ""}`;
   const back = <BackToTrips />;
   if (!Number.isInteger(no) || no <= 0) {

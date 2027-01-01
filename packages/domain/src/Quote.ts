@@ -8,12 +8,14 @@ import { BoardSupplierPreference } from "./BoardSupplierRules.ts";
 import {
   AccountCode,
   AlreadyExists,
+  atMost,
   Code,
   FlagIds,
   InvalidState,
   IsoDate,
   ListPage,
   ListSort,
+  limited,
   NonNegative,
   NonNegativeInt,
   NotFound,
@@ -27,6 +29,7 @@ import {
   StaffEmail,
   UnknownReference,
   ValidationFailed,
+  within,
 } from "./Common.ts";
 import { EctValue, FluteCode, MachineCode, StyleNo } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
@@ -455,7 +458,7 @@ export const AddBoardInput = Schema.Struct({
   flute: Schema.NonEmptyString.pipe(Schema.check(Schema.isMaxLength(4))),
   liner: Schema.Literals(["kraft", "white", "coated"]),
   supplierCode: AccountCode,
-  perMSF: Schema.Number.pipe(Schema.check(Schema.isGreaterThan(0))),
+  perMSF: Schema.Number.check(within("price")).pipe(Schema.check(Schema.isGreaterThan(0))),
   /** Defaults to CAD. Must be the currency of the supplier's price book, when it has one. */
   currency: Schema.optionalKey(Currency),
   goodUntil: Schema.optionalKey(IsoDate),
@@ -993,9 +996,9 @@ export class QuotePriceApproval extends Schema.Class<QuotePriceApproval>("QuoteP
 
 /** An approver's decision on one price, as `decideQuote` takes it. */
 export const QuotePriceDecision = Schema.Struct({
-  quantity: NonNegative,
+  quantity: NonNegative.check(atMost("quantity")),
   approved: Schema.Boolean,
-  minUnitPrice: Schema.optionalKey(Schema.NullOr(Positive)),
+  minUnitPrice: Schema.optionalKey(Schema.NullOr(Positive.check(atMost("price")))),
 });
 export type QuotePriceDecision = typeof QuotePriceDecision.Type;
 
@@ -1106,14 +1109,14 @@ export const QuoteCopyPatch = Schema.Struct({
   printed: Schema.optionalKey(Schema.String),
   priceUnit: Schema.optionalKey(QuotePriceUnit),
   shipToAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
-  hiddenQuantities: Schema.optionalKey(Schema.Array(NonNegative)),
+  hiddenQuantities: Schema.optionalKey(Schema.Array(NonNegative.check(atMost("quantity")))),
   showDelivered: Schema.optionalKey(Schema.Boolean),
   prices: Schema.optionalKey(QuoteCopyPrices),
   note: Schema.optionalKey(Schema.String),
   attention: Schema.optionalKey(Schema.String),
   specialInstructions: Schema.optionalKey(Schema.String),
   approvedBy: Schema.optionalKey(Schema.String),
-  palletPrice: Schema.optionalKey(PalletPrice),
+  palletPrice: Schema.optionalKey(limited(PalletPrice, "price")),
   palletSize: Schema.optionalKey(PalletSize),
 });
 export type QuoteCopyPatch = typeof QuoteCopyPatch.Type;
@@ -1663,15 +1666,17 @@ export const SaveQuoteInput = Schema.Struct({
   contactId: Schema.optionalKey(Schema.NullOr(RowId)),
   title: Schema.optionalKey(Schema.String),
   quoteDate: Schema.optionalKey(IsoDate),
-  validDays: Schema.optionalKey(PositiveInt),
+  validDays: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(3650))),
   inputs: Schema.optionalKey(Json),
   /** The type `inputs` are for: refused when the quote has been moved to another since. */
   quoteType: Schema.optionalKey(QuoteTypeId),
-  priceOverrides: Schema.optionalKey(Schema.Record(Schema.String, NonNegative)),
+  priceOverrides: Schema.optionalKey(
+    Schema.Record(Schema.String, NonNegative.check(atMost("price"))),
+  ),
   /** The quote's own US$ buying rate (CA$ per US$); its board is costed at it. */
-  fxUSDCAD: Schema.optionalKey(Positive),
+  fxUSDCAD: Schema.optionalKey(Positive.check(atMost("exchangeRate"))),
   /** The quote's own US$ selling divisor. */
-  usdSell: Schema.optionalKey(Positive),
+  usdSell: Schema.optionalKey(Positive.check(atMost("price"))),
   customerNotes: Schema.optionalKey(Schema.String),
   internalNotes: Schema.optionalKey(Schema.String),
   notesDoc: Schema.optionalKey(Schema.Array(QuoteNoteBlock)),
@@ -1687,7 +1692,7 @@ export const SaveQuoteInput = Schema.Struct({
     Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isMaxLength(QUOTE_TERMS_MAX)))),
   ),
   /** Replaces all three. */
-  ordering: Schema.optionalKey(ItemOrdering),
+  ordering: Schema.optionalKey(limited(ItemOrdering, "quantity")),
 });
 export type SaveQuoteInput = typeof SaveQuoteInput.Type;
 
@@ -1737,7 +1742,7 @@ export const ConvertQuoteInput = Schema.Struct({
     Schema.Array(StepMachineChoice).pipe(Schema.check(Schema.isMaxLength(50))),
   ),
   /** Pieces per pallet; omit for what the quote holds. */
-  palletQty: Schema.optionalKey(NonNegativeInt),
+  palletQty: Schema.optionalKey(NonNegativeInt.check(atMost("quantity"))),
   /**
    * The pallet type (Setup > Codes) the item ships on; omit for the one of the quote's pallet
    * size, null for none.
@@ -1783,7 +1788,9 @@ export const ConvertQuoteInput = Schema.Struct({
    * Amounts for the quote's one-time charges still to be confirmed, by the charge's key. One
    * left out is not charged: the item and the order get none until someone adds it.
    */
-  confirmedCharges: Schema.optionalKey(Schema.Record(Schema.String, NonNegative)),
+  confirmedCharges: Schema.optionalKey(
+    Schema.Record(Schema.String, NonNegative.check(atMost("amount"))),
+  ),
   /**
    * Raise the item's break prices and the order's price by the customer's price increases
    * since the quote date (`Quote.priceIncreaseSince`). Omit to keep the quote's prices;
@@ -1808,7 +1815,7 @@ export const ConvertQuoteInput = Schema.Struct({
        */
       addToOrderNo: Schema.optionalKey(PositiveInt),
       /** Defaults to the break's quantity. */
-      quantity: Schema.optionalKey(PositiveInt),
+      quantity: Schema.optionalKey(PositiveInt.check(atMost("quantity"))),
       /**
        * The break whose price to use when `quantity` is not one the quote priced: the largest
        * below it, chosen by whoever converts, as order entry offers it. Without it an order
@@ -2180,13 +2187,13 @@ const PriceIncreaseDraftFields = {
   kind: PriceIncreaseKind,
   name: Schema.NonEmptyString,
   effectiveDate: IsoDate,
-  defaultPct: Schema.Number,
+  defaultPct: Schema.Number.check(within("percent")),
   bookCode: Schema.optionalKey(Schema.NullOr(PriceBookCode)),
   recordOnly: Schema.optionalKey(Schema.Boolean),
   includeSetup: Schema.optionalKey(Schema.Boolean),
   notes: Schema.optionalKey(Schema.String),
   /** Customer increases: the customers it covers and any that differ from the default. */
-  customers: Schema.optionalKey(Schema.Array(PriceIncreaseCustomer)),
+  customers: Schema.optionalKey(limited(Schema.Array(PriceIncreaseCustomer), "percent")),
   /** The limits (`PriceIncreaseScopeFields`); each defaults to no limit. */
   gradeIds: Schema.optionalKey(Schema.Array(Schema.String)),
   rounding: Schema.optionalKey(PriceIncreaseRounding),
@@ -2347,9 +2354,9 @@ export class IncreaseOrderLine extends Schema.Class<IncreaseOrderLine>("Increase
 /** Raise open order lines to an increase, at the prices on the list when it was read. */
 export const RaiseOrderLinePricesInput = Schema.Struct({
   increaseId: RowId,
-  lines: Schema.NonEmptyArray(Schema.Struct({ lineId: RowId, newPrice: Schema.Number })).check(
-    Schema.isMaxLength(500),
-  ),
+  lines: Schema.NonEmptyArray(
+    Schema.Struct({ lineId: RowId, newPrice: Schema.Number.check(within("price")) }),
+  ).check(Schema.isMaxLength(500)),
 });
 export type RaiseOrderLinePricesInput = typeof RaiseOrderLinePricesInput.Type;
 
@@ -2403,11 +2410,11 @@ const QuoteRef = { quoteNo: QuoteNo };
 
 /** What `searchQuotesBySize` and `pageQuotesBySize` filter by. */
 const searchQuotesBySizeFilters = {
-  length16ths: Sixteenths,
-  width16ths: Sixteenths,
-  depth16ths: Sixteenths,
+  length16ths: Sixteenths.check(atMost("sixteenths")),
+  width16ths: Sixteenths.check(atMost("sixteenths")),
+  depth16ths: Sixteenths.check(atMost("sixteenths")),
   /** Allowed difference per dimension; default `SPEC_SIZE_TOLERANCE_16THS` (1"). */
-  tolerance16ths: Schema.optionalKey(Sixteenths),
+  tolerance16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
   customerCode: Schema.optionalKey(AccountCode),
 };
 
@@ -2453,7 +2460,7 @@ export class QuoteRpcs extends RpcGroup.make(
    * History records the change. Needs `prices.edit` as well as `setup.edit` (`Forbidden`).
    */
   Rpc.make("applyItemPalletCharge", {
-    payload: { scope: ItemPalletChargeScope, price: NonNegative },
+    payload: { scope: ItemPalletChargeScope, price: NonNegative.check(atMost("price")) },
     success: AppliedItemPalletCharge,
     error: Schema.Union([InvalidState, Forbidden]),
   }),
@@ -2507,7 +2514,7 @@ export class QuoteRpcs extends RpcGroup.make(
    * is now. InvalidState: someone saved it since, or other prices already wait for that date.
    */
   Rpc.make("upsertPriceBook", {
-    payload: UpsertPriceBookInput,
+    payload: limited(UpsertPriceBookInput, "quantity"),
     success: PriceBook,
     error: Schema.Union([InvalidState, UnknownReference, ValidationFailed]),
   }),

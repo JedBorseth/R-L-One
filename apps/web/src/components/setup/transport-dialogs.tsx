@@ -467,6 +467,9 @@ const SettingsForm = Schema.Struct({
   roadFactor: range(1, 3, "Between 1 and 3"),
   stopMinutes: range(0, 240, "0 to 240 minutes"),
   reloadMinutes: range(0, 240, "0 to 240 minutes"),
+  dayEndsAt: Schema.String.check(
+    Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/, { message: "A time like 17:00" }),
+  ),
 });
 
 interface SettingsValues {
@@ -476,6 +479,7 @@ interface SettingsValues {
   roadFactor: number | undefined;
   stopMinutes: number | undefined;
   reloadMinutes: number | undefined;
+  dayEndsAt: string;
 }
 
 const settingsValues = (settings: TransportSettings): SettingsValues => ({
@@ -485,6 +489,7 @@ const settingsValues = (settings: TransportSettings): SettingsValues => ({
   roadFactor: settings.roadFactor,
   stopMinutes: settings.stopMinutes,
   reloadMinutes: settings.reloadMinutes,
+  dayEndsAt: settings.dayEndsAt,
 });
 
 const settingsFields = (value: SettingsValues) => ({
@@ -494,6 +499,7 @@ const settingsFields = (value: SettingsValues) => ({
   roadFactor: value.roadFactor ?? 1.3,
   stopMinutes: Math.round(value.stopMinutes ?? 20),
   reloadMinutes: Math.round(value.reloadMinutes ?? 20),
+  dayEndsAt: value.dayEndsAt,
 });
 
 /** Where trips start and how they are timed, edited in place on Setup > Transport. */
@@ -539,6 +545,15 @@ export function TransportSettingsForm({
         <div className="grid gap-4 sm:grid-cols-3">
           <form.AppField name="departAt">
             {(f) => <f.TextField label="First trip leaves" type="time" />}
+          </form.AppField>
+          <form.AppField name="dayEndsAt">
+            {(f) => (
+              <f.TextField
+                label="Trucks back by"
+                type="time"
+                description="A trip past this is warned of"
+              />
+            )}
           </form.AppField>
           <form.AppField name="stopMinutes">
             {(f) => <f.NumberField label="Minutes at each stop" min={0} step="1" />}

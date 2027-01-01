@@ -5,6 +5,7 @@ import * as Struct from "effect/Struct";
 import { Authentication } from "./Auth.ts";
 import {
   AlreadyExists,
+  atMost,
   Code,
   InvalidState,
   NotFound,
@@ -53,10 +54,7 @@ export const SaveDriverPayload = Schema.Struct({
 });
 export type SaveDriverPayload = typeof SaveDriverPayload.Type;
 
-const WeightLb = Schema.Number.check(
-  Schema.isGreaterThan(0),
-  Schema.isLessThanOrEqualTo(999_999_999),
-);
+const WeightLb = Schema.Number.check(Schema.isGreaterThan(0), atMost("weight"));
 const PalletInches = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }));
 
 /** The pallets a truck takes: its floor spots times how many high they stack. */
@@ -139,6 +137,8 @@ export const TransportSettings = Schema.Struct({
   stopMinutes: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 240 })),
   /** Back at the plant, loading the next trip. */
   reloadMinutes: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 240 })),
+  /** When trucks should be back: a trip that runs past it is warned of, not refused. */
+  dayEndsAt: TimeOfDay,
 });
 export type TransportSettings = typeof TransportSettings.Type;
 

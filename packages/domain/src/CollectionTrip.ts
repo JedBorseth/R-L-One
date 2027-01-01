@@ -11,6 +11,7 @@ import {
   PrintedAddress,
   RowId,
   ValidationFailed,
+  within,
 } from "./Common.ts";
 import { TimeOfDay, TransportCode } from "./Transport.ts";
 
@@ -173,7 +174,9 @@ export const SetTripCollectionsPayload = Schema.Struct({
   collections: Schema.Array(
     Schema.Struct({
       poLineId: RowId,
-      quantity: Schema.optionalKey(Schema.NullOr(Schema.Number.check(Schema.isGreaterThan(0)))),
+      quantity: Schema.optionalKey(
+        Schema.NullOr(Schema.Number.check(within("quantity")).check(Schema.isGreaterThan(0))),
+      ),
       pallets: Schema.optionalKey(Schema.NullOr(PalletCount)),
       palletTypes: Schema.optionalKey(
         Schema.NullOr(

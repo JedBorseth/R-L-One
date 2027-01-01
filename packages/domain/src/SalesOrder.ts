@@ -5,6 +5,7 @@ import { AckChange } from "./AcknowledgementChanges.ts";
 import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
+  atMost,
   Code,
   FlagIds,
   FollowFilters,
@@ -12,6 +13,7 @@ import {
   IsoDate,
   ListPage,
   ListSort,
+  limited,
   NonNegative,
   NotFound,
   Opened,
@@ -24,6 +26,7 @@ import {
   StaffEmail,
   UnknownReference,
   ValidationFailed,
+  within,
 } from "./Common.ts";
 import { DeliveryOutcome } from "./Delivery.ts";
 import { ItemNo } from "./ItemNumber.ts";
@@ -71,7 +74,7 @@ export const RecordOrderPaymentPayload = Schema.Struct({
   /** Not in the future. */
   receivedOn: IsoDate,
   /** In the order's currency. 0 lets the order ship without a payment, so it needs a `note`. */
-  amount: NonNegative,
+  amount: NonNegative.check(atMost("amount")),
   /** Let the order ship though it is not all paid: needs a `note` saying why. */
   shipAnyway: Schema.optionalKey(Schema.Boolean),
   reference: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(100))),
@@ -248,7 +251,10 @@ export class LinkedPurchaseLine extends Schema.Class<LinkedPurchaseLine>("Linked
 }) {}
 
 /** A PO line to change with an order line's amendment: its new quantity. */
-export const PurchaseLineChange = Schema.Struct({ id: RowId, quantity: Positive });
+export const PurchaseLineChange = Schema.Struct({
+  id: RowId,
+  quantity: Positive.check(atMost("quantity")),
+});
 export type PurchaseLineChange = typeof PurchaseLineChange.Type;
 
 // ---------------------------------------------------------------------------------------
@@ -1067,12 +1073,12 @@ export const CreateOrderFromSpecInput = Schema.Struct({
   customerCode: Schema.optionalKey(AccountCode),
   /** Add the line to this open order of the ordering customer; omit for a new order. */
   orderNo: Schema.optionalKey(PositiveInt),
-  quantity: PositiveInt,
+  quantity: PositiveInt.check(atMost("quantity")),
   /**
    * Defaults to the spec break for this quantity, then the customer's price bands, as they
    * stood on the order date (a price increase takes effect on its effective date).
    */
-  price: Schema.optionalKey(NonNegative),
+  price: Schema.optionalKey(NonNegative.check(atMost("price"))),
   priceReason: PriceReason,
   /** Take the line although its value is below the break's minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
@@ -1112,9 +1118,9 @@ export const AddOrderLineInput = Schema.Struct({
   orderNo: PositiveInt,
   /** A finished part of the order's customer, or of the house account (a stock item). */
   partId: RowId,
-  quantity: PositiveInt,
+  quantity: PositiveInt.check(atMost("quantity")),
   /** Defaults to the spec's break for exactly this quantity, then the customer's price bands. */
-  price: Schema.optionalKey(NonNegative),
+  price: Schema.optionalKey(NonNegative.check(atMost("price"))),
   priceReason: PriceReason,
   /** Take the line although its value is below the break's minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
@@ -1176,6 +1182,17 @@ const CancelChoices = {
   madeStock: Schema.optionalKey(CancelLineMadeStock),
 };
 
+/**
+ * Closes a part shipped line with the rest never to ship: `cancelOrderLine`'s choices for what was
+ * made or is on order for the rest. Its quantity stays what was ordered.
+ */
+export const CloseOrderLineShortInput = Schema.Struct({
+  lineId: RowId,
+  boardPo: Schema.optionalKey(CancelLineBoardPo),
+  madeStock: Schema.optionalKey(CancelLineMadeStock),
+});
+export type CloseOrderLineShortInput = typeof CloseOrderLineShortInput.Type;
+
 /** Cancels every open line of an order, one set of choices for them all. */
 export const CancelSalesOrderInput = Schema.Struct({ orderNo: PositiveInt, ...CancelChoices });
 export type CancelSalesOrderInput = typeof CancelSalesOrderInput.Type;
@@ -1200,12 +1217,12 @@ export const UpdateOrderLineInput = Schema.Struct({
   lineId: RowId,
   ...Opened,
   /** Not below the despatched quantity; flows to an unstarted works order. */
-  quantity: Schema.optionalKey(PositiveInt),
+  quantity: Schema.optionalKey(PositiveInt.check(atMost("quantity"))),
   /**
    * A price keyed by hand; never changes the customer's price bands or the spec's breaks. The
    * line is marked as at a typed price unless it is one on file.
    */
-  price: Schema.optionalKey(NonNegative),
+  price: Schema.optionalKey(NonNegative.check(atMost("price"))),
   priceReason: PriceReason,
   /** Flows to an unstarted works order. */
   dueOn: Schema.optionalKey(IsoDate),
@@ -1221,7 +1238,7 @@ export const UpdateOrderLineInput = Schema.Struct({
   /** Take the new quantity or price although the line is below its minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
   /** The price per pallet, in the order's currency (needs `prices.edit`); despatches already invoiced keep theirs. */
-  palletPrice: Schema.optionalKey(PalletPrice),
+  palletPrice: Schema.optionalKey(limited(PalletPrice, "price")),
   ...OrderLineFlagsInput,
 });
 export type UpdateOrderLineInput = typeof UpdateOrderLineInput.Type;
@@ -1281,7 +1298,7 @@ export type RollBackOrderLinePricesInput = typeof RollBackOrderLinePricesInput.T
 export const PreviewOrderLineAmendmentInput = Schema.Struct({
   lineId: RowId,
   /** Defaults to the line's quantity. */
-  quantity: Schema.optionalKey(PositiveInt),
+  quantity: Schema.optionalKey(PositiveInt.check(atMost("quantity"))),
   /** Defaults to the line's due date. */
   dueOn: Schema.optionalKey(IsoDate),
   /** The line is to be cancelled: `otherLines` are the ones that would re-price. */
@@ -1297,7 +1314,7 @@ export type PreviewOrderLineAmendmentInput = typeof PreviewOrderLineAmendmentInp
 export const AmendOrderLineInput = Schema.Struct({
   lineId: RowId,
   /** Not below the despatched quantity; down to it closes the line. */
-  quantity: Schema.optionalKey(PositiveInt),
+  quantity: Schema.optionalKey(PositiveInt.check(atMost("quantity"))),
   dueOn: Schema.optionalKey(IsoDate),
   /**
    * With a new due date, why it moved; `note` says more. Unless the customer asked or the old
@@ -1324,7 +1341,7 @@ export const AmendOrderLineInput = Schema.Struct({
   removeFromTrip: Schema.optionalKey(Schema.Boolean),
   /** Default `keep`. `set` needs `price`. */
   priceOption: Schema.optionalKey(AmendPriceOption),
-  price: Schema.optionalKey(NonNegative),
+  price: Schema.optionalKey(NonNegative.check(atMost("price"))),
   /** Defaults to true with `reprice`, else false. */
   repriceOtherLines: RepriceOtherLines,
   /** Take the new quantity or price although the line is below its minimum order value. */
@@ -1356,7 +1373,7 @@ export const SalesOrderChargeInput = Schema.Struct({
   description: Schema.NonEmptyString,
   /** An active `charge_type` code: its income account is what the charge is invoiced to. */
   chargeType: Schema.optionalKey(Code),
-  value: Schema.Number,
+  value: Schema.Number.check(within("amount")),
   recurring: Schema.optionalKey(Schema.Boolean),
 });
 export type SalesOrderChargeInput = typeof SalesOrderChargeInput.Type;
@@ -1515,6 +1532,17 @@ export class SalesOrderRpcs extends RpcGroup.make(
   Rpc.make("cancelOrderLine", {
     payload: { lineId: RowId, ...CancelChoices, repriceOtherLines: RepriceOtherLines },
     success: SalesOrderLine,
+    error: Schema.Union([Forbidden, NotFound, InvalidState, ValidationFailed, BoardOnOrder]),
+  }),
+  /**
+   * Closes an open line that has shipped in part, with the rest never to ship: what ticking it
+   * short on its BOL does, for a line left open then. Its job is closed by the rules of
+   * `cancelOrderLine`, with its `madeStock` and `boardPo`. A line with nothing shipped, or with
+   * call-offs still to deliver, is refused (`InvalidState`).
+   */
+  Rpc.make("closeOrderLineShort", {
+    payload: CloseOrderLineShortInput,
+    success: SalesOrder,
     error: Schema.Union([Forbidden, NotFound, InvalidState, ValidationFailed, BoardOnOrder]),
   }),
   /**

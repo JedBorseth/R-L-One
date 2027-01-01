@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AlreadyExists,
+  atMost,
   InvalidState,
   IsoDate,
   NonNegativeInt,
@@ -296,9 +297,9 @@ const ToolingPatchFields = {
   description: Schema.optionalKey(Schema.String),
   dieType: Schema.optionalKey(Schema.NullOr(DieType)),
   colours: Schema.optionalKey(Colours),
-  length16ths: Schema.optionalKey(Sixteenths),
-  width16ths: Schema.optionalKey(Sixteenths),
-  numberUp: Schema.optionalKey(NonNegativeInt),
+  length16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
+  width16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
+  numberUp: Schema.optionalKey(NonNegativeInt.check(atMost("few"))),
   maker: Schema.optionalKey(Schema.String),
   location: Schema.optionalKey(Schema.String),
   conditionNote: Schema.optionalKey(Schema.String),
@@ -353,7 +354,10 @@ export const ListToolingQuery = Schema.Struct({
    * item's depth, so three match items only. Each may be `SPEC_SIZE_TOLERANCE_16THS` out.
    */
   size16ths: Schema.optionalKey(
-    Schema.Array(Sixteenths).check(Schema.isMinLength(2), Schema.isMaxLength(3)),
+    Schema.Array(Sixteenths.check(atMost("sixteenths"))).check(
+      Schema.isMinLength(2),
+      Schema.isMaxLength(3),
+    ),
   ),
   /**
    * Only tools to consider scrapping: no job has run with them for this many months (a tool never

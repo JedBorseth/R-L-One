@@ -7,12 +7,15 @@ import { BoardCombination } from "./BoardCombination.ts";
 import { ItemFlutes } from "./BoardGrades.ts";
 import {
   AccountCode,
+  atMost,
   Code,
   FlagIds,
   InvalidState,
   IsoDate,
   ListPage,
   ListSort,
+  limited,
+  limitFields,
   NonNegative,
   NotFound,
   PageRequest,
@@ -23,6 +26,7 @@ import {
   StaffEmail,
   UnknownReference,
   ValidationFailed,
+  within,
 } from "./Common.ts";
 import { SpecCustomsFields } from "./Customs.ts";
 import { ApproveDeliverToPricesInput, DeliverToPricing } from "./DeliverToPricing.ts";
@@ -286,10 +290,57 @@ const SpecDesignFields = {
   externalNotes: Schema.String,
 };
 
+/** The design fields as a save takes them: no size, count or quantity that can't be real. */
+const TypedDesignFields = limitFields(SpecDesignFields, {
+  sixteenths: [
+    "length16ths",
+    "width16ths",
+    "depth16ths",
+    "glueFlap16ths",
+    "dieWidth16ths",
+    "dieLength16ths",
+    "trimDeckle16ths",
+    "trimChop16ths",
+    "sheetDeckle16ths",
+    "sheetChop16ths",
+    "orderTrimWidth16ths",
+    "orderTrimLength16ths",
+    "innerBlankWidth16ths",
+    "innerBlankLength16ths",
+    "innerCrossScores16ths",
+    "blankWidth16ths",
+    "blankLength16ths",
+    "millScores16ths",
+    "crossScores16ths",
+    "blank2Width16ths",
+    "blank2Length16ths",
+    "component2MillScores16ths",
+    "component2CrossScores16ths",
+    "component3MillScores16ths",
+    "component3CrossScores16ths",
+    "sheet2Deckle16ths",
+    "sheet2Chop16ths",
+    "maxPalletHeight16ths",
+  ],
+  inches: ["partitionPieces"],
+  quantity: ["palletQty", "bundleQty"],
+  few: [
+    "numberOutDeckle",
+    "numberOutChop",
+    "numberOutDeckle2",
+    "numberOutChop2",
+    "piecesPerUnit",
+    "pieces2PerUnit",
+    "labelsPerPallet",
+    "straps",
+    "crossReverseScores",
+  ],
+});
+
 /** Every design field optional: the input of create, clone and update. */
 export const SpecDesignPatch = Schema.Struct(
   Object.fromEntries(
-    Object.entries(SpecDesignFields).map(([key, schema]) => [key, Schema.optionalKey(schema)]),
+    Object.entries(TypedDesignFields).map(([key, schema]) => [key, Schema.optionalKey(schema)]),
   ) as { [K in keyof typeof SpecDesignFields]: Schema.optionalKey<(typeof SpecDesignFields)[K]> },
 );
 export type SpecDesignPatch = typeof SpecDesignPatch.Type;
@@ -327,12 +378,12 @@ export class SpecQtyBreak extends Schema.Class<SpecQtyBreak>("SpecQtyBreak")({
  * server derives the other (price to 3 dp, markup to 2 dp).
  */
 export const SpecQtyBreakInput = Schema.Struct({
-  quantity: PositiveInt,
-  totalCostPer1000: Schema.optionalKey(NonNegative),
-  markupPct: Schema.optionalKey(Schema.Number),
-  priceEach: Schema.optionalKey(NonNegative),
+  quantity: PositiveInt.check(atMost("quantity")),
+  totalCostPer1000: Schema.optionalKey(NonNegative.check(atMost("price"))),
+  markupPct: Schema.optionalKey(Schema.Number.check(within("percent"))),
+  priceEach: Schema.optionalKey(NonNegative.check(atMost("price"))),
   priceFixed: Schema.optionalKey(Schema.Boolean),
-  minOrderValue: Schema.optionalKey(Schema.NullOr(NonNegative)),
+  minOrderValue: Schema.optionalKey(Schema.NullOr(NonNegative.check(atMost("amount")))),
 });
 export type SpecQtyBreakInput = typeof SpecQtyBreakInput.Type;
 
@@ -354,11 +405,11 @@ export const SpecRouteOpInput = Schema.Struct({
   /** Defaults to the machine's standard operation. */
   operationCode: Schema.optionalKey(Schema.NullOr(Code)),
   /** Defaults to the machine's setup time. */
-  setupMinutes: Schema.optionalKey(NonNegativeInt),
+  setupMinutes: Schema.optionalKey(NonNegativeInt.check(atMost("minutes"))),
   /** Defaults to the machine's run speed. */
-  runSpeed: Schema.optionalKey(NonNegative),
+  runSpeed: Schema.optionalKey(NonNegative.check(atMost("speed"))),
   /** Defaults to the machine's crew. */
-  operators: Schema.optionalKey(NonNegativeInt),
+  operators: Schema.optionalKey(NonNegativeInt.check(atMost("few"))),
   outsideProcessCode: Schema.optionalKey(Schema.NullOr(Code)),
   /** Defaults to the outer. */
   piece: Schema.optionalKey(SpecRoutePiece),
@@ -388,12 +439,15 @@ export const SpecChargeInput = Schema.Struct({
   description: Schema.NonEmptyString,
   /** Defaults to LOT. */
   unitCode: Schema.optionalKey(Code),
-  price: NonNegative,
+  price: NonNegative.check(atMost("price")),
   /** The charge per quantity break; quantities unique. Defaults to none (`price` throughout). */
   amounts: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ quantity: PositiveInt, amount: NonNegative })).pipe(
-      Schema.check(Schema.isMaxLength(10)),
-    ),
+    Schema.Array(
+      Schema.Struct({
+        quantity: PositiveInt.check(atMost("quantity")),
+        amount: NonNegative.check(atMost("amount")),
+      }),
+    ).pipe(Schema.check(Schema.isMaxLength(10))),
   ),
 });
 export type SpecChargeInput = typeof SpecChargeInput.Type;
@@ -968,11 +1022,11 @@ const SpecWriteError = Schema.Union([NotFound, InvalidState, UnknownReference, V
 
 /** What `searchSpecsBySize` and `pageSpecsBySize` filter by. */
 const searchSpecsBySizeFilters = {
-  length16ths: Sixteenths,
-  width16ths: Sixteenths,
-  depth16ths: Sixteenths,
+  length16ths: Sixteenths.check(atMost("sixteenths")),
+  width16ths: Sixteenths.check(atMost("sixteenths")),
+  depth16ths: Sixteenths.check(atMost("sixteenths")),
   /** Allowed difference per dimension; default `SPEC_SIZE_TOLERANCE_16THS` (1"). */
-  tolerance16ths: Schema.optionalKey(Sixteenths),
+  tolerance16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
   customerCode: Schema.optionalKey(AccountCode),
   /** Only items of this style, by its number. */
   styleNo: Schema.optionalKey(Schema.String),
@@ -1167,7 +1221,10 @@ export class SpecRpcs extends RpcGroup.make(
     payload: {
       ...SpecRef,
       minimums: Schema.Array(
-        Schema.Struct({ quantity: PositiveInt, minOrderValue: Schema.NullOr(NonNegative) }),
+        Schema.Struct({
+          quantity: PositiveInt.check(atMost("quantity")),
+          minOrderValue: Schema.NullOr(NonNegative.check(atMost("amount"))),
+        }),
       ).pipe(Schema.check(Schema.isMaxLength(10))),
     },
     success: SpecDetail,
@@ -1178,7 +1235,7 @@ export class SpecRpcs extends RpcGroup.make(
    * status like the minimum order values. Orders already entered keep the price they took.
    */
   Rpc.make("setSpecPalletPrice", {
-    payload: { ...SpecRef, palletPrice: PalletPrice },
+    payload: { ...SpecRef, palletPrice: limited(PalletPrice, "price") },
     success: SpecDetail,
     error: Schema.Union([NotFound, InvalidState]),
   }),
@@ -1198,7 +1255,7 @@ export class SpecRpcs extends RpcGroup.make(
    * CAD (go-live questionnaire S4). Kept on the spec, so every version shows it.
    */
   Rpc.make("setSpecPotentialValue", {
-    payload: { specNo: ItemNo, potentialValue: Schema.NullOr(NonNegative) },
+    payload: { specNo: ItemNo, potentialValue: Schema.NullOr(NonNegative.check(atMost("amount"))) },
     success: SpecDetail,
     error: NotFound,
   }),
@@ -1216,7 +1273,7 @@ export class SpecRpcs extends RpcGroup.make(
    * Kept on the item, so every version has them. Order entry shows them.
    */
   Rpc.make("setSpecOrdering", {
-    payload: { specNo: ItemNo, ordering: ItemOrdering },
+    payload: { specNo: ItemNo, ordering: limited(ItemOrdering, "quantity") },
     success: SpecDetail,
     error: NotFound,
   }),
@@ -1348,7 +1405,7 @@ export class SpecRpcs extends RpcGroup.make(
       /** Defaults to today. */
       requestedOn: Schema.optionalKey(IsoDate),
       dueOn: Schema.optionalKey(IsoDate),
-      quantity: Schema.optionalKey(NonNegativeInt),
+      quantity: Schema.optionalKey(NonNegativeInt.check(atMost("quantity"))),
       notes: Schema.optionalKey(Schema.String),
     },
     success: SpecSample,
@@ -1365,7 +1422,7 @@ export class SpecRpcs extends RpcGroup.make(
       requestedBy: Schema.optionalKey(Schema.String),
       /** Null clears the due date. */
       dueOn: Schema.optionalKey(Schema.NullOr(IsoDate)),
-      quantity: Schema.optionalKey(NonNegativeInt),
+      quantity: Schema.optionalKey(NonNegativeInt.check(atMost("quantity"))),
       notes: Schema.optionalKey(Schema.String),
     },
     success: SpecSample,
@@ -1441,9 +1498,12 @@ export class SpecRpcs extends RpcGroup.make(
       currencyCode: Schema.optionalKey(Code),
       live: Schema.optionalKey(Schema.Boolean),
       /** Replaces every band. `fromQty` unique. */
-      bands: Schema.Array(Schema.Struct({ fromQty: NonNegativeInt, priceEach: NonNegative })).pipe(
-        Schema.check(Schema.isMaxLength(10)),
-      ),
+      bands: Schema.Array(
+        Schema.Struct({
+          fromQty: NonNegativeInt.check(atMost("quantity")),
+          priceEach: NonNegative.check(atMost("price")),
+        }),
+      ).pipe(Schema.check(Schema.isMaxLength(10))),
       /** Why the prices changed; written to the history. */
       reason: Schema.NonEmptyString,
     },

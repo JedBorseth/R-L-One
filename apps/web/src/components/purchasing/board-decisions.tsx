@@ -764,6 +764,8 @@ export function BoardDecisionTable({
     },
     {
       header: "Customer due",
+      // The list of every state has its state too: the last column to go when there is no room.
+      ...(withStatus ? { priority: 0 as const } : {}),
       cell: (d) => <span data-testid="customer-due">{date(d.customerDueOn)}</span>,
       sort: (d) => d.customerDueOn,
     },

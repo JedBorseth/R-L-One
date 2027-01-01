@@ -22,6 +22,7 @@ import {
   useSaveNoCredit,
 } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
+import { KeepOpen } from "@/components/keep-open";
 import {
   CustomerLink,
   DespatchLink,
@@ -38,6 +39,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, money, qty, text } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { customerReturnAtom } from "@/rpc/customer-returns";
 
@@ -88,7 +90,7 @@ const lineColumns = (costs: boolean): ReadonlyArray<Column<CustomerReturnLine>> 
 
 function CustomerReturnPage() {
   const { returnNo } = Route.useParams();
-  const no = Number(returnNo);
+  const no = recordNo(returnNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <Page title="Return">
@@ -139,7 +141,9 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
                     }}
                   />
                 )}
-                {mayWaive && <NoCreditDialog ret={r} open={waiving} onOpenChange={setWaiving} />}
+                <KeepOpen when={mayWaive} open={waiving}>
+                  <NoCreditDialog ret={r} open={waiving} onOpenChange={setWaiving} />
+                </KeepOpen>
                 {mayCancel && live && (
                   <Button variant="outline" onClick={() => setCancelling(true)}>
                     <Undo2Icon />
@@ -176,13 +180,15 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
               </div>
             }
           >
-            {mayRemake && <MakeAgainDialog ret={r} open={remaking} onOpenChange={setRemaking} />}
-            {mayCredit && (
+            <KeepOpen when={mayRemake} open={remaking}>
+              <MakeAgainDialog ret={r} open={remaking} onOpenChange={setRemaking} />
+            </KeepOpen>
+            <KeepOpen when={mayCredit} open={crediting}>
               <CreditReturnDialog ret={r} open={crediting} onOpenChange={setCrediting} />
-            )}
-            {mayCancel && live && (
+            </KeepOpen>
+            <KeepOpen when={mayCancel && live} open={cancelling}>
               <CancelCustomerReturnDialog ret={r} open={cancelling} onOpenChange={setCancelling} />
-            )}
+            </KeepOpen>
             {returnToCredit(r) && (
               <ReportWarning>
                 The customer has not been credited for these goods yet.

@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
 import { pailsLabel, pailsText } from "@/components/stock/ink-model";
+import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatNumber } from "@/lib/format";
+import { surprising } from "@/lib/surprising";
 import { countInkAtom, inkKeys } from "@/rpc/ink";
 
 /**
@@ -140,6 +142,7 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const sure = useSure();
 
   const fullPails = full.trim() === "" && Number(part) > 0 ? 0 : numberOf(full);
   const quantity =
@@ -158,6 +161,12 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
           : `Enter what is on the shelf in ${ink.unitCode}`,
       );
     }
+    const doubt = surprising(
+      quantity,
+      ink.physical,
+      (n) => `the ${n} ${ink.unitCode} the books have`,
+    );
+    if (!sure.ask(doubt)) return;
     setBusy(true);
     const exit = await count({
       payload: {
@@ -268,6 +277,7 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
           {error}
         </p>
       )}
+      {sure.notice}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onDone}>
           Cancel

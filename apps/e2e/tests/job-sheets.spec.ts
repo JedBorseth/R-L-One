@@ -39,7 +39,7 @@ test("prints a job sheet in inches and millimetres and records the print", async
   expect(sheet).toContain(squashed("23.5″ × 63.875″"));
   // Mill scores read top to bottom as drawn: the blank is turned, glue flap on the right.
   expect(sheet).toContain(squashed("6.5 – 10.5 – 6.5″"));
-  expect(sheet).toContain(squashed("Cross scores (panels, glue flap)"));
+  expect(sheet).toContain(squashed("Cross scores as drawn (panels, glue flap)"));
   expect(sheet).toContain(squashed("18.3125 – 12.625 – 18.4375 – 12.625 – 1.875″"));
   // The glue tab is on the width panel, so nothing asks for the spec to be checked.
   expect(sheet).not.toContain(squashed("its glue tab is on a length panel"));

@@ -3,6 +3,7 @@ import {
   CreateCustomerInput,
   type Customer,
   countryOfRegion,
+  MAX_NAME,
   type PipelineStage,
   regionCountryMismatch,
   regionToSave,
@@ -64,6 +65,7 @@ const NewCustomerForm = Schema.Struct({
   ),
   name: Schema.String.check(
     Schema.makeFilter((s: string) => s.trim() !== "", { message: "Enter a name" }),
+    Schema.isMaxLength(MAX_NAME, { message: `At most ${MAX_NAME} characters` }),
   ),
   accountType: Schema.Literals(["customer", "prospect"]),
   repCode: Schema.String,

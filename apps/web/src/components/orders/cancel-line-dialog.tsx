@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { describeCause } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
 import { kitsKey } from "@/rpc/kits";
 import { cancelOrderLineAtom, orderLineCancelPreviewQuery, salesOrdersKey } from "@/rpc/orders";
@@ -185,7 +186,7 @@ function CancelLine({
     } else if (error?._tag === "NotFound") {
       toast.error("That line no longer exists", { description: "Reload the order and try again." });
     } else {
-      toast.error("Couldn't cancel the line", { description: "The server did not answer." });
+      toast.error("Couldn't cancel the line", { description: describeCause(exit.cause) });
     }
   };
 

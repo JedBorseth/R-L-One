@@ -10,6 +10,7 @@ import { EllipsisIcon, PencilIcon, StarIcon, Trash2Icon, UserPlusIcon } from "lu
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
+import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -222,6 +223,11 @@ function DeleteContactFields({
   );
 }
 
+const trimmed = (value: ContactForm) =>
+  Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v] as const),
+  );
+
 function ContactFields({
   supplierCode,
   contact,
@@ -236,51 +242,37 @@ function ContactFields({
   const createContact = useAtomSet(createSupplierContactAtom, { mode: "promiseExit" });
   const updateContact = useAtomSet(updateSupplierContactAtom, { mode: "promiseExit" });
   const [formError, setFormError] = useState<string | null>(null);
-  const defaultValues: ContactForm = {
-    salutation: contact?.salutation ?? "",
-    forename: contact?.forename ?? "",
-    surname: contact?.surname ?? "",
-    jobTitle: contact?.jobTitle ?? "",
-    contactCode: contact?.contactCode ?? "",
-    phone: contact?.phone ?? "",
-    mobile: contact?.mobile ?? "",
-    fax: contact?.fax ?? "",
-    email: contact?.email ?? "",
-    notes: contact?.notes ?? "",
-    isMain: contact?.isMain ?? startAsMain,
-    isRemittance: contact?.isRemittance ?? false,
-    getsPurchaseOrders: contact?.getsPurchaseOrders ?? false,
-    getsQuoteRequests: contact?.getsQuoteRequests ?? false,
-  };
+  const valuesOf = (from: SupplierContact | undefined): ContactForm => ({
+    salutation: from?.salutation ?? "",
+    forename: from?.forename ?? "",
+    surname: from?.surname ?? "",
+    jobTitle: from?.jobTitle ?? "",
+    contactCode: from?.contactCode ?? "",
+    phone: from?.phone ?? "",
+    mobile: from?.mobile ?? "",
+    fax: from?.fax ?? "",
+    email: from?.email ?? "",
+    notes: from?.notes ?? "",
+    isMain: from?.isMain ?? startAsMain,
+    isRemittance: from?.isRemittance ?? false,
+    getsPurchaseOrders: from?.getsPurchaseOrders ?? false,
+    getsQuoteRequests: from?.getsQuoteRequests ?? false,
+  });
+  const [defaultValues] = useState(() => valuesOf(contact));
   const form = useAppForm({
     defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(ContactForm) },
     onSubmit: async ({ value }) => {
       setFormError(null);
-      const { isMain, isRemittance, getsPurchaseOrders, getsQuoteRequests, ...text } = value;
-      const trimmed = Object.fromEntries(
-        Object.entries(text).map(([k, v]) => [k, v.trim()] as const),
-      );
       const reactivityKeys = [supplierKey(supplierCode)];
       const exit: Exit.Exit<SupplierContact, unknown> = contact
         ? await updateContact({
-            payload: decodeUpdate({
-              ...trimmed,
-              isMain,
-              isRemittance,
-              getsPurchaseOrders,
-              getsQuoteRequests,
-              id: contact.id,
-            }),
+            payload: decodeUpdate({ id: contact.id, ...shared.changes(trimmed) }),
             reactivityKeys,
           })
         : await createContact({
             payload: decodeCreate({
-              ...Object.fromEntries(Object.entries(trimmed).filter(([, v]) => v !== "")),
-              ...(isMain ? { isMain } : {}),
-              ...(isRemittance ? { isRemittance } : {}),
-              ...(getsPurchaseOrders ? { getsPurchaseOrders } : {}),
-              ...(getsQuoteRequests ? { getsQuoteRequests } : {}),
+              ...Object.fromEntries(Object.entries(trimmed(value)).filter(([, v]) => v)),
               supplierCode,
             }),
             reactivityKeys,
@@ -290,8 +282,14 @@ function ContactFields({
         onDone();
         return;
       }
+      shared.refused();
       setFormError(describeExit(exit));
     },
+  });
+  const shared = useSharedForm(form, {
+    record: contact,
+    valuesOf,
+    names: { forename: "First name", surname: "Last name", isMain: "Main contact" },
   });
 
   return (
@@ -379,6 +377,7 @@ function ContactFields({
           )}
         </form.AppField>
       </div>
+      {shared.notice}
       {formError && (
         <p role="alert" className="text-destructive text-sm">
           {formError}

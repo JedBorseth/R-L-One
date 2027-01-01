@@ -96,10 +96,11 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   suppliers: {
     open: fields(`
       code name currency_code tax_code is_outworker notes inactive created_by board_min_msf
-      board_small_order_premium board_tolerance_pct buyer_code home_import default_nominal
+      board_tolerance_pct buyer_code home_import default_nominal
       payment_terms
       board_lead_days board_cover_weeks board_max_cover_weeks board_breaks_per_order
     `),
+    cost: fields("board_small_order_premium"),
     contact: fields(`
       address_lines postcode phone fax email po_email city region country latitude longitude
     `),
@@ -364,7 +365,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       despatch_no customer_code delivery_address_id despatch_date narrative haulier status
       created_by blind gross_weight net_weight volume delivery_method delivery_window
       freight_terms call_ahead call_ahead_note pallet_count pallet_groups freight_method
-      freight_description freight_invoice_line_id pro_number freight_class declared_value
+      freight_description freight_reason freight_invoice_line_id pro_number freight_class declared_value
       ready_for_pickup_at ready_for_pickup_by customer_notified invoice_sent_first
       proof_on_file_at proof_on_file_by
       board_tags off_trip_no off_trip_date
@@ -661,6 +662,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   transport_settings: {
     open: fields(`
       id plant_lat plant_lng depart_at average_kmh road_factor stop_minutes reload_minutes
+      day_ends_at
     `),
   },
   freight_settings: {

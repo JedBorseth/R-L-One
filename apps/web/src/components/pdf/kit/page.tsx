@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { WORDMARK } from "@/components/app/brand";
 import { MARK_DARK, MARK_RED } from "@/components/app/brand-mark";
 import { layoutCallback, type OnLayout } from "./layout";
+import { printable } from "./printable";
 import { COLORS, FONT, LETTER, type PdfStyle } from "./theme";
 
 /**
@@ -117,7 +118,7 @@ export function PageFooter({
       }}
       render={({ subPageNumber, subPageTotalPages }) =>
         always || subPageTotalPages > 1
-          ? `${label} · Page ${subPageNumber} of ${subPageTotalPages}`
+          ? `${printable(label)} · Page ${subPageNumber} of ${subPageTotalPages}`
           : ""
       }
     />

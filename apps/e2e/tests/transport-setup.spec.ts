@@ -62,8 +62,11 @@ test("keeps the plant's location from a pasted Google Maps link", async ({ page 
   try {
     await page.goto("/setup/transport");
     const plant = page.getByLabel("The plant on the map");
-    await plant.fill("https://maps.app.goo.gl/ZZnothing");
+    await plant.fill("by the ZZ bridge");
     await expect(page.getByText("No location in that.")).toBeVisible();
+    // Google's Share button gives a short link with no place in it: it says how to get the long one.
+    await plant.fill("https://maps.app.goo.gl/ZZnothing");
+    await expect(page.getByText("That short link doesn't say where the place is.")).toBeVisible();
     await plant.fill(
       "https://www.google.com/maps/place/ZZ/@49.1,-122.5,17z/data=!3m1!4b1!3d49.0523!4d-122.3787",
     );

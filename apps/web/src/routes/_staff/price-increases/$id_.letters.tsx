@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { todayIso } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { onlyParams } from "@/lib/search-params";
 import { priceIncreaseLettersQuery } from "@/rpc/price-increases";
 
@@ -67,7 +68,7 @@ function BackToIncrease({ id }: { readonly id: string }) {
 
 function LettersPage() {
   const { id } = Route.useParams();
-  const no = Number(id);
+  const no = recordNo(id);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <PrintShell title="Price increase letters" back={<BackToIncrease id={id} />}>

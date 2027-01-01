@@ -11,13 +11,15 @@ import {
   type Material,
   wallOfFlute,
 } from "@rl-one/domain";
+import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
-import { useAppForm, useFormDirty } from "@/components/form";
+import { useAppForm } from "@/components/form";
+import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -27,7 +29,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import {
   createMaterialAtom,
@@ -86,11 +87,33 @@ export function MaterialDialog({
   );
 }
 
-/** A grade as the form would send it unchanged. */
-const openedFields = (material: Material) => ({
-  ...material,
-  boardCombination: cleanCombination(material.boardCombination),
+const valuesOf = (material: Pick<Material, keyof Material> | null) => ({
+  grade: material?.grade ?? "",
+  fluteCode: material?.fluteCode ?? NONE,
+  boardType: (material?.boardType ?? "single") as string,
+  description: material?.description ?? "",
+  lbsPerMsf: material?.lbsPerMsf as number | undefined,
+  ect: (material?.ect ?? undefined) as number | undefined,
+  burstLbs: (material?.burstLbs ?? undefined) as number | undefined,
+  active: material?.active ?? true,
+  combination: (material?.boardCombination ?? null) as BoardCombination | null,
 });
+
+/** What both add and change send. */
+const fieldsOf = (value: ReturnType<typeof valuesOf>) => ({
+  grade: value.grade.trim(),
+  fluteCode: value.fluteCode === NONE ? null : value.fluteCode,
+  boardType: value.boardType as BoardType,
+  description: value.description.trim(),
+  lbsPerMsf: value.lbsPerMsf ?? 0,
+  ect: value.ect ?? null,
+  burstLbs: value.burstLbs ?? null,
+  boardCombination: cleanCombination(value.combination),
+  active: value.active,
+});
+
+/** Stands for the record while the form adds one: nobody else can have it open. */
+const NEW_GRADE = {} as Pick<Material, keyof Material>;
 
 function MaterialFormBody({
   material,
@@ -107,49 +130,56 @@ function MaterialFormBody({
     material?.boardCombination ?? null,
   );
 
+  const [{ combination: _, ...defaultValues }] = useState(() => valuesOf(material));
   const form = useAppForm({
-    defaultValues: {
-      grade: material?.grade ?? "",
-      fluteCode: material?.fluteCode ?? NONE,
-      boardType: (material?.boardType ?? "single") as string,
-      description: material?.description ?? "",
-      lbsPerMsf: material?.lbsPerMsf as number | undefined,
-      ect: (material?.ect ?? undefined) as number | undefined,
-      burstLbs: (material?.burstLbs ?? undefined) as number | undefined,
-      active: material?.active ?? true,
-    },
+    defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(MaterialForm) },
     onSubmit: async ({ value }) => {
       setServerError(null);
       const grade = value.grade.trim();
-      const fields = {
-        grade,
-        fluteCode: value.fluteCode === NONE ? null : value.fluteCode,
-        boardType: value.boardType as BoardType,
-        description: value.description.trim(),
-        lbsPerMsf: value.lbsPerMsf ?? 0,
-        ect: value.ect ?? null,
-        burstLbs: value.burstLbs ?? null,
-        boardCombination: cleanCombination(combination),
-        active: value.active,
-      };
       const exit = material
         ? await update({
-            payload: { id: material.id, ...changedFields(fields, openedFields(material)) },
+            payload: { id: material.id, ...shared.changes(fieldsOf) },
             reactivityKeys: [estimatingKey],
           })
-        : await create({ payload: fields, reactivityKeys: [estimatingKey] });
+        : await create({
+            payload: fieldsOf({ ...value, combination }),
+            reactivityKeys: [estimatingKey],
+          });
       if (Exit.isSuccess(exit)) {
         toast.success(material ? `Saved ${grade}` : `Added board grade ${grade}`);
         onDone();
       } else {
+        shared.refused();
         setServerError(describeExit(exit));
       }
     },
   });
+  const values = { ...useStore(form.store, (state) => state.values), combination };
+  const shared = useSharedEdit({
+    record: material ?? NEW_GRADE,
+    valuesOf: (from) => valuesOf(from === NEW_GRADE ? null : from),
+    values,
+    onValues: ({ combination: theirs, ...changed }) => {
+      if (theirs !== undefined) setCombination(theirs);
+      for (const [name, value] of Object.entries(changed)) {
+        form.setFieldValue(name as keyof typeof changed, value as never);
+      }
+    },
+    fields: {
+      grade: { name: "Grade", show: (text) => text },
+      fluteCode: { name: "Flute", show: (code) => (code === NONE ? "" : code) },
+      boardType: { name: "Walls", show: (type) => type },
+      description: { name: "Description", show: (text) => text },
+      lbsPerMsf: { name: "Weight", show: (n) => (n === undefined ? "" : String(n)) },
+      ect: { name: "ECT", show: (n) => (n === undefined ? "" : String(n)) },
+      burstLbs: { name: "Burst", show: (n) => (n === undefined ? "" : String(n)) },
+      active: { name: "Active", show: (on) => (on ? "ticked" : "not ticked") },
+      combination: { name: "Linerboard combination" },
+    },
+  });
 
-  const dirty = useFormDirty(form);
-  useDirtyDialog(dirty || combination !== (material?.boardCombination ?? null));
+  useDirtyDialog(shared.dirty);
 
   return (
     <form
@@ -279,6 +309,7 @@ function MaterialFormBody({
         )}
       </div>
 
+      {shared.notice}
       <ServerError message={serverError} />
 
       <DialogFooter>

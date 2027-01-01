@@ -22,6 +22,8 @@ On the job → **Bookings** → **Edit** on the row. Needs `production.book`.
 
 ## Good to know
 
+- A count far beyond what the job could make, or more than 24 hours, is asked about first: **Is
+  that right?** Press **Yes, save it** if it is.
 - **Good** can't be left empty: enter 0 to cancel the booking.
 - If somebody else corrects the same booking while you have it open, yours is refused and says
   what the booking stands at now. Close it, open it again and correct from there.

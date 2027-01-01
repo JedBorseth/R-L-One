@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import { DELIVERY_METHOD_LABELS, type DespatchDetail } from "@rl-one/domain";
+import { DELIVERY_METHOD_LABELS, type DespatchDetail, type FreightTerms } from "@rl-one/domain";
 import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
@@ -19,6 +19,7 @@ import {
   termsOf,
 } from "@/components/delivery/delivery-terms";
 import { useAppForm } from "@/components/form";
+import { FreightReason, needsFreightReason } from "@/components/freight/freight-reason";
 import { useSharedEdit } from "@/components/shared-edit";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -81,11 +82,22 @@ function DeliveryFields({
 }) {
   const save = useAtomSet(setDespatchDeliveryAtom, { mode: "promiseExit" });
   const [error, setError] = useState<string | null>(null);
+  const [freightReason, setFreightReason] = useState("");
+  /** Freight is billed, and the new terms say somebody else pays the carrier. */
+  const asksWhy = (terms: FreightTerms) =>
+    terms !== despatch.freightTerms &&
+    (despatch.freightReason ?? "") === "" &&
+    needsFreightReason(terms, despatch.freight?.amount);
   const form = useAppForm({
     defaultValues: valuesOf(despatch),
     validators: { onChange: Schema.toStandardSchemaV1(DeliveryForm) },
     onSubmit: async ({ value }) => {
       setError(null);
+      const asks = asksWhy(value.delivery.freightTerms);
+      if (asks && freightReason.trim() === "") {
+        setError("Say why this load bills freight, or remove its freight first.");
+        return;
+      }
       const exit = await save({
         payload: {
           despatchNo: despatch.despatchNo,
@@ -95,6 +107,7 @@ function DeliveryFields({
             haulier: v.haulier.trim(),
             ...(value.delivery.deliveryMethod === "carrier" ? carrierDetailsOf(v.carrier) : {}),
           })),
+          ...(asks ? { freightReason: freightReason.trim() } : {}),
         },
         reactivityKeys: [despatchKey],
       });
@@ -151,6 +164,13 @@ function DeliveryFields({
             facts={{ ...delivery, haulier, freightBillTo: carrier.freightBillTo }}
           />
         )}
+      </form.Subscribe>
+      <form.Subscribe selector={(s) => s.values.delivery.freightTerms}>
+        {(terms) =>
+          asksWhy(terms) && (
+            <FreightReason terms={terms} value={freightReason} onChange={setFreightReason} />
+          )
+        }
       </form.Subscribe>
       {edit.notice}
       {error && (

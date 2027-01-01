@@ -37,7 +37,7 @@ ticked and is left out.
 
 **By shipped line**, one row per line shipped: Shipped, Due, BOL, Customer PO, Order, Code,
 Customer, Customer ref, Item, Description, Quantity, Value (or Weight (lb)), **On time** (Early,
-On time or Late, against the day first promised when we moved the date) and **Off by** (how many days early or late). Above the table: "… lines: … early, … on time, … late · …% on or
+On time, Late or Not delivered, against the day first promised when we moved the date) and **Off by** (how many days early or late). Above the table: "… lines: … early, … on time, … late · …% on or
 before the due date". Also filters by **BOL**, **Style** (e.g. 0201), **Late only** and
 **Bought-in only**; **Order by** sorts by date, BOL or order, and **Show** picks value or weight.
 
@@ -47,13 +47,16 @@ Three buttons sit above the shipped lines (**By shipped line**):
   each ([print a BOL](print-a-bol.md)). Filter first: a day's shipments, one customer, one order.
 - **Export CSV** saves every shipped line that matches the filters as a file Excel opens, with
   each line's dates, BOL, order, customer PO, customer, item, style, quantity, value, weight
-  and whether it went early, on time or late.
+  and whether it was early, on time or late.
 - **Print list** opens a landscape PDF of every shipped line that matches the filters, with
   the filters and the on-time count above it. Every column prints, including any the screen left
   out to fit.
 
 ## Good to know
 
+- **On time** goes by the day the customer took the goods, when a delivery is recorded; with nothing
+  recorded, by the ship date. A refused load is **Not delivered**, and so is one brought back until it
+  goes again: it turns Late once its due date passes.
 - Due is the call-off instalment's date when there is one, else the order line's.
 - Weight is the line's share of the BOL's net weight (gross if no net was keyed), by quantity;
   a BOL with no weight shows none.

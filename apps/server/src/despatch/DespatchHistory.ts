@@ -9,16 +9,18 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { shipmentPromisedOn } from "../sales/deliveries.ts";
+import { ARRIVAL_JOINS, ARRIVED_ON, SHIPMENT_TIMING } from "./onTime.ts";
 
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(DespatchHistoryLine));
 const decodeTiming = Schema.decodeUnknownEffect(Schema.Array(DespatchTimingCounts));
 
 /** When the line was first promised, whatever it was moved to since (docs/sales.md, "Moved dates"). */
 const DUE_ON = shipmentPromisedOn("sol", "co");
+const TIMING = SHIPMENT_TIMING(DUE_ON);
 
 /**
  * The despatch history line by line (SOPe018): what went, against which order and PO, when it
- * was promised, and whether it went early, on time or late (despatch date against that day).
+ * was promised, and whether it got there early, on time, late or not at all (`onTime.ts`).
  */
 export class DespatchHistory extends Context.Service<
   DespatchHistory,
@@ -26,7 +28,7 @@ export class DespatchHistory extends Context.Service<
     readonly list: (
       input: ListDespatchHistoryPayload,
     ) => Effect.Effect<ReadonlyArray<DespatchHistoryLine>>;
-    /** How many of those lines went early, on time and late, every one counted. */
+    /** How many of those lines were early, on time, late and not delivered, every one counted. */
     readonly timing: (input: ListDespatchHistoryPayload) => Effect.Effect<DespatchTimingCounts>;
   }
 >()("rl-one/despatch/DespatchHistory") {
@@ -44,7 +46,8 @@ export class DespatchHistory extends Context.Service<
           JOIN parts p ON p.id = dl.part_id
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
           LEFT JOIN styles st ON st.id = v.style_id
-          LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id`;
+          LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id
+          ${sql.literal(ARRIVAL_JOINS)}`;
 
       const filtersOf = (input: ListDespatchHistoryPayload) =>
         sql.and([
@@ -60,16 +63,17 @@ export class DespatchHistory extends Context.Service<
             ? []
             : [sql`st.style_no = ${input.styleNo.trim().toUpperCase()}`]),
           ...(input.boughtInOnly === true ? [sql`coalesce(v.bought_in, false)`] : []),
-          ...(input.lateOnly === true ? [sql`d.despatch_date > ${sql.literal(DUE_ON)}`] : []),
+          ...(input.lateOnly === true ? [sql`${sql.literal(TIMING)} = 'late'`] : []),
         ]);
 
       const timing = (input: ListDespatchHistoryPayload) =>
         sql`
-          SELECT count(*) FILTER (WHERE d.despatch_date < ${sql.literal(DUE_ON)})::int AS early,
-                 count(*) FILTER (WHERE d.despatch_date = ${sql.literal(DUE_ON)})::int AS "onTime",
-                 count(*) FILTER (WHERE d.despatch_date > ${sql.literal(DUE_ON)})::int AS late
-          ${historyFrom}
-          WHERE ${filtersOf(input)}
+          SELECT count(*) FILTER (WHERE x.timing = 'early')::int AS early,
+                 count(*) FILTER (WHERE x.timing = 'on_time')::int AS "onTime",
+                 count(*) FILTER (WHERE x.timing = 'late')::int AS late,
+                 count(*) FILTER (WHERE x.timing = 'not_delivered')::int AS "notDelivered"
+          FROM (SELECT ${sql.literal(TIMING)} AS timing ${historyFrom}
+                WHERE ${filtersOf(input)}) x
         `.pipe(
           Effect.flatMap(decodeTiming),
           Effect.map(([counts]) => counts!),
@@ -97,10 +101,10 @@ export class DespatchHistory extends Context.Service<
                  st.style_no AS "styleNo", coalesce(v.bought_in, false) AS "boughtIn",
                  ${sql.literal(DUE_ON)}::text AS "dueOn",
                  dl.quantity::float8 AS quantity,
-                 CASE WHEN d.despatch_date < ${sql.literal(DUE_ON)} THEN 'early'
-                      WHEN d.despatch_date > ${sql.literal(DUE_ON)} THEN 'late'
-                      ELSE 'on_time' END AS timing,
-                 (d.despatch_date - ${sql.literal(DUE_ON)})::int AS "daysLate",
+                 ${sql.literal(TIMING)} AS timing,
+                 CASE WHEN ${sql.literal(TIMING)} <> 'not_delivered'
+                      THEN (${sql.literal(ARRIVED_ON)} - ${sql.literal(DUE_ON)})::int
+                 END AS "daysLate",
                  il.value::float8 AS value,
                  CASE WHEN coalesce(d.net_weight, d.gross_weight) IS NULL OR t.qty <= 0 THEN NULL
                       ELSE round(coalesce(d.net_weight, d.gross_weight) * dl.quantity / t.qty, 2)

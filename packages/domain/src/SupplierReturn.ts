@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  atMost,
   InvalidState,
   IsoDate,
   NotFound,
@@ -84,7 +85,7 @@ export class SupplierReturnRpcs extends RpcGroup.make(
   Rpc.make("returnToSupplier", {
     payload: {
       grnLineId: RowId,
-      quantity: Positive,
+      quantity: Positive.check(atMost("quantity")),
       /**
        * Keep the goods in stock and record the return for a credit only (OrderlineBOX "Retain
        * Stock"). Otherwise the quantity comes off the receipt's pallets and off the PO line.

@@ -13,10 +13,11 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import { describeError, describeExit } from "../src/lib/errors.ts";
+import { describeError, describeExit, wasAnswered } from "../src/lib/errors.ts";
 
 const zz = Schema.decodeUnknownSync(CustomerCode)("ZZTEST");
 const GENERIC = "Something went wrong. Try again, and tell IT if it keeps happening.";
@@ -129,14 +130,29 @@ describe("describeError", () => {
         }),
       );
     expect(send(5)).toBeNull();
-    expect(send(1e14)).toBe(
-      "Line 2: check the quantity. It takes a value less than or equal to 999999999999.",
-    );
+    expect(send(1e14)).toBe("Line 2: check the quantity. It can be at most 999,999,999,999.");
     // The RPC client builds the payload with `make`, which throws instead.
     const Machine = Schema.Struct({ runSpeed: Positive });
     const made = Effect.runSyncExit(Effect.sync(() => Machine.make({ runSpeed: 1e14 })));
-    expect(describeExit(made)).toBe(
-      "Check the run speed. It takes a value less than or equal to 999999999999.",
+    expect(describeExit(made)).toBe("Check the run speed. It can be at most 999,999,999,999.");
+  });
+
+  it("says what a box takes in plain words, never the program's", () => {
+    const Die = Schema.Struct({
+      length16ths: Schema.Int.check(Schema.isLessThanOrEqualTo(32_000)),
+      from: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^\d{4}-\d\d-\d\d$/))),
+    });
+    const send = (die: object) => describeExit(Schema.encodeUnknownExit(Die)(die));
+    expect(send({ length16ths: 99_999 })).toBe('Check the length. It can be at most 2,000".');
+    expect(send({ length16ths: 1.5 })).toBe("Check the length. It must be a whole number.");
+    expect(send({ length16ths: 16, from: "02/30" })).toBe(
+      "Check the from. RL One can't read what is there.",
     );
+    expect(send({ length16ths: Number.NaN })).not.toMatch(/NaN|16ths|RegExp/);
+  });
+
+  it("knows a refusal from a call that never got through", () => {
+    expect(wasAnswered(Cause.fail(new NotFound({ entity: "Driver", key: "ZZ" })))).toBe(true);
+    expect(wasAnswered(Cause.die(new TypeError("Failed to fetch")))).toBe(false);
   });
 });

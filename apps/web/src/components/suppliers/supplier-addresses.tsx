@@ -10,9 +10,11 @@ import {
   LocationText,
   locationOf,
   locationText,
+  movedPin,
 } from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
 import { RegionField, regionCheck } from "@/components/region-field";
+import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -204,6 +206,20 @@ function DeleteAddressFields({
   );
 }
 
+const fieldsOf = (value: AddressForm) => ({
+  name: value.name.trim(),
+  addressLines: value.address
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean),
+  city: value.city.trim(),
+  region: regionToSave(value.region, value.country),
+  postcode: value.postcode.trim().toUpperCase(),
+  country: value.country.trim().toUpperCase(),
+  location: locationOf(value.location),
+  phone: value.phone.trim(),
+});
+
 function AddressFields({
   supplierCode,
   supplierCountry,
@@ -218,50 +234,44 @@ function AddressFields({
   const createAddress = useAtomSet(createSupplierAddressAtom, { mode: "promiseExit" });
   const updateAddress = useAtomSet(updateSupplierAddressAtom, { mode: "promiseExit" });
   const [formError, setFormError] = useState<string | null>(null);
-  const defaultValues: AddressForm = {
-    name: address?.name ?? "",
-    address: address?.addressLines.join("\n") ?? "",
-    city: address?.city ?? "",
-    region: address?.region ?? "",
-    postcode: address?.postcode ?? "",
-    country: address?.country ?? supplierCountry ?? "CA",
-    location: locationText(address?.location ?? null),
-    phone: address?.phone ?? "",
-    active: address?.active ?? true,
-  };
+  const valuesOf = (from: SupplierAddress | undefined): AddressForm => ({
+    name: from?.name ?? "",
+    address: from?.addressLines.join("\n") ?? "",
+    city: from?.city ?? "",
+    region: from?.region ?? "",
+    postcode: from?.postcode ?? "",
+    country: from?.country ?? supplierCountry ?? "CA",
+    location: locationText(from?.location ?? null),
+    phone: from?.phone ?? "",
+    active: from?.active ?? true,
+  });
+  const [defaultValues] = useState(() => valuesOf(address));
   const form = useAppForm({
     defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(AddressForm) },
     onSubmit: async ({ value }) => {
       setFormError(null);
-      const fields = {
-        name: value.name.trim(),
-        addressLines: value.address
-          .split("\n")
-          .map((l) => l.trim())
-          .filter(Boolean),
-        city: value.city.trim(),
-        region: regionToSave(value.region, value.country),
-        postcode: value.postcode.trim().toUpperCase(),
-        country: value.country.trim().toUpperCase(),
-        location: locationOf(value.location),
-        phone: value.phone.trim(),
-      };
       const reactivityKeys = [supplierKey(supplierCode)];
       const exit: Exit.Exit<SupplierAddress, unknown> = address
         ? await updateAddress({
-            payload: { id: address.id, ...fields, active: value.active },
+            payload: {
+              id: address.id,
+              ...shared.changes((v) => ({ ...fieldsOf(v), active: v.active })),
+              ...movedPin(value, shared.base),
+            },
             reactivityKeys,
           })
-        : await createAddress({ payload: { supplierCode, ...fields }, reactivityKeys });
+        : await createAddress({ payload: { supplierCode, ...fieldsOf(value) }, reactivityKeys });
       if (exit._tag === "Success") {
         toast.success(`Address ${exit.value.number} ${address ? "saved" : "added"}`);
         onDone();
         return;
       }
+      shared.refused();
       setFormError(describeExit(exit));
     },
   });
+  const shared = useSharedForm(form, { record: address, valuesOf });
 
   return (
     <form
@@ -343,6 +353,7 @@ function AddressFields({
           </form.AppField>
         )}
       </div>
+      {shared.notice}
       {formError && (
         <p role="alert" className="text-destructive text-sm">
           {formError}

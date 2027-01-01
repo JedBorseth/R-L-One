@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  atMost,
   InvalidState,
   IsoDate,
   NonNegative,
@@ -12,6 +13,7 @@ import {
   RowId,
   UnknownReference,
   ValidationFailed,
+  within,
 } from "./Common.ts";
 import { BoardSupplierOption, PurchaseOrder } from "./Purchasing.ts";
 import { StockBoardOrderReview } from "./StockBoardCover.ts";
@@ -184,9 +186,11 @@ export const StockBoardReviewLine = Schema.Struct({
   partId: RowId,
   supplierCode: AccountCode,
   /** Sheets; 0 while the buyer has not entered any. */
-  quantity: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
+  quantity: Schema.Int.check(within("quantity")).pipe(
+    Schema.check(Schema.isGreaterThanOrEqualTo(0)),
+  ),
   /** Typed over the supplier's price per MSF. */
-  pricePerMsf: Schema.optionalKey(NonNegative),
+  pricePerMsf: Schema.optionalKey(NonNegative.check(atMost("price"))),
 });
 export type StockBoardReviewLine = typeof StockBoardReviewLine.Type;
 
@@ -197,9 +201,9 @@ export const StockBoardReorderLine = Schema.Struct({
   partId: RowId,
   supplierCode: AccountCode,
   /** Sheets. */
-  quantity: PositiveInt,
+  quantity: PositiveInt.check(atMost("quantity")),
   /** Defaults to the supplier's price for the area ordered. */
-  pricePerMsf: Schema.optionalKey(NonNegative),
+  pricePerMsf: Schema.optionalKey(NonNegative.check(atMost("price"))),
   /** Defaults as any PO line's: today plus the purchase lead time, else none. */
   dueOn: Schema.optionalKey(IsoDate),
 });
@@ -254,12 +258,12 @@ export class StockBoardRpcs extends RpcGroup.make(
   Rpc.make("setStockBoardSettings", {
     payload: {
       partId: RowId,
-      minStock: Schema.optionalKey(NonNegative),
-      reorderLevel: Schema.optionalKey(NonNegative),
+      minStock: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
+      reorderLevel: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
       coverWeeks: Schema.optionalKey(CoverWeeks),
       maxCoverWeeks: Schema.optionalKey(CoverWeeks),
-      orderMultiple: Schema.optionalKey(Schema.NullOr(PositiveInt)),
-      standardOrderSheets: Schema.optionalKey(Schema.NullOr(PositiveInt)),
+      orderMultiple: Schema.optionalKey(Schema.NullOr(PositiveInt.check(atMost("quantity")))),
+      standardOrderSheets: Schema.optionalKey(Schema.NullOr(PositiveInt.check(atMost("quantity")))),
       standardOrderSupplierCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
     },
     success: StockBoardLine,

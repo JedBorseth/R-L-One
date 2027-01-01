@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { customsByDefault, customsGaps, hasCustomsPage } from "@/lib/customs";
 import { planningBack, planningBackLabel } from "@/lib/planning-back";
+import { recordNo } from "@/lib/record-no";
 import { searchParams, string } from "@/lib/search-params";
 import { despatchAtom, despatchKey, setDespatchBlindAtom } from "@/rpc/despatch";
 
@@ -71,7 +72,7 @@ function BackToDespatch({ despatchNo }: { readonly despatchNo: number | null }) 
 
 function DespatchNotePrintPage() {
   const { despatchNo } = Route.useParams();
-  const no = Number(despatchNo);
+  const no = recordNo(despatchNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <PrintShell title="BOL" back={<BackToDespatch despatchNo={null} />}>
@@ -187,9 +188,7 @@ function CustomsNote({
           "This BOL ships outside Canada. Its commercial invoice for customs shows prices, so someone who can see prices has to print it.",
         ]
       : []),
-    ...(gaps === null
-      ? []
-      : [`${gaps} The page leaves a blank to write in; set them on the item for next time.`]),
+    ...(gaps === null ? [] : [`The commercial invoice prints blanks to write in. ${gaps}`]),
     ...(onBlind
       ? ["The commercial invoice names RL Packaging and gives the prices: keep it for the border."]
       : []),

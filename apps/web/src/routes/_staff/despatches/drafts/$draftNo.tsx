@@ -35,6 +35,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, qty, text } from "@/lib/format";
+import { recordNo } from "@/lib/record-no";
 import { cancelDraftDespatchAtom, despatchKey, draftDespatchAtom } from "@/rpc/despatch";
 
 /**
@@ -150,7 +151,7 @@ const columnsFor = (lines: ReadonlyArray<DraftDespatchLine>) => {
 
 function DraftNotePage() {
   const { draftNo } = Route.useParams();
-  const no = Number(draftNo);
+  const no = recordNo(draftNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <Page title="Draft note">

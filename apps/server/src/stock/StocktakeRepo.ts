@@ -9,6 +9,7 @@ import {
   OpenStocktake,
   PalletElsewhere,
   PartStocktake,
+  StockPartKind,
   Stocktake,
   StocktakeCount,
   StocktakeCountResult,
@@ -33,6 +34,7 @@ import { actorId } from "../shared/Actor.ts";
 import { holdsPart } from "../shared/customerLocations.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { partPieceText, requireWhole } from "../shared/wholePieces.ts";
 
 export interface CreateStocktakeInput {
   readonly description?: string;
@@ -181,6 +183,9 @@ const decodeMoves = Schema.decodeUnknownEffect(
     }),
   ),
 );
+const decodeLineParts = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.Int, kind: StockPartKind, partNo: Schema.String })),
+);
 const decodeEarlierCounts = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -193,7 +198,14 @@ const decodeEarlierCounts = Schema.decodeUnknownEffect(
   ),
 );
 const decodeCountState = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, status: Schema.String })),
+  Schema.Array(
+    Schema.Struct({
+      id: Schema.Int,
+      status: Schema.String,
+      kind: StockPartKind,
+      partNo: Schema.String,
+    }),
+  ),
 );
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -250,7 +262,7 @@ export class StocktakeRepo extends Context.Service<
     readonly changeCount: (
       id: number,
       quantity: number,
-    ) => Effect.Effect<StocktakeCount, NotFound | InvalidState, CurrentUser>;
+    ) => Effect.Effect<StocktakeCount, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     readonly deleteCount: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
     readonly post: (
       id: number,
@@ -600,6 +612,19 @@ export class StocktakeRepo extends Context.Service<
             WHERE ${sql.and(where)}
             GROUP BY pl.part_id, pl.location_code
           `.pipe(Effect.orDie);
+          // A place the books have as empty is still counted, for what may be found there.
+          if (!input.locationCode) {
+            const [listed] = yield* sql`
+              SELECT stocktake_id AS id FROM stocktake_lines WHERE stocktake_id = ${id} LIMIT 1
+            `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+            if (!listed) {
+              return yield* new ValidationFailed({
+                message: input.customerCode
+                  ? `Customer ${input.customerCode} has no stock on the books, so there is nothing to count`
+                  : "There is no such stock on the books, so there is nothing to count",
+              });
+            }
+          }
           // A part and location is counted on one open stocktake at a time.
           const elsewhere = sql`
             FROM stocktake_lines l
@@ -896,6 +921,16 @@ export class StocktakeRepo extends Context.Service<
                 ORDER BY sc.id
               `.pipe(Effect.flatMap(decodeEarlierCounts), Effect.orDie);
 
+        const linePart = new Map(
+          lineIds.length === 0
+            ? []
+            : (yield* sql`
+                SELECT l.id, p.kind, p.part_no AS "partNo"
+                FROM stocktake_lines l JOIN parts p ON p.id = l.part_id
+                WHERE l.id IN ${sql.in(lineIds)}
+              `.pipe(Effect.flatMap(decodeLineParts), Effect.orDie)).map((p) => [p.id, p]),
+        );
+
         const replaced = new Set<number>();
         const taken: Array<{
           line_id: number;
@@ -909,6 +944,10 @@ export class StocktakeRepo extends Context.Service<
           const lineId = lineAt.get(keyOf(place))!;
           const overlap = overlaps.get(lineId);
           if (overlap) return { error: overlap, sameRow: false };
+          const parted = partPieceText(linePart.get(lineId)!, input.quantity);
+          if (parted !== null) {
+            return { error: new ValidationFailed({ message: parted }), sameRow: false };
+          }
           const { palletId } = place;
           const code = input.lineId === undefined ? (input.code?.trim() ?? "") : "";
           const samePallet =
@@ -1120,8 +1159,9 @@ export class StocktakeRepo extends Context.Service<
       /** Holds a count, and its stocktake as it is, while the count is changed or deleted. */
       const lockCount = Effect.fn("StocktakeRepo.lockCount")(function* (id: number) {
         const [count] = yield* sql`
-          SELECT sc.id, s.status FROM stocktake_counts sc
+          SELECT sc.id, s.status, p.kind, p.part_no AS "partNo" FROM stocktake_counts sc
           JOIN stocktake_lines l ON l.id = sc.line_id
+          JOIN parts p ON p.id = l.part_id
           JOIN stocktakes s ON s.id = l.stocktake_id
           WHERE sc.id = ${id}
           FOR UPDATE OF sc FOR SHARE OF s
@@ -1134,11 +1174,12 @@ export class StocktakeRepo extends Context.Service<
             message: `The stocktake is ${count.status}; its counts can no longer change`,
           });
         }
+        return count;
       });
 
       const changeCount = Effect.fn("StocktakeRepo.changeCount")(
         function* (id: number, quantity: number) {
-          yield* lockCount(id);
+          yield* requireWhole(yield* lockCount(id), quantity);
           const me = yield* actorId;
           // Whoever corrects it answers for the figure. `counted_at` stays: the stock was counted
           // then, and what moved since still did.

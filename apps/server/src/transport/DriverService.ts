@@ -8,6 +8,7 @@ import {
   Forbidden,
   type GetDriverDayPayload,
   InvalidState,
+  type MoveRestOfTripPayload,
   NotFound,
   type RecordDeliveryPayload,
   type RecordDeliveryWithoutTripPayload,
@@ -26,6 +27,7 @@ import { ProofEmails } from "../despatch/ProofEmails.ts";
 import { forgetOnError, keepBytes } from "../files/FileStorage.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { afterCommit } from "../shared/afterCommit.ts";
+import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
 import { CollectionTripService } from "./CollectionTripService.ts";
 import { DeliveryRecords, receiptName } from "./DeliveryRecords.ts";
 import { STOP_DONE } from "./stopDeliveries.ts";
@@ -53,7 +55,7 @@ const decodeBols = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
       status: Schema.String,
-      deliveryMethod: Schema.String,
+      onOurTruck: Schema.Boolean,
       tripNo: Schema.NullOr(Schema.Int),
       delivered: Schema.Boolean,
     }),
@@ -82,6 +84,10 @@ export class DriverService extends Context.Service<
       input: RecordDeliveryPayload,
     ) => Effect.Effect<Trip, NotFound | InvalidState | ValidationFailed | Forbidden, CurrentUser>;
     /** The goods come back: the stop is done and the BOL is free for another trip. */
+    /** What a truck that is out has left goes on another trip (`MoveRestOfTripPayload`). */
+    readonly moveRest: (
+      input: MoveRestOfTripPayload,
+    ) => Effect.Effect<Trip, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     readonly recordNotDelivered: (
       input: RecordNotDeliveredPayload,
     ) => Effect.Effect<Trip, NotFound | InvalidState | ValidationFailed | Forbidden, CurrentUser>;
@@ -398,6 +404,53 @@ export class DriverService extends Context.Service<
         return yield* trips.get(input.tripNo).pipe(Effect.orDie);
       });
 
+      const moveRest = Effect.fn("DriverService.moveRest")(function* (
+        input: MoveRestOfTripPayload,
+      ) {
+        const user = yield* CurrentUser;
+        const reason = input.reason.trim();
+        if (reason === "")
+          return yield* new ValidationFailed({ message: "Say why it can't finish the trip" });
+        return yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              const trip = yield* head(input.tripNo, true);
+              const refuse = (message: string) =>
+                new InvalidState({ entity: "Trip", key: tripLabel(input.tripNo), message });
+              if (!trip)
+                return yield* new NotFound({ entity: "Trip", key: tripLabel(input.tripNo) });
+              if (trip.status !== "dispatched")
+                return yield* refuse("Only a truck that is out has a load to move to another");
+              const left = yield* sql`
+                SELECT ts.despatch_no AS "despatchNo" FROM trip_stops ts
+                WHERE ts.trip_no = ${input.tripNo} AND NOT ${sql.literal(STOP_DONE)}
+                ORDER BY ts.seq
+              `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+              if (left.length === 0) return yield* refuse("Every delivery on it is recorded");
+              const despatchNos = left.map((s) => s.despatchNo);
+              const capturedAt = new Date();
+              for (const despatchNo of despatchNos) {
+                yield* onTrip(input.tripNo, despatchNo);
+                yield* records.fail({
+                  despatchNo,
+                  tripNo: input.tripNo,
+                  reason,
+                  location: null,
+                  capturedAt,
+                  recordedBy: user.id,
+                  idempotencyKey: null,
+                });
+              }
+              yield* stopDone(input.tripNo);
+              if ("tripNo" in input.to)
+                return yield* trips.addStops({ tripNo: input.to.tripNo, despatchNos });
+              const { tripDate } = yield* trips.get(input.tripNo);
+              return yield* trips.create({ tripDate, ...input.to, despatchNos });
+            }),
+          )
+          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+      });
+
       const recordWithoutTrip = Effect.fn("DriverService.recordWithoutTrip")(
         function* (input: RecordDeliveryWithoutTripPayload) {
           const user = yield* CurrentUser;
@@ -407,7 +460,7 @@ export class DriverService extends Context.Service<
           const refuse = (message: string) =>
             new InvalidState({ entity: "Despatch", key: String(despatchNo), message });
           const [bol] = yield* sql`
-            SELECT d.status, d.delivery_method AS "deliveryMethod",
+            SELECT d.status, ${sql.literal(ON_OUR_TRUCK("d"))} AS "onOurTruck",
                    (SELECT ts.trip_no FROM trip_stops ts
                     WHERE ts.despatch_no = d.despatch_no AND ts.not_delivered_id IS NULL)
                      AS "tripNo",
@@ -427,7 +480,7 @@ export class DriverService extends Context.Service<
             return yield* refuse(
               `BOL ${despatchNo} is on ${tripLabel(bol.tripNo)}: record its delivery there`,
             );
-          if (bol.deliveryMethod === "own_truck")
+          if (bol.onOurTruck)
             return yield* refuse(
               `BOL ${despatchNo} goes on our own truck: put it on a trip, or change how it goes`,
             );
@@ -556,6 +609,7 @@ export class DriverService extends Context.Service<
       return DriverService.of({
         day,
         record,
+        moveRest,
         recordNotDelivered,
         recordWithoutTrip,
         changeDelivery,

@@ -9,6 +9,7 @@ import {
   type FreightRateCard,
   type FreightServiceLevel,
   FreightSettings,
+  FreightTerms,
   FreightZone,
   freightZoneText,
   InvalidState,
@@ -16,6 +17,8 @@ import {
   NotFound,
   normaliseCity,
   normalisePostCode,
+  othersPayFreight,
+  othersPayFreightText,
   type ProposeDespatchFreightPayload,
   type ProposeFreightPayload,
   type SaveDeliveryPostCodePayload,
@@ -113,6 +116,8 @@ const StoredDespatch = Schema.Struct({
   grossWeight: Schema.NullOr(Schema.Number),
   volume: Schema.NullOr(Schema.Number),
   freightLineId: Schema.NullOr(Schema.Int),
+  freightTerms: FreightTerms,
+  freightReason: Schema.String,
   invoiceId: Schema.NullOr(Schema.Int),
   invoiceNo: Schema.NullOr(Schema.Int),
   invoiceStatus: Schema.NullOr(Schema.String),
@@ -215,13 +220,15 @@ export class FreightService extends Context.Service<
     /**
      * Put a freight line on a despatch's pending invoice, replacing any it has: `freight` as
      * given, null for none, undefined for what the settings give. On a new despatch
-     * (`creating`) a despatch without an invoice is skipped; otherwise it is refused.
+     * (`creating`) a despatch without an invoice is skipped; otherwise it is refused. On a load
+     * whose freight somebody else pays (`othersPayFreight`) it needs a `reason`, and a new one gets
+     * none from the settings.
      */
     readonly applyToDespatch: (
       despatchNo: number,
       freight: FreightLineInput | null | undefined,
-      options?: { readonly creating?: boolean },
-    ) => Effect.Effect<void, NotFound | InvalidState>;
+      options?: { readonly creating?: boolean; readonly reason?: string },
+    ) => Effect.Effect<void, NotFound | InvalidState | ValidationFailed>;
   }
 >()("rl-one/freight/FreightService") {
   static readonly layer = Layer.effect(
@@ -773,13 +780,14 @@ export class FreightService extends Context.Service<
       const applyToDespatch = Effect.fn("FreightService.applyToDespatch")(function* (
         despatchNo: number,
         freight: FreightLineInput | null | undefined,
-        options: { readonly creating?: boolean } = {},
+        options: { readonly creating?: boolean; readonly reason?: string } = {},
       ) {
         const [stored] = yield* sql`
           SELECT d.status, d.customer_code AS "customerCode",
                  d.delivery_address_id AS "deliveryAddressId", d.pallet_count AS "palletCount",
                  d.gross_weight::float8 AS "grossWeight", d.volume::float8 AS volume,
                  d.freight_invoice_line_id AS "freightLineId",
+                 d.freight_terms AS "freightTerms", d.freight_reason AS "freightReason",
                  i.id AS "invoiceId", i.invoice_no AS "invoiceNo", i.status AS "invoiceStatus",
                  i.sales_order_no AS "salesOrderNo", i.customer_po AS "customerPo",
                  ship_to_tax_code(c.code, d.delivery_address_id) AS "taxCode",
@@ -816,8 +824,13 @@ export class FreightService extends Context.Service<
           );
         }
         let line: { method: FreightLineMethod; description: string; amount: number } | null;
+        const othersPay = othersPayFreight(stored.freightTerms);
+        const reason = othersPay ? (options.reason?.trim() ?? "") || stored.freightReason : "";
         if (freight === undefined) {
-          if (stored.lines.length === 0) {
+          if (
+            stored.lines.length === 0 ||
+            (othersPay && reason === "" && stored.freightLineId === null)
+          ) {
             line = null;
           } else {
             const worked = yield* propose({
@@ -838,6 +851,11 @@ export class FreightService extends Context.Service<
             description: freight.description.trim(),
             amount: freight.amount,
           };
+        }
+        if (freight && freight.amount > 0 && othersPay && reason === "") {
+          return yield* new ValidationFailed({
+            message: `${othersPayFreightText(stored.freightTerms)}: say why it is billed all the same, or leave it off`,
+          });
         }
         // Nothing to bill and nothing billed: leave a new despatch as it is.
         if (line === null && stored.freightLineId === null && options.creating) return;
@@ -880,7 +898,8 @@ export class FreightService extends Context.Service<
           SET freight_method = ${line?.method ?? null},
               freight_description = ${line?.description ?? null},
               freight_amount = ${line?.amount ?? null},
-              freight_invoice_line_id = ${lineId}
+              freight_invoice_line_id = ${lineId},
+              freight_reason = ${line === null ? "" : reason}
           WHERE despatch_no = ${despatchNo}
         `.pipe(Effect.orDie);
         yield* invoices.applyDeposits(stored.invoiceId);

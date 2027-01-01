@@ -35,6 +35,7 @@ export const DriverHandlers = DriverRpcs.toLayer(
         }),
       recordDelivery: (input) => visible(drivers.record(input)),
       recordNotDelivered: (input) => visible(drivers.recordNotDelivered(input)),
+      moveRestOfTrip: (input) => visible(drivers.moveRest(input)),
       recordDeliveryWithoutTrip: (input) => drivers.recordWithoutTrip(input),
       changeDelivery: (input) => drivers.changeDelivery(input),
       markQuickStopDone: ({ tripNo, pickupId, done }) =>

@@ -37,6 +37,7 @@ import {
   followPayload,
   isFollowing,
 } from "@/components/watching/follow-filters";
+import { describeCause } from "@/lib/errors";
 import { formatInteger, todayIso } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { jobListPaging, worksOrderCountsQuery, worksOrdersQuery } from "@/rpc/production";
@@ -203,11 +204,11 @@ function JobPage({
   const list = useInfiniteList("pageWorksOrders", payload, jobListPaging);
   return AsyncResult.builder(list.result)
     .onInitial(() => <DataTableSkeleton columns={7} />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <EmptyMessage
         icon={TriangleAlertIcon}
         title="Couldn't load jobs"
-        description="The server didn't answer. Reload the page to try again."
+        description={describeCause(cause)}
       />
     ))
     .onSuccess(({ rows: shown }) => {
