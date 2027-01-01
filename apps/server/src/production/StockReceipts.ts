@@ -13,6 +13,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { BY_CANCELLED_BOL, ON_LIVE_BOL } from "../shared/cancelledShipments.ts";
 import { returnEmptyPallets, useEmptyPallets } from "../shared/EmptyPalletUse.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { freeOvers } from "./madeStock.ts";
@@ -150,10 +151,10 @@ export class StockReceipts extends Context.Service<
                    coalesce((SELECT m.quantity_delta FROM stock_movements m
                              WHERE m.pallet_id = pl.id AND m.type = 'production_receipt'
                              ORDER BY m.id LIMIT 1), 0)::float8 AS produced,
-                   (SELECT count(*) FROM stock_movements m WHERE m.pallet_id = pl.id)::int - 1
+                   (SELECT count(*) FROM stock_movements m
+                    WHERE m.pallet_id = pl.id AND NOT ${sql.literal(BY_CANCELLED_BOL("m"))})::int - 1
                      AS "otherMovements",
-                   EXISTS (SELECT 1 FROM despatch_pallets dp WHERE dp.pallet_id = pl.id)
-                     AS despatched
+                   ${sql.literal(ON_LIVE_BOL("pl"))} AS despatched
             FROM pallets pl WHERE pl.source_job_receipt_id = ${receipt.id}
             ORDER BY pl.id
             FOR UPDATE OF pl
@@ -246,8 +247,7 @@ export class StockReceipts extends Context.Service<
             SELECT pl.id, pl.split_from IS NOT NULL AS "splitOff",
                    pl.quantity::float8 AS quantity, pl.location_code AS "locationCode",
                    pl.pallet_type_code AS "palletTypeCode",
-                   EXISTS (SELECT 1 FROM despatch_pallets dp WHERE dp.pallet_id = pl.id)
-                     AS despatched
+                   ${sql.literal(ON_LIVE_BOL("pl"))} AS despatched
             FROM pallets pl JOIN pallets src ON src.id = coalesce(pl.split_from, pl.id)
             WHERE src.source_job_receipt_id = ${receipt.id}
             ORDER BY pl.id

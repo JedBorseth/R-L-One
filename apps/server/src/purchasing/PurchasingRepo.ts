@@ -81,6 +81,7 @@ import { tellingLateArrivals } from "../production/lateArrivals.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
+import { BY_CANCELLED_BOL } from "../shared/cancelledShipments.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
@@ -3435,14 +3436,20 @@ export class PurchasingRepo extends Context.Service<
           // Its stock must be exactly as it was received.
           const pallets = yield* sql`
             SELECT pa.id, pa.quantity::float8 AS quantity,
-                   -- A cancelled return took goods off and put them back: that leaves it as it was.
+                   -- What was undone leaves it as it was: a cancelled return or BOL, and board
+                   -- issued to a job and returned ("issuedTo" refuses any still out).
                    (SELECT count(*) FROM stock_movements m
-                    WHERE m.pallet_id = pa.id AND m.type <> 'supplier_return') <> 1
+                    WHERE m.pallet_id = pa.id
+                      AND m.type NOT IN ('supplier_return', 'material_issue', 'material_return')
+                      AND NOT ${sql.literal(BY_CANCELLED_BOL("m"))}) <> 1
                      AS touched,
-                   (SELECT min(i.wo_no) FROM material_issues i WHERE i.pallet_id = pa.id)
+                   (SELECT min(o.wo_no) FROM (
+                      SELECT i.wo_no FROM material_issues i WHERE i.pallet_id = pa.id
+                      GROUP BY i.wo_no HAVING sum(i.quantity) <> 0) o)
                      AS "issuedTo",
                    EXISTS (SELECT 1 FROM stock_movements m
-                           WHERE m.pallet_id = pa.id AND m.type = 'despatch_issue') AS despatched
+                           WHERE m.pallet_id = pa.id AND m.type = 'despatch_issue'
+                             AND NOT ${sql.literal(BY_CANCELLED_BOL("m"))}) AS despatched
             FROM pallets pa JOIN goods_receipt_lines gl ON gl.id = pa.source_grn_line_id
             WHERE gl.grn_no = ${grnNo}
             ORDER BY pa.id
@@ -3457,7 +3464,7 @@ export class PurchasingRepo extends Context.Service<
             }
             if (pallet.despatched) {
               return yield* refuse(
-                `Pallet ${pallet.id} from GRN ${grnNo} has been shipped: the receipt can no longer be cancelled`,
+                `Pallet ${pallet.id} from GRN ${grnNo} has been shipped: cancel the shipment before cancelling the receipt`,
               );
             }
             if (pallet.touched) {
