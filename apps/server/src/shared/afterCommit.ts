@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 
 type Job = Effect.Effect<void>;
@@ -41,6 +42,21 @@ export const runAfterCommit = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.
       );
     }
     return result;
+  });
+
+/**
+ * Runs a save to its end once it has begun, whether or not anybody still waits for the answer. A
+ * browser tab closed while it says "Saving…" ends its request, and the Worker with it: the save
+ * was undone half way, and nobody was told. Handed to `Background`, it is kept (Cloudflare allows
+ * 30 seconds more), on a connection of its own.
+ */
+export const finishOnceBegun = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  Effect.gen(function* () {
+    const background = yield* Background;
+    const answer = yield* Deferred.make<A, E>();
+    // `Background` runs it with everything the call has, so nothing it needs is missing.
+    yield* background(Effect.asVoid(Deferred.into(effect, answer)) as Job);
+    return yield* Deferred.await(answer);
   });
 
 /**

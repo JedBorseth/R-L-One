@@ -269,7 +269,7 @@ function AllocateInvoicePage() {
     ReadonlyMap<number, AheadPick & { readonly line: PurchaseOrderBookLine }>
   >(new Map());
   const [busy, setBusy] = useState(false);
-  const longForm = useLongForm<HTMLDivElement>(busy);
+  const longForm = useLongForm<HTMLDivElement>(busy, { starts: true });
   const [error, setError] = useState<string | null>(null);
 
   /** Set once it is saved, so opening the invoice doesn't ask. */

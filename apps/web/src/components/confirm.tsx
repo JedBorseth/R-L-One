@@ -28,7 +28,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
-import { holdBoxes, openAtFirstBox } from "@/lib/long-form";
+import { holdBoxes, isBox, openAtFirstBox } from "@/lib/long-form";
 
 /** What a confirmation says and does. */
 interface ConfirmOptions {
@@ -172,15 +172,18 @@ export function DiscardChangesDialog({
   onOpenChange,
   onDiscard,
   title = "Discard changes?",
+  returnTo,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onDiscard: () => void;
   readonly title?: string;
+  /** The box that was being filled in, for the cursor to be back in after "Keep editing". */
+  readonly returnTo?: () => HTMLElement | null;
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="sm:max-w-[400px]">
+      <AlertDialogContent className="sm:max-w-[400px]" returnTo={returnTo}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>What you have typed here will be lost.</AlertDialogDescription>
@@ -289,6 +292,8 @@ export function useDirtyGuard<OutsideEvent extends Event>(
   const [typed, setTyped] = useState(false);
   /** The boxes entered, and what each held then. */
   const entered = useRef(new Map<TextBox, string>());
+  /** The box the cursor was in last. */
+  const lastBox = useRef<HTMLElement | null>(null);
   const isDirty = () =>
     now.current.dirty ||
     now.current.reported ||
@@ -307,6 +312,7 @@ export function useDirtyGuard<OutsideEvent extends Event>(
     contentProps: {
       onFocusCapture: (event: FocusEvent<HTMLElement>) => {
         const box = event.target;
+        if (isBox(box) && event.currentTarget.contains(box)) lastBox.current = box;
         if (!isTextBox(box) || entered.current.has(box)) return;
         // Not a picker opened over the dialog, nor a search box, which holds no work.
         if (event.currentTarget.contains(box) && box.closest("form")) {
@@ -354,6 +360,7 @@ export function useDirtyGuard<OutsideEvent extends Event>(
         open={asking}
         onOpenChange={setAsking}
         onDiscard={() => closeRef.current?.click()}
+        returnTo={() => (lastBox.current?.isConnected ? lastBox.current : null)}
       />
     ),
     /**
