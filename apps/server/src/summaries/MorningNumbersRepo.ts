@@ -6,7 +6,7 @@ import {
   type MorningNumbers,
   type OnTimeDeliveriesInput,
   OnTimeDelivery,
-  onTimeStarted,
+  onTimeRate,
   type WeekDowntime,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { countedTo, onTimeDeliveries } from "../despatch/onTimeDeliveries.ts";
+import { carriedOverCount, countedTo, onTimeDeliveries } from "../despatch/onTimeDeliveries.ts";
 import { WHY_NOT_ON_TIME } from "../despatch/whyNotOnTime.ts";
 import { addDays } from "../production/Calendar.ts";
 import { ProductionReportRepo } from "../production/ProductionReportRepo.ts";
@@ -70,7 +70,11 @@ export const weekDowntime = (from: IsoDate, lines: ReadonlyArray<DowntimeLine>):
 
 const decodeDeliveries = Schema.decodeUnknownEffect(Schema.Array(OnTimeDelivery));
 
-const Counts = Schema.Struct({ delivered: Schema.Int, onTime: Schema.Int });
+const Counts = Schema.Struct({
+  delivered: Schema.Int,
+  onTime: Schema.Int,
+  carriedOver: Schema.Int,
+});
 const Won = Schema.Struct({ count: Schema.Int, value: Schema.Number });
 const decodeRow = Schema.decodeUnknownEffect(
   Schema.Struct({
@@ -144,6 +148,12 @@ export class MorningNumbersRepo extends Context.Service<
         const month = `${monthOf(asOf)}-01` as IsoDate;
         const since = [week, month].sort()[0] ?? month;
         const effFrom = addDays(asOf, -6);
+        /** Of `judged`, those last shipped from a day on, and those late since before it. */
+        const onTimeCounts = (from: IsoDate) => sql`json_build_object(
+          'delivered', (count(*) FILTER (WHERE j.last_on >= ${from}::date))::int,
+          'onTime',
+            (count(*) FILTER (WHERE j.last_on >= ${from}::date AND j.result = 'on_time'))::int,
+          'carriedOver', ${carriedOverCount(sql, from)})`;
         const numbers = sql`
           WITH ${onTimeDeliveries(sql, since, asOf)},
           won AS (
@@ -154,14 +164,8 @@ export class MorningNumbersRepo extends Context.Service<
             WHERE ${wonBetween(sql, since, asOf)}
           )
           SELECT
-            (SELECT json_build_object(
-                      'delivered', count(*)::int,
-                      'onTime', (count(*) FILTER (WHERE result = 'on_time'))::int)
-             FROM judged WHERE last_on >= ${week}::date) AS "onTimeWeek",
-            (SELECT json_build_object(
-                      'delivered', count(*)::int,
-                      'onTime', (count(*) FILTER (WHERE result = 'on_time'))::int)
-             FROM judged WHERE last_on >= ${month}::date) AS "onTimeMonth",
+            (SELECT ${onTimeCounts(week)} FROM judged j) AS "onTimeWeek",
+            (SELECT ${onTimeCounts(month)} FROM judged j) AS "onTimeMonth",
             (SELECT json_build_object('count', count(*)::int, 'value', coalesce(sum(value), 0))
              FROM won WHERE day >= ${week}::date) AS "wonWeek",
             (SELECT json_build_object('count', count(*)::int, 'value', coalesce(sum(value), 0))
@@ -207,15 +211,10 @@ export class MorningNumbersRepo extends Context.Service<
           { concurrency: "unbounded" },
         );
 
-        const onTime = (from: IsoDate, c: typeof Counts.Type) => ({
-          from,
-          ...c,
-          overdue: row.overdue,
-          rate:
-            onTimeStarted(from) && c.delivered + row.overdue > 0
-              ? round(c.onTime / (c.delivered + row.overdue), 4)
-              : null,
-        });
+        const onTime = (from: IsoDate, c: typeof Counts.Type) => {
+          const rate = onTimeRate(from, { ...c, counted: c.delivered + row.overdue });
+          return { from, ...c, overdue: row.overdue, rate: rate === null ? null : round(rate, 4) };
+        };
         const efficiency = efficiencyOf(efficiencyReport.lines);
         return {
           onTime: { week: onTime(week, row.onTimeWeek), month: onTime(month, row.onTimeMonth) },

@@ -10,6 +10,7 @@ import { JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
+import { PeriodFilter } from "@/components/period-filter";
 import { bookedBy } from "@/components/production/booked-by";
 import { StepLine } from "@/components/production/job-step";
 import { stepSentence } from "@/components/production/job-step-text";
@@ -327,6 +328,12 @@ function BookingsPage() {
             />
             <DateFilter label="From" value={search.from} onChange={(from) => setSearch({ from })} />
             <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
+            <PeriodFilter
+              from={search.from}
+              to={search.to}
+              onChange={setSearch}
+              onClear={() => setSearch({ from: undefined, to: undefined })}
+            />
           </FilterBar>
           {unreadable ? (
             <p role="status" className="text-muted-foreground text-sm">

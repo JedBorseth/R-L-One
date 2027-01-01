@@ -2190,7 +2190,8 @@ home screen does, each linking to the list or report behind it:
   are on the order line and its call-offs). Cancelled despatch notes are left out. A delivery late
   today with some still to ship counts as late in both periods, by the due date it has now, as the
   late order lines do: otherwise a line counts against us only once it goes, and the worst weeks
-  read best. It opens **Reports → On-time shipping**, which lists those deliveries, each once, from
+  read best. Those due before the period began are named as carried over, and alone they give no
+  percentage. It opens **Reports → On-time shipping**, which lists those deliveries, each once, from
   the same query (`despatch/onTimeDeliveries.ts`), never past today. BOLs, By shipped line has a row for each
   shipment, so it counts those otherwise, but its share on or before due is from that query too.
 - **Downtime this week** (Monday to today, the catch-up Monday included), with the reason and

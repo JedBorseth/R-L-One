@@ -16,6 +16,7 @@ import { ShipProvider } from "@/components/despatch/ship-line-dialog";
 import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { AreaHistoryButton } from "@/components/history/history-sheet";
 import { Page, Section } from "@/components/page";
+import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import { ReportActions, ReportTable } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
@@ -292,6 +293,7 @@ function TablePage() {
             <FilterBar>
               <DateFilter label="Due from" value={from} onChange={(v) => setSearch({ from: v })} />
               <DateFilter label="Due to" value={to} onChange={(v) => setSearch({ to: v })} />
+              <PeriodFilter from={from} to={to} onChange={setSearch} />
               <CheckboxFilter
                 label="Overdue too"
                 checked={overdue}

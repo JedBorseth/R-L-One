@@ -480,7 +480,7 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
         late: 1,
         notDelivered: 0,
         // The second line counts once, by its last load.
-        share: { onTime: 1, counted: 2, started: true },
+        share: { onTime: 1, counted: 2, carriedOver: 0, started: true },
       });
       expect(yield* client.despatchTimingCounts({ customerCode, lateOnly: true })).toEqual({
         early: 0,

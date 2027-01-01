@@ -140,7 +140,9 @@ The owner's daily figures, under the work queues:
   ("3 of 4 on or before due"). A carrier's load counts by its ship date. One on our truck or to be
   picked up isn't counted until someone records it as delivered or its due date passes; then it is late. When we moved a date, the day first promised counts, not the new
   one, unless the customer asked for it or the first date was a mistake. A delivery that is late now
-  and not all shipped counts as late too, however old, by the date it is due now. It opens
+  and not all shipped counts as late too, however old, by the date it is due now. Those due before the
+  week or month began are named ("28 carried over from December, still not all shipped"), and while
+  there is nothing else to count there is no percentage. It opens
   [On-time shipping](../despatch-finance/report-on-time-shipping.md), which lists them.
 - **Downtime** this week, with the top reason and the machine with most down hours.
 - **Quotes won** this week and this month, and their value. It opens the quotes the customer accepted

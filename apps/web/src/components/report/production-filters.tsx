@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { ReactNode } from "react";
 import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { PeriodFilter } from "@/components/period-filter";
 import { date, todayIso } from "@/lib/format";
 import { machinesAtom } from "@/rpc/production";
 
@@ -77,6 +78,7 @@ export function ProductionReportFilters({
       <FilterBar>
         <DateFilter label="From" value={from} onChange={(value) => setSearch({ from: value })} />
         <DateFilter label="To" value={to} onChange={(value) => setSearch({ to: value })} />
+        <PeriodFilter from={from} to={to} onChange={setSearch} />
         <ClientOnly
           fallback={
             <SelectFilter label="Machine" value={undefined} options={[]} onChange={() => {}} />

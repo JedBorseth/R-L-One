@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, InvoiceLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
+import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import { rangeText, reportRange } from "@/components/report/production-filters";
 import {
@@ -117,6 +118,7 @@ function SalesByRepPage() {
             value={to}
             onChange={(value) => setSearch({ to: value })}
           />
+          <PeriodFilter from={from} to={to} onChange={setSearch} />
         </FilterBar>
       }
     >

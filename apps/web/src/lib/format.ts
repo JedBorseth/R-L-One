@@ -177,6 +177,7 @@ const longDate = new Intl.DateTimeFormat("en-CA", {
   year: "numeric",
   timeZone: "UTC",
 });
+const fullMonthName = new Intl.DateTimeFormat("en-CA", { month: "long", timeZone: "UTC" });
 const monthName = new Intl.DateTimeFormat("en-CA", { month: "short", timeZone: "UTC" });
 const monthYear = new Intl.DateTimeFormat("en-CA", {
   month: "short",
@@ -196,6 +197,9 @@ export const formatLongDate = (value: string | Date) =>
 /** "Dec" from "2026-12" or an ISO date. */
 export const formatMonth = (yearMonth: string) =>
   monthName.format(parseIso(`${yearMonth.slice(0, 7)}-01`));
+/** "December", for a sentence. */
+export const formatMonthName = (yearMonth: string) =>
+  fullMonthName.format(parseIso(`${yearMonth.slice(0, 7)}-01`));
 /** "Dec 2026" */
 export const formatMonthYear = (yearMonth: string) =>
   monthYear.format(parseIso(`${yearMonth.slice(0, 7)}-01`));

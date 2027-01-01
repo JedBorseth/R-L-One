@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { JobLink, PurchaseOrderLink } from "@/components/links";
+import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import { codeOf, OrderReportPage, rangeText } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
@@ -203,6 +204,7 @@ function SupplierPriceDifferencesPage() {
             onChange={(next) => setSearch({ from: next })}
           />
           <DateFilter label="Invoiced to" value={to} onChange={(next) => setSearch({ to: next })} />
+          <PeriodFilter from={from} to={to} onChange={setSearch} />
           <SupplierFilter
             value={search.supplier}
             onChange={(supplier) => setSearch({ supplier })}

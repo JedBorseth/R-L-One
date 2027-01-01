@@ -9,6 +9,7 @@ import { ComplaintList } from "@/components/complaints/complaints";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
+import { PeriodFilter } from "@/components/period-filter";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -92,6 +93,12 @@ function ComplaintsPage() {
             />
             <DateFilter label="From" value={search.from} onChange={(from) => setSearch({ from })} />
             <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
+            <PeriodFilter
+              from={search.from}
+              to={search.to}
+              onChange={setSearch}
+              onClear={() => setSearch({ from: undefined, to: undefined })}
+            />
           </FilterBar>
           <PagedView query={list} noun="complaints">
             {(rows) => (

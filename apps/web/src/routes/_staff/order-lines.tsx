@@ -18,6 +18,7 @@ import {
 } from "@/components/orders/order-status";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
+import { PeriodFilter } from "@/components/period-filter";
 import { FollowFilterFields, followPayload } from "@/components/watching/follow-filters";
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
@@ -212,6 +213,13 @@ function OrderLinesPage() {
               value={search.dueTo}
               onChange={(dueTo) => setSearch({ dueTo })}
             />
+            <PeriodFilter
+              from={search.dueFrom}
+              to={search.dueTo}
+              onChange={({ from, to }) => setSearch({ dueFrom: from, dueTo: to })}
+              onClear={() => setSearch({ dueFrom: undefined, dueTo: undefined })}
+              label="Due period"
+            />
             <DateFilter
               label="Ordered from"
               value={search.orderedFrom}
@@ -221,6 +229,13 @@ function OrderLinesPage() {
               label="Ordered to"
               value={search.orderedTo}
               onChange={(orderedTo) => setSearch({ orderedTo })}
+            />
+            <PeriodFilter
+              from={search.orderedFrom}
+              to={search.orderedTo}
+              onChange={({ from, to }) => setSearch({ orderedFrom: from, orderedTo: to })}
+              onClear={() => setSearch({ orderedFrom: undefined, orderedTo: undefined })}
+              label="Ordered period"
             />
             <FollowFilterFields search={search} onChange={setSearch} />
             <CheckboxFilter

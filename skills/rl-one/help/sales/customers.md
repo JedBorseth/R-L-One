@@ -22,7 +22,7 @@ Four figures across the top:
 - **Active accounts**, with how many are inactive.
 - **Prospects**: accounts not trading yet.
 - **Credit attention**: accounts on stop, over their limit or marked Refer.
-- **New this month**, against last month, with a small chart of the last 12 months.
+- **New this month**, against the same days of last month, with a small chart of the last 12 months.
 
 [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
 away.

@@ -1,12 +1,14 @@
 import { describe, expect, layer } from "@effect/vitest";
 import {
   CompanyRpcs,
+  carriedOver,
   DespatchRpcs,
   type DowntimeLine,
   efficiencyOf,
   InvoiceRpcs,
   type IsoDate,
   notOnTimeText,
+  onTimeRate,
   onTimeStarted,
   ProductionReportRpcs,
   ProductionRpcs,
@@ -315,8 +317,8 @@ layer(
 
       const numbers = yield* summaries.morningNumbers({ asOf: day(asOf) });
       expect(numbers.onTime).toEqual({
-        week: { from: mon, delivered: 7, onTime: 4, overdue: 2, rate: 0.4444 },
-        month: { from: march(1), delivered: 8, onTime: 5, overdue: 2, rate: 0.5 },
+        week: { from: mon, delivered: 7, onTime: 4, overdue: 2, carriedOver: 0, rate: 0.4444 },
+        month: { from: march(1), delivered: 8, onTime: 5, overdue: 2, carriedOver: 0, rate: 0.5 },
       });
       // The report the tile opens lists the same deliveries, each once, the late lines with some
       // still to ship among them.
@@ -400,7 +402,12 @@ layer(
 
       // A late line counts as late until it ships, however far off the week.
       const late = yield* summaries.morningNumbers({ asOf: day(`${Number(y) + 1}-03-12`) });
-      expect(late.onTime?.week).toMatchObject({ delivered: 0, overdue: 2, rate: 0 });
+      expect(late.onTime?.week).toMatchObject({
+        delivered: 0,
+        overdue: 2,
+        carriedOver: 2,
+        rate: null,
+      });
       yield* sql`UPDATE sales_order_lines SET status = 'complete' WHERE part_id = ${partId}`.pipe(
         Effect.orDie,
       );
@@ -564,7 +571,7 @@ layer(
             from: on(-1),
             to,
           });
-          expect(share).toEqual({ onTime: 1, counted: 2, started: true });
+          expect(share).toEqual({ onTime: 1, counted: 2, carriedOver: 0, started: true });
         }
 
         // So does the tile: asked ahead, no more is late than today, and the report agrees.
@@ -599,7 +606,7 @@ layer(
         ] as const) {
           const input = { customerCode, from, to: on(9) };
           const { share } = yield* despatches.despatchTimingCounts(input);
-          expect(share).toEqual({ onTime: 0, counted: 1, started });
+          expect(share).toEqual({ onTime: 0, counted: 1, carriedOver: 1, started });
           expect(onTimeStarted(from)).toBe(started);
           const rows = yield* summaries.onTimeDeliveries(input);
           expect(rows.map((r) => [r.salesOrderLineId, r.result])).toEqual([[short, "not_shipped"]]);
@@ -608,8 +615,69 @@ layer(
         // Asked for a day whose week and month are both ahead, the tile has neither share.
         const { week, month } = (yield* summaries.morningNumbers({ asOf: on(40) })).onTime!;
         expect([week.overdue > 0, week.rate, month.rate]).toEqual([true, null, null]);
-        const now = (yield* summaries.morningNumbers({ asOf: on(0) })).onTime!;
-        expect(now.week.rate).not.toBeNull();
+      }),
+    ),
+  );
+
+  it.effect("doesn't open a new month at 0% for what was late before it", () =>
+    inSnapshot(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const summaries = yield* RpcTest.makeClient(SummaryRpcs);
+        const despatches = yield* RpcTest.makeClient(DespatchRpcs);
+        const y = freshYear();
+        const [first, second] = [day(`${y}-01-01`), day(`${y}-01-02`)];
+        const customerCode = yield* fixtures.customer();
+        const spec = yield* fixtures.spec(customerCode);
+        const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+        yield* orderLine(customerCode, partId, addDays(first, -2));
+
+        /** The month's rate on the 2nd, once the tile, the report and the shipped lines agree on it. */
+        const january = Effect.gen(function* () {
+          const { month } = (yield* summaries.morningNumbers({ asOf: second })).onTime!;
+          const rows = yield* summaries.onTimeDeliveries({ from: first, to: second });
+          const { share } = yield* despatches.despatchTimingCounts({ from: first, to: second });
+          const figure = {
+            onTime: rows.filter((r) => r.result === "on_time").length,
+            counted: rows.length,
+            carriedOver: rows.filter((r) => carriedOver(r, first)).length,
+          };
+          expect(share).toEqual({ ...figure, started: true });
+          expect({
+            onTime: month.onTime,
+            counted: month.delivered + month.overdue,
+            carriedOver: month.carriedOver,
+          }).toEqual(figure);
+          const rate = onTimeRate(first, figure);
+          expect(month.rate).toBe(rate === null ? null : Math.round(rate * 10_000) / 10_000);
+          return { ...figure, rate };
+        });
+
+        // Nobody else ships in this year: all there is was due in December.
+        const empty = yield* january;
+        expect(empty.carriedOver).toBeGreaterThanOrEqual(1);
+        expect(empty).toMatchObject({ onTime: 0, counted: empty.carriedOver, rate: null });
+
+        // Once January has a delivery of its own there is a figure, and they count against it.
+        const lineId = yield* orderLine(customerCode, partId, first);
+        const despatchNo = yield* despatch(customerCode, partId, first, [{ lineId }]);
+        yield* sql`
+          UPDATE despatch_notes SET delivery_method = 'carrier' WHERE despatch_no = ${despatchNo}
+        `;
+        yield* sql`UPDATE sales_order_lines SET despatched_qty = quantity WHERE id = ${lineId}`;
+        expect(yield* january).toEqual({
+          onTime: 1,
+          counted: empty.carriedOver + 1,
+          carriedOver: empty.carriedOver,
+          rate: 1 / (empty.carriedOver + 1),
+        });
+
+        // One due in January and not shipped is January's own.
+        yield* orderLine(customerCode, partId, first);
+        expect(yield* january).toMatchObject({
+          counted: empty.carriedOver + 2,
+          carriedOver: empty.carriedOver,
+        });
       }),
     ),
   );

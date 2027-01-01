@@ -4,10 +4,12 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { SetupGaps } from "@/components/finance/setup-gaps";
 import { Page, Section } from "@/components/page";
+import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { cents } from "@/lib/csv";
-import { addDays, formatInteger, formatMoney, formatRate, monthKey, todayIso } from "@/lib/format";
+import { formatInteger, formatMoney, formatRate, todayIso } from "@/lib/format";
+import { monthsFrom, periodDays } from "@/lib/periods";
 import { day, searchParams } from "@/lib/search-params";
 import { salesTaxAtom } from "@/rpc/finance";
 
@@ -16,16 +18,10 @@ export const Route = createFileRoute("/_staff/finance/sales-tax")({
   component: SalesTaxPage,
 });
 
-/** The whole months from `first` to `last`, counted from this one (-1 is last month). */
-const months = (first: number, last: number) => ({
-  from: `${monthKey(todayIso(), first)}-01`,
-  to: addDays(`${monthKey(todayIso(), last + 1)}-01`, -1),
-});
-
 /** The last calendar quarter that has ended: January to March, and so on. */
 const lastQuarter = () => {
   const intoQuarter = (Number(todayIso().slice(5, 7)) - 1) % 3;
-  return months(-intoQuarter - 3, -intoQuarter - 1);
+  return monthsFrom(-intoQuarter - 3, -intoQuarter - 1);
 };
 
 const lineColumns: ReadonlyArray<Column<SalesTaxLine>> = [
@@ -98,7 +94,7 @@ const lineColumns: ReadonlyArray<Column<SalesTaxLine>> = [
 function SalesTaxPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const lastMonth = months(-1, -1);
+  const lastMonth = periodDays("last-month");
   const from = search.from ?? lastMonth.from;
   const to = search.to ?? lastMonth.to;
   const show = (dates: { readonly from?: string; readonly to?: string }) =>
@@ -112,9 +108,7 @@ function SalesTaxPage() {
       <FilterBar frozen={false}>
         <DateFilter label="From" value={from} onChange={(v) => v && show({ from: v })} />
         <DateFilter label="To" value={to} onChange={(v) => v && show({ to: v })} />
-        <Button variant="outline" onClick={() => show(lastMonth)}>
-          Last month
-        </Button>
+        <PeriodFilter from={from} to={to} onChange={show} week={false} />
         <Button variant="outline" onClick={() => show(lastQuarter())}>
           Last quarter
         </Button>

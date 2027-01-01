@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { shipmentPromisedOn } from "../sales/deliveries.ts";
 import { ARRIVAL_JOINS, ARRIVED_ON, SHIPMENT_TIMING } from "./onTime.ts";
-import { onTimeDeliveries } from "./onTimeDeliveries.ts";
+import { carriedOverCount, onTimeDeliveries } from "./onTimeDeliveries.ts";
 import { WHY_NOT_ON_TIME } from "./whyNotOnTime.ts";
 
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(DespatchHistoryLine));
@@ -92,6 +92,7 @@ export class DespatchHistory extends Context.Service<
               SELECT json_build_object(
                        'onTime', (count(*) FILTER (WHERE j.result = 'on_time'))::int,
                        'counted', count(*)::int,
+                       'carriedOver', ${carriedOverCount(sql, input.from ?? FIRST_DAY)},
                        'started', ${onTimeStarted(input.from)}::boolean) AS share
               FROM judged j
               JOIN sales_order_lines sol ON sol.id = j.line_id

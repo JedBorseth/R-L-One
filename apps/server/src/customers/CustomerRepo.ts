@@ -1,4 +1,5 @@
 import {
+  businessDate,
   type ConvertProspectInput,
   type CreateCustomerInput,
   type CurrentUser,
@@ -37,6 +38,7 @@ import { withPin } from "../shared/addressPin.ts";
 import { ItemNumbers, References } from "../shared/index.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
+import { sameDaysLastMonth } from "../shared/sameDays.ts";
 import { columnsOf, containsPattern, pageOf } from "./sqlHelpers.ts";
 
 /** A customer row: the conversion time comes out of `json_build_object` as text. */
@@ -473,7 +475,9 @@ export class CustomerRepo extends Context.Service<
                       SELECT count(*)::int FROM customers n
                       WHERE to_char(n.created_at, 'YYYY-MM') = m.month
                     )) ORDER BY m.month)
-             FROM months m) AS "newByMonth"
+             FROM months m) AS "newByMonth",
+            (SELECT count(*)::int FROM customers n
+             WHERE ${sameDaysLastMonth(sql, "n.created_at", businessDate())}) AS "newLastMonthToDate"
           FROM customers
           WHERE ${notMerged}
         `.pipe(Effect.orDie);

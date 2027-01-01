@@ -72,7 +72,8 @@ Three buttons sit above the shipped lines (**By shipped line**):
   the same dates all three agree: each order line once, late ones not shipped too, and none that
   isn't due yet. With no **To** date, or one still to come, it counts up to today; for one still to
   come it says "up to today". When **Shipped from** is after today there is no percentage: it says the
-  dates haven't started yet. It isn't shown for one BOL or with **Late
+  dates haven't started yet. Lines late since before **Shipped from** are said as carried over, and
+  alone they give no percentage either. It isn't shown for one BOL or with **Late
   only**, or while nothing is due.
 - Due is the call-off instalment's date when there is one, else the order line's.
 - Weight is the line's share of the BOL's net weight (gross if no net was keyed), by quantity;

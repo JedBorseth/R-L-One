@@ -18,6 +18,7 @@ import { PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
+import { PeriodFilter } from "@/components/period-filter";
 import { SupplierCell } from "@/components/purchasing/cells";
 import { RecordSupplierCreditAction } from "@/components/purchasing/supplier-credit";
 import { SupplierInvoiceBatchBar } from "@/components/purchasing/supplier-invoice-batch";
@@ -266,6 +267,12 @@ function SupplierInvoicesPage() {
               onChange={(from) => setSearch({ from })}
             />
             <DateFilter label="Dated to" value={search.to} onChange={(to) => setSearch({ to })} />
+            <PeriodFilter
+              from={search.from}
+              to={search.to}
+              onChange={setSearch}
+              onClear={() => setSearch({ from: undefined, to: undefined })}
+            />
             <DateFilter label="Due by" value={search.due} onChange={(due) => setSearch({ due })} />
             <CheckboxFilter
               label="Changed since export"

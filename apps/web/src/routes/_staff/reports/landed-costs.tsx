@@ -4,6 +4,7 @@ import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { PeriodFilter } from "@/components/period-filter";
 import { codeOf, OrderReportPage } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
 import { noExchangeRateNotes } from "@/components/report/report-notes";
@@ -112,6 +113,7 @@ function LandedCostsPage() {
             onChange={(next) => setSearch({ from: next })}
           />
           <DateFilter label="Ordered to" value={to} onChange={(next) => setSearch({ to: next })} />
+          <PeriodFilter from={from} to={to} onChange={setSearch} />
           <SupplierFilter
             value={search.supplier}
             onChange={(supplier) => setSearch({ supplier })}

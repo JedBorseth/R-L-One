@@ -11,6 +11,13 @@ export const countedTo = (sql: SqlClient.SqlClient, to?: IsoDate) =>
   to === undefined ? sql`current_date` : sql`least(${to}::date, current_date)`;
 
 /**
+ * How many of `judged j` were late before `from` and still have some to ship, as the domain's
+ * `carriedOver` tells it of one.
+ */
+export const carriedOverCount = (sql: SqlClient.SqlClient, from: IsoDate) =>
+  sql`(count(*) FILTER (WHERE j.result = 'not_shipped' AND j.due_on < ${from}::date))::int`;
+
+/**
  * The deliveries on-time shipping counts for the days `since` to `to` (`countedTo`), as CTEs ending
  * with `judged`: an order line, or one instalment of it, once, with its `result` (`OnTimeResult`).
  * The dashboard's figure and the share on BOLs > By shipped line count them and the On-time

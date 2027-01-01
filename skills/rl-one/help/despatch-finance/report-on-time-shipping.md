@@ -17,7 +17,8 @@ opens it for this week.
 
 ## Steps
 
-1. Set **Shipped from** and **To**. They start at the first of this month to today.
+1. Set **Shipped from** and **To**. They start at the first of this month to today;
+   **Period** sets both to last month, this year and so on.
 2. Narrow it to one **Customer** if you like.
 3. Read the share at the top ("44% · 4 of 9 on or before due"), then the rows, those against us
    first. **Why** says what kept each from being on time: "Came back: Customer closed. Going again
@@ -59,6 +60,9 @@ before its due date, and is **Late** once that has passed.
 - Only what is settled by today counts. With a **To** date still to come the report counts up to
   today, and says "up to today" beside the share. When **Shipped from** is after today there is no
   percentage: it says the dates haven't started yet, and lists only what is late now.
+- Lines due before **Shipped from** and still not all shipped are said beside the share: "28 carried
+  over from December, still not all shipped". They count against these dates, as they are late today. But
+  while they are all there is, as in the first days of a month, there is no percentage.
 - On a narrow screen **Why** goes under the result, and To ship and Call-off are left out first. They
   still print and are in the CSV; **Show them** under the table brings them back.
 - Shipped and still to ship are as they stand today, also when the dates are in the past.

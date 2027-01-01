@@ -1,15 +1,11 @@
-import {
-  notOnTimeText,
-  type OnTimeDelivery,
-  type OnTimeResult,
-  onTimeStarted,
-} from "@rl-one/domain";
+import { carriedOver, notOnTimeText, type OnTimeDelivery, type OnTimeResult } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { CustomerFilter } from "@/components/account-filter";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { OnTimeShare } from "@/components/despatch/on-time-share";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
+import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import { codeOf, OrderReportPage } from "@/components/report/order-report";
 import { rangeText, reportRange } from "@/components/report/production-filters";
@@ -136,6 +132,7 @@ function OnTimeShippingPage() {
             onChange={(value) => setSearch({ from: value })}
           />
           <DateFilter label="To" value={to} onChange={(value) => setSearch({ to: value })} />
+          <PeriodFilter from={from} to={to} onChange={setSearch} />
           <CustomerFilter
             value={search.customer}
             onChange={(customer) => setSearch({ customer })}
@@ -148,7 +145,8 @@ function OnTimeShippingPage() {
             <OnTimeShare
               onTime={rows.filter((l) => l.result === "on_time").length}
               counted={rows.length}
-              started={onTimeStarted(from)}
+              carriedOver={rows.filter((l) => carriedOver(l, from)).length}
+              from={from}
               to={to}
               {...(rows.length > 0 ? { ahead: "Listed below is what is late now." } : {})}
             />

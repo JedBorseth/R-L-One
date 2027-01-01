@@ -11,6 +11,7 @@ import { PostingTotalsView } from "@/components/finance/posting-totals";
 import { SetupGaps } from "@/components/finance/setup-gaps";
 import { VoidNumbers } from "@/components/finance/void-numbers";
 import { Page, Section } from "@/components/page";
+import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -156,6 +157,15 @@ function ExportPage() {
               </Select>
             </div>
           </div>
+          <PeriodFilter
+            from={from}
+            to={to}
+            week={false}
+            onChange={(days) => {
+              setFrom(days.from);
+              setTo(days.to);
+            }}
+          />
           <p className="text-muted-foreground text-xs">
             By posting date, only invoices marked posted count. Pending and void invoices are never
             in the file.

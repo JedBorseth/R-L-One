@@ -523,7 +523,10 @@ against what the customer was told and not against the last date we gave ourselv
   three agree; the counts beside it are of rows, one a BOL. All three count up to today at most
   (`countedTo`): asked for a later last day, or none, they stop at today, and the screens say so. Asked for
   days that all lie ahead, none gives a percentage (`onTimeStarted`): only what is late now would count,
-  as 0%. The screens say the dates haven't started yet, and the report still lists what is late. "Late"
+  as 0%. The screens say the dates haven't started yet, and the report still lists what is late. Lines
+  late since before the first day and still not all shipped are carried over (`carriedOver`): they count
+  against the days asked for and are named beside the figure, but alone they give no percentage
+  (`onTimeRate`), or every month would open at 0%. "Late"
   work queues still go by the date now due.
 - **Why** it is late or not delivered is said where the result shows, by the same rule
   (`WHY_NOT_ON_TIME` in `whyNotOnTime.ts`, in words by `notOnTimeText`): "Came back: Customer

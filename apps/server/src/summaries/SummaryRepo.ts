@@ -35,6 +35,7 @@ import { shippedOut } from "../production/shippedOut.ts";
 import { JOB_NEEDED_BY, nextDueOn, outstandingDeliveries } from "../sales/deliveries.ts";
 import { orderTaken } from "../sales/orderTaken.ts";
 import { OUTSTANDING_VALUE, VALUE_TO_SHIP } from "../shared/LineValue.ts";
+import { sameDaysLastMonth } from "../shared/sameDays.ts";
 
 /**
  * Value of a sales order line `l`, as `SalesOrderRepo` works it out (the `priced_value`
@@ -70,6 +71,7 @@ const firstDay = (month: string) => `${month}-01` as IsoDate;
 const decodeOrderBook = Schema.decodeUnknownEffect(
   Schema.Struct({
     months: Schema.Array(OrderMonth),
+    lastMonthToDate: Schema.Int,
     open: OrderBookSummary.fields.open,
     lateCount: Schema.Int,
     lateOldest: Schema.Array(LateOrder),
@@ -306,6 +308,9 @@ export class SummaryRepo extends Context.Service<
                WHERE order_date >= ${start}::date AND order_date <= ${asOf}::date
                GROUP BY 1
              ) m) AS months,
+            (SELECT count(*)::int FROM sales_orders so
+             WHERE ${sql.literal(orderTaken("so"))} AND ${sameDaysLastMonth(sql, "so.order_date", asOf)})
+              AS "lastMonthToDate",
             (SELECT json_build_object(
                       'count', count(*)::int,
                       'outstandingValue', coalesce(sum(outstanding), 0)::float8,
@@ -344,6 +349,7 @@ export class SummaryRepo extends Context.Service<
             row.months,
             (month): OrderMonth => ({ month, orders: 0, intakeValue: 0 }),
           ),
+          lastMonthToDate: row.lastMonthToDate,
           open: row.open,
           late: { count: row.lateCount, oldest: row.lateOldest },
           dueThisWeek: row.dueThisWeek,
@@ -356,8 +362,6 @@ export class SummaryRepo extends Context.Service<
         const asOf = input.asOf;
         const start = firstDay(keys[0] ?? monthOf(asOf));
         const thisMonth = firstDay(monthOf(asOf));
-        const lastMonth = firstDay(monthOf(asOf, -1));
-        const dayOfMonth = Number(asOf.slice(8, 10));
         const rows = yield* sql`
           WITH docs AS (
             SELECT i.type, i.status, i.customer_code, c.name AS customer_name, i.invoice_date,
@@ -385,9 +389,8 @@ export class SummaryRepo extends Context.Service<
                FROM window_docs GROUP BY 1
              ) m) AS months,
             (SELECT coalesce(sum(sign * goods), 0)::float8 FROM docs
-             WHERE status <> 'pending'
-               AND invoice_date >= ${lastMonth}::date AND invoice_date < ${thisMonth}::date
-               AND extract(day FROM invoice_date) <= ${dayOfMonth}) AS "lastMonthToDate",
+             WHERE status <> 'pending' AND ${sameDaysLastMonth(sql, "invoice_date", asOf)})
+              AS "lastMonthToDate",
             (SELECT json_build_object(
                       'count', count(*)::int,
                       'total', coalesce(sum(sign * total), 0)::float8,

@@ -10,6 +10,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
+import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import { CalendarDayDialog, dayClassLabel } from "@/components/setup/calendar-day-dialog";
 import { CalendarRangeDialog } from "@/components/setup/calendar-range-dialog";
@@ -160,6 +161,7 @@ function CalendarPage() {
               onChange={(value) => setSearch({ from: value })}
             />
             <DateFilter label="To" value={to} onChange={(value) => setSearch({ to: value })} />
+            <PeriodFilter from={from} to={to} onChange={setSearch} />
           </FilterBar>
           <QueryView atom={atom}>
             {(rows) => (
