@@ -13,6 +13,7 @@ import {
 } from "@rl-one/domain";
 import { gradeLiner, HEX_FLUTE, parseStockGrade } from "@rl-one/domain/quoting";
 import { drawingLabel } from "@/components/app/drawing-badge";
+import { signOff } from "@/components/email/sign-off";
 import type { AddressLike } from "@/components/print/print-page";
 import { formatMoney, formatNumber, linePrice } from "@/lib/format";
 import { describePartNo, parseBoardPartNo, sizeInches } from "@/lib/units";
@@ -336,3 +337,26 @@ export const deliverToText = (order: PurchaseOrder): string | null =>
       : order.deliverTo === "blank"
         ? `As arranged with you${order.notes ? " (see notes)" : ""}.`
         : null;
+
+/** What an email of POs says: their numbers as the supplier quotes them, and the files with them. */
+export const posEmailText = (
+  orders: ReadonlyArray<PurchaseOrder>,
+  files: ReadonlyArray<Pick<Attachment, "fileName">>,
+  senderName: string,
+  company: CompanySettings | null,
+): string => {
+  const [only] = orders;
+  return [
+    "Hello,",
+    "",
+    ...(orders.length === 1 && only
+      ? [`Attached is our purchase order ${orderPoRef(only)}.`]
+      : [
+          `Attached are our ${orders.length} purchase orders, in one PDF:`,
+          ...orders.map((o) => `- ${orderPoRef(o)}`),
+        ]),
+    ...(files.length > 0 ? [`With it: ${files.map((f) => f.fileName).join(", ")}.`] : []),
+    "",
+    signOff(senderName, company),
+  ].join("\n");
+};

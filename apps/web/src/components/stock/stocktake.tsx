@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { dateTime, qty } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
+import { countWord } from "@/lib/units";
 import { changeCountAtom, deleteCountAtom, lineCountsAtom, stocktakeKey } from "@/rpc/stocktakes";
 import { parseQuantity } from "./count-rows";
 import { mutationErrorMessage } from "./rpc-errors";
@@ -248,7 +249,8 @@ export function LineCountsDialog({
           </DialogTitle>
           <DialogDescription>
             Counted {line.countedQty === null ? "nothing yet" : qty(line.countedQty)} · book{" "}
-            {qty(line.bookQty)} · stock now {qty(line.currentQty)} {line.unitCode}
+            {qty(line.bookQty)} · stock now {qty(line.currentQty)}{" "}
+            {countWord(line.unitCode, line.currentQty)}
           </DialogDescription>
         </DialogHeader>
         <div className="max-h-[60vh] min-w-0 overflow-y-auto">

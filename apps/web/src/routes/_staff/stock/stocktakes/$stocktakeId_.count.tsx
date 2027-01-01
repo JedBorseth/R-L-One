@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { dateTime, qty } from "@/lib/format";
+import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { myCountsAtom, stocktakeAtom } from "@/rpc/stocktakes";
 
@@ -416,7 +417,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
             {match
               ? `${[sizeOf(match), match.description || match.partNo].filter(Boolean).join(" · ")}${
                   match.customerRef === null ? "" : ` · ${match.customerRef}`
-                } · ${match.locationCode} · book ${qty(match.bookQty)} ${match.unitCode}${
+                } · ${match.locationCode} · book ${qty(match.bookQty)} ${countWord(match.unitCode, match.bookQty)}${
                   match.countedQty === null ? "" : ` · counted so far ${qty(match.countedQty)}`
                 }${
                   location === null || match.locationCode === location
@@ -545,7 +546,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                     </span>
                   </span>
                   <span className="text-muted-foreground shrink-0 text-sm tabular-nums">
-                    book {qty(line.bookQty)} {line.unitCode}
+                    book {qty(line.bookQty)} {countWord(line.unitCode, line.bookQty)}
                     {line.countedQty !== null && ` · counted ${qty(line.countedQty)}`}
                   </span>
                 </button>

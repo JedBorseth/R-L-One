@@ -55,9 +55,11 @@ import { sendMethodLabels } from "@/components/purchasing/po-actions";
 import { filesToSend } from "@/components/purchasing/po-wording";
 import { OrdersRaised, RequestComparison } from "@/components/purchasing/request-comparison";
 import {
+  itemsWithBreaks,
   requestItemDetails,
   requestItemName,
   requestQuantity,
+  requestText,
 } from "@/components/purchasing/request-item";
 import { RequestOrderDialog } from "@/components/purchasing/request-order-dialog";
 import { SupplierDetails } from "@/components/purchasing/supplier-details";
@@ -158,50 +160,6 @@ function SupplierRequestPage() {
     </ClientOnly>
   );
 }
-
-/** Each item of the kit list with its own quantities. */
-const itemsWithBreaks = (r: SupplierRequest) =>
-  r.items.map((item) => ({ item, breaks: r.breaks.filter((b) => b.itemSeq === item.seq) }));
-
-/** What the price is to be per, when it isn't simply each: the supplier can't guess it. */
-const pricedPerLine = (breaks: SupplierRequest["breaks"]): ReadonlyArray<string> => {
-  const units = [...new Set(breaks.map((b) => b.priceUnitCode))];
-  return units.length === 1 && units[0] !== "EAC"
-    ? [`Please give your price ${pricedPerWords(units[0]!)}.`]
-    : [];
-};
-
-/**
- * The request as plain text, for an email: every item, each with its quantities, the files that
- * go with it, then `end`.
- */
-const requestText = (r: SupplierRequest, files: ReadonlyArray<string>, end: string) =>
-  [
-    `Request for quotation ${r.requestNo}`,
-    "",
-    ...(r.items.length === 1
-      ? [
-          `Please quote for: ${requestItemName(r.items[0]!)}`,
-          ...requestItemDetails(r.items[0]!),
-          ...r.breaks.map((b) => `- ${requestQuantity(r.items[0], b)}`),
-          ...pricedPerLine(r.breaks),
-        ]
-      : [
-          `Please quote for these ${r.items.length} items:`,
-          ...itemsWithBreaks(r).flatMap(({ item, breaks }) => [
-            "",
-            `${item.seq}. ${requestItemName(item)}`,
-            ...requestItemDetails(item).map((line) => `   ${line}`),
-            ...breaks.map((b) => `   - ${requestQuantity(item, b)}`),
-            ...pricedPerLine(breaks).map((line) => `   ${line}`),
-          ]),
-        ]),
-    ...(files.length > 0 ? ["", `Drawings and files with this request: ${files.join(", ")}.`] : []),
-    ...(r.replyBy ? ["", `Please reply by ${formatDate(r.replyBy)}.`] : []),
-    ...(r.notes ? ["", r.notes] : []),
-    "",
-    end,
-  ].join("\n");
 
 function RequestView({ requestNo }: { readonly requestNo: number }) {
   const result = useAtomValue(supplierRequestAtom(requestNo));

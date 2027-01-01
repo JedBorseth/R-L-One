@@ -153,7 +153,8 @@ export class DespatchHistory extends Context.Service<
                  END AS "daysLate",
                  CASE WHEN ${sql.literal(TIMING)} IN ('late', 'not_delivered')
                       THEN ${sql.literal(WHY_NOT_ON_TIME)} END AS why,
-                 il.value::float8 AS value,
+                 il.value::float8 AS value, so.currency_code AS "currencyCode",
+                 so.exchange_rate::float8 AS "exchangeRate",
                  CASE WHEN coalesce(d.net_weight, d.gross_weight) IS NULL OR t.qty <= 0 THEN NULL
                       ELSE round(coalesce(d.net_weight, d.gross_weight) * dl.quantity / t.qty, 2)
                  END::float8 AS weight

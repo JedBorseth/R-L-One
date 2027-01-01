@@ -1,6 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
-  type CompanySettings,
   emailedInvoicesName,
   type InvoiceDetail,
   type InvoiceSummary,
@@ -14,14 +13,12 @@ import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/email-steps";
-import { signOff } from "@/components/email/sign-off";
 import { Section } from "@/components/page";
 import { usePdf } from "@/components/pdf/document-view";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { formatDate } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
 import { queryIf } from "@/rpc/allowed";
 import { customerProofsAtom } from "@/rpc/despatch";
@@ -31,21 +28,14 @@ import {
   emailInvoicesMutation,
 } from "@/rpc/document-emails";
 import { companySettingsAtom, invoiceAtom } from "@/rpc/invoices";
-import { documentTitle, invoicesFileName } from "./invoice-wording";
+import {
+  documentTitle,
+  type EmailedInvoice,
+  invoiceEmailText,
+  invoicesFileName,
+  poOf,
+} from "./invoice-wording";
 import { type InvoicePrintInput, makeInvoicePdf } from "./pdf/make-invoice-pdf";
-
-/** What an email of invoices needs of each: a row of the register, or the invoice itself. */
-type EmailedInvoice = Pick<
-  InvoiceSummary,
-  | "type"
-  | "invoiceNo"
-  | "invoiceDate"
-  | "customerCode"
-  | "customerName"
-  | "customerPo"
-  | "despatchNo"
-  | "status"
-> & { readonly signedBol: InvoiceSummary["signedBol"] | InvoiceDetail["signedBol"] };
 
 /** Whether it may go to its customer: a draft is not final, and a void one is not payable. */
 export const isEmailable = (invoice: Pick<InvoiceSummary, "status">) =>
@@ -57,45 +47,6 @@ const subjectOf = (invoices: ReadonlyArray<EmailedInvoice>) =>
     : emailedInvoicesName(
         invoices.map((i) => ({ invoiceNo: i.invoiceNo, isCredit: i.type === "credit_note" })),
       );
-
-const poOf = (invoice: EmailedInvoice) => invoice.customerPo.trim();
-
-/** What the email says: the documents, their POs, and the signed BOLs when they go too. */
-export const invoiceEmailText = (
-  invoices: ReadonlyArray<EmailedInvoice>,
-  withSignedBol: ReadonlyArray<EmailedInvoice>,
-  senderName: string,
-  company: CompanySettings | null,
-): string => {
-  const what = (i: EmailedInvoice) =>
-    `${documentTitle(i.type).toLowerCase()} ${i.invoiceNo}, dated ${formatDate(i.invoiceDate)}`;
-  const [only] = invoices;
-  return [
-    "Hello,",
-    "",
-    ...(invoices.length === 1 && only
-      ? [
-          `Attached is ${what(only)}${poOf(only) === "" ? "" : `, for your PO ${poOf(only)}`}.`,
-          ...(withSignedBol.length > 0
-            ? [`The signed BOL ${only.despatchNo} follows it in the same PDF.`]
-            : []),
-        ]
-      : [
-          "Attached in one PDF:",
-          ...invoices.map((i) => `- ${what(i)}${poOf(i) === "" ? "" : `, PO ${poOf(i)}`}`),
-          ...(withSignedBol.length === 0
-            ? []
-            : [
-                "",
-                withSignedBol.length === invoices.length
-                  ? "Each one's signed BOL follows it."
-                  : `The signed BOL follows ${withSignedBol.map((i) => i.invoiceNo).join(", ")}.`,
-              ]),
-        ]),
-    "",
-    signOff(senderName, company),
-  ].join("\n");
-};
 
 /** Email an issued invoice or credit note to the customer from its page. */
 export function EmailInvoiceButton({ invoice }: { readonly invoice: InvoiceDetail }) {

@@ -1,6 +1,14 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { CustomerCode, IsoDate, ReferenceCode } from "@rl-one/domain";
-import { isPieceUnit, priceUnitOf, roundLinePrice, roundMoney } from "@rl-one/domain";
+import {
+  type CustomerCode,
+  type IsoDate,
+  isPieceUnit,
+  priceUnitOf,
+  type ReferenceCode,
+  roundLinePrice,
+  roundMoney,
+  unitsOnce,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
@@ -337,7 +345,7 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
   const defaultTax = customer?.taxCode ?? null;
   const currency = useCadRates().selling(customer);
   // Nothing here has a size or weight, so a price is per a number of pieces, or a lot.
-  const pieceUnits = units.filter((u) => isPieceUnit(priceUnitOf(u)));
+  const pieceUnits = unitsOnce(units).filter((u) => isPieceUnit(priceUnitOf(u)));
   const unitOptions = pieceUnits.some((u) => u.code === "EAC")
     ? pieceUnits.map((u) => ({ code: u.code, description: u.description }))
     : [

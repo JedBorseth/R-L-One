@@ -36,7 +36,7 @@ BOL in the list once you have narrowed it down (a day, a customer, a search). A 
 ticked and is left out.
 
 **By shipped line**, one row per line shipped: Shipped, Due, BOL, Customer PO, Order, Code,
-Customer, Customer ref, Item, Description, Quantity, Value (or Weight (lb)), **On time** (Early,
+Customer, Customer ref, Item, Description, Quantity, Value (or Weight (lb); a US dollar order's value says USD, with the Canadian beside it), **On time** (Early,
 On time, Late or Not delivered, against the day first promised when we moved the date) **Off by** (how many days early or late) and **Why** a line is late or not delivered: "Came back:
 Customer closed. Going again 01/04/27 on RT-103", "On no trip yet", "Not collected yet", "Arrived
 01/04/27". Above the table: "… lines: … early, … on time, … late, … not delivered", then the share

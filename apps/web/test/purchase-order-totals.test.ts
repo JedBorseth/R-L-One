@@ -8,7 +8,7 @@ import {
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { homeOutstanding, leftOutNote } from "@/components/purchasing/po-meta";
+import { homeOutstanding, leftOutNote, receivedShare } from "@/components/purchasing/po-meta";
 import { poColumns } from "@/components/report/order-report";
 import { ReportTable } from "@/components/report/report";
 import { purchaseOrderNotes } from "@/components/report/report-notes";
@@ -74,4 +74,18 @@ describe("purchase orders in more than one currency", () => {
     // Staff who see no costs have a dash already, not a missing price.
     expect(purchaseOrderNotes([line(5, { price: null, value: null })])).toEqual([]);
   });
+});
+
+it("says how much of a PO is in by its value, or by quantity where a line has no price", () => {
+  const line = (price: number, quantity: number, receivedQty: number) =>
+    ({ price, value: price * quantity, quantity, receivedQty, status: "open" }) as const;
+  expect(receivedShare([line(0, 120, 120)])).toBe(1);
+  expect(receivedShare([line(0, 120, 30)])).toBe(0.25);
+  expect(receivedShare([line(3, 100, 100), line(1, 100, 0)])).toBe(0.75);
+  // The unpriced line is still to come: not 100% on the strength of the priced one.
+  expect(receivedShare([line(3, 100, 100), line(0, 50, 0)])).toBe(0.5);
+  // More than ordered makes up for nothing else, and a cancelled line doesn't count.
+  expect(receivedShare([line(1, 100, 150), line(1, 100, 0)])).toBe(0.5);
+  expect(receivedShare([line(0, 10, 10), { ...line(0, 10, 0), status: "cancelled" }])).toBe(1);
+  expect(receivedShare([])).toBe(0);
 });

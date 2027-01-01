@@ -1,4 +1,5 @@
-import type { PriceIncreaseLetter, PriceIncreaseLetterItem } from "@rl-one/domain";
+import type { CompanySettings, PriceIncreaseLetter, PriceIncreaseLetterItem } from "@rl-one/domain";
+import { signOff } from "@/components/email/sign-off";
 import { linePrice, qty, todayIso } from "@/lib/format";
 
 /**
@@ -106,4 +107,22 @@ export const letterText = (letter: PriceIncreaseLetter, signedBy: string): strin
       : []),
     signedBy,
     COMPANY,
+  ].join("\n");
+
+/** What the email says; the letter itself is the PDF. */
+export const letterEmailText = (
+  letter: PriceIncreaseLetter,
+  senderName: string,
+  company: CompanySettings | null,
+): string =>
+  [
+    "Hello,",
+    "",
+    `Attached is our letter about a price adjustment effective ${longDate(letter.effectiveDate)}${
+      letter.items.length > 0 ? ", with your new prices" : ""
+    }.`,
+    "",
+    "If you have any questions, please reply to this email or give us a call.",
+    "",
+    signOff(senderName, company),
   ].join("\n");

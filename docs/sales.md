@@ -133,8 +133,12 @@ priced per 1,000 or a lot, and save a band nobody typed over as it was. The migr
 `spec_qty_breaks.price_each` ("per price unit") predates this and is wrong.
 
 A line's quantity is in pieces, so an item, an order line and an invoice line are only kept
-**each, per hundred, per 1,000 or as a lot**. An item can't be set to any other unit. A price typed
-per area (MSF, ft²), weight or pallet on a manual invoice, an invoice amendment, or with
+**each, per hundred, per 1,000 or as a lot**. An item can't be set to any other unit. The unit table
+came from the old system with several codes for some units (EAC and EA; M2, SQM and SM) and with
+cases, rolls, litres and metres down as quantities. Every list offers a unit once (`unitsOnce`), and
+one that covers a single something else than a piece (CAS, ROL, LTR, MTR) is not offered for a
+sale and is refused: a PO, a part or a supplier's price may still be in it. A tonne is one tonne,
+whatever the table's `perValue` says. A price typed per area (MSF, ft², m²), weight or pallet on a manual invoice, an invoice amendment, or with
 `createOrderFromSpec` is saved as the price per 1,000 pieces it comes to, from
 the item's blank area, its weight (blank area x the board's lb per MSF) or its quantity per pallet;
 a stock sheet's from its size. $50 per MSF of a 32 ft² sheet is $1,600.00 per 1,000. When the size,
