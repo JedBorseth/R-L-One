@@ -113,7 +113,13 @@ layer(
           truckCode: lorry.code,
           despatchNos: [first, second],
         });
-        const notGone = yield* rpc.createTrip({ tripDate: EVE, truckCode: lorry.code });
+        const notGone = yield* rpc.createTrip({
+          tripDate: EVE,
+          truckCode: lorry.code,
+          departAt: "06:00",
+          despatchNos: [yield* shipped(EVE)],
+        });
+        const empty = yield* rpc.createTrip({ tripDate: EVE, truckCode: lorry.code });
         yield* rpc.setTripStatus({ tripNo: trip.tripNo, status: "dispatched" });
         const today = drive.getDriverDay({ driverCode: driver.code });
         const numbers = (day: { readonly trips: ReadonlyArray<{ readonly tripNo: number }> }) =>
@@ -123,20 +129,22 @@ layer(
 
         const eve = yield* today;
         expect(eve.date).toBe(EVE);
-        expect(numbers(eve)).toEqual([trip.tripNo, notGone.tripNo]);
+        // What is on the road first, though it was planned after the other.
+        expect(numbers(eve)[0]).toBe(trip.tripNo);
+        expect(numbers(eve).toSorted()).toEqual([trip.tripNo, notGone.tripNo, empty.tripNo]);
         expect(leftOf((yield* rpc.getTripBoard({ date: EVE })).left)).toEqual([]);
 
         yield* clockAt(AFTER);
         const after = yield* today;
         expect(after.date).toBe(NEW_YEAR);
-        // The one that never left is not on the truck.
-        expect(numbers(after)).toEqual([trip.tripNo]);
+        // The one that never left is still to do; the one with nothing on it never will be.
+        expect(numbers(after)).toEqual([trip.tripNo, notGone.tripNo]);
         expect(after.trips[0]!.tripDate).toBe(EVE);
         // A phone page from before the change asks for the day by name.
         expect(
           numbers(yield* drive.getDriverDay({ driverCode: driver.code, date: NEW_YEAR })),
-        ).toEqual([trip.tripNo]);
-        const left = [{ date: EVE, loads: 1, tripsOut: 1 }];
+        ).toEqual([trip.tripNo, notGone.tripNo]);
+        const left = [{ date: EVE, loads: 1, tripsOut: 1, tripsNotStarted: 1 }];
         expect(leftOf((yield* rpc.getTripBoard({ date: NEW_YEAR })).left)).toEqual(left);
         expect(leftOf((yield* delivery.deliveryBoard({ weekOf: NEW_YEAR })).left)).toEqual(left);
         // The day itself lists them: it has nothing to point back to.
@@ -169,11 +177,14 @@ layer(
         expect(done.status).toBe("done");
         expect(done.stops[1]!.delivery!.capturedAt).toEqual(AFTER);
         // Done just now, it stays while the driver may put right what they recorded.
-        expect(numbers(yield* today)).toEqual([trip.tripNo]);
+        expect(numbers(yield* today).toSorted()).toEqual([trip.tripNo, notGone.tripNo]);
         // The load that came back waits today, so only the one never on a trip is left.
         expect(leftOf((yield* rpc.getTripBoard({ date: NEW_YEAR })).left)).toEqual([
-          { date: EVE, loads: 1, tripsOut: 0 },
+          { date: EVE, loads: 1, tripsOut: 0, tripsNotStarted: 1 },
         ]);
+        // The office gives it to someone else: it is no longer this driver's.
+        yield* rpc.updateTrip({ tripNo: notGone.tripNo, driverCode: null });
+        expect(numbers(yield* today)).toEqual([trip.tripNo]);
       }).pipe(Effect.ensuring(clockBack)),
     ),
   );

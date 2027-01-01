@@ -193,7 +193,10 @@ export class DriverService extends Context.Service<
           now: new Date(),
           driver,
           palletSizes,
-          trips: yield* trips.driverTrips(date, driver.code),
+          // What is on the road comes before what has not left, whatever its day.
+          trips: (yield* trips.driverTrips(date, driver.code)).toSorted(
+            (a, b) => Number(b.status === "dispatched") - Number(a.status === "dispatched"),
+          ),
           collectionTrips,
         };
       });

@@ -2,10 +2,13 @@ import type { LeftFromDay } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { formatDate } from "@/lib/format";
 
-const leftText = ({ loads, tripsOut }: LeftFromDay) =>
+const leftText = ({ loads, tripsOut, tripsNotStarted }: LeftFromDay) =>
   [
     ...(loads === 0 ? [] : [`${loads} load${loads === 1 ? "" : "s"} not on a trip`]),
     ...(tripsOut === 0 ? [] : [`${tripsOut} trip${tripsOut === 1 ? "" : "s"} still out`]),
+    ...(tripsNotStarted === 0
+      ? []
+      : [`${tripsNotStarted} trip${tripsNotStarted === 1 ? "" : "s"} not started`]),
   ].join(", ");
 
 /**

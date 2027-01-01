@@ -469,6 +469,13 @@ test("a trip still out at midnight stays on the phone until it is done", async (
     truckCode,
     despatchNos: [drop.despatchNo],
   });
+  // One of yesterday's that never left is still the driver's to do.
+  const waiting = await delivery(request, yesterday, { lat: 49.1, lng: -122.3 });
+  const notStarted = await rpc<{ tripNo: number }>(request, "createTrip", {
+    tripDate: yesterday,
+    truckCode,
+    despatchNos: [waiting.despatchNo],
+  });
   await rpc(request, "setTripStatus", { tripNo: trip.tripNo, status: "dispatched" });
   try {
     // The office's new day doesn't lose sight of it.
@@ -476,7 +483,7 @@ test("a trip still out at midnight stays on the phone until it is done", async (
     await office.goto("/trips");
     const left = office.getByRole("region", { name: "Left from earlier days" });
     await expect(left.getByRole("listitem").first()).toContainText(
-      new RegExp(`From ${shownDate(yesterday)}: .*trips? still out`),
+      new RegExp(`From ${shownDate(yesterday)}: .*trips? still out, .*trips? not started`),
       { timeout: 30_000 },
     );
     await left.getByRole("link", { name: `From ${shownDate(yesterday)}` }).click();
@@ -493,6 +500,9 @@ test("a trip still out at midnight stays on the phone until it is done", async (
     await page.goto(`/driver?driver=${driverCode}`);
     const section = page.getByRole("region", { name: `RT-${trip.tripNo}` });
     await expect(section).toContainText(`from ${shownDate(yesterday)}`, { timeout: 30_000 });
+    await expect(page.getByRole("region", { name: `RT-${notStarted.tripNo}` })).toContainText(
+      `from ${shownDate(yesterday)}: not started`,
+    );
     await section.getByRole("button", { name: `Deliver to ${drop.name}` }).click();
     const form = page.getByRole("region", { name: `Deliver to ${drop.name}` });
     await form.getByLabel("Received by").fill("ZZ Receiver");
@@ -519,6 +529,8 @@ test("a trip still out at midnight stays on the phone until it is done", async (
     );
     expect(Math.abs(Date.parse(record!.capturedAt) - pressed)).toBeLessThan(120_000);
   } finally {
+    await rpc(request, "deleteTrip", { tripNo: notStarted.tripNo });
+    await rpc(request, "cancelDespatch", { despatchNo: waiting.despatchNo, reason: "ZZ test" });
     await rpc(request, "setTruckActive", { code: truckCode, active: false });
   }
 });
