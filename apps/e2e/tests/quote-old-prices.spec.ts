@@ -159,14 +159,19 @@ test("counts a box that can't be read as unsaved, and keeps it until it is put r
   await expect(margin).toBeFocused();
   await expect(stopped).toHaveCount(0, { timeout: 10_000 });
 
-  // Another tab neither loses it nor saves around it: Save goes back to the box.
+  // Another tab neither loses it nor saves around it: Save goes back to the box. The note beside
+  // the box goes and comes with it.
+  const note = page.getByRole("alert").filter({ hasText: `"abc" isn't a number` });
+  await expect(note).toBeVisible();
   await openQuoteTab(page, "Board and costing");
   await expect(margin).toBeHidden();
+  await expect(note).toBeHidden();
   await expect(unsaved).toBeVisible();
   await save.click();
   await expect(stopped).toBeVisible();
   await expect(margin).toBeFocused();
   await expect(margin).toHaveValue("abc");
+  await expect(note).toBeVisible();
 
   // Leaving asks, and doesn't offer a save that can't happen.
   await page.getByRole("link", { name: "All quotes" }).click();
@@ -180,6 +185,22 @@ test("counts a box that can't be read as unsaved, and keeps it until it is put r
   await save.click();
   await expect(saved).toBeDisabled();
   await expect(unsaved).toHaveCount(0);
+
+  // Nor does a note stay over the page's header once its box has scrolled under it.
+  await page.setViewportSize({ width: 1280, height: 500 });
+  const height = page.getByRole("textbox", { name: "Partition height" });
+  const scrollItTo = (y: number) =>
+    height.evaluate((el, to) => window.scrollBy(0, el.getBoundingClientRect().top - to), y);
+  const sizeNote = page.getByRole("alert").filter({ hasText: `"abc" isn't a size` });
+  await height.fill("abc");
+  await height.blur();
+  await scrollItTo(250);
+  await expect(sizeNote).toBeVisible();
+  const title = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
+  await scrollItTo(title.y);
+  await expect(sizeNote).toBeHidden();
+  await scrollItTo(250);
+  await expect(sizeNote).toBeVisible();
 });
 
 test("refuses a number a box can't have, and leaves the prices as they were", async ({
