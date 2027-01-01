@@ -24,7 +24,8 @@ Delivery and invoicing → Trucks and drivers → **Trips** → **Plan the day**
    Each shows its room, weight and tail lift: "24 pallet spaces (12 on the floor, 2 high)" stacks
    its pallets two high. Editing a trip shows the same.
 3. Change **First trucks leave** or **Trucks back by** if today is different. They hold for this
-   plan only; the usual times are in [transport setup](transport-setup.md).
+   plan only. A **Trucks back by** earlier than **First trucks leave** is the next morning's (leaving
+   at 20:00, back by 01:00). The usual times are in [transport setup](transport-setup.md).
 4. Read the plan: each trip's truck, when it leaves and is back, and its stops in order with the
    town, PO and ETA. Anything it could not meet is in amber under the trip or the stop.
    **Not planned** lists stops left out and why.

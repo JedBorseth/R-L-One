@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { emailForRoles, pageAs, STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
@@ -328,6 +329,12 @@ test("a load that comes back goes on another trip, and what was recorded can be 
   // any day another test plans (`testDate`).
   const date = testDate().replace(/^\d{4}/, "2098");
   await page.clock.install({ time: new Date(`${date}T20:00:00Z`) });
+  // RL One goes by its own clock for when it was: keep what the phone says, as an older page did.
+  await page.route("**/rpc*", async (route) => {
+    const body = route.request().postData();
+    if (!body?.includes('"sentAt"')) return route.fallback();
+    await route.continue({ postData: body.replace(/,"sentAt":"[^"]*"/g, "") });
+  });
   const drop = await delivery(request, date, { lat: 49.1, lng: -122.3 });
   const newTrip = () =>
     rpc<{ tripNo: number }>(request, "createTrip", {
@@ -436,6 +443,81 @@ test("a load that comes back goes on another trip, and what was recorded can be 
     await expect(
       earlier.getByRole("listitem").filter({ hasText: "ZZ customer phoned" }),
     ).toContainText("Received by ZZ Right Name");
+  } finally {
+    await rpc(request, "setTruckActive", { code: truckCode, active: false });
+  }
+});
+
+test("a trip still out at midnight stays on the phone until it is done", async ({
+  page,
+  request,
+}) => {
+  const driverCode = testCode().slice(0, 8);
+  const truckCode = testCode().slice(0, 8);
+  await rpc(request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Truck ${truckCode}`,
+    floorSpots: 10,
+    maxWeightLb: 5000,
+    usualDriverCode: driverCode,
+  });
+  const yesterday = businessDaysFromToday(-1);
+  const drop = await delivery(request, yesterday, { lat: 49.1, lng: -122.3 });
+  const trip = await rpc<{ tripNo: number }>(request, "createTrip", {
+    tripDate: yesterday,
+    truckCode,
+    despatchNos: [drop.despatchNo],
+  });
+  await rpc(request, "setTripStatus", { tripNo: trip.tripNo, status: "dispatched" });
+  try {
+    // The office's new day doesn't lose sight of it.
+    const office = await page.context().newPage();
+    await office.goto("/trips");
+    const left = office.getByRole("region", { name: "Left from earlier days" });
+    await expect(left.getByRole("listitem").first()).toContainText(
+      new RegExp(`From ${shownDate(yesterday)}: .*trips? still out`),
+      { timeout: 30_000 },
+    );
+    await left.getByRole("link", { name: `From ${shownDate(yesterday)}` }).click();
+    await expect(office.getByRole("article", { name: `RT-${trip.tripNo}` })).toBeVisible();
+    await office.goto("/trips/schedule?view=board");
+    await expect(office.getByRole("region", { name: "Left from earlier days" })).toContainText(
+      `From ${shownDate(yesterday)}`,
+      { timeout: 30_000 },
+    );
+    await office.close();
+
+    // The phone's clock is just short of today's midnight, and behind the office's.
+    await page.clock.install({ time: new Date(`${businessDaysFromToday(0)}T06:55:00Z`) });
+    await page.goto(`/driver?driver=${driverCode}`);
+    const section = page.getByRole("region", { name: `RT-${trip.tripNo}` });
+    await expect(section).toContainText(`from ${shownDate(yesterday)}`, { timeout: 30_000 });
+    await section.getByRole("button", { name: `Deliver to ${drop.name}` }).click();
+    const form = page.getByRole("region", { name: `Deliver to ${drop.name}` });
+    await form.getByLabel("Received by").fill("ZZ Receiver");
+    // Over midnight with the form open: what the phone then loads still has the load on it.
+    const loaded = page.waitForResponse(
+      (r) => r.request().postData()?.includes("getDriverDay") ?? false,
+    );
+    await page.clock.fastForward("02:00:00");
+    await loaded;
+    await expect(form.getByLabel("Received by")).toHaveValue("ZZ Receiver");
+    await expect(form.getByRole("alert")).toHaveCount(0);
+    await sign(page, form.getByLabel(/^Signature: sign/));
+    const pressed = Date.now();
+    await form.getByRole("button", { name: "Confirm delivery" }).click();
+    await expect(page.getByText("Signed and sent to the office.")).toBeVisible();
+    await page.getByRole("button", { name: "All stops" }).click();
+    await expect(section).toContainText("All delivered");
+
+    // Stamped by the office's clock, not the phone's.
+    const { delivery: record } = await rpc<{ delivery: { capturedAt: string } | null }>(
+      request,
+      "getDespatch",
+      { despatchNo: drop.despatchNo },
+    );
+    expect(Math.abs(Date.parse(record!.capturedAt) - pressed)).toBeLessThan(120_000);
   } finally {
     await rpc(request, "setTruckActive", { code: truckCode, active: false });
   }

@@ -410,6 +410,20 @@ export const tripWarnings = (trip: Trip): ReadonlyArray<string> => {
   ];
 };
 
+/**
+ * What a day before today left behind (docs/transport.md, "Left from earlier days"): BOLs shipped
+ * that day on our own truck that never went on a trip, and its trips still out.
+ */
+export const LeftFromDay = Schema.Struct({
+  date: IsoDate,
+  loads: Schema.Int,
+  tripsOut: Schema.Int,
+});
+export type LeftFromDay = typeof LeftFromDay.Type;
+
+/** How many days back a BOL on no trip is looked for: an older one is taken as delivered. */
+export const LEFT_LOADS_DAYS = 14;
+
 /** One day: its trips and the own-truck despatches of that date on none. */
 export const TripBoard = Schema.Struct({
   date: IsoDate,
@@ -419,6 +433,8 @@ export const TripBoard = Schema.Struct({
    * taken off a trip after it shipped (`offTripNo`), whatever its ship date.
    */
   waiting: Schema.Array(TripStop),
+  /** What earlier days left behind, latest first. Only on today's board. */
+  left: Schema.Array(LeftFromDay),
 });
 export type TripBoard = typeof TripBoard.Type;
 

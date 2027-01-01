@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import {
+  dayEndMinute,
   minutesOfDay,
   orderStops,
   type PlanStop,
@@ -28,6 +29,13 @@ describe("trip times", () => {
     expect(minutesOfDay("07:30")).toBe(450);
     expect(timeOfDay(450)).toBe("07:30");
     expect(timeOfDay(1439.6)).toBe("00:00");
+  });
+
+  it("takes an end of the day no later than the start as the next morning's", () => {
+    expect(dayEndMinute({ departAt: "07:30", dayEndsAt: "16:30" })).toBe(990);
+    expect(dayEndMinute({ departAt: "20:00", dayEndsAt: "23:59" })).toBe(1439);
+    expect(dayEndMinute({ departAt: "20:00", dayEndsAt: "00:00" })).toBe(1440);
+    expect(dayEndMinute({ departAt: "20:00", dayEndsAt: "01:00" })).toBe(1500);
   });
 
   it("drives out and back, waiting for a window and counting lateness", () => {
