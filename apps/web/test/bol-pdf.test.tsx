@@ -1,4 +1,4 @@
-import type { DespatchDetail } from "@rl-one/domain";
+import { type DespatchDetail, lotUnitValue } from "@rl-one/domain";
 import { extractText, getDocumentProxy, getMeta } from "unpdf";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { bolsFileName, bolsTitle } from "@/components/despatch/bol-copy";
@@ -101,6 +101,21 @@ describe("a cross-border BOL", () => {
     expect(customsGaps(fx.crossBorderBol)).toBe(
       `No HS code: ${fx.crossBorderBol.lines[1]?.partNo}. No country of origin: ${fx.crossBorderBol.lines[2]?.partNo}. Set them under Customs on the item. No net weight: set it with Correct BOL.`,
     );
+  });
+
+  it("prints each piece's value as the invoice bills it, times the quantity the line's", async () => {
+    const { customs } = fx.crossBorderBol;
+    if (customs === null) throw new Error("the fixture has no customs invoice");
+    const priced = [
+      { quantity: 1000, unitValue: 1.05, value: 1050 },
+      { quantity: 12_000, unitValue: 0.085255, value: 1023.06 },
+      { quantity: 700, unitValue: lotUnitValue(450, 700), value: 450 },
+    ];
+    const lines = customs.lines.map((l, i) => ({ ...l, ...priced[i] }));
+    const { pages } = await bols([{ ...fx.crossBorderBol, customs: { ...customs, lines } }]);
+    for (const row of ["1,000 1.050 1,050.00", "12,000 0.085255 1,023.06", "700 0.64286 450.00"]) {
+      expect(pages[1]).toContain(row);
+    }
   });
 
   it("prints blind without one, unless someone asks for it", async () => {

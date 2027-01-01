@@ -5896,7 +5896,8 @@ stays exact underneath. Quotes already sent keep their Canadian prices.
 Orders, invoices and item price lists follow the same rule (they kept 4 decimals before): see
 [sales.md](sales.md#how-a-line-is-priced). Items priced per 1,000 or a lot keep dollars and cents, and
 their price per piece is not rounded to 3, which would move a price per 1,000 to the dollar.
-Purchase prices and stock costs keep their 4 decimals. Prices saved before are not rewritten.
+Purchase prices and stock costs keep their 4 decimals; a price each on a printed purchase order shows
+at least 3. Prices saved before are not rewritten.
 
 Why: prices with 2, 3 and 4 decimals side by side read as mistakes (business feedback, 2026-12-29).
 `roundUnitPrice` and `unitPriceText` in `packages/domain/src/quoting/common.ts`; `roundLinePrice` in
@@ -6287,7 +6288,7 @@ ship-to per line", "Repeating an order"). Migration
 paperwork is typed by hand.
 
 **RL One** marks orders and BOLs that ship outside Canada and prints a commercial invoice after the
-BOL, from the HS code and country of origin kept on each item and the order's prices. It is modest on
+BOL, from the HS code and country of origin kept on each item and the prices its invoice bills. It is modest on
 purpose: no customs broker, no certificate of origin and no electronic filing. A blank is left for
 what nobody has set, rather than stopping the shipment.
 
