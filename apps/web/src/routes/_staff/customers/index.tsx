@@ -149,7 +149,8 @@ function CustomerStats() {
     ...summary,
     series,
     thisMonth: series.at(-1) ?? 0,
-    lastMonth: series.at(-2) ?? 0,
+    // As many days of last month as this one has had.
+    lastMonth: summary.newLastMonthToDate ?? 0,
   };
   const diff = stats.thisMonth - stats.lastMonth;
   return (
@@ -190,7 +191,7 @@ function CustomerStats() {
           value: `${diff >= 0 ? "+" : "−"}${Math.abs(diff)}`,
           trend: diff > 0 ? "up" : diff < 0 ? "down" : "flat",
         }}
-        deltaLabel="vs last month"
+        deltaLabel="vs same days last month"
         chart={<Sparkline values={stats.series} ariaLabel="New accounts per month, last 12" />}
       />
     </div>

@@ -7,6 +7,7 @@ import { Page, PageHeader, Panel } from "@/components/app/page";
 import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { ComplaintLink, CustomerReturnLink, JobLink, OrderLink } from "@/components/links";
+import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import { codeOf } from "@/components/report/order-report";
 import { rangeText, reportRange } from "@/components/report/production-filters";
@@ -134,6 +135,7 @@ function RedoCostPage() {
               value={to}
               onChange={(value) => setSearch({ to: value })}
             />
+            <PeriodFilter from={from} to={to} onChange={setSearch} />
             <CustomerFilter
               value={search.customer}
               onChange={(customer) => setSearch({ customer })}

@@ -38,6 +38,7 @@ import { computeInvoiceStats, type InvoiceStats } from "@/components/invoices/in
 import { asDataTable, useInvoiceTable } from "@/components/invoices/invoice-table";
 import { ManualInvoiceDialog } from "@/components/invoices/manual-invoice-dialog";
 import { OrderLink, PartLink } from "@/components/links";
+import { PeriodFilter } from "@/components/period-filter";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -400,7 +401,9 @@ function StatTiles({
                 trend: Math.abs(change) < 0.005 ? "flat" : change > 0 ? "up" : "down",
               }
         }
-        deltaLabel={change === null ? "No sales this point last month" : "vs same point last month"}
+        deltaLabel={
+          change === null ? "No sales in the same days last month" : "vs same days last month"
+        }
         chart={
           <Sparkline
             values={stats.months.map((m) => m.net)}
@@ -769,6 +772,21 @@ function RegisterTable({
                   />
                 </div>
               ))}
+              <PeriodFilter
+                compact
+                label="Dated in"
+                from={from}
+                to={to}
+                onChange={(days) =>
+                  navigate({ search: (prev) => ({ ...prev, ...days }), replace: true })
+                }
+                onClear={() =>
+                  navigate({
+                    search: ({ from: _from, to: _to, ...rest }) => rest,
+                    replace: true,
+                  })
+                }
+              />
             </div>
           )}
           {issuing && (

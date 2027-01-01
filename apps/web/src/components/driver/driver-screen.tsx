@@ -62,6 +62,7 @@ import { lastKnown, useCatchUp } from "@/components/floor/live";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { Refusal } from "@/components/refusal";
 import { mapPickup, PickupBadge, tripRows } from "@/components/trips/collection-stop";
+import { timeOnTrip } from "@/components/trips/recorded-time";
 import { mapStop } from "@/components/trips/trip-card";
 import { weightText } from "@/components/trips/trip-rows";
 import { Badge } from "@/components/ui/badge";
@@ -79,13 +80,14 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { keepDriverPage } from "@/lib/driver-page";
 import { describeCause, describeExit, wasAnswered } from "@/lib/errors";
-import { dateTime, formatNumber, formatPlace, timeOfDay, todayIso } from "@/lib/format";
+import { dateTime, formatDate, formatNumber, formatPlace, todayIso } from "@/lib/format";
 import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { collectionKeys } from "@/rpc/collection-trips";
 import { driversAtom, transportSettingsAtom } from "@/rpc/transport";
 import { driverKey, recordNotDeliveredMutation, tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
+import { measureClock, officeNow } from "./clock";
 import {
   cacheDay,
   cachedDay,
@@ -95,6 +97,7 @@ import {
   toBase64,
   writeQueue,
 } from "./device";
+import { saysOffTrip } from "./off-trip";
 import { drawReceipt, loadPhoto } from "./receipt";
 import { customerCopyLines, goodsLines, paperName, shownLines, stopName } from "./receipt-lines";
 import { SignaturePad, type SignaturePadHandle } from "./signature-pad";
@@ -176,7 +179,8 @@ const waitingText = (d: Pick<QueuedDelivery, "outcome" | "receiverName" | "note"
       : `Signed by ${d.receiverName}`;
 
 /**
- * The driver's phone (docs/transport.md, "Driver mode"): today's stops in order, with
+ * The driver's phone (docs/transport.md, "Driver mode"): today's stops in order, after those of
+ * a trip still out from an earlier day, with
  * navigate, call and the call-ahead tick, and the delivery screen: who received it, how it
  * went, a signature, a photo and where the phone was. Signed deliveries wait on the phone
  * until they are sent, so a dead spot never loses one.
@@ -206,20 +210,24 @@ export function DriverScreen({
   readonly onDriverChange: (code: string | undefined) => void;
   readonly onSignOut: () => void;
 }) {
-  const date = dateParam ?? todayIso();
+  // With no day asked for, RL One says which it is: the phone's clock may be wrong, and the
+  // screen stays the same one over midnight (docs/transport.md, "Over midnight").
   const payload = {
-    date: date as IsoDate,
+    ...(dateParam ? { date: dateParam as IsoDate } : {}),
     ...(driverParam ? { driverCode: driverParam } : {}),
   };
   const atom = RlOneClient.query("getDriverDay", payload, {
     reactivityKeys: [driverKey, tripsKey],
   });
   const result = useAtomValue(atom);
-  const cacheKey = `${date}:${driverParam ?? ""}`;
+  const cacheKey = `${dateParam ?? "today"}:${driverParam ?? ""}`;
   const live = AsyncResult.isSuccess(result) ? result.value : null;
   useEffect(() => {
-    if (live) cacheDay(account, cacheKey, live);
+    if (!live) return;
+    measureClock(live);
+    cacheDay(account, cacheKey, live);
   }, [live, account, cacheKey]);
+  const date = dateParam ?? live?.date ?? todayIso();
   useCatchUp(atom, { tellOffline: true });
   const slow = useSlow(AsyncResult.isInitial(result));
   // The server said no: another driver's day, or no such driver. The connection is fine.
@@ -283,7 +291,7 @@ export function DriverScreen({
     s.delivery !== null &&
     (canCover ||
       (s.delivery.recordedById === userId &&
-        Date.now() - s.delivery.recordedAt.getTime() < DRIVER_CHANGE_MINUTES * 60_000));
+        officeNow().getTime() - s.delivery.recordedAt.getTime() < DRIVER_CHANGE_MINUTES * 60_000));
   const hasInk = useRef(false);
   // Back takes the stop out of the address: close its form.
   const shownStop = useRef(stopParam);
@@ -391,7 +399,7 @@ export function DriverScreen({
             trip={screen.trip}
             stop={screen.stop}
             wentAgain={open?.stop.wentAgain ?? null}
-            offTrip={live !== null && open === undefined}
+            offTrip={live !== null && open === undefined && saysOffTrip(live, screen.trip)}
             driverName={day?.driver?.name ?? ""}
             palletSizes={day?.palletSizes ?? []}
             onInk={(inked) => {
@@ -510,6 +518,7 @@ export function DriverScreen({
                   <TripStops
                     key={trip.tripNo}
                     trip={trip}
+                    day={date}
                     offline={offline}
                     plant={settings?.plantLocation ?? null}
                     isDone={(stop) => isDone(trip, stop)}
@@ -523,7 +532,9 @@ export function DriverScreen({
               })),
               ...day.collectionTrips.map((trip) => ({
                 done: trip.collections.every((c) => c.collectedQty !== null),
-                section: <CollectionStops key={trip.tripNo} trip={trip} offline={offline} />,
+                section: (
+                  <CollectionStops key={trip.tripNo} trip={trip} day={date} offline={offline} />
+                ),
               })),
             ]
               .sort((x, y) => Number(x.done) - Number(y.done))
@@ -562,6 +573,7 @@ function DriverPicker({
 
 function TripStops({
   trip,
+  day,
   offline,
   plant,
   isDone,
@@ -572,6 +584,8 @@ function TripStops({
   palletSizes,
 }: {
   readonly trip: Trip;
+  /** The day on screen: a trip of another says which. */
+  readonly day: string;
   readonly offline: boolean;
   readonly plant: GeoPoint | null;
   readonly isDone: (stop: TripStopOnTrip) => boolean;
@@ -625,6 +639,7 @@ function TripStops({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">
           <span className="font-mono">{tripLabel(trip.tripNo)}</span> · {trip.truckName}
+          <FromDay tripDate={trip.tripDate} day={day} />
         </h2>
         <span className="text-muted-foreground text-sm">
           {total === 0
@@ -699,7 +714,7 @@ function TripStops({
                       {stop.pallets} pallet{stop.pallets === 1 ? "" : "s"}
                     </span>
                     {stop.delivery ? (
-                      <span>{timeOfDay(stop.delivery.capturedAt)}</span>
+                      <span>{timeOnTrip(stop.delivery.capturedAt, trip.tripDate)}</span>
                     ) : (
                       stop.arriveAt && <span>ETA {stop.arriveAt}</span>
                     )}
@@ -808,7 +823,11 @@ function TripStops({
               )}
               {done ? (
                 <div className="grid gap-2">
-                  <StopOutcome delivery={stop.delivery} waiting={waiting} />
+                  <StopOutcome
+                    tripDate={trip.tripDate}
+                    delivery={stop.delivery}
+                    waiting={waiting}
+                  />
                   {stop.wentAgain ? (
                     <p className="text-sm font-medium">{wentAgainText(stop.wentAgain)}</p>
                   ) : waiting && !waiting.refused ? null : (
@@ -923,11 +942,19 @@ function StopLines({ lines = [] }: { readonly lines?: TripStopOnTrip["lines"] })
   );
 }
 
+/** " · from Thu 12/31/26" beside a trip that is not of the day on screen. */
+function FromDay({ tripDate, day }: { readonly tripDate: string; readonly day: string }) {
+  if (tripDate === day) return null;
+  return <span className="text-muted-foreground font-normal"> · from {formatDate(tripDate)}</span>;
+}
+
 /** What became of a stop: as the office has it, or as this phone will send it. */
 function StopOutcome({
+  tripDate,
   delivery,
   waiting,
 }: {
+  readonly tripDate: string;
   readonly delivery: StopDelivery | null;
   readonly waiting: QueuedDelivery | undefined;
 }) {
@@ -947,14 +974,14 @@ function StopOutcome({
         </>
       ) : failed ? (
         <>
-          Not delivered at {timeOfDay(delivery.capturedAt)}: {delivery.note}
+          Not delivered at {timeOnTrip(delivery.capturedAt, tripDate)}: {delivery.note}
         </>
       ) : (
         <>
           {outcomeHeading(delivery.outcome)}
           {delivery.receiverName &&
             ` · ${delivery.outcome === "refused" ? "by" : "signed by"} ${delivery.receiverName}`}{" "}
-          at {timeOfDay(delivery.capturedAt)}
+          at {timeOnTrip(delivery.capturedAt, tripDate)}
           {(delivery.outcome === "short" || delivery.outcome === "damaged") && (
             <Badge variant="destructive">{DELIVERY_OUTCOME_LABELS[delivery.outcome]}</Badge>
           )}
@@ -971,9 +998,12 @@ function StopOutcome({
  */
 function CollectionStops({
   trip,
+  day,
   offline,
 }: {
   readonly trip: CollectionTrip;
+  /** The day on screen: a trip of another says which. */
+  readonly day: string;
   readonly offline: boolean;
 }) {
   const left = trip.collections.filter((c) => c.collectedQty === null).length;
@@ -983,6 +1013,7 @@ function CollectionStops({
         <h2 className="font-semibold">
           <span className="font-mono">{tripLabel(trip.tripNo)}</span> · Collections ·{" "}
           {trip.truckName}
+          <FromDay tripDate={trip.tripDate} day={day} />
         </h2>
         <span className="text-muted-foreground text-sm">
           {left === 0 ? "All collected" : `${left} of ${trip.collections.length} to collect`}
@@ -1447,6 +1478,8 @@ function DeliveryForm({
     setSaving(true);
     try {
       const capturedAt = new Date();
+      // The receipt is read by people: it says the right time though the phone's clock is wrong.
+      const signedAt = officeNow();
       const receipt = await drawReceipt({
         title: `Proof of delivery · BOL ${stop.despatchNo}`,
         lines: [
@@ -1457,7 +1490,7 @@ function DeliveryForm({
           `Outcome: ${DELIVERY_OUTCOME_LABELS[outcome]}${note.trim() ? ` · ${note.trim()}` : ""}`,
           ...goodsLines(stop.lines ?? [], counts.shortLines),
           ...countLines({ emptyPallets: counts.emptyPallets }, [], palletSizes),
-          `Signed: ${dateTime(capturedAt)}`,
+          `Signed: ${dateTime(signedAt)}`,
           `Location: ${location ? `${location.lat}, ${location.lng}` : "not available"}`,
           `${tripLabel(trip.tripNo)} · ${trip.truckName}${driverName ? ` · ${driverName}` : ""}`,
         ].filter((line) => line.trim() !== ""),
@@ -1471,7 +1504,7 @@ function DeliveryForm({
         lines: customerCopyLines(stop, {
           outcome,
           receiverName: name,
-          capturedAt,
+          capturedAt: signedAt,
           shortLines: counts.shortLines,
         }),
         signature,
@@ -1689,6 +1722,8 @@ function useDeliveryQueue(account: string): DeliveryQueue {
         despatchNo: item.despatchNo,
         location: item.location,
         capturedAt: new Date(item.capturedAt),
+        // By the same clock: how long it waited is right though the phone's time may not be.
+        sentAt: new Date(),
         idempotencyKey: item.key,
       };
       // One kept by an older version may be too long to send; the receipt has it in full.

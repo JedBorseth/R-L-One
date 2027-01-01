@@ -196,6 +196,21 @@ layer(TestLive)("paged lists", (it) => {
 
       const summary = yield* client.customerListSummary({});
       expect(summary.newByMonth).toHaveLength(12);
+      // This month is compared with as many days of last month: its 1st counts from the first day
+      // on, its last day only once this month has had as many.
+      yield* sql`UPDATE customers SET created_at = date_trunc('month', now()) - interval '1 month'
+                 WHERE code = ${codes[1]!}`;
+      yield* sql`UPDATE customers SET created_at = date_trunc('month', now()) - interval '1 hour'
+                 WHERE code = ${codes[2]!}`;
+      const [days] = yield* sql<{ expected: number }>`
+        SELECT count(*)::int AS expected FROM customers
+        WHERE to_char(created_at, 'YYYY-MM')
+                = to_char(date_trunc('month', now()) - interval '1 day', 'YYYY-MM')
+          AND to_char(created_at, 'DD') <= to_char(now(), 'DD')
+      `;
+      const compared = yield* client.customerListSummary({});
+      expect(compared.newLastMonthToDate).toBe(days!.expected);
+      expect(compared.newLastMonthToDate).toBeGreaterThanOrEqual(1);
       expect(summary.prospects).toBeGreaterThanOrEqual(1);
     }),
   );

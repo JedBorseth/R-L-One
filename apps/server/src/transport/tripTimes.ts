@@ -1,4 +1,5 @@
 import {
+  dayEndMinute,
   isNextDay,
   minutesOfDay,
   plantMinute,
@@ -91,9 +92,13 @@ export const clashesOf = (
   });
 };
 
-/** `estimate`'s times of a trip back at `endMin`, with trucks due back at `dayEndsAt`. */
-export const backTimes = (endMin: number, startMin: number, dayEndsAt: string) => ({
+/** `estimate`'s times of a trip back at `endMin`, by when the day's trucks are due back. */
+export const backTimes = (
+  endMin: number,
+  startMin: number,
+  day: Pick<TransportSettings, "departAt" | "dayEndsAt">,
+) => ({
   backAt: timeOfDay(endMin),
   backNextDay: isNextDay(endMin),
-  overMinutes: Math.max(0, Math.round(endMin - Math.max(minutesOfDay(dayEndsAt), startMin))),
+  overMinutes: Math.max(0, Math.round(endMin - Math.max(dayEndMinute(day), startMin))),
 });

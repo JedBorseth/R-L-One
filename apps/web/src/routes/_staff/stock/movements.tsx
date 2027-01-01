@@ -6,6 +6,7 @@ import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
+import { PeriodFilter } from "@/components/period-filter";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFilter } from "@/components/stock/part-filter";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
@@ -141,6 +142,12 @@ function MovementsPage() {
             />
             <DateFilter label="From" value={search.from} onChange={(from) => setSearch({ from })} />
             <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
+            <PeriodFilter
+              from={search.from}
+              to={search.to}
+              onChange={setSearch}
+              onClear={() => setSearch({ from: undefined, to: undefined })}
+            />
             <PartFilter value={search.part} onChange={(part) => setSearch({ part })} />
           </FilterBar>
           <PagedView query={list} noun="movements">

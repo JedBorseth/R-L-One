@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { addDays, businessDaysFromToday, businessToday } from "./dates.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
 
@@ -158,4 +158,42 @@ test("orders due analysis sums what is due by machine and lists the deliveries b
   const csv = await downloadCsv(page);
   expect(csv.name).toMatch(/^orders-due-\d{4}-\d{2}-\d{2}\.csv$/);
   expect(csv.text).toContain(`,${job.orderNo}/1,${job.code},ZZ Print ${job.code},PO-${job.code},`);
+});
+
+test("a report's and a list's dates are set to last month in one choice, and say so", async ({
+  page,
+}) => {
+  const thisMonth = `${businessToday().slice(0, 7)}-01`;
+  const end = addDays(thisMonth, -1);
+  const start = `${end.slice(0, 7)}-01`;
+  const lastMonth = async (from: string, to: string, period = "Period") => {
+    await page.getByRole("combobox", { name: period, exact: true }).click();
+    await page.getByRole("option", { name: "Last month" }).click();
+    await expect(page.getByLabel(from, { exact: true })).toHaveValue(start);
+    await expect(page.getByLabel(to, { exact: true })).toHaveValue(end);
+    await expect(page).toHaveURL(new RegExp(`from=${start}.*to=${end}`));
+  };
+  const period = page.getByRole("combobox", { name: "Period", exact: true });
+
+  // A report opens on this month so far. Typed dates that are no period are only "Other dates".
+  await page.goto("/reports/sales-by-rep");
+  await expect(period).toHaveText("This month", { timeout: 30_000 });
+  await lastMonth("Invoiced from", "Invoiced to");
+  await expect(period).toHaveText("Last month");
+  await page.goto(`/reports/sales-by-rep?from=2026-02-03&to=2026-02-05`);
+  await expect(period).toHaveText("Other dates", { timeout: 30_000 });
+
+  // A list can go back to every date.
+  await page.goto("/goods-in");
+  await expect(period).toHaveText("All dates", { timeout: 30_000 });
+  await lastMonth("Received from", "Received to");
+  await period.click();
+  await page.getByRole("option", { name: "All dates" }).click();
+  await expect(page.getByLabel("Received from")).toHaveValue("");
+  await expect(page).not.toHaveURL(/from=/);
+
+  // The invoice register's dates are in its toolbar.
+  await page.goto("/invoices");
+  await expect(page.getByLabel("Dated from")).toBeVisible({ timeout: 30_000 });
+  await lastMonth("Dated from", "Dated to", "Dated in");
 });

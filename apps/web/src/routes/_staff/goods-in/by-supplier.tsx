@@ -20,6 +20,7 @@ import { DateFilter, FilterBar } from "@/components/filters";
 import { JobLink, OrderLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
+import { PeriodFilter } from "@/components/period-filter";
 import type { PalletRow } from "@/components/production/pallet-quantities";
 import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
 import {
@@ -94,6 +95,12 @@ function ReceiveBySupplierPage() {
               onChange={(from) => setSearch({ from })}
             />
             <DateFilter label="Due to" value={search.to} onChange={(to) => setSearch({ to })} />
+            <PeriodFilter
+              from={search.from}
+              to={search.to}
+              onChange={setSearch}
+              onClear={() => setSearch({ from: undefined, to: undefined })}
+            />
           </FilterBar>
           {supplier === "" ? (
             <p className="text-muted-foreground text-sm">

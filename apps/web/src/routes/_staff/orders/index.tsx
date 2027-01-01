@@ -239,7 +239,8 @@ function OrderStats() {
   const months = summary?.months.slice(-6);
   const overdue = summary?.overdueLines;
   const thisMonth = months?.at(-1)?.orders;
-  const lastMonth = months?.at(-2)?.orders;
+  // As many days of last month as this one has had: part of a month against all of one says nothing.
+  const lastMonth = summary?.lastMonthToDate;
 
   const monthDelta =
     thisMonth !== undefined && lastMonth !== undefined && lastMonth > 0
@@ -282,9 +283,14 @@ function OrderStats() {
         value={thisMonth !== undefined ? formatInteger(thisMonth) : <ValueSkeleton />}
         delta={monthDelta}
         {...(monthDelta && lastMonth !== undefined
-          ? { deltaLabel: `vs ${formatInteger(lastMonth)} in ${formatMonth(monthKey(today, -1))}` }
+          ? {
+              deltaLabel: `vs ${formatInteger(lastMonth)} in the same days of ${formatMonth(monthKey(today, -1))}`,
+            }
           : {})}
-        footer={months && !monthDelta && <span>none last month to compare</span>}
+        footer={
+          months &&
+          !monthDelta && <span>none in the same days of {formatMonth(monthKey(today, -1))}</span>
+        }
         chart={
           months && (
             <Sparkline

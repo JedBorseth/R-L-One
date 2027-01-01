@@ -30,6 +30,9 @@ Manager and Admin but not Warehouse / Shipping, Production / Planning or Order d
   the note and a tick for "called".
 - What the site needs (a tail lift, say), with "this truck doesn't have one" when it hasn't, and how
   late the stop is running. A stop that is done shows when it was delivered.
+- A trip still out from an earlier day comes first and says which ("from 12/31/26"). It stays until
+  it is done, so a trip that runs past midnight doesn't disappear. A stop made on another day than
+  the trip's shows the date with the time.
 - **On this load**: how many of which item, on the stop and on its delivery form.
 - Trips still to do come first; a trip that is done moves below them.
 - On each stop: **Navigate** (Google Maps to the stop), **Call** (rings its phone),
@@ -59,7 +62,10 @@ Manager and Admin but not Warehouse / Shipping, Production / Planning or Order d
 
 - No prices and no other screens: the Driver role holds only `deliveries.drive` and
   `contacts.view`.
-- "No trips for you today." means none are planned for this driver today.
+- "No trips for you today." means none are planned for this driver today, and none from an earlier
+  day is still out.
+- Deliveries are stamped with the office's time, even when the phone's clock is wrong. One that
+  waited for a signal is stamped when it was signed, not when it was sent.
 - "This account is not set up as a driver" means the office hasn't put this email on a driver
   in [Transport setup](set-up-a-driver.md).
 - The call-ahead tick is the same one the office sees on the trip card. It needs signal: without

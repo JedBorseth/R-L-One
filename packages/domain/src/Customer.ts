@@ -507,6 +507,8 @@ export class CustomerListSummary extends Schema.Class<CustomerListSummary>("Cust
   onStop: Schema.Int,
   /** Accounts added each month, the last twelve ending with this one ("2026-12"). */
   newByMonth: Schema.Array(Schema.Struct({ month: Schema.String, count: Schema.Int })),
+  /** Accounts added last month up to the same day of the month as today. */
+  newLastMonthToDate: Schema.optionalKey(Schema.Int),
 }) {}
 
 // Contacts ------------------------------------------------------------------------------

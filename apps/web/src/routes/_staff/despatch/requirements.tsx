@@ -22,6 +22,7 @@ import { OneLine } from "@/components/one-line";
 import { MoveReasonFields, NO_ANSWER } from "@/components/orders/new-date";
 import { Page, Section } from "@/components/page";
 import { PrintPdfDialog } from "@/components/pdf/report/viewer";
+import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import type { ReportColumn } from "@/components/report/report";
@@ -503,6 +504,12 @@ function DeliveryRequirementsPage() {
                 onChange={(from) => setSearch({ from })}
               />
               <DateFilter label="Due to" value={search.to} onChange={(to) => setSearch({ to })} />
+              <PeriodFilter
+                from={search.from}
+                to={search.to}
+                onChange={setSearch}
+                onClear={() => setSearch({ from: undefined, to: undefined })}
+              />
               <SelectFilter
                 label="Report"
                 value={search.report}

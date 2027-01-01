@@ -2,6 +2,7 @@ import type { IsoDate, PurchaseOrderBookLine } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { SupplierFilter } from "@/components/account-filter";
 import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
+import { PeriodFilter } from "@/components/period-filter";
 import {
   poColumns as c,
   codeOf,
@@ -105,6 +106,7 @@ function PurchaseOrdersBySupplierPage() {
             onChange={(next) => setSearch({ from: next })}
           />
           <DateFilter label="Ordered to" value={to} onChange={(next) => setSearch({ to: next })} />
+          <PeriodFilter from={from} to={to} onChange={setSearch} />
           <SupplierFilter
             value={search.supplier}
             onChange={(supplier) => setSearch({ supplier })}

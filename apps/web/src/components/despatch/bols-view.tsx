@@ -24,6 +24,7 @@ import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, DespatchLink, InvoiceLink, TripLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
+import { PeriodFilter } from "@/components/period-filter";
 import { LoadingRows } from "@/components/query-view";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
@@ -255,6 +256,12 @@ export function BolsView({ search, setSearch }: BolsViewProps) {
         />
         <DateFilter label="From" value={search.from} onChange={(from) => setSearch({ from })} />
         <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
+        <PeriodFilter
+          from={search.from}
+          to={search.to}
+          onChange={setSearch}
+          onClear={() => setSearch({ from: undefined, to: undefined })}
+        />
         <SelectFilter
           label="Proof of delivery"
           value={search.proof}

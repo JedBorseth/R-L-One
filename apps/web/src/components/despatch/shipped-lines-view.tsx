@@ -23,6 +23,7 @@ import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { PagedView } from "@/components/paged-view";
 import { PrintPdfDialog } from "@/components/pdf/report/viewer";
+import { PeriodFilter } from "@/components/period-filter";
 import { type ReportColumn, ReportTable, whyColumn } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
 import { Button } from "@/components/ui/button";
@@ -242,7 +243,7 @@ function TimingSummary({ search }: { readonly search: BolsSearch }) {
   if (!AsyncResult.isSuccess(result)) return null;
   const { early, onTime, late, notDelivered, share } = result.value;
   const total = early + onTime + late + notDelivered;
-  if (total === 0 && share?.started !== false) return null;
+  if (total === 0 && !share) return null;
   return (
     <div className="text-muted-foreground min-w-0 flex-1 basis-80 space-y-0.5 text-sm">
       {total > 0 && (
@@ -253,7 +254,7 @@ function TimingSummary({ search }: { readonly search: BolsSearch }) {
         </p>
       )}
       {share && (
-        <OnTimeShare {...share} to={search.to}>
+        <OnTimeShare {...share} from={search.from} to={search.to}>
           , counted as On-time shipping does: each order line once, late ones not shipped too, and
           none that isn't due yet.
         </OnTimeShare>
@@ -382,6 +383,12 @@ export function ShippedLinesView({ search, setSearch }: BolsViewProps) {
             onChange={(from) => setSearch({ from })}
           />
           <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
+          <PeriodFilter
+            from={search.from}
+            to={search.to}
+            onChange={setSearch}
+            onClear={() => setSearch({ from: undefined, to: undefined })}
+          />
           <SearchFilter
             label="Sales order"
             placeholder="Order number"

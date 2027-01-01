@@ -15,8 +15,8 @@ Finance → **Sales tax**. Needs `prices.view`.
 
 ## Steps
 
-1. Set **From** and **To**, or click **Last month** or **Last quarter** (calendar quarters). It
-   opens on last month.
+1. Set **From** and **To**, or pick **Last month**, **This year** and so on under **Period**, or click
+   **Last quarter** (calendar quarters). It opens on last month.
 2. Read any note at the top: pending invoices dated in the period aren't counted until they are
    issued, so issue them first.
 3. **Tax to report** has a row for each tax (GST, PST…): **Sales it applies to** and **Tax

@@ -13,6 +13,7 @@ import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/component
 import { PartLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
+import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import { valuationNotes } from "@/components/report/report-notes";
 import {
@@ -219,6 +220,11 @@ function StockAdjustments({
             label="Adjusted to"
             value={to}
             onChange={(value) => onChange({ adjustedTo: value })}
+          />
+          <PeriodFilter
+            from={from}
+            to={to}
+            onChange={({ from, to }) => onChange({ adjustedFrom: from, adjustedTo: to })}
           />
         </FilterBar>
         <QueryView atom={RlOneClient.query("stockAdjustmentTotals", { from, to })}>

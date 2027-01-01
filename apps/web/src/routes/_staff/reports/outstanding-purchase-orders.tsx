@@ -3,6 +3,7 @@ import { purchaseOrderCategories } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { PeriodFilter } from "@/components/period-filter";
 import {
   poColumns as c,
   codeOf,
@@ -107,6 +108,12 @@ function OutstandingPurchaseOrdersPage() {
             label={`${dateName} to`}
             value={search.to}
             onChange={(to) => setSearch({ to })}
+          />
+          <PeriodFilter
+            from={search.from}
+            to={search.to}
+            onChange={setSearch}
+            onClear={() => setSearch({ from: undefined, to: undefined })}
           />
           <SupplierFilter
             value={search.supplier}

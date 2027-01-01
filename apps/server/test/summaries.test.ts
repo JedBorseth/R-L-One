@@ -87,6 +87,16 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
       yield* order(customerCode, partId, `${y}-03-08`, "open", [
         { quantity: 50, price: 1.5, dueOn: `${y}-03-12` },
       ]);
+      // February up to the 10th is what March is compared with: not the 11th, nor a cancelled one.
+      const february = [
+        ["01", "open"],
+        ["10", "open"],
+        ["11", "open"],
+        ["09", "cancelled"],
+      ] as const;
+      for (const [on, status] of february) {
+        yield* order(customerCode, partId, `${y}-02-${on}`, status, []);
+      }
       // After "today": not in March's figures.
       yield* order(customerCode, partId, `${y}-03-20`, "open", [
         { quantity: 1, price: 1, dueOn: `${y}-04-01` },
@@ -95,9 +105,10 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
       const summary = yield* client.orderBookSummary({ asOf: day(`${y}-03-10`), months: 3 });
       expect(summary.months).toEqual([
         { month: `${y}-01`, orders: 1, intakeValue: 200 },
-        { month: `${y}-02`, orders: 0, intakeValue: 0 },
+        { month: `${y}-02`, orders: 3, intakeValue: 0 },
         { month: `${y}-03`, orders: 1, intakeValue: 75 },
       ]);
+      expect(summary.lastMonthToDate).toBe(2);
       expect(summary.open.count).toBeGreaterThanOrEqual(3);
       expect(summary.open.outstandingValue).toBeGreaterThanOrEqual(120 + 75 + 1);
       expect(summary.open.customers).toBeGreaterThanOrEqual(1);
@@ -108,7 +119,7 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
         .pipe(asRoles(["readonly"]));
       expect(blind.months.map((m) => [m.orders, m.intakeValue])).toEqual([
         [1, 0],
-        [0, 0],
+        [3, 0],
         [1, 0],
       ]);
       // Other tests open and close orders meanwhile, so only this test's own count.

@@ -8,6 +8,7 @@ import { positive } from "@/components/despatch/bols-search";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { PeriodFilter } from "@/components/period-filter";
 import { noSpeedWork } from "@/components/planning/model";
 import {
   currentMachineText,
@@ -238,6 +239,7 @@ function ProductionPlanPage() {
               onChange={(value) => setSearch({ from: value })}
             />
             <DateFilter label="Due by" value={to} onChange={(value) => setSearch({ to: value })} />
+            <PeriodFilter from={search.from} to={to} onChange={setSearch} />
             <ClientOnly
               fallback={
                 <SelectFilter label="Customer" value={undefined} options={[]} onChange={() => {}} />

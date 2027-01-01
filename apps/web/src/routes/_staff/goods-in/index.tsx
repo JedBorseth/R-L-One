@@ -10,6 +10,7 @@ import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
+import { PeriodFilter } from "@/components/period-filter";
 import { SupplierCell } from "@/components/purchasing/cells";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { QueryView } from "@/components/query-view";
@@ -161,6 +162,12 @@ function GoodsInPage() {
               label="Received to"
               value={search.to}
               onChange={(to) => setSearch({ to })}
+            />
+            <PeriodFilter
+              from={search.from}
+              to={search.to}
+              onChange={setSearch}
+              onClear={() => setSearch({ from: undefined, to: undefined })}
             />
           </FilterBar>
           <PagedView query={list} noun="receipts">

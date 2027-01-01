@@ -47,6 +47,7 @@ import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
 import { type BoardPlace, CollectionTripService } from "./CollectionTripService.ts";
 import { toCollectSql } from "./collectionSql.ts";
+import { leftBefore } from "./earlierDays.ts";
 import { SCHEDULE_SELECT } from "./ScheduleRepo.ts";
 import { cameBackSql, offTripSql, signedAtSql } from "./stopDeliveries.ts";
 import { TripService } from "./TripService.ts";
@@ -518,6 +519,7 @@ export class DeliveryBoardService extends Context.Service<
                             WHERE ts.despatch_no = d.despatch_no AND ts.not_delivered_id IS NULL)
           ORDER BY d.despatch_date, d.despatch_no
         `.pipe(Effect.flatMap(decodeOffTrip), Effect.orDie);
+        const left = yield* leftBefore(sql, today);
         const shipped = dayTrips.flatMap((t) =>
           t.stops.map((s) => ({
             tripNo: t.tripNo,
@@ -542,6 +544,7 @@ export class DeliveryBoardService extends Context.Service<
           courierRoutes,
           cameBack,
           offTrip,
+          left,
           shipped,
         };
       });

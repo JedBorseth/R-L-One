@@ -20,6 +20,7 @@ import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { OrderLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine, wrapsWithin } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
+import { PeriodFilter } from "@/components/period-filter";
 import { SupplierCell } from "@/components/purchasing/cells";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -505,6 +506,12 @@ function CollectionSchedulePage() {
               onChange={(from) => setSearch({ from })}
             />
             <DateFilter label="Due to" value={search.to} onChange={(to) => setSearch({ to })} />
+            <PeriodFilter
+              from={search.from}
+              to={search.to}
+              onChange={setSearch}
+              onClear={() => setSearch({ from: undefined, to: undefined })}
+            />
             <SupplierFilter
               value={search.supplier}
               onChange={(supplier) => setSearch({ supplier })}

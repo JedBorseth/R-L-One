@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
+import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { unweighedText } from "@/components/trips/trip-rows";
@@ -140,6 +141,7 @@ function TripListPage() {
           <FilterBar>
             <DateFilter label="From" value={from} onChange={(v) => setSearch({ from: v })} />
             <DateFilter label="To" value={to} onChange={(v) => setSearch({ to: v })} />
+            <PeriodFilter from={from} to={to} onChange={setSearch} />
             <SelectFilter
               label="Status"
               value={status === "outstanding" ? undefined : status}
