@@ -96,6 +96,10 @@ export const AccountingCalendar = Schema.Struct({
   next: Schema.NullOr(AccountingPeriod),
   /** What 'Update Accounting Calendar' proposes for the next year (2627 -> 2728). */
   nextYearNo: Schema.NullOr(AccountYearNo),
+  /** That year's first day and last, shaped like the year before it: asked before it is made. */
+  nextYear: Schema.optionalKey(
+    Schema.NullOr(Schema.Struct({ yearNo: AccountYearNo, beginsOn: IsoDate, endsOn: IsoDate })),
+  ),
   /** Pending (not yet issued) invoices dated on or before the current period's last day. */
   pendingInCurrent: Schema.Int,
   /** Issued, not posted yet, dated on or before the current period's last day. */

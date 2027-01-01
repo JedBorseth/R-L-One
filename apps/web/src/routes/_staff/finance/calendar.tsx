@@ -151,25 +151,17 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
   // The period as it was when Reopen was pressed, for the same reason.
   const [reopening, setReopening] = useState<AccountingPeriod | null>(null);
   const reopen = useAtomSet(reopenAccountingPeriodMutation, { mode: "promiseExit" });
-  const [adding, setAdding] = useState(false);
+  // The year as it was named when the button was pressed: confirming can't make the one after it.
+  const [adding, setAdding] = useState<NonNullable<AccountingCalendar["nextYear"]> | null>(null);
   const createNext = useAtomSet(createNextAccountingYearMutation, { mode: "promiseExit" });
   const current = calendar.current;
   const canChange = canCall("createAccountingYear");
 
-  const addNext = async () => {
-    if (calendar.nextYearNo === null) return;
-    setAdding(true);
-    // Names the year on the button, so a second click can't make the one after it.
-    const exit = await createNext({
-      payload: { yearNo: calendar.nextYearNo },
-      reactivityKeys: [calendarKey],
-    });
-    setAdding(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Account year ${exit.value.years.at(-1)?.yearNo} created`);
-    } else {
-      toast.error(describeExit(exit));
-    }
+  const nextYear = calendar.nextYear ?? null;
+  const addNext = async (yearNo: number) => {
+    const exit = await createNext({ payload: { yearNo }, reactivityKeys: [calendarKey] });
+    if (Exit.isSuccess(exit)) toast.success(`Account year ${yearNo} created`);
+    return exit;
   };
 
   return (
@@ -184,10 +176,10 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
                 Create the first year
               </Button>
             )}
-            {canChange && calendar.nextYearNo !== null && (
-              <Button variant="outline" onClick={addNext} disabled={adding}>
+            {canChange && nextYear !== null && (
+              <Button variant="outline" onClick={() => setAdding(nextYear)}>
                 <CalendarPlusIcon />
-                Create next year ({calendar.nextYearNo})
+                Create next year ({nextYear.yearNo})
               </Button>
             )}
             {canCall("reopenAccountingPeriod") && calendar.lastClosed && (
@@ -299,6 +291,17 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
             toast.success(`${periodName(reopening)} is open again`);
             return null;
           }}
+        />
+      )}
+      {adding && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => !open && setAdding(null)}
+          title={`Create account year ${adding.yearNo}?`}
+          description={`It runs from ${date(adding.beginsOn)} to ${date(adding.endsOn)}, with periods shaped like the year before it. A year can't be deleted once it is made. Its dates can still be changed until one of its periods is closed.`}
+          confirmLabel={`Create year ${adding.yearNo}`}
+          destructive={false}
+          onConfirm={() => addNext(adding.yearNo)}
         />
       )}
       <YearDialog editing={editing} onClose={() => setEditing(null)} />

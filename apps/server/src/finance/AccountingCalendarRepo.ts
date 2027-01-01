@@ -72,6 +72,33 @@ const plusDays = (iso: string, days: number) => {
 const before = (a: { yearNo: number; periodNo: number }, b: { yearNo: number; periodNo: number }) =>
   a.yearNo < b.yearNo || (a.yearNo === b.yearNo && a.periodNo < b.periodNo);
 
+/** The year that follows `last`, shaped the same: `weeks` are its periods' weeks. */
+const yearAfter = (
+  last: typeof YearRow.Type,
+  yearNo: number,
+  weeks: ReadonlyArray<number>,
+): SaveAccountingYearPayload => ({
+  yearNo,
+  structure: last.structure,
+  beginsOn: plusDays(last.endsOn, 1) as IsoDate,
+  ...(last.structure === "weeks"
+    ? {
+        periodWeeks: weeks,
+        ...(last.week1Year === null ? {} : { week1Year: last.week1Year + 1 }),
+        ...(last.week1No === null ? {} : { week1No: last.week1No }),
+      }
+    : {}),
+});
+
+/** Its number, first day and last, for the question asked before it is made. */
+const proposedYear = (input: SaveAccountingYearPayload) => {
+  const periods = planPeriods(input.structure, input.beginsOn, input.periodWeeks);
+  const last = typeof periods === "string" ? undefined : periods.at(-1);
+  return last === undefined
+    ? null
+    : { yearNo: input.yearNo, beginsOn: input.beginsOn, endsOn: last.endsOn as IsoDate };
+};
+
 /**
  * The accounting calendar (UTLm009, UTLm009a) and period end (SOPs010). Every write takes
  * one advisory lock, so two people changing the calendar wait for each other.
@@ -193,7 +220,16 @@ export class AccountingCalendarRepo extends Context.Service<
         const current = currentIndex < 0 ? null : all[currentIndex]!;
         const next = currentIndex < 0 ? null : (all[currentIndex + 1] ?? null);
         const last = years.at(-1);
-        const proposed = last === undefined ? null : last.yearNo + 101;
+        const nextYear =
+          last === undefined || last.yearNo + 101 > 9999
+            ? null
+            : proposedYear(
+                yearAfter(
+                  last,
+                  last.yearNo + 101,
+                  periods.filter((p) => p.yearNo === last.yearNo).map((p) => p.weeks ?? 0),
+                ),
+              );
         const left =
           current === null
             ? { pending: 0, unposted: 0, supplierUnposted: 0 }
@@ -213,7 +249,8 @@ export class AccountingCalendarRepo extends Context.Service<
           years: accountYears,
           current,
           next,
-          nextYearNo: proposed !== null && proposed <= 9999 ? proposed : null,
+          nextYearNo: nextYear?.yearNo ?? null,
+          nextYear,
           pendingInCurrent: left.pending,
           unpostedInCurrent: left.unposted,
           supplierUnpostedInCurrent: left.supplierUnposted,
@@ -297,6 +334,27 @@ export class AccountingCalendarRepo extends Context.Service<
           ? periods.filter((p) => p.periodNo < (input.firstOpenPeriodNo ?? 1))
           : periods.filter((p) => before({ yearNo: input.yearNo, periodNo: p.periodNo }, point));
 
+      /**
+       * Invoices issued before there was a year for them take the period of their date, so a
+       * period end counts them and they post where the period matches. So do those that were put in
+       * an open period of an earlier year for want of this one, as they all were until 2027. Waits
+       * for any invoice being issued now (`assignPeriods`), which could not see this year yet.
+       */
+      const fileInvoices = (yearNo: number) =>
+        Effect.gen(function* () {
+          yield* sql`SELECT 1 FROM accounting_current_period FOR UPDATE`;
+          yield* sql`
+            UPDATE invoices i SET period_year_no = p.year_no, period_no = p.period_no
+            FROM accounting_periods p, accounting_current_period c
+            WHERE p.year_no = ${yearNo}
+              AND (i.period_no IS NULL
+                   OR (i.period_year_no < ${yearNo}
+                       AND (i.period_year_no, i.period_no) >= (c.year_no, c.period_no)))
+              AND i.status IN ('issued', 'posted')
+              AND i.invoice_date BETWEEN p.starts_on AND p.ends_on
+          `;
+        }).pipe(Effect.orDie);
+
       const insertYear = (
         input: CreateAccountingYearPayload,
         periods: ReadonlyArray<PlannedPeriod>,
@@ -341,15 +399,7 @@ export class AccountingCalendarRepo extends Context.Service<
               VALUES (${input.yearNo}, ${firstOpen})
             `.pipe(Effect.orDie);
           }
-          // Invoices issued before there was a year for them take the period of their date, so a
-          // period end counts them and they post where the period matches.
-          yield* sql`
-            UPDATE invoices i SET period_year_no = p.year_no, period_no = p.period_no
-            FROM accounting_periods p
-            WHERE p.year_no = ${input.yearNo} AND i.period_no IS NULL
-              AND i.status IN ('issued', 'posted')
-              AND i.invoice_date BETWEEN p.starts_on AND p.ends_on
-          `.pipe(Effect.orDie);
+          yield* fileInvoices(input.yearNo);
         });
 
       const exists = (yearNo: number) =>
@@ -417,6 +467,7 @@ export class AccountingCalendarRepo extends Context.Service<
                 WHERE year_no = ${input.yearNo}
               `.pipe(Effect.orDie);
               yield* writePeriods(input.yearNo, periods);
+              yield* fileInvoices(input.yearNo);
             }),
           );
           return yield* get;
@@ -455,18 +506,11 @@ export class AccountingCalendarRepo extends Context.Service<
                       WHERE year_no = ${last.yearNo} ORDER BY period_no
                     `.pipe(Effect.flatMap(decodePoints), Effect.orDie)
                   : [];
-              const input: SaveAccountingYearPayload = {
-                yearNo: nextNo,
-                structure: last.structure,
-                beginsOn: plusDays(last.endsOn, 1) as IsoDate,
-                ...(last.structure === "weeks"
-                  ? {
-                      periodWeeks: weeks.map((w) => w.periodNo),
-                      ...(last.week1Year === null ? {} : { week1Year: last.week1Year + 1 }),
-                      ...(last.week1No === null ? {} : { week1No: last.week1No }),
-                    }
-                  : {}),
-              };
+              const input = yearAfter(
+                last,
+                nextNo,
+                weeks.map((w) => w.periodNo),
+              );
               const periods = yield* plan(input);
               yield* insertYear(input, periods);
             }),

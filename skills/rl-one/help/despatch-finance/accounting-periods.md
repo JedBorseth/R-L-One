@@ -62,7 +62,13 @@ month's figures, tell them. **Closed and reopened** keeps your name and the reas
 ## Next year
 
 **Create next year (2728)** makes the year after the last one, the same shape, starting the
-day after it ends. Do it before closing the last period of a year.
+day after it ends. It asks first, naming the year and its first and last day: a year can't be deleted
+once it is made. Do it before the last period of a year ends.
+
+Until it is made, an invoice, credit note or supplier bill dated in the new year has no period. The form
+says "There is no accounting period for January 2027: create next year in Accounting periods". You can
+still save and issue it: making the year puts it in the right period. Meanwhile **Accounting period** on
+the invoice says "None yet".
 
 ## Good to know
 

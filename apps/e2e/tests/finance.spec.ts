@@ -1,7 +1,7 @@
 import * as NodeFs from "node:fs/promises";
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { addDays, businessDaysFromToday } from "./dates.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
@@ -260,8 +260,18 @@ test("makes the calendar, closes a period and opens it again", async ({ page, re
   // Update Accounting Calendar: the next year, so the current period can always close.
   if (openPeriods(await readCalendar()).length < 3) {
     const next = calendar.years.length === 0 ? 1112 : calendar.nextYearNo!;
-    // A double click makes one year, not two: a year can't be deleted.
-    await page.getByRole("button", { name: `Create next year (${next})` }).dblclick();
+    // A year can't be deleted, so it is named with its first and last day before it is made.
+    const create = page.getByRole("button", { name: `Create next year (${next})` });
+    const ask = page.getByRole("alertdialog", { name: `Create account year ${next}?` });
+    await create.click();
+    await expect(ask).toContainText(/It runs from \d\d\/\d\d\/\d\d to \d\d\/\d\d\/\d\d/);
+    await ask.getByRole("button", { name: "Cancel" }).click();
+    await expect(ask).toBeHidden();
+    await expect(page.getByRole("heading", { name: `Account year ${next}` })).toHaveCount(0);
+    await create.click();
+    // A double click makes one year, not two.
+    await ask.getByRole("button", { name: `Create year ${next}` }).dblclick();
+    await expect(ask).toBeHidden();
     await expect(page.getByRole("heading", { name: `Account year ${next}` })).toBeVisible();
     await expect(
       page.getByRole("button", { name: `Create next year (${next + 101})` }),
@@ -317,6 +327,16 @@ test("makes the calendar, closes a period and opens it again", async ({ page, re
   await expect(issue.getByText("whose figures can't change: use")).toBeVisible();
   await issue.getByRole("button", { name: "Issue", exact: true }).click();
   await expect(issue.getByText("is in a closed accounting period")).toBeVisible();
+  // One after the last account year has no period to go in, and the dialog says what to do.
+  const noPeriod = issue.getByRole("status", { name: "No accounting period" });
+  const lastDay = (await readCalendar()).years.at(-1)!.periods.at(-1)!.endsOn;
+  await issue.getByLabel("Invoice date").fill(lastDay);
+  await expect(noPeriod).toHaveCount(0);
+  await issue.getByLabel("Invoice date").fill(addDays(lastDay, 1));
+  await expect(noPeriod).toContainText(
+    `There is no accounting period for ${monthName(addDays(lastDay, 1))}: create next year in`,
+  );
+  await expect(noPeriod.getByRole("link", { name: "Accounting periods" })).toBeVisible();
   await issue.getByLabel("Invoice date").fill("");
   await issue.getByRole("button", { name: "Issue", exact: true }).click();
   await expect(issue).toBeHidden({ timeout: 15_000 });

@@ -5,10 +5,11 @@ import type * as SqlClient from "effect/sql/SqlClient";
 
 /**
  * Give invoices the accounting period they are issued in: the open period (current or later)
- * their date falls in, else the current period (a date past the last year made; one in a closed
- * period is moved first, `InvoiceService.issue`). No calendar yet leaves them without one. Joins
- * the caller's transaction, and holds the current period still until it commits, so a period end
- * waits for it.
+ * their date falls in, else the current period (one dated in a closed period is moved first,
+ * `InvoiceService.issue`). A date past the last year made has no period, and neither has any
+ * before the first calendar: the invoice stays without one, in nobody's month, until that year is
+ * made, which files it (`AccountingCalendarRepo`). Joins the caller's transaction, and holds the
+ * current period still until it commits, so a period end or a new year waits for it.
  */
 export const assignPeriods = (sql: SqlClient.SqlClient, invoiceIds: ReadonlyArray<number>) =>
   invoiceIds.length === 0
@@ -25,6 +26,7 @@ export const assignPeriods = (sql: SqlClient.SqlClient, invoiceIds: ReadonlyArra
                 AND i.invoice_date BETWEEN p.starts_on AND p.ends_on
               UNION ALL
               SELECT year_no, period_no, 1 FROM accounting_current_period
+              WHERE i.invoice_date <= (SELECT max(ends_on) FROM accounting_years)
             ) x
             ORDER BY x.pref LIMIT 1
           )

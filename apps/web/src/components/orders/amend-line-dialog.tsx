@@ -22,7 +22,7 @@ import { MadeStockChoice } from "@/components/orders/cancel-line-dialog";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { MoveReasonFields, NO_ANSWER, WhyNotSaved } from "@/components/orders/new-date";
 import { OtherLines, repricedText } from "@/components/orders/other-lines";
-import { PastDueWarning } from "@/components/orders/po-warnings";
+import { ClosedDayHint, PastDueWarning } from "@/components/orders/po-warnings";
 import { PriceCutReason } from "@/components/orders/price-cut-reason";
 import { useCancelPurchases, usePurchaseLineChanges } from "@/components/orders/purchase-lines";
 import { PriceInput } from "@/components/price-input";
@@ -412,6 +412,7 @@ function AmendForm({
             aria-invalid={!dueValid}
           />
           {dueChanged && <PastDueWarning dueOn={dueOn} />}
+          {dueChanged && <ClosedDayHint dueOn={dueOn} />}
         </div>
       </div>
 

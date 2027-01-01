@@ -4569,6 +4569,9 @@ PO line's due date stays blank.
 Closed days are skipped. A closure or holiday on the plant's calendar (Setup › Production calendar)
 is not counted in the sales lead time, and a date proposed, for a sales or a PO line, never lands on
 a day the plant is shut, weekends included: it moves to the next day it is open (a catch-up day is).
+A day more than half of the machines are closed on by rows of their own is a closure too: the old
+system keeps a calendar per machine, so the import brings each holiday over machine by machine
+(`plant_machines_shut`). A plant row for the day wins over them.
 Weekends inside the lead time still count, so it stays in calendar days. Staff can type any date over it.
 
 Decided 2026-12-30 (owner delegated the choice): the shop calendar's closures and holidays, already
