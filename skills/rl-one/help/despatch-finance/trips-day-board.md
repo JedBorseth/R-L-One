@@ -27,7 +27,8 @@ at the top switch between **Day board**, **All trips**, **Delivery schedule**, *
 - **Waiting for a trip (n)**: BOLs of this date going on our own truck that are on no trip, and
   any that [came back undelivered](not-delivered.md) by then ("Came back from RT-…", with why).
   One taken off a trip after it shipped waits here too, on every day, as "Shipped, not on a
-  trip: taken off RT-…", until it is on another. Each has **Add to trip**: any planned trip from
+  trip: taken off RT-…", until it is on another. One with its signed copy uploaded or on file has
+  arrived, so it isn't listed. Each has **Add to trip**: any planned trip from
   today on, or **New trip**. To add several at once, tick them (or **All**) and press **Add 3 to
   trip**: a planned trip of this day, or **New trip**. One planned for a trip shows "Planned for
   RT-…". Each trip in these menus says how many pallet spaces it has free. A BOL the supplier

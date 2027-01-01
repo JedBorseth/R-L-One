@@ -88,7 +88,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatMoneyIn, formatNumber, todayIso } from "@/lib/format";
+import { formatMoneyIn, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
@@ -110,6 +110,7 @@ import {
   draftLabel,
   invoiceRaised,
   type ReadyRow,
+  shipDateTick,
   shipTogether,
   stockShort,
 } from "./model";
@@ -458,7 +459,7 @@ export function CreateDespatchBody({
         Schema.decodeUnknownExit(CreateDespatchForm)(value)._tag === "Failure"
           ? "Pick the ship date"
           : value.despatchDate !== today && !value.dateConfirmed
-            ? "Tick “Use this date anyway” under the ship date, or set it to today"
+            ? `Tick “${shipDateTick(value.despatchDate)}” under the ship date, or set it to today`
             : missesQuantity(value.quantities)
               ? quantityMissing(value.quantities)
               : (figuresProblem(value) ??
@@ -1179,7 +1180,7 @@ export function CreateDespatchBody({
                           checked={field.state.value}
                           onCheckedChange={(v) => field.handleChange(v === true)}
                         />
-                        Use {formatDate(despatchDate)} anyway
+                        {shipDateTick(despatchDate)}
                       </Label>
                       {!field.state.value && (
                         <p className="text-xs">Tick this to ship on that date.</p>
@@ -1234,7 +1235,11 @@ export function CreateDespatchBody({
                   <p className="text-muted-foreground text-xs">Delivery</p>
                   <p>
                     {usually
-                      ? deliveryTermsText({ ...usually, deliveryWindow: plan.deliveryWindow })
+                      ? deliveryTermsText(
+                          { ...usually, deliveryWindow: plan.deliveryWindow },
+                          "",
+                          allDirect,
+                        )
                       : customerFailed
                         ? "The customer's usual terms (they couldn't be loaded: close this and try again to see or change them)"
                         : "Loading the customer's terms…"}

@@ -35,6 +35,8 @@ test("shipping history exports and prints its lines, and prints their BOLs in on
     customerCode: code,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
   });
+  // It goes on our own truck, so it counts as early only once it is known to have arrived.
+  await rpc(page.request, "setProofOnFile", { despatchNos: [early.despatchNo], onFile: true });
   const [first, second] = [late.despatchNo, early.despatchNo].sort((a, b) => a - b);
 
   await stubPrint(page);

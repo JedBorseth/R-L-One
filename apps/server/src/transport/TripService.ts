@@ -83,6 +83,7 @@ import {
   offTripSql,
   STOP_DELIVERY_JOIN,
   STOP_DONE,
+  signedAtSql,
   WENT_AGAIN,
 } from "./stopDeliveries.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
@@ -744,7 +745,7 @@ export class TripService extends Context.Service<
       /**
        * Own-truck despatches on no trip (never one the supplier delivers): those of the date, and on
        * every day until they go again, any that came back undelivered by then (docs/transport.md, "Not delivered") and any taken
-       * off a trip once shipped ("Shipped, not on a trip").
+       * off a trip once shipped ("Shipped, not on a trip"). One signed for since has arrived.
        */
       const waiting = (date: string) =>
         sql`
@@ -754,7 +755,7 @@ export class TripService extends Context.Service<
                  OR (cb.captured_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date <= ${date}::date
                  OR (${sql.literal(offTripSql("d"))}
                      AND least(d.despatch_date, d.off_trip_date) <= ${date}::date))
-            AND ts.despatch_no IS NULL
+            AND ts.despatch_no IS NULL AND ${sql.literal(signedAtSql("d"))} IS NULL
           ORDER BY d.despatch_no
         `.pipe(
           Effect.flatMap(decodeStops),

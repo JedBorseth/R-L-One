@@ -47,7 +47,10 @@ Admin).
    no delivery or signed BOL recorded, or goods their supplier has not delivered in full. Invoicing
    when goods ship is normal, so it only tells you. Look twice at a supplier's: the quantity may
    still change ([ship direct](ship-direct-from-supplier.md#what-the-customer-is-billed)).
-9. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
+9. A note says when an invoice bills freight on a **Collect** or **Third party** load, which somebody
+   else pays the carrier for, and why if anyone said. If it is a mistake,
+   [take the freight off](change-delivery-or-freight.md) first.
+10. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
 
 Each goes into an accounting period: the open period its date falls in. From now on a change needs an [amendment](amend-an-issued-invoice.md)
 or a [credit note](raise-a-credit-note.md).

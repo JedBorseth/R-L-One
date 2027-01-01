@@ -463,10 +463,14 @@ function ShippingFacts({
   const time = deliveryTimeText(d);
   const facts: Array<Fact> = [
     // A freight company named on a BOL set to our truck takes the goods: it is not ours too. Nor is
-    // the supplier's, who the customer need not hear of.
-    ...(d.deliveryMethod === "own_truck" && (d.haulier || d.supplierDelivers)
-      ? []
-      : [["Delivery", DELIVERY_METHOD_LABELS[d.deliveryMethod]] as const]),
+    // the supplier's, which the customer need not hear of: the goods are just shipped direct.
+    ...(d.deliveryMethod !== "own_truck"
+      ? [["Delivery", DELIVERY_METHOD_LABELS[d.deliveryMethod]] as const]
+      : d.supplierDelivers
+        ? [["Delivery", "Shipped direct"] as const]
+        : d.haulier
+          ? []
+          : [["Delivery", DELIVERY_METHOD_LABELS.own_truck] as const]),
     ...(d.haulier ? [["Carrier", d.haulier] as const] : []),
     ["Freight", FREIGHT_TERMS_LABELS[d.freightTerms]],
     ...carrierFacts(d),

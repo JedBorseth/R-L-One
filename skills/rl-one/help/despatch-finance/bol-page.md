@@ -47,8 +47,8 @@ Above the tabs, when they apply:
 
 - **What went wrong**: a delivery that was short, damaged or refused, until someone
   [deals with it](deliveries-with-a-problem.md).
-- **The supplier delivered these goods straight to the customer**, while the PO they were bought
-  on is still open ([ship direct](ship-direct-from-supplier.md)).
+- **The supplier delivers these goods straight to the customer** (**delivered** once some have
+  arrived), while the PO they were bought on is still open ([ship direct](ship-direct-from-supplier.md)).
 - **Ready for pickup**, on a BOL the customer picks up ([customer pickups](customer-pickup.md)).
 
 ## Buttons

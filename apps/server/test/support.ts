@@ -267,6 +267,21 @@ const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
     Effect.orDie,
   );
 
+/** Records `customerCode`'s BOLs as delivered at noon on their ship dates, those nobody did yet. */
+export const deliveredAsShipped = (customerCode: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT INTO stop_deliveries (despatch_no, outcome, receiver_name, captured_at,
+                                   idempotency_key)
+      SELECT despatch_no, 'delivered', 'ZZ Receiver',
+             (despatch_date + time '12:00') AT TIME ZONE 'America/Vancouver',
+             'zz-as-shipped-' || despatch_no
+      FROM despatch_notes WHERE customer_code = ${customerCode} AND status = 'confirmed'
+      ON CONFLICT (despatch_no) DO NOTHING
+    `;
+  }).pipe(Effect.orDie);
+
 /**
  * SQL-level fixtures, so a domain's tests do not depend on another domain's RPCs. Each
  * returns the natural key or id it created.

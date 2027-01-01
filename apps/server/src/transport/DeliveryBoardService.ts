@@ -48,7 +48,7 @@ import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
 import { type BoardPlace, CollectionTripService } from "./CollectionTripService.ts";
 import { toCollectSql } from "./collectionSql.ts";
 import { SCHEDULE_SELECT } from "./ScheduleRepo.ts";
-import { cameBackSql, offTripSql } from "./stopDeliveries.ts";
+import { cameBackSql, offTripSql, signedAtSql } from "./stopDeliveries.ts";
 import { TripService } from "./TripService.ts";
 import { notingTripOrder } from "./tripOrder.ts";
 
@@ -502,6 +502,7 @@ export class DeliveryBoardService extends Context.Service<
           WHERE d.status = 'confirmed' AND ${sql.literal(ON_OUR_TRUCK("d"))}
             AND NOT EXISTS (SELECT 1 FROM trip_stops ts
                             WHERE ts.despatch_no = d.despatch_no AND ts.not_delivered_id IS NULL)
+            AND ${sql.literal(signedAtSql("d"))} IS NULL
           ORDER BY cb.captured_at, d.despatch_no
         `.pipe(Effect.flatMap(decodeCameBack), Effect.orDie);
 

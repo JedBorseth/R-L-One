@@ -53,6 +53,7 @@ import {
 import { useMarkCorrected } from "./changed-since-export";
 import { DepositsNotIssued } from "./deposit-not-issued";
 import { EmailInvoiceBatch, isEmailable } from "./email-invoice";
+import { FreightOthersPayNote } from "./freight-others-pay-note";
 import { isHeld } from "./invoice-checks";
 import { BatchDeliveryWarning } from "./invoice-delivery-warning";
 import { formatBatchValue } from "./invoice-table";
@@ -473,6 +474,7 @@ export function ConfirmBatchDialog({
         )}
         <BatchDeliveryWarning rows={rows} />
         {action === "issue" && <NotDeliveredNote rows={rows} />}
+        {action === "issue" && <FreightOthersPayNote rows={rows} />}
         {action === "issue" && rows.some((r) => r.emailInvoices) && (
           <p className="text-muted-foreground text-sm">Issuing doesn't email anything.</p>
         )}

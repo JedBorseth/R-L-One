@@ -460,6 +460,8 @@ export const DespatchLine = Schema.Struct({
    * delivered to the customer closes the line. Null once it is, and for goods from stock.
    */
   openSupplierPoNo: Schema.NullOr(RowId),
+  /** How much of a drop-ship its PO's receipts say the supplier delivered; null for our own goods. */
+  supplierArrived: Schema.optionalKey(Schema.NullOr(Schema.Number)),
 });
 export type DespatchLine = typeof DespatchLine.Type;
 

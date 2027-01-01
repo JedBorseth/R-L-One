@@ -21,7 +21,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
-import { DeliveryOutcome, NotDeliveredYet, ShortLine } from "./Delivery.ts";
+import { DeliveryOutcome, FreightTerms, NotDeliveredYet, ShortLine } from "./Delivery.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { PriceHold, PriceHoldReason } from "./PriceHold.ts";
 import { PieceMeasures } from "./PriceUnit.ts";
@@ -389,6 +389,15 @@ export const InvoiceSummary = Schema.Struct({
    * `deliveryProblem` says more; null on every other, and once a delivery or signed BOL is recorded.
    */
   notDelivered: Schema.optionalKey(Schema.NullOr(NotDeliveredYet)),
+  /**
+   * A pending invoice that bills its BOL's freight though somebody else pays the carrier
+   * (`othersPayFreight`), and why; `reason` is empty when nobody said. Null on every other.
+   */
+  freightOthersPay: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({ despatchNo: RowId, freightTerms: FreightTerms, reason: Schema.String }),
+    ),
+  ),
   /**
    * Customer returns not credited yet, nor marked as needing no credit, that this invoice should
    * wait for: of the goods it bills, or (`billedAgain`) of an earlier BOL whose goods it bills a

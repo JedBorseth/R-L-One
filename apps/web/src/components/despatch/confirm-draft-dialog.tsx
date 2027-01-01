@@ -32,7 +32,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { date, qty, todayIso } from "@/lib/format";
+import { qty, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   confirmDraftDespatchAtom,
@@ -44,7 +44,7 @@ import { productionKey } from "@/rpc/production";
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { LoadedPallets, loadsOf, palletsToSend } from "./loaded-pallets";
-import { draftLabel, invoiceRaised } from "./model";
+import { draftLabel, invoiceRaised, shipDateTick } from "./model";
 import { answersFor, NOT_ANSWERED, ShippingStops } from "./shipping-stops";
 import { draftedRest, type Rest, restUnanswered, ShortChoice } from "./short-choice";
 import { notSentSupply, SUPPLIER_NOT_SENT, SupplierNotSent, unsentPos } from "./supplier-not-sent";
@@ -248,7 +248,7 @@ export function ConfirmDraftBody({
       return;
     }
     if (despatchDate !== today && !dateConfirmed) {
-      setError("Tick “Use this date anyway” or set the ship date to today.");
+      setError(`Tick “${shipDateTick(despatchDate)}” or set the ship date to today.`);
       return;
     }
     const stop = shippingStop(draft, answers);
@@ -486,8 +486,7 @@ export function ConfirmDraftBody({
       {despatchDate !== today && despatchDate !== "" && (
         <Label className="bg-warning-soft text-warning-ink rounded-lg px-3.5 py-3 text-sm font-normal">
           <Checkbox checked={dateConfirmed} onCheckedChange={(v) => setDateConfirmed(v === true)} />
-          The ship date is not today; the invoice takes the same date. Use {date(despatchDate)}{" "}
-          anyway
+          The ship date is not today; the invoice takes the same date. {shipDateTick(despatchDate)}
         </Label>
       )}
       {loadedDifferently &&

@@ -29,17 +29,27 @@ A delivery is an order line, or one call-off of a line called off in instalments
 
 - **On time**: the last of it reached the customer on or before the day it was due.
 - **Late**: it got there after that day, or is still on its way past it.
-- **Not delivered**: refused, or it came back.
+- **Not delivered**: refused, or it came back and was returned.
 - **Late, not all shipped**: due before the **To** date with some still to ship, however old.
   **To ship** says how much. It counts whatever dates you pick, until the rest goes.
 
-One that left and is not due yet is not counted until it arrives or its day passes.
+When each kind of load counts as having reached the customer:
+
+- **A carrier's load**: on its ship date, as nobody tells us when it arrives. If someone
+  [records its delivery](record-delivery-from-the-office.md), that day counts instead.
+- **Our own truck**: when the driver records the delivery.
+- **A pickup**: when it is recorded as collected.
+- **Shipped direct by the supplier**: the day on the PO's receipt.
+- Any of them with a signed copy uploaded, or marked **Signed copy on file**, has arrived too.
+
+Until then it is **Not delivered** on [BOLs](bols.md), **By shipped line**. It isn't counted here
+before its due date, and is **Late** once that has passed.
 
 ## Good to know
 
 - **Due** is the day first promised when we moved the date, unless the customer asked for the move
   or the first date was a mistake. For one not all shipped it is the day it is due now.
-- With no delivery recorded, a carrier's load or a pickup counts as delivered the day it left.
+- Shipments brought over from the old system count by their ship date.
 - [BOLs](bols.md), **By shipped line** has a row for each load, so a line shipped in two loads is
   there twice and its count differs.
 - Shipped and still to ship are as they stand today, also when the dates are in the past.
