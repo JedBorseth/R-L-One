@@ -74,6 +74,24 @@ These are estimates. Nothing was created to try it.
 
 After the move, CPU is the largest part of a big screen's load (about 13 ms a call).
 
+## Saves of many statements
+
+Converting a quote into an item, its order and its job is about 110 statements. Sent one at a time,
+with BEGIN, COMMIT and two more for each nested save, they were 123 trips to the database and took
+5.6 to 6.2 seconds on staging. They now go in about 45.
+
+`fewerTrips` (`apps/server/src/shared/fewerTrips.ts`) does it. It wraps a save inside its
+transaction. Every statement is still sent, in the same order, on the same connection, so locks,
+document numbers first (`holdNumbers`), are taken as before. But:
+
+- a write that returns nothing, and a savepoint, goes with the next statement that is waited for;
+- statements asked for side by side (`Effect.all(…, { concurrency: "unbounded" })`) go together.
+
+To take trips out of a wrapped save, ask for the reads that don't depend on each other side by side.
+Outside a wrapped save that changes nothing, as a transaction sends one statement at a time. A failed
+write is reported by a later statement, so use it only where a failed statement ends the whole save.
+`quote-conversion.suite.ts` counts the trips of a plain item and fails when they creep up.
+
 ## Measuring again
 
 - **Per request.** Workers Logs are kept for all four workers. Query

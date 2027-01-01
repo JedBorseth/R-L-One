@@ -2363,11 +2363,16 @@ export class QuoteRepo extends Context.Service<
 
       const lock = Effect.fn("QuoteRepo.lock")(function* (quoteNo: number) {
         const row = yield* settleTooling(yield* findRow(quoteNo, true));
-        const breaks = yield* breaksOf([row.id]);
-        const rules = yield* rulesNow;
-        const [approvalRow] = yield* sql`
-          SELECT ${sql.literal(PRICE_APPROVALS_JSON)} AS rows FROM quotes q WHERE q.id = ${row.id}
-        `.pipe(Effect.orDie);
+        const [breaks, rules, [approvalRow]] = yield* Effect.all(
+          [
+            breaksOf([row.id]),
+            rulesNow,
+            sql`
+              SELECT ${sql.literal(PRICE_APPROVALS_JSON)} AS rows FROM quotes q WHERE q.id = ${row.id}
+            `.pipe(Effect.orDie),
+          ],
+          { concurrency: "unbounded" },
+        );
         return {
           row,
           breaks,
