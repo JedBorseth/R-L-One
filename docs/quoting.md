@@ -104,7 +104,12 @@ tabs, so moving between them keeps unsaved changes and the leave guard lets it t
   parts (pallets and freight, terms and the customer's copy, notes) open when they are wanted. On
   the right **Quantities and prices** (`editor/price-panel.tsx`), which stays in view. A slotted
   box quote fits 1440 × 900 in compact view without scrolling (`quote-layout.spec.ts` holds it to
-  that), so anything new on it earns its height. Help text goes behind a section's "?". On a
+  that), so anything new on it earns its height. The prices of a quote like the real ones (four
+  quantities at board prices of their own, warnings, freight) fit too: the panel says a board price
+  once for the quantities that share it, a line for each price list, and a warning once however many
+  quantities it is for, the worst first, each cut to a line that opens (`editor/panel-lines.ts`).
+  Board and costing has all of it, a quantity at a time. A banner over the tabs pushes the panel
+  down by its height; that is not promised. Help text goes behind a section's "?". On a
   narrow page the prices go under the inputs and a strip of them is pinned under the header.
 - **A row per price break**: whether it is sent, the quantity (or sq ft bracket), cost, margin,
   price each and total. Margin and price are two ways to set the same thing. A typed margin is the
