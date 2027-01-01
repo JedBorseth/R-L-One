@@ -129,7 +129,8 @@ export function Panel({
 export type Trend = "up" | "down" | "flat";
 
 /**
- * A headline number. `delta` is a signed change vs `deltaLabel` (e.g. "vs last month");
+ * A headline number. `delta` is a signed change vs `deltaLabel` (e.g. "vs last month"), which also
+ * shows on its own, to say why there is no change to give ("No sales in the same days last month");
  * `goodWhen` says which direction is good so the colour means the right thing.
  */
 export function StatCard({
@@ -188,7 +189,7 @@ export function StatCard({
         </div>
         {chart && <div className="-mb-1 h-9 w-24 shrink-0 compact:hidden">{chart}</div>}
       </div>
-      {(delta || footer) && (
+      {(delta || deltaLabel || footer) && (
         <div className="text-muted-foreground mt-3 flex items-center gap-1.5 text-xs compact:mt-0">
           {delta && (
             <span

@@ -336,7 +336,16 @@ test("makes the calendar, closes a period and opens it again", async ({ page, re
   await expect(noPeriod).toContainText(
     `There is no accounting period for ${monthName(addDays(lastDay, 1))}: create next year in`,
   );
-  await expect(noPeriod.getByRole("link", { name: "Accounting periods" })).toBeVisible();
+  // Tab goes past its link, as from any other date.
+  const toPeriods = noPeriod.getByRole("link", { name: "Accounting periods" });
+  await expect(toPeriods).toBeVisible();
+  await expect(toPeriods).toHaveAttribute("tabindex", "-1");
+  // Years further on, next year alone is not enough.
+  const farYear = Number(lastDay.slice(0, 4)) + 4;
+  await issue.getByLabel("Invoice date").fill(`${farYear}-01-15`);
+  await expect(noPeriod).toContainText(
+    `Account years up to ${farYear} are needed: create them in Accounting periods`,
+  );
   await issue.getByLabel("Invoice date").fill("");
   await issue.getByRole("button", { name: "Issue", exact: true }).click();
   await expect(issue).toBeHidden({ timeout: 15_000 });
