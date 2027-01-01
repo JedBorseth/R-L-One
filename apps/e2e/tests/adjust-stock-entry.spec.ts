@@ -54,4 +54,14 @@ test("a part with a long description doesn't widen Adjust stock", async ({ page,
   // Cut to fit, whole on hover.
   await expect(form.getByTitle(description)).toBeVisible();
   expect(await form.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+
+  // Saved with the date half typed: the note under the box doesn't push Save from under the
+  // pointer, so the first press says what is wrong.
+  await form.getByLabel("Quantity", { exact: true }).fill("5");
+  await form.getByLabel("Reason", { exact: true }).fill("ZZ counted again");
+  await form.getByLabel("Date", { exact: true }).click();
+  await page.keyboard.type("1/");
+  await form.getByRole("button", { name: "Save adjustment" }).click();
+  await expect(page.getByText("Check Date first", { exact: true })).toBeVisible();
+  await expect(form).toBeVisible();
 });

@@ -40,6 +40,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { afterPress } from "@/lib/after-press";
 import { useCadRates } from "@/lib/cad-rates";
 import { formatMoneyIn, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
@@ -396,7 +397,7 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
                                 placeholder="What is credited"
                                 maxLength={200}
                                 value={field.state.value}
-                                onBlur={field.handleBlur}
+                                onBlur={() => afterPress(field.handleBlur)}
                                 onChange={(e) => field.handleChange(e.target.value)}
                               />
                             )}
@@ -417,7 +418,7 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
                                   step="any"
                                   placeholder="0"
                                   value={field.state.value ?? ""}
-                                  onBlur={field.handleBlur}
+                                  onBlur={() => afterPress(field.handleBlur)}
                                   onChange={(e) =>
                                     field.handleChange(
                                       e.target.value === "" ? undefined : e.target.valueAsNumber,

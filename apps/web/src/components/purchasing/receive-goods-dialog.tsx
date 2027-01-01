@@ -71,6 +71,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
+import { afterPress } from "@/lib/after-press";
 import { describeCause } from "@/lib/errors";
 import { formatDate, formatNumber, todayIso } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
@@ -744,7 +745,7 @@ function ReceiveGoodsBody({
                             aria-label={`Quantity received for line ${line.lineNo}`}
                             aria-invalid={invalid || undefined}
                             value={field.state.value ?? ""}
-                            onBlur={field.handleBlur}
+                            onBlur={() => afterPress(field.handleBlur)}
                             onChange={(e) =>
                               field.handleChange(
                                 e.target.value === "" ? undefined : e.target.valueAsNumber,
@@ -776,7 +777,7 @@ function ReceiveGoodsBody({
                         <RollWeightsInput
                           line={line}
                           value={field.state.value}
-                          onBlur={field.handleBlur}
+                          onBlur={() => afterPress(field.handleBlur)}
                           onChange={field.handleChange}
                         />
                       )}
@@ -793,7 +794,7 @@ function ReceiveGoodsBody({
                           aria-label={`Damaged quantity on line ${line.lineNo}`}
                           placeholder={isRoll(line) ? "Damaged lb" : "Damaged"}
                           value={field.state.value ?? ""}
-                          onBlur={field.handleBlur}
+                          onBlur={() => afterPress(field.handleBlur)}
                           onChange={(e) =>
                             field.handleChange(
                               e.target.value === "" ? undefined : e.target.valueAsNumber,
@@ -809,7 +810,7 @@ function ReceiveGoodsBody({
                           aria-label={`Damage note for line ${line.lineNo}`}
                           placeholder="What was damaged (flags the line to ask for credit)"
                           value={field.state.value}
-                          onBlur={field.handleBlur}
+                          onBlur={() => afterPress(field.handleBlur)}
                           onChange={(e) => field.handleChange(e.target.value)}
                           className="h-8 min-w-0 flex-1"
                         />
@@ -824,7 +825,7 @@ function ReceiveGoodsBody({
                             aria-label={`Not what was ordered on line ${line.lineNo}`}
                             placeholder="Wrong size or grade? Write what came: it is set aside until accepted"
                             value={field.state.value}
-                            onBlur={field.handleBlur}
+                            onBlur={() => afterPress(field.handleBlur)}
                             onChange={(e) => field.handleChange(e.target.value)}
                             className="h-8"
                           />

@@ -9,8 +9,9 @@ import { sayStopped, unreadIn } from "@/lib/unread-number";
  * RPC client (`rpc-client.ts`) asks `stopSave` before it sends one. Main buttons ask sooner, before
  * they do anything (`Button`).
  *
- * Only a save that a button started is stopped. One that follows typing, leaving a box or a drag
- * goes: it saves another box than the one being typed in.
+ * Only a save sent at the press is stopped. One that follows typing, leaving a box or a drag goes:
+ * it saves another box than the one being typed in. So does one a screen sends by itself, a moment
+ * after a change (the daily tasks): nobody is waiting for it, and the change would be lost.
  */
 
 type Tag =
@@ -46,8 +47,19 @@ export const savesWhatIsTyped = (tag: string): boolean =>
 /** The button pressed last, and the boxes beside it that couldn't be read when it was. */
 let pressed: { readonly button: Element; readonly boxes: ReadonlyArray<HTMLInputElement> } | null =
   null;
-/** Whether nothing has been pressed or typed since: what is saved now, that button saves. */
+/** Whether what is saved now, that button saves: until something else is done, or a moment on. */
 let current = false;
+/** The moment. A screen that saves by itself waits longer than this. */
+const PRESS_MS = 150;
+let ending: ReturnType<typeof setTimeout> | undefined;
+/** Lookups the button is waiting for before it saves. */
+let asking = 0;
+const endSoon = () => {
+  clearTimeout(ending);
+  ending = setTimeout(() => {
+    if (asking === 0) current = false;
+  }, PRESS_MS);
+};
 
 const onPress = (event: Event) => {
   const button = event.target instanceof Element ? event.target.closest("button") : null;
@@ -56,11 +68,13 @@ const onPress = (event: Event) => {
   const dialog = button.closest('[role="dialog"], [role="alertdialog"]');
   // One outside both (the sidebar, Undo in a message) saves nothing typed on the page.
   const area = dialog ?? button.closest("main");
-  const own = area === null ? [] : unreadIn(area);
+  const own = area === null ? [] : unreadIn(area, button);
   // A question asked about a save answers for the boxes of the button that asked it.
   const asked = dialog?.getAttribute("role") === "alertdialog" ? (pressed?.boxes ?? []) : [];
   pressed = { button, boxes: [...own, ...asked] };
   current = true;
+  asking = 0;
+  endSoon();
 };
 const onAnythingElse = (event: Event) => {
   // Not what the page does by itself, such as putting a date in its box.
@@ -73,6 +87,24 @@ export const watchPresses = (page: Document) => {
   for (const type of ["pointerdown", "keydown", "input"]) {
     page.addEventListener(type, onAnythingElse, true);
   }
+};
+
+/** Who else is editing is asked beside what a button does, not for it. */
+const BESIDE: ReadonlySet<string> = new Set<Tag>(["listPageEditors", "setPageEditing"]);
+
+/**
+ * Told of each lookup sent: a button that looks something up first (where a step would land) saves
+ * once it is answered, and that is still its save. Gives what to call then.
+ */
+export const noteLookup = (tag: string): (() => void) => {
+  const by = pressed;
+  if (!current || BESIDE.has(tag)) return () => {};
+  asking += 1;
+  return () => {
+    if (pressed !== by) return;
+    asking -= 1;
+    endSoon();
+  };
 };
 
 /** How a save that was not sent fails; `describeError` gives its message. */

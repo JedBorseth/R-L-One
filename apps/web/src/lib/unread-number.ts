@@ -112,10 +112,17 @@ export const whenPutRight = (box: HTMLElement, done: () => void): (() => void) =
   return () => clearInterval(timer);
 };
 
-/** The boxes in `area` that show and hold something that can't be read. */
-export const unreadIn = (area: Element): ReadonlyArray<HTMLInputElement> =>
+/**
+ * The boxes in `area` that show and hold something that can't be read, for `button` to stop at.
+ * One marked `data-shows-only` (`DateInput`, and the dates of a form that only finds things) picks
+ * what the page shows and is part of nothing that is saved: it stops only its own form's buttons.
+ */
+export const unreadIn = (area: Element, button: Element): ReadonlyArray<HTMLInputElement> =>
   [...area.querySelectorAll<HTMLInputElement>("input[data-unread]")].filter(
-    (input) => input.offsetParent !== null,
+    (input) =>
+      input.offsetParent !== null &&
+      (input.dataset.showsOnly === undefined ||
+        (input.form !== null && input.form === button.closest("form"))),
   );
 
 /**
@@ -127,7 +134,7 @@ export const stopForUnread = (button: Element): boolean => {
     button.closest('[role="dialog"], [role="alertdialog"]') ??
     button.closest("main") ??
     button.ownerDocument.body;
-  const [box] = unreadIn(area);
+  const [box] = unreadIn(area, button);
   if (box === undefined) return false;
   sayStopped(box, box.dataset.unread ?? "", button);
   return true;

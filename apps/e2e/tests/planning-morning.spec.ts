@@ -4,6 +4,7 @@ import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { drop } from "./drag.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, rpc } from "./print-helpers.ts";
+import { testCode } from "./test-codes.ts";
 
 /**
  * The daily tasks sheet from the planning board: who does what on a day, filled in from the
@@ -211,4 +212,42 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   await expect(ask).toBeHidden();
   await expect(helperRows).toHaveCount(0);
   await expect(person.getByRole("combobox", { name: "Machine" })).toHaveValue(job.machineCode);
+});
+
+test("keeps a change made while the Day box is half typed", async ({ page, request }) => {
+  const day = businessDaysFromToday(62);
+  await rpc(request, "clearDailyTasks", { day });
+  const code = testCode();
+  await page.goto(`/planning/morning?day=${day}`);
+  const sheet = page.getByRole("table", { name: "Who does what" });
+  const people = [`ZZ Stays ${code}`, `ZZ Goes ${code}`];
+  for (const name of people) {
+    await page.getByRole("button", { name: "Add someone" }).click();
+    await sheet.getByRole("combobox", { name: "Employee" }).last().fill(name);
+    await sheet
+      .getByRole("rowgroup", { name })
+      .getByRole("combobox", { name: "Machine" })
+      .fill("Yard");
+  }
+  const [stays, goes] = people.map((name) => sheet.getByRole("rowgroup", { name }));
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+
+  // The box only picks the day shown, so it stops nothing on the sheet.
+  const box = page.getByRole("textbox", { name: "Day", exact: true });
+  await box.click();
+  await page.keyboard.type("1/");
+  await sheet.getByRole("button", { name: `Remove Yard from ${people[1]}` }).click();
+  await expect(goes!).toHaveCount(0);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(page.getByText("Check Day first")).toBeHidden();
+
+  // The date finished, the page goes to that day; the change is still there on the way back.
+  const other = nextDay(day);
+  await box.fill(shownDate(other));
+  await box.press("Enter");
+  await expect(page).toHaveURL(new RegExp(other));
+  await page.goto(`/planning/morning?day=${day}`);
+  await expect(stays!).toHaveCount(1);
+  await expect(goes!).toHaveCount(0);
+  await rpc(request, "clearDailyTasks", { day });
 });

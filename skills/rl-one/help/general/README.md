@@ -114,7 +114,8 @@ sidebar, see [Roles and permissions](roles-and-permissions.md).
   `12/31` is last year's. **Check the year** before you save. The calendar icon (or Alt and the down
   arrow) opens a calendar; the up and down arrows move the date. The first click in the box selects
   the date, so typing replaces it; click again to change part of it. A date left half typed says
-  **Finish the date**, and every button that saves goes to it instead of saving. A BOL, invoice, credit, supplier bill or receipt dated
+  **Finish the date**, and every button that saves goes to it instead of saving. A date that only
+  picks what a page shows (a filter, the Day on Trips or Daily tasks) never stops a save. A BOL, invoice, credit, supplier bill or receipt dated
   more than 60 days ahead or a year back, and a new order or PO line due on a day gone by, asks
   **Is that right?** before it saves.
 - **Numbers**: type quantities and money as you write them (`1,250`, `$1,234.50`). A box that can't

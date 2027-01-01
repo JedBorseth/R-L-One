@@ -131,6 +131,7 @@ function ExportPage() {
               <Input
                 id="export-from"
                 type="date"
+                data-shows-only
                 value={from}
                 onChange={(e) => setFrom(e.target.value)}
               />
@@ -140,6 +141,7 @@ function ExportPage() {
               <Input
                 id="export-to"
                 type="date"
+                data-shows-only
                 value={to}
                 onChange={(e) => setTo(e.target.value)}
               />

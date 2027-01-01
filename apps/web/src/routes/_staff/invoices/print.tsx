@@ -275,13 +275,20 @@ function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
         <Input
           id="range-from-date"
           type="date"
+          data-shows-only
           value={from}
           onChange={(e) => setFrom(e.target.value)}
         />
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="range-to-date">Dated to</Label>
-        <Input id="range-to-date" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+        <Input
+          id="range-to-date"
+          type="date"
+          data-shows-only
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+        />
       </div>
       {error && (
         <div className="sm:col-span-4">

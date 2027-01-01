@@ -371,6 +371,13 @@ function DailyTasksEditor({
   /** Changes made so far: a save says Saved only when nothing changed while it was on its way. */
   const edits = useRef(0);
 
+  /** Whether this day has been left: what goes wrong then has no sheet to be said on. */
+  const left = useRef(false);
+  const sayLost = (exit: Exit.Exit<unknown, unknown>) =>
+    toast.error(`The last change to the sheet for ${formatDate(day)} was not saved`, {
+      description: describeExit(exit) ?? undefined,
+    });
+
   /** Saves go one after the other, each on top of the one before. */
   const saves = useRef<Promise<void>>(Promise.resolve());
   const saveNow = ({ over = false }: { readonly over?: boolean } = {}) => {
@@ -387,6 +394,7 @@ function DailyTasksEditor({
         },
       });
       if (Exit.isFailure(exit)) {
+        if (left.current) sayLost(exit);
         setFailure({ message: describeExit(exit) ?? "Couldn't save", stale: isStale(exit) });
         setSaveState("failed");
         return;
@@ -414,25 +422,23 @@ function DailyTasksEditor({
   // Leaving for another day or screen keeps a change still waiting to be saved. The editor is
   // made afresh for each day, so this runs once, on the way out.
   const unsaved = useRef(false);
-  unsaved.current = dirty;
+  // One whose save failed too: what was changed is not dropped with the page.
+  unsaved.current = dirty || saveState === "failed";
   const saveRef = useRef(save);
   saveRef.current = save;
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
       if (!unsaved.current) return;
       void saves.current.then(async () => {
         const exit = await saveRef.current({
           payload: { day: day as IsoDate, sheet: latest.current, was: version.current },
         });
-        if (Exit.isFailure(exit)) {
-          toast.error(`The last change to the sheet for ${formatDate(day)} was not saved`, {
-            description: describeExit(exit) ?? undefined,
-          });
-        }
+        if (Exit.isFailure(exit)) sayLost(exit);
       });
-    },
-    [day],
-  );
+    };
+  }, [day]);
 
   const update = (next: (sheet: DailySheet) => DailySheet) => {
     setSheet(next);

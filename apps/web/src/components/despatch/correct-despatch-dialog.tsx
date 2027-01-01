@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { afterPress } from "@/lib/after-press";
 import { formatDate, formatNumber } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
 import { correctDespatchAtom, despatchKey } from "@/rpc/despatch";
@@ -224,7 +225,7 @@ function CorrectFields({
                     step={1}
                     className="h-8 w-20 text-right tabular"
                     value={field.state.value ?? ""}
-                    onBlur={field.handleBlur}
+                    onBlur={() => afterPress(field.handleBlur)}
                     onChange={(e) =>
                       field.handleChange(e.target.value === "" ? undefined : e.target.valueAsNumber)
                     }

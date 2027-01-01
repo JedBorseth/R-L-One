@@ -359,13 +359,20 @@ function BatchForm({ search }: { readonly search: PrintSearch }) {
         <Input
           id={`${id}-from`}
           type="date"
+          data-shows-only
           value={from}
           onChange={(e) => setFrom(e.target.value)}
         />
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor={`${id}-to`}>Ordered to</Label>
-        <Input id={`${id}-to`} type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+        <Input
+          id={`${id}-to`}
+          type="date"
+          data-shows-only
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+        />
       </div>
       <div className="flex items-center gap-2 sm:col-span-3">
         <Checkbox

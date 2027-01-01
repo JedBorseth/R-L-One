@@ -133,10 +133,12 @@ test("Save as draft waits for a ship date left half typed", async ({ page }) => 
   const saveDraft = dialog.getByRole("button", { name: "Save as draft" });
   const message = page.getByText("Check Ship date first", { exact: true });
 
-  // Entered before it is clicked, as a dialog does on opening: typing still replaces the date.
+  // Entered before it is clicked, as a dialog does on opening, and clicked on its digits: typing
+  // still replaces the date.
   const day = businessDaysFromToday(3);
   await shipped.focus();
-  await typeKeys(page, shipped, short(day, true));
+  await shipped.click({ position: { x: 14, y: 10 } });
+  for (const key of short(day, true)) await page.keyboard.press(key);
   await expect(shipped).toHaveValue(short(day, true));
   await page.keyboard.press("Tab");
   await expect(shipped).toHaveValue(shownDate(day));
