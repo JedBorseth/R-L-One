@@ -10,7 +10,7 @@ import { CompanyHandlers } from "../src/company/handlers.ts";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
@@ -604,7 +604,6 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
     it.effect("keeps the company details printed on invoices", () =>
       Effect.gen(function* () {
         const client = yield* RpcTest.makeClient(CompanyRpcs);
-        const before = yield* client.getCompanySettings();
         const saved = yield* client.updateCompanySettings({
           name: "ZZ Packaging",
           addressLines: ["1 ZZ Way", " "],
@@ -640,20 +639,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
           })
           .pipe(Effect.flip);
         expect(twice._tag).toBe("ValidationFailed");
-        // Put the shared row back for other tests.
-        yield* client.updateCompanySettings({
-          name: before.name,
-          addressLines: before.addressLines,
-          city: before.city,
-          region: before.region,
-          postcode: before.postcode,
-          country: before.country,
-          phone: before.phone,
-          email: before.email,
-          taxRegistrations: before.taxRegistrations,
-          paymentInstructions: before.paymentInstructions,
-        });
-      }),
+      }).pipe(rolledBack),
     );
   },
 );

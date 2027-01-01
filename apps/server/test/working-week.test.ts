@@ -387,12 +387,12 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))(
     it.effect("plans several accepted suggestions in one call", () =>
       Effect.gen(function* () {
         const client = yield* RpcTest.makeClient(ProductionRpcs);
-        const before = yield* client.planningSettings();
-        yield* client.updatePlanningSettings({ bufferDays: 1 });
         const m1 = yield* fixtures.machine();
         const m2 = yield* fixtures.machine();
         const { job, ops } = yield* stockJob([m1, m2], "2040-03-07");
         yield* unplan(job.woNo);
+        // After the job has its number, the order the other tests that change it lock the two in.
+        yield* client.updatePlanningSettings({ bufferDays: 1 });
 
         const accepted = yield* client.acceptPlanSuggestions({
           operationIds: [ops[0]!.id, ops[1]!.id],
@@ -403,9 +403,7 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))(
         ]);
         const after = yield* client.getWorksOrder({ woNo: job.woNo });
         expect(after.operations.map((o) => o.plannedOn)).toEqual(["2040-03-02", "2040-03-06"]);
-
-        yield* client.updatePlanningSettings({ bufferDays: before.bufferDays });
-      }),
+      }).pipe(rolledBack),
     );
 
     it.effect("flags a job whose suggested start has passed and suggests it from today", () =>
