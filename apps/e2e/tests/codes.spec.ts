@@ -35,6 +35,45 @@ test("adds, renames, retires and restores a code", async ({ page }) => {
   await expect(row.getByRole("button", { name: "Retire" })).toBeVisible();
 });
 
+test("says what uses a tax code before retiring it, and won't add one over it", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  await rpc(request, "upsertReferenceCode", {
+    kind: "tax_code",
+    code,
+    description: "ZZ tax in use",
+    attributes: { ratePct: 5 },
+  });
+  await rpc(request, "createCustomer", {
+    code: testCode(),
+    name: "ZZ Taxed",
+    taxCode: code,
+  });
+  await page.goto("/setup/codes?kind=tax_code");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  const row = page.getByRole("row").filter({ hasText: code });
+
+  // Typed as if it were new, with another rate: refused, and the rate stands.
+  await page.getByLabel("Code", { exact: true }).fill(code);
+  await page.getByLabel("Description").fill("ZZ typo");
+  await page.getByLabel("Rate (%)", { exact: true }).fill("50");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(`${code} is already in this table`)).toBeVisible();
+  await expect(row).toContainText("ZZ tax in use");
+  await expect(row.getByRole("cell", { name: "5%", exact: true })).toBeVisible();
+
+  await row.getByRole("button", { name: "Retire" }).click();
+  const asks = page.getByRole("alertdialog", { name: `Retire ${code}? It is in use.` });
+  await expect(asks).toContainText("1 customer uses it");
+  await asks.getByRole("button", { name: "Keep it" }).click();
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "Retire" }).click();
+  await asks.getByRole("button", { name: "Retire it" }).click();
+  await expect(row).toHaveCount(0);
+});
+
 test("keeps a standard PO note of several lines", async ({ page }) => {
   const code = testCode();
   await page.goto("/setup/codes?kind=standard_po_note");
@@ -286,6 +325,10 @@ test("keeps an outside process's expense codes and the suppliers who do it", asy
   await expect(contract).toContainText("Preferred");
 
   await contract.getByRole("button", { name: `Remove ${supplier} from ${process}` }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Remove contract", exact: true })
+    .click();
   await expect(contract).toHaveCount(0);
 });
 

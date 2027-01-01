@@ -8,9 +8,10 @@ import {
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { homeOutstanding, noRateNote } from "@/components/purchasing/po-meta";
+import { homeOutstanding, leftOutNote } from "@/components/purchasing/po-meta";
 import { poColumns } from "@/components/report/order-report";
 import { ReportTable } from "@/components/report/report";
+import { purchaseOrderNotes } from "@/components/report/report-notes";
 
 /**
  * PO lines of 1,000 worth 1,000 in the PO's currency, half received, as `purchaseOrderReport`
@@ -21,6 +22,7 @@ const line = (poNo: number, over: Partial<PurchaseOrderBookLine>) =>
     id: poNo,
     poNo,
     currencyCode: "CAD",
+    price: 1,
     quantity: 1000,
     outstandingQty: 500,
     value: 1000,
@@ -31,6 +33,7 @@ const line = (poNo: number, over: Partial<PurchaseOrderBookLine>) =>
 const cad = line(1, {});
 const usd = line(2, { currencyCode: "USD", localValue: 1360 });
 const unrated = line(3, { currencyCode: "USD" });
+const unpriced = line(4, { price: 0, value: 0, receivedValue: 0 });
 
 describe("purchase orders in more than one currency", () => {
   it("total in Canadian dollars on the reports, each line in its own", () => {
@@ -59,7 +62,16 @@ describe("purchase orders in more than one currency", () => {
 
   it("add up in Canadian dollars on the tiles, saying what has no rate", () => {
     expect(homeOutstanding([cad, usd, unrated])).toBe(500 + 680);
-    expect(noRateNote([cad, usd])).toBe("");
-    expect(noRateNote([cad, usd, unrated, unrated])).toContain("1 PO with no exchange rate");
+    expect(leftOutNote([cad, usd])).toBe("");
+    expect(leftOutNote([cad, usd, unrated, unrated])).toContain("1 PO with no exchange rate");
+  });
+
+  it("say so when a line has no price, on the tiles and the reports", () => {
+    expect(homeOutstanding([cad, unpriced])).toBe(500);
+    expect(leftOutNote([cad, unpriced])).toContain("1 line with no price");
+    expect(purchaseOrderNotes([cad]).length).toBe(0);
+    expect(purchaseOrderNotes([cad, unpriced])[0]?.text).toContain("1 line has no price");
+    // Staff who see no costs have a dash already, not a missing price.
+    expect(purchaseOrderNotes([line(5, { price: null, value: null })])).toEqual([]);
   });
 });

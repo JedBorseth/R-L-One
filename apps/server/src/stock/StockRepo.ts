@@ -47,7 +47,7 @@ import { OVERRUN_PALLET, PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
 import { rollNeeds } from "./rollDemand.ts";
 import { checkUnitChange } from "./unitChange.ts";
-import { palletsAsAt } from "./valuationSql.ts";
+import { datedLater, palletsAsAt } from "./valuationSql.ts";
 
 export interface ListPartsInput {
   readonly kind?: StockPartKind;
@@ -217,6 +217,9 @@ const decodeValuationHead = Schema.decodeUnknownEffect(
     Schema.Struct({
       asAt: IsoDate,
       noCostLines: Schema.Int,
+      dayEndValue: Schema.Number,
+      dayEndNoCost: Schema.Int,
+      datedLater: Schema.Number,
       wipValue: Schema.Number,
       wipJobs: Schema.Int,
     }),
@@ -1149,7 +1152,8 @@ export class StockRepo extends Context.Service<
       /**
        * Stock on hand at the end of `asAt`, from the ledger, in one statement. With no day it is
        * what is on hand now, as the stock list counts it: a BOL dated ahead has taken its boxes,
-       * so their value goes with them.
+       * so their value goes with them. `dayEnd` is the value at the end of the day either way,
+       * and `datedLater` what makes the two differ.
        */
       const valuation = Effect.fn("StockRepo.valuation")(function* (input: ValuationInput) {
         const where = [
@@ -1171,8 +1175,24 @@ export class StockRepo extends Context.Service<
             ${where.length > 0 ? sql`WHERE ${sql.and(where)}` : sql``}
             GROUP BY p.id
             HAVING sum(pa.qty) <> 0
+          ),
+          -- As the valuation reports have it, whichever day the lines are of.
+          day_end AS MATERIALIZED (
+            ${
+              input.asAt
+                ? sql`SELECT value::numeric AS value, "noCostQty" AS no_cost FROM l`
+                : sql`SELECT round(sum(pa.val), 2) AS value, sum(pa.no_cost_qty) AS no_cost
+                      FROM (${palletsAsAt(sql, sql`(SELECT as_at FROM d)`)}) pa
+                      JOIN parts p ON p.id = pa.part_id
+                      ${where.length > 0 ? sql`WHERE ${sql.and(where)}` : sql``}
+                      GROUP BY p.id
+                      HAVING sum(pa.qty) <> 0`
+            }
           )
           SELECT d.as_at::text AS "asAt",
+                 (SELECT coalesce(sum(value), 0) FROM day_end)::float8 AS "dayEndValue",
+                 (SELECT count(*) FROM day_end WHERE no_cost > 0)::int AS "dayEndNoCost",
+                 ${datedLater(sql, sql`(SELECT as_at FROM d)`, where)} AS "datedLater",
                  (SELECT count(*) FROM l WHERE l."noCostQty" > 0)::int AS "noCostLines",
                  coalesce((SELECT json_agg(l ORDER BY l."partNo") FROM l
                            ${input.noCostOnly ? sql`WHERE l."noCostQty" > 0` : sql``}),
@@ -1210,6 +1230,8 @@ export class StockRepo extends Context.Service<
         return new StockValuation({
           asAt: head!.asAt,
           noCostLines: head!.noCostLines,
+          dayEnd: { value: head!.dayEndValue, noCostLines: head!.dayEndNoCost },
+          datedLater: head!.datedLater,
           lines,
           totalValue: worthOf(lines),
           rawValue: worthOf(lines.filter((line) => line.kind !== "finished")),

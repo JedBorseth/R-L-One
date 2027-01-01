@@ -98,6 +98,56 @@ export const EfficiencyLine = Schema.Struct({
 });
 export type EfficiencyLine = typeof EfficiencyLine.Type;
 
+type StandardAndActual = Pick<
+  EfficiencyLine,
+  | "machineCode"
+  | "woNo"
+  | "seq"
+  | "goodQty"
+  | "setupHours"
+  | "runHours"
+  | "stdSetupHours"
+  | "stdRunHours"
+>;
+
+/** Something was made on a step with no run speed: there is no standard to set its time against. */
+export const hasNoSpeed = (line: StandardAndActual) => line.goodQty > 0 && line.stdRunHours === 0;
+
+/**
+ * Standard time over time booked (setup and run) of the job steps that have both: the one
+ * efficiency figure, on the report's lines and totals and on the dashboard. A step counted
+ * without its time (booked by the office, or on other dates) would lend its standard hours to
+ * the other jobs' time, and one with no run speed its time to their standard, so each is left
+ * out whole.
+ */
+export const efficiencyOf = (lines: ReadonlyArray<StandardAndActual>) => {
+  const steps = new Map<string, Array<StandardAndActual>>();
+  for (const line of lines) {
+    const key = `${line.machineCode}/${line.woNo}/${line.seq}`;
+    const step = steps.get(key);
+    if (step) step.push(line);
+    else steps.set(key, [line]);
+  }
+  let measured = 0;
+  let standardHours = 0;
+  let actualHours = 0;
+  for (const step of steps.values()) {
+    const actual = step.reduce((sum, l) => sum + l.setupHours + l.runHours, 0);
+    if (actual <= 0 || step.some(hasNoSpeed)) continue;
+    measured += 1;
+    actualHours += actual;
+    standardHours += step.reduce((sum, l) => sum + l.stdSetupHours + l.stdRunHours, 0);
+  }
+  return {
+    /** How many steps it measures. */
+    steps: measured,
+    standardHours,
+    actualHours,
+    /** Standard / actual, to a tenth of a percent; null when no step has both. */
+    rate: actualHours > 0 ? Math.round((standardHours / actualHours) * 1000) / 1000 : null,
+  };
+};
+
 /** A machine's capacity over the range, from the production calendar. */
 export const MachineAvailability = Schema.Struct({
   machineCode: Schema.String,
@@ -149,6 +199,8 @@ export const ValuationLine = Schema.Struct({
   labourValue: Schema.Number,
   /** Machine hours at the machine's fixed overhead rate. */
   fixedOverheadValue: Schema.Number,
+  /** The machine has no labour rate, so its labour is at $0.00 whatever was worked. */
+  noLabourRate: Schema.Boolean,
 });
 export type ValuationLine = typeof ValuationLine.Type;
 
@@ -176,6 +228,8 @@ export const DowntimeLine = Schema.Struct({
    * plus the fixed overhead rate. Null for staff without `costs.view`.
    */
   downCost: Schema.NullOr(Schema.Number),
+  /** The machine has no labour rate, so the cost leaves the crew out. */
+  noLabourRate: Schema.Boolean,
 });
 export type DowntimeLine = typeof DowntimeLine.Type;
 
@@ -300,6 +354,8 @@ export const JobProfitLine = Schema.Struct({
   quotedCost: Schema.NullOr(Schema.Number),
   material: Schema.Number,
   labour: Schema.Number,
+  /** Machines with time booked to it and no labour rate: `labour` leaves that time out. */
+  noRateMachines: Schema.Array(Schema.String),
   outwork: Schema.Number,
   /** Freight, duty and other supplier charges on what was bought for it. */
   landed: Schema.Number,

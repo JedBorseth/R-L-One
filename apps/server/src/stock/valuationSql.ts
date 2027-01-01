@@ -24,3 +24,19 @@ export const palletsAsAt = (sql: SqlClient.SqlClient, asAt: IsoDate | Statement.
     HAVING sum(sm.quantity_delta) <> 0
   ) x JOIN parts xp ON xp.id = x.part_id
 `;
+
+/**
+ * What documents dated after `asAt` and entered already do to the value, as a scalar subquery:
+ * mostly BOLs dated ahead, below 0. 0 for a day gone by. `where` filters as it does the pallets of
+ * `palletsAsAt`: `pa` is the movement, `p` its part.
+ */
+export const datedLater = (
+  sql: SqlClient.SqlClient,
+  asAt: IsoDate | Statement.Fragment,
+  where: ReadonlyArray<Statement.Fragment>,
+) => sql`(
+  SELECT coalesce(round(sum(pa.quantity_delta * pa.unit_cost), 2), 0)::float8
+  FROM stock_movements pa JOIN parts p ON p.id = pa.part_id
+  WHERE pa.moved_on > ${asAt}::date AND ${asAt}::date >= current_date
+    ${where.length > 0 ? sql`AND ${sql.and(where)}` : sql``}
+)`;

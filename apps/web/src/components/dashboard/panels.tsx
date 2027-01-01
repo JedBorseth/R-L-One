@@ -628,7 +628,7 @@ export function AccountingPeriodPanel({ today }: { readonly today: string }) {
             alert={daysLeft < 0}
           />
           <FigureLink
-            link={{ to: "/invoices", search: { view: "issue" } }}
+            link={{ to: "/invoices", search: { view: "issue", to: current.endsOn } }}
             label="Still to issue"
             value={formatInteger(calendar.pendingInCurrent)}
             detail={`pending, dated up to its last day · ${formatInteger(calendar.unpostedInCurrent)} unposted`}

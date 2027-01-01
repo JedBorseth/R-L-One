@@ -41,7 +41,8 @@ whole part, with an **overrun** badge and **Overrun** against those pallets.
 
 ## The list
 
-- Tiles: **Stock value** (costs only; it says how many parts have no cost, with a link to them), **Below minimum** (or "All parts covered"), **Pallets on
+- Tiles: **Stock value** (costs only: the same value as the
+  [valuation](valuation-and-minimums.md) at the end of today, which it opens, with how many parts have no cost), **Below minimum** (or "All parts covered"), **Pallets on
   hand**, **Free stock** (free against allocated).
 - **Below minimum** panel: free stock plus what is on order for stock against each part's minimum.
   With costs, **Top parts by value**.

@@ -1,5 +1,5 @@
 import { OUTWORK_COST } from "./outworkSql.ts";
-import { LABOUR_COST } from "./rows.ts";
+import { BOOKED_HOURS, LABOUR_COST } from "./rows.ts";
 
 /*
  * What a job was sold for, what it was quoted to cost and what it has cost (docs/departures.md,
@@ -35,6 +35,19 @@ export const withSplits = (cost: string) => `(SELECT sum(${cost})
   FROM (SELECT w.wo_no) AS own (wo_no)
   JOIN works_orders w ON w.wo_no = own.wo_no OR w.split_from_wo_no = own.wo_no)`;
 
+/**
+ * The machines with time booked to job `w` or a job split off it and no labour rate: that time
+ * costs $0.00, so the job's labour is short by it.
+ */
+export const NO_RATE_MACHINES = `(SELECT coalesce(json_agg(nr.code ORDER BY nr.code), '[]'::json)
+  FROM (SELECT lm.code
+        FROM works_orders nw
+        JOIN job_operations o ON o.wo_no = nw.wo_no
+        JOIN production_bookings b ON b.job_operation_id = o.id
+        JOIN machines lm ON lm.code = o.machine_code
+        WHERE (nw.wo_no = w.wo_no OR nw.split_from_wo_no = w.wo_no) AND lm.labour_rate = 0
+        GROUP BY lm.code HAVING sum(${BOOKED_HOURS}) > 0) nr)`;
+
 /** Job `w` and every job split off it are complete, but for the cancelled ones. */
 export const ALL_COMPLETE = `(w.status = 'complete' AND NOT EXISTS (
   SELECT 1 FROM works_orders sj
@@ -67,4 +80,5 @@ export const JOB_MARGIN_JSON = `(CASE WHEN ${IS_SOLD} THEN json_build_object(
     'finished', ${ALL_COMPLETE},
     'sales', round(${SALES_VALUE}, 2)::float8,
     'quotedCost', round(${QUOTED_COST}, 2)::float8,
+    'noRateMachines', ${NO_RATE_MACHINES},
     'actualCost', nullif(${ACTUAL_COST}, 0)::float8) END)`;

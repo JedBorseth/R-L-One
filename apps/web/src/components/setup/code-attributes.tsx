@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatMoney, formatNumber } from "@/lib/format";
+import { formatMoney, formatNumber, formatRate } from "@/lib/format";
 import { keys, RlOneClient } from "@/rpc-client";
 
 /**
@@ -423,7 +423,8 @@ export function buildAttributes(kind: ReferenceCodeKind, draft: AttributeDraft):
   return Exit.isSuccess(decoded) ? { attributes } : { error: "Check the values and try again." };
 }
 
-const percent = (n: unknown) => `${formatNumber(Number(n))}%`;
+/** To three decimals: Quebec's 9.975% is not 9.98%. */
+const percent = (n: unknown) => `${formatRate(Number(n))}%`;
 
 /** A code's attributes in words, for the table. */
 export function describeAttributes(
@@ -1092,7 +1093,7 @@ function TaxFields({
             id="code-rate"
             inputMode="decimal"
             disabled={split}
-            value={split ? formatNumber(sumOf(value.components)) : value.ratePct}
+            value={split ? formatRate(sumOf(value.components)) : value.ratePct}
             onChange={(e) => set({ ratePct: e.target.value })}
           />
         </div>

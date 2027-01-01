@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { rollFigures } from "@rl-one/domain";
+import { rollFigures, type StockValuation } from "@rl-one/domain";
 import { stockCategories } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -62,6 +62,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
 import {
+  date,
   formatInteger,
   formatMoney,
   formatMoneyCompact,
@@ -404,8 +405,6 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
   const valuation = AsyncResult.isSuccess(valuationResult)
     ? (valuationResult.value ?? undefined)
     : undefined;
-  const totalValue = valuation?.lines.reduce((sum, l) => sum + l.value, 0);
-  const noCostLines = valuation?.noCostLines ?? 0;
   const customers = AsyncResult.isSuccess(customersResult)
     ? (customersResult.value ?? undefined)
     : undefined;
@@ -482,8 +481,7 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
         <StockFigures
           rows={partRows}
           showCosts={showCosts}
-          totalValue={totalValue}
-          noCostLines={noCostLines}
+          valuation={valuation}
           onShowBelowMinimum={showBelowMinimum}
           onSelectPart={setOpenPartId}
         />
@@ -600,8 +598,7 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
 function StockFigures({
   rows,
   showCosts,
-  totalValue,
-  noCostLines,
+  valuation,
   onShowBelowMinimum,
   onSelectPart,
 }: {
@@ -609,9 +606,7 @@ function StockFigures({
   /** False for staff who can't see costs: no stock value and no top parts. */
   readonly showCosts: boolean;
   /** Undefined until the valuation loads. */
-  readonly totalValue: number | undefined;
-  /** Parts holding stock with no cost: the value is short by them. */
-  readonly noCostLines: number;
+  readonly valuation: StockValuation | undefined;
   readonly onShowBelowMinimum: () => void;
   readonly onSelectPart: (partId: number) => void;
 }) {
@@ -626,8 +621,7 @@ function StockFigures({
       <StockStats
         rows={rows}
         showValue={showCosts}
-        totalValue={totalValue}
-        noCostLines={noCostLines}
+        valuation={valuation}
         belowMinimum={minimum}
         palletCount={pallets?.open}
         allocatedPallets={pallets?.allocated}
@@ -656,7 +650,7 @@ function StockFigures({
           <Panel
             className="lg:col-span-2"
             title="Top parts by value"
-            description={totalValue !== undefined ? `Stock value as at today` : undefined}
+            description="What is on the floor now, at cost"
           >
             {rows ? <TopParts rows={rows} /> : <ListSkeleton />}
           </Panel>
@@ -669,8 +663,7 @@ function StockFigures({
 function StockStats({
   rows,
   showValue,
-  totalValue,
-  noCostLines,
+  valuation,
   belowMinimum,
   palletCount,
   allocatedPallets,
@@ -678,13 +671,13 @@ function StockStats({
   readonly rows: ReadonlyArray<StockRow> | undefined;
   /** False for staff who can't see costs: no stock value tile. */
   readonly showValue: boolean;
-  readonly totalValue: number | undefined;
-  readonly noCostLines: number;
+  readonly valuation: StockValuation | undefined;
   readonly belowMinimum: ReadonlyArray<{ readonly shortfall: number }> | undefined;
   readonly palletCount: number | undefined;
   readonly allocatedPallets: number | undefined;
 }) {
-  const inStock = rows?.filter((r) => r.physical > 0).length;
+  // By the date on each document to the end of today, as the valuation reports count it.
+  const stockValue = valuation?.dayEnd;
   const physical = rows?.reduce((sum, r) => sum + Math.max(0, r.physical), 0) ?? 0;
   const allocated = rows?.reduce((sum, r) => sum + Math.max(0, r.allocated), 0) ?? 0;
   const free = Math.max(0, physical - allocated);
@@ -699,25 +692,28 @@ function StockStats({
           label="Stock value"
           icon={CoinsIcon}
           value={
-            totalValue === undefined ? (
+            stockValue === undefined ? (
               <ValueSkeleton />
-            ) : totalValue === 0 && noCostLines > 0 ? (
+            ) : stockValue.value === 0 && stockValue.noCostLines > 0 ? (
               "Not costed"
             ) : (
-              formatMoneyCompact(totalValue)
+              formatMoneyCompact(stockValue.value)
             )
           }
           footer={
-            inStock === undefined ? undefined : noCostLines > 0 ? (
+            valuation === undefined || stockValue === undefined ? undefined : (
               <Link
                 to="/stock/valuation"
-                search={{ noCost: true }}
-                className="text-warning-ink underline-offset-4 hover:underline"
+                search={stockValue.noCostLines > 0 ? { noCost: true } : {}}
+                className={cn(
+                  "underline-offset-4 hover:underline",
+                  stockValue.noCostLines > 0 && "text-warning-ink",
+                )}
               >
-                {formatInteger(noCostLines)} of {formatInteger(inStock)} parts in stock have no cost
+                As at {date(valuation.asAt)}
+                {stockValue.noCostLines > 0 &&
+                  ` · ${formatInteger(stockValue.noCostLines)} ${stockValue.noCostLines === 1 ? "part has" : "parts have"} no cost`}
               </Link>
-            ) : (
-              `${formatInteger(inStock)} parts in stock`
             )
           }
         />

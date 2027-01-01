@@ -177,7 +177,7 @@ export class OrderReportRepo extends Context.Service<
           ...(input.supplierCode ? { supplierCode: input.supplierCode } : {}),
           ...(input.type ? { type: input.type } : {}),
           ...(input.category ? { category: input.category } : {}),
-          ...(input.outstandingOnly ? { outstandingOnly: true } : {}),
+          ...(input.outstandingOnly ? { outstandingOnly: true } : { notCancelled: true }),
           sortBy: input.dateBasis,
           unpaged: true,
           limit: ORDER_REPORT_LIMIT,

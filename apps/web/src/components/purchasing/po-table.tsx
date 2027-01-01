@@ -158,9 +158,9 @@ const baseColumns = columnHelper.columns([
   }),
   columnHelper.accessor((r) => r.nextDue ?? "", {
     id: "due",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Due" />,
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Expected" />,
     cell: (info) => <DueDate dueOn={info.row.original.nextDue} />,
-    meta: { label: "Due" },
+    meta: { label: "Expected" },
   }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,

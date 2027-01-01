@@ -34,12 +34,15 @@ and nothing counted stays in: that is time lost.
 ## Good to know
 
 - A step with no run speed shows a dash, not 0%: there is no standard time to measure it against.
-  Those lines are left out of the totals, and a note above the report names the machines. Set
+  Those lines are left out of the totals, and a note above the report, on the print and in the CSV
+  names the machines. Set
   their speed in Setup → [Machines](machines.md).
 - An operation's standard setup counts once, on its first booking (one taken back in full by a
   correction is passed over).
 - Hours available come from the [production calendar](production-calendar.md).
 - Hand work booked by crew has no hours, so it is left out.
+- **Efficiency** on the [dashboard](../general/dashboard-panels.md#morning-numbers) is this report's total
+  for the last seven days.
 
 ## Coming from the old system
 
