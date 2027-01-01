@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { isTouchScreen, openOnTouchScreen, SCAN_TARGET } from "@/lib/touch-screen";
 
 /** From this many boxes a form is long: Enter in one goes on to the next, and does not save. */
@@ -84,40 +84,112 @@ const goTo = (to: HTMLElement | undefined) => {
   if (to instanceof HTMLInputElement && !isTick(to)) to.select();
 };
 
+/** Words a drop-down shows while nothing is picked in it. */
+const UNPICKED = /^(?:choose|pick|select)\b/i;
+
+/** Whether nothing is in `box` yet: nothing typed, or nothing picked from its list. */
+const isEmpty = (box: HTMLElement) => {
+  if (isTick(box) || box.matches(SCAN_TARGET)) return false;
+  if (box instanceof HTMLInputElement) {
+    return box.type !== "search" && !box.readOnly && box.value.trim() === "";
+  }
+  if (box instanceof HTMLTextAreaElement) return !box.readOnly && box.value.trim() === "";
+  if (box instanceof HTMLSelectElement) return box.value === "";
+  return box.hasAttribute("data-placeholder") || UNPICKED.test(box.textContent?.trim() ?? "");
+};
+
+/** Whether `box` says it can be left empty: `data-optional`, or the word in its label or itself. */
+const isOptional = (box: HTMLElement) =>
+  box.closest("[data-optional]") !== null ||
+  /\boptional\b/i.test(
+    [
+      box.getAttribute("placeholder"),
+      box.getAttribute("aria-label"),
+      ...("labels" in box ? [...((box.labels as NodeListOf<HTMLElement> | null) ?? [])] : []).map(
+        (label) => label.textContent,
+      ),
+    ].join(" "),
+  );
+
+/** The first drop-down or search-and-pick of `root` with nothing picked that doesn't say it may be. */
+export const firstUnpicked = (root: HTMLElement) =>
+  boxesIn(root).find((box) => box.matches(DROP_DOWN) && isEmpty(box) && !isOptional(box));
+
+/** The first box Tab stops at in `root`, or `root` itself when it is one. */
+export const firstBox = (root: HTMLElement) => (root.matches(BOXES) ? root : boxesIn(root)[0]);
+
 /** With the save greyed out: to what says why, else to a box still empty, else round to the first. */
 const goToMissing = (root: HTMLElement, box: HTMLElement) => {
   const boxes = boxesIn(root);
+  const empty = boxes.filter((b) => b !== box && isEmpty(b));
   goTo(
     root.querySelector<HTMLElement>("[data-why-not]") ??
-      boxes.find((b) => b !== box && b instanceof HTMLInputElement && !isTick(b) && !b.value) ??
+      empty.find((b) => !isOptional(b)) ??
+      empty[0] ??
       boxes[0],
   );
 };
 
-/** On from `box`: to the next one, and from the last to the button that saves. */
+/**
+ * On from `box`: to the next one, and from the last to the button that saves, or where the page has
+ * none to what comes next on it (`data-go-on`: the types of quote to start).
+ */
 const moveOn = (root: HTMLElement, box: HTMLElement) => {
   const boxes = boxesIn(root);
   const next = boxes[boxes.indexOf(box) + 1];
   if (next !== undefined) return goTo(next);
   const save = saveIn(root);
   if (save !== undefined && !save.disabled) return goTo(save);
+  const after = save === undefined ? root.querySelector<HTMLElement>("[data-go-on]") : null;
+  if (after !== null) return goTo(after);
   goToMissing(root, box);
 };
 
-/** How long a save asked for waits for a button that is greyed out while a price is looked up. */
-const READY_MS = 1500;
+/** The calls sent to the server and not answered yet (`rpc-client.ts`). */
+let asked = 0;
+/** Told of each call sent. Gives what to call once it is answered. */
+export const noteCall = (): (() => void) => {
+  asked += 1;
+  let waiting = true;
+  return () => {
+    if (waiting) asked -= 1;
+    waiting = false;
+  };
+};
+
+/** How long a save asked for waits at most for its button, greyed out while a price is looked up. */
+const READY_MS = 5000;
+/** How long with nothing being looked up before it is greyed out for good: something is missing. */
+const IDLE_MS = 800;
+/** The same where the form says what is missing itself. */
+const IDLE_SAID_MS = 250;
+/** On the button while the save waits for it, which then shows it is busy (styles.css). */
+const WAITING = "data-save-waiting";
 let stopWaiting = () => {};
 
 /**
  * Presses the button that saves `root`. Greyed out, it may only be working something out from what
- * was typed just before (a new quantity's price): it is pressed as soon as it can be, unless
- * something else is done first. Still greyed out after that, it goes to what is missing.
+ * was typed just before (a new quantity's price): it shows that it is busy and is pressed as soon as
+ * it can be. Any other key or click takes that back. Greyed out for good, it goes to what is missing.
  */
 const pressSave = (root: HTMLElement, box: HTMLElement) => {
   stopWaiting();
+  let shown: HTMLButtonElement | undefined;
+  const show = (save: HTMLButtonElement | undefined) => {
+    if (shown === save) return;
+    shown?.removeAttribute(WAITING);
+    shown?.removeAttribute("aria-busy");
+    save?.setAttribute(WAITING, "");
+    save?.setAttribute("aria-busy", "true");
+    shown = save;
+  };
   const ready = () => {
     const save = root.isConnected ? saveIn(root) : undefined;
-    if (save === undefined || save.disabled) return false;
+    if (save === undefined) return false;
+    if (save.disabled) {
+      show(save);
+      return false;
+    }
     stopWaiting();
     save.click();
     return true;
@@ -134,13 +206,20 @@ const pressSave = (root: HTMLElement, box: HTMLElement) => {
     stopWaiting();
   };
   const kinds = ["keydown", "pointerdown", "input"] as const;
-  const giveUp = setTimeout(() => {
+  const from = performance.now();
+  let busyAt = from;
+  const look = setInterval(() => {
+    const now = performance.now();
+    if (asked > 0) busyAt = now;
+    const idle = root.querySelector("[data-why-not]") === null ? IDLE_MS : IDLE_SAID_MS;
+    if (root.isConnected && now - from < READY_MS && now - busyAt < idle) return;
     stopWaiting();
     if (root.isConnected) goToMissing(root, box);
-  }, READY_MS);
+  }, 50);
   stopWaiting = () => {
     stopWaiting = () => {};
-    clearTimeout(giveUp);
+    show(undefined);
+    clearInterval(look);
     changes.disconnect();
     for (const kind of kinds) window.removeEventListener(kind, onAnythingElse, true);
   };
@@ -161,7 +240,8 @@ const formOf = (box: HTMLElement) =>
   box.closest<HTMLElement>("form") ?? box.closest<HTMLElement>(`${CONTENT}, [data-form]`);
 
 /**
- * Enter in a box, in any form: a short one (a name and a code) saves, as the browser does it. Where
+ * Enter in a box, in any form: a short one (a name and a code) saves, as the browser does it, once
+ * every box after this one has something in it; until then it goes on to the next that hasn't. Where
  * it would save a long form half filled, or do nothing (the save button is greyed out, or there is no
  * `<form>`), it goes on to the next box, as Tab does, and from the last to the button that saves,
  * where Enter presses it. Ctrl+Enter (⌘+Enter) saves from every box (`pressSave`). A
@@ -190,11 +270,18 @@ const onEnter = (event: KeyboardEvent) => {
   const ticks = isTick(box) && box.getAttribute("role") !== "switch";
   if (!plain && !ticks) return;
   const refused = ticks && !(box instanceof HTMLInputElement);
-  if (!refused && !isLong(root) && submitsOnEnter(root)) return;
+  const saves = !refused && !isLong(root) && submitsOnEnter(root);
+  // Not on a touch screen, where the next box would bring up the keyboard; nor past one that can't
+  // be read, which the save says.
+  const looks = saves && !isTouchScreen() && box.dataset.unread === undefined;
+  const boxes = looks ? boxesIn(root) : [];
+  const empty = boxes.slice(boxes.indexOf(box) + 1).find((b) => isEmpty(b) && !isOptional(b));
+  if (saves && empty === undefined) return;
   event.preventDefault();
   if (event.repeat) return;
   // A list open under the box, or a search, has nothing to pick yet.
   if (plain && (box.getAttribute("aria-expanded") === "true" || box.type === "search")) return;
+  if (empty !== undefined) return goTo(empty);
   moveOn(root, box);
 };
 
@@ -228,6 +315,7 @@ const watchPicks = (page: Window) => {
         if (root === null) return;
         event.preventDefault();
         event.stopPropagation();
+        picking = false;
         // The Enter that picked, still held down.
         if (!event.repeat) moveOn(root, at);
         return;
@@ -244,7 +332,9 @@ const watchPicks = (page: Window) => {
       (event) => {
         const at = event.target;
         if (!(at instanceof Element)) return;
-        if (at.closest('[role="option"]') !== null) picking = true;
+        // The click that ends a pick made as the button went down comes to a list already closing.
+        if (at.closest('[role="option"]') !== null)
+          picking = at.closest('[data-state="closed"]') === null;
         else if (kind === "pointerdown") {
           picking = false;
           picked = null;
@@ -309,6 +399,9 @@ export const openAtFirstBox = (event: Event) => {
     }
     return;
   }
+  // Nothing in it yet but the ×: on the window itself, where Enter closes nothing.
+  event.preventDefault();
+  content.focus({ preventScroll: true });
   const late = new MutationObserver(() => {
     const at = document.activeElement;
     const unused = at === content || (at !== null && content.contains(at) && at.matches(ASIDE));
@@ -321,7 +414,34 @@ export const openAtFirstBox = (event: Event) => {
   late.observe(content, { childList: true, subtree: true });
 };
 
-const isBox = (target: EventTarget | null) =>
+/**
+ * For the `ref` of a form that is a page, or a part of one just opened to be edited: the cursor
+ * starts in its first box, once it has one, unless something has been pressed by then or a box has
+ * it already (`autoFocus`). Not on a touch screen, as for a dialog.
+ */
+export const startHere = (root: HTMLElement | null): (() => void) | undefined => {
+  if (root === null) return undefined;
+  const start = () => {
+    const at = document.activeElement;
+    const taken = isBox(at) || at?.closest('[role="dialog"], [role="alertdialog"]');
+    const box = taken || isTouchScreen() ? undefined : boxesIn(root)[0];
+    if (!taken && !isTouchScreen() && box === undefined) return;
+    stop();
+    goTo(box);
+  };
+  const late = new MutationObserver(start);
+  const stop = () => {
+    late.disconnect();
+    for (const kind of ["keydown", "pointerdown"]) window.removeEventListener(kind, stop, true);
+  };
+  late.observe(root, { childList: true, subtree: true, attributeFilter: ["disabled"] });
+  for (const kind of ["keydown", "pointerdown"]) window.addEventListener(kind, stop, true);
+  start();
+  return stop;
+};
+
+/** Whether `target` is a box: typed in, ticked or picked from. */
+export const isBox = (target: EventTarget | null) =>
   target instanceof Element &&
   target.closest(
     "input, textarea, select, [contenteditable=true], [role=combobox], [role=checkbox], [role=switch], [role=radio]",
@@ -371,10 +491,15 @@ export const savedWith = (button: Element): HTMLElement | null => {
 
 /**
  * For a form that is a page of its own and has no `<form>`, or asks or uploads before it saves: goes
- * on what holds its boxes, which stay as they are while `saving`.
+ * on what holds its boxes, which stay as they are while `saving`. With `starts`, the cursor is in
+ * the first of them as the page opens (`startHere`).
  */
-export function useLongForm<E extends HTMLElement = HTMLFormElement>(saving: boolean) {
+export function useLongForm<E extends HTMLElement = HTMLFormElement>(
+  saving: boolean,
+  { starts = false }: { readonly starts?: boolean } = {},
+) {
   const ref = useRef<E>(null);
+  useEffect(() => (starts ? startHere(ref.current) : undefined), [starts]);
   useLayoutEffect(() => (saving && ref.current ? holdBoxes(ref.current) : undefined), [saving]);
   return { ref, "data-form": "" };
 }

@@ -9,6 +9,7 @@ import { OrderingFields } from "@/components/quotes/ordering-fields";
 import { Button } from "@/components/ui/button";
 import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
+import { startHere } from "@/lib/long-form";
 import { salesOrdersKey } from "@/rpc/orders";
 import { setSpecOrderingMutation, specsKey } from "@/rpc/specs";
 
@@ -78,6 +79,7 @@ export function SpecOrdering({
         </dl>
       ) : (
         <form
+          ref={startHere}
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault();

@@ -27,7 +27,7 @@ import { type CallerVia, callerVia, nameActor } from "./history/session.ts";
 import { savedOnce } from "./SavedAnswers.ts";
 import { Analytics } from "./shared/Analytics.ts";
 import { askFirst, SaidYes } from "./shared/AskFirst.ts";
-import { afterCommit, runAfterCommit } from "./shared/afterCommit.ts";
+import { afterCommit, finishOnceBegun, runAfterCommit } from "./shared/afterCommit.ts";
 import { ChangeNotices } from "./watching/ChangeNotices.ts";
 
 const decodeStaffUser = Schema.decodeUnknownOption(Schema.fromJsonString(StaffUser));
@@ -45,7 +45,8 @@ const decodeStaffUser = Schema.decodeUnknownOption(Schema.fromJsonString(StaffUs
  * `previewOrderLineItemChange` does, opens a transaction of its own.
  *
  * Before it saves, whoever watches a record the call changed is told (`changes`,
- * docs/notifications.md); once it has saved, the pushes go out.
+ * docs/notifications.md); once it has saved, the pushes go out. It is saved even when whoever
+ * sent it has gone by then (`finishOnceBegun`, docs/saves-once.md).
  */
 export const asActor =
   (
@@ -63,6 +64,7 @@ export const asActor =
           sql.withTransaction,
           Effect.catchIf(isSqlError, Effect.die),
           runAfterCommit,
+          finishOnceBegun,
         )
       : effect;
 

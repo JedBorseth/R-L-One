@@ -1,9 +1,12 @@
 import { expect, layer } from "@effect/vitest";
 import { type CustomerCode, RlOneRpcs, SAVE_KEY_HEADER } from "@rl-one/domain";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import { RpcClient, RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
+import { Background } from "../src/shared/afterCommit.ts";
 import { signedIn, testLayer, zz } from "./support.ts";
 
 /** A call as the browser sends one that must save once. */
@@ -87,5 +90,40 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("saves sent again", (it) => {
       yield* client.createContact({ customerCode: code, surname: "ZZ New" }).pipe(under(newKey()));
       expect(yield* kept(old)).toHaveLength(0);
     }),
+  );
+
+  it.effect("finishes a save whose caller has gone, as when the tab is closed on it", () =>
+    Effect.gen(function* () {
+      const { client, code } = yield* customer;
+      const sql = yield* SqlClient.SqlClient;
+      const gone = yield* Deferred.make<void>();
+      const locked = yield* Deferred.make<number>();
+      // Holds the save half way: it waits for the customer's row until the caller has gone.
+      const holding = yield* Effect.gen(function* () {
+        yield* sql`SELECT 1 FROM customers WHERE code = ${code} FOR UPDATE`;
+        const [me] = yield* sql<{ readonly pid: number }>`SELECT pg_backend_pid() AS pid`;
+        yield* Deferred.succeed(locked, me?.pid ?? 0);
+        yield* Deferred.await(gone);
+      }).pipe(sql.withTransaction, Effect.forkScoped);
+      const pid = yield* Deferred.await(locked);
+      const caller = yield* client
+        .createContact({ customerCode: code, surname: "ZZ Left" })
+        .pipe(signedIn, Effect.forkScoped);
+      const aMoment = sql`SELECT pg_sleep(0.02)`;
+      const held = sql`
+        SELECT 1 FROM pg_stat_activity WHERE ${pid} = ANY (pg_blocking_pids(pid))
+      `;
+      while ((yield* held).length === 0) yield* aMoment;
+
+      yield* Fiber.interrupt(caller);
+      yield* Deferred.succeed(gone, undefined);
+      yield* Fiber.join(holding);
+      while ((yield* contacts(code)) === 0) yield* aMoment;
+      expect(yield* contacts(code)).toBe(1);
+    }).pipe(
+      // As the Worker runs it: apart from the call (`waitUntil`).
+      Effect.provideService(Background, (job) => Effect.asVoid(Effect.forkDetach(job))),
+      Effect.scoped,
+    ),
   );
 });

@@ -2,6 +2,7 @@
 
 import { Popover as PopoverPrimitive } from "radix-ui";
 import type * as React from "react";
+import { keepWhereItWent, useSettledFocus } from "@/lib/settle-focus";
 import { cn } from "@/lib/utils";
 
 function Popover({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
@@ -16,11 +17,14 @@ function PopoverContent({
   className,
   align = "center",
   sideOffset = 4,
+  onCloseAutoFocus,
   ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+}: Omit<React.ComponentProps<typeof PopoverPrimitive.Content>, "ref">) {
+  const settled = useSettledFocus<HTMLDivElement>();
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
+        ref={settled}
         data-slot="popover-content"
         align={align}
         sideOffset={sideOffset}
@@ -29,6 +33,7 @@ function PopoverContent({
           className,
         )}
         {...props}
+        onCloseAutoFocus={keepWhereItWent(onCloseAutoFocus)}
       />
     </PopoverPrimitive.Portal>
   );
