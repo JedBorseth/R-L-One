@@ -2119,6 +2119,7 @@
         "listDespatchableLines",
         "pageDespatchableLines",
         "createDraftDespatch",
+        "listLinePallets",
         "listDraftDespatches",
         "pageDraftDespatches",
         "getDraftDespatch",
@@ -4121,7 +4122,8 @@
       "rpcs": [
         "transferStock",
         "splitPallet",
-        "movePallet"
+        "movePallet",
+        "movePallets"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",

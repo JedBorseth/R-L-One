@@ -28,6 +28,11 @@ import {
   useIssueOnReceipt,
 } from "@/components/purchasing/issue-on-receipt";
 import { LinePallets, takesPallets, typedPallets } from "@/components/purchasing/receipt-pallets";
+import {
+  ReceivingLocationField,
+  takesLocation,
+  useReceivingLocation,
+} from "@/components/purchasing/receiving-location";
 import { QueryView } from "@/components/query-view";
 import { isRoll } from "@/components/stock/roll-figures";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
@@ -164,6 +169,7 @@ function DeliveryForm({
   const receive = useAtomSet(receiveSupplierDeliveryAtom, { mode: "promiseExit" });
   // Board bought for jobs can go to them in the same press; the choice is kept.
   const issuing = useIssueOnReceipt();
+  const putIn = useReceivingLocation();
   const [adviceNo, setAdviceNo] = useState("");
   const [receivedOn, setReceivedOn] = useState(todayIso());
   const [entries, setEntries] = useState<Record<number, Entry>>({});
@@ -267,6 +273,7 @@ function DeliveryForm({
         poLineId: row.id,
         quantity,
         ...(pallets ? { pallets } : {}),
+        ...(putIn.code && takesLocation(row.poType, row) ? { locationCode: putIn.code } : {}),
         ...(entry.close ? { markComplete: true } : {}),
         ...(isOver ? { acceptOverReceipt: true } : {}),
       });
@@ -522,6 +529,9 @@ function DeliveryForm({
               onChange={(e) => setReceivedOn(e.target.value)}
             />
           </div>
+          {rows.some((row) => takesLocation(row.poType, row)) && (
+            <ReceivingLocationField id="delivery-put-in" location={putIn} />
+          )}
         </div>
       )}
       {canReceive && forJobs && <IssueOnReceiptField id="delivery-issue" issuing={issuing} />}

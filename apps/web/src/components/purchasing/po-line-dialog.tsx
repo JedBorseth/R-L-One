@@ -694,7 +694,7 @@ function LineForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
-  const older = part !== null && part.versionNo < part.latestVersionNo;
+  const older = part?.specNo != null && (part.versionNo ?? 0) < (part.latestVersionNo ?? 0);
   /** Board for a job: when it runs, as the PO's page has it, or for the job typed now. */
   const typedJob = /^\d{1,9}$/.test(draft.job.trim()) ? Number(draft.job.trim()) : null;
   const sameJob = line !== undefined && typedJob === line.worksOrderNo;
@@ -1521,7 +1521,7 @@ function BoardFigures({ figures }: { readonly figures: MaterialStockLine | undef
   );
 }
 
-/** Search the supplier's bought-in products by part number, description or supplier ref. */
+/** Search what is bought into stock (bought-in products, tape, wrap) by part number, description or supplier ref. */
 export function PartPicker({
   supplierCode,
   selected,
@@ -1559,7 +1559,8 @@ export function PartPicker({
           .onSuccess((parts) =>
             parts.length === 0 ? (
               <p className="text-muted-foreground px-3 py-2 text-sm">
-                No bought-in products match. An item must be bought in to receive to stock.
+                Nothing stocked matches. A box must be an item bought in to receive to stock; tape,
+                wrap and the like must be a part of the kind Other.
               </p>
             ) : (
               <ul>
@@ -1581,7 +1582,7 @@ export function PartPicker({
                       {p.hasSupplierPrice && (
                         <span className="text-muted-foreground text-xs">price on file</span>
                       )}
-                      {p.versionNo < p.latestVersionNo && (
+                      {(p.versionNo ?? 0) < (p.latestVersionNo ?? 0) && (
                         <span className="text-warning-ink text-xs">older version</span>
                       )}
                     </button>

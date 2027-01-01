@@ -1,6 +1,6 @@
 ---
 title: Raise a purchase order
-summary: Raise a PO for sundries, bought-in stocked products or stock board sheets, then add its lines.
+summary: Raise a PO for sundries, bought-in stocked products, stocked tape and wrap or stock board sheets, then add its lines.
 screens: ["/purchasing", "/purchasing/$poNo"]
 roles: [purchasing, manager, admin]
 ---
@@ -21,8 +21,8 @@ Admin).
 ## Steps
 
 1. Click **New PO**.
-2. **Type**: **Sundries (non-stocked items)**, **Stocked products (bought-in items)**,
-   **Board (stock sheets)** or **Tooling (steel dies and print plates)**. The **Category**
+2. **Type**: **Sundries (non-stocked items)**, **Stocked products (bought-in
+   items, tape, wrap)**,   **Board (stock sheets)** or **Tooling (steel dies and print plates)**. The **Category**
    follows (Sundries, Bought-in, Raw material; Sundries for tooling); change it if needed.
    **New tooling PO** on [Tooling to order](tooling-to-order.md) opens this with Tooling
    already picked.
@@ -48,7 +48,8 @@ Admin).
      that job's cost.
    - **Stocked product**: search the **Product** by part number or description, then
      quantity, unit, price, due, **Pack size** and **Supplier ref**. Blank fields take
-     the supplier's price on file.
+     the supplier's price on file. The list has items bought in to receive to stock, and stock
+     parts of the kind **Other** (tape, wrap and the like): receiving them adds to their stock.
    - **Board**: search the **Board** by size, part number or grade (stock sheets first). Each sheet shows
      how many are in stock, on order and needed by open jobs, and how many that is short. Then
      **Sheets** (or type the **MSF**: the sheets follow, rounded up to whole sheets), **Price /

@@ -64,8 +64,11 @@ it only when the forklift is stopped.
   not, and the PO), or **Not ordered**.
 - Each job shows its item's flags.
 - **Turn sound on** to chime when a new request comes in. The tablet remembers it.
-- **Move a pallet**: scan its load tag (or type the pallet number and press **Find**), check what
-  it is, then press the location it goes to.
+- **Move a pallet**: scan its load tag (or type the pallet number, `274` or `#274`, and press
+  **Find**). It shows where the pallet is now and what is on it: press the location it goes to. The
+  window stays open for the next pallet, with **Put at … again** for the same place, and **Undo**
+  puts the last one back. If somebody has moved the pallet since you found it, nothing is moved: it
+  says where the pallet is now and who took it there, and pressing a location again moves it from there.
 - **Deliveries coming in** opens the forklift view of Expected deliveries (with `stock.view`).
 
 Pressing **Got it** or **Delivered** needs `production.book` or `stock.edit` (Production / Planning,

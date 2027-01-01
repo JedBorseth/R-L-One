@@ -138,8 +138,29 @@ export function DraftBolPdf({
 
 type Line = DraftDespatch["lines"][number];
 
-/** The pallets named on a line: a load of dozens would shrink its one page past reading. */
-const PICKS_SHOWN = 8;
+/** The pallets a line lists one under another: more go together, or its one page is past reading. */
+const PICKS_LISTED = 8;
+
+/**
+ * The pallets to pick a line from, in walking order, every one named: each on a line of its own,
+ * or, for a load of dozens, those of one place and quantity together ("A-12, 400 each: #1 #2").
+ */
+export const pickLines = (picks: Line["picks"]): ReadonlyArray<string> => {
+  // The words of a place stay together, and so do a number and its count.
+  const place = (p: Line["picks"][number]) =>
+    (p.locationCode || "No location").replaceAll(" ", "\u00a0");
+  if (picks.length <= PICKS_LISTED) {
+    return picks.map((p) => `#${p.palletId}\u00a0×\u00a0${qty(p.quantity)} ${place(p)}`);
+  }
+  const groups: Array<{ readonly heading: string; readonly nos: Array<number> }> = [];
+  for (const p of picks) {
+    const heading = `${place(p)}, ${qty(p.quantity)}\u00a0each:`;
+    const last = groups.at(-1);
+    if (last?.heading === heading) last.nos.push(p.palletId);
+    else groups.push({ heading, nos: [p.palletId] });
+  }
+  return groups.map(({ heading, nos }) => `${heading} ${nos.map((no) => `#${no}`).join(" ")}`);
+};
 
 /** A line of a cell: its text, and whether it is muted, semibold, monospace or tabular. */
 interface DraftPiece {
@@ -203,15 +224,7 @@ function DraftLines({
     },
     {
       header: "Pick from",
-      cell: (l) => [
-        ...l.picks.slice(0, PICKS_SHOWN).map((p) => ({
-          // The number and count stay together, and so do the words of a place.
-          text: `#${p.palletId}\u00a0×\u00a0${qty(p.quantity)} ${(p.locationCode || "No location").replaceAll(" ", "\u00a0")}`,
-        })),
-        ...(l.picks.length > PICKS_SHOWN
-          ? [{ text: `and ${l.picks.length - PICKS_SHOWN} more pallets`, muted: true }]
-          : []),
-      ],
+      cell: (l) => pickLines(l.picks).map((text) => ({ text })),
     },
     {
       header: "Qty",

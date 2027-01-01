@@ -91,6 +91,8 @@ const stockPartFields = {
   description: Schema.String,
   specVersionId: Schema.NullOr(RowId),
   customerCode: Schema.NullOr(Schema.String),
+  /** What its customer calls a finished part: their own reference on the item. */
+  customerRef: Schema.optionalKey(Schema.NullOr(Schema.String)),
   materialId: Schema.NullOr(RowId),
   /** The board grade of a board part, or the grade of a roll ("40pt chipboard"). */
   grade: Schema.NullOr(Schema.String),
@@ -231,6 +233,8 @@ export class StockMovement extends Schema.Class<StockMovement>("StockMovement")(
   partId: RowId,
   partNo: Schema.String,
   palletId: RowId,
+  /** Where the stock came from or went to; "" for history kept before locations were. */
+  locationCode: Schema.optionalKey(Schema.String),
   type: StockMovementType,
   quantityDelta: Schema.Number,
   /** `null` for staff without `costs.view`. */
@@ -453,6 +457,39 @@ export const NewPalletsInput = Schema.Struct({
 });
 export type NewPalletsInput = typeof NewPalletsInput.Type;
 
+/** The most pallets one move takes, a screenful of ticks and more. */
+export const MAX_PALLET_MOVES = 200;
+
+/** A pallet to move: from where the person moving it last saw it, to where it goes. */
+export const PalletMove = Schema.Struct({
+  palletId: RowId,
+  /** Refused (`PalletsMoved`) when it is no longer there. Omit to move it from wherever it is. */
+  from: Schema.optionalKey(Schema.String),
+  to: Code,
+});
+export type PalletMove = typeof PalletMove.Type;
+
+/** A pallet that is not where the person moving it saw it. */
+export const MovedPallet = Schema.Struct({
+  palletId: RowId,
+  /** Where it was seen. */
+  from: Schema.String,
+  /** Where it is now. */
+  locationCode: Schema.String,
+  /** Who moved it there last, and when; null when nobody is recorded. */
+  movedBy: Schema.NullOr(Schema.String),
+  movedAt: Schema.NullOr(Schema.Date),
+});
+export type MovedPallet = typeof MovedPallet.Type;
+
+/**
+ * Somebody else moved these pallets since the person moving them looked. Nothing is moved: they
+ * are shown where each is now, and moving it again from there goes ahead.
+ */
+export class PalletsMoved extends Schema.TaggedError<PalletsMoved>()("PalletsMoved", {
+  pallets: Schema.Array(MovedPallet),
+}) {}
+
 export class StockTransferResult extends Schema.Class<StockTransferResult>("StockTransferResult")({
   from: StockPallet,
   to: StockPallet,
@@ -514,9 +551,12 @@ export type OpenPalletCounts = typeof OpenPalletCounts.Type;
 
 /** What `listPallets` and `pagePallets` filter by. */
 const listPalletsFilters = {
+  /** This one pallet, by the number on its load tag. */
+  palletId: Schema.optionalKey(RowId),
   partId: Schema.optionalKey(RowId),
   worksOrderNo: Schema.optionalKey(Schema.Int),
-  locationCode: Schema.optionalKey(Code),
+  /** The pallets at this location, whatever capitals and spaces it is typed with. */
+  locationCode: Schema.optionalKey(Schema.String),
   /** Only pallets of this customer's parts. */
   customerCode: Schema.optionalKey(Schema.String),
   /** Only finished stock, or only material stock. */
@@ -732,9 +772,25 @@ export class StockRpcs extends RpcGroup.make(
    * the sheet. Moving it to where it already is changes nothing.
    */
   Rpc.make("movePallet", {
-    payload: { palletId: RowId, locationCode: Code },
+    payload: {
+      palletId: RowId,
+      locationCode: Code,
+      /** Where it was last seen (`PalletMove.from`). */
+      from: Schema.optionalKey(Schema.String),
+    },
     success: StockPallet,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference, PalletsMoved]),
+  }),
+  /** `movePallet` for several pallets at once, all or none; also how a move is undone. */
+  Rpc.make("movePallets", {
+    payload: {
+      moves: Schema.Array(PalletMove).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(MAX_PALLET_MOVES),
+      ),
+    },
+    success: Schema.Array(StockPallet),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference, PalletsMoved]),
   }),
   /** What the load tags of these pallets say, in the order asked; one that is gone is left out. */
   Rpc.make("listLoadTags", {

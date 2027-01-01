@@ -981,6 +981,11 @@ export const GoodsReceiptLineInput = Schema.Struct({
    * quantity comes in on full pallets and one for the rest; anything else on one pallet.
    */
   pallets: Schema.optionalKey(Schema.Array(GoodsReceiptPalletInput)),
+  /**
+   * The stock location the goods are put in, for each pallet that names none of its own; left
+   * out, the main warehouse. Not for board, which is kept by the sheet, or lines never stocked.
+   */
+  locationCode: Schema.optionalKey(Code),
   /** Tooling lines only, and required on them: what the receiver checked. */
   tooling: Schema.optionalKey(ToolingReceiptInput),
 });
@@ -1013,9 +1018,10 @@ export class PurchasablePart extends Schema.Class<PurchasablePart>("PurchasableP
   partNo: Schema.String,
   description: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
-  specNo: ItemNo,
-  versionNo: Schema.Int,
-  latestVersionNo: Schema.Int,
+  /** The item and its versions; `null` for a stocked "Other" part (tape, wrap), which has none. */
+  specNo: Schema.NullOr(ItemNo),
+  versionNo: Schema.NullOr(Schema.Int),
+  latestVersionNo: Schema.NullOr(Schema.Int),
   /** The part's own stock unit. */
   unitCode: Schema.String,
   /** The supplier's price on file: `null` when none, or for staff without `costs.view`. */

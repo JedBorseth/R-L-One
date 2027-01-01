@@ -1,7 +1,8 @@
-import { useAtomSet } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { GoodsReceiptLine, IsoDate, SupplierReturn } from "@rl-one/domain";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, Loader2Icon, PrinterIcon, Undo2Icon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
@@ -31,7 +32,7 @@ import { describeExit } from "@/lib/errors";
 import { date, dateTime, formatMoneyIn, money, qty, todayIso } from "@/lib/format";
 import { returnUnit } from "@/lib/units";
 import { purchasingKey } from "@/rpc/purchasing";
-import { stockKey } from "@/rpc/stock";
+import { partPalletsAtom, stockKey } from "@/rpc/stock";
 import { cancelSupplierReturnAtom, returnToSupplierAtom } from "@/rpc/supplier-invoices";
 
 /** A refusal or error shown in a dialog or form. */
@@ -45,6 +46,29 @@ export function ErrorNote({ message }: { readonly message: string | null }) {
       <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
       <span>{message}</span>
     </div>
+  );
+}
+
+/** Which pallets the goods came in on, and where to go and get them. */
+function WhereTheGoodsAre({
+  partId,
+  palletIds,
+}: {
+  readonly partId: number;
+  readonly palletIds: ReadonlyArray<number>;
+}) {
+  const pallets = AsyncResult.getOrElse(useAtomValue(partPalletsAtom(partId)), () => []);
+  const received = pallets.filter((p) => palletIds.includes(p.id));
+  if (received.length === 0) return null;
+  return (
+    <ul className="grid gap-0.5 text-sm" aria-label="Where the goods are">
+      {received.map((p) => (
+        <li key={p.id}>
+          Pallet <span className="font-mono">#{p.id}</span> at {p.locationCode}: {qty(p.quantity)}{" "}
+          on it
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -77,6 +101,7 @@ export function ReturnToSupplierDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const amount = Number(quantity);
+  const { can } = useAccess();
 
   const run = async () => {
     if (!(amount > 0)) return setError("Enter the quantity going back.");
@@ -134,6 +159,9 @@ export function ReturnToSupplierDialog({
             credit note.
           </DialogDescription>
         </DialogHeader>
+        {open && !retain && line.partId !== null && can("stock.view") && (
+          <WhereTheGoodsAre partId={line.partId} palletIds={line.palletIds} />
+        )}
         <div className="grid gap-4">
           <div className="grid grid-cols-2 gap-3">
             <Field>
