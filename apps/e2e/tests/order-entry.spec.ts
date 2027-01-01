@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
@@ -555,7 +555,7 @@ test("adds lines and a charge to an open order in place, and edits its details",
   );
   await page.getByRole("option").filter({ hasText: "ZZ second box" }).click();
   // Due when the rest of the order is.
-  await expect(line(page, 2).getByLabel("Due date", { exact: true })).toHaveValue(due);
+  await expect(line(page, 2).getByLabel("Due date", { exact: true })).toHaveValue(shownDate(due));
   await fillLine(page, 2, 500, businessDaysFromToday(15));
   await addLine(page, "ZZ third box");
   await line(page, 3).getByLabel("Quantity", { exact: true }).fill("1000");
@@ -798,22 +798,22 @@ test("dates new lines from the order date and makes a new item without leaving t
   await expect(future).toContainText("Required by");
   await addLine(page, "ZZ dated carton");
   const due = line(page, 1).getByLabel("Due date", { exact: true });
-  await expect(due).toHaveValue(await proposed(orderDate));
+  await expect(due).toHaveValue(shownDate(await proposed(orderDate)));
   // The proposed due date follows the order date until someone types one.
   await page.getByLabel("Order date").fill(laterOrderDate);
-  await expect(due).toHaveValue(await proposed(laterOrderDate));
+  await expect(due).toHaveValue(shownDate(await proposed(laterOrderDate)));
   // Required by, at the top, is every line's due date and leaves the order date alone.
   const requiredBy = businessDaysFromToday(12);
   await page.getByLabel("Required by").fill(requiredBy);
-  await expect(due).toHaveValue(requiredBy);
-  await expect(page.getByLabel("Order date")).toHaveValue(laterOrderDate);
+  await expect(due).toHaveValue(shownDate(requiredBy));
+  await expect(page.getByLabel("Order date")).toHaveValue(shownDate(laterOrderDate));
   const typed = businessDaysFromToday(20);
   await due.fill(typed);
   // A line with a due date of its own keeps it.
   await page.getByLabel("Required by").fill(businessDaysFromToday(14));
-  await expect(due).toHaveValue(typed);
+  await expect(due).toHaveValue(shownDate(typed));
   await page.getByLabel("Order date").fill(orderDate);
-  await expect(due).toHaveValue(typed);
+  await expect(due).toHaveValue(shownDate(typed));
   // Whether the job goes to Board decisions shows without opening the line's options.
   await expect(
     line(page, 1).getByRole("checkbox", { name: /^Send for a board decision/ }),
@@ -857,7 +857,7 @@ test("dates new lines from the order date and makes a new item without leaving t
   await expect(line(page, 2).getByLabel("Quantity", { exact: true })).toBeFocused();
   await line(page, 2).getByLabel("Quantity", { exact: true }).fill("250");
   await expect(line(page, 2).getByLabel("Price each")).toHaveValue("2.5");
-  await expect(due).toHaveValue(typed);
+  await expect(due).toHaveValue(shownDate(typed));
   await expect(page.getByRole("heading", { level: 1, name: "New order" })).toBeVisible();
 });
 

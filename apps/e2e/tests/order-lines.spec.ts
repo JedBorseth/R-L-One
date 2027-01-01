@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
+import { postRpc } from "./post-rpc.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { restFollows } from "./shipping-helpers.ts";
@@ -16,10 +17,7 @@ async function rpc<A = unknown>(
   tag: string,
   payload: unknown,
 ): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
+  const response = await postRpc(request, tag, payload);
   const body = await response.text();
   const messages = JSON.parse(body) as Array<{
     _tag: string;

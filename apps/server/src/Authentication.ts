@@ -1,9 +1,11 @@
 import {
   Authentication,
+  businessDate,
   CALLER_HEADER,
   CurrentUser,
   canCall,
   decodeSaidYes,
+  doubtsAboutDates,
   Forbidden,
   isSave,
   permissionNeeded,
@@ -24,7 +26,7 @@ import { isSqlError } from "effect/sql/SqlError";
 import { type CallerVia, callerVia, nameActor } from "./history/session.ts";
 import { savedOnce } from "./SavedAnswers.ts";
 import { Analytics } from "./shared/Analytics.ts";
-import { SaidYes } from "./shared/AskFirst.ts";
+import { askFirst, SaidYes } from "./shared/AskFirst.ts";
 import { afterCommit, runAfterCommit } from "./shared/afterCommit.ts";
 import { ChangeNotices } from "./watching/ChangeNotices.ts";
 
@@ -95,7 +97,8 @@ const recordUse = (user: StaffUser, name: RpcName, via: CallerVia) =>
  * Then checks the call against `RPC_PERMISSIONS`: a user without the permission
  * the RPC needs (including a pending or disabled user, who has none) gets
  * `Forbidden`. An RPC missing from the map is refused too, though the map's type
- * makes that a compile error. A call that saves runs `asActor` the user, and is recorded for usage
+ * makes that a compile error. A save with a date that is probably a slip is asked about
+ * (`DatesAsked.ts`). A call that saves runs `asActor` the user, and is recorded for usage
  * analytics once it has saved (`recordUse`). A save sent again because its answer was lost
  * answers the same again (`savedOnce`).
  */
@@ -104,7 +107,7 @@ export const AuthenticationLive = Layer.effect(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const changes = yield* ChangeNotices;
-    return Authentication.of((effect, { headers, rpc }) => {
+    return Authentication.of((effect, { headers, payload, rpc }) => {
       const raw = headers[STAFF_USER_HEADER];
       const user = raw === undefined ? Option.none<StaffUser>() : decodeStaffUser(raw);
       return Option.match(user, {
@@ -119,7 +122,13 @@ export const AuthenticationLive = Layer.effect(
             );
           }
           const via = callerVia(headers[CALLER_HEADER]);
-          return Effect.provideService(effect, CurrentUser, user).pipe(
+          // Asked once the save has run, so what can't be saved is refused and not asked about; its
+          // transaction undoes it. Every RPC asked about has the question among its own errors.
+          const askAboutDates = askFirst(doubtsAboutDates(name, payload, businessDate())).pipe(
+            Effect.mapError((question) => question as never),
+          );
+          return Effect.tap(effect, () => askAboutDates).pipe(
+            Effect.provideService(CurrentUser, user),
             Effect.provideService(SaidYes, decodeSaidYes(headers[SAID_YES_HEADER])),
             Effect.tap(() => recordUse(user, name, via)),
             isSave(name) ? savedOnce(sql, user, rpc, headers) : identity,

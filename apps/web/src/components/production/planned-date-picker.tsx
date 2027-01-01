@@ -18,6 +18,7 @@ import { useOnScreenAnchor } from "@/hooks/use-on-screen-anchor";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, formatNumber, todayIso } from "@/lib/format";
+import { readDate } from "@/lib/typed-date";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
@@ -28,22 +29,6 @@ import {
   unplanOperationAtom,
 } from "@/rpc/production";
 import { jobBoardStatusQuery } from "@/rpc/queues";
-
-/** "2026-12-28" from a date typed as staff write it: 12/28/26, 12/28/2026 or 2026-12-28. */
-export const parseTypedDate = (text: string): string | null => {
-  const t = text.trim();
-  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
-  const us = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(t);
-  const [y, m, d] = iso
-    ? [Number(iso[1]), Number(iso[2]), Number(iso[3])]
-    : us
-      ? [us[3]!.length === 2 ? 2000 + Number(us[3]) : Number(us[3]), Number(us[1]), Number(us[2])]
-      : [Number.NaN, Number.NaN, Number.NaN];
-  if (!Number.isInteger(y) || m < 1 || m > 12 || d < 1 || d > 31) return null;
-  const date = new Date(Date.UTC(y, m - 1, d));
-  if (date.getUTCMonth() !== m - 1) return null;
-  return date.toISOString().slice(0, 10);
-};
 
 /** The calendar works in local dates; the plan in ISO days. */
 const toLocal = (iso: string) => {
@@ -250,12 +235,13 @@ function PlanForm({
       setMonth(toLocal(iso));
     }
   };
-  const typedDay = parseTypedDate(typed);
-  const typedBad = typed.trim() !== "" && typedDay === null;
+  const typedDate = readDate(typed, today);
+  const typedDay = typedDate?.iso ?? null;
+  const typedBad = typedDate?.problem ?? null;
   const onTyped = (text: string) => {
     setTyped(text);
-    const parsed = parseTypedDate(text);
-    if (parsed !== null) {
+    const parsed = readDate(text, today)?.iso;
+    if (parsed != null) {
       setDay(parsed);
       setAsking(false);
       setMonth(toLocal(parsed));
@@ -341,8 +327,10 @@ function PlanForm({
           placeholder="MM/DD/YY"
           inputMode="numeric"
           autoComplete="off"
-          aria-invalid={typedBad || undefined}
+          aria-invalid={typedBad !== null || undefined}
           onChange={(e) => onTyped(e.target.value)}
+          // "1/15" becomes the whole date, with the year it was given.
+          onBlur={() => typedDay !== null && setTyped(formatDate(typedDay))}
           onKeyDown={(e) => {
             if (e.key === "Enter" && typedDay !== null && changed) {
               e.preventDefault();
@@ -351,7 +339,7 @@ function PlanForm({
           }}
           className="h-8"
         />
-        {typedBad && <span className="text-critical-ink text-xs">Type a date as MM/DD/YY.</span>}
+        {typedBad !== null && <span className="text-critical-ink text-xs">{typedBad}</span>}
       </div>
       <Calendar
         mode="single"

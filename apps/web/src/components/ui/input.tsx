@@ -1,6 +1,7 @@
 import * as React from "react";
+import { DateBox } from "@/components/ui/date-box";
 import { NumberProblem } from "@/components/ui/number-problem";
-import { sayCut } from "@/lib/cut-paste";
+import { answering, PlainInput, type Problems, useProblem } from "@/components/ui/plain-input";
 import {
   asTyped,
   limitProblem,
@@ -10,40 +11,19 @@ import {
   type TypedNumber,
   wasRefused,
 } from "@/lib/typed-number";
-import { SHOW_UNREAD, sayStopped } from "@/lib/unread-number";
-import { cn } from "@/lib/utils";
+import { sayStopped } from "@/lib/unread-number";
 
-/** Sets an input's value as typing would, so React's `onChange` sees it. */
-export const typeInto = (input: HTMLInputElement, value: string) => {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-};
-
-/**
- * A date box takes "26" for the year as the year 26, and every screen then shows it as 2026.
- * Leaving the box, or Enter in it, makes it the year meant.
- */
-const fixYear = (input: HTMLInputElement) => {
-  const short = /^00(\d\d-\d\d-\d\d)$/.exec(input.value);
-  if (short) typeInto(input, `20${short[1]}`);
-};
-
-type InputProps = React.ComponentProps<"input"> & {
-  /**
-   * How a number box reads what is typed. By itself: `type="number"` and `inputMode="decimal"`
-   * or `"numeric"` take a number, whole when `step` is 1. A box for inches says `"size"`, so it
-   * takes "12 1/2" too. A box that reads its own text (a document number, a list) says `"text"`.
-   */
-  readonly reads?: NumberKind | "text" | undefined;
-  /** For a number box: why it can't have that number ("Enter 0 to 95."), or null when it can. */
-  readonly refuses?: ((value: number) => string | null) | undefined;
-  /**
-   * For a number box in a form that says what is wrong itself: told why what is typed can't be
-   * read, null once it can, and whether to say it yet (not while it is still being typed). The
-   * box then shows no message of its own.
-   */
-  readonly onProblem?: ((problem: string | null, say: boolean) => void) | undefined;
-};
+type InputProps = React.ComponentProps<"input"> &
+  Problems & {
+    /**
+     * How a number box reads what is typed. By itself: `type="number"` and `inputMode="decimal"`
+     * or `"numeric"` take a number, whole when `step` is 1. A box for inches says `"size"`, so it
+     * takes "12 1/2" too. A box that reads its own text (a document number, a list) says `"text"`.
+     */
+    readonly reads?: NumberKind | "text" | undefined;
+    /** For a number box: why it can't have that number ("Enter 0 to 95."), or null when it can. */
+    readonly refuses?: ((value: number) => string | null) | undefined;
+  };
 
 const kindOf = ({ reads, type, inputMode, step }: InputProps): NumberKind | null => {
   if (reads !== undefined) return reads === "text" ? null : reads;
@@ -55,59 +35,13 @@ const kindOf = ({ reads, type, inputMode, step }: InputProps): NumberKind | null
 function Input(props: InputProps) {
   const kind = kindOf(props);
   const { reads: _reads, refuses, onProblem, ...rest } = props;
+  if (props.type === "date") return <DateBox {...rest} onProblem={onProblem} />;
   return kind === null ? (
     <PlainInput {...rest} />
   ) : (
     <TypedNumberInput {...rest} kind={kind} refuses={refuses} onProblem={onProblem} />
   );
 }
-
-function PlainInput({
-  className,
-  type,
-  onBlur,
-  onKeyDown,
-  onPaste,
-  ...props
-}: React.ComponentProps<"input">) {
-  const isDate = type === "date";
-  return (
-    <input
-      type={type}
-      onBlur={(event) => {
-        if (isDate) fixYear(event.currentTarget);
-        onBlur?.(event);
-      }}
-      onKeyDown={(event) => {
-        if (isDate && event.key === "Enter") fixYear(event.currentTarget);
-        onKeyDown?.(event);
-      }}
-      onPaste={(event) => {
-        sayCut(event);
-        onPaste?.(event);
-      }}
-      data-slot="input"
-      className={cn(
-        "h-(--control-h) w-full min-w-0 rounded-md border border-input bg-transparent px-(--control-px) py-(--control-py) text-base shadow-xs transition-[color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30",
-        "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-        "aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-/** `target` with some of its properties answered differently; the rest is the real thing. */
-const answering = <T extends object>(target: T, answers: Readonly<Record<string, unknown>>): T =>
-  new Proxy(target, {
-    get: (own, key) => {
-      if (typeof key === "string" && key in answers) return answers[key];
-      const value: unknown = Reflect.get(own, key, own);
-      return typeof value === "function" ? value.bind(own) : value;
-    },
-    set: (own, key, value) => Reflect.set(own, key, value, own),
-  });
 
 /** The event as a screen sees it: its box holds the number plainly, whatever way it was typed. */
 const asRead = <E extends React.SyntheticEvent<HTMLInputElement>>(
@@ -167,18 +101,8 @@ function TypedNumberInput({
     const why = now?.problem === null ? refuses?.(now.value) : undefined;
     return why ? { value: null, text, problem: why } : now;
   };
-  const box = React.useRef<HTMLInputElement | null>(null);
-  const setBox = React.useCallback(
-    (node: HTMLInputElement | null) => {
-      box.current = node;
-      if (typeof ref === "function") return ref(node);
-      if (ref) ref.current = node;
-    },
-    [ref],
-  );
   const problemId = React.useId();
   const [draft, setDraft] = React.useState<Draft | null>(null);
-  const [left, setLeft] = React.useState(false);
   const held = Array.isArray(value) ? undefined : value;
   const controlled = held !== undefined;
   const live = draft !== null && (!controlled || isLive(draft, held));
@@ -210,24 +134,8 @@ function TypedNumberInput({
     type === "number" && !off && read?.problem === null
       ? limitProblem(read.value, { min, max, step: kind === "size" ? "any" : step })
       : null;
-  if (left && problem === null) setLeft(false);
+  const { box, setBox, setLeft, say } = useProblem({ ref, problem, limit, onProblem });
 
-  React.useLayoutEffect(() => {
-    // A form refuses to be sent while this is set, as it does for the browser's number box.
-    box.current?.setCustomValidity(problem ?? limit ?? "");
-  }, [problem, limit]);
-  React.useLayoutEffect(() => {
-    onProblem?.(problem, left);
-  }, [problem, left, onProblem]);
-  React.useEffect(() => {
-    const node = box.current;
-    if (node === null || problem === null) return;
-    const show = () => setLeft(true);
-    node.addEventListener(SHOW_UNREAD, show);
-    return () => node.removeEventListener(SHOW_UNREAD, show);
-  }, [problem]);
-
-  const marked = left && problem !== null && onProblem === undefined;
   return (
     <>
       <PlainInput
@@ -244,8 +152,8 @@ function TypedNumberInput({
         })}
         {...(controlled && { value: shown })}
         data-unread={problem ?? undefined}
-        aria-invalid={marked || ariaInvalid}
-        aria-describedby={marked ? problemId : describedBy}
+        aria-invalid={say !== null || ariaInvalid}
+        aria-describedby={say !== null ? problemId : describedBy}
         onInvalid={(event) => {
           // The browser says why a form was not sent beside the box, but not for one out of sight.
           const node = event.currentTarget;
@@ -277,7 +185,7 @@ function TypedNumberInput({
           onKeyDown?.(given && now?.problem ? event : asRead(event, now));
         }}
       />
-      {marked && <NumberProblem id={problemId} box={box} text={problem} />}
+      {say !== null && <NumberProblem id={problemId} box={box} text={say} />}
     </>
   );
 }

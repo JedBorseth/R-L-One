@@ -20,6 +20,7 @@ import {
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { PurchaseOrderSendMethod } from "./Purchasing.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * Supplier quote requests (OrderlineBOX `PCKt001dq` on a spec's pricing, printed by Supplier
@@ -371,7 +372,14 @@ export class SupplierRequestRpcs extends RpcGroup.make(
       keepPrices: Schema.optionalKey(Schema.Boolean),
     },
     success: SupplierRequestOrder,
-    error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed, Forbidden]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      UnknownReference,
+      InvalidState,
+      ValidationFailed,
+      Forbidden,
+    ]),
   }),
   Rpc.make("cancelSupplierRequest", {
     payload: { requestNo: PositiveInt },

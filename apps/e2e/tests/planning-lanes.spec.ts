@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { addDays, businessDaysFromToday } from "./dates.ts";
+import { addDays, businessDaysFromToday, shownDate } from "./dates.ts";
 import { drop } from "./drag.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
@@ -148,7 +148,7 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, reques
     `${machineCode}'s lane, before another job`,
   );
   const again = page.getByRole("dialog", { name: `Plan job ${second} on ${machineCode}` });
-  await expect(again.getByLabel("Day")).toHaveValue(day);
+  await expect(again.getByLabel("Day")).toHaveValue(shownDate(day));
   await again.getByRole("button", { name: /^Plan on / }).click();
   await expect.poll(() => jobsIn(lane)).toEqual([String(second), String(first)]);
 

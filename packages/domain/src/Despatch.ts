@@ -55,6 +55,7 @@ import { ItemNo } from "./ItemNumber.ts";
 import { despatchStatuses } from "./literals.ts";
 import { OrderDateReason } from "./OrderDates.ts";
 import { EmailOutcome } from "./Quote.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * Despatch: ship finished stock against open order lines of one customer. A despatch note
@@ -1290,6 +1291,7 @@ export class DespatchRpcs extends RpcGroup.make(
     payload: CreateDespatchPayload,
     success: DespatchDetail,
     error: Schema.Union([
+      NeedsConfirming,
       NotFound,
       InvalidState,
       ValidationFailed,
@@ -1335,7 +1337,7 @@ export class DespatchRpcs extends RpcGroup.make(
   Rpc.make("correctDespatch", {
     payload: CorrectDespatchPayload,
     success: DespatchDetail,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+    error: Schema.Union([NeedsConfirming, NotFound, InvalidState, ValidationFailed]),
   }),
   Rpc.make("setDespatchDelivery", {
     payload: SetDespatchDeliveryPayload,
@@ -1473,7 +1475,7 @@ export class DespatchRpcs extends RpcGroup.make(
   Rpc.make("createDraftDespatch", {
     payload: CreateDraftDespatchPayload,
     success: DraftDespatch,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed, OverShipment]),
+    error: Schema.Union([NeedsConfirming, NotFound, InvalidState, ValidationFailed, OverShipment]),
   }),
   Rpc.make("listDraftDespatches", {
     payload: ListDraftDespatchesPayload,
@@ -1493,6 +1495,7 @@ export class DespatchRpcs extends RpcGroup.make(
     payload: ConfirmDraftDespatchPayload,
     success: DespatchDetail,
     error: Schema.Union([
+      NeedsConfirming,
       NotFound,
       InvalidState,
       ValidationFailed,

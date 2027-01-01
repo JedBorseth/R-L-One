@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { businessDaysFromToday, shownDate } from "./dates.ts";
 import {
   boardOnFile,
   newCustomer,
@@ -75,7 +75,9 @@ test("two people on one order keep each other's changes, and choose where both c
   // They change the date: it comes into the open form, and what was typed stays.
   const theirDate = businessDaysFromToday(-3);
   await rpc(request, "updateSalesOrder", { orderNo, orderDate: theirDate });
-  await expect(dialog.getByLabel("Order date")).toHaveValue(theirDate, { timeout: 30_000 });
+  await expect(dialog.getByLabel("Order date")).toHaveValue(shownDate(theirDate), {
+    timeout: 30_000,
+  });
   await expect(instructions).toHaveValue("ZZ mine");
 
   // They write instructions too: neither is thrown away until somebody says which.

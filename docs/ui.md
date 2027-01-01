@@ -347,6 +347,17 @@ refusal: it stays until it is put right.
 a `NumberField` shows that before anything its form asks of the number. Give a box that takes a
 number but is a `TextField` an `inputMode` or `reads="size"`, so it does too.
 
+**Dates are typed as staff write them.** `<Input type="date">` (or a `TextField` with
+`type="date"`) is a text box of our own (`components/ui/date-box.tsx`) with the browser's calendar
+behind its icon. Chromium's own date box ignores the "/" and waits for a second digit after a "1",
+so 1/15/27 typed in it was November 5. Ours reads 1/15/27, 1/15/2027, 1-15-27, 1.15.27, 011527 and
+1/15 (`lib/typed-date.ts`); a date without a year takes the year nearest to today, shown in grey as
+it is typed. The screen's `onChange` gets an ISO date, or "" once the box is emptied, and nothing
+while a date is half typed or could still become another: that waits for Enter or for leaving the
+box. So don't check in `onChange` whether the date is whole, and never use a bare
+`<input type="date">`. A date left half typed says "Finish the date" and stops a main button, as a
+number does. `DateInput` is the same box for a date kept in the page's address.
+
 **Messages keep off the buttons.** Messages show in the bottom-right corner. The one that says
 which box stopped a button picks its place with `messagePlace` (`lib/unread-number.ts`), so it
 covers neither that button nor the box. Don't send one to the top of the window: page headers

@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, expect, test } from "@playwright/test";
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
-import { addDays, businessDaysFromToday } from "./dates.ts";
+import { addDays, businessDaysFromToday, shownDate } from "./dates.ts";
 import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -63,6 +63,9 @@ async function openDate(request: APIRequestContext) {
   const from = current && current.startsOn > today ? current.startsOn : today;
   return addDays(from, 400);
 }
+
+/** The bills are dated far ahead (`openDate`), which is asked about. */
+const sayYes = (page: Page) => page.getByRole("button", { name: "Yes, save it" }).click();
 
 test("returns goods to the supplier from the receipt, and the PO line is expected again", async ({
   page,
@@ -157,6 +160,7 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   await expect(page.getByTestId("allocation-totals")).toContainText("$25.40");
   await page.getByRole("checkbox", { name: "Accept the difference from the PO prices" }).click();
   await page.getByRole("button", { name: "Allocate invoice" }).click();
+  await sayYes(page);
 
   await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible({
     timeout: 30_000,
@@ -297,7 +301,7 @@ test("keys a bill to its accounts, corrects it, and posts it with another by due
   await page.getByLabel("Supplier invoice no.").fill(invoiceNo);
   const invoiceDate = await openDate(request);
   await page.getByLabel("Invoice date").fill(invoiceDate);
-  await expect(page.getByLabel("Due date")).toHaveValue(addDays(invoiceDate, 30));
+  await expect(page.getByLabel("Due date")).toHaveValue(shownDate(addDays(invoiceDate, 30)));
   await page.getByRole("checkbox", { name: `Allocate GRN ${r.grnNo} line 1` }).click();
   await expect(page.getByLabel(`Expense account, GRN ${r.grnNo} line 1`)).toHaveValue("ZZ5000");
   await page.getByRole("button", { name: "Add charge" }).click();
@@ -307,6 +311,7 @@ test("keys a bill to its accounts, corrects it, and posts it with another by due
   await expect(page.getByLabel("Expense account, charge 1")).toHaveValue("ZZ5400");
   await page.getByLabel("Charge value, 1").fill("15");
   await page.getByRole("button", { name: "Allocate invoice" }).click();
+  await sayYes(page);
   await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible({
     timeout: 30_000,
   });
@@ -384,6 +389,7 @@ test("bills a PO's charge and its duty with tax, and records the supplier's cred
   // 25.00 of goods and the 5.00, and a tenth of both.
   await expect(page.getByTestId("allocation-totals")).toContainText("$33.00");
   await page.getByRole("button", { name: "Allocate invoice" }).click();
+  await sayYes(page);
   await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible({
     timeout: 30_000,
   });
@@ -622,6 +628,7 @@ test("leaves out a retired tax code the supplier still has, and says so", async 
   await page.getByRole("option", { name: new RegExp(`^${taxCode}`) }).click();
   await expect(page.getByTestId("allocation-totals")).toContainText("$27.50");
   await page.getByRole("button", { name: "Allocate invoice" }).click();
+  await sayYes(page);
   await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible({
     timeout: 30_000,
   });

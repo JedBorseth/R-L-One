@@ -19,6 +19,7 @@ import {
 } from "./Common.ts";
 import { InvoiceStatus } from "./Invoice.ts";
 import { customerReturnDispositions, customerReturnReasons } from "./literals.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * Customer returns (docs/quote-to-invoice-gaps.md 5.10): goods a customer sends back against
@@ -237,7 +238,7 @@ export class CustomerReturnRpcs extends RpcGroup.make(
      * issued, the despatch has no invoice, the
      * invoice is not issued (or is void), or more is credited than is left to credit.
      */
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+    error: Schema.Union([NeedsConfirming, NotFound, InvalidState, ValidationFailed]),
   }),
   Rpc.make("linkCustomerReturnCredit", {
     payload: {

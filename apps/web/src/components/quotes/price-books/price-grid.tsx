@@ -3,6 +3,7 @@ import { XIcon } from "lucide-react";
 import { Fragment, memo, useEffect, useRef } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
 import { OneLine } from "@/components/one-line";
+import { Input } from "@/components/ui/input";
 import type { PriceTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { BlurCell, NumCell, SelectCell, TextCell } from "./cells";
@@ -223,7 +224,7 @@ const GradeRow = memo(function GradeRow({
       {quoted && (
         <td className="py-1">
           {g.quoted && (
-            <input
+            <Input
               type="date"
               aria-label={`${g.label} price good until`}
               value={g.goodUntil ?? ""}
@@ -233,7 +234,7 @@ const GradeRow = memo(function GradeRow({
                   until === "" ? cur : { ...cur, goodUntil: until as IsoDate },
                 );
               }}
-              className="border-input bg-background h-8 rounded-md border px-1.5 text-xs compact:h-(--control-h-sm)"
+              className="bg-background h-8 w-28 px-1.5 text-xs md:text-xs"
             />
           )}
         </td>

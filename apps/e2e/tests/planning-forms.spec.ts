@@ -4,8 +4,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { newJob, rpc } from "./print-helpers.ts";
 
 /**
- * Planning keeps what people type: the daily tasks sheet with two planners on it, dates typed
- * into the filters, and labels printed only for quantities that can be read. Every record is a
+ * Planning keeps what people type: the daily tasks sheet with two planners on it, and labels printed only for quantities that can be read. Every record is a
  * made-up ZZ one.
  */
 test.use({ storageState: STAFF_STATE, viewport: { width: 1400, height: 1000 } });
@@ -51,19 +50,6 @@ test("two planners on one daily tasks sheet don't wipe each other's changes", as
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   expect((await keptOn(request, day)).sheet?.people[0]?.operator).toBe("ZZ Mine");
   await rpc(request, "clearDailyTasks", { day });
-});
-
-test("a whole date can be typed into a report's filter", async ({ page }) => {
-  await page.goto("/reports/oee");
-  const from = page.getByLabel("From", { exact: true });
-  await expect(from).toBeVisible({ timeout: 30_000 });
-  await page.waitForLoadState("networkidle");
-  await from.click();
-  await page.keyboard.press("ArrowLeft");
-  await page.keyboard.press("ArrowLeft");
-  await page.keyboard.type("11152026", { delay: 60 });
-  await expect(from).toHaveValue("2026-11-15");
-  await expect(page).toHaveURL(/2026-11-15/);
 });
 
 test("labels ahead of production are not printed on a guess", async ({ page, request }) => {
