@@ -2631,8 +2631,8 @@ Stop books the hours, the operator is picked each time and downtime must have a 
   notes say no overruns. It is never refused: the operator picks why it is right, and the reason is
   kept in the booking's notes. Who may say so is the owner's decision; today it is any operator.
 - A clock that looks forgotten (over three times what was planned and over two hours; a run with
-  no speed over eight hours; any clock over twelve hours, or on since an earlier day) shows the
-  time it is about to book and takes a correction, never above what it counted
+  no speed over eight hours; any clock over twelve hours, or over eight and on since an earlier
+  day, so a night shift isn't asked at midnight) shows the time it is about to book and takes a correction, never above what it counted
   (`stopTimer.workedMinutes`, `apps/web/src/components/floor/long-clock.ts`). The next timer still
   starts when the button is pressed, so the time between is booked to nobody.
 - A job whose order has shipped in full is listed after the day's work and is nobody's next job.

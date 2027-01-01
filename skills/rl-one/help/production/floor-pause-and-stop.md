@@ -65,10 +65,11 @@ book it. The reason goes in the booking's notes, where the office sees it.
 
 ## The clock was left running
 
-When a clock has run far longer than planned, past a full shift, or since an earlier day, the
-tablet asks before it books the time: "Did the setup really take 6 h 20 min?" Type how long it
+When a clock has run far longer than planned, past a full shift, or overnight for more than 8
+hours, the tablet asks before it books the time: "Did the setup really take 6 h 20 min?" Type how long it
 really took, or press **As planned** or **The clock**. The button says what will be booked
 ("Book 45 min"). The next clock still starts now. **Stop for now** does not ask.
+Running past midnight on a night shift is not asked about by itself.
 
 ## Another screen already booked it
 
