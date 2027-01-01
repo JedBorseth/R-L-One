@@ -62,7 +62,8 @@ export const watchEdits = (area: Element, onEdit: () => void, onSave: () => void
 /**
  * Why a form could not be saved, shown by its buttons. Every form shows its refusals with this:
  * one goes as soon as the form is edited, since it is about what was there before, and comes back
- * if the next save is refused too.
+ * if the next save is refused too. Each time it scrolls itself into view: on a long form it can be
+ * past what shows, and the save would seem to do nothing.
  */
 export function Refusal({
   message,
@@ -79,6 +80,8 @@ export function Refusal({
   const note = useRef<HTMLDivElement>(null);
   const [about, setAbout] = useState(message);
   const [edited, setEdited] = useState(false);
+  /** Presses of a save, so one refused in the same words shows its reason again. */
+  const [saves, setSaves] = useState(0);
   if (about !== message) {
     setAbout(message);
     setEdited(false);
@@ -88,17 +91,25 @@ export function Refusal({
     return watchEdits(
       areaOf(note.current),
       () => setEdited(true),
-      () => setEdited(false),
+      () => {
+        setEdited(false);
+        setSaves((n) => n + 1);
+      },
     );
   }, [message]);
-  if (!message || (edited && about === message)) return null;
+  const shown = Boolean(message) && !(edited && about === message);
+  // On each save too: one refused in the same words changes nothing else here.
+  useLayoutEffect(() => {
+    if (shown) note.current?.scrollIntoView({ block: "nearest" });
+  }, [shown, message, saves]);
+  if (!shown) return null;
   return (
     <div
       ref={note}
       id={id}
       role="alert"
       className={cn(
-        "text-sm",
+        "scroll-my-4 text-sm",
         plain
           ? "text-critical-ink"
           : "bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5",

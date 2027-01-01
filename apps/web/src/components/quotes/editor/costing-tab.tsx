@@ -58,6 +58,7 @@ export function CostingTab({
     () => quoteBoards(quote.quoteType, run.inputs as BaseInputs),
     [quote.quoteType, run.inputs],
   );
+  const overs = oversWordOf(quote.quoteType, run.inputs);
   const sheets = result.columns.some((c) => c.orderSheets.length > 0);
   return (
     <>
@@ -89,12 +90,9 @@ export function CostingTab({
       {sheets && (
         <Panel
           title="Sheets to order"
-          description="From the board supplier, with overs; for the order, never on the quote"
+          description={`From the board supplier, with ${overs}; for the order, never on the quote`}
         >
-          <SheetsToOrder
-            columns={result.columns}
-            overs={oversWordOf(quote.quoteType, run.inputs)}
-          />
+          <SheetsToOrder columns={result.columns} overs={overs} />
         </Panel>
       )}
       {stockSheets}
