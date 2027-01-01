@@ -2,7 +2,7 @@ import type { SalesOrderStatus, SalesOrderType } from "@rl-one/domain";
 import { CircleCheckIcon, CircleDashedIcon, CircleSlashIcon } from "lucide-react";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
-import { daysBetween, todayIso } from "@/lib/format";
+import { daysBetween, formatInteger, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const statusTone: Record<SalesOrderStatus, Tone> = {
@@ -30,12 +30,15 @@ export function OrderStatusBadge({
   status,
   late,
   undelivered = false,
+  closedShort = false,
 }: {
   readonly status: SalesOrderStatus;
   /** An open order or line past its due date shows as late. */
   readonly late?: boolean;
   /** Not all that shipped arrived (`SalesOrder.undelivered`). */
   readonly undelivered?: boolean;
+  /** The line ended with some of it never to ship (`isClosedShort`). */
+  readonly closedShort?: boolean;
 }) {
   if (status === "complete" && undelivered) {
     return (
@@ -44,6 +47,7 @@ export function OrderStatusBadge({
       </StatusBadge>
     );
   }
+  if (closedShort) return <StatusBadge tone="neutral">{CLOSED_SHORT}</StatusBadge>;
   if (status === "open" && late) return <StatusBadge tone="warning">Late</StatusBadge>;
   return <StatusBadge tone={statusTone[status]}>{orderStatusLabel[status]}</StatusBadge>;
 }
@@ -64,9 +68,26 @@ export const orderStatusText = (order: {
     ? NOT_ALL_DELIVERED
     : orderStatusLabel[order.status];
 
+interface ShippedLine {
+  readonly status: SalesOrderStatus;
+  readonly quantity: number;
+  readonly despatchedQty: number;
+}
+
+/** What a line says in place of Complete when it was closed with less shipped than was ordered. */
+const CLOSED_SHORT = "Closed short";
+
+/** The line is closed with some of it never to ship: nothing is outstanding, but not all shipped. */
+export const isClosedShort = (line: ShippedLine) =>
+  line.status === "complete" && line.despatchedQty < line.quantity;
+
+/** "100 of 125": how much of a line closed short shipped. */
+export const shippedOf = (line: Omit<ShippedLine, "status">) =>
+  `${formatInteger(line.despatchedQty)} of ${formatInteger(line.quantity)}`;
+
 /** What `OrderStatusBadge` says of a line, for sorting and the CSV. */
-export const orderLineStatusText = (line: Parameters<typeof isLateLine>[0]) =>
-  isLateLine(line) ? "Late" : orderStatusLabel[line.status];
+export const orderLineStatusText = (line: Parameters<typeof isLateLine>[0] & ShippedLine) =>
+  isLateLine(line) ? "Late" : isClosedShort(line) ? CLOSED_SHORT : orderStatusLabel[line.status];
 
 export const orderTypeLabel: Record<SalesOrderType, string> = {
   sales_and_works: "Make & sell",

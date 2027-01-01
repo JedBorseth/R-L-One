@@ -42,10 +42,18 @@ export interface DayInfo {
   readonly hours: number;
   /** A catch-up or overtime day: plannable by hand, skipped by suggestions and pushes. */
   readonly catchUp: boolean;
+  /** The day is closed because it is marked a holiday, rather than outside the working week. */
+  readonly holiday?: boolean;
 }
 
+/** Work can be planned on the day by hand: it has hours, a catch-up day's included. */
+export const isOpenDay = (info: DayInfo) => info.hours > 0;
+
 /** A normal working day: hours, and not a catch-up day. */
-export const isNormalDay = (info: DayInfo) => info.hours > 0 && !info.catchUp;
+export const isNormalDay = (info: DayInfo) => isOpenDay(info) && !info.catchUp;
+
+/** The machine code `CalendarView.day` takes for the plant's own calendar, no machine's. */
+export const PLANT = "";
 
 const CLOSED: DayInfo = { hours: 0, catchUp: false };
 
@@ -95,7 +103,7 @@ export const previousNormalDay = (
  * then (a catch-up day included), else the next normal working day.
  */
 export const plannableDay = (view: CalendarView, machineCode: string, day: IsoDate): IsoDate =>
-  view.day(machineCode, day).hours > 0 ? day : nextNormalDay(view, machineCode, day);
+  isOpenDay(view.day(machineCode, day)) ? day : nextNormalDay(view, machineCode, day);
 
 const WeekRow = Schema.Struct({
   machineCode: Schema.NullOr(Schema.String),
@@ -109,6 +117,7 @@ const CalendarRow = Schema.Struct({
   day: Schema.String,
   hours: Schema.Number,
   catchUp: Schema.Boolean,
+  holiday: Schema.Boolean,
 });
 const decodeCalendarRows = Schema.decodeUnknownEffect(Schema.Array(CalendarRow));
 const decodeWorkingWeek = Schema.decodeUnknownEffect(WorkingWeek);
@@ -190,7 +199,8 @@ export class ProductionCalendar extends Context.Service<
             `.pipe(Effect.flatMap(decodeWeekRows), Effect.orDie),
             sql`
               SELECT machine_code AS "machineCode", day::text AS day, hours::float8 AS hours,
-                     catch_up AS "catchUp"
+                     catch_up AS "catchUp",
+                     coalesce(day_class = 'holiday', false) AND hours = 0 AS holiday
               FROM calendar_days
               WHERE ${owner} AND day BETWEEN ${from}::date AND ${to}::date
             `.pipe(Effect.flatMap(decodeCalendarRows), Effect.orDie),
@@ -203,7 +213,11 @@ export class ProductionCalendar extends Context.Service<
         }
         const dated = new Map<string, DayInfo>();
         for (const r of rows) {
-          dated.set(`${r.machineCode ?? ""}|${r.day}`, { hours: r.hours, catchUp: r.catchUp });
+          dated.set(`${r.machineCode ?? PLANT}|${r.day}`, {
+            hours: r.hours,
+            catchUp: r.catchUp,
+            ...(r.holiday ? { holiday: true } : {}),
+          });
         }
         const day = (machineCode: string, iso: string): DayInfo => {
           const dow = isoWeekday(iso);

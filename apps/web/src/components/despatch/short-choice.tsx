@@ -1,3 +1,4 @@
+import type { DraftDespatchLine } from "@rl-one/domain";
 import { useId } from "react";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -6,6 +7,12 @@ import { BilledAheadShort } from "./billed-ahead-short";
 
 /** What becomes of the rest of a line that ships short: it follows, or it never ships. */
 export type Rest = "follows" | "closed";
+
+/** What was said of the rest when the line was drafted; undefined when nobody was asked. */
+export const draftedRest = (
+  line: Pick<DraftDespatchLine, "completeLine" | "restFollows">,
+): Rest | undefined =>
+  line.completeLine ? "closed" : line.restFollows === true ? "follows" : undefined;
 
 /** What there is to bring the rest of a line that ships short. */
 export interface RestSource {

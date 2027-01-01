@@ -75,6 +75,7 @@ import { hasSchedule, outstandingDeliveries, shipmentDueOn } from "../sales/deli
 import { REST_JOB, REST_PO } from "../sales/lineRest.ts";
 import { OpenOrderIncreases } from "../sales/OpenOrderIncreases.ts";
 import { PART_PAID, PREPAYMENT_DUE } from "../sales/prepayment.ts";
+import { recordClosedShort } from "../sales/recordClosedShort.ts";
 import { actorId } from "../shared/Actor.ts";
 import { holdAfterCommit } from "../shared/afterCommit.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
@@ -1958,6 +1959,7 @@ export class DespatchService extends Context.Service<
                       status = CASE WHEN ${closes} THEN 'complete' ELSE status END
                   WHERE id = ${line.id}
                 `.pipe(Effect.orDie);
+                if (closes) yield* recordClosedShort(sql, line.id);
                 shipped.push({
                   despatchLineId: despatchLine!.id,
                   line,

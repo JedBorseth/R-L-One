@@ -1081,8 +1081,13 @@ export class OrderLineJob extends Schema.Class<OrderLineJob>("OrderLineJob")({
   boardAfterLineDue: Schema.NullOr(IsoDate),
   /** The job's last step still to do is planned after the job is due; null when it is in time. */
   lateFinish: Schema.optionalKey(Schema.NullOr(LateFinish)),
-  /** The plant is closed all day on the job's due date, by the production calendar. */
+  /**
+   * The machine of the job's last step is closed on its due date (the plant, for a job with no step
+   * of ours), by the calendar planning goes by: a holiday, or a day outside the working week.
+   */
   dueClosed: Schema.optionalKey(Schema.NullOr(Schema.Literals(["closed", "holiday"]))),
+  /** That machine's name when the plant itself works that day; null otherwise. */
+  dueClosedMachine: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** The order line has shipped in full, whatever became of the job. */
   orderShipped: Schema.optionalKey(Schema.Boolean),
 }) {}

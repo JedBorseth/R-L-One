@@ -59,6 +59,7 @@ import {
 import { changeLinkedLines, linkedPurchaseLines, previewLines } from "./linkedPurchases.ts";
 import { OrderPriceCuts, type PriceCut } from "./OrderPriceCuts.ts";
 import { OrderPricing, type PriceOnFile, type PriceQuery, samePrice } from "./OrderPricing.ts";
+import { recordClosedShort } from "./recordClosedShort.ts";
 
 const LineRow = Schema.Struct({
   id: Schema.Int,
@@ -970,10 +971,10 @@ export class OrderLineAmendments extends Context.Service<
               "it has call-offs still to deliver: change them before closing it short",
             );
           }
-          const job = yield* jobs.progressOfLine(line.id);
           yield* sql`
             UPDATE sales_order_lines SET status = 'complete' WHERE id = ${line.id}
           `.pipe(Effect.orDie);
+          yield* recordClosedShort(sql, line.id);
           yield* closeLineJob(
             { sql, ledger, jobs, kits },
             {
@@ -983,24 +984,6 @@ export class OrderLineAmendments extends Context.Service<
               madeStock: input.madeStock,
             },
           );
-          const short = Math.round((line.quantity - line.despatchedQty) * 100) / 100;
-          yield* sql`
-            INSERT INTO sales_order_line_amendments ${sql.insert({
-              sales_order_line_id: line.id,
-              amended_by: yield* actorId,
-              old_quantity: line.quantity,
-              new_quantity: line.quantity,
-              old_due_on: line.dueOn,
-              new_due_on: line.dueOn,
-              old_price: line.price,
-              new_price: line.price,
-              price_option: "keep",
-              old_cost_price: line.costPrice,
-              new_cost_price: line.costPrice,
-              wo_no: job?.woNo ?? null,
-              note: `Closed ${short.toLocaleString("en-CA")} short of ${line.quantity.toLocaleString("en-CA")}`,
-            })}
-          `.pipe(Effect.orDie);
           yield* closeFinishedOrder(line.orderNo);
           return line.orderNo;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));

@@ -30,7 +30,13 @@ When the rest will never be made or shipped, pick **Close the line … short** u
 before **Ship and invoice**. Example: ZZ1001 ordered 1,000 and 950 came off the machine: ship
 950 and pick **Close the line 50 short: the rest never ships**. The line is finished, the BOL says **Complete**, and it leaves
 Ready to ship, Delivery requirements and Outstanding orders. The order still shows the 1,000
-ordered. **Confirm shipment…** on a [draft](draft-despatch-notes.md) asks the same.
+ordered, and says "950 of 1,000 shipped, closed short"; the line's status is **Closed short**, and its
+history says "Closed 50 short of 1,000". The customer's
+[order-status page](../sales/order-status-links.md) says "950 of 1,000 shipped, and no more to come".
+
+**Confirm shipment…** on a [draft](draft-despatch-notes.md) shows what was picked when the draft was
+made, under **The rest** on the draft's page: change it there if it is no longer so. It asks only when
+nobody has said.
 
 If some of what won't ship was [billed ahead](raise-a-manual-invoice.md#invoice-from-an-open-order),
 the dialog says how many. Accounts then find it under
@@ -38,8 +44,8 @@ the dialog says how many. Accounts then find it under
 
 **Left one open that should have closed?** On the order, open the line's menu → **Close the rest
 short…** (needs `orders.edit`). Its job is completed as it stands, or cancelled if nobody started it.
-It asks where boxes already made go and whether board on order is cancelled. The quantity ordered
-stays on the line, and its history says "Closed 50 short of 1,000".
+It asks where boxes already made go and whether board on order is cancelled. The order then says the
+same as when the line is closed on the BOL.
 
 While a line is open with nothing in stock and no job or PO to bring the rest, the customer's
 [order-status page](../sales/order-status-links.md) says "To be confirmed", not a date.

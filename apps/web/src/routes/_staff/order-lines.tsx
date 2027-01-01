@@ -11,6 +11,7 @@ import { ItemFlags } from "@/components/item-flags";
 import { JobLink, OrderRef, PartLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine, wrapsWithin } from "@/components/one-line";
 import {
+  isClosedShort,
   isLateLine,
   OrderStatusBadge,
   orderLineStatusText,
@@ -149,7 +150,9 @@ const columnsOf = (
   },
   {
     header: "Status",
-    cell: (l) => <OrderStatusBadge status={l.status} late={isLateLine(l)} />,
+    cell: (l) => (
+      <OrderStatusBadge status={l.status} late={isLateLine(l)} closedShort={isClosedShort(l)} />
+    ),
     sort: orderLineStatusText,
     csv: orderLineStatusText,
   },

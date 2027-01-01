@@ -1642,12 +1642,16 @@ closes short. Neither is picked for the shipper. It does not ask while
 other call-offs of the line are still to deliver, which closing it would drop; the server refuses
 that too. A line left open can be closed later from its menu on the order (**Close the rest
 short…**, `closeOrderLineShort`), which ends its job as cancelling the line would, keeps the quantity
-ordered, and records it in the line's history. While a line is open with nothing in stock and nothing
+ordered, and records it in the line's history, as closing it on the BOL does (`recordClosedShort`).
+A line closed short says so wherever it would read Complete or 100% shipped ("100 of 125 shipped,
+closed short"), and the customer's page says that no more is to come. While a line is open with nothing in stock and nothing
 coming, the customer's page says "To be confirmed" for the rest, not the line's due date. The shipper can type a customer PO only on a line that has none; one it has is changed on
 the order, by someone who may edit orders. The PO is saved on the order line in the shipment's
 own transaction, so the BOL and its invoice carry it, and on the order as well when it is the
 only line, so the order list finds it. On a draft it is saved at once and stays
-if the draft is cancelled, because it is the order's fact, not the draft's.
+if the draft is cancelled, because it is the order's fact, not the draft's. The draft keeps what was
+said of the rest too (`restFollows`), so confirming it shows that answer, to change if need be, and
+asks only when nobody has said.
 
 Why: a run often comes out a little short, and the line would stay open and owed until somebody
 amended the order. As a tick it was missed, and the order stayed open by accident. A missing PO is found when the goods go out, but overwriting one on file

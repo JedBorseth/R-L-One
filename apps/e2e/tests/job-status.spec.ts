@@ -129,3 +129,38 @@ test("shows the job as a status table: facts, a row a step, and which steps are 
   await expect(rows.nth(1)).toContainText("Complete");
   await expect(rows.nth(2)).toContainText("Current step");
 });
+
+test("keeps which step is next on a late job, on the office's smaller screens", async ({
+  page,
+  request,
+}) => {
+  const { woNo, press } = await newJob(request);
+  const { operations } = await rpc<{
+    operations: ReadonlyArray<{ id: number; machineCode: string }>;
+  }>(request, "getWorksOrder", { woNo });
+  for (const [i, { id }] of operations.entries()) {
+    await rpc(request, "planOperation", {
+      operationId: id,
+      plannedOn: businessDaysFromToday(40 + i),
+    });
+  }
+  for (const size of [
+    { width: 1280, height: 720 },
+    { width: 1366, height: 768 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto(`/production/${woNo}`);
+    const status = page.getByRole("table", { name: "Job status" });
+    await expect(status.locator("tr[data-row]").filter({ hasText: press })).toContainText(
+      "Current step",
+      { timeout: 30_000 },
+    );
+    await expect(status.getByRole("columnheader", { name: "Turn", exact: true })).toBeVisible();
+    const over = () =>
+      status.evaluate((el) => {
+        const box = el.closest("[data-fit]");
+        return box === null ? Number.NaN : box.scrollWidth - box.clientWidth;
+      });
+    await expect.poll(over).toBeLessThanOrEqual(1);
+  }
+});

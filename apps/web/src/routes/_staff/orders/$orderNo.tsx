@@ -122,7 +122,13 @@ import { CustomerTold, PromisedDate } from "@/components/orders/new-date";
 import { OrderActions, OrderPriceHoldNotice } from "@/components/orders/order-actions";
 import { OrderNextStep } from "@/components/orders/order-next-step";
 import { OrderPaymentsPanel, OrderPrepaymentNotice } from "@/components/orders/order-prepayment";
-import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
+import {
+  isClosedShort,
+  OrderStatusBadge,
+  orderTypeLabel,
+  ShippedBar,
+  shippedOf,
+} from "@/components/orders/order-status";
 import {
   OrderPalletPricesDialog,
   palletPriceLines,
@@ -257,7 +263,8 @@ const valueToShip = (l: SalesOrderLine, units: PriceUnits) => {
 /**
  * How much of the order is still to ship, by value, or by quantity for staff who can't see
  * prices (the server sends them no line values). A make-only line ships but is never invoiced,
- * so it counts towards what has shipped and not towards the value outstanding.
+ * so it counts towards what has shipped and not towards the value outstanding. What a line closed
+ * short never ships is not outstanding either, and has not shipped.
  */
 const orderFigures = (lines: ReadonlyArray<SalesOrderLine>, prices: boolean, units: PriceUnits) => {
   const live = lines.filter((l) => l.status !== "cancelled");
@@ -275,12 +282,30 @@ const orderFigures = (lines: ReadonlyArray<SalesOrderLine>, prices: boolean, uni
         left,
       )
     : toShip;
+  const neverShips = sum(
+    live.filter(isClosedShort),
+    (l) => ((prices ? (l.lineValue ?? 0) : l.quantity) * l.outstandingQty) / l.quantity,
+  );
   return {
     live,
     total,
     outstanding,
-    shippedPct: total > 0 ? (total - toShip) / total : 0,
+    shippedPct: total > 0 ? (total - toShip - neverShips) / total : 0,
   };
+};
+
+/**
+ * How much of the order has shipped, in words: a percentage, 100% only when all that was ordered
+ * went. A line closed short says what shipped of what was ordered.
+ */
+const shippedText = (live: ReadonlyArray<SalesOrderLine>, shippedPct: number): string => {
+  const short = live.filter(isClosedShort);
+  const [only] = live.length === 1 ? short : [];
+  if (only) return `${shippedOf(only)} shipped, closed short`;
+  const notAll = short.length > 0 || live.some((l) => l.status === "open" && l.outstandingQty > 0);
+  const pct = Math.min(Math.round(shippedPct * 100), notAll ? 99 : 100);
+  const closed = short.map((l) => `line ${l.lineNo} closed short at ${shippedOf(l)}`);
+  return [`${pct}% shipped`, ...closed].join(", ");
 };
 
 /**
@@ -484,7 +509,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           <div className="flex items-center gap-2">
             <ShippedBar shipped={shippedPct * 100} total={100} className="w-20" />
             <span>
-              {Math.round(shippedPct * 100)}% shipped
+              {shippedText(live, shippedPct)}
               {order.undelivered.length > 0 && (
                 <span className="text-warning-ink">, {undeliveredText(order.undelivered)}</span>
               )}
@@ -802,7 +827,13 @@ const UndeliveredContext = createContext<SalesOrder["undelivered"]>([]);
 function LineStatus({ line }: { readonly line: SalesOrderLine }) {
   const undelivered = useContext(UndeliveredContext).filter((u) => u.salesOrderLineId === line.id);
   if (undelivered.length === 0) {
-    return <OrderStatusBadge status={line.status} late={isLineLate(line)} />;
+    return (
+      <OrderStatusBadge
+        status={line.status}
+        late={isLineLate(line)}
+        closedShort={isClosedShort(line)}
+      />
+    );
   }
   return (
     <span className="flex flex-wrap items-center gap-1">

@@ -191,6 +191,62 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, ProductionHandlers, BriefHand
         }),
     );
 
+    it.effect("says when a job is due on a day it can't be planned to finish on", () =>
+      Effect.gen(function* () {
+        const { sql, production, order, woNo, m1, m2 } = yield* orderWithJob;
+        yield* sql`UPDATE machines SET description = 'ZZ Gluer' WHERE code = ${m2}`;
+        const { operations } = yield* production.getWorksOrder({ woNo });
+        const last = operations.find((o) => o.machineCode === m2)!;
+        /** What the order says of a due date, and whether planning takes the last step on it. */
+        const due = (dueOn: string) =>
+          Effect.gen(function* () {
+            yield* sql`UPDATE works_orders SET due_on = ${dueOn}::date WHERE wo_no = ${woNo}`;
+            const [job] = yield* production.listOrderLineJobs({
+              orderNo: order.orderNo,
+              asOf: day("2033-11-01"),
+            });
+            const planned = yield* production.planOperation({
+              operationId: last.id,
+              plannedOn: day(dueOn),
+            });
+            return {
+              closed: job!.dueClosed,
+              machine: job!.dueClosedMachine ?? null,
+              planned: planned.find((o) => o.id === last.id)!.plannedOn === dueOn,
+            };
+          });
+        const open = { closed: null, machine: null, planned: true };
+        const mark = (machine: string, on: string, hours: number, dayClass: string) => sql`
+          INSERT INTO calendar_days (machine_code, day, hours, catch_up, day_class)
+          VALUES (${machine}, ${on}::date, ${hours}, ${dayClass === "catch_up"}, ${dayClass})`;
+
+        // A Tuesday, then a Saturday: nobody marked it closed, the working week has no hours.
+        expect(yield* due("2033-12-20")).toEqual(open);
+        expect(yield* due("2033-12-24")).toEqual({
+          closed: "closed",
+          machine: null,
+          planned: false,
+        });
+        // Mondays are for catching up: planned by hand, so not closed.
+        expect(yield* due("2033-12-19")).toEqual(open);
+
+        // A holiday kept on the machines, not on the plant: the one the job finishes on counts.
+        yield* mark(m1, "2033-12-21", 0, "holiday");
+        expect(yield* due("2033-12-21")).toEqual(open);
+        yield* mark(m2, "2033-12-21", 0, "holiday");
+        expect(yield* due("2033-12-21")).toEqual({
+          closed: "holiday",
+          machine: "ZZ Gluer",
+          planned: false,
+        });
+        yield* mark(m2, "2033-12-22", 0, "closed");
+        expect(yield* due("2033-12-22")).toMatchObject({ closed: "closed", machine: "ZZ Gluer" });
+        // Overtime on a Saturday opens it.
+        yield* mark(m2, "2033-12-24", 8, "catch_up");
+        expect(yield* due("2033-12-24")).toEqual(open);
+      }),
+    );
+
     it.effect("marks a stack of job sheets printed in one go, and says which it could not", () =>
       Effect.gen(function* () {
         const { sql, production, woNo } = yield* orderWithJob;

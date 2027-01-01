@@ -23,7 +23,7 @@ import { SpecKitPanel } from "@/components/kits/spec-kit-panel";
 import { CustomerLink, OrderRef } from "@/components/links";
 import { OutdatedLinesPanel } from "@/components/orders/item-version-notices";
 import { LastOrderNote } from "@/components/orders/last-order-note";
-import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
+import { isClosedShort, OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { SpecSourceQuote } from "@/components/quotes/converted-spec";
 import { ItemGapsNote } from "@/components/specs/item-gaps-note";
@@ -558,7 +558,9 @@ const historyColumns = lineHelper.columns([
   }),
   lineHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
-    cell: (info) => <OrderStatusBadge status={info.getValue()} />,
+    cell: (info) => (
+      <OrderStatusBadge status={info.getValue()} closedShort={isClosedShort(info.row.original)} />
+    ),
     meta: { label: "Status" },
   }),
 ]);

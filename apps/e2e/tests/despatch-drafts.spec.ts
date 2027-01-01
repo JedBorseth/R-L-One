@@ -48,6 +48,7 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
   const dialog = await openDialog(page, code, ref);
   await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
   await dialog.getByRole("spinbutton", { name: `Pallets for line ${ref}` }).fill("2");
+  await restFollows(dialog, ref);
   await dialog.getByRole("button", { name: "Save as draft" }).click();
 
   await expect(page).toHaveURL(/\/despatches\/drafts\/\d+$/, { timeout: 30_000 });
@@ -58,6 +59,7 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
   const lineRow = page.getByRole("row").filter({ hasText: ref });
   await expect(lineRow).toContainText("400");
   await expect(lineRow).toContainText("1,000");
+  await expect(lineRow).toContainText("Will follow");
 
   // The delivery requirements: on a draft not yet confirmed, not among "note not printed".
   await page.goto(`/despatch/requirements?customer=${code}&report=not_confirmed`);
@@ -81,12 +83,15 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
   // And the pallet itself: which one, how many off it, and where it stands.
   expect(draftPdf.text).toMatch(/#\d+ × 400 \S+/);
 
-  // Confirm with what was loaded: 380 of the 400.
+  // Confirm with what was loaded: 380 of the 400. What was said of the rest is not asked again.
   await page.goto(`/despatches/drafts/${draftNo}`);
   await page.getByRole("button", { name: "Confirm shipment…" }).click();
   const confirm = page.getByRole("dialog", { name: `Confirm D${draftNo}` });
+  await expect(
+    restChoice(confirm, ref).getByRole("radio", { name: /^The rest will follow/ }),
+  ).toBeChecked();
   await confirm.getByRole("spinbutton", { name: `Quantity loaded for line ${ref}` }).fill("380");
-  // Nothing more will ship: close the line on it.
+  // Nothing more will ship after all: close the line on it.
   await restChoice(confirm, ref)
     .getByRole("radio", { name: "Close the line 620 short: the rest never ships" })
     .click();
