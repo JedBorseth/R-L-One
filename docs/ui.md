@@ -355,9 +355,19 @@ so 1/15/27 typed in it was November 5. Ours reads 1/15/27, 1/15/2027, 1-15-27, 1
 it is typed. The screen's `onChange` gets an ISO date, or "" once the box is emptied, and nothing
 while a date is half typed or could still become another: that waits for Enter or for leaving the
 box. So don't check in `onChange` whether the date is whole, and never use a bare
-`<input type="date">`. A date left half typed says "Finish the date" and stops a main button, as a
-number does. `DateInput` is the same box for a date kept in the page's address, and
+`<input type="date">`. A date left half typed says "Finish the date" and stops the save, as a
+number does. The first click in the box selects the date, so typing replaces it; the next one
+places the cursor. `DateInput` is the same box for a date kept in the page's address, and
 `type="datetime-local"` is the same box with a time box beside it.
+
+**Every save checks for a half-typed box.** A main button looks before it does anything (`Button`).
+For any other button (outline, a plain `<button>`) the RPC client looks as the save is sent
+(`lib/pressed-button.ts`): when a date or number box in the button's dialog, else on its page,
+couldn't be read as it was pressed, nothing is sent, the box is entered and says why, and the
+mutation fails with that message for `describeExit`. So a new button needs no check of its own.
+Deleting, cancelling, undoing and a person's own settings go through (`savesWhatIsTyped`); add to
+that list an RPC that never holds what is typed beside its button. The message goes as soon as the
+box is put right.
 
 **Messages keep off the buttons.** Messages show in the bottom-right corner. The one that says
 which box stopped a button picks its place with `messagePlace` (`lib/unread-number.ts`), so it

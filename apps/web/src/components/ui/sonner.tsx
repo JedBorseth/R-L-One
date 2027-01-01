@@ -8,17 +8,35 @@ import {
 import { useEffect } from "react";
 import { Toaster as Sonner, type ToasterProps, toast } from "sonner";
 import { useTheme } from "@/lib/theme";
-import { BOX_STOPPED, type StoppedBy } from "@/lib/unread-number";
+import { BOX_STOPPED, type StoppedBy, stoppedText, whenPutRight } from "@/lib/unread-number";
 
-/** One message at a time, however often the button is pressed. */
+/** What the last message about a box said, in one line. */
+let said: string | null = null;
+let stopLooking = () => {};
+
+/** One message at a time, however often the button is pressed; it goes once the box is right. */
 const sayWhatStopped = (event: Event) => {
-  const { box, why, place } = (event as CustomEvent<StoppedBy>).detail;
-  toast.error(`Check ${box} first`, {
+  const stopped = (event as CustomEvent<StoppedBy>).detail;
+  said = stoppedText(stopped);
+  stopLooking();
+  stopLooking = whenPutRight(stopped.at, () => toast.dismiss(BOX_STOPPED));
+  sayError(`Check ${stopped.box} first`, {
     id: BOX_STOPPED,
-    description: why,
-    position: place,
+    description: stopped.why,
+    position: stopped.place,
   });
 };
+
+/**
+ * A screen whose save was stopped at a box (`lib/pressed-button.ts`) says that it failed, and why,
+ * as for any other failure. The message about the box has said it already, and goes once the box is
+ * right, so the screen's own isn't shown as well.
+ */
+const sayError = toast.error;
+const saysItAgain = (text: unknown) =>
+  said !== null && typeof text === "string" && text.includes(said);
+toast.error = (message, data) =>
+  saysItAgain(message) || saysItAgain(data?.description) ? BOX_STOPPED : sayError(message, data);
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { preference: theme } = useTheme();

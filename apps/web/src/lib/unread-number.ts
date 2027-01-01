@@ -1,7 +1,7 @@
 /**
- * The boxes on the page holding something typed that can't be read as a number (`Input` marks
- * them), and the check a main button makes before it acts, so nothing is saved around one. A
- * button that is stopped always says which box stopped it and why: one that did nothing without
+ * The boxes on the page holding something typed that can't be read as a number or a date (`Input`
+ * marks them), and the check a main button makes before it acts, so nothing is saved around one.
+ * What any other button saves is checked as it is sent (`lib/pressed-button.ts`). A button that is stopped always says which box stopped it and why: one that did nothing without
  * a word reads as a broken page.
  */
 
@@ -15,7 +15,13 @@ export interface StoppedBy {
   readonly box: string;
   readonly why: string;
   readonly place: MessagePlace;
+  /** The box itself: the message goes once it is put right. */
+  readonly at: HTMLElement;
 }
+
+/** The message in one line, for a screen that says itself why its save failed. */
+export const stoppedText = ({ box, why }: Pick<StoppedBy, "box" | "why">) =>
+  `Check ${box} first. ${why}`;
 
 export type MessagePlace = "bottom-right" | "bottom-left" | "top-center";
 type Edges = Pick<DOMRect, "left" | "right" | "bottom">;
@@ -56,8 +62,11 @@ const nameOf = (box: HTMLElement): string => {
   return name?.replace(/\s+/g, " ").trim() ?? "the marked box";
 };
 
-/** Enters the box that stopped a button, and says so: on the box where it can, and in a message. */
-export const sayStopped = (box: HTMLElement, why: string, button?: Element) => {
+/**
+ * Enters the box that stopped a button, and says so: on the box where it can, and in a message.
+ * Gives that message back as one line.
+ */
+export const sayStopped = (box: HTMLElement, why: string, button?: Element): string => {
   const page = box.ownerDocument;
   // Pressing a button enters it, so with none given this is the one that was stopped.
   const pressed = button ?? page.activeElement?.closest("button") ?? null;
@@ -73,12 +82,44 @@ export const sayStopped = (box: HTMLElement, why: string, button?: Element) => {
     box.getBoundingClientRect(),
     { width: window.innerWidth, height: window.innerHeight },
   );
-  const detail: StoppedBy = { box: nameOf(box), why, place };
+  const detail: StoppedBy = { box: nameOf(box), why, place, at: box };
   page.dispatchEvent(new CustomEvent(BOX_STOPPED, { detail }));
+  return stoppedText(detail);
 };
 
+const isWrong = (box: HTMLElement) =>
+  box.dataset.unread !== undefined ||
+  box.getAttribute("aria-invalid") === "true" ||
+  (box instanceof HTMLInputElement && !box.validity.valid);
+
+/** How often to look whether a box has been put right. */
+const LOOK_MS = 100;
+
 /**
- * Whether a number box beside `button` (in its dialog, else on its page) can't be read. If so the
+ * Calls `done` once, when `box` is put right or is no longer on the page. It is looked at again and
+ * again rather than listened to: a date picked, a box cleared by another button and a dialog
+ * closed each show differently. The function returned stops looking.
+ */
+export const whenPutRight = (box: HTMLElement, done: () => void): (() => void) => {
+  const typed = () => (box instanceof HTMLInputElement ? box.value : box.textContent);
+  const [wrong, was] = [isWrong(box), typed()];
+  const timer = setInterval(() => {
+    // One that carries no mark of its own is taken for put right once it is changed.
+    if (box.isConnected && (wrong ? isWrong(box) : typed() === was)) return;
+    clearInterval(timer);
+    done();
+  }, LOOK_MS);
+  return () => clearInterval(timer);
+};
+
+/** The boxes in `area` that show and hold something that can't be read. */
+export const unreadIn = (area: Element): ReadonlyArray<HTMLInputElement> =>
+  [...area.querySelectorAll<HTMLInputElement>("input[data-unread]")].filter(
+    (input) => input.offsetParent !== null,
+  );
+
+/**
+ * Whether a number or date box beside `button` (in its dialog, else on its page) can't be read. If so the
  * box is entered and says why, and the button should do nothing.
  */
 export const stopForUnread = (button: Element): boolean => {
@@ -86,9 +127,7 @@ export const stopForUnread = (button: Element): boolean => {
     button.closest('[role="dialog"], [role="alertdialog"]') ??
     button.closest("main") ??
     button.ownerDocument.body;
-  const box = [...area.querySelectorAll<HTMLInputElement>("input[data-unread]")].find(
-    (input) => input.offsetParent !== null,
-  );
+  const [box] = unreadIn(area);
   if (box === undefined) return false;
   sayStopped(box, box.dataset.unread ?? "", button);
   return true;

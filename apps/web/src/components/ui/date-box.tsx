@@ -86,17 +86,24 @@ export function DateBox({
   const put = (next: string) => {
     if (box.current === null) return;
     typeInto(box.current, next === "" ? "" : wholeDate(next));
+    typedIn.current = false;
     if (controlled) setDraft(null);
     else setDraft({ typed: shownDate(next), given: next, held });
   };
 
   /** The typing is done: the screen hears of a date held back, and the box shows it whole. */
   const finish = () => {
+    if (problem === null) typedIn.current = false;
     if (!live) return;
     if (problem !== null) setLeft(true);
     else if (iso !== given) put(iso);
     else setDraft(controlled ? null : { typed: shownDate(iso), given: iso, held });
   };
+
+  /** Whether the date has been typed in since it was last whole: typing on then goes on with it. */
+  const typedIn = React.useRef(false);
+  /** Whether the box has been clicked or typed in since it was entered. */
+  const settledIn = React.useRef(false);
 
   const [picking, setPicking] = React.useState(false);
   const calendar = React.useRef<HTMLInputElement>(null);
@@ -142,7 +149,13 @@ export function DateBox({
       openCalendar();
     } else if (arrow !== 0 && !off && !command && !event.altKey && !event.shiftKey) {
       event.preventDefault();
+      settledIn.current = true;
       step(node, arrow);
+    } else if (/^\d$/.test(event.key) && !command && !event.altKey && !typedIn.current) {
+      // A digit before or after a whole date begins another date: 01/15/27 with a 2 is no date.
+      const at = node.selectionStart === node.selectionEnd ? node.selectionStart : null;
+      const atEnd = at === 0 || at === node.value.length;
+      if (atEnd && iso !== "" && node.value === shownDate(iso)) node.select();
     }
   };
   const latest = React.useRef({ keys, finish });
@@ -162,7 +175,10 @@ export function DateBox({
     };
   }, [box]);
 
-  /** The click that enters the box selects the date, so typing replaces it. */
+  /**
+   * The first click in the box selects the date, so typing replaces it, also when the box was
+   * entered before the click, as a dialog does on opening. The next one places the cursor.
+   */
   const entering = React.useRef(false);
 
   return (
@@ -196,6 +212,8 @@ export function DateBox({
               onInvalid?.(event);
             }}
             onChange={(event) => {
+              typedIn.current = true;
+              settledIn.current = true;
               const typed = event.currentTarget.value;
               const now = readDate(typed, plantToday());
               if (now !== null && !(now.iso !== null && now.settled)) {
@@ -209,7 +227,8 @@ export function DateBox({
               onChange?.(holding(event, next));
             }}
             onMouseDown={(event) => {
-              entering.current = document.activeElement !== event.currentTarget;
+              entering.current =
+                document.activeElement !== event.currentTarget || !settledIn.current;
               onMouseDown?.(event);
             }}
             onMouseUp={(event) => {
@@ -218,9 +237,11 @@ export function DateBox({
               if (entering.current && problem === null && node.selectionStart === node.selectionEnd)
                 node.select();
               entering.current = false;
+              settledIn.current = true;
               onMouseUp?.(event);
             }}
             onFocus={(event) => {
+              settledIn.current = false;
               if (problem === null) event.currentTarget.select();
               onFocus?.(event);
             }}
