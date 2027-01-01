@@ -13,7 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { onTimeDeliveries } from "../despatch/onTimeDeliveries.ts";
+import { countedTo, onTimeDeliveries } from "../despatch/onTimeDeliveries.ts";
 import { WHY_NOT_ON_TIME } from "../despatch/whyNotOnTime.ts";
 import { addDays } from "../production/Calendar.ts";
 import { ProductionReportRepo } from "../production/ProductionReportRepo.ts";
@@ -119,7 +119,7 @@ export class MorningNumbersRepo extends Context.Service<
                  j.despatch_no AS "despatchNo",
                  CASE WHEN NOT j.on_its_way THEN j.arrived_on::text END AS "deliveredOn",
                  j.to_ship::float8 AS "toShip", j.result,
-                 CASE j.result WHEN 'not_shipped' THEN ${to}::date - j.due_on
+                 CASE j.result WHEN 'not_shipped' THEN ${countedTo(sql, to)} - j.due_on
                                WHEN 'not_delivered' THEN NULL
                                ELSE j.arrived_on - j.due_on END AS "daysLate",
                  CASE WHEN j.result IN ('late', 'not_delivered')

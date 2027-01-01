@@ -883,7 +883,7 @@ export const DespatchTimingCounts = Schema.Struct({
   notDelivered: Schema.Int,
   /**
    * How many deliveries were on time, of those On-time shipping counts for the same dates (up to
-   * today without a last one), customer, order and items: each order line or call-off once, and not
+   * today at most), customer, order and items: each order line or call-off once, and not
    * before it is due (`OnTimeDelivery`). Null for one BOL, or the late ones alone.
    */
   share: Schema.optionalKey(

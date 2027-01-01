@@ -253,7 +253,7 @@ export const OnTimeShipping = Schema.Struct({
 });
 export type OnTimeShipping = typeof OnTimeShipping.Type;
 
-/** The deliveries `OnTimeShipping` counts for these days, both included. */
+/** The deliveries `OnTimeShipping` counts for these days, both included, up to today at most. */
 export const OnTimeDeliveriesInput = Schema.Struct({
   from: IsoDate,
   to: IsoDate,

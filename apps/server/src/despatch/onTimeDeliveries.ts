@@ -1,21 +1,26 @@
 import type { IsoDate } from "@rl-one/domain";
 import type * as SqlClient from "effect/sql/SqlClient";
-import type * as Statement from "effect/sql/Statement";
 import { outstandingDeliveries, shipmentPromisedOn } from "../sales/deliveries.ts";
 import { ARRIVAL, ARRIVAL_JOINS, ARRIVED_ON } from "./onTime.ts";
 
 /**
- * The deliveries on-time shipping counts for the days `since` to `asOf`, as CTEs ending with
- * `judged`: an order line, or one instalment of it, once, with its `result` (`OnTimeResult`).
+ * The last day on-time shipping counts when asked for the days up to `to`: today at most, and today
+ * when no last day is given. What is due after today is neither on time nor late yet.
+ */
+export const countedTo = (sql: SqlClient.SqlClient, to?: IsoDate) =>
+  to === undefined ? sql`current_date` : sql`least(${to}::date, current_date)`;
+
+/**
+ * The deliveries on-time shipping counts for the days `since` to `to` (`countedTo`), as CTEs ending
+ * with `judged`: an order line, or one instalment of it, once, with its `result` (`OnTimeResult`).
  * The dashboard's figure and the share on BOLs > By shipped line count them and the On-time
  * shipping report lists them, so the three are the same. `why_line_id` is the BOL line that decided
- * one shipped: the last to arrive, or to come. A period that starts later is the rows `last_on` is in, and every `not_shipped` one.
+ * one shipped: the last to arrive, or to come. A period that starts later is the rows `last_on` is
+ * in, and every `not_shipped` one.
  */
-export const onTimeDeliveries = (
-  sql: SqlClient.SqlClient,
-  since: IsoDate,
-  asOf: IsoDate | Statement.Fragment,
-) => sql`
+export const onTimeDeliveries = (sql: SqlClient.SqlClient, since: IsoDate, to?: IsoDate) => {
+  const asOf = countedTo(sql, to);
+  return sql`
   recent AS (
     -- Order lines with a despatch since the period's start: the only ones whose latest despatch
     -- can fall in it, read through the despatch date index.
@@ -23,7 +28,7 @@ export const onTimeDeliveries = (
     FROM despatch_notes d
     JOIN despatch_lines dl ON dl.despatch_no = d.despatch_no
     WHERE d.status <> 'cancelled'
-      AND d.despatch_date >= ${since}::date AND d.despatch_date <= ${asOf}::date
+      AND d.despatch_date >= ${since}::date AND d.despatch_date <= ${asOf}
   ),
   deliveries AS (
     -- An order line, or an instalment of one, at its latest despatch up to asOf: on time
@@ -50,7 +55,7 @@ export const onTimeDeliveries = (
       JOIN sales_order_lines l ON l.id = dl.sales_order_line_id
       LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id
       ${sql.literal(ARRIVAL_JOINS)}
-      WHERE d.status <> 'cancelled' AND d.despatch_date <= ${asOf}::date
+      WHERE d.status <> 'cancelled' AND d.despatch_date <= ${asOf}
     ) x
     GROUP BY x.sales_order_line_id, x.call_off_id
     HAVING max(x.despatch_date) >= ${since}::date
@@ -63,7 +68,7 @@ export const onTimeDeliveries = (
     JOIN sales_orders so ON so.order_no = l.order_no
     CROSS JOIN LATERAL (${sql.literal(outstandingDeliveries("l"))}) d
     WHERE l.status = 'open' AND so.status = 'open' AND l.quantity > l.despatched_qty
-      AND d.due_on < ${asOf}::date
+      AND d.due_on < ${asOf}
   ),
   judged AS (
     SELECT s.line_id, s.call_off_id, s.due_on, s.last_on, s.despatch_no, s.arrived_on,
@@ -80,3 +85,4 @@ export const onTimeDeliveries = (
     SELECT o.line_id, o.call_off_id, o.due_on, NULL, NULL, NULL, false, NULL, o.quantity, 'not_shipped'
     FROM overdue o
   )`;
+};

@@ -200,7 +200,8 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   What may take more lines: text a list is read for (contact log notes, a question sent back, a
   customer's price bands), a price grid with a column per quantity or supplier, touch screens, and
   phones. Give reference columns `priority: 3`; they are left out before
-  any text wraps. `priority: 0` goes last of all: who, what and value on a list too wide for a laptop. A customer's or supplier's name
+  any text wraps. A report's column of a few words some rows have (why one is late) may go
+  `under` another while there is no room for it (`ReportColumn`). `priority: 0` goes last of all: who, what and value on a list too wide for a laptop. A customer's or supplier's name
   (`customerColumn`, `CustomerCell`, `SupplierCell`, `NameAndCode`) wraps, to four lines at most, and
   is narrowed after every other column of text. A customer's PO wraps too (`wrapsWithin`). Other long text (a description, notes) is cut
   short with the whole of it in the tooltip: `<OneLine>` from `components/one-line.tsx`, or

@@ -275,7 +275,9 @@ layer(testLayer(RpcHandlers), { timeout: "60 seconds" })("dashboard numbers", (i
           expect(overdueLines.count).toBe(late.length);
 
           // Quotes won this week and month, by the day the customer accepted, not the quote's.
-          const customerCode = yield* fixtures.customer();
+          // A name of its own: its quotes take letters from it, and the snapshot can't see the ones
+          // another file's "Test Customer" takes meanwhile.
+          const customerCode = yield* fixtures.customer(zz("C"), { name: "Quilted Vellum Jars" });
           for (const decidedOn of [today, addDays(today, -40)]) {
             const { quoteNo } = yield* c.createQuote({
               quoteType: "partition",

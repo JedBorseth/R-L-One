@@ -2,13 +2,14 @@ import { notOnTimeText, type OnTimeDelivery, type OnTimeResult } from "@rl-one/d
 import { createFileRoute } from "@tanstack/react-router";
 import { CustomerFilter } from "@/components/account-filter";
 import { StatusBadge, type Tone } from "@/components/app/page";
+import { OnTimeShare } from "@/components/despatch/on-time-share";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import { codeOf, OrderReportPage } from "@/components/report/order-report";
 import { rangeText, reportRange } from "@/components/report/production-filters";
 import { type ReportColumn, type ReportGrouping, whyColumn } from "@/components/report/report";
-import { date, formatInteger, formatNumber, formatPercent } from "@/lib/format";
+import { date, formatInteger, formatNumber } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
 import { day, searchParams, string } from "@/lib/search-params";
 import { onTimeDeliveriesQuery } from "@/rpc/dashboard";
@@ -42,19 +43,20 @@ const whyText = ({ why, despatchNo, toShip }: Line) => {
   return toShip > 0 ? `${formatNumber(toShip)} still to ship` : "";
 };
 
+/** On a tight screen Why goes under the result first, then To ship and Call-off go. */
 const columns: ReadonlyArray<ReportColumn<Line>> = [
   {
     header: "Order",
     value: orderNumber,
     cell: (l) => <OrderLink orderNo={l.orderNo}>{orderNumber(l)}</OrderLink>,
   },
-  { header: "Call-off", value: (l) => l.callOffSeq, priority: 2 },
+  { header: "Call-off", value: (l) => l.callOffSeq, priority: 3 },
   { header: "Customer PO", value: (l) => l.customerPo, className: "max-w-32 truncate" },
   {
     header: "Code",
     value: (l) => l.customerCode,
     cell: (l) => <CustomerLink code={l.customerCode} />,
-    priority: 3,
+    priority: 2,
   },
   { header: "Customer", value: (l) => l.customerName, className: "max-w-48 truncate" },
   { header: "Item", value: (l) => l.partNo, priority: 1 },
@@ -70,20 +72,19 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
     header: "BOL",
     value: (l) => l.despatchNo,
     cell: (l) => (l.despatchNo === null ? "—" : <DespatchLink despatchNo={l.despatchNo} />),
-    priority: 2,
+    priority: 1,
   },
   {
     header: "Delivered",
     value: (l) => l.deliveredOn,
     cell: (l) => date(l.deliveredOn),
-    priority: 1,
   },
   {
     header: "To ship",
     value: (l) => (l.toShip > 0 ? l.toShip : null),
     numeric: true,
     format: formatNumber,
-    priority: 1,
+    priority: 3,
   },
   {
     header: "Result",
@@ -91,27 +92,13 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
     cell: (l) => <StatusBadge tone={results[l.result].tone}>{results[l.result].label}</StatusBadge>,
   },
   { header: "Off by", value: daysOff },
-  { header: "Why", value: whyText, className: whyColumn },
+  whyColumn(whyText, "Result"),
 ];
 
 const byResult: ReportGrouping<Line> = {
   key: (l) => String(results[l.result].order),
   label: (rows) => `${results[rows[0]!.result].label} (${formatInteger(rows.length)})`,
 };
-
-/** The figure as the dashboard's tile says it, from the same rows. */
-function Share({ rows }: { readonly rows: ReadonlyArray<Line> }) {
-  if (rows.length === 0) return null;
-  const onTime = rows.filter((l) => l.result === "on_time").length;
-  return (
-    <p className="text-sm" data-testid="on-time-share">
-      <span className="font-medium">{formatPercent(onTime / rows.length)}</span>{" "}
-      <span className="text-muted-foreground">
-        · {formatInteger(onTime)} of {formatInteger(rows.length)} on or before due
-      </span>
-    </p>
-  );
-}
 
 /** What the dashboard's On-time shipping counts, a row each (docs/sales.md, "On time"). */
 function OnTimeShippingPage() {
@@ -152,7 +139,13 @@ function OnTimeShippingPage() {
       }
       summary={
         <QueryView atom={atom} loading={null}>
-          {(rows) => <Share rows={rows} />}
+          {(rows) => (
+            <OnTimeShare
+              onTime={rows.filter((l) => l.result === "on_time").length}
+              counted={rows.length}
+              to={to}
+            />
+          )}
         </QueryView>
       }
       empty="Nothing shipped on these dates, and nothing is late."
