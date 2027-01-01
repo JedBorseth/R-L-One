@@ -46,8 +46,9 @@ export function TaxNote({
 /**
  * For an address in another province, or country, than the customer is billed in, with no tax
  * code of its own: the code its goods will take, from Setup > Tax by province. Warns when Setup
- * has none for the place, so they are taxed at the customer's. Shows nothing for an address
- * with its own code, or while its province or the customer's is blank.
+ * has none for the place, so they are taxed at the customer's. For an address with its own code,
+ * warns when that is retired or has no rate. Shows nothing while its province or the customer's
+ * is blank.
  */
 export function AddressTaxNote({
   customerCode,
@@ -66,6 +67,16 @@ export function AddressTaxNote({
     queryIf(elsewhere, () => shipToTaxAtom(customerCode, address.region, address.country)),
   );
   const tax = AsyncResult.isSuccess(found) ? found.value : null;
+  if (address.taxCode !== null) {
+    return (
+      <TaxProblemNote
+        customerCode={customerCode}
+        address={address}
+        on="customer"
+        {...(className === undefined ? {} : { className })}
+      />
+    );
+  }
   if (!elsewhere || tax === null) return null;
   const code = options.find((o) => o.value === tax.taxCode)?.label ?? tax.taxCode;
   if (tax.basis !== "none") {
@@ -215,7 +226,11 @@ export function TaxProblemNote({
 export const invoiceProblemText = (found: InvoiceTaxProblem): string =>
   found.problem === "no_code" || found.problem === "no_rate"
     ? taxProblemText(found)
-    : `${taxProblemText(found)} This invoice is taxed at ${found.taxCode}: if that is wrong, change the lines' tax code with Edit before issuing, and correct the customer's.`;
+    : `${taxProblemText(found)} This invoice is taxed at ${found.taxCode}: if that is wrong, change the lines' tax code with Edit before issuing, and correct ${
+        found.problem === "retired" && found.addressNumber !== null
+          ? `the one on delivery address ${found.addressNumber} or the customer`
+          : "the customer's"
+      }.`;
 
 /** Why a pending invoice's tax needs a look (`invoiceTaxWarning`), and what to do about it. */
 export function invoiceTaxText(

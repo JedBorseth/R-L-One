@@ -4,14 +4,11 @@ import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { restFollows } from "./shipping-helpers.ts";
+import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
 // Several RPCs and two despatches; a busy dev server can take a while.
 test.describe.configure({ timeout: 180_000 });
-
-/** A made-up account code (tests only use codes starting with ZZ). */
-const testCode = () =>
-  `ZZ${(Date.now().toString(36) + Math.random().toString(36).slice(2, 4)).toUpperCase().slice(-6)}`;
 
 /** Calls a staff RPC with the signed-in cookies and returns its success value. */
 async function rpc<A = unknown>(

@@ -2,14 +2,9 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 import { STAFF_STATE } from "./auth.ts";
 import { businessToday } from "./dates.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
+import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
-
-/** A made-up account code (tests only use codes starting with ZZ). */
-const testCode = () =>
-  `ZZ${Date.now().toString(36).toUpperCase().slice(-5)}${Math.floor(Math.random() * 36)
-    .toString(36)
-    .toUpperCase()}`;
 
 /**
  * Open the list and wait until it has loaded. The list renders only in the

@@ -174,6 +174,76 @@ test("an invoice says why each tax is charged, and what it will print without", 
   await expect(issue).toContainText("No payment terms, so this prints no terms and no due date");
 });
 
+test("a delivery address whose own tax code is retired says so wherever goods go to it", async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const code = testCode();
+  const taxCode = testCode();
+  // Another tax than British Columbia's, which an address's own code may be.
+  await rpc(request, "upsertReferenceCode", {
+    kind: "tax_code",
+    code: taxCode,
+    description: "ZZ tax 5%",
+    attributes: { ratePct: 5 },
+  });
+  await rpc(request, "createCustomer", {
+    code,
+    name: `ZZ Retired tax ${code}`,
+    region: "BC",
+    taxCode: "GP",
+  });
+  const site = await rpc<{ id: number }>(request, "createDeliveryAddress", {
+    customerCode: code,
+    name: "ZZ Old Yard",
+    region: "BC",
+    taxCode,
+  });
+  const warning = page.getByRole("note", { name: "Tax warning" });
+  const openCard = async () => {
+    await page.goto(`/customers/${code}`);
+    await page.getByRole("tab", { name: /Delivery addresses/ }).click({ timeout: 30_000 });
+    const card = page.getByRole("region", { name: "Address 1" });
+    await expect(card).toContainText(`Tax ${taxCode}`);
+    return card;
+  };
+  await openCard();
+  await expect(warning).toHaveCount(0);
+
+  await rpc(request, "setReferenceCodeActive", { kind: "tax_code", code: taxCode, active: false });
+  const retired = `Tax code ${taxCode} is retired`;
+  const card = await openCard();
+  await expect(card.getByRole("note", { name: "Tax warning" })).toContainText(retired);
+  await card.getByRole("button", { name: /^Actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("note", { name: "Tax warning" })).toContainText(retired);
+  // Another code clears it, before anything is saved.
+  await dialog.getByRole("combobox", { name: "Tax code" }).click();
+  await page.getByRole("option", { name: "By province" }).click();
+  await expect(dialog.getByRole("note", { name: "Tax warning" })).toHaveCount(0);
+
+  // On an order going there, and not on one to the account's own address.
+  await page.goto(`/orders/new?customer=${code}`);
+  const deliverTo = page.getByRole("combobox", { name: "Deliver to" });
+  await deliverTo.click({ timeout: 30_000 });
+  await page.getByRole("option", { name: /ZZ Old Yard/ }).click();
+  await expect(warning).toContainText(retired);
+  await deliverTo.click();
+  await page.getByRole("option", { name: /^Account address/ }).click();
+  await expect(warning).toHaveCount(0);
+
+  const { invoiceNo } = await rpc<{ invoiceNo: number }>(request, "createManualInvoice", {
+    customerCode: code,
+    deliveryAddressId: site.id,
+    lines: [{ description: "ZZ boxes", quantity: 1, price: 100 }],
+  });
+  await page.goto(`/invoices/${invoiceNo}`);
+  await expect(warning).toContainText(retired, { timeout: 30_000 });
+  await expect(warning).toContainText("correct the one on delivery address 1 or the customer");
+});
+
 test("a customer's tax code that isn't its province's warns wherever it would be charged", async ({
   page,
   request,
