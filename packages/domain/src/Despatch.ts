@@ -937,7 +937,10 @@ export type DraftDespatchStatus = typeof DraftDespatchStatus.Type;
 export const DraftDespatchLineInput = Schema.Struct({
   salesOrderLineId: RowId,
   quantity: Positive.check(atMost("quantity")),
-  /** Close the order line on confirming even if less than outstanding ships. */
+  /**
+   * Close the order line on confirming even if less than outstanding ships. False when the shipper
+   * said that the rest will follow; left out, nobody has said, and confirming asks.
+   */
   completeLine: Schema.optionalKey(Schema.Boolean),
   /** As on `createDespatch`: omit for the earliest instalment owed, null for none. */
   callOffId: Schema.optionalKey(Schema.NullOr(RowId)),
@@ -1079,6 +1082,8 @@ export const DraftDespatchLine = Schema.Struct({
   /** How it is to sit on them, as typed. */
   palletGroups: Schema.Array(PalletGroup),
   completeLine: Schema.Boolean,
+  /** The shipper said, drafting it, that the rest of a line shipping short will follow. */
+  restFollows: Schema.optionalKey(Schema.Boolean),
   dropShip: Schema.Boolean,
   /** As on `DespatchableLine`. */
   dropShipSupply: Schema.optionalKey(Schema.NullOr(DropShipSupply)),

@@ -342,6 +342,9 @@ function LineRow({ line, token }: { readonly line: OrderStatusLine; readonly tok
         )}
         <p className="text-muted-foreground text-sm tabular">
           {qty(line.despatchedQty)} of {qty(line.quantity)} shipped
+          {line.progress === "shipped" &&
+            line.despatchedQty < line.quantity &&
+            ", and no more to come"}
         </p>
         {line.shipments.length > 0 && (
           <ul className="text-muted-foreground text-xs" aria-label="Shipments">

@@ -375,7 +375,8 @@ export class DraftDespatches extends Context.Service<
                  (ddl.call_off_named AND ddl.call_off_id IS NULL) AS unscheduled,
                  ddl.quantity::float8 AS quantity, ddl.pallet_count AS "palletCount",
                  ddl.pallet_groups AS "palletGroups",
-                 ddl.complete_line AS "completeLine", ddl.drop_ship AS "dropShip",
+                 ddl.complete_line AS "completeLine", ddl.rest_follows AS "restFollows",
+                 ddl.drop_ship AS "dropShip",
                  CASE WHEN ddl.drop_ship THEN ${sql.literal(DROP_SHIP_SUPPLY("sol.id"))} END
                    AS "dropShipSupply",
                  greatest(sol.quantity - sol.despatched_qty, 0)::float8 AS outstanding,
@@ -743,12 +744,13 @@ export class DraftDespatches extends Context.Service<
                 yield* sql`
                   INSERT INTO draft_despatch_lines (draft_no, seq, sales_order_line_id,
                                                     call_off_id, call_off_named, quantity,
-                                                    pallet_count, complete_line, drop_ship,
-                                                    pallet_groups)
+                                                    pallet_count, complete_line, rest_follows,
+                                                    drop_ship, pallet_groups)
                   VALUES (${draftNo}, ${++seq}, ${line.salesOrderLineId},
                           ${line.callOffId ?? null}, ${line.callOffId !== undefined},
                           ${line.quantity}, ${palletsOf(line)},
-                          ${line.completeLine ?? false}, ${line.dropShip ?? false},
+                          ${line.completeLine ?? false}, ${line.completeLine === false},
+                          ${line.dropShip ?? false},
                           ${JSON.stringify(line.palletGroups ?? [])}::jsonb)
                 `.pipe(Effect.orDie);
               }

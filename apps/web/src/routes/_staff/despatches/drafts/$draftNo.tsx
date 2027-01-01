@@ -14,6 +14,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { ConfirmDraftDialog } from "@/components/despatch/confirm-draft-dialog";
 import { draftLabel } from "@/components/despatch/model";
 import { ShippingStopBadges } from "@/components/despatch/shipping-stops";
+import { draftedRest } from "@/components/despatch/short-choice";
 import { DetailList } from "@/components/detail-list";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
@@ -54,6 +55,12 @@ const pickText = (l: DraftDespatchLine) =>
       (p) => `#${p.palletId} × ${qty(p.quantity)}${p.locationCode ? ` at ${p.locationCode}` : ""}`,
     )
     .join(", ");
+
+/** What the draft says of the rest of a line it ships short of; null when nobody has said. */
+const restSaid = (l: DraftDespatchLine) => {
+  const rest = l.outstanding > l.quantity ? draftedRest(l) : undefined;
+  return rest === undefined ? null : rest === "closed" ? "Never ships" : "Will follow";
+};
 
 const lineColumns: ReadonlyArray<Column<DraftDespatchLine>> = [
   {
@@ -103,6 +110,10 @@ const lineColumns: ReadonlyArray<Column<DraftDespatchLine>> = [
     numeric: true,
   },
   {
+    header: "The rest",
+    cell: (l) => restSaid(l) ?? "—",
+  },
+  {
     header: "In stock",
     sort: (l) => (l.dropShip ? null : l.inStock),
     cell: (l) =>
@@ -143,6 +154,7 @@ const lineColumns: ReadonlyArray<Column<DraftDespatchLine>> = [
 const columnsFor = (lines: ReadonlyArray<DraftDespatchLine>) => {
   const empty = new Set<unknown>([
     ...(lines.some((l) => l.callOffSeq !== null) ? [] : ["Call-off"]),
+    ...(lines.some((l) => restSaid(l) !== null) ? [] : ["The rest"]),
     ...(lines.some((l) => l.dropShip) ? [] : ["Supplied"]),
     ...(lines.some((l) => l.closed) ? [] : ["Order line"]),
   ]);

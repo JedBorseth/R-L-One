@@ -217,7 +217,9 @@ function AdjustStockFormBody({
   }, [defaultLocation]);
 
   return (
+    // Never wider than the dialog, however long the part's description: it is cut, whole on hover.
     <form
+      className="min-w-0"
       onSubmit={(e) => {
         e.preventDefault();
         void form.handleSubmit();
@@ -230,7 +232,7 @@ function AdjustStockFormBody({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="grid gap-5 px-6 py-5">
+      <div className="grid grid-cols-1 gap-5 px-6 py-5">
         <form.Field name="partId">
           {(field) => (
             <Field>

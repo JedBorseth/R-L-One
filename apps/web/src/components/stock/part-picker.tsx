@@ -86,7 +86,10 @@ export function PartPicker({
           {selected ? (
             <span className="flex min-w-0 items-baseline gap-2">
               <PartName part={selected} />
-              <span className="text-muted-foreground truncate text-sm">
+              <span
+                className="text-muted-foreground truncate text-sm"
+                title={descriptionOf(selected) || undefined}
+              >
                 {descriptionOf(selected)}
               </span>
             </span>
