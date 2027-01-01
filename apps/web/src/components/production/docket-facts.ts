@@ -160,11 +160,15 @@ export const docketTitle = (docket: DocketType, sheet: JobSheet) => {
   return docket === "pad_die_cut" ? "Die cut docket" : `Die cut · ${docketLabel[docket]}`;
 };
 
+/** The outside process that names no work of its own (`reference_codes`, OTHER). */
+const OTHER_OUTSIDE_WORK = "Other outside work";
+
 /**
  * What each step of the route does, by its number. A partition's long and short pieces are cut
  * in two steps on one machine, long first (the quote's order), and the machine's operation is
  * the same for both or blank: they are told apart by the pieces. A supplier's step stands on one of
- * our machines until it is brought in-house, and what that machine does is not the work.
+ * our machines until it is brought in-house, and what that machine does is not the work: it is
+ * said only when nothing else says what the supplier does.
  */
 export const operationTexts = (
   sheet: Pick<JobSheet, "operations" | "partition">,
@@ -172,7 +176,8 @@ export const operationTexts = (
   const pieces = sheet.partition?.pieces ?? [];
   return new Map(
     sheet.operations.map((op) => {
-      const does = op.operationDescription || op.operationCode || "";
+      const named = op.outsideProcess !== null && op.outsideProcess !== OTHER_OUTSIDE_WORK;
+      const does = named ? "" : op.operationDescription || op.operationCode || "";
       const same = sheet.operations.filter(
         (o) => o.outsideProcess === null && o.machineCode === op.machineCode,
       );

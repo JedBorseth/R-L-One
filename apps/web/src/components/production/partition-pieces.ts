@@ -1,4 +1,5 @@
 import type { JobSheet } from "@rl-one/domain";
+import { givenMm, inchText, toMm } from "@/lib/units";
 
 /**
  * A partition's two kinds of piece: long pieces run the length (L × H) and are slotted from
@@ -13,6 +14,9 @@ export interface PartitionPiece {
   readonly count: number;
   readonly length16ths: number;
   readonly height16ths: number;
+  /** The same in millimetres, as the size was given when it was given in them. */
+  readonly lengthMm: number;
+  readonly heightMm: number;
   /** The spaces between slots along the piece, sixteenths (one more than the slots). */
   readonly spaces16ths: ReadonlyArray<number>;
   readonly slotFrom: "top" | "bottom";
@@ -24,6 +28,17 @@ export interface PartitionPieces {
   readonly long: PartitionPiece;
   readonly short: PartitionPiece;
 }
+
+/** The space between a piece's slots, whole millimetres. */
+export const spaceMm = (piece: PartitionPiece) =>
+  Math.round(piece.lengthMm / piece.spaces16ths.length);
+
+/**
+ * About how wide a space's inches and millimetres are in the drawings' small type. One with less
+ * room than that shows its inches alone; the millimetres are among the facts below.
+ */
+export const spaceLabelWidth = (size16ths: number, mm: number) =>
+  inchText(size16ths).length * 6.6 + 4 + String(mm).length * 6.2;
 
 /** "Partition 4 × 3" (the quote's style) or "(4 × 3 cells)" in a description. */
 const cellsOf = (sheet: JobSheet): readonly [number, number] | null => {
@@ -59,6 +74,8 @@ const piecesOnFile = (sheet: JobSheet): PartitionPieces | null => {
     count: p.perUnit,
     length16ths: in16ths(p.lengthIn),
     height16ths: in16ths(p.heightIn),
+    lengthMm: givenMm(p.lengthIn),
+    heightMm: givenMm(p.heightIn),
     spaces16ths: equalSpaces(in16ths(p.lengthIn), p.slots + 1),
     slotFrom: kind === "long" ? "top" : "bottom",
   });
@@ -93,6 +110,8 @@ export const partitionPieces = (sheet: JobSheet): PartitionPieces | null => {
       count: across - 1,
       length16ths: L,
       height16ths: H,
+      lengthMm: toMm(L),
+      heightMm: toMm(H),
       spaces16ths: equalSpaces(L, along),
       slotFrom: "top",
     },
@@ -101,6 +120,8 @@ export const partitionPieces = (sheet: JobSheet): PartitionPieces | null => {
       count: along - 1,
       length16ths: W,
       height16ths: H,
+      lengthMm: toMm(W),
+      heightMm: toMm(H),
       spaces16ths: equalSpaces(W, across),
       slotFrom: "bottom",
     },

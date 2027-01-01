@@ -82,6 +82,7 @@ Under the header are the item's tabs: **Details**, **Order history**, **Jobs**, 
   They belong to the item, so they can be set at any time, whatever its versions' status
   (`estimating.edit`).
 - **Route**: how the job runs through the factory ([Set an item's route](set-an-item-route.md)).
+  Outside work has its name ("Wax coating, done by a supplier"), with the machine holding its place.
 - **Partition pieces** (partitions): how the partition is cut (slotted or
   die cut, pieces together or separately), each piece with how many a partition takes, its size
   and slots, and each sheet with its number up, its die and the sheets the first price break

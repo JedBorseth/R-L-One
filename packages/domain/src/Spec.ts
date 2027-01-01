@@ -396,6 +396,11 @@ export class SpecRouteOp extends Schema.Class<SpecRouteOp>("SpecRouteOp")({
   runSpeed: NonNegative,
   operators: NonNegativeInt,
   outsideProcessCode: Schema.NullOr(Code),
+  /**
+   * What the supplier does on an outside step: the quote's words for it ("Wax coating"), else its
+   * process. Null on our own steps.
+   */
+  outsideProcess: Schema.NullOr(Schema.String),
   piece: SpecRoutePiece,
 }) {}
 
