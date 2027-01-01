@@ -80,7 +80,8 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
     title: "Find purchase orders",
     description:
       "Purchase orders, newest number first, one row each: supplier, type, order date, status, " +
-      "number of lines, value, open follow-ups and when it was printed or sent (printedAt). " +
+      "number of lines, value (totalValue, without the noPriceLines lines nobody has priced yet), " +
+      "open follow-ups and when it was printed or sent (printedAt). " +
       "search takes part of a PO number, supplier code or name, the supplier's own order number, a " +
       "job or item number, a board grade, a sheet size (48 x 96), what a line buys, or a delivery " +
       "note number. statuses are open (nothing " +

@@ -251,7 +251,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
     <>
       <PageHeader
         title={
-          <span className="flex items-center gap-3">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>
               PO <span className="font-mono tracking-normal">{order.poNo}</span>
             </span>

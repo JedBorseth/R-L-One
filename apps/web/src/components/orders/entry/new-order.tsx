@@ -751,7 +751,7 @@ function OrderEntered({
       <PageHeader
         eyebrow="Sales orders"
         title={
-          <span className="flex items-center gap-2.5">
+          <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <CircleCheckIcon className="text-success-ink size-6" aria-hidden />
             Order {order.orderNo} entered
           </span>

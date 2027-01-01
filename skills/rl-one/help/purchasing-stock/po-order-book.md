@@ -27,8 +27,8 @@ typing an expected value needs `costs.view` too. The **Chase list** tab at the t
 **Item**, **Sales order**, **Customer PO**, **Ordered**, **Due**, **Qty**, **Received**,
 **Outstanding**, **Job**, **Status**. With costs: **Price** (and what it is for: "/ MSF" for
 board, "/ ton" for rolls, else the line's unit, like "/ EAC"; it is the price before the line's
-discount, which follows it as "less 10%", and Value is after the discount), **Value**,
-**Expected**, **Received value**, **Invoiced value**, **Credited** (what the supplier's credit notes gave
+discount, which follows it as "less 10%", and Value is after the discount), **Value** (a line nobody
+has priced says **No price** in both), **Expected**, **Received value**, **Invoiced value**, **Credited** (what the supplier's credit notes gave
 back), **Left to invoice** (received and on no invoice) and **Billed not received** (billed and still to
 come, or sent back and not credited yet). Price differences apart, what is received and what is billed
 and not received always come to what is invoiced, less credits, with what is left to invoice. Then **Supplier invoice** (linked), **Inv

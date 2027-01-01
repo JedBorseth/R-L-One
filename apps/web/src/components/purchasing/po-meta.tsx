@@ -120,6 +120,9 @@ export const homeOutstanding = (lines: ReadonlyArray<PurchaseOrderBookLine>): nu
 /** A PO line nobody has put a price on yet: its value isn't known, and is no $0.00. */
 export const hasNoPrice = (line: Pick<PurchaseOrderBookLine, "price">) => line.price === 0;
 
+/** What every list and report says instead of the value of such a line. */
+export const NO_PRICE = "No price";
+
 /** How many of these lines a total of them in C$ leaves out, for want of a price or a rate. */
 export const leftOutOfTotal = (lines: ReadonlyArray<PurchaseOrderBookLine>) => ({
   noPriceLines: lines.filter(hasNoPrice).length,
@@ -252,6 +255,8 @@ export interface PoLineFacts {
   readonly outstandingValue: number | null;
   /** Lines still open or part received. */
   readonly outstandingLines: number;
+  /** Those of them with no price: `outstandingValue` is without them. */
+  readonly outstandingNoPrice: number;
 }
 
 export const factsByPo = (lines: ReadonlyArray<PurchaseOrderBookLine>, today = todayIso()) => {
@@ -263,6 +268,7 @@ export const factsByPo = (lines: ReadonlyArray<PurchaseOrderBookLine>, today = t
       anyReceived: false,
       outstandingValue: 0,
       outstandingLines: 0,
+      outstandingNoPrice: 0,
     };
     facts.set(line.poNo, {
       nextDue:
@@ -271,6 +277,7 @@ export const factsByPo = (lines: ReadonlyArray<PurchaseOrderBookLine>, today = t
       anyReceived: prev.anyReceived || line.receivedQty > 0,
       outstandingValue: sumValues([prev.outstandingValue, outstandingValue(line)]),
       outstandingLines: prev.outstandingLines + 1,
+      outstandingNoPrice: prev.outstandingNoPrice + (hasNoPrice(line) ? 1 : 0),
     });
   }
   return facts;

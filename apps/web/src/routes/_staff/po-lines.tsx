@@ -31,6 +31,7 @@ import { Page, Section } from "@/components/page";
 import { SupplierCell } from "@/components/purchasing/cells";
 import { AcknowledgedToggle, ExpectedValueInput } from "@/components/purchasing/order-book";
 import { OrderBookTabs } from "@/components/purchasing/order-book-tabs";
+import { hasNoPrice, NO_PRICE } from "@/components/purchasing/po-meta";
 import { LoadingRows } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -184,6 +185,17 @@ const priceBasisText = (l: PurchaseOrderBookLine) =>
       ? "/ ton"
       : `/ ${perWord(l.unitCode) || "unit"}`;
 
+/**
+ * What `quantity` of a line comes to, written by `show`. On a line with no price that is not
+ * known, so "No price" and not $0.00; none received or left to invoice is $0.00 either way.
+ */
+const worth = <T,>(
+  line: PurchaseOrderBookLine,
+  value: number | null,
+  show: (value: number | null) => T,
+  quantity = line.quantity,
+) => (hasNoPrice(line) && value === 0 && quantity > 0 ? NO_PRICE : show(value));
+
 const costColumns = (
   canEdit: boolean,
   buying: RateFor,
@@ -195,6 +207,8 @@ const costColumns = (
     cell: (l) =>
       l.price === null ? (
         "—"
+      ) : hasNoPrice(l) ? (
+        NO_PRICE
       ) : (
         <span className="whitespace-nowrap">
           {formatMoneyIn(l.price, buying(l), price)}{" "}
@@ -210,7 +224,7 @@ const costColumns = (
   {
     header: "Value",
     priority: 1,
-    cell: (l) => formatMoneyIn(l.value, buying(l), money),
+    cell: (l) => worth(l, l.value, (v) => formatMoneyIn(v, buying(l), money)),
     numeric: true,
     sort: (l) => l.value,
   },
@@ -226,7 +240,8 @@ const costColumns = (
     priority: 1,
     wrapHeading: true,
     hint: "What came, at the line's price",
-    cell: (l) => formatMoneyIn(l.receivedValue, buying(l), money),
+    cell: (l) =>
+      worth(l, l.receivedValue, (v) => formatMoneyIn(v, buying(l), money), l.receivedQty),
     numeric: true,
     sort: (l) => l.receivedValue,
   },
@@ -253,7 +268,10 @@ const costColumns = (
     priority: 1,
     wrapHeading: true,
     hint: "Received and on no supplier invoice yet",
-    cell: (l) => (l.unbilledQty > 0 ? formatMoneyIn(l.unbilledValue, buying(l), money) : "—"),
+    cell: (l) =>
+      l.unbilledQty > 0
+        ? worth(l, l.unbilledValue, (v) => formatMoneyIn(v, buying(l), money))
+        : "—",
     numeric: true,
     sort: (l) => l.unbilledValue,
   },
@@ -396,15 +414,15 @@ const orderBookCsv = (rows: ReadonlyArray<PurchaseOrderBookLine>, showCosts: boo
       l.outstandingQty,
       ...(showCosts
         ? [
-            l.price,
+            hasNoPrice(l) ? NO_PRICE : l.price,
             priceBasisText(l).slice(2),
             l.discountPct,
-            cents(l.value),
+            worth(l, l.value, cents),
             cents(l.expectedValue),
-            cents(l.receivedValue),
+            worth(l, l.receivedValue, cents, l.receivedQty),
             cents(l.invoicedValue),
             cents(l.creditedValue),
-            cents(l.unbilledValue),
+            worth(l, l.unbilledValue, cents, l.unbilledQty),
             cents(l.billedNotReceivedValue),
           ]
         : []),

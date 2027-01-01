@@ -37,7 +37,7 @@ export const blankBookLine = (line: PurchaseOrderBookLine) =>
   });
 
 export const blankSummary = (summary: PurchaseOrderSummary) =>
-  new PurchaseOrderSummary({ ...summary, totalValue: null });
+  new PurchaseOrderSummary({ ...summary, totalValue: null, noPriceLines: null });
 
 export const blankFollowUp = (followUp: PurchaseFollowUp) =>
   new PurchaseFollowUp({ ...followUp, creditValue: null });

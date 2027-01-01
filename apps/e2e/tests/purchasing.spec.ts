@@ -231,3 +231,38 @@ test("explains an unknown purchase order", async ({ page }) => {
     timeout: 30_000,
   });
 });
+
+test("a PO and a line nobody has priced say No price, not $0.00", async ({ page, request }) => {
+  const code = testCode();
+  await rpc(request, "createSupplier", { code, name: `ZZ Sundries ${code}` });
+  const raise = async (prices: ReadonlyArray<number>) => {
+    const { poNo } = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+      type: "sundry",
+      supplierCode: code,
+      lines: prices.map((price, i) => ({
+        description: `ZZ tape ${i + 1}`,
+        quantity: 10,
+        unitCode: "EAC",
+        price,
+        dueOn: businessDaysFromToday(5),
+      })),
+    });
+    return poNo;
+  };
+  const none = await raise([0]);
+  const some = await raise([20, 0]);
+  const row = (text: string | number) => page.getByRole("row").filter({ hasText: String(text) });
+
+  await page.goto("/purchasing");
+  await page.getByPlaceholder("Search PO, supplier, job, grade, size…").fill(code);
+  await expect(row(none)).toContainText("No price", { timeout: 30_000 });
+  await expect(row(none)).not.toContainText("$0.00");
+  await expect(row(some)).toContainText("$200.00 + 1 with no price");
+
+  await page.goto(`/po-lines?supplier=${code}`);
+  await expect(row(none)).toContainText("ZZ tape 1", { timeout: 30_000 });
+  await showEveryColumn(page);
+  // Nothing has come yet, which is $0.00 whatever the price.
+  await expect(row(none).getByText("No price")).toHaveCount(2);
+  await expect(row("ZZ tape 1").filter({ hasText: String(some) })).toContainText("$200.00");
+});

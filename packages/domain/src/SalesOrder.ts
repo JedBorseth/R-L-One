@@ -997,6 +997,8 @@ export const PageSalesOrdersInput = Schema.Struct({
   fromDate: Schema.optionalKey(IsoDate),
   toDate: Schema.optionalKey(IsoDate),
   awaitingAcknowledgement: Schema.optionalKey(Schema.Boolean),
+  /** Only orders that count as taken, as the figures of orders taken do: cancelled ones left out. */
+  taken: Schema.optionalKey(Schema.Boolean),
   /** Order number, customer PO, customer code or name contains it. */
   search: Schema.optionalKey(Schema.String),
   /** Any of these statuses. */

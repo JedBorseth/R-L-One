@@ -386,9 +386,9 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           </>
         }
         title={
-          <span className="flex items-center gap-3">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {order.customerPo ? (
-              <span className="tracking-tight">
+              <span className="min-w-0 tracking-tight sm:truncate">
                 PO {order.customerPo}{" "}
                 <span className="text-muted-foreground font-mono text-base font-normal">
                   {order.orderNo}

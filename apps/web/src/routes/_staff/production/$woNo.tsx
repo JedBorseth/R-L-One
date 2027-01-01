@@ -495,7 +495,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           </Link>
         }
         title={
-          <span className="flex items-center gap-3">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>
               Job <span className="font-mono">{job.woNo}</span>
             </span>

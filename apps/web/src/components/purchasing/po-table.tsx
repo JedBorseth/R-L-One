@@ -16,6 +16,7 @@ import {
   DueDate,
   displayStatus,
   factsByPo,
+  NO_PRICE,
   type PoDisplayStatus,
   PoStatusBadge,
   poCategoryLabels,
@@ -42,6 +43,9 @@ export interface PoRow {
   /** Values are `null` when the user can't see costs. */
   readonly totalValue: number | null;
   readonly outstandingValue: number | null;
+  /** Lines with no price, which those values are without: of the order, and still to come. */
+  readonly noPriceLines: number | null;
+  readonly outstandingNoPrice: number;
   readonly currencyCode: string;
   readonly exchangeRate: number | null;
   /** Supplier follow-ups not yet cleared. */
@@ -78,6 +82,8 @@ export const buildPoRows = (
       openLines,
       totalValue: po.totalValue,
       outstandingValue: f?.outstandingValue ?? 0,
+      noPriceLines: po.noPriceLines,
+      outstandingNoPrice: f?.outstandingNoPrice ?? 0,
       currencyCode: po.currencyCode,
       exchangeRate: po.exchangeRate,
       openFollowUps: po.openFollowUps,
@@ -97,9 +103,29 @@ const defaultCategory: Record<PurchaseOrderType, PurchaseOrderCategory> = {
   tooling: "sundries",
 };
 
-/** A PO's value; in Canadian dollars too, at its own rate or today's. */
+/** Nothing on the order has a price yet: its value is not known, and is no $0.00. */
+export const nothingPriced = (po: Pick<PoRow, "totalValue" | "noPriceLines">) =>
+  po.totalValue === 0 && (po.noPriceLines ?? 0) > 0;
+
+/**
+ * A PO's value; in Canadian dollars too, at its own rate or today's. Lines with no price are said
+ * to be missing from it.
+ */
 function PoValue({ po }: { readonly po: PoRow }) {
-  return <>{formatMoneyIn(po.totalValue, useCadRates().buying(po))}</>;
+  const { buying } = useCadRates();
+  if (nothingPriced(po)) return <>{NO_PRICE}</>;
+  const missing = po.noPriceLines ?? 0;
+  return (
+    <>
+      {formatMoneyIn(po.totalValue, buying(po))}
+      {missing > 0 && (
+        <span className="text-muted-foreground text-xs font-normal">
+          {" "}
+          + {missing} with no price
+        </span>
+      )}
+    </>
+  );
 }
 
 const columnHelper = createDataTableColumns<PoRow>();
