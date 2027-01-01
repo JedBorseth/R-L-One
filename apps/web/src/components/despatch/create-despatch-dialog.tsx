@@ -57,8 +57,8 @@ import { useAppForm, useFormDirty } from "@/components/form";
 import {
   DespatchFreightField,
   type FreightChoice,
-  freightChoiceValid,
   freightPayload,
+  freightProblem,
 } from "@/components/freight/despatch-freight";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { ShippingWithoutPoWarning } from "@/components/orders/po-warnings";
@@ -117,6 +117,7 @@ import {
   palletWeightHint,
 } from "./pallet-weight";
 import { answersFor, NOT_ANSWERED, ShippingStops } from "./shipping-stops";
+import { notSentSupply, SUPPLIER_NOT_SENT, SupplierNotSent, unsentPos } from "./supplier-not-sent";
 import { useDespatchCustomer } from "./use-despatch-customer";
 
 /** Pallet types and what each weighs empty, for the gross weight hint. */
@@ -244,6 +245,18 @@ export function CreateDespatchBody({
   const [dropShips, setDropShips] = useState<ReadonlyArray<boolean>>(() =>
     rows.map((r) => r.dropShip),
   );
+  /** The POs these lines ship direct on that no supplier was sent. */
+  const unsent = unsentPos(
+    rows.map((r, i) =>
+      gone.has(r.id) ? null : notSentSupply(r.line.dropShipSupply, dropShips[i] ?? false),
+    ),
+  );
+  const [supplierHasOrder, setSupplierHasOrder] = useState(false);
+  /** Nothing here leaves our building. */
+  const allDirect = rows.every((r, i) => gone.has(r.id) || dropShips[i]);
+  /** The most of a row that can go the way it ships, whatever the order still allows. */
+  const mostOf = (r: ReadyRow, i: number): number =>
+    dropShips[i] ? (r.line.dropShipSupply?.delivered ?? r.line.maxQuantity) : r.available;
   // Lines to close although less than is outstanding ships (PCKt009's complete tick).
   // By row id: the rows are a live list, so a line someone else ships can leave it.
   const [closeShort, setCloseShort] = useState<Readonly<Record<string, boolean>>>({});
@@ -440,14 +453,18 @@ export function CreateDespatchBody({
     },
     onSubmit: async ({ value }) => {
       setServerError(null);
-      const problem = problemWith(value) ?? shippingStop(rules, answers);
+      const problem =
+        problemWith(value) ??
+        shippingStop(rules, answers) ??
+        (unsent.length > 0 && !supplierHasOrder ? `${SUPPLIER_NOT_SENT}.` : null);
       if (problem !== null) {
         setServerError(problem);
         return;
       }
       if (!first) return;
-      if (!freightChoiceValid(freight)) {
-        setServerError("Enter the freight amount, or remove the freight.");
+      const freightMissing = freightProblem(freight, termsNow(value)?.freightTerms ?? null);
+      if (freightMissing !== null) {
+        setServerError(freightMissing);
         return;
       }
       setBusy(true);
@@ -456,6 +473,7 @@ export function CreateDespatchBody({
           ...payloadOf(value, first.customerCode),
           ...freightPayload(freight),
           ...answersFor(rules, answers),
+          ...(unsent.length > 0 ? { supplierHasOrder } : {}),
           idempotencyKey,
           ...(value.despatchNo !== undefined ? { despatchNo: value.despatchNo } : {}),
         },
@@ -563,6 +581,15 @@ export function CreateDespatchBody({
     );
     if (over)
       return `Line ${over.orderRef} has only ${formatNumber(over.available)} in stock to ship.`;
+    const beyond = rows.find(
+      (r, i) =>
+        !gone.has(r.id) &&
+        dropShips[i] &&
+        r.line.dropShipSupply?.delivered != null &&
+        (value.quantities[i] ?? 0) > mostOf(r, i),
+    );
+    if (beyond)
+      return `The supplier delivered only ${formatNumber(beyond.line.dropShipSupply?.delivered ?? 0)} of line ${beyond.orderRef}, and its PO is closed: ship that, so that is what the customer is billed.`;
     const short = stockShort(
       rows,
       rows.map((r, i) => (gone.has(r.id) || dropShips[i] ? 0 : (value.quantities[i] ?? 0))),
@@ -603,9 +630,12 @@ export function CreateDespatchBody({
   const goesByCarrier = (delivery: DeliveryTermsDraft | null) =>
     (delivery ?? usually)?.deliveryMethod === "carrier";
 
+  /** The delivery terms as they stand; null until the customer's usual ones are known. */
+  const termsNow = (value: Pick<FormValues, "delivery">) => value.delivery ?? usually;
+
   /** How it would go if saved now; null until the customer's usual terms are known. */
   const carrierFactsOf = (value: FormValues): CarrierFacts | null => {
-    const terms = value.delivery ?? usually;
+    const terms = termsNow(value);
     return terms === null
       ? null
       : {
@@ -818,6 +848,7 @@ export function CreateDespatchBody({
           </div>
         )}
         <ShippingStops rules={rules} answers={answers} onChange={setAnswers} />
+        <SupplierNotSent unsent={unsent} has={supplierHasOrder} onChange={setSupplierHasOrder} />
         <div className="overflow-x-auto rounded-lg border">
           {/* One line a row. What is typed comes straight after the line, so however long the PO
               or the description the ship quantity is never off to the side. On a phone the
@@ -851,7 +882,14 @@ export function CreateDespatchBody({
                       }
                       aria-label={`Supplier ships line ${r.orderRef} direct`}
                     />
-                    Direct (PO {r.line.dropShipPoNo})
+                    <span>
+                      Direct (PO {r.line.dropShipPoNo})
+                      {r.line.dropShipSupply?.delivered != null && (
+                        <span className="text-muted-foreground block">
+                          Supplier delivered {formatNumber(r.line.dropShipSupply.delivered)}
+                        </span>
+                      )}
+                    </span>
                   </Label>
                 );
                 const description = r.callOffLabel
@@ -912,10 +950,7 @@ export function CreateDespatchBody({
                           const invalid =
                             value === undefined ||
                             value <= 0 ||
-                            value >
-                              (dropShips[i]
-                                ? r.line.maxQuantity
-                                : Math.min(r.available, r.line.maxQuantity));
+                            value > Math.min(mostOf(r, i), r.line.maxQuantity);
                           return (
                             <Input
                               type="number"
@@ -1380,10 +1415,11 @@ export function CreateDespatchBody({
                 state.values.palletCount,
                 state.values.grossWeight,
                 state.values.volume,
+                state.values.delivery,
               ] as const
             }
           >
-            {([quantities, linePallets, palletCount, typedWeight, volume]) => {
+            {([quantities, linePallets, palletCount, typedWeight, volume, delivery]) => {
               const pallets = palletsByLine({ quantities, linePallets, palletCount });
               const grossWeight = grossTyped
                 ? typedWeight
@@ -1394,6 +1430,7 @@ export function CreateDespatchBody({
                   currency={first}
                   value={freight}
                   onChange={setFreight}
+                  terms={termsNow({ delivery })?.freightTerms ?? null}
                   request={{
                     customerCode: first.customerCode,
                     deliveryAddressId: shipTo,
@@ -1502,6 +1539,7 @@ export function CreateDespatchBody({
                   ? { ...payloadOf(value, first.customerCode), ...freightPayload(freight) }
                   : null
               }
+              direct={allDirect ? "all" : dropShips.some(Boolean) ? "some" : "none"}
             />
           )}
         </form.Subscribe>
@@ -1607,7 +1645,14 @@ function useDespatchOverride(
  * entered and undoes it, so pallets, freight, charges and what was billed ahead all count.
  * `shipment` is null while it can't ship as entered, or for someone who may not see prices.
  */
-function InvoiceNotice({ shipment }: { readonly shipment: CreateDespatchPayload | null }) {
+function InvoiceNotice({
+  shipment,
+  direct,
+}: {
+  readonly shipment: CreateDespatchPayload | null;
+  /** How much of it the supplier ships straight to the customer: none of that is our stock. */
+  readonly direct: "all" | "some" | "none";
+}) {
   // One string: Object identity changes on every keystroke elsewhere in the form.
   const settled = useSettled(shipment ?? undefined, 600);
   const result = useAtomValue(
@@ -1632,8 +1677,13 @@ function InvoiceNotice({ shipment }: { readonly shipment: CreateDespatchPayload 
           .
         </p>
         <p className="opacity-90">
-          The stock comes off its pallets now. Until the invoice is issued the shipment can be
-          cancelled from its BOL; after that only a credit note reverses the invoice.
+          {direct === "all"
+            ? "No stock of ours moves: the supplier delivers it. If its PO closes with less received, this invoice is lowered to what came."
+            : direct === "some"
+              ? "The stock comes off its pallets now, except what the supplier delivers."
+              : "The stock comes off its pallets now."}{" "}
+          Until the invoice is issued the shipment can be cancelled from its BOL; after that only a
+          credit note reverses the invoice.
         </p>
       </div>
     </div>

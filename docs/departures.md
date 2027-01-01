@@ -1666,7 +1666,9 @@ per despatch, it needs a field of its own on the customer. `create-despatch-dial
 its share of the despatch's net weight (gross when no net was keyed) by quantity; a despatch
 with no weight shows none. A line's on-time result is early, on time or late against its due
 date (a call-off instalment's own date), and the history's on-time share counts early and on
-time together, as the morning numbers do.
+time together, as the morning numbers do. It goes by the day the customer took the goods when a
+delivery is recorded, where the old system only knows the ship date; a refused or undelivered load is
+not on time ([sales.md](sales.md#moved-dates)).
 
 Why: specs carry no weight per box, and staff key the consignment's weight when they despatch.
 `DespatchHistory.list`.
@@ -1727,6 +1729,19 @@ happens; whether it should be is with the owner.
 Why: one despatch screen for everything that ships, and drop-ship without receiving stock RL
 never held (docs/quote-to-invoice-gaps.md 5.9). The PO line stays open until it is received
 or completed on the PO, as before.
+
+## A drop-ship bills what the supplier delivered
+
+**The old system** bills a back-to-back despatch for the quantity keyed on it, whatever the supplier
+sent.
+
+**RL One** lowers the pending invoice to what was received once the supplier's PO line is closed short,
+with an amendment that says so, and asks for a credit when the invoice was already issued. It only warns
+while the PO is open, because the rest may still come. Shipping direct on a PO that was never sent asks
+for a tick that the supplier has the order.
+
+Why: a drop-ship received short was billed in full, twice in one week of testing. `billArrived.ts`,
+[transport.md](transport.md) ("Shipped direct").
 
 ## A drop-shipped PO is received without stock
 

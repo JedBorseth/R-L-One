@@ -41,7 +41,12 @@ Admin).
 7. If a **delivery warning** lists invoices whose goods were short, damaged, refused or not
    delivered, each with its BOL and what happened, open them and [deal with the delivery](deliveries-with-a-problem.md) first, or issue
    them all the same. **Mark posted** warns too.
-8. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
+8. A **not delivered yet** note says which invoices bill goods nobody has recorded as delivered: on a
+   trip that has not left or is still out, on no trip, a pickup not collected, a carrier's load with
+   no delivery or signed BOL recorded, or goods their supplier has not delivered in full. Invoicing
+   when goods ship is normal, so it only tells you. Look twice at a supplier's: the quantity may
+   still change ([ship direct](ship-direct-from-supplier.md#what-the-customer-is-billed)).
+9. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
 
 Each goes into an accounting period: the open period its date falls in. From now on a change needs an [amendment](amend-an-issued-invoice.md)
 or a [credit note](raise-a-credit-note.md).

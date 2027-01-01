@@ -28,7 +28,10 @@ export const hasCustomsPage = (d: DespatchDetail) => d.customs !== null && d.cus
  */
 export const customsByDefault = (d: DespatchDetail) => hasCustomsPage(d) && !d.blind;
 
-/** What is still to fill in on the commercial invoice, for the print page; null when nothing. */
+/**
+ * What is still to fill in on the commercial invoice, and where to set it, for the BOL and its print
+ * page; null when nothing.
+ */
 export const customsGaps = (d: DespatchDetail): string | null => {
   if (d.customs === null) return null;
   const partOf = new Map(d.lines.map((l) => [l.id, l.partNo]));
@@ -36,9 +39,18 @@ export const customsGaps = (d: DespatchDetail): string | null => {
     [...new Set(lines.map((l) => partOf.get(l.despatchLineId) ?? l.description))].join(", ");
   const noCode = d.customs.lines.filter((l) => l.hsCode === "");
   const noOrigin = d.customs.lines.filter((l) => l.originCountry === null);
+  const noWeight = [
+    ...(d.grossWeight === null ? ["gross"] : []),
+    ...(d.netWeight === null ? ["net"] : []),
+  ];
+  const onItem = noCode.length > 0 || noOrigin.length > 0;
   const gaps = [
     ...(noCode.length > 0 ? [`No HS code: ${parts(noCode)}.`] : []),
     ...(noOrigin.length > 0 ? [`No country of origin: ${parts(noOrigin)}.`] : []),
+    ...(onItem ? ["Set them under Customs on the item."] : []),
+    ...(noWeight.length > 0
+      ? [`No ${noWeight.join(" or ")} weight: set it with Correct BOL.`]
+      : []),
   ];
   return gaps.length > 0 ? gaps.join(" ") : null;
 };

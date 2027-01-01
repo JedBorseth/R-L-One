@@ -60,6 +60,10 @@ customer](add-a-customer.md)).
 
 ## Change an address
 
+A change goes onto every BOL still to go. One that has shipped, was delivered or was signed for keeps
+the address it went to, on its page, its paper and its invoice, and its page says the address has
+changed since.
+
 Each address card has a **…** menu:
 
 - **Edit**: the same form; press **Save**. Orders already going there keep it, and the changes

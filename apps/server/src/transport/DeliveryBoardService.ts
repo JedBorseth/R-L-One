@@ -497,6 +497,7 @@ export class DeliveryBoardService extends Context.Service<
           JOIN customers c ON c.code = d.customer_code
           CROSS JOIN LATERAL ${sql.literal(cameBackSql("d.despatch_no"))} cb
           WHERE d.status = 'confirmed' AND d.delivery_method = 'own_truck'
+            AND NOT supplier_delivers(d.despatch_no)
             AND NOT EXISTS (SELECT 1 FROM trip_stops ts
                             WHERE ts.despatch_no = d.despatch_no AND ts.not_delivered_id IS NULL)
           ORDER BY cb.captured_at, d.despatch_no
@@ -509,6 +510,7 @@ export class DeliveryBoardService extends Context.Service<
                  d.off_trip_date::text AS "tripDate"
           FROM despatch_notes d JOIN customers c ON c.code = d.customer_code
           WHERE d.status = 'confirmed' AND d.delivery_method = 'own_truck'
+            AND NOT supplier_delivers(d.despatch_no)
             AND ${sql.literal(offTripSql("d"))}
             AND NOT EXISTS (SELECT 1 FROM trip_stops ts
                             WHERE ts.despatch_no = d.despatch_no AND ts.not_delivered_id IS NULL)

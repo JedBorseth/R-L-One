@@ -47,11 +47,12 @@ const timingMeta: Record<DespatchTiming, { label: string; tone: Tone }> = {
   early: { label: "Early", tone: "info" },
   on_time: { label: "On time", tone: "success" },
   late: { label: "Late", tone: "critical" },
+  not_delivered: { label: "Not delivered", tone: "warning" },
 };
 
-/** How far off the due date a line shipped: "2 days", or "" on the day. */
+/** How far off the due date a line was delivered: "2 days", or "" on the day. */
 const daysOff = ({ daysLate }: DespatchHistoryLine) => {
-  const days = Math.abs(daysLate);
+  const days = Math.abs(daysLate ?? 0);
   return days === 0 ? "" : `${days} ${days === 1 ? "day" : "days"}`;
 };
 
@@ -216,15 +217,16 @@ function TimingSummary({ search }: { readonly search: BolsSearch }) {
   const { sort: _sort, ...filters } = historyPayload(search);
   const result = useAtomValue(RlOneClient.query("despatchTimingCounts", filters, shippedLineKeys));
   if (!AsyncResult.isSuccess(result)) return null;
-  const { early, onTime, late } = result.value;
-  const total = early + onTime + late;
+  const { early, onTime, late, notDelivered } = result.value;
+  const total = early + onTime + late + notDelivered;
   if (total === 0) return null;
-  const onTimePct = Math.round(((total - late) / total) * 100);
+  const onTimePct = Math.round(((early + onTime) / total) * 100);
   return (
     <p className="text-muted-foreground text-sm" data-testid="timing-summary">
       {formatInteger(total)} {total === 1 ? "line" : "lines"}: {formatInteger(early)} early,{" "}
-      {formatInteger(onTime)} on time, {formatInteger(late)} late · {onTimePct}% on or before the
-      due date
+      {formatInteger(onTime)} on time, {formatInteger(late)} late
+      {notDelivered > 0 && `, ${formatInteger(notDelivered)} not delivered`} · {onTimePct}% on or
+      before the due date
     </p>
   );
 }

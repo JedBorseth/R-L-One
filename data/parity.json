@@ -2017,6 +2017,7 @@
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/outwork.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts",
+        "apps/e2e/tests/drop-ship-billing.spec.ts",
         "apps/e2e/tests/despatch-drafts.spec.ts",
         "apps/e2e/tests/purchasing-gaps.spec.ts",
         "apps/e2e/tests/role-hand-offs.spec.ts"

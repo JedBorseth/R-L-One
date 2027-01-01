@@ -341,8 +341,18 @@ const readyColumns = readyHelper.columns([
     id: "dropShipPo",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Back-to-back PO" />,
     cell: (info) => {
-      const { dropShipPoNo } = info.row.original.line;
-      return dropShipPoNo === null ? dash : <PurchaseOrderLink poNo={dropShipPoNo} />;
+      const { dropShipPoNo, dropShipSupply } = info.row.original.line;
+      if (dropShipPoNo === null) return dash;
+      return (
+        <span className="flex items-center gap-1.5">
+          <PurchaseOrderLink poNo={dropShipPoNo} />
+          {dropShipSupply?.notSent && (
+            <span title="The supplier has not been sent this PO, so nobody has asked them to ship">
+              <StatusBadge tone="warning">Not sent</StatusBadge>
+            </span>
+          )}
+        </span>
+      );
     },
     sortFn: "alphanumeric",
     meta: { label: "Back-to-back PO", priority: 1 },

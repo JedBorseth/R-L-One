@@ -424,7 +424,8 @@ export type OrdersByStageInput = typeof OrdersByStageInput.Type;
  * - `waiting_production`: the board is here (or the job needs none) and nothing has started.
  * - `in_production`: the job has started, and its stock doesn't cover the line yet.
  * - `ready_to_ship`: stock held for the line, or free, covers what it has left to ship (or its
- *   job is finished and some is in stock).
+ *   job is finished and some is in stock). Goods a supplier delivers straight to the customer are
+ *   once it has: until then they are `waiting_materials`.
  */
 export const OrdersByStage = Schema.Struct({
   /** Open orders in all: the stages add up to it. */

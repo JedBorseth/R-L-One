@@ -80,16 +80,26 @@ describe("a blind BOL", () => {
 
 describe("a cross-border BOL", () => {
   it("is followed by its commercial invoice, with blanks for what nobody has set", async () => {
-    const { pages, fits } = await bols([fx.crossBorderBol]);
+    const { pages, fits } = await bols([{ ...fx.crossBorderBol, invoiceNo: 700123 }]);
     expect(pages).toHaveLength(2);
     // The BOL itself carries no values, and the page after it doesn't change how it is set.
     expect(pages[0]).not.toContain("3,875.50");
     expect(fits[0]?.scale).toBe(1);
-    for (const text of ["United States", "4819.10", "2,250.50", "$3,875.50 USD", "______"]) {
+    for (const text of [
+      "United States",
+      "4819.10",
+      "2,250.50",
+      "$3,875.50 USD",
+      "______",
+      "Invoice no. 700123",
+      "Customer PO",
+      "Terms of sale",
+      "Importer's tax no.",
+    ]) {
       expect(pages[1]).toContain(text);
     }
     expect(customsGaps(fx.crossBorderBol)).toBe(
-      `No HS code: ${fx.crossBorderBol.lines[1]?.partNo}. No country of origin: ${fx.crossBorderBol.lines[2]?.partNo}.`,
+      `No HS code: ${fx.crossBorderBol.lines[1]?.partNo}. No country of origin: ${fx.crossBorderBol.lines[2]?.partNo}. Set them under Customs on the item. No net weight: set it with Correct BOL.`,
     );
   });
 

@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { ARRIVAL, ARRIVAL_JOINS, ARRIVED_ON } from "../despatch/onTime.ts";
 import { addDays } from "../production/Calendar.ts";
 import { ProductionReportRepo } from "../production/ProductionReportRepo.ts";
 import { shipmentPromisedOn } from "../sales/deliveries.ts";
@@ -119,17 +120,28 @@ export class MorningNumbersRepo extends Context.Service<
               AND d.despatch_date >= ${since}::date AND d.despatch_date <= ${asOf}::date
           ),
           deliveries AS (
-            -- An order line, or an instalment of one, at its latest despatch up to asOf.
-            SELECT max(d.despatch_date) AS last_on,
-                   min(${sql.literal(shipmentPromisedOn("l", "co"))}) AS due_on
-            FROM recent r
-            JOIN despatch_lines dl ON dl.sales_order_line_id = r.id
-            JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
-            JOIN sales_order_lines l ON l.id = dl.sales_order_line_id
-            LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id
-            WHERE d.status <> 'cancelled' AND d.despatch_date <= ${asOf}::date
-            GROUP BY dl.sales_order_line_id, dl.call_off_id
-            HAVING max(d.despatch_date) >= ${since}::date
+            -- An order line, or an instalment of one, at its latest despatch up to asOf: on time
+            -- when the last of it arrived by the day it was due. One still on its way counts once
+            -- that day has passed.
+            SELECT max(x.despatch_date) AS last_on,
+                   coalesce(max(x.arrived_on) FILTER (WHERE x.arrival = 'arrived')
+                              <= min(x.due_on)
+                            AND NOT bool_or(x.arrival = 'open'), false) AS on_time
+            FROM (
+              SELECT dl.sales_order_line_id, dl.call_off_id, d.despatch_date,
+                     ${sql.literal(ARRIVAL)} AS arrival, ${sql.literal(ARRIVED_ON)} AS arrived_on,
+                     ${sql.literal(shipmentPromisedOn("l", "co"))} AS due_on
+              FROM recent r
+              JOIN despatch_lines dl ON dl.sales_order_line_id = r.id
+              JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
+              JOIN sales_order_lines l ON l.id = dl.sales_order_line_id
+              LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id
+              ${sql.literal(ARRIVAL_JOINS)}
+              WHERE d.status <> 'cancelled' AND d.despatch_date <= ${asOf}::date
+            ) x
+            GROUP BY x.sales_order_line_id, x.call_off_id
+            HAVING max(x.despatch_date) >= ${since}::date
+              AND NOT (bool_or(x.arrival = 'open') AND max(x.arrived_on) <= min(x.due_on))
           ),
           won AS (
             SELECT q.decided_at::date AS day,
@@ -170,11 +182,11 @@ export class MorningNumbersRepo extends Context.Service<
           SELECT
             (SELECT json_build_object(
                       'delivered', count(*)::int,
-                      'onTime', (count(*) FILTER (WHERE last_on <= due_on))::int)
+                      'onTime', (count(*) FILTER (WHERE on_time))::int)
              FROM deliveries WHERE last_on >= ${week}::date) AS "onTimeWeek",
             (SELECT json_build_object(
                       'delivered', count(*)::int,
-                      'onTime', (count(*) FILTER (WHERE last_on <= due_on))::int)
+                      'onTime', (count(*) FILTER (WHERE on_time))::int)
              FROM deliveries WHERE last_on >= ${month}::date) AS "onTimeMonth",
             (SELECT json_build_object('count', count(*)::int, 'value', coalesce(sum(value), 0))
              FROM won WHERE day >= ${week}::date) AS "wonWeek",

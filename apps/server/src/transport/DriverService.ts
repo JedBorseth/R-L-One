@@ -54,6 +54,7 @@ const decodeBols = Schema.decodeUnknownEffect(
     Schema.Struct({
       status: Schema.String,
       deliveryMethod: Schema.String,
+      supplierDelivers: Schema.Boolean,
       tripNo: Schema.NullOr(Schema.Int),
       delivered: Schema.Boolean,
     }),
@@ -408,6 +409,7 @@ export class DriverService extends Context.Service<
             new InvalidState({ entity: "Despatch", key: String(despatchNo), message });
           const [bol] = yield* sql`
             SELECT d.status, d.delivery_method AS "deliveryMethod",
+                   supplier_delivers(d.despatch_no) AS "supplierDelivers",
                    (SELECT ts.trip_no FROM trip_stops ts
                     WHERE ts.despatch_no = d.despatch_no AND ts.not_delivered_id IS NULL)
                      AS "tripNo",
@@ -427,7 +429,7 @@ export class DriverService extends Context.Service<
             return yield* refuse(
               `BOL ${despatchNo} is on ${tripLabel(bol.tripNo)}: record its delivery there`,
             );
-          if (bol.deliveryMethod === "own_truck")
+          if (bol.deliveryMethod === "own_truck" && !bol.supplierDelivers)
             return yield* refuse(
               `BOL ${despatchNo} goes on our own truck: put it on a trip, or change how it goes`,
             );

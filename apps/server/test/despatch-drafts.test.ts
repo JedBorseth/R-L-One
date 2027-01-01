@@ -404,6 +404,7 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
 
       const despatch = yield* client.createDespatch({
         customerCode: line.customerCode as never,
+        supplierHasOrder: true,
         lines: [{ salesOrderLineId: line.lineId, quantity: 100, dropShip: true }],
       });
       expect(despatch.lines[0]).toMatchObject({

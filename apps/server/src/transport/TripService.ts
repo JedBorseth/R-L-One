@@ -59,6 +59,7 @@ import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { OWED_BOARD_MARKS } from "./boardMarks.ts";
 import { CollectionTripService, type TripPickupRow } from "./CollectionTripService.ts";
 import {
+  BOL_SHIP_TO,
   estimatedPallets,
   estimatedWeight,
   SHIP_TO_ADDRESS,
@@ -108,6 +109,7 @@ const StopRow = Schema.Struct({
   seq: Schema.NullOr(Schema.Int),
   status: Schema.String,
   deliveryMethod: Schema.String,
+  supplierDelivers: Schema.Boolean,
 });
 type StopRow = typeof StopRow.Type;
 const decodeStops = Schema.decodeUnknownEffect(Schema.Array(StopRow));
@@ -193,7 +195,7 @@ const stopSelect = (stops: "every" | "open") => `
             JOIN sales_orders so ON so.order_no = sol.order_no
             WHERE dl.despatch_no = d.despatch_no
           ) pos WHERE po <> '') AS "customerPos",
-         ${SHIP_TO_ADDRESS} AS "deliverTo", d.delivery_address_id AS "deliveryAddressId",
+         ${BOL_SHIP_TO} AS "deliverTo", d.delivery_address_id AS "deliveryAddressId",
          CASE WHEN da.id IS NOT NULL AND da.latitude IS NOT NULL
                 THEN json_build_object('lat', da.latitude::float8, 'lng', da.longitude::float8)
               WHEN da.id IS NULL AND c.latitude IS NOT NULL
@@ -210,6 +212,7 @@ const stopSelect = (stops: "every" | "open") => `
          coalesce(d.gross_weight::float8, ${BOL_WEIGHT}) AS "weightLb",
          d.gross_weight IS NULL AS "weightEstimated", ts.called_at AS "calledAt",
          ts.trip_no AS "tripNo", ts.seq, d.status, d.delivery_method AS "deliveryMethod",
+         supplier_delivers(d.despatch_no) AS "supplierDelivers",
          ${SHIP_TO_RESTRICTIONS} AS restrictions,
          (SELECT min(tol.trip_no) FROM despatch_lines pdl
           JOIN trip_order_lines tol ON tol.sales_order_line_id = pdl.sales_order_line_id
@@ -635,7 +638,7 @@ export class TripService extends Context.Service<
       });
 
       /**
-       * Own-truck despatches on no trip: those of the date, and on every day until they go again,
+       * Own-truck despatches on no trip, but those the supplier delivers: those of the date, and on every day until they go again,
        * any that came back undelivered by then (docs/transport.md, "Not delivered") and any taken
        * off a trip once shipped ("Shipped, not on a trip").
        */
@@ -643,6 +646,7 @@ export class TripService extends Context.Service<
         sql`
           ${sql.literal(stopSelect("open"))}
           WHERE d.status = 'confirmed' AND d.delivery_method = 'own_truck'
+            AND NOT supplier_delivers(d.despatch_no)
             AND (d.despatch_date = ${date}::date
                  OR (cb.captured_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date <= ${date}::date
                  OR (${sql.literal(offTripSql("d"))}
@@ -743,6 +747,11 @@ export class TripService extends Context.Service<
           if (row.status !== "confirmed") return yield* tripState(tripNo, `BOL ${no} is cancelled`);
           if (row.deliveryMethod !== "own_truck")
             return yield* tripState(tripNo, `BOL ${no} doesn't go on our truck`);
+          if (row.supplierDelivers && row.tripNo !== tripNo)
+            return yield* tripState(
+              tripNo,
+              `The supplier delivers BOL ${no} straight to the customer: it takes no truck of ours`,
+            );
           if (row.tripNo !== null && row.tripNo !== tripNo)
             return yield* tripState(tripNo, `BOL ${no} is on ${tripLabel(row.tripNo)}`);
         }

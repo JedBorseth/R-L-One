@@ -75,7 +75,8 @@ that order alone with its lines ticked, so go straight to step 2.
     already when the address is marked **Always ship blind** or the delivery is tagged blind on the
     delivery board; untick it to ship this one with our
     name.
-11. If freight is set up, check the freight line (**Change freight**, **Remove freight**).
+11. If freight is set up, check the freight line (**Change freight**, **Remove freight**). On a
+    Collect or Third party load there is none, and adding some asks why.
 12. If the dialog says **Notify first** or **Invoice before shipping**, do it, then tick
     **Customer told** or **Invoice sent** ([below](#notify-first-and-invoice-before-shipping)).
 13. Above the buttons, "This also raises the invoice" gives what the invoice will come to before tax,

@@ -27,8 +27,8 @@ import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
 import { DEPOSIT_LEFT, DEPOSIT_USED, DEPOSIT_USED_TAX } from "../shared/DepositValue.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
-import { ADDRESS_COUNTRY } from "../shared/lineShipTo.ts";
-import { INVOICE_PROBLEM_JSON } from "../transport/deliveryProblems.ts";
+import { ADDRESS_COUNTRY, KEPT_SHIP_TO } from "../shared/lineShipTo.ts";
+import { INVOICE_NOT_DELIVERED_JSON, INVOICE_PROBLEM_JSON } from "../transport/deliveryProblems.ts";
 import { applyDeposits as takeDepositsOff } from "./applyDeposits.ts";
 import { dueDate } from "./dueDate.ts";
 import { settleTax } from "./settleTax.ts";
@@ -352,6 +352,7 @@ export const SUMMARY_COLUMNS = `
                               WHERE hl.invoice_id = i.id))
   ) ELSE '[]'::json END AS "heldOrderNos",
   ${INVOICE_PROBLEM_JSON} AS "deliveryProblem",
+  ${INVOICE_NOT_DELIVERED_JSON} AS "notDelivered",
   ${INVOICE_RETURNS_JSON} AS "returnsToCredit",
   CASE WHEN i.type = 'credit_note' OR i.despatch_no IS NULL THEN NULL
        WHEN EXISTS (SELECT 1 FROM despatch_proofs sp WHERE sp.despatch_no = i.despatch_no)
@@ -864,6 +865,7 @@ export class InvoiceStore extends Context.Service<
                  (SELECT us_invoice_maker FROM company_settings) AS "usInvoiceMaker",
                  coalesce(i.bill_to, ${sql.literal(addressJson("c", "c.name"))}) AS "invoiceAddress",
                  CASE WHEN i.bill_to IS NOT NULL THEN i.ship_to
+                      WHEN d.kept_address IS NOT NULL THEN ${sql.literal(KEPT_SHIP_TO)}
                       WHEN da.id IS NOT NULL
                       THEN ${sql.literal(addressJson("da", "coalesce(nullif(da.name, ''), c.name)"))}
                  END AS "deliveryAddress",
