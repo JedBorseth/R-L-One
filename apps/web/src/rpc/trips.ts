@@ -6,6 +6,7 @@ import type {
 } from "@rl-one/domain";
 import { wholeListAtom } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
+import { customersListKey } from "./customers";
 import { despatchKey } from "./despatch";
 
 /** Trips and the day's board (docs/transport.md, "Trips"). */
@@ -16,6 +17,8 @@ export const driverKey = "driver";
 /** What became of a BOL shows on its trip, its page and the driver's phone. */
 export const deliveryRecordKeys = [driverKey, tripsKey, despatchKey];
 export const recordNotDeliveredMutation = RlOneClient.mutation("recordNotDelivered");
+/** What a truck that is out has left goes on another trip. */
+export const moveRestOfTripMutation = RlOneClient.mutation("moveRestOfTrip");
 export const recordDeliveryWithoutTripMutation = RlOneClient.mutation("recordDeliveryWithoutTrip");
 export const changeDeliveryMutation = RlOneClient.mutation("changeDelivery");
 
@@ -24,6 +27,11 @@ export const tripBoardAtom = (date: string) =>
 
 export const tripAtom = (tripNo: number) =>
   RlOneClient.query("getTrip", { tripNo }, { reactivityKeys: [tripsKey] });
+
+/** Addresses with deliveries of ours to come that are not on the map. */
+export const unmappedPlacesAtom = RlOneClient.query("listUnmappedPlaces", undefined, {
+  reactivityKeys: [tripsKey, customersListKey],
+});
 
 export const createTripMutation = RlOneClient.mutation("createTrip");
 export const updateTripMutation = RlOneClient.mutation("updateTrip");

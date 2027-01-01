@@ -673,6 +673,15 @@ export const DespatchDetail = Schema.Struct({
 });
 export type DespatchDetail = typeof DespatchDetail.Type;
 
+/**
+ * Whether the supplier delivers all of a BOL straight to the customer (every line is a drop-ship),
+ * so no truck of ours carries it whatever its delivery method says. The server's own check is
+ * `SUPPLIER_DELIVERS` (apps/server/src/shared/ourTruck.ts).
+ */
+export const supplierDelivers = (d: {
+  readonly lines: ReadonlyArray<{ readonly dropShip: boolean }>;
+}): boolean => d.lines.length > 0 && d.lines.every((l) => l.dropShip);
+
 const palletCountInput = Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)));
 
 /**

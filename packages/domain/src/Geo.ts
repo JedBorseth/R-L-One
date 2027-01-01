@@ -111,3 +111,24 @@ export const mapsRouteUrls = (stops: ReadonlyArray<MapStop>): ReadonlyArray<stri
   }
   return urls;
 };
+
+/** The parts of an address that say where it is. */
+export interface PlaceParts {
+  readonly addressLines?: ReadonlyArray<string> | undefined;
+  readonly city?: string | undefined;
+  readonly region?: string | undefined;
+  readonly postcode?: string | undefined;
+}
+
+const addressWords = (place: PlaceParts) =>
+  [...(place.addressLines ?? []), place.city, place.region, place.postcode]
+    .join("")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
+
+/**
+ * Whether an address now says somewhere else, so the place on the map kept for it is the old one's
+ * (docs/transport.md, "Locations"). Capitals, spaces and punctuation alone are no move.
+ */
+export const addressMoved = (from: PlaceParts, to: PlaceParts): boolean =>
+  addressWords(from) !== addressWords(to);

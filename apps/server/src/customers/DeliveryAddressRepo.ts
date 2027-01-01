@@ -16,6 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { withPin } from "../shared/addressPin.ts";
 import { References } from "../shared/index.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
 import { columnsOf, firstId, pageOf } from "./sqlHelpers.ts";
@@ -169,11 +170,10 @@ export class DeliveryAddressRepo extends Context.Service<
         function* (input: UpdateDeliveryAddressInput) {
           yield* checkCodes(input);
           // A country sent on its own is checked against the province or state on file.
-          const region =
-            input.region ??
-            (input.country === undefined ? undefined : (yield* find(input.id))?.region);
+          const saved = yield* find(input.id);
+          const region = input.region ?? (input.country === undefined ? undefined : saved?.region);
           const columns: Record<string, unknown> = {
-            ...columnsOf(input, ["id"]),
+            ...columnsOf(withPin(input, saved), ["id"]),
             ...(yield* placeCountry(region, input.country)),
           };
           if (Object.keys(columns).length > 0) {

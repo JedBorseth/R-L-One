@@ -10,6 +10,7 @@ import {
   LocationText,
   locationOf,
   locationText,
+  movedPin,
 } from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
 import { RegionField, regionCheck } from "@/components/region-field";
@@ -250,7 +251,12 @@ function AddressFields({
       const reactivityKeys = [supplierKey(supplierCode)];
       const exit: Exit.Exit<SupplierAddress, unknown> = address
         ? await updateAddress({
-            payload: { id: address.id, ...fields, active: value.active },
+            payload: {
+              id: address.id,
+              ...fields,
+              ...movedPin(value, defaultValues),
+              active: value.active,
+            },
             reactivityKeys,
           })
         : await createAddress({ payload: { supplierCode, ...fields }, reactivityKeys });

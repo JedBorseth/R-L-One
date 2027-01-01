@@ -1,15 +1,16 @@
 import { expect, layer } from "@effect/vitest";
-import { CustomerRpcs, TransportSetupRpcs } from "@rl-one/domain";
+import { CustomerRpcs, SupplierRpcs, TransportSetupRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import { CustomerHandlers } from "../src/customers/handlers.ts";
+import { SupplierHandlers } from "../src/suppliers/handlers.ts";
 import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
 import { asRoles, fixtures, testLayer, zz } from "./support.ts";
 
 const client = RpcTest.makeClient(TransportSetupRpcs);
 
-layer(testLayer(Layer.mergeAll(TransportSetupHandlers, CustomerHandlers)))(
+layer(testLayer(Layer.mergeAll(TransportSetupHandlers, CustomerHandlers, SupplierHandlers)))(
   "transport setup RPCs",
   (it) => {
     it.effect("keeps drivers, and trucks with their spots, weight and usual driver", () =>
@@ -114,6 +115,7 @@ layer(testLayer(Layer.mergeAll(TransportSetupHandlers, CustomerHandlers)))(
           roadFactor: 1.4,
           stopMinutes: 15,
           reloadMinutes: 25,
+          dayEndsAt: "16:30",
         });
         expect(saved).toEqual({
           plantLocation: { lat: 49.05, lng: -122.38 },
@@ -122,6 +124,7 @@ layer(testLayer(Layer.mergeAll(TransportSetupHandlers, CustomerHandlers)))(
           roadFactor: 1.4,
           stopMinutes: 15,
           reloadMinutes: 25,
+          dayEndsAt: "16:30",
         });
         yield* rpc.updateTransportSettings(before);
         expect(yield* rpc.getTransportSettings()).toEqual(before);
@@ -146,6 +149,34 @@ layer(testLayer(Layer.mergeAll(TransportSetupHandlers, CustomerHandlers)))(
         expect(site.location).toEqual({ lat: 49.2, lng: -122.9 });
         const cleared = yield* customers.updateDeliveryAddress({ id: site.id, location: null });
         expect(cleared.location).toBeNull();
+      }),
+    );
+
+    it.effect("leaves the place on the map behind when an address moves", () =>
+      Effect.gen(function* () {
+        const customers = yield* RpcTest.makeClient(CustomerRpcs);
+        const suppliers = yield* RpcTest.makeClient(SupplierRpcs);
+        const old = { lat: 49.1, lng: -122.6 };
+        const now = { lat: 49.9, lng: -119.5 };
+        const code = (yield* fixtures.customer(zz("C"))) as never;
+        const supplierCode = yield* fixtures.supplier();
+        const from = { addressLines: ["1 ZZ Road"], city: "Testville", location: old };
+        const site = yield* customers.createDeliveryAddress({ customerCode: code, ...from });
+        const yard = yield* suppliers.createSupplierAddress({ supplierCode, ...from });
+        const saves = [
+          (change: object) => customers.updateCustomer({ code, ...change }),
+          (change: object) => customers.updateDeliveryAddress({ id: site.id, ...change }),
+          (change: object) => suppliers.updateSupplier({ code: supplierCode, ...change }),
+          (change: object) => suppliers.updateSupplierAddress({ id: yard.id, ...change }),
+        ];
+        for (const save of saves) {
+          yield* save(from);
+          // A phone number, or the same address tidied up, leaves it where it is.
+          expect((yield* save({ phone: "555-0100" })).location).toEqual(old);
+          expect((yield* save({ addressLines: ["1 ZZ ROAD."] })).location).toEqual(old);
+          expect((yield* save({ city: "Othertown" })).location).toBeNull();
+          expect((yield* save({ city: "Thirdtown", location: now })).location).toEqual(now);
+        }
       }),
     );
   },

@@ -28,6 +28,8 @@ Manager and Admin but not Warehouse / Shipping, Production / Planning or Order d
   or delivery window and the tags from the [delivery board](delivery-board.md) in bold, the
   customer's standing (delivery) instructions, the order's own special instructions, a note **For you only** (never on the BOL, so don't read it out to the receiver) and, when the customer wants a call, **Call ahead** with
   the note and a tick for "called".
+- What the site needs (a tail lift, say), with "this truck doesn't have one" when it hasn't, and how
+  late the stop is running. A stop that is done shows when it was delivered.
 - **On this load**: how many of which item, on the stop and on its delivery form.
 - Trips still to do come first; a trip that is done moves below them.
 - On each stop: **Navigate** (Google Maps to the stop), **Call** (rings its phone),

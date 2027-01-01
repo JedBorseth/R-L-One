@@ -170,7 +170,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKm027` | Maintain Zones | `phase-1` | `done` | 7 |  |
 | `PCKe014` | Delivery Schedule | `phase-1` | `done` | 23 |  |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `done` | 2 |  |
-| `PCKm028` | Delivery Trips | `phase-1` | `done` | 29 |  |
+| `PCKm028` | Delivery Trips | `phase-1` | `done` | 31 |  |
 | `PCKm031` | Collection Trips | `phase-1` | `done` | 13 |  |
 
 ## finance

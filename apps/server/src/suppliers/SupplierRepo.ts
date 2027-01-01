@@ -22,6 +22,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { withPin } from "../shared/addressPin.ts";
 import { References } from "../shared/index.ts";
 
 const decodeSuppliers = Schema.decodeUnknownEffect(Schema.Array(Supplier));
@@ -243,7 +244,7 @@ export class SupplierRepo extends Context.Service<
 
       const update = Effect.fn("SupplierRepo.update")(function* (input: UpdateSupplierInput) {
         yield* checkCodes(input);
-        const columns = columnsOf(input, ["code"]);
+        const columns = columnsOf(withPin(input, yield* findSupplier(input.code)), ["code"]);
         if (Object.keys(columns).length > 0) {
           yield* sql`
             UPDATE suppliers SET ${sql.update(columns)}, updated_at = now()
@@ -385,7 +386,7 @@ export class SupplierRepo extends Context.Service<
       const updateAddress = Effect.fn("SupplierRepo.updateAddress")(function* (
         input: UpdateSupplierAddressInput,
       ) {
-        const columns = columnsOf(input, ["id"]);
+        const columns = columnsOf(withPin(input, yield* findAddress(input.id)), ["id"]);
         if (Object.keys(columns).length > 0) {
           yield* sql`UPDATE supplier_addresses SET ${sql.update(columns)} WHERE id = ${input.id}`.pipe(
             Effect.orDie,

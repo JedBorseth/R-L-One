@@ -34,7 +34,9 @@ customer](add-a-customer.md)).
    [Addresses in the US](#addresses-in-the-us).
 5. **Contact name**, **Contact email** and **Phone** (all optional): who to ask for at this site.
    See [Who to ask for](#who-to-ask-for).
-6. **Location on the map** (optional): a Google Maps link or coordinates, used to plan trips.
+6. **Location on the map** (optional): a Google Maps link or coordinates, used to plan trips. If you
+   change the address later, its old place is cleared when you save: paste the new one, or click
+   **keep this place** when the address was only put right. A card without one says **Not on the map**.
 7. **Tax code**: leave it at **By province**, or pick one if goods delivered here are taxed
    differently. Under the boxes it says which code goods sent here will take. See [Which tax code is used](#which-tax-code-is-used).
 8. **Delivery code** and **Zone** (shown once Setup → Codes has delivery codes or zones): leave

@@ -47,7 +47,8 @@ another.
 
 - **The plant on the map**: paste a Google Maps link or type "lat, lng". Without it there are
   no ETAs and Plan the day can't run.
-- **First trip leaves** (07:30), **Minutes at each stop** (20), **Minutes to reload** (20),
+- **First trip leaves** (07:30), **Trucks back by** (17:00: a trip past it is warned of, and Plan the
+  day keeps inside it where it can), **Minutes at each stop** (20), **Minutes to reload** (20),
   **Average speed (km/h)** (50), **Road factor** (1.3: road km per straight-line km).
 - **Save trip settings**.
 

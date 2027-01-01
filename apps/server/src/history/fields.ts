@@ -661,6 +661,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
   transport_settings: {
     open: fields(`
       id plant_lat plant_lng depart_at average_kmh road_factor stop_minutes reload_minutes
+      day_ends_at
     `),
   },
   freight_settings: {

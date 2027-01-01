@@ -1,21 +1,23 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
-  addressText,
-  type CustomerCode,
+  dayEndText,
   type IsoDate,
-  mapsSearchUrl,
+  minutesText,
   NOT_PLANNED_LABELS,
-  parseLocation,
   type Trip,
   type TripPlanResult,
   type TripStop,
+  type Truck,
   tripLabel,
+  truckPallets,
 } from "@rl-one/domain";
+import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { restrictionLabels } from "@/components/customers/delivery-restrictions";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,17 +30,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { useAccess } from "@/lib/access";
+import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { qty } from "@/lib/format";
-import {
-  customersListKey,
-  updateCustomerMutation,
-  updateDeliveryAddressMutation,
-} from "@/rpc/customers";
-import { driversAtom, trucksAtom } from "@/rpc/transport";
+import { driversAtom, transportSettingsAtom, trucksAtom } from "@/rpc/transport";
 import { createTripMutation, planTripsMutation, tripsKey, updateTripMutation } from "@/rpc/trips";
 import { tripWeightText } from "./trip-rows";
+import { UnmappedStops } from "./unmapped-addresses";
+import { warnOfTrip } from "./warn-of-trip";
 
 /** A new trip on `date` (with these despatches), or a trip to change. */
 export type TripTarget =
@@ -133,6 +132,7 @@ function TripFields({
             });
       if (Exit.isSuccess(exit)) {
         toast.success(`${tripLabel(exit.value.tripNo)} saved`);
+        warnOfTrip(exit.value);
         onDone();
       } else {
         setError(describeExit(exit));
@@ -200,148 +200,126 @@ function TripFields({
   );
 }
 
-/**
- * The planner's proposal for the day, with the planned trips it replaces and what goes with them,
- * then applying it. Trips already out stay, and so do planned ones with order lines or a pick-up.
- */
-/**
- * The addresses a plan leaves out because RL One doesn't know where they are, each once: how many,
- * a link that looks the address up on Google Maps, and the box to paste the place back into. It is
- * kept on the address, so it is asked once. RL One calls no map service itself (docs/transport.md).
- */
-function UnmappedAddresses({
-  stops,
-  all,
-  onSaved,
-}: {
-  readonly stops: ReadonlyArray<TripStop>;
-  /** Nothing at all could be planned. */
-  readonly all: boolean;
-  readonly onSaved: () => void;
-}) {
-  const places = [
-    ...new Map(
-      stops.map((s) => [`${s.customerCode}|${s.deliveryAddressId ?? "account"}`, s] as const),
-    ),
-  ];
-  if (places.length === 0) return null;
-  const bols = stops.length === 1 ? "1 BOL" : `${stops.length} BOLs`;
+/** What a truck can take, beside its name: "8 spaces, 10,000 lb, tail lift". */
+const truckLimits = (truck: Truck) =>
+  [
+    `${truckPallets(truck)} spaces`,
+    `${qty(truck.maxWeightLb)} lb`,
+    ...(truck.tailLift ? ["tail lift"] : []),
+    ...(truck.shortVehicle ? ["short vehicle"] : []),
+  ].join(", ");
+
+type PlannedTrip = TripPlanResult["trips"][number];
+type PlannedStop = PlannedTrip["stops"][number];
+
+const labels = (restrictions: PlannedStop["unmet"]) =>
+  restrictions.map((r) => restrictionLabels[r].toLowerCase()).join(", ");
+
+/** What the plan could not give a stop, or leaves to the office. */
+const stopWarnings = (stop: PlannedStop, truckName: string): ReadonlyArray<string> => [
+  ...(stop.unmet.length > 0
+    ? [
+        `Needs ${labels(stop.unmet)}: ${truckName} doesn't have it and no truck running could take this`,
+      ]
+    : []),
+  ...(stop.lateMinutes > 0
+    ? [`${minutesText(stop.lateMinutes)} after it is wanted (${stop.wanted ?? "its window"})`]
+    : []),
+  ...(stop.toArrange.length > 0 ? [`Arrange first: ${labels(stop.toArrange)}`] : []),
+  ...(stop.callFirst ? ["Call before arriving"] : []),
+];
+
+/** Why a planned trip has no driver yet: the truck's usual one is on another trip then. */
+const driverBusyText = (busy: NonNullable<PlannedTrip["driverBusy"]>) =>
+  `No driver yet: ${busy.driverName} is on ${
+    busy.tripNo === null ? "another trip of this plan" : tripLabel(busy.tripNo)
+  } (${busy.truckName}) then.`;
+
+/** How Plan the day decides, in the order it decides it (docs/transport.md, "Plan the day"). */
+function PlanRules({ dayEndsAt }: { readonly dayEndsAt: string }) {
   return (
-    <section
-      aria-label="Not on the map"
-      className="bg-warning-soft text-warning-ink rounded-lg px-3.5 py-3 text-sm"
-    >
+    <details className="text-sm">
+      <summary className="cursor-pointer font-medium">How it plans</summary>
+      <ol className="text-muted-foreground mt-1.5 list-decimal space-y-1 pl-5 text-xs">
+        <li>
+          A site that needs a tail lift or a short vehicle gets a truck that has it. When no truck
+          running does, it goes on another and says so.
+        </li>
+        <li>No trip goes over the truck's pallet spaces or weight.</li>
+        <li>The fewest trips that carry everything, with morning deliveries on first trips.</li>
+        <li>Trucks back by {dayEndsAt} where they can be. A trip that runs past it says so.</li>
+        <li>Delivery windows met where they can be, then the least driving.</li>
+      </ol>
+      <p className="text-muted-foreground mt-1.5 text-xs">
+        Each truck's spaces, weight and tail lift, the usual times and the minutes at a stop are in{" "}
+        <Link to="/setup/transport" className="underline underline-offset-2">
+          Setup &gt; Transport
+        </Link>
+        .
+      </p>
+    </details>
+  );
+}
+
+/** One trip of the plan: when it runs, its load, and each stop with what to watch for. */
+function PlannedTripCard({
+  trip: t,
+  no,
+  dayEndsAt,
+  stopsWithoutWeight,
+}: {
+  readonly trip: PlannedTrip;
+  readonly no: number;
+  readonly dayEndsAt: string;
+  readonly stopsWithoutWeight: number;
+}) {
+  const late = dayEndText({ ...t, dayEndsAt });
+  return (
+    <section aria-label={`Planned trip ${no}`} className="rounded-lg border p-3 text-sm">
       <p className="font-medium">
-        {places.length === 1
-          ? "1 address has no place on the map"
-          : `${places.length} addresses have no place on the map`}
-        , so {all ? "nothing can be planned to them" : `${bols} can't be planned`}
+        Trip {no}: {t.truckName}
       </p>
-      <p className="mt-1 text-xs">
-        Look each up on Google Maps, copy the link from the address bar once the place is open, and
-        paste it here. It is kept on the address for next time.
+      <p className="text-muted-foreground tabular text-xs">
+        {t.departAt}–{t.backAt}
+        {t.backNextDay && " the next day"} · about {qty(t.totalKm)} km · {t.spots} spots ·{" "}
+        {tripWeightText({ ...t, stopsWithoutWeight, linesWithoutWeight: 0 })} ·{" "}
+        {t.driverName ?? "no driver yet"}
       </p>
-      <ul className="mt-2 space-y-2.5">
-        {places.map(([key, stop]) => (
-          <UnmappedAddress key={key} stop={stop} onSaved={onSaved} />
+      {(late !== null || t.driverBusy) && (
+        <ul className="text-warning-ink mt-1 space-y-0.5 text-xs font-medium">
+          {late !== null && <li>{late}</li>}
+          {t.driverBusy && <li>{driverBusyText(t.driverBusy)}</li>}
+        </ul>
+      )}
+      <ol className="mt-2 list-decimal space-y-1 pl-5">
+        {t.stops.map((stop) => (
+          <li key={stop.despatchNo}>
+            {stop.customerName}
+            {stop.shipTo && ` · ${stop.shipTo}`}{" "}
+            <span className="text-muted-foreground">
+              · {[...(stop.city ? [stop.city] : []), `BOL ${stop.despatchNo}`].join(" · ")}
+              {stop.customerPos.length > 0 && ` · PO ${stop.customerPos.join(", ")}`}
+              {stop.arriveAt && ` · ETA ${stop.arriveAt}`}
+              {stop.wanted && ` · wanted ${stop.wanted}`}
+            </span>
+            {stopWarnings(stop, t.truckName).map((warning) => (
+              <span key={warning} className="text-warning-ink block text-xs">
+                {warning}
+              </span>
+            ))}
+          </li>
         ))}
-      </ul>
+      </ol>
     </section>
   );
 }
 
-function saveProblem<A, E>(exit: Exit.Exit<A, E>): string | null {
-  return Exit.isSuccess(exit) ? null : (describeExit(exit) ?? "Could not save the place");
-}
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-function UnmappedAddress({
-  stop,
-  onSaved,
-}: {
-  readonly stop: TripStop;
-  readonly onSaved: () => void;
-}) {
-  const { canCall } = useAccess();
-  const saveAddress = useAtomSet(updateDeliveryAddressMutation, { mode: "promiseExit" });
-  const saveAccount = useAtomSet(updateCustomerMutation, { mode: "promiseExit" });
-  const [text, setText] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const name = stop.deliverTo.name || stop.customerName;
-  const address = addressText(stop.deliverTo);
-  const save = async () => {
-    const location = parseLocation(text);
-    if (location === null) {
-      setError("No place in that. Open the place on Google Maps and copy the link again.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    const reactivityKeys = [tripsKey, customersListKey];
-    const problem =
-      stop.deliveryAddressId == null
-        ? saveProblem(
-            await saveAccount({
-              payload: { code: stop.customerCode as CustomerCode, location },
-              reactivityKeys,
-            }),
-          )
-        : saveProblem(
-            await saveAddress({
-              payload: { id: stop.deliveryAddressId, location },
-              reactivityKeys,
-            }),
-          );
-    setBusy(false);
-    if (problem === null) onSaved();
-    else setError(problem);
-  };
-  return (
-    <li className="space-y-1">
-      <div className="flex flex-wrap items-baseline gap-x-2">
-        <span className="font-medium">{name}</span>
-        <span className="text-xs">{address || "no address on file"}</span>
-        {address && (
-          <a
-            href={mapsSearchUrl(address)}
-            target="_blank"
-            rel="noreferrer"
-            className="text-xs underline underline-offset-2"
-            aria-label={`Look up ${name} on Google Maps`}
-          >
-            Look it up
-          </a>
-        )}
-      </div>
-      {canCall(stop.deliveryAddressId == null ? "updateCustomer" : "updateDeliveryAddress") && (
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <Input
-            aria-label={`Place on the map for ${name}`}
-            placeholder="Paste the Google Maps link"
-            className="bg-background text-foreground h-8 text-sm"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-          <Button type="submit" size="sm" variant="outline" disabled={busy || text.trim() === ""}>
-            Save
-          </Button>
-        </form>
-      )}
-      {error && (
-        <p role="alert" className="text-critical-ink text-xs">
-          {error}
-        </p>
-      )}
-    </li>
-  );
-}
-
+/**
+ * The planner's proposal for the day, with the planned trips it replaces and what goes with them,
+ * then applying it. Trips already out stay, and so do planned ones with order lines or a pick-up.
+ */
 export function PlanDialog({
   date,
   open,
@@ -374,6 +352,12 @@ export function PlanDialog({
   const chosen = resting.length > 0 || forced.length > 0;
   const truckCodes = chosen && running.length > 0 ? { truckCodes: running } : {};
   const truckKey = running.join(",");
+  const settings = AsyncResult.getOrElse(useAtomValue(transportSettingsAtom), () => null);
+  /** This plan's own times; null for the usual ones in the trip settings. */
+  const [leaves, setLeaves] = useState<string | null>(null);
+  const [ends, setEnds] = useState<string | null>(null);
+  const departAt = leaves !== null && CLOCK.test(leaves) ? leaves : null;
+  const dayEndsAt = ends !== null && CLOCK.test(ends) ? ends : null;
 
   useEffect(() => {
     if (!open) {
@@ -381,6 +365,8 @@ export function PlanDialog({
       setForced([]);
       setCollecting([]);
       setRefused(null);
+      setLeaves(null);
+      setEnds(null);
     }
   }, [open]);
 
@@ -395,7 +381,12 @@ export function PlanDialog({
     let live = true;
     const codes = truckKey === "" ? [] : truckKey.split(",");
     void plan({
-      payload: { date: date as IsoDate, ...(chosen ? { truckCodes: codes } : {}) },
+      payload: {
+        date: date as IsoDate,
+        ...(chosen ? { truckCodes: codes } : {}),
+        ...(departAt === null ? {} : { departAt }),
+        ...(dayEndsAt === null ? {} : { dayEndsAt }),
+      },
     }).then((exit) => {
       if (!live) return;
       if (Exit.isSuccess(exit)) {
@@ -406,7 +397,7 @@ export function PlanDialog({
     return () => {
       live = false;
     };
-  }, [open, date, plan, truckKey, chosen, round]);
+  }, [open, date, plan, truckKey, chosen, departAt, dayEndsAt, round]);
 
   const apply = async () => {
     if (!result) return;
@@ -418,6 +409,9 @@ export function PlanDialog({
         apply: true,
         replaces: result.replaced.map((t) => t.tripNo),
         ...truckCodes,
+        // The times this plan was made with, so what is saved is what was shown.
+        departAt: result.departAt,
+        dayEndsAt: result.dayEndsAt,
       },
       reactivityKeys: [tripsKey],
     });
@@ -445,12 +439,11 @@ export function PlanDialog({
         <DialogHeader>
           <DialogTitle>Plan the day</DialogTitle>
           <DialogDescription>
-            The fewest trips by floor spots and weight, morning deliveries first, each in driving
-            order. Trips already out stay, and so do planned trips with order lines or a pick-up on
-            them.
+            The fewest trips that carry everything, each in driving order. Trips already out stay,
+            and so do planned trips with order lines or a pick-up on them.
           </DialogDescription>
         </DialogHeader>
-        {(trucks.length > 1 || collecting.length > 0) && (
+        {trucks.length > 0 && (
           <fieldset className="grid gap-1.5 text-sm">
             <legend className="mb-1 font-medium">Trucks running</legend>
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">
@@ -467,7 +460,9 @@ export function PlanDialog({
                       )
                     }
                   />
-                  {t.name}
+                  <span>
+                    {t.name} <span className="text-muted-foreground text-xs">{truckLimits(t)}</span>
+                  </span>
                   {collectingTrip(t.code) && (
                     <span className="text-muted-foreground text-xs">
                       out collecting, {tripLabel(collectingTrip(t.code)!.tripNo)}
@@ -478,6 +473,28 @@ export function PlanDialog({
             </div>
           </fieldset>
         )}
+        <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor="plan-leaves">First trucks leave</Label>
+            <Input
+              id="plan-leaves"
+              type="time"
+              value={leaves ?? settings?.departAt ?? ""}
+              onChange={(e) => setLeaves(e.currentTarget.value)}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="plan-ends">Trucks back by</Label>
+            <Input
+              id="plan-ends"
+              type="time"
+              value={ends ?? settings?.dayEndsAt ?? ""}
+              onChange={(e) => setEnds(e.currentTarget.value)}
+            />
+          </div>
+          <p className="text-muted-foreground col-span-2 text-xs">For this plan only.</p>
+        </div>
+        <PlanRules dayEndsAt={dayEndsAt ?? settings?.dayEndsAt ?? "the end of the day"} />
         {(refused ?? error) && (
           <p role="alert" className="text-destructive text-sm">
             {[refused, error].filter(Boolean).join(". ")}
@@ -496,31 +513,13 @@ export function PlanDialog({
               </p>
             )}
             {result.trips.map((t, i) => (
-              <section
+              <PlannedTripCard
                 key={`${t.truckCode}-${i}`}
-                aria-label={`Planned trip ${i + 1}`}
-                className="rounded-lg border p-3 text-sm"
-              >
-                <p className="font-medium">
-                  Trip {i + 1}: {t.truckName}
-                </p>
-                <p className="text-muted-foreground tabular text-xs">
-                  {t.departAt}–{t.backAt} · about {qty(t.totalKm)} km · {t.spots} spots ·{" "}
-                  {tripWeightText({
-                    ...t,
-                    stopsWithoutWeight: t.despatchNos.filter(weightUnknown).length,
-                    linesWithoutWeight: 0,
-                  })}{" "}
-                  · {t.driverName ?? "no driver yet"}
-                </p>
-                <ol className="mt-2 list-decimal space-y-0.5 pl-5">
-                  {t.despatchNos.map((no) => (
-                    <li key={no}>
-                      {nameOf(no)} <span className="text-muted-foreground">· {no}</span>
-                    </li>
-                  ))}
-                </ol>
-              </section>
+                trip={t}
+                no={i + 1}
+                dayEndsAt={result.dayEndsAt}
+                stopsWithoutWeight={t.despatchNos.filter(weightUnknown).length}
+              />
             ))}
             {result.replaced.length > 0 && (
               <section
@@ -571,7 +570,7 @@ export function PlanDialog({
                 . A truck takes its next trip when it is back.
               </p>
             )}
-            <UnmappedAddresses
+            <UnmappedStops
               stops={result.notPlanned.flatMap((n) =>
                 n.reason === "no_location"
                   ? stops.filter((s) => s.despatchNo === n.despatchNo)

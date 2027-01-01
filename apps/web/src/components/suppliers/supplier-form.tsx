@@ -19,6 +19,7 @@ import {
   LocationText,
   locationOf,
   locationText,
+  movedPin,
 } from "@/components/delivery/location-field";
 import { useAppForm, useFormDirty, withForm } from "@/components/form";
 import { RegionField, regionCheck } from "@/components/region-field";
@@ -277,7 +278,11 @@ function useSupplierForm({
     onSubmit: async ({ value }) => {
       setServerError(null);
       const fields = fieldsOf(value);
-      const payload = { code: value.code, ...fields };
+      const payload = {
+        code: value.code,
+        ...fields,
+        ...(mode === "edit" ? movedPin(value, initial) : {}),
+      };
       const exit: Exit.Exit<Supplier, unknown> =
         mode === "create"
           ? await createSupplier({ payload, reactivityKeys: [suppliersKey] })

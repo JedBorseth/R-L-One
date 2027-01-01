@@ -25,6 +25,7 @@ import {
   LocationText,
   locationOf,
   locationText,
+  movedPin,
 } from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
 import { RegionField, regionCheck } from "@/components/region-field";
@@ -488,6 +489,7 @@ function EditCustomerFields({
           differs(key) || together.some((group) => group.includes(key) && group.some(differs)),
       );
       if (changed.length === 0) return onDone();
+      const pin = movedPin(value, opened);
       const moving = movingTo(value.repCode);
       const move = differs("repCode") && moveFollowUps && moving.to !== null && moving.count > 0;
       const payload = decodeInput({
@@ -502,6 +504,7 @@ function EditCustomerFields({
               opened.creditStatus === "pro_forma",
           ),
         ),
+        ...pin,
         ...(move ? { moveFollowUps: true } : {}),
       });
       const keys = customerKeys(customer.code);

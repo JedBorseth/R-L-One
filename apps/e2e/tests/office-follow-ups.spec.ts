@@ -2,7 +2,8 @@ import { type APIRequestContext, expect, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { newJob, rpc } from "./print-helpers.ts";
+import { boughtForOrder } from "./transport-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
@@ -205,65 +206,6 @@ test("the customer's status page shows the carrier, its PRO number and the signe
     await customer.close();
   }
 });
-
-/** An order for 250 and the back-to-back PO for it, delivered straight to the customer unless said. */
-async function boughtForOrder(
-  request: APIRequestContext,
-  {
-    dueOn = businessDaysFromToday(20),
-    requiredBy = businessDaysFromToday(15),
-    deliverTo = "customer",
-  }: { dueOn?: string; requiredBy?: string; deliverTo?: "customer" | "company" } = {},
-) {
-  const code = testCode();
-  const supplierCode = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Direct ${code}` });
-  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
-  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
-    customerCode: code,
-    description: "ZZ mailer",
-    // Bought, so nobody makes it: its order lines raise no job.
-    boughtIn: true,
-    boughtInType: "receive_to_stock",
-  });
-  await rpc(request, "setSpecQtyBreaks", {
-    specNo: spec.specNo,
-    breaks: [{ quantity: 100, priceEach: 2 }],
-  });
-  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  // The finished part is made with the spec's first order.
-  await rpc(request, "createOrderFromSpec", {
-    specNo: spec.specNo,
-    quantity: 100,
-    price: 2,
-    dueOn: businessDaysFromToday(20),
-  });
-  const order = await rpc<{ salesOrderNo: number; purchaseOrder: { poNo: number } }>(
-    request,
-    "enterBackToBackOrder",
-    {
-      customerCode: code,
-      supplierCode,
-      deliverTo,
-      lines: [
-        {
-          specNo: spec.specNo,
-          quantity: 250,
-          sellPrice: 2,
-          supplierPrice: 0.8,
-          dueOn,
-          requiredBy,
-        },
-      ],
-    },
-  );
-  return {
-    code,
-    supplierCode,
-    orderNo: order.salesOrderNo,
-    poNo: order.purchaseOrder.poNo,
-  };
-}
 
 test("goods a supplier took to the customer are received from their BOL, with no stock", async ({
   page,

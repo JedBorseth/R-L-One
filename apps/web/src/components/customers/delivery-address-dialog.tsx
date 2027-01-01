@@ -26,6 +26,7 @@ import {
   LocationText,
   locationOf,
   locationText,
+  movedPin,
 } from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
 import { RegionField, regionCheck } from "@/components/region-field";
@@ -180,6 +181,7 @@ const changesOf = (value: AddressForm, address: DeliveryAddress) => {
   const { deliveryCode, zoneCode, ...fields } = fieldsOf(value);
   return {
     ...fields,
+    ...movedPin(value, valuesOf(address)),
     ...(deliveryCode === address.deliveryCode ? {} : { deliveryCode }),
     ...(zoneCode === address.zoneCode ? {} : { zoneCode }),
   };

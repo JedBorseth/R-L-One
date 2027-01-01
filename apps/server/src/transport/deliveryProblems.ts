@@ -1,4 +1,5 @@
 import { RETURN_TO_CREDIT } from "../despatch/returnsToCredit.ts";
+import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
 import { cameBackSql } from "./stopDeliveries.ts";
 
 /**
@@ -77,7 +78,7 @@ export const DELIVERY_PROBLEM = `
      UNION ALL
      SELECT cb.outcome, cb.note, cb.captured_at, cb.short_lines
      FROM ${cameBackSql("d.despatch_no")} cb
-     WHERE d.delivery_method <> 'own_truck'
+     WHERE NOT ${ON_OUR_TRUCK("d")}
    ) o
    LEFT JOIN delivery_problem_resolutions pr ON pr.despatch_no = d.despatch_no
    WHERE d.status = 'confirmed')`;
@@ -106,7 +107,7 @@ const WAITS_TO_GO_AGAIN = `
   (SELECT o.outcome, o.note, o.short_lines
    FROM ${cameBackSql("d.despatch_no")} o
    LEFT JOIN delivery_problem_resolutions pr ON pr.despatch_no = d.despatch_no
-   WHERE d.status = 'confirmed' AND d.delivery_method = 'own_truck' AND ${HANDLED} IS NULL)`;
+   WHERE d.status = 'confirmed' AND ${ON_OUR_TRUCK("d")} AND ${HANDLED} IS NULL)`;
 
 /**
  * What went wrong with BOL `d` that nobody has dealt with, a load waiting to go again included, as

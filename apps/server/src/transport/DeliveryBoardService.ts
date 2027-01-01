@@ -33,6 +33,7 @@ import {
   type SetDeliveryCardTagsPayload,
   tripLabel,
   tripRoute,
+  tripWarnings,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -43,6 +44,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
+import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
 import { type BoardPlace, CollectionTripService } from "./CollectionTripService.ts";
 import { toCollectSql } from "./collectionSql.ts";
 import { SCHEDULE_SELECT } from "./ScheduleRepo.ts";
@@ -450,6 +452,7 @@ export class DeliveryBoardService extends Context.Service<
             spotsUsed: t.spotsUsed,
             spots: t.floorSpots * t.stackHigh,
             route: tripRoute(t),
+            warnings: tripWarnings(t),
           }));
 
         // Each courier trip's deliveries where they go, in its order (Trello card 82).
@@ -496,7 +499,7 @@ export class DeliveryBoardService extends Context.Service<
           JOIN despatch_notes d ON d.despatch_no = f.despatch_no
           JOIN customers c ON c.code = d.customer_code
           CROSS JOIN LATERAL ${sql.literal(cameBackSql("d.despatch_no"))} cb
-          WHERE d.status = 'confirmed' AND d.delivery_method = 'own_truck'
+          WHERE d.status = 'confirmed' AND ${sql.literal(ON_OUR_TRUCK("d"))}
             AND NOT EXISTS (SELECT 1 FROM trip_stops ts
                             WHERE ts.despatch_no = d.despatch_no AND ts.not_delivered_id IS NULL)
           ORDER BY cb.captured_at, d.despatch_no
@@ -508,7 +511,7 @@ export class DeliveryBoardService extends Context.Service<
                  c.name AS "customerName", d.off_trip_no AS "tripNo",
                  d.off_trip_date::text AS "tripDate"
           FROM despatch_notes d JOIN customers c ON c.code = d.customer_code
-          WHERE d.status = 'confirmed' AND d.delivery_method = 'own_truck'
+          WHERE d.status = 'confirmed' AND ${sql.literal(ON_OUR_TRUCK("d"))}
             AND ${sql.literal(offTripSql("d"))}
             AND NOT EXISTS (SELECT 1 FROM trip_stops ts
                             WHERE ts.despatch_no = d.despatch_no AND ts.not_delivered_id IS NULL)

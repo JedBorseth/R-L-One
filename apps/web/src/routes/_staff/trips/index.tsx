@@ -20,11 +20,13 @@ import { PrintBolsButton } from "@/components/despatch/despatch-notes-print";
 import { ShipProvider } from "@/components/despatch/ship-line-dialog";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { FreeSpaces } from "@/components/trips/free-spaces";
 import { MoveStopMenu } from "@/components/trips/move-stop-menu";
 import { StopSummary, TripCard } from "@/components/trips/trip-card";
 import { PlanDialog, TripDialog, type TripTarget } from "@/components/trips/trip-dialogs";
 import { stopBols } from "@/components/trips/trip-rows";
 import { TripsNav } from "@/components/trips/trips-nav";
+import { UnmappedPlaces } from "@/components/trips/unmapped-addresses";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -215,6 +217,8 @@ function BoardView({
   readonly onNewWith: (despatchNos: ReadonlyArray<number>) => void;
 }) {
   const settings = AsyncResult.getOrElse(useAtomValue(transportSettingsAtom), () => null);
+  const { can } = useAccess();
+  const seesPlaces = can("contacts.view") && can("despatch.view");
   // Back from printing a BOL shipped here: where the day was scrolled to.
   useRestorePlanningScroll();
   const addStops = useSaveInTurn(addTripStopsMutation);
@@ -274,7 +278,10 @@ function BoardView({
                   <DropdownMenuContent align="end">
                     {planned.map((trip) => (
                       <DropdownMenuItem key={trip.tripNo} onSelect={() => void addTo(trip, chosen)}>
-                        {tripLabel(trip.tripNo)} · {trip.truckName}
+                        <span className="min-w-0 flex-1 truncate">
+                          {tripLabel(trip.tripNo)} · {trip.truckName}
+                        </span>
+                        <FreeSpaces trip={trip} />
                       </DropdownMenuItem>
                     ))}
                     {planned.length > 0 && <DropdownMenuSeparator />}
@@ -351,6 +358,7 @@ function BoardView({
           ))}
         </div>
       )}
+      {seesPlaces && <UnmappedPlaces />}
       {!settings?.plantLocation && (
         <p className="text-muted-foreground text-sm">
           Put the plant on the map in Setup &gt; Transport for drive times and Google Maps links.

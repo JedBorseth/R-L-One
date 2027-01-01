@@ -5,6 +5,7 @@ import {
   type DespatchDetail,
   deliveryTimeText,
   FREIGHT_TERMS_LABELS,
+  supplierDelivers,
 } from "@rl-one/domain";
 import { LINE_INSTRUCTION_LABELS } from "@rl-one/domain/literals";
 import type { ReactNode } from "react";
@@ -462,8 +463,9 @@ function ShippingFacts({
   const { k, s, v } = sc;
   const time = deliveryTimeText(d);
   const facts: Array<Fact> = [
-    // A freight company named on a BOL set to our truck takes the goods: it is not ours too.
-    ...(d.deliveryMethod === "own_truck" && d.haulier
+    // A freight company named on a BOL set to our truck takes the goods, and so does the supplier
+    // of a drop-ship: it is not ours too.
+    ...(d.deliveryMethod === "own_truck" && (d.haulier || supplierDelivers(d))
       ? []
       : [["Delivery", DELIVERY_METHOD_LABELS[d.deliveryMethod]] as const]),
     ...(d.haulier ? [["Carrier", d.haulier] as const] : []),

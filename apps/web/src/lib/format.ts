@@ -11,6 +11,7 @@ import {
   HOME_CURRENCY,
   inchesText,
   type PriceCurrency,
+  plantMinute,
 } from "@rl-one/domain";
 import { readTyped } from "@/lib/typed-number";
 
@@ -278,6 +279,8 @@ const timeFormat = businessFormat("en-CA", { hour: "numeric", minute: "2-digit" 
 
 /** The plant's time of day of an instant, "2:05 p.m.", whatever zone the device is set to. */
 export const timeOfDay = (value: Date) => timeFormat.format(value);
+/** The same as a time box takes it, "14:05". */
+export const plantClock = (value: Date) => plantMinute(value).slice(11);
 /** An instant in plant time, "12/11/26 2:05 p.m.". */
 const plantDateTime = (value: Date) => `${formatDate(value)} ${timeOfDay(value)}`;
 

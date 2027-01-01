@@ -137,6 +137,55 @@ describe("planTrips", () => {
     });
   });
 
+  describe("with trucks of two kinds", () => {
+    const lift = { code: "ZZL", floorSpots: 8, maxWeightLb: 20_000, tailLift: true };
+    const plain = { code: "ZZP", floorSpots: 12, maxWeightLb: 20_000 };
+    const planned = (stops: ReadonlyArray<PlanStop>, trucks: Array<typeof lift | typeof plain>) =>
+      planTrips({ stops, trucks, timing, startMin: 450 }).trips.map((t) => [
+        t.truckCode,
+        t.stopIds.slice().sort(),
+      ]);
+
+    it("makes no more trips with a small truck running than with the big one alone", () => {
+      // 24 spots: two full loads of the big truck. Starting one on each truck needed three.
+      const stops = [6, 6, 6, 6].map((spots, i) => stop(i + 1, 49.1 + i / 50, -122, { spots }));
+      expect(planned(stops, [plain, lift])).toHaveLength(2);
+    });
+
+    it("finds the fewest trips when filling them in turn misses it", () => {
+      // Filled biggest first (6+5, 4+4+3, 2) this takes three; 6+4+2 and 5+4+3 take two.
+      const stops = [6, 5, 4, 4, 3, 2].map((spots, i) =>
+        stop(i + 1, 49.1 + (i % 2) / 5, -122 + i / 10, { spots }),
+      );
+      expect(planned(stops, [plain])).toHaveLength(2);
+    });
+
+    it("puts a site that needs a tail lift on the truck with one", () => {
+      const stops = [
+        stop(1, 49.1, -122, { spots: 8 }),
+        stop(2, 49.1, -121.9, { spots: 4, needsTailLift: true }),
+      ];
+      expect(planned(stops, [plain, lift])).toEqual([
+        ["ZZP", [1]],
+        ["ZZL", [2]],
+      ]);
+      // With no such truck running it still goes, for the caller to say what the site won't get.
+      expect(planned(stops, [plain])).toEqual([["ZZP", [1, 2]]]);
+    });
+  });
+
+  it("uses the truck that is back sooner when sharing would run past the end of the day", () => {
+    const other = { ...truck, code: "ZZU" };
+    const stops = [stop(1, 49.1, -122, { spots: 4 }), stop(2, 48.9, -122, { spots: 4 })];
+    const day = { stops, trucks: [truck, other], timing, startMin: 450, freeAt: { ZZU: 990 } };
+    const trucksUsed = (endMin?: number) =>
+      planTrips({ ...day, ...(endMin === undefined ? {} : { endMin }) }).trips.map(
+        (t) => t.truckCode,
+      );
+    expect(trucksUsed()).toEqual(["ZZT", "ZZU"]);
+    expect(trucksUsed(17 * 60)).toEqual(["ZZT", "ZZT"]);
+  });
+
   it("never overloads a truck, and plans every stop once or says why not", async () => {
     const between = (minimum: number, maximum: number) =>
       Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum, maximum })));
@@ -150,10 +199,15 @@ describe("planTrips", () => {
             spots: between(1, 14),
             weightLb: between(0, 14_000),
             window: Schema.Literals(["am", "pm", "any"]),
+            needsTailLift: Schema.Boolean,
           }),
         ).pipe(Schema.check(Schema.isMaxLength(12))),
         trucks: Schema.Array(
-          Schema.Struct({ floorSpots: between(1, 12), maxWeightLb: between(1000, 12_000) }),
+          Schema.Struct({
+            floorSpots: between(1, 12),
+            maxWeightLb: between(1000, 12_000),
+            tailLift: Schema.Boolean,
+          }),
         ).pipe(Schema.check(Schema.isMaxLength(4))),
       }),
     );
@@ -167,6 +221,7 @@ describe("planTrips", () => {
             spots: s.spots,
             weightLb: s.weightLb,
             window: windows[s.window],
+            needsTailLift: s.needsTailLift,
           }),
         );
         const trucks = made.trucks.map((t, i) => ({ ...t, code: `ZZ${i}` }));
@@ -175,7 +230,14 @@ describe("planTrips", () => {
           const on = trucks.find((t) => t.code === trip.truckCode)!;
           const sum = (of: "spots" | "weightLb") =>
             trip.stopIds.reduce((n, id) => n + stops[id]![of], 0);
-          return sum("spots") <= on.floorSpots && sum("weightLb") <= on.maxWeightLb;
+          const lifted = trip.stopIds.every((id) => {
+            const s = stops[id]!;
+            const could = trucks.some(
+              (t) => t.tailLift && t.floorSpots >= s.spots && t.maxWeightLb >= s.weightLb,
+            );
+            return !s.needsTailLift || on.tailLift || !could;
+          });
+          return lifted && sum("spots") <= on.floorSpots && sum("weightLb") <= on.maxWeightLb;
         });
         const accounted = [
           ...plan.trips.flatMap((t) => t.stopIds),

@@ -268,6 +268,7 @@ export const NOT_DELIVERED_REASONS = [
   "Couldn't unload there",
   "Wrong address",
   "Ran out of time",
+  "Truck broke down",
 ] as const;
 
 /**

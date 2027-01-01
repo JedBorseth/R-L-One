@@ -421,6 +421,220 @@ layer(
     ),
   );
 
+  it.effect("never waits for a trip with a BOL the supplier delivers", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const rpc = yield* RpcTest.makeClient(TripRpcs);
+        const drive = yield* RpcTest.makeClient(DriverRpcs);
+        const date = testDate();
+        const lorry = yield* truck(10, 5000);
+        const c = yield* customer({ lat: 49.1, lng: -122.2 });
+        const ours = yield* despatch(c, date);
+        const direct = yield* despatch(c, date);
+        yield* sql`UPDATE despatch_lines SET drop_ship = true WHERE despatch_no = ${direct}`;
+        expect((yield* rpc.getTripBoard({ date })).waiting.map((s) => s.despatchNo)).toEqual([
+          ours,
+        ]);
+        const refused = yield* rpc
+          .createTrip({ tripDate: date, truckCode: lorry.code, despatchNos: [direct] })
+          .pipe(Effect.flip);
+        expect(refused._tag).toBe("InvalidState");
+        // With no driver of ours, the office says what became of it.
+        yield* drive.recordDeliveryWithoutTrip({
+          despatchNo: direct,
+          outcome: "delivered",
+          receiverName: "ZZ Receiver",
+          note: "",
+          shortLines: [],
+          emptyPallets: [],
+          capturedAt: new Date(`${date}T20:00:00Z`),
+          idempotencyKey: zz("K"),
+        });
+      }),
+    ),
+  );
+
+  it.effect("warns of one driver on two trucks at once, naming the other trip", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        yield* takeNumbers;
+        const rpc = yield* RpcTest.makeClient(TripRpcs);
+        const date = testDate();
+        const one = yield* truck(10, 5000);
+        const two = yield* truck(10, 5000);
+        const first = yield* rpc.createTrip({ tripDate: date, truckCode: one.code });
+        expect(first.clashes).toEqual([]);
+        const second = yield* rpc.createTrip({
+          tripDate: date,
+          truckCode: two.code,
+          driverCode: one.usualDriverCode,
+        });
+        const names = (clashes = second.clashes) => clashes?.map((c) => [c.kind, c.tripNo]);
+        expect(names()).toEqual([["driver", first.tripNo]]);
+        // Both trips say so, wherever they are read.
+        const board = yield* rpc.getTripBoard({ date });
+        expect(names(board.trips.find((t) => t.tripNo === first.tripNo)!.clashes)).toEqual([
+          ["driver", second.tripNo],
+        ]);
+        // Later in the day the driver is free again.
+        const later = yield* rpc.updateTrip({ tripNo: second.tripNo, departAt: "14:00" });
+        expect(later.clashes).toEqual([]);
+        // A trip put on a truck that is out then.
+        const c = yield* customer(null);
+        const despatchNo = yield* despatch(c, date);
+        yield* rpc.setTripStops({ tripNo: first.tripNo, stops: [{ despatchNo }] });
+        yield* rpc.setTripStatus({ tripNo: first.tripNo, status: "dispatched" });
+        const moved = yield* rpc.updateTrip({
+          tripNo: second.tripNo,
+          truckCode: one.code,
+          departAt: null,
+        });
+        expect(moved.clashes).toMatchObject([{ kind: "truck", tripNo: first.tripNo, out: true }]);
+      }),
+    ),
+  );
+
+  it.effect("plans to each site's needs, and says which it could not meet", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        yield* takeNumbers;
+        const sql = yield* SqlClient.SqlClient;
+        const rpc = yield* RpcTest.makeClient(TripRpcs);
+        const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
+        const date = testDate();
+        yield* setup.updateTransportSettings({ plantLocation: PLANT, departAt: "07:30" });
+        const plain = yield* truck(10, 50_000);
+        const lift = yield* truck(4, 50_000);
+        yield* setup.saveTruck({
+          code: lift.code,
+          tailLift: true,
+          usualDriverCode: plain.usualDriverCode,
+        });
+        const far = yield* customer({ lat: 49.1, lng: -122.2 });
+        const site = yield* customer({ lat: 49.2, lng: -122.3 });
+        yield* sql`
+          UPDATE customers SET delivery_restrictions = ${["tail_lift", "booking_24h"]},
+                               call_ahead = true
+          WHERE code = ${site.customerCode}
+        `;
+        const big = yield* despatch(far, date, { pallets: 8 });
+        const needy = yield* despatch(site, date, { pallets: 3 });
+
+        const both = yield* rpc.planTrips({ date, truckCodes: [plain.code, lift.code] });
+        const tripOf = (no: number, trips = both.trips) =>
+          trips.find((t) => t.despatchNos.includes(no))!;
+        expect(tripOf(needy)).toMatchObject({
+          truckCode: lift.code,
+          stops: [{ unmet: [], toArrange: ["booking_24h"] }],
+        });
+        expect(tripOf(big).truckCode).toBe(plain.code);
+        // The two trucks have one usual driver: the second trip out has none, and says why.
+        expect(both.trips.filter((t) => t.driverName !== null)).toHaveLength(1);
+        expect(both.trips.filter((t) => t.driverBusy !== null)).toHaveLength(1);
+
+        // Without the truck with the lift, it goes all the same with a warning.
+        const alone = yield* rpc.planTrips({
+          date,
+          truckCodes: [plain.code],
+          departAt: "15:00",
+          dayEndsAt: "15:30",
+        });
+        expect(tripOf(needy, alone.trips).stops.find((s) => s.despatchNo === needy)!.unmet).toEqual(
+          ["tail_lift"],
+        );
+        expect(alone).toMatchObject({ departAt: "15:00", dayEndsAt: "15:30" });
+        expect(alone.trips.every((t) => t.overMinutes > 0)).toBe(true);
+        // The settings stay as they were.
+        expect((yield* setup.getTransportSettings()).departAt).toBe("07:30");
+      }),
+    ),
+  );
+
+  it.effect("moves what a broken-down truck has left to another trip", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        yield* takeNumbers;
+        const rpc = yield* RpcTest.makeClient(TripRpcs);
+        const drive = yield* RpcTest.makeClient(DriverRpcs);
+        const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
+        yield* setup.updateTransportSettings({ plantLocation: PLANT, departAt: "07:30" });
+        const date = cameBackDate();
+        const lorry = yield* truck(10, 5000);
+        const spare = yield* truck(10, 5000);
+        const c = yield* customer({ lat: 49.1, lng: -122.2 });
+        const nos = [yield* despatch(c, date), yield* despatch(c, date), yield* despatch(c, date)];
+        const trip = yield* rpc.createTrip({
+          tripDate: date,
+          truckCode: lorry.code,
+          despatchNos: nos,
+        });
+        const move = {
+          tripNo: trip.tripNo,
+          to: { truckCode: spare.code, driverCode: spare.usualDriverCode, departAt: null },
+          reason: "Truck broke down",
+        };
+        // Nothing is on the road to move yet.
+        expect((yield* drive.moveRestOfTrip(move).pipe(Effect.flip))._tag).toBe("InvalidState");
+        // 22:30 in Vancouver: the stops after it are expected later than that.
+        const out = yield* drive.recordDelivery({
+          tripNo: trip.tripNo,
+          despatchNo: nos[0]!,
+          outcome: "delivered",
+          receiverName: "ZZ Receiver",
+          note: "",
+          location: null,
+          capturedAt: new Date(Date.parse(`${date}T22:30:00Z`) + 7 * 3_600_000),
+          receipt: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]),
+          idempotencyKey: zz("K"),
+        });
+        expect(out.stops.map((s) => s.arriveAt)).toEqual(["22:30", "22:30", "22:50"]);
+        expect(out.estimate!.overMinutes).toBeGreaterThan(300);
+
+        const rest = yield* drive.moveRestOfTrip(move);
+        expect(rest).toMatchObject({ tripDate: date, truckCode: spare.code, status: "planned" });
+        expect(rest.stops.map((s) => s.despatchNo)).toEqual(nos.slice(1));
+        expect(rest.stops[0]!.cameBack).toMatchObject({ note: "Truck broke down" });
+        const first = yield* rpc.getTrip({ tripNo: trip.tripNo });
+        expect(first.status).toBe("done");
+        expect(first.stops.map((s) => s.delivery?.outcome)).toEqual([
+          "delivered",
+          "not_delivered",
+          "not_delivered",
+        ]);
+        // It is back: nothing on it is late any more.
+        expect(first.estimate).toMatchObject({ lateStops: 0, overMinutes: 0 });
+      }),
+    ),
+  );
+
+  it.effect("lists the addresses with deliveries to come that are not on the map", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const rpc = yield* RpcTest.makeClient(TripRpcs);
+        const c = yield* customer(null);
+        const placed = yield* customer({ lat: 49.1, lng: -122.2 });
+        yield* openLine(c);
+        yield* openLine(c);
+        yield* openLine(placed);
+        const codes = [c.customerCode, placed.customerCode];
+        const found = (yield* rpc.listUnmappedPlaces()).filter((p) =>
+          codes.includes(p.customerCode),
+        );
+        expect(found).toMatchObject([
+          {
+            customerCode: c.customerCode,
+            deliveryAddressId: null,
+            deliverTo: { city: "Testville" },
+            bols: 0,
+            orderLines: 2,
+            nextOn: "2026-12-01",
+          },
+        ]);
+      }),
+    ),
+  );
+
   it.effect("plans the day round trips with order lines on them, and says what it replaces", () =>
     rolledBack(
       Effect.gen(function* () {

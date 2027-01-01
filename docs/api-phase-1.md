@@ -98,7 +98,7 @@ Old programs: `SLPm010`, `PCKm006`, `PCKm008`, `SLPm011`, `PCKm015`, `PCKt001na`
 | `convertProspect` | Turn a prospect into a customer account, optionally under a new code. Refuses while the new customer form or credit application is not recorded unless staff override it, and records who converted it and whether they overrode. |
 | `recordOnboardingCheck` | Record (or clear) when the new customer form or credit application came in; who recorded it is stamped. |
 | `listContacts`, `createContact`, `updateContact`, `deleteContact` | Contacts (surrogate ids, so renames are edits), each marked for the documents it is offered when one is emailed: `getsInvoices`, `getsAcknowledgements`, `getsPickupNotices`. |
-| `listDeliveryAddresses`, `createDeliveryAddress`, `updateDeliveryAddress` | Numbered delivery addresses, each with its own phone, contact name and contact email, restrictions, delivery code, zone and an optional tax code (overrides the account's for goods sent there). With no country given, the address takes its province's or state's (a US state is in the US); a state given with the other country is `ValidationFailed`. An address can ask for the same stops before shipping as its customer, and have its own note for the driver. |
+| `listDeliveryAddresses`, `createDeliveryAddress`, `updateDeliveryAddress` | Numbered delivery addresses, each with its own phone, contact name and contact email, restrictions, delivery code, zone and an optional tax code (overrides the account's for goods sent there). With no country given, the address takes its province's or state's (a US state is in the US); a state given with the other country is `ValidationFailed`. An address can ask for the same stops before shipping as its customer, and have its own note for the driver. Moving the address clears its place on the map unless the save gives one. |
 | `listCustomerActivities`, `logCustomerActivity` | The contact log: one row per call or visit (contact, outcome, notes, who logged it); logging can raise a follow-up task. |
 | `listCrmTasks`, `createCrmTask`, `updateCrmTask`, `completeCrmTask`, `deleteCrmTask` | Follow-up tasks per account or spec, assigned to a member of staff by work email (default: whoever raises it); completing can raise the next task. "My CRM" is `listCrmTasks` by assignee (or one task by `id`, open or completed), with `listSpecs` by creator for the person's unapproved items. Completing a task about a spec can set the spec live or dead (with a lost reason; needs `estimating.edit`) in the same transaction, and completing a quote's follow-up can mark the quote lost (`quoteStatus`, the same permission). |
 | `pageCrmTasks` | `listCrmTasks` a page at a time with no cap ([paging](#paged-lists)). |
@@ -762,7 +762,7 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `listTrucks` | Trucks with floor spots, maximum weight and usual driver. |
 | `saveTruck` | Add a truck (`create`: refused when the code is taken) or change the fields given. |
 | `setTruckActive` | Retire or reinstate a truck. |
-| `getTransportSettings` | The plant's location and how trips are timed. |
+| `getTransportSettings` | The plant's location, how trips are timed and when trucks should be back. |
 | `updateTransportSettings` | Change the ones given. |
 
 **Freight** (`FreightRpcs`, [transport.md](transport.md), "Freight"). Setup tables need
@@ -793,7 +793,7 @@ List rows carry `flagIds`, read with the SQL function `item_flag_ids(spec_id, it
 
 | RPC | What it does |
 | --- | --- |
-| `getTripBoard` | One day: its trips, with load and estimated times, and the own-truck despatches waiting for one. |
+| `getTripBoard` | One day: its trips, with load, estimated times and the trips that want the same driver or truck at the same time, and the own-truck despatches waiting for one (never a BOL the supplier delivers). |
 | `getTrip` | One trip with its stops in order. |
 | `createTrip` | A trip on a truck, with the truck's usual driver unless another is given, and stops if given. |
 | `updateTrip` | Change a planned trip's truck, driver, departure time or notes. |
@@ -803,7 +803,8 @@ List rows carry `flagIds`, read with the SQL function `item_flag_ids(spec_id, it
 | `setTripStatus` | Planned, out (dispatched) or done; out goes back to planned to change it. |
 | `setStopCalled` | The call-ahead tick on a stop. |
 | `deleteTrip` | Delete a planned trip; its despatches wait for another. |
-| `planTrips` | The day packed into the fewest trips by floor spots and weight, morning stops first; applied, it replaces the day's planned trips, except those with order lines or a pick-up on them, and says which it replaces. |
+| `listUnmappedPlaces` | Addresses with a BOL or an open order line to go there on our trucks and no place on the map, the soonest first. Empty for staff without `contacts.view`. |
+| `planTrips` | The day packed into the fewest trips by floor spots and weight, on trucks with what each site needs, back by the day's end where they can be; each stop says what it could not be given. Leaving and ending times can be given for the one plan. Applied, it replaces the day's planned trips, except those with order lines or a pick-up on them, and says which it replaces. |
 | `listTrips` | Trips across days, by status (outstanding, planned, out, done), truck and driver. |
 | `pageTrips` | `listTrips` a page at a time with no cap ([paging](#paged-lists)). |
 | `planOrderLines` | Plan open order lines onto a planned trip before they ship, or take them off. |
@@ -868,7 +869,8 @@ reaches any driver's.
 | `recordDelivery` | Who signed (nobody need be named when it was refused), how it went (all good, short, damaged, refused), a note, how many of each line arrived when short, the empty pallets collected (which go into stock), where the phone was, and the receipt image, which becomes the proof of delivery unless one was uploaded by hand, plus the customer's copy (the signature without the photo, the location or the note). Once saved, an all-good delivery to a customer switched on to Email proof of delivery emails them that copy. Retries with the same key record it once, and email nothing more. |
 | `recordNotDelivered` | A stop's load came back, with the reason: the stop counts as done on its trip and the BOL may go on another. For the trip's driver, or `despatch.edit`. Retries with the same key record it once. |
 | `changeDelivery` | Change what was recorded for a BOL (outcome, who received it, note, counts), keeping the record as it was. The driver who recorded it for 30 minutes; `despatch.edit` at any time. Emails nobody. |
-| `recordDeliveryWithoutTrip` | The delivery of a BOL on no trip, by a carrier or picked up by the customer, recorded by the office (`despatch.edit`) with the same outcomes and counts; a pickup can carry the signature drawn on screen. Refused for our own truck. Emails nobody. Retries with the same key record it once. |
+| `moveRestOfTrip` | What a truck that is out has not delivered goes on another trip, planned already or new, in one save; on the first each is not delivered, with the reason. For `despatch.edit`. Runs once however often it is sent. |
+| `recordDeliveryWithoutTrip` | The delivery of a BOL on no trip, by a carrier or picked up by the customer, recorded by the office (`despatch.edit`) with the same outcomes and counts; a pickup can carry the signature drawn on screen. Refused for our own truck, but not for a drop-ship. Emails nobody. Retries with the same key record it once. |
 | `markStopCalled` | The call-ahead tick, from the driver's phone. |
 | `markQuickStopDone` | A quick stop on the driver's trip done (or not), from the driver's phone; the first puts a planned trip on the road and the last of its stops makes it done. |
 | `confirmCollection` | A collection picked up at the supplier (all of it, or the quantity given), or not after all, from the driver's phone: the trip records what it collected, and the PO line is collected once nothing is left; the first puts a planned collection trip on the road and the last makes it done. |

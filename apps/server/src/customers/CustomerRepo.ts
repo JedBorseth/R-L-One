@@ -33,6 +33,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
+import { withPin } from "../shared/addressPin.ts";
 import { ItemNumbers, References } from "../shared/index.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { columnsOf, containsPattern, pageOf } from "./sqlHelpers.ts";
@@ -519,7 +520,7 @@ export class CustomerRepo extends Context.Service<
           yield* checkCodes(input);
           yield* placeCountry(input, false);
           const columns: Record<string, unknown> = {
-            ...accountColumns(input),
+            ...accountColumns(withPin(input, current)),
             ...(yield* prepayDefault(input, current ?? null)),
           };
           const itemPrefix =

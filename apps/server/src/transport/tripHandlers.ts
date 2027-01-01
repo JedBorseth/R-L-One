@@ -98,8 +98,24 @@ export const TripHandlers = TripRpcs.toLayer(
             ? plan
             : {
                 ...plan,
+                trips: plan.trips.map((t) => ({
+                  ...t,
+                  stops: t.stops.map((s) => ({
+                    ...s,
+                    city: "",
+                    wanted: s.wanted === null ? null : withoutContacts(s.wanted),
+                  })),
+                })),
                 replaced: plan.replaced.map((t) => ({ ...t, notes: withoutContacts(t.notes) })),
               };
+        }),
+      listUnmappedPlaces: () =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const places = yield* trips.unmappedPlaces;
+          return seesContacts(user)
+            ? places
+            : places.map((p) => ({ ...p, deliverTo: nameOnly(p.deliverTo) }));
         }),
       listTrips: (input) =>
         Effect.gen(function* () {

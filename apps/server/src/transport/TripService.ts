@@ -2,11 +2,13 @@ import {
   type AddTripStopsPayload,
   BoardMarks,
   BUSINESS_TIME_ZONE,
+  businessDate,
   type CreateTripPayload,
   type CurrentUser,
   DeliveryWindow,
   deliveryPlanOf,
   deliveryTimeRange,
+  deliveryTimeText,
   type GeoPoint,
   InvalidState,
   IsoDate,
@@ -14,6 +16,7 @@ import {
   type MoveTripStopPayload,
   minutesOfDay,
   NotFound,
+  type PlannedStop,
   type PlanOrderLinesPayload,
   type PlanStop,
   type PlanTripsPayload,
@@ -37,6 +40,8 @@ import {
   tripLabel,
   tripTimeline,
   truckPallets,
+  UNMAPPED_PLACES_LIMIT,
+  UnmappedPlace,
   type UpdateTripPayload,
   unmetRestrictions,
   ValidationFailed,
@@ -51,9 +56,11 @@ import { pieceMeasures } from "../production/pieceMeasures.ts";
 import { nextDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
+import { DROP_SHIP_PO } from "../shared/freeStock.ts";
 import { jsonRows } from "../shared/JsonRows.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { orderInstructionsSql, ordersOnBol } from "../shared/orderInstructions.ts";
+import { ON_OUR_TRUCK, SUPPLIER_DELIVERS } from "../shared/ourTruck.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { OWED_BOARD_MARKS } from "./boardMarks.ts";
@@ -77,6 +84,14 @@ import {
 } from "./stopDeliveries.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 import { arrange, notingTripOrder, readOrder, writeOrder } from "./tripOrder.ts";
+import {
+  backTimes,
+  clashesOf,
+  minuteOnTrip,
+  type TimedTrip,
+  timedTrip,
+  tripSpan,
+} from "./tripTimes.ts";
 
 const TripRow = Schema.Struct({
   tripNo: Schema.Int,
@@ -111,6 +126,8 @@ const StopRow = Schema.Struct({
 });
 type StopRow = typeof StopRow.Type;
 const decodeStops = Schema.decodeUnknownEffect(Schema.Array(StopRow));
+
+const decodePlaces = Schema.decodeUnknownEffect(Schema.Array(UnmappedPlace));
 
 const {
   deliveryWindow: _window,
@@ -218,6 +235,7 @@ const stopSelect = (stops: "every" | "open") => `
           WHERE pdl.despatch_no = d.despatch_no) AS "plannedTripNo",
          ${CAME_BACK_JSON} AS "cameBack",
          ${WENT_AGAIN} AS "wentAgain", d.blind,
+         ${SUPPLIER_DELIVERS("d")} AS "supplierDelivers",
          ${jsonRows(STOP_LINES, 'x."despatchLineId"')} AS lines,
          ${DELIVERY_COLUMNS}
   FROM despatch_notes d
@@ -262,6 +280,7 @@ const toStop = (row: StopRow): TripStop => ({
   wentAgain: row.wentAgain ?? null,
   blind: row.blind ?? false,
   cancelled: row.status === "cancelled",
+  supplierDelivers: row.supplierDelivers ?? false,
   restrictions: row.restrictions,
   plannedTripNo: row.plannedTripNo,
   ...(row.lines === undefined ? {} : { lines: row.lines }),
@@ -345,6 +364,8 @@ const planStop = (s: TripStop): PlanStop => ({
   spots: s.spots,
   weightLb: s.weightLb ?? 0,
   window: deliveryTimeRange(s),
+  needsTailLift: s.restrictions.includes("tail_lift"),
+  needsShortVehicle: s.restrictions.includes("short_vehicle"),
 });
 
 const timingOf = (settings: TransportSettings) =>
@@ -399,6 +420,19 @@ const plannedDrops = (
   });
 };
 
+/** When the truck was done at each stop recorded so far, by the id it has on the clock. */
+const recordedTimes = (
+  row: TripRow,
+  items: ReadonlyArray<{ stop: TripStop | null; pickup: TripPickupRow | null }>,
+) =>
+  new Map(
+    items.flatMap((it): Array<[number, number]> => {
+      const at = it.stop ? it.stop.delivery?.capturedAt : it.pickup?.doneAt;
+      const minute = at ? minuteOnTrip(row.tripDate, at) : null;
+      return minute === null ? [] : [[it.stop?.despatchNo ?? -it.pickup!.pickupId, minute]];
+    }),
+  );
+
 /**
  * The trip with its stops in order, its load and, with the plant on the map, its clock.
  * Collection stops take their place among the drops: on the clock when their supplier is on
@@ -431,8 +465,29 @@ const buildTrip = (
         },
   );
   calls.splice(items.findLastIndex((it) => it.stop) + 1, 0, ...drops);
-  const timeline = timing ? tripTimeline(calls, startMin, timing) : null;
+  const planned = timing ? tripTimeline(calls, startMin, timing) : null;
+  // Once it has left, its times follow what happened: when it left, and each stop as recorded.
+  const recorded = recordedTimes(row, items);
+  const timeline =
+    timing && row.status !== "planned"
+      ? tripTimeline(
+          [
+            ...calls
+              .filter((c) => recorded.has(c.id))
+              .sort((a, b) => recorded.get(a.id)! - recorded.get(b.id)!),
+            ...calls.filter((c) => !recorded.has(c.id)),
+          ],
+          Math.max(
+            startMin,
+            (row.dispatchedAt && minuteOnTrip(row.tripDate, row.dispatchedAt)) ?? 0,
+          ),
+          timing,
+          recorded,
+        )
+      : planned;
+  const legs = new Map(planned?.stops.map((s) => [s.id, s.legKm]));
   const clock = new Map(timeline?.stops.map((s) => [s.id, s]));
+  const late = (id: number) => (row.status === "done" ? 0 : (clock.get(id)?.lateMin ?? 0));
   const onTrip: Array<TripStopOnTrip> = [];
   const pickups: Array<TripPickup> = [];
   // Planned lines ride the whole trip: which drop they are for is not known yet. What a quick
@@ -455,8 +510,8 @@ const buildTrip = (
         ...it.stop,
         seq: onTrip.length + 1,
         arriveAt,
-        legKm: t?.legKm ?? null,
-        lateMinutes: t?.lateMin ?? 0,
+        legKm: legs.get(it.stop.despatchNo) ?? null,
+        lateMinutes: late(it.stop.despatchNo),
       });
       load -= it.stop.spots;
       weight -= it.stop.weightLb ?? 0;
@@ -469,7 +524,7 @@ const buildTrip = (
         pallets,
         weightLb: pickupWeight(it.pickup!),
         arriveAt,
-        legKm: t?.legKm ?? null,
+        legKm: legs.get(-p.pickupId) ?? null,
       });
       load += p.kind === "dropoff" ? -pallets : pallets;
       peak = Math.max(peak, load);
@@ -506,9 +561,11 @@ const buildTrip = (
       timeline && calls.some((c) => c.location !== null)
         ? {
             leavesAt: timeOfDay(timeline.startMin),
-            backAt: timeOfDay(timeline.endMin),
-            totalKm: timeline.totalKm,
-            lateStops: timeline.stops.filter((s) => s.lateMin > 0).length,
+            ...backTimes(timeline.endMin, timeline.startMin, settings.dayEndsAt),
+            ...(row.status === "done" ? { overMinutes: 0 } : {}),
+            dayEndsAt: settings.dayEndsAt,
+            totalKm: planned!.totalKm,
+            lateStops: onTrip.filter((s) => s.lateMinutes > 0).length,
           }
         : null,
     dispatchedAt: row.dispatchedAt,
@@ -548,6 +605,8 @@ export class TripService extends Context.Service<
       called: boolean,
     ) => Effect.Effect<Trip, NotFound>;
     readonly remove: (tripNo: number) => Effect.Effect<void, NotFound | InvalidState>;
+    /** Addresses with deliveries of ours to come that are not on the map. */
+    readonly unmappedPlaces: Effect.Effect<ReadonlyArray<UnmappedPlace>>;
     readonly plan: (
       input: PlanTripsPayload,
     ) => Effect.Effect<TripPlanResult, ValidationFailed, CurrentUser>;
@@ -614,16 +673,17 @@ export class TripService extends Context.Service<
               }),
             );
 
-      const tripsWhere = Effect.fn("TripService.trips")(function* (where: Statement.Fragment) {
+      const builtWhere = Effect.fn("TripService.built")(function* (where: Statement.Fragment) {
         const rows = yield* tripRows(where);
         const tripNos = rows.map((r) => r.tripNo);
+        if (tripNos.length === 0) return { trips: [], settings: yield* setup.settings };
         // Independent reads: side by side rather than one round trip after another (inside a
         // write's transaction they queue on its connection, as before).
         const [stops, lines, pickups, settings] = yield* Effect.all(
           [stopsOf(tripNos), linesOf(tripNos), collections.pickupsOf(tripNos), setup.settings],
           { concurrency: "unbounded" },
         );
-        return rows.map((r) =>
+        const built = rows.map((r) =>
           buildTrip(
             r,
             stops.get(r.tripNo) ?? [],
@@ -632,17 +692,68 @@ export class TripService extends Context.Service<
             settings,
           ),
         );
+        return { trips: built, settings };
       });
 
       /**
-       * Own-truck despatches on no trip: those of the date, and on every day until they go again,
+       * Collection trips not back yet. RL One has no times for them beyond when they leave.
+       */
+      const collectionTripsWhere = (where: Statement.Fragment) =>
+        sql<TimedTrip>`
+          SELECT r.trip_no AS "tripNo", r.trip_date::text AS "tripDate", r.status,
+                 r.truck_code AS "truckCode", t.name AS "truckName", r.driver_code AS "driverCode",
+                 dr.name AS "driverName", r.depart_at AS "departAt", NULL AS estimate,
+                 (SELECT count(*) FROM trip_collections tc WHERE tc.trip_no = r.trip_no)::int AS calls
+          FROM trips r JOIN trucks t ON t.code = r.truck_code
+          LEFT JOIN drivers dr ON dr.code = r.driver_code
+          WHERE r.kind = 'collection' AND r.status <> 'done' AND ${where}
+          ORDER BY r.trip_no
+        `.pipe(Effect.orDie);
+      const collectionTripsOn = (date: IsoDate) =>
+        collectionTripsWhere(sql`r.trip_date = ${date}::date`);
+
+      /** Trips not back yet, on a day and with a driver or truck of `trips`. */
+      const sameDayAndCrew = (trips: ReadonlyArray<Trip>) => {
+        const drivers = trips.flatMap((t) => (t.driverCode === null ? [] : [t.driverCode]));
+        return sql.and([
+          sql`r.status <> 'done'`,
+          sql`r.trip_date::text IN ${sql.in([...new Set(trips.map((t) => t.tripDate))])}`,
+          sql.or([
+            sql`r.truck_code IN ${sql.in([...new Set(trips.map((t) => t.truckCode))])}`,
+            ...(drivers.length === 0
+              ? []
+              : [sql`r.driver_code IN ${sql.in([...new Set(drivers)])}`]),
+          ]),
+        ]);
+      };
+
+      const tripsWhere = Effect.fn("TripService.trips")(function* (where: Statement.Fragment) {
+        const { trips, settings } = yield* builtWhere(where);
+        // Those still to go or out, against every trip of their day with their driver or truck.
+        const live = trips.filter((t) => t.status !== "done");
+        if (live.length === 0) return trips;
+        const [others, collecting] = yield* Effect.all(
+          [
+            builtWhere(
+              sql`${sameDayAndCrew(live)} AND r.trip_no NOT IN ${sql.in(trips.map((t) => t.tripNo))}`,
+            ),
+            collectionTripsWhere(sameDayAndCrew(live)),
+          ],
+          { concurrency: "unbounded" },
+        );
+        const day = [...[...live, ...others.trips].map(timedTrip), ...collecting];
+        return trips.map((t) => ({ ...t, clashes: clashesOf(timedTrip(t), day, settings) }));
+      });
+
+      /**
+       * Own-truck despatches on no trip (never one the supplier delivers): those of the date, and on every day until they go again,
        * any that came back undelivered by then (docs/transport.md, "Not delivered") and any taken
        * off a trip once shipped ("Shipped, not on a trip").
        */
       const waiting = (date: string) =>
         sql`
           ${sql.literal(stopSelect("open"))}
-          WHERE d.status = 'confirmed' AND d.delivery_method = 'own_truck'
+          WHERE d.status = 'confirmed' AND ${sql.literal(ON_OUR_TRUCK("d"))}
             AND (d.despatch_date = ${date}::date
                  OR (cb.captured_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date <= ${date}::date
                  OR (${sql.literal(offTripSql("d"))}
@@ -743,6 +854,12 @@ export class TripService extends Context.Service<
           if (row.status !== "confirmed") return yield* tripState(tripNo, `BOL ${no} is cancelled`);
           if (row.deliveryMethod !== "own_truck")
             return yield* tripState(tripNo, `BOL ${no} doesn't go on our truck`);
+          // One put on before stays until it is taken off, so the rest of the trip can change.
+          if (row.supplierDelivers && row.tripNo !== tripNo)
+            return yield* tripState(
+              tripNo,
+              `The supplier delivers BOL ${no} straight to the customer, so it needs no trip`,
+            );
           if (row.tripNo !== null && row.tripNo !== tripNo)
             return yield* tripState(tripNo, `BOL ${no} is on ${tripLabel(row.tripNo)}`);
         }
@@ -1099,7 +1216,14 @@ export class TripService extends Context.Service<
 
       /** The day's plan; with `apply`, saved inside the caller's transaction. */
       const planDay = Effect.fn("TripService.planDay")(function* (input: PlanTripsPayload) {
-        const settings = yield* setup.settings;
+        const saved = yield* setup.settings;
+        // The dispatcher may give this plan times of its own.
+        const settings = {
+          ...saved,
+          departAt: input.departAt ?? saved.departAt,
+          dayEndsAt: input.dayEndsAt ?? saved.dayEndsAt,
+        };
+        const times = { departAt: settings.departAt, dayEndsAt: settings.dayEndsAt };
         const timing = timingOf(settings);
         if (!timing)
           return yield* new ValidationFailed({
@@ -1108,11 +1232,7 @@ export class TripService extends Context.Service<
         const allTrucks = yield* setup.listTrucks(false);
         // Trucks out on a collection trip that day and not back: they run no deliveries
         // unless named (docs/transport.md, "Collection trips").
-        const collectingRows = yield* sql<{ tripNo: number; truckCode: string }>`
-          SELECT trip_no AS "tripNo", truck_code AS "truckCode" FROM trips
-          WHERE kind = 'collection' AND trip_date = ${input.date}::date AND status <> 'done'
-          ORDER BY trip_no
-        `.pipe(Effect.orDie);
+        const collectingRows = yield* collectionTripsOn(input.date);
         const collecting = collectingRows.flatMap((r) => {
           const truck = allTrucks.find((t) => t.code === r.truckCode);
           return truck
@@ -1128,7 +1248,7 @@ export class TripService extends Context.Service<
         const fleet = trucks.filter((t) => t !== undefined);
         // Every truck is out collecting: nothing to plan with until one is named.
         if (fleet.length === 0 && collecting.length > 0)
-          return { trips: [], notPlanned: [], kept: [], replaced: [], collecting };
+          return { ...times, trips: [], notPlanned: [], kept: [], replaced: [], collecting };
         if (fleet.length === 0)
           return yield* new ValidationFailed({ message: "Add a truck in Setup > Transport first" });
 
@@ -1138,7 +1258,10 @@ export class TripService extends Context.Service<
         const stays = (t: Trip) => t.lines.length > 0 || t.pickups.length > 0;
         const kept = day.trips.filter((t) => t.status === "planned" && stays(t));
         const planned = day.trips.filter((t) => t.status === "planned" && !stays(t));
-        const stops: Array<TripStop> = [...day.waiting, ...planned.flatMap((t) => t.stops)];
+        const stops: Array<TripStop> = [
+          ...day.waiting,
+          ...planned.flatMap((t) => t.stops).filter((s) => !s.supplierDelivers),
+        ];
         // A truck already out that day starts its next trip when it is back and reloaded.
         const freeAt: Record<string, number> = {};
         for (const trip of day.trips) {
@@ -1146,7 +1269,10 @@ export class TripService extends Context.Service<
           // One it keeps with nothing on the map still has its truck when it leaves.
           const empty = trip.stops.length + trip.lines.length + trip.pickups.length === 0;
           if (empty && !kept.includes(trip)) continue;
-          const back = minutesOfDay(trip.estimate?.backAt ?? trip.departAt ?? settings.departAt);
+          // As it came back, else as it should.
+          const back =
+            (trip.doneAt && minuteOnTrip(trip.tripDate, trip.doneAt)) ??
+            tripSpan(timedTrip(trip), saved)[1];
           freeAt[trip.truckCode] = Math.max(
             freeAt[trip.truckCode] ?? 0,
             back + timing.reloadMinutes,
@@ -1158,16 +1284,76 @@ export class TripService extends Context.Service<
           trucks: fleet.map((t) => ({ ...t, floorSpots: truckPallets(t) })),
           timing,
           startMin: minutesOfDay(settings.departAt),
+          endMin: minutesOfDay(settings.dayEndsAt),
           freeAt,
         });
         const byNo = new Map(stops.map((s) => [s.despatchNo, s]));
+        // Who is on the road when, on the trips that stay and then on each one planned here: a
+        // truck's usual driver takes its trip only when they are on no other then.
+        const staying = day.trips.filter((t) => !planned.includes(t)).map(timedTrip);
+        const busy = [...staying, ...(yield* collectionTripsOn(input.date))].flatMap((t) =>
+          t.driverCode === null || t.status === "done"
+            ? []
+            : [
+                {
+                  driverCode: t.driverCode,
+                  tripNo: t.tripNo as number | null,
+                  truckCode: t.truckCode,
+                  truckName: t.truckName,
+                  span: tripSpan(t, saved),
+                },
+              ],
+        );
         const proposed = result.trips.map((t) => {
           const truck = fleet.find((f) => f.code === t.truckCode)!;
           const on = t.stopIds.map((id) => byNo.get(id)!);
+          const span = [t.startMin, t.timeline.endMin] as const;
+          const clash = busy.find(
+            (b) =>
+              b.driverCode === truck.usualDriverCode &&
+              b.truckCode !== truck.code &&
+              b.span[0] < span[1] &&
+              span[0] < b.span[1],
+          );
+          const driverCode = clash ? null : truck.usualDriverCode;
+          if (driverCode !== null)
+            busy.push({
+              driverCode,
+              tripNo: null,
+              truckCode: truck.code,
+              truckName: truck.name,
+              span,
+            });
+          const clock = new Map(t.timeline.stops.map((s) => [s.id, s]));
           return {
             truck,
+            driverCode,
+            driverBusy: clash
+              ? {
+                  driverName: truck.usualDriverName ?? clash.driverCode,
+                  tripNo: clash.tripNo,
+                  truckName: clash.truckName,
+                }
+              : null,
+            planned: on.map((s): PlannedStop => {
+              const at = clock.get(s.despatchNo);
+              const unmet = unmetRestrictions(truck, s.restrictions);
+              return {
+                despatchNo: s.despatchNo,
+                customerName: s.customerName,
+                shipTo: s.deliverTo.name === s.customerName ? "" : s.deliverTo.name,
+                city: s.deliverTo.city,
+                customerPos: s.customerPos,
+                wanted: deliveryTimeText(s),
+                arriveAt: at?.arriveMin == null ? null : timeOfDay(at.arriveMin),
+                lateMinutes: at?.lateMin ?? 0,
+                unmet,
+                toArrange: s.restrictions.filter((r) => r !== "tail_lift" && r !== "short_vehicle"),
+                callFirst: s.callAhead && s.calledAt === null,
+              };
+            }),
             departAt: timeOfDay(t.startMin),
-            backAt: timeOfDay(t.timeline.endMin),
+            ...backTimes(t.timeline.endMin, t.startMin, settings.dayEndsAt),
             totalKm: t.timeline.totalKm,
             spots: on.reduce((n, s) => n + s.spots, 0),
             weightLb: round1(on.reduce((n, s) => n + (s.weightLb ?? 0), 0)),
@@ -1203,8 +1389,8 @@ export class TripService extends Context.Service<
             const tripNo = yield* insertTrip({
               tripDate: input.date,
               truckCode: p.truck.code,
-              driverCode: p.truck.usualDriverCode,
-              departAt: p.departAt === settings.departAt ? null : p.departAt,
+              driverCode: p.driverCode,
+              departAt: p.departAt === saved.departAt ? null : p.departAt,
               notes: "",
             });
             let seq = 0;
@@ -1220,17 +1406,22 @@ export class TripService extends Context.Service<
         }
 
         return {
+          ...times,
           trips: proposed.map((p, i) => ({
             truckCode: p.truck.code,
             truckName: p.truck.name,
-            driverName: p.truck.usualDriverName,
+            driverName: p.driverCode === null ? null : p.truck.usualDriverName,
+            driverBusy: p.driverBusy,
             departAt: p.departAt,
             backAt: p.backAt,
+            backNextDay: p.backNextDay,
+            overMinutes: p.overMinutes,
             totalKm: p.totalKm,
             spots: p.spots,
             weightLb: p.weightLb,
             weightEstimated: p.weightEstimated,
             despatchNos: p.stops.map((s) => s.despatchNo),
+            stops: p.planned,
             tripNo: made[i] ?? null,
           })),
           notPlanned: result.notPlanned.map((n) => ({ despatchNo: n.id, reason: n.reason })),
@@ -1263,6 +1454,51 @@ export class TripService extends Context.Service<
               .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)))
           : planDay(input);
       });
+
+      /**
+       * Where BOLs still to be delivered and open order lines of ours go that is not on the map. A
+       * BOL whose trip is done, or shipped long ago with nothing recorded, is taken as delivered.
+       */
+      const unmappedPlaces = sql`
+        SELECT q."customerCode", c.name AS "customerName", q.address_id AS "deliveryAddressId",
+               ${sql.literal(SHIP_TO_ADDRESS)} AS "deliverTo",
+               (count(*) FILTER (WHERE q.bol))::int AS bols,
+               (count(*) FILTER (WHERE NOT q.bol))::int AS "orderLines",
+               min(q.wanted)::text AS "nextOn"
+        FROM (
+          SELECT d.customer_code AS "customerCode", d.delivery_address_id AS address_id,
+                 true AS bol, d.despatch_date AS wanted
+          FROM despatch_notes d
+          WHERE d.status = 'confirmed' AND ${sql.literal(ON_OUR_TRUCK("d"))}
+            AND d.despatch_date >= ${businessDate()}::date - 14
+            AND NOT EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = d.despatch_no)
+            AND NOT EXISTS (SELECT 1 FROM despatch_proofs dp WHERE dp.despatch_no = d.despatch_no)
+            AND NOT EXISTS (SELECT 1 FROM trip_stops ts JOIN trips r ON r.trip_no = ts.trip_no
+                            WHERE ts.despatch_no = d.despatch_no AND r.status = 'done'
+                              AND ts.not_delivered_id IS NULL)
+          UNION ALL
+          SELECT so.customer_code, ${sql.literal(LINE_SHIP_TO())}, false, ${sql.literal(nextDueOn("sol"))}
+          FROM sales_order_lines sol
+          JOIN sales_orders so ON so.order_no = sol.order_no
+          JOIN customers oc ON oc.code = so.customer_code
+          JOIN parts p ON p.id = sol.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          WHERE sol.status = 'open' AND sol.quantity > sol.despatched_qty
+            AND oc.delivery_method = 'own_truck'
+            AND v.bought_in_type IS DISTINCT FROM 'supplier_despatch'
+            AND (${sql.literal(DROP_SHIP_PO("sol.id"))}) IS NULL
+        ) q
+        JOIN customers c ON c.code = q."customerCode"
+        LEFT JOIN delivery_addresses da ON da.id = q.address_id
+        WHERE CASE WHEN da.id IS NULL THEN c.latitude ELSE da.latitude END IS NULL
+        GROUP BY q."customerCode", q.address_id, c.code, da.id
+        ORDER BY min(q.wanted) NULLS LAST, c.name, q.address_id NULLS FIRST
+        LIMIT ${UNMAPPED_PLACES_LIMIT}
+      `.pipe(
+        Effect.flatMap(decodePlaces),
+        Effect.orDie,
+        Effect.withSpan("TripService.unmappedPlaces"),
+      );
 
       const list = Effect.fn("TripService.list")(function* (input: ListTripsPayload & PageBounds) {
         const statuses: ReadonlyArray<TripStatus> | null =
@@ -1448,6 +1684,7 @@ export class TripService extends Context.Service<
         setCalled,
         remove,
         plan,
+        unmappedPlaces,
       });
     }),
   );

@@ -889,6 +889,7 @@ export const RPC_PERMISSIONS = {
   deleteTrip: "despatch.edit",
   planTrips: "despatch.edit",
   listTrips: "despatch.view",
+  listUnmappedPlaces: "despatch.view",
   pageTrips: "despatch.view",
   planOrderLines: "despatch.edit",
   saveTripPickup: "despatch.edit",
@@ -934,6 +935,7 @@ export const RPC_PERMISSIONS = {
   getDriverDay: "signedIn",
   recordDelivery: "signedIn",
   recordNotDelivered: "signedIn",
+  moveRestOfTrip: "despatch.edit",
   changeDelivery: "signedIn",
   // What a carrier delivered or a customer picked up, entered by the office.
   recordDeliveryWithoutTrip: "despatch.edit",
