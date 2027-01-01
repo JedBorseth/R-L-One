@@ -228,6 +228,8 @@ test("work made before its job was raised is asked about", async ({ page, reques
   await dialog.getByRole("combobox", { name: "Operator" }).click();
   await page.getByRole("option", { name: `ZZ Operator ${code}` }).click();
   await dialog.getByRole("spinbutton", { name: "Good" }).fill("10");
+  // A part of the run: nothing goes to stock with it.
+  await dialog.getByRole("checkbox", { name: "Operation complete" }).click();
   await dialog.getByLabel("Made on").fill(typed(hoursAgo(365 * 24)).slice(0, 10));
   await dialog.getByRole("button", { name: "Book", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText(`is before job ${woNo} was raised`);
