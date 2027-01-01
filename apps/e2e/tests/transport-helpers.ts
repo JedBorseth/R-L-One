@@ -132,6 +132,7 @@ export async function dropShip(request: APIRequestContext, date: string) {
     customerCode: code,
     despatchDate: date,
     deliveryMethod: "own_truck",
+    supplierHasOrder: true,
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 250, dropShip: true }],
   });
   return { code, dropShipNo: despatchNo };

@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE, signIn } from "./auth.ts";
+import { drawnRow } from "./long-table.ts";
 import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
 import { newPriceBook, retirePriceBook } from "./quotes-helpers.ts";
 
@@ -68,7 +69,8 @@ test("two people changing different fields of a setup record both keep their cha
   // A machine's labour rate, and its description here.
   const machine = await createTestMachine(request, { description: "ZZ press", labourRate: 10 });
   await open(page, "/setup/machines");
-  await page.getByRole("button", { name: `Edit ${machine}` }).click();
+  const pressRow = await drawnRow(page, machine);
+  await pressRow.getByRole("button", { name: `Edit ${machine}` }).click();
   await dialog.getByLabel("Description").fill("ZZ press, renamed");
   await rpc(request, "updateMachine", { code: machine, labourRate: 47 });
   await dialog.getByRole("button", { name: "Save machine" }).click();
