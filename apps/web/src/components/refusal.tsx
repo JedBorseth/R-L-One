@@ -22,6 +22,25 @@ const SAVES =
 /** Checked as it is chosen, so what is said may be about this very file. */
 const FILE = 'input[type="file"]';
 
+/**
+ * Scrolls a refusal into sight with the button that saves: in a form whose buttons scroll with it,
+ * the refusal pushes them down past what shows. A button too far off to show with it stays put.
+ */
+const showWithButtons = (note: HTMLElement) => {
+  const place = note.closest('[role="dialog"], [role="alertdialog"]') ?? areaOf(note);
+  const buttons = [...place.querySelectorAll(SAVES)];
+  const isAfter = (b: Element) =>
+    (note.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  const button = buttons.find(isAfter) ?? buttons.at(-1);
+  const row = button?.closest('[data-slot$="-footer"]') ?? button;
+  if (row) {
+    const [a, b] = [note.getBoundingClientRect(), row.getBoundingClientRect()];
+    const height = Math.max(a.bottom, b.bottom) - Math.min(a.top, b.top);
+    if (height < window.innerHeight / 2) row.scrollIntoView({ block: "nearest" });
+  }
+  note.scrollIntoView({ block: "nearest" });
+};
+
 /** Calls `onEdit` when something in `area` is typed, ticked or chosen, `onSave` on a save. */
 export const watchEdits = (area: Element, onEdit: () => void, onSave: () => void) => {
   const at = (event: Event) => (event.target instanceof Element ? event.target : null);
@@ -62,8 +81,8 @@ export const watchEdits = (area: Element, onEdit: () => void, onSave: () => void
 /**
  * Why a form could not be saved, shown by its buttons. Every form shows its refusals with this:
  * one goes as soon as the form is edited, since it is about what was there before, and comes back
- * if the next save is refused too. Each time it scrolls itself into view: on a long form it can be
- * past what shows, and the save would seem to do nothing.
+ * if the next save is refused too. Each time it scrolls itself and the buttons into view: on a long
+ * form it can be past what shows, and the save would seem to do nothing.
  */
 export function Refusal({
   message,
@@ -100,7 +119,7 @@ export function Refusal({
   const shown = Boolean(message) && !(edited && about === message);
   // On each save too: one refused in the same words changes nothing else here.
   useLayoutEffect(() => {
-    if (shown) note.current?.scrollIntoView({ block: "nearest" });
+    if (shown && note.current) showWithButtons(note.current);
   }, [shown, message, saves]);
   if (!shown) return null;
   return (
