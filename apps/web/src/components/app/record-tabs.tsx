@@ -31,6 +31,8 @@ export interface RecordTab {
   /** Puts it after Documents instead of before. */
   readonly afterDocuments?: boolean | undefined;
   readonly content: ReactNode;
+  /** Keeps it, out of sight, while another tab is open: it holds typing found nowhere else. */
+  readonly keep?: boolean | undefined;
 }
 
 /** True when the address's `#` asks for the comments: `comments`, or `comment-12`. */
@@ -228,7 +230,13 @@ export function RecordTabs({
         )}
       </div>
       {all.map((tab) => (
-        <TabsContent key={tab.value} value={tab.value} className="flex min-w-0 flex-col gap-6">
+        <TabsContent
+          key={tab.value}
+          value={tab.value}
+          data-tab-panel={tab.value}
+          {...(tab.keep && { forceMount: true, hidden: tab.value !== open })}
+          className="flex min-w-0 flex-col gap-6"
+        >
           {tab.content}
         </TabsContent>
       ))}
