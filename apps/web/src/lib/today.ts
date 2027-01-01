@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { todayIso } from "@/lib/format";
 import { noteLiveChange } from "@/lib/live-queries";
+import { servedDay } from "@/lib/served-day";
 
 /** How often an open screen looks at the clock. A timer set for midnight misses it if the computer sleeps. */
 const CHECK_MS = 15_000;
@@ -50,4 +51,13 @@ export const onNewDay = (listener: () => void): (() => void) => {
  * what a dialog starts with, a file's name and the moment of a save, which must not change while
  * somebody is typing.
  */
-export const useToday = (): string => useSyncExternalStore(onNewDay, todayIso, todayIso);
+export const useToday = (): string => useSyncExternalStore(onNewDay, todayIso, servedDay);
+
+const never = () => () => {};
+
+/**
+ * `todayIso` for a page the server draws that must not change by itself at midnight, such as a
+ * sheet somebody is filling in or a document open to print. `todayIso` itself, in text the server
+ * draws, can differ from what the server wrote.
+ */
+export const useTodayOnce = (): string => useSyncExternalStore(never, todayIso, servedDay);

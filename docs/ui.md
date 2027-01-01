@@ -430,6 +430,11 @@ A figure or a price that can be in US dollars always shows Canadian dollars too
   pass the list's `reactivityKeys` so it refetches. Every mutation call marks every cached
   screen stale, so a read that runs on demand (a scan, a lookup from a handler) uses
   `RlOneClient.lookup("floorJob")` instead: called the same way, but it counts as a read.
+- **Today** on a screen comes from `useToday` (`lib/today.ts`), which moves on at midnight, or
+  `useTodayOnce` where the page must stay on its day. Both start from the date the server drew the
+  page with (`data-today` on `<html>`), so a device with another date takes the page over without
+  React's text-mismatch error. `todayIso()` is for what isn't drawn: a dialog's starting date, a
+  file's name.
 
 ## Record pages
 
