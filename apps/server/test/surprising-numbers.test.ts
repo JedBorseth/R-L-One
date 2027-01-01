@@ -209,15 +209,27 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a number that is probably a 
             orderSheets: [{ key: "long", auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct }],
           },
         });
-      expect(yield* question(withOvers(80))).toContain("80% overs is a lot");
+      expect(yield* question(withOvers(80))).toContain("80% spoilage is a lot");
       // A yes doesn't make it possible.
       expect(
         yield* withOvers(99_999_999).pipe(sayingYes("ZZ anything"), Effect.flip),
       ).toMatchObject({
         _tag: "ValidationFailed",
-        message: "99,999,999% overs is too much. It can be at most 100%",
+        message: "99,999,999% spoilage is too much. It can be at most 100%",
       });
       yield* withOvers(10).pipe(signedIn);
+
+      // A partition quote from before the cutting was asked has a box called Overs, as boxes do.
+      const { cutting: _, ...older } = inputs;
+      const old = yield* client
+        .createQuote({ quoteType: "partition", customerCode, inputs: older })
+        .pipe(signedIn);
+      const orderSheets = [{ key: "long", auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct: 80 }];
+      expect(
+        yield* question(
+          client.saveQuote({ quoteNo: old.quoteNo, inputs: { ...older, orderSheets } }),
+        ),
+      ).toContain("80% overs is a lot");
     }),
   );
 });

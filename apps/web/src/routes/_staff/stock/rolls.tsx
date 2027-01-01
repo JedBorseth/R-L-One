@@ -8,7 +8,7 @@ import {
 } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { AlertCircleIcon, SettingsIcon, TruckIcon } from "lucide-react";
+import { SettingsIcon, TruckIcon } from "lucide-react";
 import { Fragment, useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
@@ -17,6 +17,7 @@ import { JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { formatLinFt, formatRollWidth, formatTons } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
 import {
@@ -496,15 +497,7 @@ function UseRollForm({ roll, onDone }: { readonly roll: RollOnHand; readonly onD
             ? `Takes ${lb(pounds)} (${formatTons(pounds / LB_PER_TON)}) off the roll.`
             : "The weight it takes off the roll shows here."}
         </p>
-        {error && (
-          <div
-            role="alert"
-            className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-          >
-            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-            {error}
-          </div>
-        )}
+        <Refusal message={error} />
       </div>
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         <Button type="button" variant="ghost" onClick={onDone}>

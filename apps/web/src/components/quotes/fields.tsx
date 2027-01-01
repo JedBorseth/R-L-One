@@ -16,6 +16,7 @@ import { readNumber } from "@/lib/format";
 import type { PriceTwin } from "@/lib/price-twin";
 import { foreignTwin } from "@/lib/price-twin";
 import { parseQuantityList } from "@/lib/quantity";
+import { readTyped } from "@/lib/typed-number";
 import { sayStopped } from "@/lib/unread-number";
 import { cn } from "@/lib/utils";
 
@@ -273,11 +274,12 @@ export function NumberInput({
   const kind = whole ? "whole number" : "number";
   const problem =
     refused !== null && refused === text
-      ? min === undefined
-        ? `Enter a ${kind}`
-        : max === undefined
-          ? `Enter a ${kind}, ${showNumber(min)} or more`
-          : `Enter a ${kind} from ${showNumber(min)} to ${showNumber(max)}`
+      ? (readTyped(text, whole ? "whole" : "number")?.problem ??
+        (min === undefined
+          ? `Enter a ${kind}`
+          : max === undefined
+            ? `Enter a ${kind}, ${showNumber(min)} or more`
+            : `Enter a ${kind} from ${showNumber(min)} to ${showNumber(max)}`))
       : null;
   const fits = (n: number) =>
     (min === undefined || n >= min) &&

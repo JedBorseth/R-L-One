@@ -6,7 +6,7 @@ import { ScissorsIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
-import { FormAlert } from "@/components/stock/form-alert";
+import { Refusal } from "@/components/refusal";
 import {
   type JobTrimBoard,
   MoveToTrimDialog,
@@ -278,7 +278,7 @@ function RackTrimBody({
           <FieldLabel htmlFor="rack-note">Note (optional)</FieldLabel>
           <Input id="rack-note" value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
-        <FormAlert message={error} />
+        <Refusal message={error} />
       </div>
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         <Button type="button" variant="ghost" onClick={onDone}>

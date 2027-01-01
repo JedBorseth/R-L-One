@@ -38,6 +38,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { NONE } from "@/components/estimating/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-quoting";
+import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -1849,11 +1850,7 @@ function SpecDesignFields({
           (edit.notice || formError) && (
             <div className="grid gap-2">
               {edit.notice}
-              {formError && (
-                <p role="alert" className="text-destructive">
-                  {formError}
-                </p>
-              )}
+              <Refusal message={formError} plain />
             </div>
           )
         }

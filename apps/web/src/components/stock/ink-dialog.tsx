@@ -1,12 +1,12 @@
 import { useAtomSet } from "@effect/atom-react";
 import { DEFAULT_INK_UNIT, defaultPailSize, type Ink, type InkType } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { AlertCircleIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -358,15 +358,7 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
           In use
         </Label>
       </div>
-      {error && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {error}
-        </div>
-      )}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Section } from "@/components/page";
 import { describeFailure } from "@/components/production/status";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { Switch } from "@/components/ui/switch";
 import { useAccess } from "@/lib/access";
 import { formatDate } from "@/lib/format";
@@ -47,11 +48,7 @@ function Lines({
   if (rows.length === 0) return <p className="text-muted-foreground text-sm">No machines yet.</p>;
   return (
     <div className="space-y-2">
-      {error && (
-        <p role="alert" className="text-critical-ink text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
       <ul
         aria-label="Machines that take sheet requests"
         className="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3"

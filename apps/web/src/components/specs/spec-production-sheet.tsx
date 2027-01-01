@@ -3,6 +3,7 @@ import { blanksOnSheet } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { LayoutGridIcon } from "lucide-react";
 import { useState } from "react";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -187,11 +188,7 @@ export function ProductionSheetPlanner({
           </Button>
         )}
       </div>
-      {problem && (
-        <p role="alert" className="text-destructive text-sm">
-          {problem}
-        </p>
-      )}
+      <Refusal message={problem} plain />
     </div>
   );
 }

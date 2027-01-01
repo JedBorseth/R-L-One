@@ -10,6 +10,7 @@ import {
 } from "@/components/orders/delivery-address-select";
 import { DuplicatePoWarning, RequiredPoWarning } from "@/components/orders/po-warnings";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -187,11 +188,7 @@ function ForCustomer({
         status stop working.
       </p>
       {same && <p className="text-muted-foreground text-sm">The order is already for them.</p>}
-      {error && (
-        <p role="alert" className="bg-critical-soft text-critical-ink rounded-lg px-4 py-3 text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} />
       <DialogFooter>
         <Button variant="outline" onClick={onCancel} disabled={pending}>
           Keep {order.customerName}

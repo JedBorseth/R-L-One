@@ -56,6 +56,7 @@ import type { RebilledLine } from "@/components/invoices/rebill";
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { PriceInput } from "@/components/price-input";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Refusal } from "@/components/refusal";
 import { StackedMoney } from "@/components/stacked-money";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -610,15 +611,7 @@ function ManualInvoiceBody({
           )}
         </form.AppField>
 
-        {error && (
-          <div
-            role="alert"
-            className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-          >
-            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-            {error}
-          </div>
-        )}
+        <Refusal message={error} />
       </div>
 
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">

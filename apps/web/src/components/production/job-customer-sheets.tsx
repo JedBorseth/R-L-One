@@ -7,7 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
-import { FormAlert } from "@/components/stock/form-alert";
+import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import {
@@ -216,7 +216,7 @@ function ReceiveForm({ woNo, onDone }: { readonly woNo: number; readonly onDone:
           />
         </Field>
       </div>
-      <FormAlert message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

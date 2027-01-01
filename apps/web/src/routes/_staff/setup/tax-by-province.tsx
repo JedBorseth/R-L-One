@@ -8,7 +8,7 @@ import { NO_CODE, useTaxCodeOptions } from "@/components/customers/code-choices"
 import { type Column, DataTable } from "@/components/data-table";
 import { Page } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { FormAlert } from "@/components/stock/form-alert";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -132,7 +132,7 @@ function ProvinceTable({ rows }: { readonly rows: ReadonlyArray<ProvinceTaxCode>
   return (
     <div className="grid gap-4">
       <DataTable rows={rows} rowKey={(r) => r.place} columns={columns} />
-      <FormAlert message={error} />
+      <Refusal message={error} />
       {canEdit && (
         <div className="flex gap-2">
           <Button onClick={() => void onSave()} disabled={busy || changed.length === 0}>

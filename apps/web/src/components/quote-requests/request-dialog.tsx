@@ -11,8 +11,8 @@ import * as Schema from "effect/Schema";
 import { Loader2Icon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
-import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { ContactSelect, CustomerPicker } from "@/components/quotes/quote-header";
+import { Refusal } from "@/components/refusal";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import {
@@ -279,7 +279,7 @@ export function QuoteRequestDialog({
             </Field>
           </div>
         </div>
-        <ErrorNote message={error} />
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
@@ -340,7 +340,7 @@ export function CloseQuoteRequestDialog({
             onChange={(e) => setCloseNote(e.target.value)}
           />
         </Field>
-        <ErrorNote message={error} />
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel

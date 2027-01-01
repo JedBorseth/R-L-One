@@ -35,6 +35,7 @@ import { DrawingBadge, drawingNames, hasCadExtension } from "@/components/app/dr
 import { Panel } from "@/components/app/page";
 import { ConfirmDialog } from "@/components/confirm";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -749,15 +750,7 @@ function EditFileForm({
           </Select>
         </Field>
       )}
-      {error && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {error}
-        </div>
-      )}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

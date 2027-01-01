@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import { PrinterIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,7 +20,6 @@ import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import { productionKey } from "@/rpc/production";
 import { splitPalletAtom, stockKey } from "@/rpc/stock";
-import { FormAlert } from "./form-alert";
 import { LoadTagLink } from "./load-tag-link";
 import { mutationErrorMessage } from "./rpc-errors";
 
@@ -159,7 +159,7 @@ function SplitPalletBody({
             don't need to split it first: the BOL takes what ships and the rest stays on it.
           </FieldDescription>
         </Field>
-        <FormAlert message={error} />
+        <Refusal message={error} />
       </div>
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         <Button type="button" variant="ghost" onClick={onDone}>

@@ -4,13 +4,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { useAppForm } from "@/components/form";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { CommissionSettingsForm } from "@/components/setup/commission-settings";
 import { LeadTimesForm } from "@/components/setup/lead-times";
 import { OrderEntrySettingsForm } from "@/components/setup/order-entry-settings";
@@ -221,15 +222,7 @@ function RaiseForm({
               A series can't be lowered again afterwards.
             </span>
           </div>
-          {serverError && (
-            <div
-              role="alert"
-              className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-            >
-              <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-              {serverError}
-            </div>
-          )}
+          <Refusal message={serverError} />
         </div>
         <DialogFooter className="bg-muted/30 border-t px-6 py-4">
           <Button type="button" variant="ghost" onClick={() => setConfirming(null)}>

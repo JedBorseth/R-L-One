@@ -5,7 +5,7 @@ import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PurchaseOrderLink } from "@/components/links";
-import { FormAlert } from "@/components/stock/form-alert";
+import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import {
@@ -99,7 +99,7 @@ export function AcceptBoardButton({
               />
               <FieldDescription>Optional. Kept in the stock history.</FieldDescription>
             </Field>
-            <FormAlert message={error} />
+            <Refusal message={error} />
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
                 Cancel

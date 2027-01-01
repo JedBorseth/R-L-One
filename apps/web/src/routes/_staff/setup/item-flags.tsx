@@ -20,7 +20,7 @@ import { ItemFlagDot } from "@/components/item-flags";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { quoteTypeTitle } from "@/components/quotes/editor/badges";
-import { FormAlert } from "@/components/stock/form-alert";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -333,7 +333,7 @@ function FlagForm({
           ))}
         </div>
       </fieldset>
-      <FormAlert message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="submit" disabled={pending}>
           {pending && <Loader2Icon className="animate-spin" />}

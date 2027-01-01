@@ -1,3 +1,4 @@
+import type { OversWord } from "@rl-one/domain";
 import {
   type Alternative,
   type CalcColumn,
@@ -222,7 +223,14 @@ const sheetSize = (s: OrderSheet) =>
  * The sheets to buy from the board supplier for each column: a row per sheet line, a column
  * per price break (sheets with overs, and MSF).
  */
-export function SheetsToOrder({ columns }: { readonly columns: ReadonlyArray<CalcColumn> }) {
+export function SheetsToOrder({
+  columns,
+  overs = "overs",
+}: {
+  readonly columns: ReadonlyArray<CalcColumn>;
+  /** What the quote's box for the extra sheets is called. */
+  readonly overs?: OversWord;
+}) {
   const lines = new Map<string, OrderSheet>();
   for (const c of columns)
     for (const s of c.orderSheets) if (!lines.has(s.key)) lines.set(s.key, s);
@@ -256,7 +264,7 @@ export function SheetsToOrder({ columns }: { readonly columns: ReadonlyArray<Cal
                 <div className="text-muted-foreground text-xs whitespace-nowrap">
                   {sheetSize(line)}
                   {line.piecesPerUnit !== 1 && ` · ${formatNumber(line.piecesPerUnit)} per unit`}
-                  {line.oversPct > 0 && ` · +${formatNumber(line.oversPct)}% overs`}
+                  {line.oversPct > 0 && ` · +${formatNumber(line.oversPct)}% ${overs}`}
                 </div>
                 {line.boardLabel && (
                   <div className="text-muted-foreground text-xs">{line.boardLabel}</div>

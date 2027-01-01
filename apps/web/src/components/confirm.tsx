@@ -14,7 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { FormAlert } from "@/components/stock/form-alert";
+import { Refusal } from "@/components/refusal";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -94,7 +94,7 @@ export function ConfirmDialog({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}
         </AlertDialogHeader>
-        <FormAlert message={error} />
+        <Refusal message={error} />
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>{cancelLabel}</AlertDialogCancel>
           <Button

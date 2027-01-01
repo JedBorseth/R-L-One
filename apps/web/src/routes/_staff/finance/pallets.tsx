@@ -13,6 +13,7 @@ import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { QueryView } from "@/components/query-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -412,11 +413,7 @@ function SettleDialog({
             </Field>
           )}
         </div>
-        {error && (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        )}
+        <Refusal message={error} plain />
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={onClose}>
             Cancel

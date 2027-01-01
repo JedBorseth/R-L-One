@@ -9,6 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,7 +24,7 @@ import { useAccess } from "@/lib/access";
 import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import { createStyleAtom, estimatingKey, flutesAtom, updateStyleAtom } from "@/rpc/estimating";
-import { fluteOptions, NONE, ServerError } from "./dialog-parts";
+import { fluteOptions, NONE } from "./dialog-parts";
 
 /** How a style's sizes are worked out (OrderlineBOX's three dimensions modes). */
 export const DIMS_MODES: ReadonlyArray<{ value: StyleDimsMode; label: string }> = [
@@ -405,7 +406,7 @@ function StyleFormBody({
         )}
       </div>
 
-      <ServerError message={serverError} />
+      <Refusal message={serverError} />
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>

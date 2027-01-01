@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { restrictionLabels } from "@/components/customers/delivery-restrictions";
 import { useAppForm } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -183,11 +184,7 @@ function TripFields({
       <form.AppField name="notes">
         {(f) => <f.TextareaField label="Notes" rows={2} />}
       </form.AppField>
-      {error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -496,9 +493,10 @@ export function PlanDialog({
           <p className="text-muted-foreground col-span-2 text-xs">For this plan only.</p>
         </div>
         <PlanRules dayEndsAt={dayEndsAt ?? settings?.dayEndsAt ?? "the end of the day"} />
-        {(refused ?? error) && (
+        <Refusal message={refused} plain />
+        {error && (
           <p role="alert" className="text-destructive text-sm">
-            {[refused, error].filter(Boolean).join(". ")}
+            {error}
           </p>
         )}
         {!result && !error && <p className="text-muted-foreground text-sm">Planning…</p>}

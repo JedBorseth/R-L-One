@@ -2,11 +2,12 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { type IsoDate, MAX_PLAN_MOVES, type Machine, sheetMisfits } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertCircleIcon, ListChecksIcon, LockIcon } from "lucide-react";
+import { ListChecksIcon, LockIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
 import { JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -494,15 +495,7 @@ function MoveStepsForm({
           At most {MAX_PLAN_MOVES} steps move at once. Untick some, or pick fewer days.
         </p>
       )}
-      {error && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {error}
-        </div>
-      )}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

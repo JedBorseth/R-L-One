@@ -9,7 +9,7 @@ import * as Exit from "effect/Exit";
 import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { ErrorNote } from "@/components/purchasing/supplier-returns";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -224,7 +224,7 @@ function MoveDialog({
             onChange={(e) => setNote(e.target.value)}
           />
         </Field>
-        <ErrorNote message={error} />
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             Close

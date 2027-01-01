@@ -7,6 +7,7 @@ import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { insertSeq } from "@/components/production/route-editor";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -28,7 +29,7 @@ import { formatNumber } from "@/lib/format";
 import { operationCodesAtom } from "@/rpc/estimating";
 import { outsideProcessesAtom } from "@/rpc/outwork";
 import { machinesAtom } from "@/rpc/production";
-import { NONE, ServerError } from "./dialog-parts";
+import { NONE } from "./dialog-parts";
 
 /** The step takes its machine's standard operation. */
 const MACHINE_DEFAULT = "_machine";
@@ -452,7 +453,7 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
         </Table>
       </div>
       <p className="text-muted-foreground text-xs">{hint}</p>
-      <ServerError message={error} />
+      <Refusal message={error} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" onClick={addStep}>

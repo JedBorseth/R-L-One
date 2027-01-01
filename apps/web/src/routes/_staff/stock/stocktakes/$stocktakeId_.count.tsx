@@ -10,6 +10,7 @@ import { ArrowLeftIcon, CheckIcon, Loader2Icon, ScanBarcodeIcon, WifiOffIcon } f
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useCatchUp } from "@/components/floor/live";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import {
   type CountEntry,
   type QueuedCount,
@@ -17,7 +18,6 @@ import {
   useCountQueue,
 } from "@/components/stock/count-queue";
 import { parseQuantity } from "@/components/stock/count-rows";
-import { FormAlert } from "@/components/stock/form-alert";
 import { boardSize, PartNo } from "@/components/stock/part-no";
 import {
   CountsTable,
@@ -478,7 +478,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
             </Button>
           </div>
         </div>
-        <FormAlert message={error} />
+        <Refusal message={error} />
         {sure.notice}
         <Button
           type="button"

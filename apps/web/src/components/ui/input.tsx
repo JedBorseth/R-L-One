@@ -37,6 +37,12 @@ type InputProps = React.ComponentProps<"input"> & {
   readonly reads?: NumberKind | "text" | undefined;
   /** For a number box: why it can't have that number ("Enter 0 to 95."), or null when it can. */
   readonly refuses?: ((value: number) => string | null) | undefined;
+  /**
+   * For a number box in a form that says what is wrong itself: told why what is typed can't be
+   * read, null once it can, and whether to say it yet (not while it is still being typed). The
+   * box then shows no message of its own.
+   */
+  readonly onProblem?: ((problem: string | null, say: boolean) => void) | undefined;
 };
 
 const kindOf = ({ reads, type, inputMode, step }: InputProps): NumberKind | null => {
@@ -48,11 +54,11 @@ const kindOf = ({ reads, type, inputMode, step }: InputProps): NumberKind | null
 
 function Input(props: InputProps) {
   const kind = kindOf(props);
-  const { reads: _reads, refuses, ...rest } = props;
+  const { reads: _reads, refuses, onProblem, ...rest } = props;
   return kind === null ? (
     <PlainInput {...rest} />
   ) : (
-    <TypedNumberInput {...rest} kind={kind} refuses={refuses} />
+    <TypedNumberInput {...rest} kind={kind} refuses={refuses} onProblem={onProblem} />
   );
 }
 
@@ -141,6 +147,7 @@ const isLive = (draft: Draft, value: unknown) =>
 function TypedNumberInput({
   kind,
   refuses,
+  onProblem,
   type,
   value,
   min,
@@ -209,6 +216,9 @@ function TypedNumberInput({
     // A form refuses to be sent while this is set, as it does for the browser's number box.
     box.current?.setCustomValidity(problem ?? limit ?? "");
   }, [problem, limit]);
+  React.useLayoutEffect(() => {
+    onProblem?.(problem, left);
+  }, [problem, left, onProblem]);
   React.useEffect(() => {
     const node = box.current;
     if (node === null || problem === null) return;
@@ -217,7 +227,7 @@ function TypedNumberInput({
     return () => node.removeEventListener(SHOW_UNREAD, show);
   }, [problem]);
 
-  const marked = left && problem !== null;
+  const marked = left && problem !== null && onProblem === undefined;
   return (
     <>
       <PlainInput

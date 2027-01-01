@@ -1,12 +1,13 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { SalesOrder } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { AlertCircleIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
+import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { palletsOfLines, RateCardFreight } from "@/components/freight/rate-card-freight";
 import { ChargeTypeSelect } from "@/components/orders/charge-type-select";
 import { PriceInput } from "@/components/price-input";
+import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -253,15 +254,7 @@ function ChargesForm({
         </div>
       </div>
 
-      {error && (
-        <p
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-md px-3 py-2 text-sm"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {error}
-        </p>
-      )}
+      <Refusal message={error} />
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={busy}>

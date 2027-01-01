@@ -21,6 +21,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
+import { Refusal } from "@/components/refusal";
 import {
   formatLinFt,
   formatMsf,
@@ -314,15 +315,7 @@ function RaiseRollPo({
         {perTon !== null && perTon >= 0 && ` at ${rollPriceText(perTon, lbPerMsf, currency)}`}. Roll
         parts not yet in stock are added.
       </FieldDescription>
-      {error && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm sm:col-span-4"
-        >
-          <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      <Refusal message={error} className="sm:col-span-4" />
     </div>
   );
 }

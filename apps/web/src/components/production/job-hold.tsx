@@ -1,9 +1,10 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { JobHold } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { AlertCircleIcon, CirclePauseIcon, Loader2Icon } from "lucide-react";
+import { CirclePauseIcon, Loader2Icon } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
@@ -181,15 +182,7 @@ function HoldForm({ job, onClose }: { readonly job: HoldableJob; readonly onClos
         />
       </Field>
       {shared.notice}
-      {error && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {error}
-        </div>
-      )}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel

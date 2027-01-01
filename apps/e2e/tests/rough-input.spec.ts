@@ -212,6 +212,41 @@ test("a board grade changed in another tab shows both values", async ({ page, re
   expect(now.find((m) => m.id === id)?.lbsPerMsf).toBe(120);
 });
 
+test("a box says what isn't a number, and a refusal goes once the form is edited", async ({
+  page,
+  request,
+}) => {
+  const taken = `ZZ ${testCode()}`;
+  await rpc(request, "createMaterial", { grade: taken, description: "ZZ board", lbsPerMsf: 100 });
+  await page.goto("/setup/materials");
+  await page.getByRole("button", { name: "New board grade" }).click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: "New board grade" });
+  const grade = dialog.getByLabel("Grade", { exact: true });
+  const weight = dialog.getByLabel("Weight (lbs per 1000 ft²)");
+  await weight.fill("abc");
+  await weight.blur();
+  await expect(dialog.getByText('"abc" isn\'t a number.')).toBeVisible();
+  await expect(dialog.getByText("can't be negative")).toHaveCount(0);
+  await weight.fill("120");
+  await expect(dialog.getByText("isn't a number")).toHaveCount(0);
+
+  await grade.fill(taken);
+  const add = dialog.getByRole("button", { name: "Add grade" });
+  await add.click();
+  const refusal = dialog.getByRole("alert").filter({ hasText: "already exists" });
+  await expect(refusal).toBeVisible();
+  // It was about what was there before: another box is enough for it to go.
+  await weight.fill("125");
+  await expect(refusal).toHaveCount(0);
+  // Refused again in the same words, it is said again.
+  await add.click();
+  await expect(refusal).toBeVisible();
+  await grade.fill(`${taken}X`);
+  await expect(refusal).toHaveCount(0);
+  await add.click();
+  await expect(dialog).toBeHidden();
+});
+
 test("an invoice issued in another tab leaves what was typed where it can be copied", async ({
   page,
   request,

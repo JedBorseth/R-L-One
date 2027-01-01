@@ -9,6 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -31,7 +32,6 @@ import {
   unitCodesAtom,
   updatePartAtom,
 } from "@/rpc/stock";
-import { FormAlert } from "./form-alert";
 import { mutationErrorMessage } from "./rpc-errors";
 
 /** Opens the form for a new part, or for editing an existing one. */
@@ -490,7 +490,7 @@ function PartFormBody({
         </div>
 
         {shared.notice}
-        <FormAlert message={serverError} />
+        <Refusal message={serverError} />
       </div>
 
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">

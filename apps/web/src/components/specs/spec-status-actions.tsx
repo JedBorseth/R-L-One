@@ -14,7 +14,8 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { AskStaff } from "@/components/asks/ask-staff";
-import { NONE, ServerError } from "@/components/estimating/dialog-parts";
+import { NONE } from "@/components/estimating/dialog-parts";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -297,7 +298,7 @@ function ApproveForm({
           </p>
         </div>
       )}
-      <ServerError message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button variant="ghost" onClick={onDone} disabled={pending}>
           Cancel
@@ -389,7 +390,7 @@ function NewVersionForm({
               : " It is all held for jobs, so none of it moves to the new version."}
         </p>
       )}
-      <ServerError message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>
           Cancel
@@ -455,7 +456,7 @@ function DeadForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
           </SelectContent>
         </Select>
       </Field>
-      <ServerError message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button variant="ghost" onClick={onDone} disabled={pending}>
           Cancel

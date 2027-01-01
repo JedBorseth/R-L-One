@@ -11,6 +11,7 @@ import { EllipsisIcon, PencilIcon, Trash2Icon, UserPlusIcon } from "lucide-react
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
@@ -187,11 +188,7 @@ function DeleteContactFields({
   };
   return (
     <div className="grid gap-5">
-      {formError && (
-        <p role="alert" className="text-destructive text-sm">
-          {formError}
-        </p>
-      )}
+      <Refusal message={formError} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -335,11 +332,7 @@ function ContactFields({
         </form.AppField>
       </div>
       {shared.notice}
-      {formError && (
-        <p role="alert" className="text-destructive text-sm">
-          {formError}
-        </p>
-      )}
+      <Refusal message={formError} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

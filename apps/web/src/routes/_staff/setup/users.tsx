@@ -17,7 +17,7 @@ import {
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon, EyeIcon, HourglassIcon, PlusIcon } from "lucide-react";
+import { EyeIcon, HourglassIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
@@ -27,6 +27,7 @@ import { FilterBar, SearchFilter } from "@/components/filters";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { StaffPreferencesDialog } from "@/components/setup/staff-preferences-dialog";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -72,17 +73,6 @@ const RoleBadges = ({ roles }: { readonly roles: ReadonlyArray<Role> }) => (
     ))}
   </OneLine>
 );
-
-const ErrorNote = ({ message }: { readonly message: string | null }) =>
-  message && (
-    <div
-      role="alert"
-      className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-    >
-      <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-      {message}
-    </div>
-  );
 
 function UsersPage() {
   const [editing, setEditing] = useState<StaffMember | null>(null);
@@ -368,7 +358,7 @@ function RolesForm({
       </DialogHeader>
       <div className="relative grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
         <RolePicker roles={roles} onChange={setRolesState} outside={!isStaffEmail(member.email)} />
-        <ErrorNote message={error} />
+        <Refusal message={error} />
       </div>
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         <Button type="button" variant="ghost" onClick={onDone}>
@@ -605,7 +595,7 @@ function ExpectedStaffForm({
           onChange={setRoles}
           outside={outsideAddress(person?.email ?? email)}
         />
-        <ErrorNote message={error} />
+        <Refusal message={error} />
       </div>
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         {person && (
@@ -679,7 +669,7 @@ function DisableDialog({
               : "They can sign in again with the roles they had."}
           </DialogDescription>
         </DialogHeader>
-        <ErrorNote message={error} />
+        <Refusal message={error} />
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
             Cancel

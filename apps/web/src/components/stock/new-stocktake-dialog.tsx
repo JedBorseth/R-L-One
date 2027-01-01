@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 import { ClipboardCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { accountCode, LocationFilter } from "@/components/report/stock-filters";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,7 +24,6 @@ import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { qty } from "@/lib/format";
 import { createStocktakeAtom, stocktakeKey } from "@/rpc/stocktakes";
-import { FormAlert } from "./form-alert";
 import { mutationErrorMessage } from "./rpc-errors";
 import { scopeLabels } from "./stocktake";
 
@@ -181,7 +181,7 @@ export function NewStocktakeDialog({
               onLeaveOut={() => void submit(true)}
             />
           )}
-          <FormAlert message={error} />
+          <Refusal message={error} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel

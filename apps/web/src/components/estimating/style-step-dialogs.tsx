@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,7 +21,7 @@ import {
 import { describeExit } from "@/lib/errors";
 import { cloneStyleAtom, estimatingKey, flutesAtom, setStyleRouteAtom } from "@/rpc/estimating";
 import { costCentreCodesAtom } from "@/rpc/setup";
-import { fluteOptions, NONE, ServerError } from "./dialog-parts";
+import { fluteOptions, NONE } from "./dialog-parts";
 import { styleStepInput } from "./style-route-editor";
 
 const JOINS: ReadonlyArray<{ value: RouteJoinCondition; label: string }> = [
@@ -218,7 +219,7 @@ function StepForm({
           {(f) => <f.CheckboxField label="Only with hand holes" />}
         </form.AppField>
       </div>
-      <ServerError message={serverError} />
+      <Refusal message={serverError} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -335,7 +336,7 @@ function CloneForm_({
       <form.AppField name="description">
         {(f) => <f.TextField label="Description" autoComplete="off" />}
       </form.AppField>
-      <ServerError message={serverError} />
+      <Refusal message={serverError} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

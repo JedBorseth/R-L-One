@@ -11,6 +11,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { SupplierCell } from "@/components/purchasing/cells";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -281,14 +282,7 @@ function ConfirmDialog({
             expected from the suppliers. They stay on record.
           </DialogDescription>
         </DialogHeader>
-        {error && (
-          <p
-            role="alert"
-            className="bg-critical-soft text-critical-ink rounded-lg px-3 py-2 text-sm"
-          >
-            {error}
-          </p>
-        )}
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Keep them

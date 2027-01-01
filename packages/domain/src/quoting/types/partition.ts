@@ -1,5 +1,6 @@
 import type { SpecPartition } from "../../PartitionPieces.ts";
 import type { BoardSpec } from "../../Quote.ts";
+import type { OversWord } from "../../Surprising.ts";
 import {
   type BoardResolution,
   CUSTOMER_BOARD_TEXT,
@@ -374,6 +375,14 @@ const cellOf = (I: PartitionInputs, R: PartitionRates): PartitionCell => {
  */
 const setsLayoutOf = (I: PartitionInputs, cell: PartitionCell) =>
   !cell.pad && (I.cutting ? I.cutting.together : I.sheet.layout === "sets");
+
+/** What the box for extra sheets is called: card 121's cutting asks for spoilage. */
+const partitionOversWord = (inputs: unknown): OversWord =>
+  isRecord(inputs) && inputs.cutting ? "spoilage" : "overs";
+
+/** What a quote's box for extra sheets is called; only a partition's differs. */
+export const oversWordOf = (quoteType: string, inputs: unknown): OversWord =>
+  quoteType === "partition" ? partitionOversWord(inputs) : "overs";
 
 /** Die cut under card 121's rules (trim round the die, a die a piece when cut separately). */
 const cutDie = (I: PartitionInputs) => I.cutting?.method === "diecut";
@@ -1512,7 +1521,7 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
         l.key === PARTITION_SET_KEY ? " (whole partitions)" : ""
       }${
         l.piecesPerUnit !== 1 ? ` · ${l.piecesPerUnit} per partition` : ""
-      }${l.oversPct > 0 ? ` · +${l.oversPct}% overs` : ""}`,
+      }${l.oversPct > 0 ? ` · +${l.oversPct}% ${partitionOversWord(I)}` : ""}`,
     });
   }
   if (!g.cell.pad) {
@@ -2185,7 +2194,7 @@ const partitionToSpec = (
       .filter((s) => s.sheetW > 0 && !rolls.some((r) => r.key === s.key))
       .map(
         (s) =>
-          `Order${s.key === PARTITION_SET_KEY ? "" : ` ${s.label}`}: Sheet ${sizeText(s.sheetW, s.sheetL)} · ${s.boardLabel} · ${upText(s.up)}: ${intText(s.sheets)} sheets${s.oversPct > 0 ? ` (${intText(s.sheetsNet)} + ${s.oversPct}% ${I.cutting ? "spoilage" : "overs"})` : ""}`,
+          `Order${s.key === PARTITION_SET_KEY ? "" : ` ${s.label}`}: Sheet ${sizeText(s.sheetW, s.sheetL)} · ${s.boardLabel} · ${upText(s.up)}: ${intText(s.sheets)} sheets${s.oversPct > 0 ? ` (${intText(s.sheetsNet)} + ${s.oversPct}% ${partitionOversWord(I)})` : ""}`,
       ),
   ];
   const jobNotes = [

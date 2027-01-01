@@ -7,8 +7,9 @@ import { WrenchIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DiscardChangesDialog, useDirtyDialog, useSavingDialog } from "@/components/confirm";
-import { NONE, ServerError } from "@/components/estimating/dialog-parts";
+import { NONE } from "@/components/estimating/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -321,7 +322,7 @@ function ToolingFormBody({
       {tool && <ToolingRepairHistory tool={tool} />}
       {tool && <ToolingPurchases tool={tool} />}
 
-      <ServerError message={serverError} />
+      <Refusal message={serverError} />
       <DiscardChangesDialog open={leaving} onOpenChange={setLeaving} onDiscard={toRepair} />
 
       <DialogFooter>
@@ -417,7 +418,7 @@ function RetireBody({ tool, onDone }: { readonly tool: Tooling; readonly onDone:
           onChange={(e) => setReason(e.target.value)}
         />
       </div>
-      <ServerError message={serverError} />
+      <Refusal message={serverError} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

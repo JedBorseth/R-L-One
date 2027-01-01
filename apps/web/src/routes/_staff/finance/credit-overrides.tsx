@@ -13,8 +13,8 @@ import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Refusal } from "@/components/refusal";
 import { StatusBadge, statusText } from "@/components/status-badge";
-import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -334,7 +334,7 @@ function AddOverrideForm({
           onChange={(e) => setReason(e.target.value)}
         />
       </div>
-      <FormAlert message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={busy}>
           Cancel

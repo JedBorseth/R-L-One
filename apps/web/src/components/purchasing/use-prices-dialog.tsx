@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { AddBoardDialog } from "@/components/quotes/add-board-dialog";
 import { CheckChip, NumberInput, SelectInput, TextInput } from "@/components/quotes/fields";
 import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-quoting";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -481,11 +482,7 @@ export function UsePricesDialog({
               />
             </fieldset>
           ))}
-          {problem && (
-            <p role="alert" className="text-destructive text-sm">
-              {problem}
-            </p>
-          )}
+          <Refusal message={problem} plain />
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>

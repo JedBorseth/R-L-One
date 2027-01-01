@@ -16,6 +16,7 @@ import { PlusIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { RegionField, regionCheck } from "@/components/region-field";
 import { Button } from "@/components/ui/button";
 import {
@@ -631,11 +632,7 @@ function NewCustomerFields({
           )
         }
       </form.Subscribe>
-      {formError && (
-        <p role="alert" className="text-destructive text-sm">
-          {formError}
-        </p>
-      )}
+      <Refusal message={formError} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel

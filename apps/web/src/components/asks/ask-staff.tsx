@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ClockIcon, HandIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -143,11 +144,7 @@ function Asking({
           </>
         )
       )}
-      {error !== null && (
-        <span role="alert" className="text-destructive basis-full">
-          {error}
-        </span>
-      )}
+      <Refusal message={error} plain className="basis-full" />
     </div>
   );
 }

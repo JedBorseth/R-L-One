@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -138,7 +139,7 @@ function Connection({ status }: { readonly status: QuickBooksStatus }) {
             These keys reach: {status.environment ? ENVIRONMENT[status.environment] : "—"}.
             {!canConnect && " Only an admin can connect QuickBooks."}
           </p>
-          <FormAlert message={error} />
+          <Refusal message={error} />
         </div>
       </Section>
     );
@@ -193,7 +194,7 @@ function Connection({ status }: { readonly status: QuickBooksStatus }) {
         )}
         {error !== null && (
           <div className="mt-3">
-            <FormAlert message={error} />
+            <Refusal message={error} />
           </div>
         )}
       </Section>

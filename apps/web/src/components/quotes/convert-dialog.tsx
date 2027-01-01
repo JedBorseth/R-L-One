@@ -39,6 +39,7 @@ import { useOpenCreditOverride } from "@/components/finance/use-credit-override"
 import { DuplicatePoWarning, RequiredPoWarning } from "@/components/orders/po-warnings";
 import { PriceInput } from "@/components/price-input";
 import { formatBreakTotalIn } from "@/components/quotes/break-total";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -1021,7 +1022,6 @@ function ConvertForm({
       // A column, not a grid: a field that spans both columns under "Change" is asked for here too,
       // and in a grid it would make a second column of everything.
       className="flex flex-col gap-5"
-      onChange={() => setRefusal(null)}
       onSubmit={(e) => {
         e.preventDefault();
         void go();
@@ -1607,19 +1607,17 @@ function ConvertForm({
         )}
       </div>
 
-      {(problem ?? refusal) !== null && (
+      <Refusal
+        id={`${ids.problem}-refusal`}
+        message={refusal === null ? null : `The quote was not converted. ${refusal}`}
+      />
+      {problem !== null && (
         <div
           id={ids.problem}
           role="alert"
           className="bg-critical-soft text-critical-ink rounded-md px-3 py-2 text-sm"
         >
-          {problem !== null ? (
-            problem
-          ) : (
-            <>
-              <span className="font-medium">The quote was not converted.</span> {refusal}
-            </>
-          )}
+          {problem}
         </div>
       )}
       <DialogFooter>
@@ -1630,7 +1628,7 @@ function ConvertForm({
           type="submit"
           // What the quote leaves open is known once it is read.
           disabled={pending || problem !== null || AsyncResult.isInitial(previewResult)}
-          aria-describedby={(problem ?? refusal) !== null ? ids.problem : undefined}
+          aria-describedby={problem !== null ? ids.problem : `${ids.problem}-refusal`}
         >
           {pending
             ? "Converting…"

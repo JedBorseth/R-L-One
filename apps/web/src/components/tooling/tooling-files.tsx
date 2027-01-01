@@ -7,9 +7,9 @@ import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { RecordFiles } from "@/components/app/record-files";
 import { condensedTable } from "@/components/data-table/condensed";
-import { ServerError } from "@/components/estimating/dialog-parts";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { SpecLink } from "@/components/links";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -221,7 +221,7 @@ function ToolingItems({ tool }: { readonly tool: Tooling }) {
           </FieldDescription>
         </form>
       )}
-      <ServerError message={error} />
+      <Refusal message={error} />
     </section>
   );
 }

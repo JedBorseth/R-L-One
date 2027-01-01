@@ -14,6 +14,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -402,11 +403,7 @@ function LaminationForm({
           </p>
         </div>
       )}
-      {error && (
-        <p role="alert" className="text-critical-ink text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel

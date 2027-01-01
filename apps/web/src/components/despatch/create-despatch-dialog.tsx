@@ -21,14 +21,7 @@ import {
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import {
-  AlertCircleIcon,
-  BanIcon,
-  PlusIcon,
-  ReceiptTextIcon,
-  Trash2Icon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import { BanIcon, PlusIcon, ReceiptTextIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
@@ -64,6 +57,7 @@ import {
 import { fillColumn, OneLine } from "@/components/one-line";
 import { ShippingWithoutPoWarning } from "@/components/orders/po-warnings";
 import { ShippingLeavesJobsOpen } from "@/components/production/job-left-open";
+import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -1619,15 +1613,7 @@ export function CreateDespatchBody({
       </form.Subscribe>
 
       {/* Outside the scrolling part, so it is in view from the button that caused it. */}
-      {serverError && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink mx-6 mb-4 flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {serverError}
-        </div>
-      )}
+      <Refusal message={serverError} className="mx-6 mb-4" />
 
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         {/* Why the button is disabled, beside it: the first thing still to fix. */}

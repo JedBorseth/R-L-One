@@ -5,7 +5,7 @@ import {
   useStore,
 } from "@tanstack/react-form";
 import { Loader2Icon } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useCallback, useState } from "react";
 import { useSavingDialog } from "@/components/confirm";
 import { PriceInput } from "@/components/price-input";
 import { StaffInput } from "@/components/staff-input";
@@ -49,19 +49,49 @@ const errorMessages = (errors: ReadonlyArray<unknown>) =>
     )
     .filter((m): m is string => !!m);
 
+/** Why what is in a number box can't be read, and whether to say so yet. */
+interface Unread {
+  readonly problem: string;
+  readonly say: boolean;
+}
+
+/** What a box can't read comes before what its form asks of the number: "abc" isn't too small. */
+const messagesOf = (
+  meta: { isTouched: boolean; errors: ReadonlyArray<unknown> },
+  unread: Unread | null,
+) =>
+  unread !== null
+    ? unread.say
+      ? [unread.problem]
+      : []
+    : meta.isTouched
+      ? errorMessages(meta.errors)
+      : [];
+
+const useUnread = () => {
+  const [unread, setUnread] = useState<Unread | null>(null);
+  const onProblem = useCallback(
+    (problem: string | null, say: boolean) => setUnread(problem === null ? null : { problem, say }),
+    [],
+  );
+  return [unread, onProblem] as const;
+};
+
 export function FieldShell({
   label,
   description,
   children,
   className,
+  unread = null,
 }: {
   readonly label: ReactNode;
   readonly description?: ReactNode | undefined;
   readonly children: ReactNode;
   readonly className?: string | undefined;
+  readonly unread?: Unread | null;
 }) {
   const field = useFieldContext<unknown>();
-  const messages = field.state.meta.isTouched ? errorMessages(field.state.meta.errors) : [];
+  const messages = messagesOf(field.state.meta, unread);
   const invalid = messages.length > 0;
   return (
     <Field data-invalid={invalid || undefined} className={className}>
@@ -93,9 +123,10 @@ function TextField({
   readonly transform?: (value: string) => string;
 } & Omit<ComponentProps<typeof Input>, "value" | "onChange" | "onBlur" | "id" | "name">) {
   const field = useFieldContext<string>();
-  const invalid = field.state.meta.isTouched && field.state.meta.errors.length > 0;
+  const [unread, setUnread] = useUnread();
+  const invalid = messagesOf(field.state.meta, unread).length > 0;
   return (
-    <FieldShell label={label} description={description} className={className}>
+    <FieldShell label={label} description={description} className={className} unread={unread}>
       <PriceInput
         twin={twin}
         decimals={decimals}
@@ -105,6 +136,7 @@ function TextField({
         onBlur={field.handleBlur}
         onChange={(e) => field.handleChange(transform ? transform(e.target.value) : e.target.value)}
         aria-invalid={invalid || undefined}
+        onProblem={setUnread}
         {...input}
       />
     </FieldShell>
@@ -156,9 +188,10 @@ function NumberField({
   readonly decimals?: number;
 } & Omit<ComponentProps<typeof Input>, "value" | "onChange" | "onBlur" | "id" | "name" | "type">) {
   const field = useFieldContext<number | undefined>();
-  const invalid = field.state.meta.isTouched && field.state.meta.errors.length > 0;
+  const [unread, setUnread] = useUnread();
+  const invalid = messagesOf(field.state.meta, unread).length > 0;
   return (
-    <FieldShell label={label} description={description} className={className}>
+    <FieldShell label={label} description={description} className={className} unread={unread}>
       <PriceInput
         twin={twin}
         decimals={decimals}
@@ -172,6 +205,7 @@ function NumberField({
           field.handleChange(e.target.value === "" ? undefined : e.target.valueAsNumber)
         }
         aria-invalid={invalid || undefined}
+        onProblem={setUnread}
         className="tabular"
         {...input}
       />

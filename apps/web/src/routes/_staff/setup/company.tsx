@@ -13,6 +13,7 @@ import { NeedsRole } from "@/components/app/needs-role";
 import { useAppForm } from "@/components/form";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { SavedFormGuard, useSavedValues } from "@/components/saved-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -413,14 +414,7 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
         )}
       </fieldset>
       <div className="mt-6 space-y-6">
-        {error && (
-          <p
-            role="alert"
-            className="bg-critical-soft text-critical-ink rounded-md px-3 py-2 text-sm"
-          >
-            {error}
-          </p>
-        )}
+        <Refusal message={error} />
         <div className="flex items-center gap-4">
           {canEditTax && (
             <form.AppForm>

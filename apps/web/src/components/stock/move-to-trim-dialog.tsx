@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -34,7 +35,6 @@ import {
   stockKey,
   stockMaterialsAtom,
 } from "@/rpc/stock";
-import { FormAlert } from "./form-alert";
 import { PartPicker } from "./part-picker";
 import { mutationErrorMessage } from "./rpc-errors";
 import { CutOffWarning, inchesTo16ths, TrimSheetFields, useTrimSettings } from "./trim-fields";
@@ -365,7 +365,7 @@ function MoveToTrimBody({
             onChange={(e) => setReason(e.target.value)}
           />
         </Field>
-        <FormAlert message={error} />
+        <Refusal message={error} />
       </div>
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         <Button type="button" variant="ghost" onClick={onDone}>

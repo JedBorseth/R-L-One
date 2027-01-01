@@ -334,6 +334,15 @@ an Effect Schema converted by `Schema.toStandardSchemaV1`; show server failures 
 from the RPC) with `toast.error` from `sonner` or inline under the form. Put create/edit forms
 in a `Dialog` or `Sheet` opened from the page header.
 
+**A refused save.** Show why with `<Refusal message={error} />` (`components/refusal.tsx`) by the
+form's buttons, `plain` where a coloured bar is too much. It goes as soon as anything on the form
+is typed, ticked or chosen, and comes back if the next save is refused too. What a form works out
+as it is filled in (blanks that don't fit the sheet) is no refusal: it stays until it is put right.
+
+**What isn't a number.** A number box says so itself (`"abc" isn't a number. Type one like …`), and
+a `NumberField` shows that before anything its form asks of the number. Give a box that takes a
+number but is a `TextField` an `inputMode` or `reads="size"`, so it does too.
+
 **Messages keep off the buttons.** Messages show in the bottom-right corner. The one that says
 which box stopped a button picks its place with `messagePlace` (`lib/unread-number.ts`), so it
 covers neither that button nor the box. Don't send one to the top of the window: page headers

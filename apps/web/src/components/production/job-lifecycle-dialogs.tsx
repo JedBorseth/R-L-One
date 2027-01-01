@@ -10,13 +10,14 @@ import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon, Loader2Icon } from "lucide-react";
+import { Loader2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { countDoubt, countOver } from "@/components/floor/count-check";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { issuedQty, issueUnit } from "@/components/production/issue-units";
+import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
@@ -48,19 +49,6 @@ import { describeFailure } from "./status";
  * Putting a job's mistakes right from its page: reopening a complete job, editing the job,
  * correcting a booking and returning board issued to it.
  */
-
-function ServerError({ message }: { readonly message: string | null }) {
-  if (message === null) return null;
-  return (
-    <div
-      role="alert"
-      className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
-    >
-      <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-      {message}
-    </div>
-  );
-}
 
 function JobLine({ job }: { readonly job: WorksOrder }) {
   return (
@@ -137,7 +125,7 @@ export function ReopenJobDialog({
             </p>
           )}
         </div>
-        <ServerError message={serverError} />
+        <Refusal message={serverError} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
@@ -296,7 +284,7 @@ function EditJobForm({ job, onDone }: { readonly job: WorksOrder; readonly onDon
         </form.AppField>
       </div>
       {shared.notice}
-      <ServerError message={serverError} />
+      <Refusal message={serverError} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -529,7 +517,7 @@ function EditBookingForm({
           {(f) => <f.TextareaField label="Why" rows={2} placeholder="Miscounted, wrong job…" />}
         </form.AppField>
       </div>
-      <ServerError message={serverError} />
+      <Refusal message={serverError} />
       {sure.notice}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
@@ -643,7 +631,7 @@ function ReturnIssueForm({
           )}
         </form.AppField>
       </div>
-      <ServerError message={serverError} />
+      <Refusal message={serverError} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

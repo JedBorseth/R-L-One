@@ -15,14 +15,7 @@ import { useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
-import {
-  CircleAlertIcon,
-  Loader2Icon,
-  MapPinPlusIcon,
-  PlusIcon,
-  Trash2Icon,
-  XIcon,
-} from "lucide-react";
+import { Loader2Icon, MapPinPlusIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code, StatusBadge } from "@/components/app/page";
@@ -34,6 +27,7 @@ import { parseNumber, parseQuantity } from "@/components/orders/entry/line-draft
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -433,15 +427,7 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
         <FieldDescription>Printed on the supplier's copy of the PO.</FieldDescription>
       </Field>
 
-      {error && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-        >
-          <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

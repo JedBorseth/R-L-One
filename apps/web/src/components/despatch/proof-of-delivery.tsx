@@ -38,6 +38,7 @@ import {
   receiverLabel,
 } from "@/components/delivery/delivery-record-dialogs";
 import { RecordDeliveryButton } from "@/components/delivery/record-delivery-dialog";
+import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import {
@@ -223,11 +224,7 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
       <p className="text-muted-foreground text-xs">
         PDF, JPEG, PNG or WebP, up to {formatSize(PROOF_MAX_BYTES)}.
       </p>
-      {error && (
-        <p role="alert" className="bg-critical-soft text-critical-ink rounded-md px-3 py-2 text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} />
       {proof && canView && (
         <ProofViewer despatchNo={d.despatchNo} open={viewing} onOpenChange={setViewing} />
       )}
@@ -317,11 +314,7 @@ function ProofEmails({ despatch: d }: { readonly despatch: DespatchDetail }) {
           Email proof of delivery
         </Button>
       )}
-      {error && (
-        <p role="alert" className="bg-critical-soft text-critical-ink rounded-md px-3 py-2 text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} />
     </section>
   );
 }

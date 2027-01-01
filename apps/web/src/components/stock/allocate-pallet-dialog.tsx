@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -37,7 +38,6 @@ import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { productionKey } from "@/rpc/production";
 import { allocatableJobsAtom, allocatePalletAtom, partPalletsAtom, stockKey } from "@/rpc/stock";
-import { FormAlert } from "./form-alert";
 import { mutationErrorMessage } from "./rpc-errors";
 
 /** The part whose pallet is being allocated or freed. */
@@ -197,7 +197,7 @@ function AllocateFormBody({
           </Field>
         )}
 
-        <FormAlert message={error} />
+        <Refusal message={error} />
       </div>
 
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">

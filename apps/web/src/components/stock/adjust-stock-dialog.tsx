@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,7 +33,6 @@ import {
   reasonCodesAtom,
   stockKey,
 } from "@/rpc/stock";
-import { FormAlert } from "./form-alert";
 import {
   NO_PALLET_TYPE,
   newPalletCostPlaceholder,
@@ -385,7 +385,7 @@ function AdjustStockFormBody({
           }}
         </form.Subscribe>
 
-        <FormAlert message={serverError} />
+        <Refusal message={serverError} />
         {sure.notice}
       </div>
 

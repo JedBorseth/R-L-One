@@ -65,6 +65,7 @@ import {
   StockShortfall,
 } from "@/components/purchasing/stock-board-picker";
 import { supplierNote } from "@/components/purchasing/supplier-note";
+import { Refusal } from "@/components/refusal";
 import { lacksPieces } from "@/components/specs/item-gaps-note";
 import { PartitionWorking } from "@/components/specs/spec-partition";
 import { Button } from "@/components/ui/button";
@@ -1067,7 +1068,7 @@ function NoteDialog({
             onChange={(e) => setNote(e.target.value)}
           />
         </Field>
-        {error && <ErrorLine message={error} />}
+        <Refusal message={error} />
         <DialogFooter>
           <Button variant="outline" onClick={() => close(false)} disabled={busy}>
             Back
@@ -1672,7 +1673,7 @@ function DecideForm({
           onChange={(e) => setNote(e.target.value)}
         />
       </Field>
-      {error && <ErrorLine message={error} />}
+      <Refusal message={error} />
       <DialogFooter className="bg-background sticky bottom-0 z-10 border-t py-3">
         <Button variant="outline" onClick={onClose} disabled={busy}>
           Back

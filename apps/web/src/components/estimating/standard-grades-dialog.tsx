@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -29,7 +30,6 @@ import {
   flutesAtom,
   materialsAtom,
 } from "@/rpc/estimating";
-import { ServerError } from "./dialog-parts";
 
 /**
  * Add the grades RL quotes from (rl-erp's price books: 20 to 62 ECT and 125# to 275# single
@@ -175,7 +175,7 @@ function StandardGradesBody({ onDone }: { readonly onDone: () => void }) {
         </fieldset>
       )}
 
-      <ServerError message={error} />
+      <Refusal message={error} />
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>

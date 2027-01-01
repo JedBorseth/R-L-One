@@ -85,6 +85,11 @@ describe("what is asked about before a line is saved", () => {
     expect(tooManyOvers(100)).toBeNull();
     expect(tooManyOvers(99_999_999)).toBe("99,999,999% overs is too much. It can be at most 100%");
   });
+
+  it("names the spoilage by what its box is called", () => {
+    expect(doubtfulOvers(80, "spoilage")).toContain("80% spoilage is a lot:");
+    expect(tooManyOvers(101, "spoilage")).toBe("101% spoilage is too much. It can be at most 100%");
+  });
 });
 
 describe("a quote's prices", () => {

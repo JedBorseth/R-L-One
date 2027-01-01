@@ -29,6 +29,7 @@ import {
   RequestItemsEditor,
 } from "@/components/purchasing/supplier-request-items";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
+import { Refusal } from "@/components/refusal";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -413,14 +414,7 @@ function NewRequestDialog({
               onChange={(e) => setNotes(e.target.value)}
             />
           </div>
-          {error && (
-            <p
-              role="alert"
-              className="bg-critical-soft text-critical-ink rounded-lg px-3 py-2 text-sm"
-            >
-              {error}
-            </p>
-          )}
+          <Refusal message={error} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel

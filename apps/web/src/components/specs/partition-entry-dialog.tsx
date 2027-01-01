@@ -13,6 +13,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -362,11 +363,7 @@ function PartitionEntryForm({
           onNewVersion={null}
         />
       )}
-      {error && (
-        <p role="alert" className="text-critical-ink text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>
           Cancel

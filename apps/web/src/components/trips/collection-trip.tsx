@@ -15,6 +15,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
 import { CustomerLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { Refusal } from "@/components/refusal";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -206,11 +207,7 @@ function TripFields({
       <form.AppField name="notes">
         {(f) => <f.TextareaField label="Notes" rows={2} />}
       </form.AppField>
-      {error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={() => onDone()}>
           Cancel

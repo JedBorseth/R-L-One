@@ -4,10 +4,11 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertCircleIcon, Loader2Icon } from "lucide-react";
+import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { ShiftList, shiftsOf, usePlanSaved } from "@/components/planning/plan-shifts";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -35,19 +36,6 @@ import { stockKey } from "@/rpc/stock";
 import { describeFailure } from "./status";
 
 /** Re-planning a job's dates and cancelling it from the job's page (OrderlineBOX `PCKt024`). */
-
-function ServerError({ message }: { readonly message: string | null }) {
-  if (message === null) return null;
-  return (
-    <div
-      role="alert"
-      className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
-    >
-      <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-      {message}
-    </div>
-  );
-}
 
 /** Steps a job still has to plan or run in-house. */
 export const stepsToPlan = (job: WorksOrder) =>
@@ -253,7 +241,7 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
           )}
         </div>
       </div>
-      <ServerError message={serverError} />
+      <Refusal message={serverError} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -372,7 +360,7 @@ export function CancelJobDialog({
             )}
           </div>
         )}
-        <ServerError message={serverError} />
+        <Refusal message={serverError} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Keep job

@@ -3,7 +3,6 @@ import { IsoDate, type PalletOrderLine, type PalletOrderProposal } from "@rl-one
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
@@ -13,6 +12,7 @@ import { fillColumn, OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
 import { PriceInput } from "@/components/price-input";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -313,15 +313,7 @@ function SupplierPallets({ proposal }: { readonly proposal: PalletOrderProposal 
             </Button>
           </div>
         )}
-        {error && (
-          <div
-            role="alert"
-            className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-          >
-            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-            {error}
-          </div>
-        )}
+        <Refusal message={error} />
       </div>
     </Section>
   );

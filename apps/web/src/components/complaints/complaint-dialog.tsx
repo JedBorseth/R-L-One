@@ -15,8 +15,8 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import type { ComplaintAbout } from "@/components/complaints/complaints";
 import { OrderPicker } from "@/components/orders/number-pickers";
-import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
@@ -305,7 +305,7 @@ export function ComplaintDialog({
           </Field>
         </div>
         {shared.notice}
-        <ErrorNote message={error} />
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Close
@@ -362,7 +362,7 @@ function SmallDialog({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">{children}</div>
-        <ErrorNote message={error} />
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel

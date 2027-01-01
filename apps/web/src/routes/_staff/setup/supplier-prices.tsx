@@ -22,6 +22,7 @@ import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PriceInput } from "@/components/price-input";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -338,11 +339,7 @@ function ChangeForm() {
             )}
           </div>
         )}
-        {error && (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        )}
+        <Refusal message={error} plain />
       </div>
     </Section>
   );

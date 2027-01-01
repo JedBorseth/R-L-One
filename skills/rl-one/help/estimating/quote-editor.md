@@ -530,7 +530,8 @@ kept their rates follows the quoting settings until you type one.
   (not on a Custom quote, whose costs are often only partly in), a
   price break over $250,000, a charge over $25,000 or overs above 50%
   ([what it asks about](../sales/enter-a-sales-order.md#is-that-right)). A quantity over 10,000,000, a
-  price over $1,000,000 or overs over 100% are refused at the box.
+  price over $1,000,000 or overs over 100% are refused at the box. On a partition quote the overs are
+  called spoilage, as its box is.
 - Leaving with unsaved changes asks whether to save first.
 - Turn on **Compact view** (click your name) to see a whole box quote without scrolling.
 - The address keeps the open tab, so a link or a reload comes back to it.

@@ -29,6 +29,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -168,15 +169,6 @@ export function SpecHousekeepingActions({ spec }: { readonly spec: SpecDetail })
   );
 }
 
-function FormError({ message }: { readonly message: string | null }) {
-  if (!message) return null;
-  return (
-    <p role="alert" className="text-destructive text-sm">
-      {message}
-    </p>
-  );
-}
-
 function CopyForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone: () => void }) {
   const navigate = useNavigate();
   const clone = useAtomSet(cloneSpecMutation, { mode: "promiseExit" });
@@ -246,7 +238,7 @@ function CopyForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
             : "Same customer: a variant of this design under a new number."}
         </p>
       </div>
-      <FormError message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
           Cancel
@@ -332,7 +324,7 @@ function MoveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
           maxLength={200}
         />
       </div>
-      <FormError message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
           Cancel
@@ -437,7 +429,7 @@ function RenumberForm({
           maxLength={200}
         />
       </div>
-      <FormError message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
           Cancel
@@ -480,7 +472,7 @@ function ArchiveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
           Archived and can be restored at any time.
         </DialogDescription>
       </DialogHeader>
-      <FormError message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
           Cancel
@@ -823,7 +815,7 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
         </div>
       )}
 
-      <FormError message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
           Cancel
@@ -993,7 +985,7 @@ function DeleteSpecsForm({ onDone }: { readonly onDone: () => void }) {
           />
         </div>
       )}
-      <FormError message={error} />
+      <Refusal message={error} />
       <RecentDeletions />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>

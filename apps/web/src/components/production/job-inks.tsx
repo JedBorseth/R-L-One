@@ -2,7 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { Ink, JobInk, JobInkState, JobInks, WorksOrderStatus } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertCircleIcon, DropletIcon } from "lucide-react";
+import { DropletIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge, type Tone } from "@/components/app/page";
@@ -10,6 +10,7 @@ import { condensedTable } from "@/components/data-table/condensed";
 import { bigButton, card } from "@/components/floor/touch";
 import { PurchaseOrderLink } from "@/components/links";
 import { isOutstanding } from "@/components/production/status";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -292,15 +293,7 @@ function BookInkForm({ job, onDone }: { readonly job: JobInks; readonly onDone: 
           onChange={(e) => setNotes(e.target.value)}
         />
       </div>
-      {error && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {error}
-        </div>
-      )}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

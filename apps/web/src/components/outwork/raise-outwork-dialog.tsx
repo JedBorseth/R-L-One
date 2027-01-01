@@ -4,7 +4,6 @@ import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
@@ -12,6 +11,7 @@ import { FieldShell, useAppForm, useFieldContext, useFormDirty } from "@/compone
 import { describeFailure } from "@/components/production/status";
 import { dayPassedText } from "@/components/purchasing/order-checks";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -516,15 +516,7 @@ function RaiseOutworkForm({
         </form.AppField>
       </div>
 
-      {serverError && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {serverError}
-        </div>
-      )}
+      <Refusal message={serverError} />
 
       <DialogFooter className="sm:items-center">
         <form.Subscribe selector={(s) => stillNeeded(s.values)}>

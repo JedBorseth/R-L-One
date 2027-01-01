@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
 import { ClosedDateNote } from "@/components/finance/closed-date";
+import { Refusal } from "@/components/refusal";
 import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -39,7 +40,6 @@ import { useAccess } from "@/lib/access";
 import { formatNumber, stockReference, text, todayIso } from "@/lib/format";
 import { palletTypesAtom } from "@/rpc/specs";
 import { adjustPalletStockAtom, locationCodesAtom, reasonCodesAtom, stockKey } from "@/rpc/stock";
-import { FormAlert } from "./form-alert";
 import { NO_PALLET_TYPE, newPalletCostPlaceholder, palletTypeOptions } from "./model";
 import { mutationErrorMessage } from "./rpc-errors";
 import { movedOnPayload, STOCK_DATE_HINT, stockDateProblem } from "./stock-date";
@@ -438,7 +438,7 @@ function AdjustPalletsBody({
           </Field>
         )}
 
-        <FormAlert message={error} />
+        <Refusal message={error} />
 
         {sure.notice}
       </div>

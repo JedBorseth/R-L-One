@@ -15,6 +15,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Fragment, useId, useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { belowCostText, breaksBelowCost } from "@/components/specs/spec-readiness";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -436,17 +437,18 @@ function ApplyForm({
         <OldAgainstNew preview={preview} from={from} kept={kept} onKept={setKept} />
       )}
 
-      {(refusal ?? problem) !== null && (
+      <Refusal message={refusal} />
+      {problem !== null && (
         <p
           role="alert"
           className={cn(
             "rounded-md px-3 py-2 text-sm",
-            refusal !== null || preview?.refusal
+            preview?.refusal
               ? "bg-critical-soft text-critical-ink"
               : "bg-muted text-muted-foreground",
           )}
         >
-          {refusal ?? problem}
+          {problem}
         </p>
       )}
       <DialogFooter>

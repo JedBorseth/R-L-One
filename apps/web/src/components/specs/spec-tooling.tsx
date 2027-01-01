@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { useAppForm } from "@/components/form";
 import { ToolingLink } from "@/components/links";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -178,11 +179,7 @@ function LocationForm({
           />
         )}
       </form.AppField>
-      {serverError && (
-        <p role="alert" className="text-critical-ink text-sm">
-          {serverError}
-        </p>
-      )}
+      <Refusal message={serverError} plain />
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel

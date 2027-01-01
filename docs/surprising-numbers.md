@@ -15,7 +15,7 @@ The rule is in one place, `packages/domain/src/Surprising.ts`, for the screens a
 | What a line, or a price break on a quote, comes to | Over $250,000 |
 | One charge (die, plates, freight) | Over $25,000 |
 | A price typed on a quote | Over 10 times what the quote works out at. On a Custom quote, or one whose board has no price, the costs are often only partly in, so only the amounts for nothing on record count |
-| Overs on a quote | Over 50% |
+| Overs on a quote (Spoilage on a partition, and called that) | Over 50% |
 | Stock adjustments, counts and hours | Against the stock, the order or the day: asked in the form itself |
 
 An amendment is asked about only when it makes a figure bigger. What the line was before raises what it

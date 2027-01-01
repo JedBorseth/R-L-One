@@ -3,7 +3,7 @@ import { IsoDate, LB_PER_TON, type RollOrderLine, type RollOrderProposal } from 
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon, AlertTriangleIcon, PackageIcon, SettingsIcon } from "lucide-react";
+import { AlertTriangleIcon, PackageIcon, SettingsIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code, StatusBadge } from "@/components/app/page";
@@ -12,6 +12,7 @@ import { Page, Section } from "@/components/page";
 import { PriceInput } from "@/components/price-input";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { formatRollWidth, formatTons } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -323,15 +324,7 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
               </Button>
             </div>
           )}
-          {error && (
-            <div
-              role="alert"
-              className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-            >
-              <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-              {error}
-            </div>
-          )}
+          <Refusal message={error} />
         </div>
       )}
     </Section>

@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { PriceInput } from "@/components/price-input";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -160,11 +161,7 @@ function PalletPricesForm({
       <p className="text-muted-foreground text-xs">
         Billed for the pallets each shipment uses. 0 for free, blank for no pallet charge.
       </p>
-      {error && (
-        <p role="alert" className="text-critical-ink text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
           Cancel

@@ -1,13 +1,14 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { SpecDocument } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { AlertCircleIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -245,15 +246,7 @@ function DocumentForm({
         <Checkbox id="doc-ack" checked={onAck} onCheckedChange={(c) => setOnAck(c === true)} />
         <FieldLabel htmlFor="doc-ack">Remind on acknowledgement</FieldLabel>
       </Field>
-      {error && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {error}
-        </div>
-      )}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

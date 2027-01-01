@@ -22,6 +22,7 @@ import { useMayEmail } from "@/components/email/email-access";
 import { ClosedDateNote, inClosedPeriod } from "@/components/finance/closed-date";
 import { downloadInvoiceExport } from "@/components/finance/invoice-export";
 import { SetupGaps } from "@/components/finance/setup-gaps";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -549,14 +550,7 @@ export function ConfirmBatchDialog({
           </div>
         )}
 
-        {error && (
-          <p
-            role="alert"
-            className="bg-critical-soft text-critical-ink rounded-md px-3 py-2 text-sm"
-          >
-            {error}
-          </p>
-        )}
+        <Refusal message={error} />
 
         <DialogFooter>
           <Button variant="outline" onClick={close} disabled={busy}>

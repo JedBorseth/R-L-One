@@ -24,6 +24,7 @@ import { PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { PartPicker } from "@/components/purchasing/po-line-dialog";
+import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
@@ -271,11 +272,7 @@ function PriceActions({
               New PO lines will start at 0.00. Existing lines keep theirs.
             </DialogDescription>
           </DialogHeader>
-          {error && (
-            <p role="alert" className="text-destructive text-sm">
-              {error}
-            </p>
-          )}
+          <Refusal message={error} plain />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setDialog(null)}>
               Cancel
@@ -447,15 +444,7 @@ function PriceForm({
         </Field>
       </div>
       {shared.notice}
-      {error && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-        >
-          <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

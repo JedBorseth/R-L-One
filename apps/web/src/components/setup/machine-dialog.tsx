@@ -5,12 +5,13 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon, PlusIcon, XIcon } from "lucide-react";
+import { PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { LoadingRows, QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -566,13 +567,11 @@ function MachineFormBody({
             </form.AppField>
             <form.AppField name="extraOperatorsWidth">
               {(f) => (
-                <f.TextField label="On sheets wider than" autoComplete="off" placeholder="inches" />
+                <f.TextField label="On sheets wider than" reads="size" placeholder="inches" />
               )}
             </form.AppField>
             <form.AppField name="extraOperatorsLength">
-              {(f) => (
-                <f.TextField label="Or longer than" autoComplete="off" placeholder="inches" />
-              )}
+              {(f) => <f.TextField label="Or longer than" reads="size" placeholder="inches" />}
             </form.AppField>
             <form.AppField name="dayStart">
               {(f) => <f.TextField label="Day starts" type="time" />}
@@ -606,34 +605,34 @@ function MachineFormBody({
           </p>
           <div className="grid gap-4 sm:grid-cols-4">
             <form.AppField name="minSheetWidth">
-              {(f) => <f.TextField label="Width from" autoComplete="off" />}
+              {(f) => <f.TextField label="Width from" reads="size" />}
             </form.AppField>
             <form.AppField name="maxSheetWidth">
-              {(f) => <f.TextField label="Width to" autoComplete="off" />}
+              {(f) => <f.TextField label="Width to" reads="size" />}
             </form.AppField>
             <form.AppField name="minSheetLength">
-              {(f) => <f.TextField label="Length from" autoComplete="off" />}
+              {(f) => <f.TextField label="Length from" reads="size" />}
             </form.AppField>
             <form.AppField name="maxSheetLength">
-              {(f) => <f.TextField label="Length to" autoComplete="off" />}
+              {(f) => <f.TextField label="Length to" reads="size" />}
             </form.AppField>
             <form.AppField name="minPanel">
-              {(f) => <f.TextField label="Panel from" autoComplete="off" />}
+              {(f) => <f.TextField label="Panel from" reads="size" />}
             </form.AppField>
             <form.AppField name="maxPanel">
-              {(f) => <f.TextField label="Panel to" autoComplete="off" />}
+              {(f) => <f.TextField label="Panel to" reads="size" />}
             </form.AppField>
             <form.AppField name="minChop">
-              {(f) => <f.TextField label="Cut length from" autoComplete="off" />}
+              {(f) => <f.TextField label="Cut length from" reads="size" />}
             </form.AppField>
             <form.AppField name="maxChop">
-              {(f) => <f.TextField label="Cut length to" autoComplete="off" />}
+              {(f) => <f.TextField label="Cut length to" reads="size" />}
             </form.AppField>
             <form.AppField name="deckleTrim">
-              {(f) => <f.TextField label="Width trim" autoComplete="off" />}
+              {(f) => <f.TextField label="Width trim" reads="size" />}
             </form.AppField>
             <form.AppField name="chopTrim">
-              {(f) => <f.TextField label="Length trim" autoComplete="off" />}
+              {(f) => <f.TextField label="Length trim" reads="size" />}
             </form.AppField>
           </div>
           <p className="text-muted-foreground text-xs">
@@ -679,10 +678,10 @@ function MachineFormBody({
               {(f) => <f.NumberField label="Board waste (%)" step="any" />}
             </form.AppField>
             <form.AppField name="minBoardFt2">
-              {(f) => <f.TextField label="Least board per order (ft²)" autoComplete="off" />}
+              {(f) => <f.TextField label="Least board per order (ft²)" inputMode="decimal" />}
             </form.AppField>
             <form.AppField name="maxOrderQty">
-              {(f) => <f.TextField label="Largest order quantity" autoComplete="off" />}
+              {(f) => <f.TextField label="Largest order quantity" inputMode="decimal" />}
             </form.AppField>
           </div>
         </FieldSet>
@@ -691,13 +690,13 @@ function MachineFormBody({
           <FieldLegend>Tooling</FieldLegend>
           <div className="grid gap-4 sm:grid-cols-3">
             <form.AppField name="maxTools">
-              {(f) => <f.TextField label="Most tools" autoComplete="off" />}
+              {(f) => <f.TextField label="Most tools" inputMode="decimal" />}
             </form.AppField>
             <form.AppField name="maxKnives">
-              {(f) => <f.TextField label="Most knives" autoComplete="off" />}
+              {(f) => <f.TextField label="Most knives" inputMode="decimal" />}
             </form.AppField>
             <form.AppField name="maxReverseTools">
-              {(f) => <f.TextField label="Most reverse tools" autoComplete="off" />}
+              {(f) => <f.TextField label="Most reverse tools" inputMode="decimal" />}
             </form.AppField>
           </div>
           <p className="text-muted-foreground text-xs">
@@ -866,15 +865,7 @@ function MachineFormBody({
         )}
 
         {shared.notice}
-        {serverError && (
-          <div
-            role="alert"
-            className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-          >
-            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-            {serverError}
-          </div>
-        )}
+        <Refusal message={serverError} />
       </div>
 
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">

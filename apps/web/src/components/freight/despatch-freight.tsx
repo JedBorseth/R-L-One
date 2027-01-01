@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { NeedsRole } from "@/components/app/needs-role";
 import { invoiceIn } from "@/components/despatch/model";
 import { PriceInput } from "@/components/price-input";
+import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
@@ -385,11 +386,7 @@ function FreightForm({
       />
       {asks && <FreightReason terms={despatch.freightTerms} value={reason} onChange={setReason} />}
       {edit.notice}
-      {error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
       <DialogFooter className="flex-wrap gap-2 sm:justify-between">
         <div className="flex gap-2">
           <Button

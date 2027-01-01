@@ -5,7 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon, TruckIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { ErrorText } from "@/components/delivery/delivery-record-dialogs";
+import { Refusal } from "@/components/refusal";
 import { freeSpaces } from "@/components/trips/trip-rows";
 import { warnOfTrip } from "@/components/trips/warn-of-trip";
 import { Button } from "@/components/ui/button";
@@ -192,7 +192,7 @@ function MoveRestForm({
           ))}
         </datalist>
       </div>
-      {error && <ErrorText>{error}</ErrorText>}
+      <Refusal message={error} plain />
       <DialogFooter>
         <Button variant="outline" disabled={busy} onClick={onDone}>
           Cancel

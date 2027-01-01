@@ -8,7 +8,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CircleAlertIcon, Loader2Icon, PrinterIcon } from "lucide-react";
+import { Loader2Icon, PrinterIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { PurchaseOrderLink } from "@/components/links";
@@ -20,6 +20,7 @@ import {
   takenFrom,
 } from "@/components/production/issue-parts";
 import { describeFailure } from "@/components/production/status";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -142,7 +143,7 @@ function AddToOpenOrderDialog({
             sent. Add the {qty(d.sheets)} sheets to it, so the supplier gets one order for both.
           </DialogDescription>
         </DialogHeader>
-        {error && <ErrorLine message={error} />}
+        <Refusal message={error} />
         <DialogFooter>
           <Button variant="outline" onClick={() => run("new")} disabled={busy !== null}>
             {busy === "new" && <Loader2Icon className="animate-spin" />}
@@ -212,18 +213,6 @@ export function ProcessDecisionDialog({
   );
 }
 
-function ErrorLine({ message }: { readonly message: string }) {
-  return (
-    <div
-      role="alert"
-      className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-    >
-      <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-      <span>{message}</span>
-    </div>
-  );
-}
-
 function AlreadyIssued({
   decision: d,
   onClose,
@@ -247,7 +236,7 @@ function AlreadyIssued({
         <span className="font-medium tabular">{qty(d.boardIssued)}</span> sheets are already issued
         to this job, and print on its docket. To issue more, use Issue material on the job's page.
       </p>
-      {error && <ErrorLine message={error} />}
+      <Refusal message={error} />
       <DialogFooter>
         <Button variant="outline" onClick={onClose} disabled={busy}>
           Back
@@ -417,7 +406,7 @@ function IssueThenPrint({
           )}
         </>
       )}
-      {error && <ErrorLine message={error} />}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={busy !== null}>
           Back

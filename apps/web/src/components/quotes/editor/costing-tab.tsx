@@ -1,6 +1,7 @@
 import type { BoardSpec, Quote } from "@rl-one/domain";
 import {
   type BaseInputs,
+  oversWordOf,
   type QuoteRun,
   type QuotingContext,
   quoteBoards,
@@ -90,7 +91,10 @@ export function CostingTab({
           title="Sheets to order"
           description="From the board supplier, with overs; for the order, never on the quote"
         >
-          <SheetsToOrder columns={result.columns} />
+          <SheetsToOrder
+            columns={result.columns}
+            overs={oversWordOf(quote.quoteType, run.inputs)}
+          />
         </Panel>
       )}
       {stockSheets}

@@ -26,7 +26,6 @@ import * as Schema from "effect/Schema";
 import {
   BanIcon,
   CheckCheckIcon,
-  CircleAlertIcon,
   EllipsisIcon,
   Loader2Icon,
   PencilIcon,
@@ -36,6 +35,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { PriceInput } from "@/components/price-input";
+import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { PartNo } from "@/components/stock/part-no";
 import { formatTons, isRoll } from "@/components/stock/roll-figures";
@@ -493,11 +493,7 @@ function JobOfLine({
           What is received on the line adds to this job's cost. Blank takes it off the job.
         </FieldDescription>
       </Field>
-      {error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Back
@@ -586,11 +582,7 @@ function CloseLine({
           </div>
         </div>
       )}
-      {error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Back
@@ -1147,15 +1139,7 @@ function LineForm({
         />
       )}
       {edit.notice}
-      {error && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-        >
-          <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

@@ -12,7 +12,7 @@ import { SetupGaps } from "@/components/finance/setup-gaps";
 import { VoidNumbers } from "@/components/finance/void-numbers";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { FormAlert } from "@/components/stock/form-alert";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -177,7 +177,7 @@ function ExportPage() {
               </Label>
             </div>
           )}
-          <FormAlert message={error} />
+          <Refusal message={error} />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={busy || !ready}>
               {busy ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
