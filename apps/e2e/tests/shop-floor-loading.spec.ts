@@ -53,7 +53,9 @@ test("lists a machine's outstanding jobs, late ones included, loaded once the sh
   await page.getByLabel("Planned through").fill(businessDaysFromToday(-60));
   await expect(page.getByText(`Nothing outstanding on ${machineCode}`)).toBeVisible();
 
-  // The job's route shows the same.
+  // The job's route shows the same. On a wide screen: a narrower one keeps Late and may leave
+  // Bookable out to fit.
+  await page.setViewportSize({ width: 1600, height: 900 });
   await openJob(page, woNo);
   const step = page.getByRole("table", { name: "Job status" }).locator('tr[data-row="step"]');
   await expect(step).toContainText("1,000");
