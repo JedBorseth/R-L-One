@@ -3,6 +3,7 @@ import {
   DespatchTimingCounts,
   type IsoDate,
   type ListDespatchHistoryPayload,
+  onTimeStarted,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -90,7 +91,8 @@ export class DespatchHistory extends Context.Service<
           : sql`
               SELECT json_build_object(
                        'onTime', (count(*) FILTER (WHERE j.result = 'on_time'))::int,
-                       'counted', count(*)::int) AS share
+                       'counted', count(*)::int,
+                       'started', ${onTimeStarted(input.from)}::boolean) AS share
               FROM judged j
               JOIN sales_order_lines sol ON sol.id = j.line_id
               JOIN sales_orders so ON so.order_no = sol.order_no

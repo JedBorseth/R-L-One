@@ -2,7 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { AccountCode, FlagIds, IsoDate, RowId } from "./Common.ts";
+import { AccountCode, businessDate, FlagIds, IsoDate, RowId } from "./Common.ts";
 import { NotOnTimeWhy } from "./Delivery.ts";
 import { InvoiceSummary, InvoiceType } from "./Invoice.ts";
 import { orderStages } from "./literals.ts";
@@ -248,12 +248,23 @@ export const OnTimeShipping = Schema.Struct({
   onTime: Schema.Int,
   /** Late now with some still to ship. */
   overdue: Schema.Int,
-  /** On time / (delivered + overdue); null when there is nothing to judge. */
+  /** On time / (delivered + overdue); null with nothing to judge, or before it starts (`onTimeStarted`). */
   rate: Schema.NullOr(Schema.Number),
 });
 export type OnTimeShipping = typeof OnTimeShipping.Type;
 
-/** The deliveries `OnTimeShipping` counts for these days, both included, up to today at most. */
+/**
+ * Whether on-time shipping has a share for the days from `from`: not while the first of them is
+ * still to come. All it counts then is what is late now, which would read as 0%. No first day has
+ * long started. The one rule for the tile, the report and the shipped lines.
+ */
+export const onTimeStarted = (from: string | undefined, today: string = businessDate()) =>
+  from === undefined || from <= today;
+
+/**
+ * The deliveries `OnTimeShipping` counts for these days, both included, up to today at most. Of days
+ * that haven't started (`onTimeStarted`), those late now with some still to ship.
+ */
 export const OnTimeDeliveriesInput = Schema.Struct({
   from: IsoDate,
   to: IsoDate,

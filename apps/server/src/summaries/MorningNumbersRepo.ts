@@ -6,6 +6,7 @@ import {
   type MorningNumbers,
   type OnTimeDeliveriesInput,
   OnTimeDelivery,
+  onTimeStarted,
   type WeekDowntime,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -211,7 +212,9 @@ export class MorningNumbersRepo extends Context.Service<
           ...c,
           overdue: row.overdue,
           rate:
-            c.delivered + row.overdue > 0 ? round(c.onTime / (c.delivered + row.overdue), 4) : null,
+            onTimeStarted(from) && c.delivered + row.overdue > 0
+              ? round(c.onTime / (c.delivered + row.overdue), 4)
+              : null,
         });
         const efficiency = efficiencyOf(efficiencyReport.lines);
         return {

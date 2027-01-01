@@ -1,4 +1,9 @@
-import { notOnTimeText, type OnTimeDelivery, type OnTimeResult } from "@rl-one/domain";
+import {
+  notOnTimeText,
+  type OnTimeDelivery,
+  type OnTimeResult,
+  onTimeStarted,
+} from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { CustomerFilter } from "@/components/account-filter";
 import { StatusBadge, type Tone } from "@/components/app/page";
@@ -143,7 +148,9 @@ function OnTimeShippingPage() {
             <OnTimeShare
               onTime={rows.filter((l) => l.result === "on_time").length}
               counted={rows.length}
+              started={onTimeStarted(from)}
               to={to}
+              {...(rows.length > 0 ? { ahead: "Listed below is what is late now." } : {})}
             />
           )}
         </QueryView>

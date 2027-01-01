@@ -57,7 +57,8 @@ before its due date, and is **Late** once that has passed.
 - [BOLs](bols.md), **By shipped line** has a row for each load, so a line shipped in two loads is
   there twice. Its share on or before due is the same as here for the same dates.
 - Only what is settled by today counts. With a **To** date still to come the report counts up to
-  today, and says "up to today" beside the share.
+  today, and says "up to today" beside the share. When **Shipped from** is after today there is no
+  percentage: it says the dates haven't started yet, and lists only what is late now.
 - On a narrow screen **Why** goes under the result, and To ship and Call-off are left out first. They
   still print and are in the CSV; **Show them** under the table brings them back.
 - Shipped and still to ship are as they stand today, also when the dates are in the past.

@@ -556,7 +556,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
         onTime: 0,
         late: 1,
         notDelivered: 0,
-        share: { onTime: 0, counted: 1 },
+        share: { onTime: 0, counted: 1, started: true },
       });
 
       // Not gone yet, or a carrier's dated ahead: neither early nor on time.
@@ -572,7 +572,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
         expect(yield* counts(line.customerCode)).toMatchObject({
           early: 0,
           notDelivered: 1,
-          share: { onTime: 0, counted: 0 },
+          share: { onTime: 0, counted: 0, started: true },
         });
         if (deliveryMethod === "own_truck") continue;
         // Collected, or delivered, today: early by the day it was, not by its ship date.
