@@ -7,5 +7,12 @@ const database = testDatabase();
 
 export default mergeConfig(
   viteConfig,
-  defineConfig({ test: { env: database.env, globalSetup: database.globalSetup } }),
+  defineConfig({
+    test: {
+      env: database.env,
+      globalSetup: database.globalSetup,
+      // As the server's: a test that makes a few dozen records passed vitest's 5 s on a busy machine.
+      testTimeout: 20_000,
+    },
+  }),
 );

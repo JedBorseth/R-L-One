@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import {
   DespatchRpcs,
+  InvoiceRpcs,
   type IsoDate,
   OrderEntryRpcs,
   SalesOrderRpcs,
@@ -11,6 +12,7 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
+import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
@@ -27,6 +29,7 @@ const clients = Effect.all({
   entry: RpcTest.makeClient(OrderEntryRpcs),
   orders: RpcTest.makeClient(SalesOrderRpcs),
   despatches: RpcTest.makeClient(DespatchRpcs),
+  invoices: RpcTest.makeClient(InvoiceRpcs),
   specs: RpcTest.makeClient(SpecRpcs),
 });
 
@@ -65,7 +68,15 @@ const stock = (partId: number, quantity: number) =>
   });
 
 layer(
-  testLayer(Layer.mergeAll(OrderEntryHandlers, SalesOrderHandlers, DespatchHandlers, SpecHandlers)),
+  testLayer(
+    Layer.mergeAll(
+      OrderEntryHandlers,
+      SalesOrderHandlers,
+      DespatchHandlers,
+      InvoiceHandlers,
+      SpecHandlers,
+    ),
+  ),
 )("a ship-to per order line", (it) => {
   it.effect("ships each ship-to on a BOL of its own", () =>
     Effect.gen(function* () {
@@ -186,17 +197,43 @@ layer(
         currencyCode: "CAD",
         // A quarter of the lot shipped is worth a quarter of its price at the border.
         lines: [
-          { quantity: 250, hsCode: "4819.10", originCountry: "CA", value: 500 },
-          { quantity: 100, hsCode: "", originCountry: "CA", value: 225 },
+          { quantity: 250, hsCode: "4819.10", originCountry: "CA", unitValue: 2, value: 500 },
+          { quantity: 100, hsCode: "", originCountry: "CA", unitValue: 2.25, value: 225 },
         ],
         total: 725,
+      });
+      // Its invoice's price was corrected: customs reads what the customer is billed.
+      yield* sql`
+        UPDATE invoice_lines SET price = 1.0525, goods_value = 263.13
+        WHERE despatch_line_id = ${bol.lines[0]!.id}
+      `;
+      const corrected = yield* despatches.getDespatch({ despatchNo: bol.despatchNo });
+      expect(corrected.customs).toMatchObject({
+        lines: [
+          { quantity: 250, unitValue: 1.0525, value: 263.13 },
+          { quantity: 100, unitValue: 2.25, value: 225 },
+        ],
+        total: 488.13,
+      });
+      // A line's discount is in it: 10% off $2.
+      yield* sql`
+        UPDATE invoice_lines SET price = 2, discount_pct = 10, goods_value = 450
+        WHERE despatch_line_id = ${bol.lines[0]!.id}
+      `;
+      const discounted = yield* despatches.getDespatch({ despatchNo: bol.despatchNo });
+      expect(discounted.customs).toMatchObject({
+        lines: [{ unitValue: 1.8, value: 450 }, { value: 225 }],
+        total: 675,
       });
       const floor = yield* despatches
         .getDespatch({ despatchNo: bol.despatchNo })
         .pipe(asRoles(["shopfloor"]));
       expect(floor.customs).toMatchObject({
         total: null,
-        lines: [{ value: null }, { value: null }],
+        lines: [
+          { unitValue: null, value: null },
+          { unitValue: null, value: null },
+        ],
       });
 
       const local = yield* despatches.createDespatch({
@@ -207,6 +244,55 @@ layer(
 
       const book = yield* orders.listSalesOrders({ customerCode });
       expect(book[0]).toMatchObject({ orderNo: order.orderNo, crossBorder: true });
+    }),
+  );
+
+  it.effect("values goods for customs at what an invoice ahead billed, its percentages in", () =>
+    Effect.gen(function* () {
+      const { entry, despatches, invoices } = yield* clients;
+      const { customerCode, a, b, us } = yield* setup;
+      const order = yield* entry.enterSalesOrder({
+        customerCode,
+        deliveryAddressId: us,
+        lines: [
+          { specNo: a.specNo, quantity: 300, price: 2.235, dueOn: DUE },
+          { specNo: b.specNo, quantity: 400, price: 2, dueOn: DUE },
+        ],
+      });
+      const [ahead, part] = order.lines;
+      yield* stock(ahead!.partId, 300);
+      yield* stock(part!.partId, 400);
+      const billed = yield* invoices.createManualInvoice({
+        customerCode,
+        salesOrderNo: order.orderNo,
+        lines: [
+          {
+            description: "ZZ ahead",
+            quantity: 300,
+            salesOrderLineId: ahead!.id,
+            plussagePct: 7,
+            discountPct: 12.5,
+          },
+          { description: "ZZ part", quantity: 100, salesOrderLineId: part!.id, discountPct: 50 },
+        ],
+      });
+      const bol = yield* despatches.createDespatch({
+        customerCode,
+        lines: [
+          { salesOrderLineId: ahead!.id, quantity: 300 },
+          { salesOrderLineId: part!.id, quantity: 400 },
+        ],
+      });
+      // 100 at half price on the one invoice, 300 at $2 on the other.
+      const rest = yield* invoices.getInvoice({ invoiceNo: bol.invoiceNo! });
+      expect(rest.goodsTotal).toBe(600);
+      const values = bol.customs!.lines.map((l) => l.value!);
+      expect(values).toEqual([billed.lines[0]!.goodsValue, 700]);
+      expect(bol.customs!.total).toBeCloseTo(billed.goodsTotal! + rest.goodsTotal!, 5);
+      // The unit value printed comes to the line's value.
+      for (const line of bol.customs!.lines) {
+        expect(Number((line.unitValue! * line.quantity).toFixed(2))).toBe(line.value);
+      }
     }),
   );
 });

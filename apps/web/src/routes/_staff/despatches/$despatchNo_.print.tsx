@@ -4,7 +4,7 @@ import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { bolsFileName, canPrintBlind, needsWeight } from "@/components/despatch/bol-copy";
 import { BolsPdfView, useBolsPdfInput } from "@/components/despatch/pdf/bol-pdf-view";
@@ -208,29 +208,31 @@ function BlindToggle({ despatch }: { readonly despatch: DespatchDetail }) {
   const [saving, setSaving] = useState(false);
   // A blind note names only the consignee; turning blind off is always allowed.
   const allowed = despatch.blind || canPrintBlind(despatch);
+  const reasonId = useId();
   return (
-    <Label
-      className="text-sm font-normal"
-      title={
-        allowed
-          ? undefined
-          : "Only a shipment to a named delivery address can print blind: a blind note never shows the customer's own name or address."
-      }
-    >
-      <Checkbox
-        checked={despatch.blind}
-        disabled={saving || !allowed}
-        onCheckedChange={async (value) => {
-          setSaving(true);
-          const exit = await setBlind({
-            payload: { despatchNo: despatch.despatchNo, blind: value === true },
-            reactivityKeys: [despatchKey],
-          });
-          setSaving(false);
-          if (Exit.isFailure(exit)) toast.error(mutationErrorMessage(exit.cause));
-        }}
-      />
-      Blind (no RL Packaging)
-    </Label>
+    <div className="flex flex-wrap items-center gap-2">
+      <Label className="text-sm font-normal">
+        <Checkbox
+          checked={despatch.blind}
+          disabled={saving || !allowed}
+          aria-describedby={allowed ? undefined : reasonId}
+          onCheckedChange={async (value) => {
+            setSaving(true);
+            const exit = await setBlind({
+              payload: { despatchNo: despatch.despatchNo, blind: value === true },
+              reactivityKeys: [despatchKey],
+            });
+            setSaving(false);
+            if (Exit.isFailure(exit)) toast.error(mutationErrorMessage(exit.cause));
+          }}
+        />
+        Blind (no RL Packaging)
+      </Label>
+      {!allowed && (
+        <span id={reasonId} className="text-muted-foreground text-xs">
+          Only to a named delivery address.
+        </span>
+      )}
+    </div>
   );
 }

@@ -29,6 +29,7 @@ import {
   type ListDespatchableLinesPayload,
   type ListDespatchesPayload,
   laterDate,
+  lotUnitValue,
   NotFound,
   OrderInstructions,
   type OrderLinePallets,
@@ -57,6 +58,7 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern, customerMatches } from "../customers/sqlHelpers.ts";
 import {
@@ -87,6 +89,7 @@ import {
   FREE_STOCK,
   FREE_STOCK_CLAIMS,
 } from "../shared/freeStock.ts";
+import { BACK_ON_CREDITS } from "../shared/GoodsBack.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { IS_LOT_UNIT, KEPT_QTY, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { ADDRESS_COUNTRY, LINE_SHIP_TO } from "../shared/lineShipTo.ts";
@@ -135,8 +138,20 @@ const SHIPS_TO_COUNTRY = `
             WHERE sda.id = d.delivery_address_id), ${ADDRESS_COUNTRY("c")})`;
 
 /**
- * The goods of BOL `d` for its commercial invoice (`DespatchCustoms`), at the orders' prices:
- * goods made without invoicing are worth what they are worth to customs too.
+ * SQL: what one of invoice line `l` is billed at, its surcharge and discount included, with the
+ * decimals a commercial invoice has room for. Null for a lot, which has no price each.
+ */
+const BILLED_EACH = (l: string) => `
+  CASE WHEN NOT ${IS_LOT_UNIT(`${l}.price_unit_code`)}
+       THEN round(priced_value(1, ${l}.price, ${l}.price_unit_code)
+                  * (1 + ${l}.plussage_pct / 100) * (1 - ${l}.discount_pct / 100), 7) END`;
+
+/**
+ * The goods of BOL `d` for its commercial invoice (`DespatchCustoms`), at what the customer is
+ * billed for them, a line's surcharge and discount included: what its invoice `i` comes to for the
+ * line, and for goods billed ahead what that invoice charged for one. Goods no invoice bills (made
+ * without invoicing) are at the order's price: they are worth that to customs too. A lot, which is
+ * billed whole on the first shipment, counts by the share of it shipped.
  */
 const CUSTOMS_LINES = `
   SELECT dl.id AS "despatchLineId",
@@ -147,16 +162,53 @@ const CUSTOMS_LINES = `
          (sol.order_type = 'bought_in'
           OR coalesce((dl.kept_item ->> 'boughtIn')::boolean, cv.bought_in, true)) AS "boughtIn",
          so.currency_code AS "currencyCode",
-         round(CASE WHEN ${IS_LOT_UNIT("sol.price_unit_code")}
-                    THEN sol.price * dl.quantity / greatest(sol.quantity, dl.quantity)
-                    ELSE priced_value(dl.quantity, sol.price, sol.price_unit_code)
-               END, 2)::float8 AS value
+         CASE WHEN round(price.each * dl.quantity, 2) = worth.value THEN price.each END::float8
+           AS "priceEach",
+         worth.value::float8 AS value
   FROM despatch_lines dl
   JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
   JOIN sales_orders so ON so.order_no = sol.order_no
   JOIN parts p ON p.id = dl.part_id
   LEFT JOIN spec_versions cv ON cv.id = p.spec_version_id
   LEFT JOIN specs cs ON cs.id = cv.spec_id
+  -- What its invoice bills of it.
+  LEFT JOIN LATERAL (
+    SELECT l.goods_value, l.quantity, ${BILLED_EACH("l")} AS each
+    FROM invoice_lines l
+    WHERE l.invoice_id = i.id AND i.status <> 'void' AND l.despatch_line_id = dl.id
+      AND NOT l.is_charge AND l.quantity > 0
+      AND NOT (${IS_LOT_UNIT("l.price_unit_code")} AND ${IS_LOT_UNIT("sol.price_unit_code")})
+    ORDER BY l.id LIMIT 1) il ON true
+  -- One of those billed ahead.
+  LEFT JOIN LATERAL (
+    SELECT sum(l.goods_value) / sum(l.quantity) AS rate, max(${BILLED_EACH("l")}) AS each
+    FROM invoice_lines l JOIN invoices ai ON ai.id = l.invoice_id
+    WHERE dl.prebilled_qty > 0 AND l.sales_order_line_id = sol.id AND l.bills_ahead
+      AND ai.type <> 'credit_note' AND ai.status <> 'void' AND l.quantity > 0
+    HAVING sum(l.quantity) > 0) ahead ON true
+  CROSS JOIN LATERAL (
+    SELECT il.quantity IS NULL AND ${IS_LOT_UNIT("sol.price_unit_code")} AS priced) lot
+  CROSS JOIN LATERAL (
+    SELECT round(CASE
+      -- All of it, when nothing else of the line ships.
+      WHEN lot.priced THEN
+        coalesce((SELECT l.goods_value FROM invoice_lines l JOIN invoices bi ON bi.id = l.invoice_id
+                  WHERE l.sales_order_line_id = sol.id AND bi.type <> 'credit_note'
+                    AND bi.status <> 'void' AND NOT l.is_charge AND l.goods_value > 0
+                  ORDER BY l.id LIMIT 1), sol.price)
+        * CASE WHEN sol.status = 'complete' AND sol.despatched_qty <= dl.quantity THEN 1
+               ELSE dl.quantity / greatest(sol.quantity, dl.quantity) END
+      ELSE (dl.quantity - dl.prebilled_qty)
+             * coalesce(il.goods_value / il.quantity,
+                        priced_value(1, sol.price, sol.price_unit_code))
+           + dl.prebilled_qty
+             * coalesce(ahead.rate, priced_value(1, sol.price, sol.price_unit_code))
+      END, 2) AS value) worth
+  CROSS JOIN LATERAL (
+    SELECT CASE WHEN lot.priced THEN NULL
+                WHEN dl.prebilled_qty >= dl.quantity AND ahead.each IS NOT NULL THEN ahead.each
+                ELSE coalesce(il.each, priced_value(1, sol.price, sol.price_unit_code))
+           END AS each) price
   WHERE dl.despatch_no = d.despatch_no`;
 
 /** A despatch note's summary columns over `SUMMARY_FROM`. */
@@ -262,6 +314,7 @@ const LINE_SELECT = `
                    WHERE dp.despatch_line_id = dl.id),
                   '[]'::json) AS pallets,
          dl.pallet_count AS "palletCount", ${LINE_PALLET_GROUPS("dl")} AS "palletGroups",
+         ${BACK_ON_CREDITS("dl")}::float8 AS "backOnCredits",
          dl.drop_ship AS "dropShip",
          CASE WHEN dl.drop_ship THEN (${DROP_SHIP_PO("sol.id")}
            AND pol.status IN ('open', 'part_received')) END AS "openSupplierPoNo",
@@ -301,8 +354,10 @@ const decodeSummaries = Schema.decodeUnknownEffect(
 const decodeJsonLines = decodeJsonRows(DespatchLine);
 const decodeCustomsLines = decodeJsonRows(
   Schema.Struct({
-    ...CustomsLine.fields,
+    ...Struct.omit(CustomsLine.fields, ["unitValue"]),
     value: Schema.Number,
+    /** Null when the quantity times one price is not the value, as for a lot. */
+    priceEach: Schema.NullOr(Schema.Number),
     boughtIn: Schema.Boolean,
     currencyCode: Schema.String,
   }),
@@ -1001,8 +1056,9 @@ export class DespatchService extends Context.Service<
                 importerTaxNo: proof.importerTaxNo,
                 // One BOL's orders are in one currency (`create` refuses others).
                 currencyCode: customsLines[0]?.currencyCode ?? "CAD",
-                lines: customsLines.map(({ boughtIn, currencyCode: _, ...l }) => ({
+                lines: customsLines.map(({ boughtIn, currencyCode: _, priceEach, ...l }) => ({
                   ...l,
+                  unitValue: priceEach ?? lotUnitValue(l.value, l.quantity),
                   originCountry: originOf({ originCountry: l.originCountry, boughtIn }),
                 })),
                 total: Math.round(customsLines.reduce((sum, l) => sum + l.value * 100, 0)) / 100,
@@ -1914,11 +1970,17 @@ export class DespatchService extends Context.Service<
               // A price is the one of the day the goods ship: an order entered before a customer
               // increase bills it from its date (docs/departures.md, "Price increases apply by
               // ship date"). A lot already billed has no price left to raise.
-              const shipPrices = yield* openOrders.ship(
+              const increased = yield* openOrders.ship(
                 ids.filter((id) => !lotBilled.has(id)),
                 head!.despatchDate,
               );
-              for (const [id, price] of shipPrices) byId.set(id, { ...byId.get(id)!, price });
+              for (const [id, { price }] of increased) byId.set(id, { ...byId.get(id)!, price });
+
+              /** What the order line was at before this BOL raised it, for the BOL to put back. */
+              const raisedFrom = (lineId: number) => {
+                const from = increased.get(lineId)?.raisedFrom ?? null;
+                return from === null ? null : JSON.stringify(from);
+              };
 
               const shipped: Array<ShippedLine> = [];
               for (const request of input.lines) {
@@ -1935,11 +1997,12 @@ export class DespatchService extends Context.Service<
                 const [despatchLine] = yield* sql`
                   INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity,
                                               complete_line, call_off_id, pallet_count, drop_ship,
-                                              prebilled_qty, pallet_groups)
+                                              prebilled_qty, pallet_groups, raised_from)
                   VALUES (${despatchNo}, ${line.id}, ${line.partId}, ${request.quantity}, ${closes},
                           ${callOff?.id ?? null}, ${palletsOf(request)},
                           ${request.dropShip === true}, ${billedAhead},
-                          ${JSON.stringify(request.palletGroups ?? [])}::jsonb)
+                          ${JSON.stringify(request.palletGroups ?? [])}::jsonb,
+                          ${raisedFrom(line.id)}::jsonb)
                   RETURNING id
                 `.pipe(
                   Effect.flatMap(
@@ -2257,6 +2320,7 @@ export class DespatchService extends Context.Service<
                     narrative = concat_ws(E'\n', nullif(narrative, ''), ${`Cancelled: ${reason}`}::text)
                 WHERE despatch_no = ${despatchNo}
               `.pipe(Effect.orDie);
+              yield* openOrders.unship(despatchNo);
               // What the supplier delivered goes to the order lines' other BOLs now.
               const direct = yield* sql`
                 SELECT DISTINCT sales_order_line_id AS id FROM despatch_lines

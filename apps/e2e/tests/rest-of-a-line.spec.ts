@@ -61,6 +61,9 @@ test("promises no day for a rest nothing will make, and closes it short from the
   expect(closed.lines[0]).toMatchObject({ status: "complete", quantity: 1000 });
   await expect(page.getByText("Closed 600 short of 1,000").first()).toBeVisible(CATCH_UP);
   await expect(page.getByText("400 of 1,000 shipped, closed short")).toBeVisible();
+  // The order itself never says it shipped in full.
+  await expect(page.getByText("Closed short", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Shipped in full", { exact: true })).toHaveCount(0);
   await expect(page.getByText("100% shipped")).toHaveCount(0);
   // The order's bar, and the line's own: neither is full.
   for (const bar of await page.getByRole("progressbar", { name: "Shipped" }).all()) {

@@ -1081,7 +1081,11 @@ const recentOrderColumns = recentColumns.columns([
   recentColumns.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
     cell: (info) => (
-      <OrderStatusBadge status={info.getValue()} undelivered={info.row.original.undelivered} />
+      <OrderStatusBadge
+        status={info.getValue()}
+        undelivered={info.row.original.undelivered}
+        closedShort={info.row.original.closedShort}
+      />
     ),
     meta: { label: "Status" },
   }),

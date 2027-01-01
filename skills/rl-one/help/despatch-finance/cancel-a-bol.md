@@ -27,6 +27,11 @@ A BOL's page → **Cancel BOL**. Needs `despatch.edit`.
 - The order lines reopen for whatever is left to ship.
 - The pending invoice is voided, and any one-off order charges go back on the order for the
   next shipment.
+- If this BOL brought a [price increase](../sales/run-a-customer-price-increase.md) onto an order line, the
+  line goes back to its price before, unless another BOL ships at the new price or it was priced again
+  since.
+- Empty pallets counted on its delivery no longer ask for a credit under
+  [Customer pallets](customer-pallets.md), unless they were dealt with already.
 - The BOL stays listed as **Cancelled**. It cannot be undone.
 
 ## When you can't

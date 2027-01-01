@@ -199,4 +199,5 @@ test("never prints blind to the customer's own address", async ({ page, request 
   expect((await downloadPdf(page)).text).toContain(`BOL no. ${no}`);
   // A blind note names only the consignee; this one went to the account address.
   await expect(page.getByRole("checkbox", { name: "Blind (no RL Packaging)" })).toBeDisabled();
+  await expect(page.getByText("Only to a named delivery address.")).toBeVisible();
 });

@@ -505,7 +505,8 @@ layer(TestLive)("paged lists", (it) => {
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const client = yield* RpcTest.makeClient(ReferenceRpcs);
-      const tag = zz("L").slice(0, 6);
+      // Nothing another test adds starts with it.
+      const tag = "ZZ-510";
       yield* sql`
         INSERT INTO reference_codes (kind, code, description)
         SELECT 'location', ${tag} || lpad(n::text, 4, '0'), 'ZZ rack'
