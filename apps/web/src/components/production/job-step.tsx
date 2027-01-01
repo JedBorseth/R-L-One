@@ -1,7 +1,7 @@
 import type { JobStep } from "@rl-one/domain";
 import { CheckIcon, HourglassIcon, PlayIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { shownStep, stepCount, stepStatus } from "./job-step-text";
+import { shownStep, stepCount, stepStatus, stepStatusShort } from "./job-step-text";
 
 const stepIcon = {
   current: PlayIcon,
@@ -42,6 +42,7 @@ export function StepLine({
   step,
   detail,
   title,
+  short = false,
   className,
 }: {
   readonly step: JobStep | undefined;
@@ -49,6 +50,8 @@ export function StepLine({
   readonly detail?: string | undefined;
   /** Where no tooltip of its own says it in full. */
   readonly title?: string;
+  /** In a narrow column: "Current", "After 1: JLP". Give it a `title`. */
+  readonly short?: boolean;
   readonly className?: string;
 }) {
   const shown = shownStep(step);
@@ -78,7 +81,7 @@ export function StepLine({
               : "text-muted-foreground",
         )}
       >
-        {stepStatus(shown)}
+        {short ? stepStatusShort(shown) : stepStatus(shown)}
         {shown.state === "later" && detail}
       </span>
     </span>

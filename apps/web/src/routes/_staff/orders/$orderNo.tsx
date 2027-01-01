@@ -120,6 +120,7 @@ import {
 } from "@/components/orders/line-jobs";
 import { CustomerTold, PromisedDate } from "@/components/orders/new-date";
 import { OrderActions, OrderPriceHoldNotice } from "@/components/orders/order-actions";
+import { orderFigures, shippedText } from "@/components/orders/order-figures";
 import { OrderNextStep } from "@/components/orders/order-next-step";
 import { OrderPaymentsPanel, OrderPrepaymentNotice } from "@/components/orders/order-prepayment";
 import {
@@ -127,7 +128,6 @@ import {
   OrderStatusBadge,
   orderTypeLabel,
   ShippedBar,
-  shippedOf,
 } from "@/components/orders/order-status";
 import {
   OrderPalletPricesDialog,
@@ -154,7 +154,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { type PriceUnits, usePriceUnits } from "@/hooks/use-price-units";
+import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import {
@@ -249,64 +249,6 @@ function OrderNotFound({ orderNo }: { readonly orderNo: string }) {
 
 const isLineLate = (line: SalesOrderLine) =>
   line.status === "open" && line.outstandingQty > 0 && daysBetween(todayIso(), line.nextDueOn) < 0;
-
-/**
- * The value still to ship on a line: its share by quantity, except that a lot price is billed
- * whole on the line's first despatch, so a lot line owes nothing once anything has shipped.
- */
-const valueToShip = (l: SalesOrderLine, units: PriceUnits) => {
-  if (l.quantity <= 0) return 0;
-  if (units.isLot(l.priceUnitCode)) return l.despatchedQty > 0 ? 0 : (l.lineValue ?? 0);
-  return ((l.lineValue ?? 0) * l.outstandingQty) / l.quantity;
-};
-
-/**
- * How much of the order is still to ship, by value, or by quantity for staff who can't see
- * prices (the server sends them no line values). A make-only line ships but is never invoiced,
- * so it counts towards what has shipped and not towards the value outstanding. What a line closed
- * short never ships is not outstanding either, and has not shipped.
- */
-const orderFigures = (lines: ReadonlyArray<SalesOrderLine>, prices: boolean, units: PriceUnits) => {
-  const live = lines.filter((l) => l.status !== "cancelled");
-  const open = live.filter((l) => l.status === "open");
-  const sum = (rows: ReadonlyArray<SalesOrderLine>, f: (l: SalesOrderLine) => number) =>
-    rows.reduce((s, l) => s + f(l), 0);
-  const total = prices ? sum(live, (l) => l.lineValue ?? 0) : sum(live, (l) => l.quantity);
-  const left = prices
-    ? (l: SalesOrderLine) => valueToShip(l, units)
-    : (l: SalesOrderLine) => l.outstandingQty;
-  const toShip = sum(open, left);
-  const outstanding = prices
-    ? sum(
-        open.filter((l) => l.orderType !== "works_only"),
-        left,
-      )
-    : toShip;
-  const neverShips = sum(
-    live.filter(isClosedShort),
-    (l) => ((prices ? (l.lineValue ?? 0) : l.quantity) * l.outstandingQty) / l.quantity,
-  );
-  return {
-    live,
-    total,
-    outstanding,
-    shippedPct: total > 0 ? (total - toShip - neverShips) / total : 0,
-  };
-};
-
-/**
- * How much of the order has shipped, in words: a percentage, 100% only when all that was ordered
- * went. A line closed short says what shipped of what was ordered.
- */
-const shippedText = (live: ReadonlyArray<SalesOrderLine>, shippedPct: number): string => {
-  const short = live.filter(isClosedShort);
-  const [only] = live.length === 1 ? short : [];
-  if (only) return `${shippedOf(only)} shipped, closed short`;
-  const notAll = short.length > 0 || live.some((l) => l.status === "open" && l.outstandingQty > 0);
-  const pct = Math.min(Math.round(shippedPct * 100), notAll ? 99 : 100);
-  const closed = short.map((l) => `line ${l.lineNo} closed short at ${shippedOf(l)}`);
-  return [`${pct}% shipped`, ...closed].join(", ");
-};
 
 /**
  * What the value of a cancelled order comes from: no line of it counts any more, and a charge

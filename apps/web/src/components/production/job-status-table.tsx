@@ -606,6 +606,7 @@ export function JobStatusTable({
                           <div data-whole="" className="max-w-30 in-data-fit-tight:max-w-27">
                             <StepLine
                               step={op.step}
+                              short
                               title={stepSentence(op.step)}
                               className="text-[11px]"
                             />

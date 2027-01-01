@@ -286,7 +286,7 @@ test("changes a step's operation, setup, speed and crew on the job", async ({ pa
 
 test("puts a step added in the wrong place where it belongs", async ({ page, request }) => {
   test.slow();
-  // Wide enough for every column: at 1280 the table leaves out Turn, which says the current step.
+  // Wide enough for every column.
   await page.setViewportSize({ width: 1680, height: 900 });
   const { woNo, machineCode } = await newJob(request);
   const gluer = await createTestMachine(request, { description: "ZZ test gluer" });
@@ -351,7 +351,7 @@ test("puts a step added in the wrong place where it belongs", async ({ page, req
 
   // The server has it, and the first step is the one to run.
   await page.reload();
-  await expect(step(cutter)).toContainText("Current step");
+  await expect(step(cutter).getByTitle("Step 1 of 3, the current step")).toBeVisible();
   await expect.poll(order).toEqual([cutter, machineCode, gluer]);
 
   // A finished step stays where it is, and nothing can go ahead of it.

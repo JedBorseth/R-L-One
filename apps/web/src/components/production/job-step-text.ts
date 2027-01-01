@@ -31,6 +31,14 @@ export const stepStatus = (step: JobStep): string => {
   }
 };
 
+/** `stepStatus` for a narrow column, beside a tooltip that says it whole: "Current", "After 1: JLP". */
+export const stepStatusShort = (step: JobStep): string => {
+  if (step.state === "current") return "Current";
+  return step.state === "later" && step.waitsFor !== null
+    ? `After ${step.waitsFor.no}: ${step.waitsFor.machineCode}`
+    : stepStatus(step);
+};
+
 /** A line for a printed list or an export: "Step 2/3, after step 1, JLP". Empty for one step. */
 export const stepLine = (step: JobStep | undefined): string => {
   const shown = shownStep(step);

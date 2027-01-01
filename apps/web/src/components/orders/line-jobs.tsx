@@ -187,6 +187,18 @@ export const lateFinishText = (late: LateFinish) =>
   `${late.machineName ?? late.machineCode ?? "its last step"} ${formatDate(late.on)}`;
 
 /**
+ * "a holiday", "a day ZZ Gluer is closed": why nothing can finish on the day a job is due, naming
+ * the machine when it alone is closed.
+ */
+const closedDayText = ({
+  dueClosed,
+  dueClosedMachine: machine,
+}: Pick<OrderLineJob, "dueClosed" | "dueClosedMachine">) =>
+  dueClosed === "holiday"
+    ? `a holiday${machine ? ` on ${machine}` : ""}`
+    : `a day ${machine ?? "the plant"} is closed`;
+
+/**
  * The order's lines whose jobs are planned to finish after they are due, or that are due on a day
  * the job can't finish (a holiday, a weekend), said as the order is entered and at the top of it afterwards: the job is
  * planned sooner, or the customer is asked for another date. The rule is At risk's.
@@ -223,13 +235,7 @@ export function LatePlanNotice({
       ))}
       {closed.map(({ line, job }) => (
         <p key={`closed-${job.woNo}`}>
-          Line {line.lineNo} is due {formatDate(job.dueOn)},{" "}
-          {job.dueClosed === "holiday"
-            ? "a holiday"
-            : job.dueClosedMachine
-              ? `a day ${job.dueClosedMachine} is closed`
-              : "a day the plant is closed"}
-          .
+          Line {line.lineNo} is due {formatDate(job.dueOn)}, {closedDayText(job)}.
         </p>
       ))}
     </div>
