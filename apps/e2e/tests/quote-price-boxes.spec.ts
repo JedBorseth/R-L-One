@@ -158,7 +158,11 @@ test("says when nothing says what the die costs, and when there is no delivery a
   await expect(pricePanel(page).getByText(unsaid)).toBeVisible();
   const shipTo = page.getByRole("combobox", { name: "Ship to" });
   await expect(shipTo).toContainText("No default delivery address");
-  await expect(shipTo).toContainText("ships to the customer's own address");
+  await shipTo.click();
+  await expect(page.getByRole("option", { name: /^No default delivery address/ })).toContainText(
+    "ships to the customer's own address",
+  );
+  await page.keyboard.press("Escape");
   // A number names a die they have.
   await page.getByRole("combobox", { name: "Die number", exact: true }).fill("ZZ-D1");
   await expect(pricePanel(page).getByText(unsaid)).toHaveCount(0);
