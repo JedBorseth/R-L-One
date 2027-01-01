@@ -1385,6 +1385,8 @@ export class DespatchRpcs extends RpcGroup.make(
   Rpc.make("listLinePallets", {
     payload: {
       salesOrderLineIds: Schema.Array(RowId).check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+      /** The draft being confirmed: its own pick list is not another's. */
+      draftNo: Schema.optionalKey(DraftNo),
     },
     success: Schema.Array(OrderLinePallets),
   }),
