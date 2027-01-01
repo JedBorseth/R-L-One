@@ -127,14 +127,14 @@ test("shows the job as a status table: facts, a row a step, and which steps are 
     "true",
   );
   await expect(rows.nth(1)).toContainText("Complete");
-  await expect(rows.nth(2)).toContainText("Current step");
+  await expect(rows.nth(2).getByTitle("Step 2 of 2, the current step")).toContainText("Current");
 });
 
 test("keeps which step is next on a late job, on the office's smaller screens", async ({
   page,
   request,
 }) => {
-  const { woNo } = await newJob(request);
+  const { woNo, press } = await newJob(request);
   const { operations } = await rpc<{
     operations: ReadonlyArray<{ id: number; machineCode: string }>;
   }>(request, "getWorksOrder", { woNo });
@@ -151,9 +151,14 @@ test("keeps which step is next on a late job, on the office's smaller screens", 
     await page.setViewportSize(size);
     await page.goto(`/production/${woNo}`);
     const status = page.getByRole("table", { name: "Job status" });
-    // By place: the gluer's row names the press too, as the step it waits for.
-    const press = status.locator("tr[data-row]").nth(1);
-    await expect(press).toContainText("Current step", { timeout: 30_000 });
+    // Said whole, not cut: which is the step to run, and what the gluer waits for.
+    const turn = status.getByTitle("Step 1 of 2, the current step");
+    await expect(turn).toBeVisible({ timeout: 30_000 });
+    const words = turn.getByText("Current", { exact: true });
+    expect(await words.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await expect(status.getByTitle(`Step 2 of 2, after step 1, ${press}`)).toContainText(
+      `After 1: ${press}`,
+    );
     await expect(status.getByRole("columnheader", { name: "Turn", exact: true })).toBeVisible();
     const over = () =>
       status.evaluate((el) => {

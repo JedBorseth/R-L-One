@@ -62,20 +62,41 @@ test("promises no day for a rest nothing will make, and closes it short from the
   await expect(page.getByText("Closed 600 short of 1,000").first()).toBeVisible(CATCH_UP);
   await expect(page.getByText("400 of 1,000 shipped, closed short")).toBeVisible();
   await expect(page.getByText("100% shipped")).toHaveCount(0);
+  // The order's bar, and the line's own: neither is full.
+  for (const bar of await page.getByRole("progressbar", { name: "Shipped" }).all()) {
+    await expect(bar).toHaveAttribute("aria-valuenow", "40");
+  }
   await page.goto(`/s/${token}`);
   await expect(page.getByRole("region", { name: `Order ${orderNo}` })).toContainText(
     "400 of 1,000 shipped, and no more to come",
   );
 });
 
-test("says an order is due on a weekend, when nothing can finish", async ({ page, request }) => {
-  const { orderNo, woNo } = await newJob(request);
+test("says an order is due on a weekend, or a holiday on its machine, when nothing can finish", async ({
+  page,
+  request,
+}) => {
+  const { orderNo, woNo, machineCode } = await newJob(request);
   const said = page.getByTestId("planned-after-due");
   const saturday = addDays(nextMonday(), 12);
   await rpc(request, "updateWorksOrder", { woNo, dueOn: saturday });
   await page.goto(`/orders/${orderNo}`);
   await expect(said).toContainText(
     `Line 1 is due ${shownDate(saturday)}, a day the plant is closed.`,
+    CATCH_UP,
+  );
+  // A Tuesday the plant works, kept as a holiday on the job's own machine.
+  const tuesday = addDays(nextMonday(), 8);
+  await rpc(request, "setCalendarDay", {
+    machineCode,
+    day: tuesday,
+    hours: 0,
+    dayClass: "holiday",
+  });
+  await rpc(request, "updateWorksOrder", { woNo, dueOn: tuesday });
+  await page.goto(`/orders/${orderNo}`);
+  await expect(said).toContainText(
+    `Line 1 is due ${shownDate(tuesday)}, a holiday on ZZ test press.`,
     CATCH_UP,
   );
 });

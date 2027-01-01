@@ -65,8 +65,8 @@ Under the header are the order's tabs, **Details**, **Documents**, **Comments**,
 
 Figures: **Order value** (or **Ordered** quantity without `prices.view`), **Outstanding**,
 **Next due** and **Open lines**. **Outstanding** is the value still to be shipped and invoiced, so
-it leaves out Make only lines, which are never invoiced. Under it is how much has shipped ("80%
-shipped"). A line [closed short](../despatch-finance/part-shipments-and-over-under.md#close-a-line-short)
+it leaves out Make only lines, which are never invoiced. Under it, a bar and a percentage say how much
+of what was ordered has shipped ("80% shipped"). A line [closed short](../despatch-finance/part-shipments-and-over-under.md#close-a-line-short)
 never counts as shipped in full: "100 of 125 shipped, closed short". On a cancelled order, **Order value** says
 how many lines were cancelled, and what of its charges was billed and not billed.
 
@@ -166,7 +166,8 @@ got, so "where's my order?" can be answered without opening the job:
   "Line 1 is due 01/08/27, but job … is planned to finish on Gluer 01/12/27", and so does the page you
   get on entering the order. The same jobs are on **At risk**. A due date the job can't finish on is said
   there too: a holiday, a weekend, or any other day its last machine is closed on the
-  [production calendar](../production/production-calendar.md).
+  [production calendar](../production/production-calendar.md). It names the machine when the rest of the
+  plant works that day.
 
 A kit line shows its kit job, with a line of its own under it for each component's job. A line
 from stock or bought in has no job and shows a dash in these columns.
