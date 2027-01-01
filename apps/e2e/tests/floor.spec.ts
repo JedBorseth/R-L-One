@@ -2,6 +2,7 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 import { pageAs, STAFF_STATE, signIn } from "./auth.ts";
 import { businessToday } from "./dates.ts";
 import { newJob, rpc } from "./print-helpers.ts";
+import { scan } from "./scanner.ts";
 
 /**
  * The shop-floor tablet (owner's go-live questionnaire P2 and P3), at the size of a 10-inch
@@ -74,16 +75,6 @@ const totalHours = (
   bookings: ReadonlyArray<{ readonly setupHours: number; readonly runHours: number }>,
   kind: "setupHours" | "runHours",
 ) => bookings.reduce((sum, b) => sum + b[kind], 0);
-
-/** Types like a barcode scanner: a burst of keys and Enter, wherever the focus is. */
-const scan = (page: Page, text: string) =>
-  page.evaluate((keys) => {
-    for (const key of [...keys, "Enter"]) {
-      (document.activeElement ?? document.body).dispatchEvent(
-        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
-      );
-    }
-  }, text);
 
 /** The machine's jobs for today, and any left from earlier days. */
 const toRun = (page: Page) => page.getByRole("region", { name: "To run now" });
