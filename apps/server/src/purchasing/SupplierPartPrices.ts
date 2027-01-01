@@ -1,5 +1,6 @@
 import {
   type CurrentUser,
+  type InvalidState,
   NotFound,
   PurchasablePart,
   SupplierPartPrice,
@@ -13,6 +14,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { partFound } from "../customers/sqlHelpers.ts";
 import { actorId } from "../shared/Actor.ts";
+import { refuseChanged } from "../shared/openedWith.ts";
 import { References } from "../shared/References.ts";
 
 const decodePurchasable = Schema.decodeUnknownEffect(Schema.Array(PurchasablePart));
@@ -35,6 +37,7 @@ export interface UpsertSupplierPartPriceInput {
   readonly unitCode?: string;
   readonly packSize?: number | null;
   readonly supplierRef?: string;
+  readonly opened?: Readonly<Record<string, unknown>>;
 }
 
 /**
@@ -55,7 +58,7 @@ export class SupplierPartPrices extends Context.Service<
       input: UpsertSupplierPartPriceInput,
     ) => Effect.Effect<
       SupplierPartPrice,
-      NotFound | UnknownReference | ValidationFailed,
+      NotFound | UnknownReference | ValidationFailed | InvalidState,
       CurrentUser
     >;
     readonly remove: (id: number) => Effect.Effect<void, NotFound>;
@@ -159,6 +162,16 @@ export class SupplierPartPrices extends Context.Service<
             message:
               "Only bought-in products (bought in to receive to stock) and other stocked parts take a supplier price",
           });
+        }
+        if (input.opened !== undefined) {
+          const [held] = yield* sql`
+            SELECT id FROM supplier_part_prices
+            WHERE supplier_code = ${input.supplierCode} AND part_id = ${input.partId} FOR UPDATE
+          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          const now = held && (yield* findPrice(held.id));
+          if (now) {
+            yield* refuseChanged({ entity: "SupplierPartPrice", key: now.partNo }, input, now);
+          }
         }
         const unitCode = input.unitCode ?? part.unitCode;
         yield* references.check("unitCode", "unit", unitCode);

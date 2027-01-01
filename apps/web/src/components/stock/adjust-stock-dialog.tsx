@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { isSharedStock } from "@rl-one/domain";
+import { isSharedStock, surprising } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -24,7 +24,6 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { formatNumber, todayIso } from "@/lib/format";
-import { surprising } from "@/lib/surprising";
 import { palletTypesAtom } from "@/rpc/specs";
 import {
   adjustStockAtom,

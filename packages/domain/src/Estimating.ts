@@ -967,9 +967,10 @@ export class EstimatingRpcs extends RpcGroup.make(
       takeUp: Schema.optionalKey(NonNegativeUpTo(999)),
       cellDiffFrom16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
       cellDiffTo16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
+      ...Opened,
     },
     success: Flute,
-    error: AlreadyExists,
+    error: Schema.Union([AlreadyExists, InvalidState]),
   }),
 
   Rpc.make("listStyles", {

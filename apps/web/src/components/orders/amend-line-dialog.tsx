@@ -46,7 +46,7 @@ import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatDate, each as formatEach, formatInteger } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
-import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
+import { parseWholeQuantity, quantityProblem } from "@/lib/quantity";
 import { despatchKey } from "@/rpc/despatch";
 import { kitsKey } from "@/rpc/kits";
 import { amendOrderLineAtom, orderLineAmendmentPreviewQuery, salesOrdersKey } from "@/rpc/orders";
@@ -267,7 +267,7 @@ function AmendForm({
   const repriceOthers = othersAnswer ?? priceOption === "reprice";
   /** Why it can't be saved yet, said beside the greyed Save; null when it can. */
   const missing = !quantityValid
-    ? "Enter the quantity as a whole number."
+    ? `${quantityProblem(quantityText)}.`
     : belowShipped
       ? "The quantity can't be less than what has shipped."
       : !dueValid
@@ -393,7 +393,9 @@ function AmendForm({
             aria-invalid={!quantityValid || belowShipped}
             autoFocus
           />
-          {!quantityValid && <p className="text-destructive text-xs">{WHOLE_QUANTITY}.</p>}
+          {!quantityValid && (
+            <p className="text-destructive text-xs">{quantityProblem(quantityText)}.</p>
+          )}
           {belowShipped && (
             <p className="text-destructive text-xs">
               Not below the {formatInteger(line.despatchedQty)} despatched.

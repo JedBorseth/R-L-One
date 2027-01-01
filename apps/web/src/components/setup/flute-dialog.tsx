@@ -8,7 +8,8 @@ import { AlertCircleIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
-import { useAppForm, useFormDirty } from "@/components/form";
+import { useAppForm } from "@/components/form";
+import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,7 +19,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import { flutesAtom, flutesKey, upsertFluteMutation } from "@/rpc/setup";
 
@@ -152,18 +152,17 @@ function FluteFormBody({
   const upsert = useAtomSet(upsertFluteMutation, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
   const isNew = flute === null;
+  const [defaultValues] = useState(() => (flute ? valuesOf(flute) : newFlute));
 
   const form = useAppForm({
-    defaultValues: flute ? valuesOf(flute) : newFlute,
+    defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(FluteForm) },
     onSubmit: async ({ value }) => {
       setServerError(null);
       const exit = await upsert({
         payload: {
           code: value.code,
-          ...(flute
-            ? changedFields(fieldsOf(value), fieldsOf(valuesOf(flute)))
-            : { create: true, ...fieldsOf(value) }),
+          ...(flute ? shared.changes(fieldsOf) : { create: true, ...fieldsOf(value) }),
         },
         reactivityKeys: [flutesKey],
       });
@@ -171,12 +170,24 @@ function FluteFormBody({
         toast.success(isNew ? `Flute ${value.code} added` : `Flute ${value.code} saved`);
         onDone();
       } else {
+        shared.refused();
         setServerError(describeExit(exit));
       }
     },
   });
+  const shared = useSharedForm<Flute, FluteValues>(form, {
+    record: flute ? (existing.find((f) => f.code === flute.code) ?? flute) : undefined,
+    valuesOf: (record) => (record ? valuesOf(record) : newFlute),
+    names: {
+      glueFlap: "Glue flap (in)",
+      thickness: "Thickness (in)",
+      takeUp: "Take-up",
+      cellDiffFrom: "End cell from (in)",
+      cellDiffTo: "End cell to (in)",
+    },
+  });
 
-  useDirtyDialog(useFormDirty(form));
+  useDirtyDialog(shared.dirty);
 
   return (
     <form
@@ -282,6 +293,7 @@ function FluteFormBody({
         </div>
         <form.AppField name="active">{(f) => <f.CheckboxField label="Active" />}</form.AppField>
 
+        {shared.notice}
         {serverError && (
           <div
             role="alert"

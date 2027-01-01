@@ -16,6 +16,8 @@ import {
   type McpTool,
   type RpcTool,
   rpcFor,
+  SAID_YES_TO,
+  splitSaidYes,
   type ToolContext,
   takes,
   toolPayload,
@@ -133,9 +135,11 @@ const runRpcTool = (
   call: ToolContext["call"],
   caller: ToolContext["caller"],
   tool: RpcTool,
-  args: Readonly<Record<string, unknown>>,
+  given: Readonly<Record<string, unknown>>,
 ) =>
   Effect.gen(function* () {
+    const { args, saidYesTo } = splitSaidYes(tool, given);
+    if (saidYesTo === null) return invalid(tool, `${SAID_YES_TO} is a list of questions.`);
     // The contract's schemas need no services to decode or encode.
     const rpc = rpcFor(tool.rpc)!;
     const payloadSchema = rpc.payloadSchema as Schema.Codec<unknown, unknown>;
@@ -156,7 +160,11 @@ const runRpcTool = (
     ).pipe(Effect.result);
     if (payload._tag === "Failure") return invalid(tool, payload.failure.message);
 
-    const exit = yield* call(tool.rpc, payload.success as Readonly<Record<string, unknown>>);
+    const exit = yield* call(
+      tool.rpc,
+      payload.success as Readonly<Record<string, unknown>>,
+      saidYesTo,
+    );
     if (Exit.isFailure(exit)) {
       const error = Cause.findErrorOption(exit.cause);
       if (Option.isNone(error)) yield* Effect.logError("MCP tool call died", exit.cause);
@@ -273,8 +281,8 @@ export const makeMcpHandler =
     const { origin: site } = new URL(request.url);
     const userHeader = JSON.stringify({ id, email, name, roles, permissions });
     const staff = { email, today: businessDate() };
-    const call: ToolContext["call"] = (rpc, payload) =>
-      callBackend(options.backend, userHeader, rpc, payload);
+    const call: ToolContext["call"] = (rpc, payload, saidYesTo) =>
+      callBackend(options.backend, userHeader, rpc, payload, saidYesTo);
     const caller: Caller = {
       scopes: auth.scopes,
       caller: staff,

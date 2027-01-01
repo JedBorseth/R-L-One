@@ -222,7 +222,7 @@ export class SupplierRequestOrders extends Context.Service<
               price: priced.price,
               unitCode: priced.unitCode,
             })
-            .pipe(Effect.catchTag(["NotFound", "UnknownReference"], Effect.die));
+            .pipe(Effect.catchTag(["NotFound", "UnknownReference", "InvalidState"], Effect.die));
         }
         const now =
           was === null ? null : Math.round(((was.quantity * was.price) / 1000) * 10_000) / 10_000;

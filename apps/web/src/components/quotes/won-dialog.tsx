@@ -19,7 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
-import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
+import { parseWholeQuantity, quantityProblem } from "@/lib/quantity";
 import { quoteWorkflowKeys, setQuoteStatusAtom } from "@/rpc/quote-workflow";
 import { QuotePriceCautions } from "./price-cautions";
 import { useUndoDecision } from "./quote-status-menu";
@@ -117,7 +117,7 @@ function WonForm({
             aria-invalid={badQuantity || undefined}
             onChange={(e) => setQuantity(e.target.value)}
           />
-          {badQuantity && <p className="text-destructive text-xs">{WHOLE_QUANTITY}.</p>}
+          {badQuantity && <p className="text-destructive text-xs">{quantityProblem(quantity)}.</p>}
         </div>
         <div className="grid content-start gap-2">
           <Label htmlFor={ids.po}>Their PO</Label>

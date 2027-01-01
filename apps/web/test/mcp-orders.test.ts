@@ -290,6 +290,29 @@ describe("the MCP order changes", () => {
     expect(again.amendments).toHaveLength(1);
   });
 
+  it("ask the person about a quantity far past any before, and take their yes", async () => {
+    const placed = await order(await item(await customer()), day(10));
+    const change = { lineId: placed.lineId, quantity: 40_000 };
+    const lineQty = async () =>
+      (
+        await one("SELECT quantity::float8 AS quantity FROM sales_order_lines WHERE id = $1", [
+          placed.lineId,
+        ])
+      ).quantity;
+
+    const asked = await callTool(as("sales"), "amendOrderLine", change);
+    expect(asked.isError).toBe(true);
+    expect(asked.text).toContain("40,000 is 40 times the most ever ordered");
+    expect(await lineQty()).toBe(1000);
+    // A yes to something else is no yes to this.
+    const other = { ...change, saidYesTo: ["Is that right?"] };
+    expect((await callTool(as("sales"), "amendOrderLine", other)).isError).toBe(true);
+
+    const question = JSON.parse(/saidYesTo: (\[".*?"\])/.exec(asked.text)![1]!) as string[];
+    await toolJson(as("sales"), "amendOrderLine", { ...change, saidYesTo: question });
+    expect(await lineQty()).toBe(40_000);
+  });
+
   it("leave a started job alone only when told to", async () => {
     const placed = await order(await item(await customer()), day(10));
     const { id } = await one("SELECT id FROM job_operations WHERE wo_no = $1", [placed.woNo]);

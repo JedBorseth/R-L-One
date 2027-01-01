@@ -40,6 +40,8 @@ Setup → Board and styles → **Board grades**. Needs `rates.edit` (Quoting, Ma
 ## Good to know
 
 - Inactive grades stay on old records but are no longer offered.
+- If someone else changes the grade while you have it open, a note shows their value beside yours for a
+  box you both changed: keep what you typed or take theirs. Anything else they changed comes in by itself.
 - Quoting doesn't use this list: a quote picks grade, liner and upgrades from the price books.
   If the quote's grade has no match here, convert asks you to pick a board, or to add it to this
   list from there. A quote can also add one board to both lists at once

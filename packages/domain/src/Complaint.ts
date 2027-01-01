@@ -9,6 +9,7 @@ import {
   IsoDate,
   ListPage,
   NotFound,
+  Opened,
   PageRequest,
   RowId,
   UnknownReference,
@@ -110,6 +111,7 @@ export const UpdateComplaintInput = Schema.Struct({
   raisedOn: Schema.optionalKey(IsoDate),
   status: Schema.optionalKey(ComplaintStatus),
   outcome: Schema.optionalKey(ComplaintText),
+  ...Opened,
 });
 export type UpdateComplaintInput = typeof UpdateComplaintInput.Type;
 

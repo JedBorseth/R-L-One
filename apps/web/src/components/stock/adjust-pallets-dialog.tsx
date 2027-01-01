@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { isSharedStock, type StockPartDetail } from "@rl-one/domain";
+import { isSharedStock, type StockPartDetail, surprising } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
@@ -37,7 +37,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { formatNumber, stockReference, text, todayIso } from "@/lib/format";
-import { surprising } from "@/lib/surprising";
 import { palletTypesAtom } from "@/rpc/specs";
 import { adjustPalletStockAtom, locationCodesAtom, reasonCodesAtom, stockKey } from "@/rpc/stock";
 import { FormAlert } from "./form-alert";

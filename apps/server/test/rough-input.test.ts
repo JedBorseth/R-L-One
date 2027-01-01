@@ -73,6 +73,51 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("rough input", (it) => {
     }),
   );
 
+  it.effect("refuses the second save of a complaint, board grade, flute or part price", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+
+      const { complaintNo } = yield* client.createComplaint({
+        customerCode: (yield* fixtures.customer()) as never,
+        reasonCode: yield* fixtures.referenceCode("complaint_reason", zz("CR")),
+        notes: "ZZ crushed",
+      });
+      const says = (notes: string) =>
+        client.updateComplaint({ complaintNo, notes, opened: { notes: "ZZ crushed" } });
+      yield* says("ZZ theirs");
+      expect(yield* says("ZZ mine").pipe(Effect.flip)).toMatchObject(changedBy("notes"));
+
+      const { id } = yield* client.createMaterial({ grade: zz("G"), description: "ZZ board" });
+      const weighs = (lbsPerMsf: number) =>
+        client.updateMaterial({ id, lbsPerMsf, opened: { lbsPerMsf: 0 } });
+      yield* weighs(140);
+      expect(yield* weighs(120).pipe(Effect.flip)).toMatchObject(changedBy("weight"));
+
+      const flute = yield* client.upsertFlute({ code: zz("F").slice(0, 6), description: "ZZ" });
+      const named = (description: string) =>
+        client.upsertFlute({ code: flute.code, description, opened: { description: "ZZ" } });
+      yield* named("ZZ theirs");
+      expect(yield* named("ZZ mine").pipe(Effect.flip)).toMatchObject(changedBy("description"));
+
+      const supplierCode = (yield* fixtures.supplier()) as never;
+      const part = yield* client.createPart({
+        kind: "other",
+        partNo: zz("P"),
+        description: "ZZ tape",
+      });
+      yield* client.upsertSupplierPartPrice({ supplierCode, partId: part.id, price: 1 });
+      const costs = (price: number) =>
+        client.upsertSupplierPartPrice({
+          supplierCode,
+          partId: part.id,
+          price,
+          opened: { price: 1 },
+        });
+      yield* costs(2);
+      expect(yield* costs(3).pipe(Effect.flip)).toMatchObject(changedBy("price"));
+    }),
+  );
+
   it.effect("keeps sheets whole, and lets what is sold by weight be split", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);
@@ -176,7 +221,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("rough input", (it) => {
         .pipe(Effect.flip);
       expect(huge).toMatchObject({
         _tag: "ValidationFailed",
-        message: expect.stringContaining("Line 1: 10,000,000 at $1,000,000 is too much"),
+        message: expect.stringContaining("Line 1: 10,000,000 at $1,000,000.00 is too much"),
       });
     }),
   );

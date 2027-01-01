@@ -3,11 +3,13 @@ import {
   CALLER_HEADER,
   CurrentUser,
   canCall,
+  decodeSaidYes,
   Forbidden,
   isSave,
   permissionNeeded,
   RPC_PERMISSIONS,
   type RpcName,
+  SAID_YES_HEADER,
   STAFF_USER_HEADER,
   StaffUser,
   Unauthorized,
@@ -22,6 +24,7 @@ import { isSqlError } from "effect/sql/SqlError";
 import { type CallerVia, callerVia, nameActor } from "./history/session.ts";
 import { savedOnce } from "./SavedAnswers.ts";
 import { Analytics } from "./shared/Analytics.ts";
+import { SaidYes } from "./shared/AskFirst.ts";
 import { afterCommit, runAfterCommit } from "./shared/afterCommit.ts";
 import { ChangeNotices } from "./watching/ChangeNotices.ts";
 
@@ -117,6 +120,7 @@ export const AuthenticationLive = Layer.effect(
           }
           const via = callerVia(headers[CALLER_HEADER]);
           return Effect.provideService(effect, CurrentUser, user).pipe(
+            Effect.provideService(SaidYes, decodeSaidYes(headers[SAID_YES_HEADER])),
             Effect.tap(() => recordUse(user, name, via)),
             isSave(name) ? savedOnce(sql, user, rpc, headers) : identity,
             asActor(sql, changes, user, name, via),

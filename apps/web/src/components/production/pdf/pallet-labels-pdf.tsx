@@ -497,9 +497,9 @@ export function PalletLabelPdf({
                 {line}
               </Text>
             ))}
-            {/* Clear of the divider below: a slash dips under the line, and the PO is not
-                scaled down with the writing around it. */}
-            <View style={{ height: frame(3) }} />
+            {/* Clear of the divider and the next heading: a slash or a small letter dips under the
+                line by more the bigger it is, and the PO is not scaled down with the rest. */}
+            <View style={{ height: frame(Math.max(3, po.size * 0.15)) }} />
           </BigRow>
           <BigRow s={s} divider>
             <Caption s={s} center>

@@ -70,6 +70,8 @@ with **Open again**. The list shows open complaints until **Status** says otherw
 - The next time the item is ordered, [order entry](enter-a-sales-order.md) shows the complaint
   under the line.
 - Who changed what is on the **History** tab.
+- If someone else changes the complaint while you have it open, a note shows their value beside yours for a
+  box you both changed: keep what you typed or take theirs. Anything else they changed comes in by itself.
 
 ## Coming from the old system
 

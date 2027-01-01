@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { NoAccess, NoAccessYet, PreviewBanner } from "@/components/app/access-gate";
 import { AppHeader, CommandMenu, type CommandMenuHandle } from "@/components/app/app-header";
 import { AppSidebar } from "@/components/app/app-sidebar";
+import { IsThatRight } from "@/components/app/is-that-right";
 import { useCountScreens } from "@/components/app/menu-usage";
 import { navItemFor } from "@/components/app/nav";
 import { isOutsidePage, OutsideShell } from "@/components/app/outside-shell";
@@ -96,6 +97,7 @@ function StaffLayout() {
     <AppRegistryProvider>
       <TooltipProvider delayDuration={300}>
         <StaffShell />
+        <IsThatRight />
         <SignInAgain user={Route.useRouteContext().user} />
         <Toaster position="bottom-right" />
       </TooltipProvider>

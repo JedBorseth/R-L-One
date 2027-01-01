@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import { PART_PAILS, pailsToQty } from "@rl-one/domain";
+import { PART_PAILS, pailsToQty, surprising } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { PencilIcon } from "lucide-react";
 import { useId, useState } from "react";
@@ -20,7 +20,6 @@ import {
 } from "@/components/ui/select";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatNumber } from "@/lib/format";
-import { surprising } from "@/lib/surprising";
 import { countInkAtom, inkKeys } from "@/rpc/ink";
 
 /**

@@ -84,7 +84,7 @@ export const readTyped = (text: string, kind: NumberKind): TypedNumber | null =>
   const whole = kind === "whole" || kind === "quantity";
   if (number) {
     if (kind === "quantity" && number.value > MAX_QUANTITY) {
-      return refuse(`${t} is more than an order can be for. Check the number.`);
+      return refuse(`${t} is too big. The most is ${MAX_QUANTITY.toLocaleString("en-CA")}.`);
     }
     if (whole && !Number.isInteger(number.value)) {
       return refuse("Enter a whole number, without parts.");

@@ -25,6 +25,7 @@ import {
   NotFound,
   OverInvoiced,
   roundLinePrice,
+  tooMuchForOneLine,
   UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -275,9 +276,6 @@ const statusLabel: Record<InvoiceStatus, string> = {
   void: "void",
 };
 
-/** More than any line comes to, and near what the database holds: a slip in quantity or price. */
-const HUGE_LINE = 100_000_000_000;
-
 /** Refuses a line whose quantity and price each pass, but together can't be meant. */
 const refuseHuge = (
   lines: ReadonlyArray<{ readonly quantity: number; readonly price?: number | undefined }>,
@@ -285,12 +283,12 @@ const refuseHuge = (
 ) =>
   Effect.forEach(
     lines,
-    ({ quantity, price = 0 }, index) =>
-      quantity * price < HUGE_LINE
+    ({ quantity, price = 0 }, index) => {
+      const why = tooMuchForOneLine(quantity, price);
+      return why === null
         ? Effect.void
-        : new ValidationFailed({
-            message: `${what} ${index + 1}: ${quantity.toLocaleString("en-CA")} at $${price.toLocaleString("en-CA")} is too much for one line. Check the quantity and the price`,
-          }),
+        : new ValidationFailed({ message: `${what} ${index + 1}: ${why}` });
+    },
     { discard: true },
   );
 

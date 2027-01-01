@@ -71,7 +71,8 @@ Admin).
      **Colours**. **For items**: the item numbers it is for. Then quantity, price, discount,
      due and the expense coding, as a sundry. See
      [Tooling to order and tooling POs](tooling-to-order.md).
-8. Click **Add line**. Repeat for each line.
+8. Click **Add line**. Repeat for each line. A quantity or price far above what was bought before, or a
+   line over $250,000, asks **Is that right?** first ([what it asks about](../sales/enter-a-sales-order.md#is-that-right)).
 
 ## Good to know
 

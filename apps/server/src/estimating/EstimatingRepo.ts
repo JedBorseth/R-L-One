@@ -59,6 +59,7 @@ export interface FlutePatch {
   readonly code: string;
   /** Refused when the code is taken. */
   readonly create?: boolean;
+  readonly opened?: Readonly<Record<string, unknown>>;
   readonly description?: string;
   readonly glueFlap16ths?: number;
   readonly thickness16ths?: number;
@@ -241,7 +242,7 @@ export class EstimatingRepo extends Context.Service<
   EstimatingRepo,
   {
     readonly listFlutes: (includeInactive: boolean) => Effect.Effect<ReadonlyArray<Flute>>;
-    readonly upsertFlute: (input: FlutePatch) => Effect.Effect<Flute, AlreadyExists>;
+    readonly upsertFlute: (input: FlutePatch) => Effect.Effect<Flute, AlreadyExists | InvalidState>;
 
     readonly listStyles: (query: {
       readonly styleNo?: string;
@@ -380,6 +381,12 @@ export class EstimatingRepo extends Context.Service<
       });
 
       const upsertFlute = Effect.fn("EstimatingRepo.upsertFlute")(function* (input: FlutePatch) {
+        if (input.opened !== undefined) {
+          const [now] = yield* decodeFlutes(
+            sql`${fluteSelect} WHERE code = ${input.code} FOR UPDATE`,
+          );
+          if (now) yield* refuseChanged({ entity: "Flute", key: input.code }, input, now);
+        }
         const patch = toColumns(input, fluteColumns);
         if (input.boardFlutes !== undefined) patch.board_flutes = [...input.boardFlutes];
         const onConflict =

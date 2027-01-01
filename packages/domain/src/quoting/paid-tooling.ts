@@ -125,7 +125,8 @@ type Cost = Pick<Tool, "kind" | "amount" | "toConfirm">;
 const sameCost = (a: Cost, b: Cost): boolean =>
   a.kind === b.kind && a.toConfirm === b.toConfirm && r2(a.amount) === r2(b.amount);
 
-const oneTimeOf = (results: unknown): ReadonlyArray<OneTimeCharge> => {
+/** The one-time charges in a quote's stored results. */
+export const storedOneTime = (results: unknown): ReadonlyArray<OneTimeCharge> => {
   const oneTime = isRecord(results) ? (results as Partial<CalcResult>).oneTime : undefined;
   return Array.isArray(oneTime) ? (oneTime as ReadonlyArray<OneTimeCharge>) : [];
 };
@@ -133,7 +134,7 @@ const oneTimeOf = (results: unknown): ReadonlyArray<OneTimeCharge> => {
 /** The kinds a quote bills once, freight aside. */
 export const billedKinds = (results: unknown): ReadonlySet<Kind> =>
   new Set(
-    oneTimeOf(results)
+    storedOneTime(results)
       .filter((c) => c.kind !== "freight" && (c.toConfirm || c.amount > 0))
       .map((c) => c.kind),
   );
@@ -227,7 +228,7 @@ export const settleTooling = <I>(
 ): SettledTooling<I> | null => {
   if (!isRecord(quote.inputs)) return null;
   const { results } = quote;
-  const charges = [...oneTimeOf(results)];
+  const charges = [...storedOneTime(results)];
   /** Swaps a stored charge for `to`'s; its name, or null when the results have none to swap. */
   const swap = (
     find: (c: OneTimeCharge) => boolean,

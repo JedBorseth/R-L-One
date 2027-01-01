@@ -1,4 +1,10 @@
-import { CALLER_HEADER, RlOneRpcs, STAFF_USER_HEADER } from "@rl-one/domain";
+import {
+  CALLER_HEADER,
+  encodeSaidYes,
+  RlOneRpcs,
+  SAID_YES_HEADER,
+  STAFF_USER_HEADER,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import type * as Exit from "effect/Exit";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -30,6 +36,8 @@ export const callBackend = (
   userHeader: string,
   name: string,
   payload: unknown,
+  /** The questions the person said yes to (docs/surprising-numbers.md). */
+  saidYesTo: ReadonlyArray<string> = [],
 ): Effect.Effect<Exit.Exit<unknown, unknown>> =>
   Effect.gen(function* () {
     const client = (yield* RpcClient.make(RlOneRpcs)) as unknown as Record<string, AnyCall>;
@@ -47,6 +55,7 @@ export const callBackend = (
       const headers = new Headers(init?.headers);
       headers.set(STAFF_USER_HEADER, userHeader);
       headers.set(CALLER_HEADER, "claude");
+      if (saidYesTo.length > 0) headers.set(SAID_YES_HEADER, encodeSaidYes(saidYesTo));
       return backend(new Request(input, { ...init, headers }));
     }) as typeof globalThis.fetch),
     Effect.exit,

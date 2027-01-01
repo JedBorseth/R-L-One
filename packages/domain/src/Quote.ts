@@ -46,6 +46,7 @@ import {
 import type { Permission } from "./Permissions.ts";
 import { QuoteSet, SaveQuoteSetInput } from "./QuoteSet.ts";
 import { LastPriced, SpecPriceHistoryRow } from "./SpecPriceHistory.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * Quoting (docs/quoting.md). A quote is a costing worksheet for one quote type: the
@@ -2608,7 +2609,13 @@ export class QuoteRpcs extends RpcGroup.make(
   Rpc.make("saveQuote", {
     payload: SaveQuoteInput,
     success: Quote,
-    error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      InvalidState,
+      UnknownReference,
+      ValidationFailed,
+    ]),
   }),
   /**
    * What `changeQuoteType` would do to each quote, in the order asked: what does not carry
@@ -2786,7 +2793,7 @@ export class QuoteRpcs extends RpcGroup.make(
       keepRates: Schema.optionalKey(Schema.Boolean),
     },
     success: Quote,
-    error: Schema.Union([NotFound, InvalidState]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**
    * Makes a multi-part quote of one customer's quotes, or changes one: its name, whether it is
@@ -2835,7 +2842,14 @@ export class QuoteRpcs extends RpcGroup.make(
   Rpc.make("convertQuote", {
     payload: ConvertQuoteInput,
     success: ConvertQuoteResult,
-    error: Schema.Union([Forbidden, NotFound, InvalidState, UnknownReference, ValidationFailed]),
+    error: Schema.Union([
+      NeedsConfirming,
+      Forbidden,
+      NotFound,
+      InvalidState,
+      UnknownReference,
+      ValidationFailed,
+    ]),
   }),
   /** The quoted steps an item's notes say are not on its route, with their machines. */
   Rpc.make("getMissingRouteSteps", {

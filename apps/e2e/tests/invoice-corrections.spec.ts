@@ -380,8 +380,8 @@ test("tax charged by mistake is credited alone, on a posted invoice, and only on
   const tax = dialog.getByLabel("Tax to credit on line 1");
   await tax.fill("20.01");
   await dialog.getByLabel("Reason").fill("ZZ exempt customer");
-  await dialog.getByRole("button", { name: "Raise credit note" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("only $20.00");
+  await expect(dialog.getByTestId("credit-unusable")).toContainText("only $20.00");
+  await expect(dialog.getByRole("button", { name: "Raise credit note" })).toBeDisabled();
   await dialog.getByRole("button", { name: "Credit everything left" }).click();
   await expect(tax).toHaveValue("20");
   await expect(dialog.getByTestId("credit-total")).toContainText("20.00");

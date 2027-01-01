@@ -1,9 +1,19 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { newCustomer, newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import {
+  newCustomer,
+  newQuote,
+  newTaxCode,
+  openQuote,
+  priceOf,
+  pricePanel,
+  rpc,
+  testCode,
+} from "./quotes-helpers.ts";
 
 /**
- * Careless use: a slip in a quantity is asked about, one customer or supplier open in two tabs is
+ * Careless use: a slip in a quantity is asked about, one record open in two tabs is
  * never saved over without a word, and a box stays open when its record moves on. The other tab is
  * the same user over the API. Made-up ZZ data only.
  */
@@ -56,6 +66,75 @@ test("adjusting stock asks about a quantity the stock doesn't explain", async ({
   });
 });
 
+test("an order asks once about a quantity its item never had", async ({ page, request }) => {
+  const { code } = await newCustomer(request);
+  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: "ZZ slipped carton",
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo,
+    breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+
+  await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
+  const line = page.getByRole("region", { name: "Line 1", exact: true });
+  const quantity = line.getByLabel("Quantity", { exact: true });
+  await quantity.fill("99999999999", { timeout: 30_000 });
+  await quantity.blur();
+  // The reason floats under the box, outside the line.
+  await expect(
+    page.getByRole("alert").filter({ hasText: "too big. The most is 10,000,000." }),
+  ).toBeVisible();
+  await quantity.fill("40000");
+  await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(15));
+  const enter = page.getByRole("button", { name: "Enter order" });
+  await enter.click();
+  const question = page.getByRole("alertdialog", { name: "Is that right?" });
+  await expect(question).toContainText("40,000 is 40 times the most ever ordered", {
+    timeout: 15_000,
+  });
+
+  // Going back saves nothing and keeps the form.
+  await question.getByRole("button", { name: "Go back and change it" }).click();
+  await expect(question).toBeHidden();
+  await expect(quantity).toHaveValue("40000");
+  const orders = () =>
+    rpc<{ rows: ReadonlyArray<unknown> }>(request, "pageSalesOrders", { customerCode: code });
+  expect((await orders()).rows).toHaveLength(0);
+
+  await enter.click();
+  await question.getByRole("button", { name: "Yes, save it" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /Order \d+ entered/ })).toBeVisible();
+  expect((await orders()).rows).toHaveLength(1);
+});
+
+test("a quote says what its boxes take, and asks about a price nobody works out", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newCustomer(request);
+  await openQuote(page, await newQuote(request, { quoteType: "partition", customerCode: code }));
+  const quantity = pricePanel(page).getByRole("textbox", { name: "Quantity 1", exact: true });
+  const was = await quantity.inputValue();
+  await quantity.fill("99999999999");
+  await quantity.press("Tab");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "too big. The most is 10,000,000." }),
+  ).toBeVisible();
+  await quantity.fill(was);
+
+  const price = priceOf(page, "1,000");
+  await price.fill("90000");
+  await price.press("Tab");
+  await page.getByRole("button", { name: /^Save\b/ }).click();
+  const question = page.getByRole("alertdialog", { name: "Is that right?" });
+  await expect(question).toContainText("$90,000.00 each for 1,000");
+  await question.getByRole("button", { name: "Go back and change it" }).click();
+  await expect(price).toHaveValue(/90,?000/);
+});
+
 /** Types a city in an open form whose record somebody else then gives another, and chooses. */
 async function choosesACity(
   page: Page,
@@ -101,6 +180,36 @@ test("a customer or supplier changed in another tab is not saved over", async ({
     () => rpc(request, "updateSupplier", { code: supplier, city: "ZZ Theirs" }),
     async () => (await rpc<{ city: string }>(request, "getSupplier", { code: supplier })).city,
   );
+});
+
+test("a board grade changed in another tab shows both values", async ({ page, request }) => {
+  const grade = `ZZ ${testCode()}`;
+  const { id } = await rpc<{ id: number }>(request, "createMaterial", {
+    grade,
+    description: "ZZ board",
+    lbsPerMsf: 100,
+  });
+  await page.goto(`/setup/materials?q=${encodeURIComponent(grade)}`);
+  await page
+    .getByRole("row")
+    .filter({ hasText: grade })
+    .getByRole("button", { name: "Edit" })
+    .click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: `Edit ${grade}` });
+  const weight = dialog.getByLabel("Weight (lbs per 1000 ft²)");
+  await weight.fill("120");
+  await rpc(request, "updateMaterial", { id, lbsPerMsf: 140 });
+  const notice = dialog.getByRole("alert").filter({ hasText: "Someone else saved this" });
+  await expect(notice).toContainText("Weight: theirs is 140", { timeout: 30_000 });
+  await notice.getByRole("button", { name: "Keep what I typed" }).click();
+  await dialog.getByRole("button", { name: "Save grade" }).click();
+  await expect(dialog).toBeHidden();
+  const now = await rpc<ReadonlyArray<{ id: number; lbsPerMsf: number }>>(
+    request,
+    "listMaterials",
+    { search: grade },
+  );
+  expect(now.find((m) => m.id === id)?.lbsPerMsf).toBe(120);
 });
 
 test("an invoice issued in another tab leaves what was typed where it can be copied", async ({

@@ -1,6 +1,7 @@
 import {
   canCall,
   isWrite,
+  NeedsConfirming,
   type Permission,
   type ReadRpcName,
   RlOneRpcs,
@@ -66,6 +67,7 @@ export interface ToolContext {
   readonly call: (
     rpc: RpcName,
     payload: Readonly<Record<string, unknown>>,
+    saidYesTo?: ReadonlyArray<string>,
   ) => Effect.Effect<Exit.Exit<unknown, unknown>>;
   /** Runs `tool` with `args` exactly as if it had been called by name. */
   readonly run: (
@@ -141,6 +143,36 @@ export type WriteRpcName = Exclude<RpcName, ReadRpcName>;
 /** The contract's RPC called `name`. */
 export const rpcFor = (name: string): Rpc.AnyWithProps | undefined =>
   (RlOneRpcs.requests as ReadonlyMap<string, Rpc.AnyWithProps>).get(name);
+
+const mayFailWith = (schema: unknown, error: unknown): boolean =>
+  schema === error ||
+  ((schema as { readonly members?: ReadonlyArray<unknown> }).members ?? []).some((member) =>
+    mayFailWith(member, error),
+  );
+
+/** Whether `tool` may ask "Is that right?" before it saves (docs/surprising-numbers.md). */
+const mayAsk = (tool: RpcTool): boolean =>
+  mayFailWith(rpcFor(tool.rpc)!.errorSchema, NeedsConfirming);
+
+/** The argument that answers it, beside the RPC's own. */
+export const SAID_YES_TO = "saidYesTo";
+const saidYesToSchema: JsonSchema.JsonSchema = {
+  type: "array",
+  items: { type: "string" },
+  description:
+    "Only after this call was refused with NeedsConfirming: the question, word for word, once the person has read it and said yes.",
+};
+
+/** A call's arguments without its yes, and the questions that answers; null when it is no list. */
+export const splitSaidYes = (tool: RpcTool, args: Readonly<Record<string, unknown>>) => {
+  if (args[SAID_YES_TO] === undefined || !mayAsk(tool)) return { args, saidYesTo: [] };
+  const { [SAID_YES_TO]: said, ...rest } = args;
+  const saidYesTo =
+    Array.isArray(said) && said.every((q) => typeof q === "string")
+      ? (said as ReadonlyArray<string>)
+      : null;
+  return { args: rest, saidYesTo };
+};
 
 interface ToolSpec {
   readonly title: string;
@@ -262,6 +294,7 @@ export const inputSchema = (tool: McpTool): JsonSchema.JsonSchema => {
         return [key, typed === undefined ? value : Tool.getJsonSchemaFromSchema(typed)];
       }),
   );
+  if (mayAsk(tool)) properties[SAID_YES_TO] = saidYesToSchema;
   const { required: _required, ...rest } = schema;
   const required = (schema.required ?? []).filter((key) => !filled.includes(key));
   return objectSchema({ ...rest, properties, ...(required.length > 0 ? { required } : {}) });

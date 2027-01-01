@@ -34,6 +34,7 @@ import { orderStages, salesOrderStatuses } from "./literals.ts";
 import { OrderDateMove, OrderDateReason } from "./OrderDates.ts";
 import { PalletPrice } from "./PalletCharge.ts";
 import { PriceHold, PriceHoldReason } from "./PriceHold.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /** A payment the customer made on an order before it shipped. QuickBooks keeps the money. */
 export const OrderPayment = Schema.Struct({
@@ -1421,6 +1422,7 @@ export type ListOrderAcknowledgementsInput = typeof ListOrderAcknowledgementsInp
 // The group
 
 const OrderWriteError = Schema.Union([
+  NeedsConfirming,
   NotFound,
   InvalidState,
   ValidationFailed,
@@ -1473,6 +1475,7 @@ export class SalesOrderRpcs extends RpcGroup.make(
      * item's price for the line awaits approval.
      */
     error: Schema.Union([
+      NeedsConfirming,
       Forbidden,
       NotFound,
       InvalidState,
@@ -1494,6 +1497,7 @@ export class SalesOrderRpcs extends RpcGroup.make(
      * no `boardPo` says what to do with it.
      */
     error: Schema.Union([
+      NeedsConfirming,
       Forbidden,
       NotFound,
       InvalidState,
@@ -1647,7 +1651,13 @@ export class SalesOrderRpcs extends RpcGroup.make(
   Rpc.make("setOrderCharges", {
     payload: SetOrderChargesInput,
     success: Schema.Array(SalesOrderCharge),
-    error: Schema.Union([NotFound, InvalidState, UnknownReference]),
+    error: Schema.Union([
+      NeedsConfirming,
+      ValidationFailed,
+      NotFound,
+      InvalidState,
+      UnknownReference,
+    ]),
   }),
   Rpc.make("getOrderAcknowledgement", {
     payload: { orderNo: PositiveInt },

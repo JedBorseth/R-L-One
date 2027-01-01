@@ -47,6 +47,7 @@ import {
   sameQuantity,
   setPriceProblem,
   startingMarginFor,
+  tooMuchOnQuote,
   UnknownReference,
   ValidationFailed,
   withIntake,
@@ -1155,7 +1156,7 @@ export class QuoteRepo extends Context.Service<
       readonly detail?: string;
       readonly prices: RequotePrices;
       readonly keepRates?: boolean;
-    }) => Effect.Effect<Quote, NotFound | InvalidState, CurrentUser>;
+    }) => Effect.Effect<Quote, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     /** Marking a draft sent logs a send too, as `send` does, with nobody named. */
     readonly setStatus: (input: {
       readonly quoteNo: number;
@@ -2110,6 +2111,8 @@ export class QuoteRepo extends Context.Service<
         const ctx = withQuoteRates(forCustomer(setupCtx, customerCode), rates);
         const run = engines.run(quoteType, rawInputs, ctx);
         const breaks = priceBreaks(run.result, typed);
+        const tooMuch = tooMuchOnQuote(breaks, run.result.oneTime);
+        if (tooMuch !== null) return yield* new ValidationFailed({ message: tooMuch });
         const overrides = withWorkedPrices(typed, breaks, last);
         const description = [run.description.title, run.description.boardLabel]
           .filter((s): s is string => !!s)
@@ -2642,7 +2645,7 @@ export class QuoteRepo extends Context.Service<
               ctx,
               setupRates(ctx.settings),
               input.customerCode,
-            );
+            ).pipe(Effect.orDie);
             yield* event(created.id, "created", `To rebuild item ${input.item}`);
             return created.quoteNo;
           }),
@@ -2682,7 +2685,7 @@ export class QuoteRepo extends Context.Service<
           ctx,
           setupRates(ctx.settings),
           input.customerCode,
-        );
+        ).pipe(Effect.orDie);
         yield* event(created.id, "created", `Read from ${input.aiConversion.sourceFile}`);
         return created;
       });

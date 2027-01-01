@@ -18,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { ON_LIVE_BOL } from "../shared/cancelledShipments.ts";
 import { BoardLotRepo } from "../stock/BoardLotRepo.ts";
 import { BookingService } from "./BookingService.ts";
 import { isOwnBoard, numberUpOf, readJobCheckFacts } from "./checkFacts.ts";
@@ -373,8 +374,7 @@ export class JobCloseOutService extends Context.Service<
                      coalesce((SELECT sum(pl.quantity) FROM pallets pl
                                JOIN pallets src ON src.id = coalesce(pl.split_from, pl.id)
                                WHERE src.source_job_receipt_id = r.id AND pl.quantity > 0
-                                 AND NOT EXISTS (SELECT 1 FROM despatch_pallets dp
-                                                 WHERE dp.pallet_id = pl.id)), 0)::float8
+                                 AND NOT ${sql.literal(ON_LIVE_BOL("pl"))}), 0)::float8
                        AS "inStock"
               FROM job_receipts r
               WHERE r.wo_no = ${job.woNo} AND r.reversal_of IS NULL AND r.amends_id IS NULL

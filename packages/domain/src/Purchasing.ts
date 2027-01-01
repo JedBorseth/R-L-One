@@ -31,6 +31,7 @@ import { PostCodeColour } from "./Freight.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { purchaseOrderCategories, purchaseOrderTypes } from "./literals.ts";
 import { SpecPartition } from "./PartitionPieces.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 import { DieType, InUseCondition, ToolingColours, ToolingKind, ToolingNumber } from "./Tooling.ts";
 
 /**
@@ -1684,6 +1685,7 @@ export class PurchasingRpcs extends RpcGroup.make(
     },
     success: PurchaseOrder,
     error: Schema.Union([
+      NeedsConfirming,
       NotFound,
       UnknownReference,
       InvalidState,
@@ -1731,13 +1733,20 @@ export class PurchasingRpcs extends RpcGroup.make(
       ...Opened,
     },
     success: PurchaseOrder,
-    error: Schema.Union([NotFound, InvalidState, UnknownReference]),
+    error: Schema.Union([
+      NeedsConfirming,
+      ValidationFailed,
+      NotFound,
+      InvalidState,
+      UnknownReference,
+    ]),
   }),
   /** Refused (`InvalidState`) while the order is printed: unlock it first. */
   Rpc.make("addPurchaseOrderLine", {
     payload: { poNo: PositiveInt, line: NewPurchaseOrderLine },
     success: PurchaseOrderLine,
     error: Schema.Union([
+      NeedsConfirming,
       NotFound,
       UnknownReference,
       InvalidState,
@@ -1777,7 +1786,13 @@ export class PurchasingRpcs extends RpcGroup.make(
       withMillScores: Schema.optionalKey(Schema.Boolean),
     },
     success: PurchaseOrderLine,
-    error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      UnknownReference,
+      InvalidState,
+      ValidationFailed,
+    ]),
   }),
   /** Closes a line: nothing more is expected on it. */
   Rpc.make("completePurchaseOrderLine", {
@@ -1982,6 +1997,7 @@ export class PurchasingRpcs extends RpcGroup.make(
     payload: EnterBackToBackOrderInput,
     success: BackToBackOrder,
     error: Schema.Union([
+      NeedsConfirming,
       NotFound,
       UnknownReference,
       InvalidState,
@@ -2021,9 +2037,10 @@ export class PurchasingRpcs extends RpcGroup.make(
       unitCode: Schema.optionalKey(Code),
       packSize: Schema.optionalKey(Schema.NullOr(Positive.check(atMost("quantity")))),
       supplierRef: Schema.optionalKey(Schema.String),
+      ...Opened,
     },
     success: SupplierPartPrice,
-    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+    error: Schema.Union([NotFound, UnknownReference, ValidationFailed, InvalidState]),
   }),
   Rpc.make("deleteSupplierPartPrice", {
     payload: { id: RowId },
@@ -2145,7 +2162,13 @@ export class PurchasingRpcs extends RpcGroup.make(
       notes: Schema.optionalKey(Schema.String),
     },
     success: Schema.Array(PurchaseOrder),
-    error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      UnknownReference,
+      InvalidState,
+      ValidationFailed,
+    ]),
   }),
   /**
    * Holds the free sheets of a job component's own grade and size (`BoardProposal.freeSheets`)
@@ -2177,6 +2200,12 @@ export class PurchasingRpcs extends RpcGroup.make(
       notes: Schema.optionalKey(Schema.String),
     },
     success: Schema.Array(PurchaseOrder),
-    error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      UnknownReference,
+      InvalidState,
+      ValidationFailed,
+    ]),
   }),
 ).middleware(Authentication) {}
