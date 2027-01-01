@@ -116,6 +116,78 @@ layer(
     }),
   );
 
+  /** As the old system's table has them: three square metres, two of them called a quantity. */
+  const importedUnits = Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    for (const [code, unitType, perValue] of [
+      ["M2", "measure", 1],
+      ["SQM", "measure", 1],
+      ["SM", "quantity", 1],
+      ["EA", "quantity", 1],
+      ["TH", "quantity", 1000],
+      ["TTH", "quantity", 10_000],
+      ["LBS", "weight", 1],
+      ["CAS", "quantity", 1],
+      ["ROL", "quantity", 1],
+      ["MTR", "quantity", 1],
+    ] as const) {
+      yield* sql`
+        INSERT INTO reference_codes (kind, code, description, attributes)
+        VALUES ('unit', ${code}, ${`ZZ ${code}`}, ${JSON.stringify({ unitType, perValue })}::jsonb)
+        ON CONFLICT (kind, code) DO NOTHING
+      `;
+    }
+  }).pipe(Effect.orDie);
+
+  it.effect("bills each of the old system's units by what it says, or refuses it", () =>
+    Effect.gen(function* () {
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const specs = yield* RpcTest.makeClient(SpecRpcs);
+      const { customerCode, itemId } = yield* setup;
+      yield* importedUnits;
+      const line = (price: number, priceUnitCode: string) => ({
+        description: "ZZ",
+        partId: itemId,
+        quantity: 1000,
+        price,
+        priceUnitCode,
+        costPrice: 1,
+      });
+      const invoice = yield* invoices.createManualInvoice({
+        customerCode,
+        lines: [
+          line(50, "M2"),
+          line(50, "SQM"),
+          line(50, "SM"),
+          line(0.5, "LBS"),
+          line(500, "TNE"),
+          line(1.6, "EA"),
+          line(1600, "TH"),
+          line(16_000, "TTH"),
+        ],
+      });
+      // 32 ft² is 2.973 m², at $50 $148.645 each; 4 lb is 1.814 kg, at $500 a tonne $907.185 per 1,000.
+      expect(invoice.lines.map((l) => l.goodsValue)).toEqual([
+        148_644.86, 148_644.86, 148_644.86, 2000, 907.19, 1600, 1600, 1600,
+      ]);
+
+      const draft = yield* specs.createSpec({ customerCode });
+      for (const unit of ["CAS", "ROL", "LTR", "MTR"]) {
+        const error = yield* invoices
+          .createManualInvoice({ customerCode, lines: [line(50, unit)] })
+          .pipe(Effect.flip);
+        expect(error).toMatchObject({
+          _tag: "ValidationFailed",
+          message: `Line 1: ${unit} does not price pieces: price it each, per 1,000 or as a lot`,
+        });
+        const onItem = yield* specs
+          .updateSpecVersion({ specNo: draft.specNo, priceUnitCode: unit })
+          .pipe(Effect.flip);
+        expect(onItem._tag).toBe("ValidationFailed");
+      }
+    }),
+  );
+
   it.effect("bills a charge item set up per pallet by its count of pallets", () =>
     Effect.gen(function* () {
       const invoices = yield* RpcTest.makeClient(InvoiceRpcs);

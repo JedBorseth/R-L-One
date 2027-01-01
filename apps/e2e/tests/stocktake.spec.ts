@@ -301,7 +301,7 @@ test("freezes a count list, counts by scan on the count screen and posts the var
   );
   await expect(code).toBeFocused();
   await code.fill(partNo.toLowerCase());
-  await expect(page.getByText(/book 20 EAC · counted so far 10/)).toBeVisible();
+  await expect(page.getByText(/book 20 pcs · counted so far 10/)).toBeVisible();
   await code.press("Enter");
   await quantity.fill("8");
   await quantity.press("Enter");

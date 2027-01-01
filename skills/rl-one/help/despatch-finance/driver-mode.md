@@ -36,7 +36,7 @@ Manager and Admin but not Warehouse / Shipping, Production / Planning or Order d
   the trip's shows the date with the time.
 - **On this load**: how many of which item, on the stop and on its delivery form.
 - Trips still to do come first; a trip that is done moves below them.
-- On each stop: **Navigate** (Google Maps to the stop), **Call** (rings its phone),
+- On each stop: **Navigate** (Google Maps to the stop), **Call** (rings its phone; an extension is on the button and is dialled after a pause),
   **Deliver** and **Not delivered** ([a load that comes back](not-delivered.md)).
 - **Blind load** on a stop: don't say it is from RL Packaging or the customer it names. The stop goes
   by who receives it, and the screen they sign shows only what the

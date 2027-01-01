@@ -113,11 +113,12 @@ with no lines filled.
 - Unticking **Invoice only** ships goods, so an account **on stop** needs a **One shipment**
   [credit override](credit-overrides.md), used up by the invoice, as a BOL does. Invoice only
   needs none.
-- **Per** offers each, per hundred, per thousand and a lot. For an item it also offers per ft²,
-  per 1000 ft², per pound and per pallet, when the item has the blank size, board weight or
+- **Per** offers each, per hundred, per thousand and a lot, each unit once. For an item it also
+  offers per ft², per 1000 ft², per square metre, per pound, per kilogram, per ton and per pallet, when the item has the blank size, board weight or
   quantity per pallet that needs. The invoice then keeps the price per 1,000 pieces it comes to,
   shown under **Per**: $50 per 1000 ft² of a 32 ft² sheet is $1,600.00 per 1,000. A unit that is
-  not offered is missing that figure on the item: add it there, or price the line each.
+  not offered is missing that figure on the item: add it there, or price the line each. Case, roll,
+  litre and metre are never offered: nothing says how many pieces one is.
 - Prices are kept to 3 decimals; goods are worked out from the price as printed.
 - Tax is worked out on the invoice's total, for each tax (GST, then PST), as QuickBooks does, not line
   by line.

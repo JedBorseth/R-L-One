@@ -5,7 +5,13 @@
  * Board sheets are bought and stocked in inches and show inches only.
  */
 
-import { describePartNo, inchesText, parseBoardPartNo, sheetSizeText } from "@rl-one/domain";
+import {
+  describePartNo,
+  inchesText,
+  parseBoardPartNo,
+  sameUnit,
+  sheetSizeText,
+} from "@rl-one/domain";
 import { formatNumber } from "@/lib/format";
 
 export { describePartNo, parseBoardPartNo, sheetSizeText };
@@ -171,7 +177,7 @@ export const deliveryUnit = (
 const pricedPer: Partial<Record<string, string>> = { EAC: "each", THO: "per thousand" };
 
 /** What a price is for, in words, for the units common enough to have them: "each", else "BDL". */
-export const unitWord = (unitCode: string): string => pricedPer[unitCode] ?? unitCode;
+export const unitWord = (unitCode: string): string => pricedPer[sameUnit(unitCode)] ?? unitCode;
 
 const pricedPerText: Partial<Record<string, string>> = {
   EAC: "each",
@@ -183,15 +189,17 @@ const pricedPerText: Partial<Record<string, string>> = {
 
 /** What a price is for, said after the price: "each", "per MSF", "for the lot". */
 export const pricedPerWords = (unitCode: string): string =>
-  pricedPerText[unitCode] ?? `per ${unitCode}`;
+  pricedPerText[sameUnit(unitCode)] ?? `per ${unitCode}`;
 
 /** A quantity in its unit: "5,000" for pieces, "5 BDL" for anything else. */
 export const unitQuantity = (quantity: number, unitCode: string): string =>
-  unitCode === "EAC" ? formatNumber(quantity) : `${formatNumber(quantity)} ${unitCode}`;
+  sameUnit(unitCode) === "EAC" ? formatNumber(quantity) : `${formatNumber(quantity)} ${unitCode}`;
 
 /** A unit code after a price and a slash: "$0.50 / each", not "/ EAC". */
-export const perWord = (code: string) => (code === "EAC" ? "each" : code);
+export const perWord = (code: string) => (sameUnit(code) === "EAC" ? "each" : code);
 
 /** A unit code as said after a quantity: "10 pcs", "1 pc", "1,200 lb", else the code. */
-export const countWord = (code: string, n = 2) =>
-  code === "EAC" ? (n === 1 ? "pc" : "pcs") : code === "LB" ? "lb" : code;
+export const countWord = (code: string, n = 2) => {
+  const unit = sameUnit(code);
+  return unit === "EAC" ? (n === 1 ? "pc" : "pcs") : unit === "LB" ? "lb" : code;
+};

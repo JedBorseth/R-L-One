@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { CompanySettings, DespatchDetail } from "@rl-one/domain";
+import type { DespatchDetail } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ClipboardCopyIcon, Loader2Icon, PackageCheckIcon } from "lucide-react";
@@ -21,36 +21,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { dateTime, formatPlace, qty } from "@/lib/format";
+import { dateTime, qty } from "@/lib/format";
 import { despatchKey, setReadyForPickupAtom } from "@/rpc/despatch";
 import { documentEmailKeys, emailPickupReadyMutation } from "@/rpc/document-emails";
 import { companySettingsAtom } from "@/rpc/invoices";
-import { palletCount } from "./bol-copy";
-
-/** What to tell the customer, to paste into an email or a text, or read out. */
-export const pickupMessage = (d: DespatchDetail, company: CompanySettings | null): string => {
-  const pos = [...new Set(d.lines.map((l) => l.customerPo).filter((po) => po !== ""))];
-  const pallets = palletCount(d);
-  return [
-    `Your order${pos.length === 0 ? "" : ` (PO ${pos.join(", ")})`} is ready for pickup.`,
-    "",
-    ...d.lines.map((l) => `- ${qty(l.quantity)} × ${l.customerRef || l.partNo} ${l.description}`),
-    "",
-    ...(pallets === 0 ? [] : [`${pallets} pallet${pallets === 1 ? "" : "s"}`]),
-    ...(d.grossWeight === null ? [] : [`About ${qty(Math.round(d.grossWeight))} lb`]),
-    `Please quote BOL ${d.despatchNo}.`,
-    ...(company === null
-      ? []
-      : [
-          "",
-          "Pick up from:",
-          company.name,
-          ...company.addressLines,
-          ...formatPlace(company),
-          company.phone,
-        ].filter((line, i) => i === 0 || line !== "")),
-  ].join("\n");
-};
+import { pickupMessage } from "./bol-copy";
 
 /**
  * A customer pickup packed and waiting (docs/transport.md, "Ready for pickup"). Marking it tells

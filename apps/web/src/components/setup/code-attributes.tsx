@@ -5,6 +5,7 @@ import {
   priceUnitOf,
   type ReferenceCodeKind,
   referenceAttributesSchema,
+  unitsOnce,
 } from "@rl-one/domain";
 import { quoteChargeKinds } from "@rl-one/domain/literals";
 import { ClientOnly } from "@tanstack/react-router";
@@ -1026,7 +1027,8 @@ function CodeSelect({
   readonly value: string;
   readonly onChange: (value: string) => void;
 }) {
-  const codes = AsyncResult.getOrElse(useAtomValue(atom), () => []);
+  const listed = AsyncResult.getOrElse(useAtomValue(atom), () => []);
+  const codes = atom === unitCodesAtom ? unitsOnce(listed, value) : listed;
   const known = codes.some((c) => c.code === value);
   return (
     <Select
@@ -1069,7 +1071,7 @@ function UnitSelect({
       <SelectContent>
         <SelectItem value={NO_UNIT}>Whole delivery</SelectItem>
         {value !== "" && !known && <SelectItem value={value}>{value}</SelectItem>}
-        {units.map((u) => (
+        {unitsOnce(units, value).map((u) => (
           <SelectItem key={u.code} value={u.code}>
             {u.description ? `${u.code} · ${u.description}` : u.code}
           </SelectItem>

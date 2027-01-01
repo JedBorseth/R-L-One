@@ -54,6 +54,41 @@ export const priceUnitOf = (row: {
   };
 };
 
+/**
+ * Codes that name one unit. The old system's table has several for some (EACH is EAC and EA, a
+ * square metre M2, SM and SQM), and every one is on records. The first is the one RL One offers.
+ */
+const SAME_UNIT: ReadonlyArray<ReadonlyArray<string>> = [
+  ["EAC", "EA", "PC", "PCS"],
+  ["THO", "TH"],
+  ["FT2", "SQF", "SQFT"],
+  ["M2", "SQM", "SM"],
+  ["LB", "LBS"],
+  ["KG", "KGS"],
+  ["PAL", "PLT"],
+];
+const FIRST_OF: ReadonlyMap<string, string> = new Map(
+  SAME_UNIT.flatMap(([first = "", ...others]) => others.map((code) => [code, first] as const)),
+);
+
+/** A unit's code, or the one RL One offers when it has several: EAC for EA, M2 for SM. */
+export const sameUnit = (code: string): string => FIRST_OF.get(code) ?? code;
+
+/** The units to choose from, each once, by its usual code or by `current` where a record has that. */
+export const unitsOnce = <U extends { readonly code: string }>(
+  units: ReadonlyArray<U>,
+  current?: string | null,
+): ReadonlyArray<U> => {
+  const codes = new Set(units.map((u) => u.code));
+  const shown = (code: string) => {
+    const unit = sameUnit(code);
+    if (current != null && codes.has(current) && sameUnit(current) === unit) return current;
+    if (codes.has(unit)) return unit;
+    return units.find((u) => sameUnit(u.code) === unit)?.code;
+  };
+  return units.filter((u) => shown(u.code) === u.code);
+};
+
 /** Square feet in one of each area unit. */
 const SQ_FT: ReadonlyMap<string, number> = new Map([
   ["MSF", 1000],
@@ -62,6 +97,7 @@ const SQ_FT: ReadonlyMap<string, number> = new Map([
   ["SQFT", 1],
   ["M2", 10.7639104],
   ["SQM", 10.7639104],
+  ["SM", 10.7639104],
 ]);
 
 /** Pounds in a kilogram: a pallet type's weight is kept in kg, a shipment's in lb. */
@@ -89,11 +125,20 @@ export const poundsIn = (unitCode: string): number | null => POUNDS.get(unitCode
 
 const NOT_PIECES: ReadonlySet<string> = new Set(["measure", "weight", "volume", "pallet", "pcent"]);
 
-/** Whether a unit counts pieces: each, per hundred, per 1,000, a lot. */
+/** The piece units every install has, known by their codes alone. */
+const PIECES: ReadonlySet<string> = new Set(["EAC", "HUN", "THO", "LOT"]);
+
+/**
+ * Whether a unit counts pieces: each, per hundred, per 1,000, a lot. One that covers a single
+ * something else (a case, a roll, a litre, a metre) does not, though the old system's table calls
+ * it a quantity: billed by the piece, it would not charge what it says.
+ */
 export const isPieceUnit = (unit: PriceUnit) =>
-  !SQ_FT.has(unit.code) &&
-  !POUNDS.has(unit.code) &&
-  !(unit.unitType !== undefined && NOT_PIECES.has(unit.unitType));
+  PIECES.has(sameUnit(unit.code)) ||
+  (!SQ_FT.has(unit.code) &&
+    !POUNDS.has(unit.code) &&
+    !(unit.unitType !== undefined && NOT_PIECES.has(unit.unitType)) &&
+    (unit.perValue ?? 1) !== 1);
 
 /** The piece unit with a `perValue`; null when there is none of that size. */
 export const pieceUnitFor = (perValue: number): string | null =>
@@ -127,6 +172,9 @@ export interface LinePrice {
  * A typed price as its line keeps it, to 3 decimals: as it is per a piece unit, else per 1,000
  * pieces from what one piece comes to ($50 per 1,000 ft² of a 32 ft² sheet is $1,600 per
  * 1,000). Null when the piece's area, weight or pallet quantity is not known.
+ *
+ * A price by measure is for one of its unit, as on a purchase: the unit table has a tonne as
+ * 1,000 (kg) and an MSF as 1,000 (ft²), and its `perValue` only counts for units of pieces.
  */
 export const linePriceFrom = (
   price: number,
@@ -142,7 +190,7 @@ export const linePriceFrom = (
       ? 1 / each
       : each / ((measure === "areaSqFt" ? SQ_FT : POUNDS).get(unit.code) ?? 1);
   return {
-    price: roundLinePrice(((price * perPiece) / (unit.perValue || 1)) * 1000),
+    price: roundLinePrice(price * perPiece * 1000),
     priceUnitCode: "THO",
   };
 };

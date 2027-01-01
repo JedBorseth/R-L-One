@@ -1,6 +1,19 @@
-import type { AckChange, OrderAcknowledgement, SalesOrderCharge } from "@rl-one/domain";
+import type {
+  AckChange,
+  CompanySettings,
+  OrderAcknowledgement,
+  SalesOrderCharge,
+} from "@rl-one/domain";
 import { LINE_INSTRUCTION_LABELS } from "@rl-one/domain/literals";
-import { amount, date, linePrice as formatLinePrice, formatNumber, qty } from "@/lib/format";
+import { signOff } from "@/components/email/sign-off";
+import {
+  amount,
+  date,
+  linePrice as formatLinePrice,
+  formatNumber,
+  formatPlace,
+  qty,
+} from "@/lib/format";
 import { palletLines } from "@/lib/pallet-charge";
 
 /**
@@ -162,9 +175,7 @@ const toCallOffText = (line: OrderAcknowledgement["lines"][number]) => {
 
 /** Where a line goes when not where the order goes: "Ships to ZZ Depot, 1 Dock Rd, Kelowna BC". */
 const shipToText = (a: NonNullable<OrderAcknowledgement["lines"][number]["shipTo"]>) =>
-  `Ships to ${[a.name, ...a.lines, [a.city, a.region, a.postcode].filter(Boolean).join(" ")]
-    .filter(Boolean)
-    .join(", ")}`;
+  `Ships to ${[a.name, ...a.lines, ...formatPlace(a)].filter(Boolean).join(", ")}`;
 
 /**
  * Sub-lines under a line's description: part, their ref, the quote, a PO, delivery reference,
@@ -193,8 +204,25 @@ export const lineDetails = (
     ...(isCancelled(ack) ? [] : [...line.callOffs.map(callOffText), toCallOffText(line)]),
   ].filter((s): s is string => typeof s === "string" && s !== "");
 
-const pad = (s: string, n: number, right = false) =>
-  right ? s.slice(0, n).padStart(n) : s.slice(0, n).padEnd(n);
+/** The widths of the text's table: what it is, then the quantity, unit price and amount. */
+const TITLE = 32;
+const FIGURES = [10, 20, 12] as const;
+const WIDTH = TITLE + FIGURES[0] + FIGURES[1] + FIGURES[2];
+
+/**
+ * A figure at the right of its column, never cut and never against the one before it: email shows
+ * the text in any font, where "8" and "13.11 a pallet" side by side read as 813.11.
+ */
+const figure = (s: string, n: number) => (s === "" ? "" : `  ${s}`).padStart(n);
+
+/** A row's title and its figures, lined up under the headings. */
+const columns = (title: string, quantity: string, price: string, value: string) =>
+  (
+    title.padEnd(TITLE) +
+    figure(quantity, FIGURES[0]) +
+    figure(price, FIGURES[1]) +
+    figure(value, FIGURES[2])
+  ).trimEnd();
 
 /** `s` broken between words into lines of `n` characters or fewer; a longer word stands alone. */
 const wrap = (s: string, n: number): ReadonlyArray<string> => {
@@ -210,24 +238,16 @@ const wrap = (s: string, n: number): ReadonlyArray<string> => {
 
 /** A row of the text's table; what doesn't fit beside the figures goes on lines of its own. */
 const textRow = (title: string, quantity: string, price: string, value: string) => {
-  const [first = "", ...rest] = wrap(title, 38);
-  // A word too long for the column would be cut, so it gets a line to itself.
-  const lead = first.length > 38 ? [first] : [];
-  return [
-    ...lead,
-    pad(lead.length > 0 ? "" : first, 38) +
-      pad(quantity, 10, true) +
-      pad(price, 14, true) +
-      pad(value, 12, true),
-    ...rest,
-  ];
+  const [first = "", ...rest] = wrap(title, TITLE);
+  // A word too long for the column would push the figures along, so it gets a line to itself.
+  const lead = first.length > TITLE ? [first] : [];
+  return [...lead, columns(lead.length > 0 ? "" : first, quantity, price, value), ...rest];
 };
 
 /** The acknowledgement as plain text, to paste into an email: all that the PDF says. */
 export function acknowledgementText(ack: OrderAcknowledgement): string {
   const shipTo = ack.deliveryAddress ?? ack.invoiceAddress;
-  const place = [shipTo.city, shipTo.region].filter(Boolean).join(" ");
-  const rule = "-".repeat(74);
+  const rule = "-".repeat(WIDTH);
   const pallets = palletRows(ack);
   const rows = [
     ...ack.lines.flatMap((l) => {
@@ -236,7 +256,7 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
         ...textRow(
           `${l.lineNo}. ${l.description || l.partNo}`,
           qty(l.quantity),
-          `${p.price} ${p.unit}`.trim(),
+          l.price === null ? p.price : `${p.price} ${p.unit}`.trim(),
           p.amount,
         ),
         ...lineDetails(ack, l).map((detail) => `  ${detail}`),
@@ -267,28 +287,28 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
       : []),
     ...(isCancelled(ack) ? [CANCELLED_TEXT] : []),
     `Order date: ${date(ack.orderDate)}`,
-    `Your PO: ${ack.customerPo || `(${NO_PO_TEXT.toLowerCase()})`}` +
+    `Your PO: ${ack.customerPo || "(please send your PO number)"}` +
       (ack.quoteNos.length > 0 ? `   Our quote: ${ack.quoteNos.join(", ")}` : ""),
     ...(ack.orderedBy ? [`Ordered by: ${ack.orderedBy}`] : []),
     `Ship date: ${shipDateText(ack).toLowerCase()}   Terms: ${termsText(ack)}`,
     "",
     "Ship to:",
-    ...[shipTo.name, ...shipTo.lines, [place, shipTo.postcode].filter(Boolean).join("  ")]
-      .filter(Boolean)
-      .map((x) => `  ${x}`),
+    ...[shipTo.name, ...shipTo.lines, ...formatPlace(shipTo)].filter(Boolean).map((x) => `  ${x}`),
     "",
-    pad("Description", 38) +
-      pad("Qty", 10, true) +
-      pad("Unit price", 14, true) +
-      pad("Amount", 12, true),
+    columns("Description", "Qty", "Unit price", "Amount"),
     rule,
     ...rows,
     rule,
-    pad(`TOTAL ${ack.currencyCode}${isCancelled(ack) ? "" : " (taxes extra)"}`, 62) +
-      pad(amount(ack.total), 12, true),
+    columns(
+      `TOTAL ${ack.currencyCode}${isCancelled(ack) ? "" : " (taxes extra)"}`,
+      "",
+      "",
+      amount(ack.total),
+    ),
     ...(pallets.length > 0
       ? ["Pallets are not in the total: the final pallet count is billed on the invoice."]
       : []),
+    ...(chargeRows(ack).some((c) => c.recurring) ? [notInTotal(true, false)] : []),
     ...(ack.documents.length > 0
       ? ["", `Enclosed: ${ack.documents.map(enclosedText).join("; ")}`]
       : []),
@@ -299,3 +319,26 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
     closingText(ack),
   ].join("\n");
 }
+
+/** What an email of several says: each order, its PO and when it ships, or that it is cancelled. */
+export const acknowledgementsEmailText = (
+  acks: ReadonlyArray<OrderAcknowledgement>,
+  senderName: string,
+  company: CompanySettings | null,
+): string =>
+  [
+    "Hello,",
+    "",
+    `Attached are the acknowledgements of ${acks.length} orders, in one PDF:`,
+    ...acks.map((a) =>
+      [
+        `- Order ${a.orderNo}`,
+        a.customerPo.trim() === "" ? "please send your PO number" : `your PO ${a.customerPo}`,
+        isCancelled(a) ? "cancelled" : `ship date ${shipDateText(a).toLowerCase()}`,
+      ].join(", "),
+    ),
+    "",
+    "Please check the details and tell us within one business day if anything needs to change.",
+    "",
+    signOff(senderName, company),
+  ].join("\n");

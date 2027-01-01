@@ -755,6 +755,7 @@ export class DespatchService extends Context.Service<
                    nullif(pm.board, '') AS "board", pm.pallet_qty AS "piecesPerPallet",
                    ${sql.literal(VALUE_TO_SHIP("coalesce(d.quantity, 0)", "sol"))}::float8
                      AS "outstandingValue",
+                   so.currency_code AS "currencyCode", so.exchange_rate::float8 AS "exchangeRate",
                    (SELECT count(*) FROM sales_order_notes n
                     WHERE n.order_no = so.order_no)::int AS "orderNoteCount",
                    so.special_instructions AS "specialInstructions",
