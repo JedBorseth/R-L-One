@@ -6,9 +6,10 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { BOARD_ORDER_IS_JOB } from "../purchasing/boardOrderKind.ts";
 import { PO_SEND_STATE } from "../purchasing/sendState.ts";
+import { STOCK_BOARD_TO_REORDER_COUNT } from "../stock/figures.ts";
 import { INK_BELOW_MIN, INK_SHORT_FOR_JOBS, INKS_FROM } from "../stock/inkSql.ts";
 import { TOOLS_TO_REPAIR_COUNT } from "../tooling/toolingSql.ts";
-import { STOCK_BOARD_TO_REORDER_COUNT, TOOLING_TO_ORDER_COUNT } from "./QueueRepo.ts";
+import { TOOLING_TO_ORDER_COUNT } from "./QueueRepo.ts";
 
 /**
  * The "To order" page (Trello card 117): its tab counts, each worked out with the SQL the

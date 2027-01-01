@@ -1331,7 +1331,9 @@ function DecideForm({
 
   const option = p.suppliers.find((s) => s.supplierCode === supplierCode);
   const listPrice = option ? bandPrice(option.bands, (orderSheets ?? 0) * p.sheetFt2) : null;
-  const linePrice = price ?? listPrice;
+  // What raising the PO uses with none on file.
+  const lastPaid = listPrice === null ? option?.lastPaid : undefined;
+  const linePrice = price ?? listPrice ?? lastPaid?.pricePerMsf ?? null;
   const value =
     linePrice === null || !orderSheets ? null : boardLineValue(orderSheets, p.sheetFt2, linePrice);
   const hints =
@@ -1345,7 +1347,7 @@ function DecideForm({
           rotate: p.rotate,
           partition: p.partition,
           supplier: option,
-          pricePerMsf: price ?? null,
+          pricePerMsf: price ?? lastPaid?.pricePerMsf ?? null,
           suppliers: p.suppliers,
           stockSheets: p.stockSheets,
         })
@@ -1543,7 +1545,7 @@ function DecideForm({
                   {p.suppliers.map((s) => (
                     <SelectItem key={s.supplierCode} value={s.supplierCode}>
                       {s.supplierName}
-                      {s.byRule ? " (preferred supplier)" : s.preferred ? " (item's supplier)" : ""}
+                      {supplierNote(s)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -1577,7 +1579,11 @@ function DecideForm({
                   min={0}
                   step="any"
                   className="tabular"
-                  placeholder={listPrice === null ? "No price" : String(listPrice)}
+                  placeholder={
+                    (listPrice ?? lastPaid?.pricePerMsf ?? null) === null
+                      ? "No price"
+                      : String(listPrice ?? lastPaid?.pricePerMsf)
+                  }
                   value={price ?? ""}
                   onChange={(e) =>
                     setPrice(e.target.value === "" ? undefined : e.target.valueAsNumber)
@@ -1607,6 +1613,9 @@ function DecideForm({
             {formatNumber(boardMsf(orderSheets ?? 0, p.sheetFt2))} MSF
             {seeCosts && value !== null
               ? ` · ${formatMoneyIn(value, option ?? HOME_PRICE_CURRENCY)}`
+              : ""}
+            {seeCosts && lastPaid && price === undefined
+              ? ` · at the last price paid, on PO ${lastPaid.poNo}`
               : ""}
           </p>
           {p.millScores16ths.length > 0 && (
