@@ -1,4 +1,5 @@
 import {
+  businessDate,
   COLLECTION_TRIP_LIST_LIMIT,
   type CollectionTrip,
   type CreateCollectionTripPayload,
@@ -33,6 +34,7 @@ import { actorId } from "../shared/Actor.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { toCollectSql } from "./collectionSql.ts";
+import { tripsToDrive } from "./earlierDays.ts";
 import { estimatedWeight } from "./planningSql.ts";
 import { STOP_DONE } from "./stopDeliveries.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
@@ -282,6 +284,11 @@ export class CollectionTripService extends Context.Service<
     readonly list: (
       input: ListCollectionTripsPayload & PageBounds,
     ) => Effect.Effect<ReadonlyArray<CollectionTrip>>;
+    /** The collection trips `driverCode` has to make on `date`, as `TripService.driverTrips`. */
+    readonly driverTrips: (
+      date: string,
+      driverCode: string,
+    ) => Effect.Effect<ReadonlyArray<CollectionTrip>>;
     readonly get: (tripNo: number) => Effect.Effect<CollectionTrip, NotFound>;
     readonly create: (
       input: CreateCollectionTripPayload,
@@ -389,6 +396,11 @@ export class CollectionTripService extends Context.Service<
         }
         return rows.map((r) => buildTrip(r, byTrip.get(r.tripNo) ?? []));
       });
+
+      const driverTrips = (date: string, driverCode: string) =>
+        tripsWhere(
+          sql`r.driver_code = ${driverCode} AND ${tripsToDrive(sql, date, businessDate())}`,
+        );
 
       const get = Effect.fn("CollectionTripService.get")(function* (
         tripNo: number,
@@ -1415,6 +1427,7 @@ export class CollectionTripService extends Context.Service<
       });
 
       return CollectionTripService.of({
+        driverTrips,
         addPoPickups,
         placePickup,
         deletePickup,

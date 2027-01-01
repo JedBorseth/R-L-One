@@ -52,6 +52,7 @@ import {
 } from "@/components/trips/collection-stop";
 import { MoveRestButton } from "@/components/trips/move-rest-button";
 import { MoveStopMenu } from "@/components/trips/move-stop-menu";
+import { timeOnTrip } from "@/components/trips/recorded-time";
 import { leaveProblems, TripLeaveCheck } from "@/components/trips/trip-leave-check";
 import { stopBols, unweighedText, weightText } from "@/components/trips/trip-rows";
 import { Badge } from "@/components/ui/badge";
@@ -60,7 +61,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatDate, formatPlace, qty, timeOfDay } from "@/lib/format";
+import { formatDate, formatPlace, qty } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   deleteTripMutation,
@@ -109,9 +110,13 @@ const deliveredCount = (stop: TripStop) => {
 };
 
 /** What became of a stop: "4:28 p.m. · ZZ Dock · 250 of 500", with the note where it says why. */
-const deliveredText = (stop: TripStop, delivery: NonNullable<TripStop["delivery"]>) =>
+const deliveredText = (
+  stop: TripStop,
+  delivery: NonNullable<TripStop["delivery"]>,
+  tripDate: string,
+) =>
   [
-    timeOfDay(delivery.capturedAt),
+    timeOnTrip(delivery.capturedAt, tripDate),
     ...(delivery.receiverName === "" ? [] : [delivery.receiverName]),
     ...[deliveredCount(stop) ?? []].flat(),
     ...(delivery.outcome === "delivered" || delivery.note === "" ? [] : [delivery.note]),
@@ -120,9 +125,12 @@ const deliveredText = (stop: TripStop, delivery: NonNullable<TripStop["delivery"
 /** What a stop is: who, where, when, how big. */
 export function StopSummary({
   stop,
+  tripDate = stop.despatchDate,
   extra,
 }: {
   readonly stop: TripStop;
+  /** The day of the trip it is on: a time on another day says its date. */
+  readonly tripDate?: string;
   readonly extra?: ReactNode;
 }) {
   const { can } = useAccess();
@@ -177,7 +185,7 @@ export function StopSummary({
             {stop.cameBack.note}
           </span>
         )}
-        {stop.delivery && <span>{deliveredText(stop, stop.delivery)}</span>}
+        {stop.delivery && <span>{deliveredText(stop, stop.delivery, tripDate)}</span>}
       </p>
       <OrderInstructionsText
         instructions={stop.orderInstructions}
@@ -522,6 +530,7 @@ export function TripCard({
                 </span>
                 <StopSummary
                   stop={stop}
+                  tripDate={trip.tripDate}
                   extra={
                     <>
                       {stop.arriveAt && stop.delivery === null && (

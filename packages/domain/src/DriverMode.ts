@@ -30,7 +30,9 @@ import { MoveRestOfTripPayload, Trip, TripNo } from "./Trip.ts";
 
 /**
  * One driver's day: the delivery trips they drive on it, each with its stops in order, and
- * the collection trips (PCKm031), each with what to pick up from suppliers in order.
+ * the collection trips (PCKm031), each with what to pick up from suppliers in order. Today also
+ * has the trips of earlier days still out, first, and those done in the last
+ * `DRIVER_CHANGE_MINUTES`.
  */
 export const DriverDay = Schema.Struct({
   date: IsoDate,
@@ -38,6 +40,8 @@ export const DriverDay = Schema.Struct({
   driver: Schema.NullOr(Driver),
   trips: Schema.Array(Trip),
   collectionTrips: Schema.Array(CollectionTrip),
+  /** RL One's clock as it answered, for a phone whose own is wrong. Not in an older answer kept. */
+  now: Schema.optionalKey(Schema.Date),
   /** The empty pallet sizes in stock, to count those collected. Missing on a day kept on a phone. */
   palletSizes: Schema.optionalKey(
     Schema.Array(Schema.Struct({ code: Schema.String, description: Schema.String })),
@@ -63,6 +67,16 @@ const Receipt = Schema.Uint8ArrayFromBase64.check(
 );
 
 /**
+ * When something was recorded at the door, by the phone's clock, and what that clock said as it
+ * was sent. The phone's clock may be wrong, so RL One counts back from its own by the time
+ * between the two. Without `sentAt` (an older phone page) it takes the phone's word.
+ */
+const Captured = {
+  capturedAt: Schema.Date,
+  sentAt: Schema.optionalKey(Schema.Date),
+};
+
+/**
  * A delivery recorded at the door. `receipt` is the proof of delivery the phone draws (a
  * JPEG with the despatch, who signed, the outcome, the signature, the photo and the
  * location); it becomes the despatch's proof unless one was uploaded by hand.
@@ -77,7 +91,7 @@ export const RecordDeliveryPayload = Schema.Struct({
   note: Schema.String.check(Schema.isMaxLength(RECEIPT_NOTE_MAX)),
   ...DeliveryCounts,
   location: Schema.NullOr(GeoPoint),
-  capturedAt: Schema.Date,
+  ...Captured,
   receipt: Receipt,
   /**
    * The customer's copy (a JPEG): the BOL number, when it was delivered, who received it and
@@ -109,7 +123,7 @@ export const RecordNotDeliveredPayload = Schema.Struct({
   /** Why: "Customer closed". */
   reason: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(RECEIPT_NOTE_MAX)),
   location: Schema.NullOr(GeoPoint),
-  capturedAt: Schema.Date,
+  ...Captured,
   /** Sent again by the phone's queue, it is recorded once. */
   idempotencyKey: Schema.String.check(Schema.isMinLength(8), Schema.isMaxLength(100)),
 });

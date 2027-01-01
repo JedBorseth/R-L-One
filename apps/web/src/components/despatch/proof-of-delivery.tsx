@@ -504,6 +504,9 @@ function DeliveryRecord({
   );
 }
 
+/** A driver's record that took longer than this to arrive says when it did: it waited on the phone. */
+const WAITED_MS = 15 * 60_000;
+
 /**
  * When, by whom, on which trip and where a delivery was recorded. It says "signed" only when
  * somebody signed on screen: the office records a carrier's load without a signature.
@@ -525,6 +528,9 @@ function RecordedLine({
             ? "Refused"
             : "Delivered"}{" "}
       {dateTime(delivery.capturedAt)}
+      {delivery.tripNo !== null &&
+        delivery.recordedAt.getTime() - delivery.capturedAt.getTime() > WAITED_MS &&
+        ` (reached the office ${dateTime(delivery.recordedAt)})`}
       {delivery.recordedBy && (
         <>
           {" "}
