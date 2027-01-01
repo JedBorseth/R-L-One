@@ -14,12 +14,13 @@ The rule is in one place, `packages/domain/src/Surprising.ts`, for the screens a
 | Price each | Over 10 times the highest it has had. With nothing on record: over $1,000 for each of ten or more, $25,000 for fewer |
 | What a line, or a price break on a quote, comes to | Over $250,000 |
 | One charge (die, plates, freight) | Over $25,000 |
-| A price typed on a quote | Over 10 times what the quote works out at |
+| A price typed on a quote | Over 10 times what the quote works out at. On a Custom quote, or one whose board has no price, the costs are often only partly in, so only the amounts for nothing on record count |
 | Overs on a quote | Over 50% |
 | Stock adjustments, counts and hours | Against the stock, the order or the day: asked in the form itself |
 
-An amendment is asked about only when it makes a figure bigger, and what the line was before counts as
-on record. Someone who may not see prices or costs is never shown one in a question.
+An amendment is asked about only when it makes a figure bigger. What the line was before raises what it
+is held against, but is no record by itself: a first PO line for 10 that becomes 1,200 is not asked
+about. A price a quote already had is no new one when its quantity changes. Someone who may not see prices or costs is never shown one in a question.
 
 The amounts are a few times the largest the plant's own records held when they were chosen
 (December 2026), so ordinary work is never asked about and a very big order now and then is. Change them in

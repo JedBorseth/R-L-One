@@ -129,12 +129,42 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a number that is probably a 
       });
       expect(yield* count("purchase_orders", "supplier_code", supplierCode)).toBe(0);
 
-      const order = yield* po(40, 90).pipe(signedIn);
+      const order = yield* po(10, 4).pipe(signedIn);
       const line = order.lines[0]!;
+      // Its own first figure is no record to hold it to: an ordinary one goes straight in.
+      yield* client
+        .updatePurchaseOrderLine({ id: line.id, quantity: 1_200, price: 90 })
+        .pipe(signedIn);
       const grown = client.updatePurchaseOrderLine({ id: line.id, quantity: 400_000 });
       const more = yield* question(grown);
-      expect(more).toContain("400,000 is 10,000 times the most ever ordered of ZZ tape, 40.");
+      expect(more).toContain("400,000 is a lot, with nothing on record to go by.");
       expect((yield* grown.pipe(sayingYes(more))).quantity).toBe(400_000);
+    }),
+  );
+
+  it.effect("takes an ordinary typed price on a Custom quote with only some costs in", () =>
+    Effect.gen(function* () {
+      const { client, customerCode } = yield* setup;
+      // A tray read in from an old quote: its board only in words, one small cost, prices typed.
+      const { quoteNo } = yield* client
+        .createQuote({
+          quoteType: "custom",
+          customerCode,
+          inputs: {
+            dims: { L: 16, W: 12, D: 3 },
+            columns: { mode: "qty", values: [500] },
+            board: [{ desc: "ZZ DW kraft" }],
+            tooling: [{ desc: "ZZ jig", cost: 60, billing: "absorb" }],
+          },
+        })
+        .pipe(signedIn);
+      const priced = client.saveQuote({ quoteNo, priceOverrides: { 500: 3.217 } });
+      const saved = yield* priced.pipe(signedIn);
+      expect(saved.breaks[0]!.unitPrice).toBe(3.217);
+      expect(saved.breaks[0]!.calcUnitPrice).toBeLessThan(0.3);
+
+      const slipped = client.saveQuote({ quoteNo, priceOverrides: { 500: 3_217 } });
+      expect(yield* question(slipped)).toContain("$3,217.00 each is a lot");
     }),
   );
 
@@ -143,16 +173,18 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a number that is probably a 
       const { client, customerCode } = yield* setup;
       const quote = yield* client
         .createQuote({
-          quoteType: "custom",
+          quoteType: "partition",
           customerCode,
-          inputs: { columns: { mode: "qty", values: [500] }, unitCost: 3, gpPct: 25 },
         })
         .pipe(signedIn);
       const { quoteNo } = quote;
-      const worked = quote.breaks[0]!.calcUnitPrice!;
-      const typed = client.saveQuote({ quoteNo, priceOverrides: { 500: worked * 100 } });
+      const { quantity, calcUnitPrice } = quote.breaks[0]!;
+      const typed = client.saveQuote({
+        quoteNo,
+        priceOverrides: { [quantity]: calcUnitPrice! * 100 },
+      });
       const asked = yield* question(typed);
-      expect(asked).toContain("each for 500 is 100 times the");
+      expect(asked).toMatch(/is (99|100) times the \$[\d.]+ it works out at/);
       yield* typed.pipe(sayingYes(asked));
       // Saved again for its title, it isn't asked again.
       yield* client.saveQuote({ quoteNo, title: "ZZ agreed" }).pipe(signedIn);

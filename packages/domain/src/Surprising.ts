@@ -77,6 +77,14 @@ export interface LineToDoubt {
   readonly dearest: number;
 }
 
+/**
+ * What a record's new figure is held against: the highest on other records, or what it `stood` at
+ * when that is higher. A first figure of 10 explains nothing by itself, so with no other record it
+ * counts only once it was past the `sane` one, and so was asked about already.
+ */
+export const onRecord = (others: number, stood: number, sane: number): number =>
+  others > 0 || stood > sane ? Math.max(others, stood) : 0;
+
 /** What is surprising about a line, a sentence each; none for an ordinary one. */
 export const doubtsAbout = (line: LineToDoubt): ReadonlyArray<string> => {
   const { name, quantity, each, value, most, dearest } = line;
@@ -125,7 +133,10 @@ export const tooMuchForOneLine = (quantity: number, price: number, value = quant
 /** One price of a quote: what it is for, and what it comes to. */
 export interface BreakToDoubt {
   readonly quantity: number;
-  /** The price quoted, and what the quote works out at; null for whoever may not see them. */
+  /**
+   * The price quoted, and what the quote works out at; null for whoever may not see them. What it
+   * works out at is null too when the costs behind it are only part of the real ones.
+   */
   readonly unitPrice: number | null;
   readonly calcUnitPrice: number | null;
   readonly total: number | null;

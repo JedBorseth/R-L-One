@@ -6,6 +6,7 @@ import {
   doubtsAbout,
   doubtsAboutBreak,
   encodeSaidYes,
+  onRecord,
   questionOf,
   tooMuchForOneLine,
   tooMuchOnQuote,
@@ -52,6 +53,13 @@ describe("what is asked about before a line is saved", () => {
     expect(doubtsAbout({ ...fresh, quantity: 1, each: 20_000, value: 20_000 })).toEqual([]);
   });
 
+  it("takes what a record stood at for a record only beside others, or when it was asked about", () => {
+    expect(onRecord(0, 10, 100_000)).toBe(0);
+    expect(onRecord(0, 400_000, 100_000)).toBe(400_000);
+    expect(onRecord(500, 10, 100_000)).toBe(500);
+    expect(onRecord(500, 50_000, 100_000)).toBe(50_000);
+  });
+
   it("multiplies the quantity by the price", () => {
     expect(
       doubtsAbout({ ...line, quantity: 4_000, each: 75, value: 300_000, dearest: 60, most: 4_000 }),
@@ -78,6 +86,14 @@ describe("a quote's prices", () => {
     expect(doubtsAboutBreak({ ...worked, unitPrice: 200, total: 100_000 })).toEqual([
       "$200.00 each for 500 is 100 times the $2.00 it works out at.",
     ]);
+  });
+
+  it("leaves an ordinary price alone when the costs say nothing of it", () => {
+    const partly = { ...worked, unitPrice: 90, calcUnitPrice: null, total: 45_000 };
+    expect(doubtsAboutBreak(partly)).toEqual([]);
+    expect(doubtsAboutBreak({ ...partly, unitPrice: 5_000, total: 2_500_000 })[0]).toContain(
+      "no price on record",
+    );
   });
 
   it("names the number that is too big, and the most it can be", () => {

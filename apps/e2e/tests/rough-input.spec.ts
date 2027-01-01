@@ -83,7 +83,10 @@ test("an order asks once about a quantity its item never had", async ({ page, re
   const quantity = line.getByLabel("Quantity", { exact: true });
   await quantity.fill("99999999999", { timeout: 30_000 });
   await quantity.blur();
-  await expect(line.getByRole("alert")).toContainText("10,000,000");
+  // The reason floats under the box, outside the line.
+  await expect(
+    page.getByRole("alert").filter({ hasText: "too big. The most is 10,000,000." }),
+  ).toBeVisible();
   await quantity.fill("40000");
   await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(15));
   const enter = page.getByRole("button", { name: "Enter order" });

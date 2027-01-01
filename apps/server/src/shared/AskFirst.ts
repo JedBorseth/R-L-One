@@ -5,12 +5,14 @@ import {
   doubtsAbout,
   doubtsAboutBreak,
   NeedsConfirming,
+  onRecord,
   type Quote,
   questionOf,
+  SANE,
   tooMuchForOneLine,
   ValidationFailed,
 } from "@rl-one/domain";
-import { storedOneTime } from "@rl-one/domain/quoting";
+import { storedOneTime, unpricedColumns } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -61,8 +63,7 @@ interface Standing {
 const NOTHING: Standing = { lines: [], charges: [] };
 
 /**
- * What a save made surprising: lines and charges that grew past what was there `before` it. A
- * line's own figures before, and those of the same item beside it, count as its record, so a
+ * What a save made surprising: lines and charges that grew past what was there `before` it, so a
  * date changed on a big line never asks again.
  */
 const doubtsOf = (before: Standing, after: Standing, seesMoney: boolean) => {
@@ -80,8 +81,12 @@ const doubtsOf = (before: Standing, after: Standing, seesMoney: boolean) => {
       each: seesMoney ? line.each : null,
       value: seesMoney ? line.value : null,
       // Only what went up is held against what there was.
-      most: more ? Math.max(line.most, ...same.map((b) => b.quantity)) : line.quantity,
-      dearest: dearer ? Math.max(line.dearest, ...same.map((b) => b.each)) : line.each,
+      most: more
+        ? onRecord(line.most, Math.max(0, ...same.map((b) => b.quantity)), SANE.quantity)
+        : line.quantity,
+      dearest: dearer
+        ? onRecord(line.dearest, Math.max(0, ...same.map((b) => b.each)), SANE.priceEach)
+        : line.each,
     });
   });
   const left = before.charges.map((c) => c.amount);
@@ -179,14 +184,27 @@ const oversIn = (value: unknown): ReadonlyArray<number> =>
 
 /** What a save made surprising on a quote; a price already asked about isn't again. */
 const doubtsOnQuote = (before: Quote, after: Quote, seesMoney: boolean) => {
-  const shown = (b: Quote["breaks"][number]) =>
-    seesMoney ? b : { ...b, unitPrice: null, calcUnitPrice: null, total: null };
+  const shown = (quote: Quote) => {
+    const unpriced = unpricedColumns(quote.results).map((c) => c.qty);
+    // A Custom quote's costs are typed by hand, often only some of them, and a board with no
+    // price is left out: the typed price is then the real one, and what it works out at isn't.
+    const partly = (quantity: number) =>
+      quote.quoteType === "custom" || unpriced.includes(quantity);
+    return (b: Quote["breaks"][number]) => {
+      if (!seesMoney) return { ...b, unitPrice: null, calcUnitPrice: null, total: null };
+      return partly(b.quantity) ? { ...b, calcUnitPrice: null } : b;
+    };
+  };
+  const highest = Math.max(0, ...before.breaks.map((b) => b.unitPrice ?? 0));
   const prices = after.breaks.flatMap((b) => {
-    const doubts = doubtsAboutBreak(shown(b));
+    const now = shown(after)(b);
+    // A price the quote already had, at another quantity now, is no new one.
+    const moved = (b.unitPrice ?? 0) <= highest;
+    const doubts = doubtsAboutBreak(moved ? { ...now, calcUnitPrice: null } : now);
     const was = before.breaks.find((old) => old.quantity === b.quantity);
     const asked =
       was !== undefined &&
-      doubtsAboutBreak(shown(was)).length >= doubts.length &&
+      doubtsAboutBreak(shown(before)(was)).length >= doubts.length &&
       (b.unitPrice ?? 0) <= (was.unitPrice ?? 0) * 2;
     return asked ? [] : doubts;
   });
