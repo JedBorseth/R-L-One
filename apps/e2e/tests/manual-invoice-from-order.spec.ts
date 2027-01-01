@@ -95,3 +95,39 @@ test("fills a manual invoice from an open order and bills its lines ahead of shi
     timeout: 20_000,
   });
 });
+
+test("a refused manual invoice shows why on a laptop, and again after scrolling away", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const { code, orderNo } = await newOrder(request);
+  await page.goto("/invoices");
+  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await openManualInvoice(page);
+  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
+  await chooseInvoiceCustomer(page, dialog, code);
+  await dialog.getByRole("combobox", { name: "Our order no." }).click();
+  await page.getByRole("option", { name: new RegExp(`^${orderNo}`) }).click();
+
+  // The form is longer than the window, and its buttons stay in sight under it.
+  const create = dialog.getByRole("button", { name: /invoice$/ });
+  const refusal = dialog.getByRole("alert").filter({ hasText: "2,000 left to invoice" });
+  await dialog.getByLabel("Quantity, line 1").fill("2500");
+  await create.click();
+  await expect(refusal).toBeInViewport({ ratio: 1 });
+
+  // Pressed again from the top of the form, with nothing changed.
+  const top = dialog.getByLabel("Invoice date");
+  await top.scrollIntoViewIfNeeded();
+  await expect(refusal).not.toBeInViewport();
+  await create.click();
+  await expect(refusal).toBeInViewport({ ratio: 1 });
+
+  // Changed, it goes; refused again, it is back in sight.
+  await dialog.getByLabel("Quantity, line 1").fill("2600");
+  await expect(refusal).toHaveCount(0);
+  await top.scrollIntoViewIfNeeded();
+  await create.click();
+  await expect(refusal).toBeInViewport({ ratio: 1 });
+});
