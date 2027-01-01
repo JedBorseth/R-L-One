@@ -53,7 +53,7 @@ async function onTheClock(
     kind,
     operatorCode,
   });
-  return { ...job, first: first!, step, timer, operator };
+  return { ...job, first: first!, step, timer, operator, operatorCode };
 }
 
 const openTablet = (page: Page, machineCode: string) => page.goto(`/floor?machine=${machineCode}`);
@@ -114,7 +114,8 @@ test("a setup clock left running is asked about before its time is booked", asyn
   const panel = page.getByRole("region", { name: "Running timer" });
   await expect(panel.getByRole("heading")).toHaveText("Run");
   await expect(page.getByRole("timer")).toHaveText(/^00:\d\d$/);
-  expect((await jobOf(request, woNo)).bookings).toMatchObject([{ setupHours: 0.75 }]);
+  const { bookings } = await jobOf(request, woNo);
+  expect(bookings.reduce((sum, b) => sum + b.setupHours, 0)).toBeCloseTo(0.75, 2);
 });
 
 test("a run another screen booked says who booked how many, and books nothing more", async ({
@@ -137,4 +138,148 @@ test("a run another screen booked says who booked how many, and books nothing mo
   await expect(dialog.getByRole("button", { name: "Stop and book" })).toBeDisabled();
   await dialog.getByRole("button", { name: "Close", exact: true }).last().click();
   expect((await jobOf(request, woNo)).bookings).toHaveLength(1);
+});
+
+/** A time as the office types it: the plant's clock, 7 hours behind UTC. */
+const typed = (at: Date) => new Date(at.getTime() - 7 * 3_600_000).toISOString().slice(0, 16);
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+
+test("the office is asked before a clock is made, or booked, far too long", async ({
+  page,
+  request,
+}) => {
+  const { woNo, step } = await onTheClock(request, { kind: "setup" });
+  await page.goto(`/production/${woNo}`);
+  const row = page.getByRole("listitem", { name: `${step.machineCode}, job ${woNo}` });
+  const dialog = page.getByRole("dialog");
+  const question = dialog.getByRole("alert");
+
+  // A year back is no start at all; yesterday's might be.
+  await row.getByRole("button", { name: "Correct" }).click({ timeout: 30_000 });
+  await dialog.getByLabel("Started at").fill(typed(hoursAgo(365 * 24)));
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(question).toContainText("hours ago: check the date and the year");
+  await dialog.getByLabel("Started at").fill(typed(hoursAgo(20)));
+  await expect(dialog).toContainText(/The clock then reads 20 h/);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(question).toContainText(/That is 20 h.* of setup/);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await question.getByRole("button", { name: "Yes, save it" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toContainText("left running?");
+
+  // Stopping it says what it books, and asks; a stop next year is refused.
+  await row.getByRole("button", { name: "Stop" }).click();
+  await expect(dialog.getByRole("status", { name: "Time to book" })).toContainText(/^Books 20 h/);
+  await dialog.getByRole("button", { name: "Stop and book" }).click();
+  await expect(question).toContainText(/That is 20 h.* of setup/);
+  await dialog.getByLabel("Stopped at").fill(typed(hoursAgo(-365 * 24)));
+  await dialog.getByRole("button", { name: "Stop and book" }).click();
+  await expect(question).toContainText("cannot stop in the future");
+  expect((await jobOf(request, woNo)).bookings).toHaveLength(0);
+
+  // It really ended an hour after it started.
+  await dialog.getByLabel("Stopped at").fill(typed(hoursAgo(19)));
+  await expect(dialog.getByRole("status", { name: "Time to book" })).toContainText(/^Books 1 h/);
+  await dialog.getByRole("button", { name: "Stop and book" }).click();
+  await expect(dialog).toBeHidden();
+  const { bookings } = await jobOf(request, woNo);
+  expect(bookings.reduce((sum, b) => sum + b.setupHours, 0)).toBeCloseTo(1, 1);
+});
+
+test("a start put back over hours already booked there is asked about", async ({
+  page,
+  request,
+}) => {
+  const { woNo, step, timer, operatorCode } = await onTheClock(request, { kind: "setup" });
+  await rpc(request, "updateTimer", { timerId: timer.id, startedAt: hoursAgo(1).toISOString() });
+  await rpc(request, "stopTimer", { timerId: timer.id });
+  await rpc(request, "startTimer", {
+    machineCode: step.machineCode,
+    operationId: step.id,
+    kind: "run",
+    operatorCode,
+  });
+  await page.goto(`/production/${woNo}`);
+  const row = page.getByRole("listitem", { name: `${step.machineCode}, job ${woNo}` });
+  const dialog = page.getByRole("dialog");
+  await row.getByRole("button", { name: "Correct" }).click({ timeout: 30_000 });
+  await dialog.getByLabel("Started at").fill(typed(hoursAgo(1.5)));
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    `counted after that start, on job ${woNo}: those hours would be booked twice.`,
+  );
+  await dialog.getByRole("button", { name: "Yes, save it" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row.getByRole("timer")).toHaveText(/^1:3\d:\d\d$/);
+});
+
+test("work made before its job was raised is asked about", async ({ page, request }) => {
+  const { woNo, code } = await newJob(request);
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operator",
+    code: `ZZOP${code.slice(-4)}`,
+    description: `ZZ Operator ${code}`,
+  });
+  await page.goto(`/production/${woNo}`);
+  await page.getByRole("button", { name: "Book production" }).first().click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Operator" }).click();
+  await page.getByRole("option", { name: `ZZ Operator ${code}` }).click();
+  await dialog.getByRole("spinbutton", { name: "Good" }).fill("10");
+  // A part of the run: nothing goes to stock with it.
+  await dialog.getByRole("checkbox", { name: "Operation complete" }).click();
+  await dialog.getByLabel("Made on").fill(typed(hoursAgo(365 * 24)).slice(0, 10));
+  await dialog.getByRole("button", { name: "Book", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText(`is before job ${woNo} was raised`);
+  expect((await jobOf(request, woNo)).bookings).toHaveLength(0);
+  await dialog.getByRole("button", { name: "Yes, save it" }).click();
+  await expect(dialog).toBeHidden();
+  expect((await jobOf(request, woNo)).bookings).toHaveLength(1);
+});
+
+test("a clock on since yesterday has no time filled in, and what was booked is said clear of the controls", async ({
+  page,
+  request,
+}) => {
+  const { woNo, step, timer } = await onTheClock(request, { kind: "run" });
+  await rpc(request, "updateTimer", { timerId: timer.id, startedAt: hoursAgo(20).toISOString() });
+  await openTablet(page, step.machineCode);
+  await page.getByRole("button", { name: "Stop" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Did the run really take 20 h?");
+  await expect(dialog.getByRole("button", { name: "Book", exact: true })).toBeDisabled();
+  await dialog.getByRole("button", { name: "1", exact: true }).click();
+  await dialog.getByRole("button", { name: "Next, with 1 h" }).click();
+  await dialog.getByRole("textbox", { name: "Good" }).fill("36");
+  await dialog.getByRole("button", { name: "Stop and book" }).click();
+  await expect(dialog).toBeHidden();
+
+  for (const viewport of [
+    { width: 1180, height: 820 },
+    { width: 800, height: 1280 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const said = page.getByRole("status", { name: "Just done" });
+    await expect(said).toContainText(`Booked 36 good on job ${woNo}`);
+    const box = (await said.boundingBox())!;
+    for (const other of [
+      page.getByRole("button", { name: "Search", exact: true }),
+      page.getByRole("complementary", { name: "Controls" }),
+    ]) {
+      const its = (await other.boundingBox())!;
+      const apart =
+        box.y + box.height <= its.y + 1 ||
+        its.y + its.height <= box.y + 1 ||
+        box.x + box.width <= its.x + 1 ||
+        its.x + its.width <= box.x + 1;
+      expect(apart, `the notice covers ${other}`).toBe(true);
+    }
+  }
+  await page
+    .getByRole("status", { name: "Just done" })
+    .getByRole("button", { name: "Print tag" })
+    .click();
+  await expect(page.getByRole("dialog")).toBeVisible();
 });

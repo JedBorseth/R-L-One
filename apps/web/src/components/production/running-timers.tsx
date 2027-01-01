@@ -1,5 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  BOOKED_TIME,
+  InvalidState,
   type ProductionTimer,
   plantInstant,
   plantMinute,
@@ -7,15 +9,23 @@ import {
   type TimerKind,
 } from "@rl-one/domain";
 import { ClientOnly, Link } from "@tanstack/react-router";
+import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
 import { kindLabel, kindTone, pauseLabel, timerLabel } from "@/components/floor/kinds";
-import { formatClock, lastKnown, useCatchUp, useTimerClock } from "@/components/floor/live";
+import {
+  formatClock,
+  lastKnown,
+  serverNow,
+  useCatchUp,
+  useTimerClock,
+} from "@/components/floor/live";
 import { FORGOTTEN_SECONDS } from "@/components/floor/long-clock";
 import { Refusal } from "@/components/refusal";
+import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -50,6 +60,7 @@ import {
   wasteReasonsAtom,
   worksOrderQuery,
 } from "@/rpc/production";
+import { clockDoubt, clockText } from "./clock-hours";
 import { formatDateTime } from "./job-detail-tables";
 import { completePayload, isComplete, shortOfPlan } from "./operation-complete";
 import { describeFailure } from "./status";
@@ -69,7 +80,12 @@ export function RunningTimers({ woNo }: { readonly woNo?: number }) {
   );
 }
 
-type Action = { readonly kind: "stop" | "correct" | "discard"; readonly timer: ProductionTimer };
+type Action = {
+  readonly kind: "stop" | "correct" | "discard";
+  readonly timer: ProductionTimer;
+  /** When the timer was read, for its clock now. */
+  readonly fetchedAt: number;
+};
 
 function RunningTimersPanel({ woNo }: { readonly woNo?: number }) {
   useCatchUp(runningTimersAtom);
@@ -92,7 +108,7 @@ function RunningTimersPanel({ woNo }: { readonly woNo?: number }) {
                 timer={timer}
                 fetchedAt={known.fetchedAt}
                 showJob={woNo === undefined}
-                onAction={(kind) => setAction({ kind, timer })}
+                onAction={(kind) => setAction({ kind, timer, fetchedAt: known.fetchedAt })}
               />
             ))}
           </ul>
@@ -100,8 +116,8 @@ function RunningTimersPanel({ woNo }: { readonly woNo?: number }) {
       )}
       <Dialog open={action !== null} onOpenChange={(open) => !open && close()}>
         <DialogContent>
-          {action?.kind === "stop" && <StopForm timer={action.timer} onDone={close} />}
-          {action?.kind === "correct" && <CorrectForm timer={action.timer} onDone={close} />}
+          {action?.kind === "stop" && <StopForm {...action} onDone={close} />}
+          {action?.kind === "correct" && <CorrectForm {...action} onDone={close} />}
           {action?.kind === "discard" && <DiscardForm timer={action.timer} onDone={close} />}
         </DialogContent>
       </Dialog>
@@ -181,6 +197,7 @@ function FormShell({
   title,
   timer,
   error,
+  notice,
   onSubmit,
   onCancel,
   children,
@@ -191,6 +208,8 @@ function FormShell({
   readonly title: string;
   readonly timer: ProductionTimer;
   readonly error: string | null;
+  /** The question a doubtful save is asked (`useSure`). */
+  readonly notice?: ReactNode;
   readonly onSubmit: () => void;
   readonly onCancel: () => void;
   readonly children?: ReactNode;
@@ -215,6 +234,7 @@ function FormShell({
       </DialogHeader>
       {children}
       <Refusal message={error} />
+      {notice}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
@@ -285,7 +305,20 @@ interface FormProps {
   readonly onDone: () => void;
 }
 
-function StopForm({ timer, onDone }: FormProps) {
+interface ClockFormProps extends FormProps {
+  readonly fetchedAt: number;
+}
+
+/** The job's step a timer is on, for what was planned. */
+const useStep = (timer: ProductionTimer) => {
+  const job = lastKnown(useAtomValue(worksOrderQuery(timer.woNo)))?.value;
+  return { job, op: job?.operations.find((o) => o.id === timer.operationId) ?? null };
+};
+
+/** A stop further ahead than this is refused, so no hours are shown for it. */
+const FUTURE_SLACK_MS = 5 * 60_000;
+
+function StopForm({ timer, fetchedAt, onDone }: ClockFormProps) {
   const stop = useAtomSet(stopTimerAtom, { mode: "promiseExit" });
   const wasteReasons = AsyncResult.getOrElse(useAtomValue(wasteReasonsAtom), () => []);
   const isRun = timer.kind === "run";
@@ -300,7 +333,8 @@ function StopForm({ timer, onDone }: FormProps) {
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const job = lastKnown(useAtomValue(worksOrderQuery(timer.woNo)))?.value;
+  const sure = useSure();
+  const { job, op } = useStep(timer);
   const last = job?.operations.every((o) => o.seq <= timer.seq) ?? false;
   // A setup or downtime timer makes nothing, so it finishes nothing unless somebody says so.
   const goodQty = isRun ? Number(good || 0) : 0;
@@ -309,6 +343,16 @@ function StopForm({ timer, onDone }: FormProps) {
   const complete = chosen ?? (!counted || isComplete(null, goodQty));
   const short = counted && complete ? shortOfPlan(timer, goodQty) : null;
 
+  // Left alone it stops now: as the form opened, so the question stays the one that was answered.
+  const [now] = useState(() => serverNow(timer, fetchedAt));
+  const moved = stoppedAt !== openedAt;
+  const until = moved ? plantInstant(stoppedAt) : now;
+  const clock =
+    until === null || until.getTime() > now.getTime() + FUTURE_SLACK_MS
+      ? null
+      : { timer, kind: timer.kind, startedAt: timer.startedAt, until };
+  const books = clock && clockText(clock, moved);
+
   const submit = async () => {
     const scrapQty = Number(scrap || 0);
     if (isRun && good.trim() === "") {
@@ -316,11 +360,13 @@ function StopForm({ timer, onDone }: FormProps) {
       return;
     }
     // Left alone, it stops now, to the second.
-    const at = stoppedAt === openedAt ? undefined : plantInstant(stoppedAt);
+    const at = moved ? until : undefined;
     if (at === null) {
       setError("Enter when it stopped.");
       return;
     }
+    setError(null);
+    if (!sure.ask(clock && clockDoubt(clock, moved, op))) return;
     setBusy(true);
     setError(null);
     const exit = await stop({
@@ -355,6 +401,7 @@ function StopForm({ timer, onDone }: FormProps) {
       title="Stop timer"
       timer={timer}
       error={error}
+      notice={sure.notice}
       onSubmit={submit}
       onCancel={onDone}
       submit="Stop and book"
@@ -398,6 +445,11 @@ function StopForm({ timer, onDone }: FormProps) {
           onChange={(e) => setStoppedAt(e.target.value)}
           hint="Change it when the machine stopped earlier than now."
         />
+        {books !== null && (
+          <p role="status" aria-label="Time to book" className="-mt-2 text-sm font-medium">
+            Books {books}.
+          </p>
+        )}
         <label htmlFor="stop-complete" className="flex items-center gap-2 text-sm">
           <Checkbox
             id="stop-complete"
@@ -432,7 +484,7 @@ const kindOptions = (["setup", "run", "down"] as const).map((value) => ({
   label: kindLabel[value],
 }));
 
-function CorrectForm({ timer, onDone }: FormProps) {
+function CorrectForm({ timer, fetchedAt, onDone }: ClockFormProps) {
   const update = useAtomSet(updateTimerAtom, { mode: "promiseExit" });
   const operators = AsyncResult.getOrElse(useAtomValue(operatorsAtom), () => []);
   const reasons = AsyncResult.getOrElse(useAtomValue(downtimeReasonsAtom), () => []);
@@ -444,14 +496,30 @@ function CorrectForm({ timer, onDone }: FormProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const sure = useSure();
+  const { op } = useStep(timer);
+  const [now] = useState(() => serverNow(timer, fetchedAt));
+  /** The start the server said lies over time already counted, and what it said. */
+  const [clash, setClash] = useState<{ readonly startedAt: string; readonly said: string } | null>(
+    null,
+  );
+  const moved = startedAt !== original;
+  const start = moved ? plantInstant(startedAt) : timer.startedAt;
+  const clock = start === null ? null : { timer, kind, startedAt: start, until: now };
+  const counts = clock && clockText(clock, moved);
+
   const submit = async () => {
-    const at = startedAt === original ? undefined : plantInstant(startedAt);
+    const at = moved ? start : undefined;
     if (at === null) {
       setError("Enter when it started.");
       return;
     }
-    setBusy(true);
     setError(null);
+    const doubt = moved && clock ? clockDoubt(clock, moved, op) : null;
+    const over = clash !== null && clash.startedAt === startedAt ? clash.said : null;
+    const question = (said: string | null) => [doubt, said].filter(Boolean).join(" ") || null;
+    if (!sure.ask(question(over))) return;
+    setBusy(true);
     const exit = await update({
       payload: {
         timerId: timer.id,
@@ -459,11 +527,19 @@ function CorrectForm({ timer, onDone }: FormProps) {
         operatorCode: operator,
         ...(kind === "down" ? { downtimeReasonCode: reason === NONE ? null : reason } : {}),
         ...(at ? { startedAt: at } : {}),
+        ...(over !== null ? { overBooked: true } : {}),
       },
       reactivityKeys: timerKeys,
     });
     setBusy(false);
     if (Exit.isFailure(exit)) {
+      const failure = Cause.squash(exit.cause);
+      if (failure instanceof InvalidState && failure.entity === BOOKED_TIME) {
+        const said = describeFailure(exit);
+        setClash({ startedAt, said });
+        sure.ask(question(said));
+        return;
+      }
       setError(describeFailure(exit));
       return;
     }
@@ -476,6 +552,7 @@ function CorrectForm({ timer, onDone }: FormProps) {
       title="Correct timer"
       timer={timer}
       error={error}
+      notice={sure.notice}
       onSubmit={submit}
       onCancel={onDone}
       submit="Save"
@@ -507,6 +584,7 @@ function CorrectForm({ timer, onDone }: FormProps) {
           type="datetime-local"
           value={startedAt}
           onChange={(e) => setStartedAt(e.target.value)}
+          {...(counts === null ? {} : { hint: `The clock then reads ${counts}.` })}
         />
       </div>
     </FormShell>

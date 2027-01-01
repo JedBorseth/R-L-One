@@ -133,6 +133,7 @@ import {
   JOB_CAD_READY_JSON,
   JOB_HOLD_JSON,
   JOB_ORDER_NO,
+  JOB_RAISED_ON,
   JOB_RUSH,
   JOB_SAMPLE_JSON,
   JOB_SAMPLE_NOTES,
@@ -2516,7 +2517,8 @@ export class WorksOrderRepo extends Context.Service<
                  o.run_speed::float8 AS "runSpeed",
                  ${sql.literal(JOB_STEP_JSON)} AS step, ${sql.literal(JOB_SAMPLE_JSON)} AS sample,
                  ${sql.literal(JOB_HOLD_JSON)} AS hold,
-                 ${sql.literal(JOB_CAD_READY_JSON)} AS "cadReady", ${sql.literal(JOB_RUSH)} AS rush
+                 ${sql.literal(JOB_CAD_READY_JSON)} AS "cadReady", ${sql.literal(JOB_RUSH)} AS rush,
+                 ${sql.literal(JOB_RAISED_ON)} AS "raisedOn"
           FROM job_operations o
           JOIN works_orders w ON w.wo_no = o.wo_no
           ${sql.literal(WORKS_ORDER_JOINS)}

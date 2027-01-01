@@ -42,7 +42,8 @@ If the machine before yours is finished and made fewer than planned, the button 
 came** instead of the planned number, and booking them all counts as done. Scrap counts too: good
 and scrap that together come to all there was picks **Done** for you.
 
-When the run made good boxes, the tablet then offers **Print tag** for 30 seconds: press it to
+What was booked is then said at the bottom of the list, clear of the clock and **Search**. When the
+run made good boxes it offers **Print tag** there for 30 seconds: press it to
 print [production tags](production-tags.md) for the pallets you just made. Missed it? **Print
 production tag** is on the finished job too.
 
@@ -68,8 +69,10 @@ book it. The reason goes in the booking's notes, where the office sees it.
 When a clock has run far longer than planned, past a full shift, or overnight for more than 8
 hours, the tablet asks before it books the time: "Did the setup really take 6 h 20 min?" Type how long it
 really took, or press **As planned** or **The clock**. The button says what will be booked
-("Book 45 min"). The next clock still starts now. **Stop for now** does not ask.
-Running past midnight on a night shift is not asked about by itself.
+("Book 45 min"). After more than 12 hours no time is filled in: type it, or press **The clock** if
+it is right. The next clock still starts now. **Stop for now** does not ask.
+Running past midnight on a night shift is not asked about by itself. The hours before midnight are
+booked on that day and the rest on the next, and the count on the day you stop.
 
 ## Another screen already booked it
 

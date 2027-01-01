@@ -413,6 +413,9 @@ export const HoldTimerInput = Schema.Struct({
 });
 export type HoldTimerInput = typeof HoldTimerInput.Type;
 
+/** The `entity` of the refusal a start over time already counted meets: a question, not a no. */
+export const BOOKED_TIME = "BookedTime";
+
 /** Put a running timer right; omitted fields keep their value. */
 export const UpdateTimerInput = Schema.Struct({
   timerId: RowId,
@@ -421,6 +424,11 @@ export const UpdateTimerInput = Schema.Struct({
   /** Cleared by itself when the timer is no longer downtime. */
   downtimeReasonCode: Schema.optionalKey(Schema.NullOr(Code)),
   startedAt: Schema.optionalKey(Schema.Date),
+  /**
+   * Somebody was told the new start lies over time already counted on the machine, and it is
+   * right. Without it such a start is refused (`InvalidState` of `BOOKED_TIME`).
+   */
+  overBooked: Schema.optionalKey(Schema.Boolean),
 });
 export type UpdateTimerInput = typeof UpdateTimerInput.Type;
 

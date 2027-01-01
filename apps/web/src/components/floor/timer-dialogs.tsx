@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type FloorJob,
   type JobSheet,
+  LIMITS,
   MAX_TIMER_HELPERS,
   PauseReason,
   type ProductionTimer,
@@ -25,6 +26,7 @@ import { countDoubt, countOver, OVER_REASONS, overReasonText } from "./count-che
 import { floorBookingWarning } from "./job-flags";
 import { kindLabel, pauseReasonLabel } from "./kinds";
 import { lastKnown } from "./live";
+import { FORGOTTEN_SECONDS } from "./long-clock";
 import { minutesText } from "./pace";
 import { Alert, bigButton, ChoiceButtons, FloorDialog, Keypad, NumberField } from "./touch";
 
@@ -353,8 +355,9 @@ export function StopRunDialog({
   );
 }
 
-/** Hours and minutes typed, as minutes; null when they are not a time. */
+/** Hours and minutes typed, as minutes; null when they are not a time, or nothing is typed. */
 const typedMinutes = (hours: string, minutes: string): number | null => {
+  if (hours === "" && minutes === "") return null;
   const h = Number(hours || 0);
   const m = Number(minutes || 0);
   return Number.isInteger(h) && Number.isInteger(m) ? h * 60 + m : null;
@@ -362,7 +365,8 @@ const typedMinutes = (hours: string, minutes: string): number | null => {
 
 /**
  * Asked when a clock that looks forgotten is stopped (`longClock`), before anything is booked:
- * the time it is about to book, to accept or to put right.
+ * the time it is about to book, to accept or to put right. Longer than a shift is hardly ever
+ * right, so then nothing is filled in: the time is typed, or the clock's picked on purpose.
  */
 export function ClockTimeDialog({
   timer,
@@ -389,8 +393,9 @@ export function ClockTimeDialog({
   readonly onAnswer: (minutes: number | null) => void;
 }) {
   const counted = Math.floor(seconds / 60);
-  const [hours, setHours] = useState(String(Math.floor(counted / 60)));
-  const [minutes, setMinutes] = useState(String(counted % 60));
+  const forgotten = seconds > FORGOTTEN_SECONDS;
+  const [hours, setHours] = useState(forgotten ? "" : String(Math.floor(counted / 60)));
+  const [minutes, setMinutes] = useState(forgotten ? "" : String(counted % 60));
   const [field, setField] = useState<"hours" | "minutes">("hours");
   // The first key pressed in a field starts it over: the clock's figure is there to be replaced.
   const [fresh, setFresh] = useState(true);
@@ -462,14 +467,17 @@ export function ClockTimeDialog({
                 As planned: {minutesText(plannedMinutes)}
               </Button>
             )}
-            <Button
-              type="button"
-              variant="secondary"
-              className={cn(bigButton, "h-14 flex-1 px-4")}
-              onClick={() => put(counted)}
-            >
-              The clock: {minutesText(counted)}
-            </Button>
+            {/* Past this no booking can take it. */}
+            {counted <= LIMITS.hours * 60 && (
+              <Button
+                type="button"
+                variant="secondary"
+                className={cn(bigButton, "h-14 flex-1 px-4")}
+                onClick={() => put(counted)}
+              >
+                The clock: {minutesText(counted)}
+              </Button>
+            )}
           </div>
           {tooLong && (
             <Alert>

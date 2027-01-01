@@ -20,7 +20,6 @@ import {
   WrenchIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { describeFailure } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -43,6 +42,7 @@ import { formatClock, lastKnown, serverNow, timerClock, useTimerClock } from "./
 import { longClock } from "./long-clock";
 import { minutesText, runPace, setupPace } from "./pace";
 import { BookedHours, Rail, RailButtons } from "./rail";
+import type { Said } from "./said";
 import {
   AddCountDialog,
   ClockTimeDialog,
@@ -65,20 +65,6 @@ const wasRefused = (exit: Exit.Failure<unknown, unknown>) => {
     ["InvalidState", "ValidationFailed", "NotFound"].includes(String(failure._tag))
   );
 };
-
-/** At the top, clear of the buttons; with a button to press when there is one. */
-const say = (message: string, action?: { readonly label: string; readonly onClick: () => void }) =>
-  toast.success(message, {
-    position: "top-center",
-    className: "!text-lg !py-4",
-    ...(action
-      ? {
-          action,
-          duration: 30_000,
-          classNames: { actionButton: "!h-14 !rounded-xl !px-6 !text-lg !font-semibold" },
-        }
-      : {}),
-  });
 
 /** A timer can be thrown away on the tablet for this long; after that the office does it. */
 const MISTAKE_SECONDS = 300;
@@ -144,6 +130,7 @@ export function RunningRail({
   onHandedOver,
   onChanged,
   onPaused,
+  onSaid,
   onOfferTag,
   onAsking,
 }: {
@@ -170,6 +157,8 @@ export function RunningRail({
   readonly onChanged: (left: boolean, booked: number) => void;
   /** It was paused or resumed: still on the machine. */
   readonly onPaused: () => void;
+  /** What a button did, for the machine's screen to say once this clock is gone. */
+  readonly onSaid: (said: Said) => void;
   /** A count was booked: offer production tags for it (Trello card 103). */
   readonly onOfferTag?: ((quantity: number) => void) | undefined;
   /** A dialog opened or closed: what is typed in it outlives a change from another screen. */
@@ -311,21 +300,22 @@ export function RunningRail({
     const booked = exit.value.booking?.goodQty ?? q?.goodQty ?? 0;
     if (options.next?.operator) {
       onHandedOver(options.next.operator);
-      say(
-        `${options.next.operator.description || options.next.operator.code} has taken over job ${timer.woNo}`,
-      );
+      onSaid({
+        message: `${options.next.operator.description || options.next.operator.code} has taken over job ${timer.woNo}`,
+      });
     }
     onChanged(exit.value.next === null && options.finished === true, booked);
     if (q && q.goodQty + q.scrapQty > 0) {
       // Offers the production tags for what came off, with the quantity in (Trello card 103).
-      say(
-        `Booked ${formatInteger(booked)} good on job ${timer.woNo}`,
-        booked > 0 && onOfferTag
-          ? { label: "Print tag", onClick: () => onOfferTag(booked) }
-          : undefined,
-      );
+      onSaid({
+        message: `Booked ${formatInteger(booked)} good on job ${timer.woNo}`,
+        action:
+          booked > 0 && onOfferTag
+            ? { label: "Print tag", onClick: () => onOfferTag(booked) }
+            : undefined,
+      });
     } else if (!options.next) {
-      say(`${kindLabel[timer.kind]} stopped on job ${timer.woNo}`);
+      onSaid({ message: `${kindLabel[timer.kind]} stopped on job ${timer.woNo}` });
     }
   };
 
@@ -346,7 +336,9 @@ export function RunningRail({
     setAsk(null);
     if (action === "hold") {
       onChanged(false, 0);
-      say(`${kindLabel[timer.kind]} stopped for now on job ${timer.woNo}; its time is kept`);
+      onSaid({
+        message: `${kindLabel[timer.kind]} stopped for now on job ${timer.woNo}; its time is kept`,
+      });
     } else onPaused();
   };
   const pause = (reason: PauseReason | null) =>

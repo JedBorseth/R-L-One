@@ -25,7 +25,11 @@ const shown = (at: Date) => {
 
 interface Job {
   readonly operations: ReadonlyArray<{ readonly id: number }>;
-  readonly bookings: ReadonlyArray<{ readonly bookedAt: string; readonly runHours: number }>;
+  readonly bookings: ReadonlyArray<{
+    readonly bookedAt: string;
+    readonly goodQty: number;
+    readonly runHours: number;
+  }>;
 }
 
 test("a device in another time zone shows and takes the plant's times", async ({
@@ -68,19 +72,30 @@ test("a device in another time zone shows and takes the plant's times", async ({
   await dialog.getByRole("checkbox", { name: "Operation complete" }).click();
   await dialog.getByRole("button", { name: "Stop and book" }).click();
   await expect(dialog).toBeHidden();
-  const [booking] = (await job()).bookings;
+  // Started before the plant's midnight and stopped after it, each day has its own booking.
+  const { bookings } = await job();
+  const booking = bookings.find((b) => b.goodQty === 40);
   expect(new Date(booking!.bookedAt)).toEqual(stopped);
-  expect(booking!.runHours).toBeCloseTo(1.5, 2);
+  expect(bookings.reduce((sum, b) => sum + b.runHours, 0)).toBeCloseTo(1.5, 2);
   const booked = page.getByRole("row").filter({ hasText: operatorCode });
-  await expect(booked).toContainText(shown(stopped));
+  await expect(booked).toHaveCount(bookings.length);
+  await expect(booked.filter({ hasText: shown(stopped) })).toBeVisible();
   const status = page.locator('[data-col="status"]').filter({ hasText: "Started" });
   await expect(status).toBeVisible();
 
   // Taken back to nothing: the correction says who made it, and the step has not started.
-  await page.getByRole("button", { name: /^Edit booking of/ }).click();
-  await dialog.getByRole("spinbutton", { name: "Good" }).fill("0");
-  await dialog.getByRole("spinbutton", { name: "Run hours" }).fill("0");
-  await dialog.getByRole("button", { name: "Save correction" }).click();
-  await expect(page.getByRole("row").filter({ hasText: "Corrected by" })).toContainText("-40");
+  for (const { bookedAt } of bookings) {
+    await booked
+      .filter({ hasText: shown(new Date(bookedAt)) })
+      .getByRole("button", { name: /^Edit booking of/ })
+      .click();
+    await dialog.getByRole("spinbutton", { name: "Good" }).fill("0");
+    await dialog.getByRole("spinbutton", { name: "Run hours" }).fill("0");
+    await dialog.getByRole("button", { name: "Save correction" }).click();
+    await expect(dialog).toBeHidden();
+  }
+  await expect(
+    page.getByRole("row").filter({ hasText: "Corrected by" }).filter({ hasText: "-40" }),
+  ).toBeVisible();
   await expect(status).toBeHidden();
 });
