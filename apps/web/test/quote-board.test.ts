@@ -1,7 +1,14 @@
 import { ConversionBoard, type ConversionPricedBy, type PriceBook } from "@rl-one/domain";
 import { DEFAULT_SETTINGS, makeBoardPricer } from "@rl-one/domain/quoting";
 import { describe, expect, it } from "vitest";
-import { boardDifference, pricedFor } from "../src/components/quotes/convert-board.ts";
+import {
+  boardDifference,
+  innerBoardDifference,
+  itemBoardDifference,
+  pieceBoardDifference,
+  pricedFor,
+  pricedOnText,
+} from "../src/components/quotes/convert-board.ts";
 import { gradeChangeText, withFlute } from "../src/components/quotes/flute-change.ts";
 
 const grade = (key: string, wall: "SW" | "DW", flutes: ReadonlyArray<string>, price: number) => ({
@@ -113,6 +120,36 @@ describe("the board an item is set up with", () => {
     // Sheets on hand are not bought for the job.
     const onHand = new ConversionBoard({ ...bought, kind: "stock" });
     expect(says(from("ZZOTHER"), true, onHand)).toBeNull();
+  });
+
+  it("is one rule for an item, its pieces and its sleeve, ordered or rebuilt", () => {
+    const pricedBy = [from("ZZOTHER", 1), from("ZZMILL", 2)];
+    const ref = [{ kind: "supplier" as const, id: bought.id }];
+    const about = { boardLabel: "32 ECT C", boardRequired: true, pricedBy };
+    const item = { ...about, rollGrade: null, suggestedBoard: null };
+    const part = { ...about, matchingBoards: ref };
+    const other = /priced on ZZOTHER, and this buys from ZZ Mill/;
+    // Without a quantity ordered (a rebuild), the first one says who was priced.
+    expect(itemBoardDifference(item, bought)).toMatch(other);
+    expect(pieceBoardDifference(part, bought)).toMatch(other);
+    expect(innerBoardDifference(part, bought)).toMatch(other);
+    expect(itemBoardDifference(item, bought, 2)).toBeNull();
+    expect(pieceBoardDifference(part, bought, 2)).toBeNull();
+    expect(innerBoardDifference(part, bought, 2)).toBeNull();
+    // A board that is not the quoted one is said whoever sells it.
+    const wrong = /isn't the board quoted/;
+    expect(
+      itemBoardDifference(item, new ConversionBoard({ ...bought, matches: false }), 2),
+    ).toMatch(wrong);
+    expect(pieceBoardDifference({ ...part, matchingBoards: [] }, bought, 2)).toMatch(wrong);
+    expect(innerBoardDifference({ ...part, matchingBoards: [] }, bought, 2)).toMatch(wrong);
+    expect(itemBoardDifference(item, null)).toBeNull();
+  });
+
+  it("ends a name that ends in a full stop with one", () => {
+    expect(pricedOnText({ ...from("ZZA"), supplier: "ZZ Paper Ltd." })).toBe(
+      " Priced on ZZ Paper Ltd.",
+    );
   });
 
   it("goes by the quantity ordered", () => {

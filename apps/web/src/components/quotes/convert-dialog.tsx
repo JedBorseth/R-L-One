@@ -83,7 +83,15 @@ import { stylesAtom } from "@/rpc/estimating";
 import { orderBookFirstPage } from "@/rpc/orders";
 import { conversionPreviewQuery, convertQuoteAtom, convertQuoteKeys } from "@/rpc/quote-workflow";
 import { palletTypesAtom } from "@/rpc/specs";
-import { boardDifference, pricedFor, pricedOnText } from "./convert-board";
+import {
+  innerBoardDifference,
+  itemBoardDifference,
+  matchOf,
+  needsBoard,
+  pieceBoardDifference,
+  pricedFor,
+  pricedOnText,
+} from "./convert-board";
 import {
   type ComponentRow,
   componentsOf,
@@ -93,12 +101,12 @@ import {
   useQuotedParts,
 } from "./convert-kit-components";
 import {
+  BoardDifference,
   BoardPicker,
   boardKey,
   boardText,
   choiceOf,
   MissingBoard,
-  matchOf,
   RollGradeNote,
   StylePicker,
 } from "./convert-pickers";
@@ -173,7 +181,7 @@ export function ConvertQuoteDialog({
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl">
-          <DialogHeader>
+          <DialogHeader className="max-sm:px-6">
             <DialogTitle>
               Apply quote {quote.reference} to item {quote.rebuild.specNo}
             </DialogTitle>
@@ -197,7 +205,7 @@ export function ConvertQuoteDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
+        <DialogHeader className="max-sm:px-6">
           <DialogTitle>
             Convert quote {quote.reference} to an {canOrder ? "order" : "item"}
           </DialogTitle>
@@ -218,14 +226,6 @@ export function ConvertQuoteDialog({
         )}
       </DialogContent>
     </Dialog>
-  );
-}
-
-function BoardDifference({ text }: { readonly text: string | null }) {
-  return text === null ? null : (
-    <p role="note" aria-label="Not the board priced" className="text-warning-ink text-sm">
-      {text}
-    </p>
   );
 }
 
@@ -439,13 +439,7 @@ function ConvertForm({
     const priced = pricedFor(p.pricedBy, mainSeq);
     const suggested = keyOf(priced?.suggestedBoard ?? p.suggestedBoard);
     const key = p.key in piecePicked ? (piecePicked[p.key] ?? null) : suggested;
-    const isMatch = matchOf(p.matchingBoards);
-    const differs = (b: ConversionBoard | null) =>
-      boardDifference(b, {
-        label: p.boardLabel,
-        matches: b === null || !p.boardRequired || isMatch(b),
-        priced,
-      });
+    const differs = (b: ConversionBoard | null) => pieceBoardDifference(p, b, mainSeq);
     const board = findBoard(key);
     return {
       piece: p,
@@ -462,13 +456,7 @@ function ConvertForm({
   const innerChoice = innerPicked !== undefined ? innerPicked : innerSuggested;
   const innerBoard = findBoard(innerChoice);
   const innerDiffers = (b: ConversionBoard | null) =>
-    preview?.innerBoard == null
-      ? null
-      : boardDifference(b, {
-          label: preview.innerBoard.boardLabel,
-          matches: b === null || matchOf(preview.innerBoard.matchingBoards)(b),
-          priced: innerPriced,
-        });
+    preview?.innerBoard == null ? null : innerBoardDifference(preview.innerBoard, b, mainSeq);
   const innerDifference = innerDiffers(innerBoard);
   const innerMissing = making && preview?.innerBoard != null && innerBoard === null;
   const boardPriced = pricedFor(preview?.pricedBy ?? [], mainSeq);
@@ -477,15 +465,10 @@ function ConvertForm({
   const board = findBoard(boardChoice);
   // A job cut from a roll takes the roll grade the quote's roll stock matches.
   const roll = preview?.rollGrade ?? null;
-  const boardRequired =
-    preview?.boardRequired === true || (roll !== null && preview?.suggestedBoard != null);
+  const boardRequired = preview !== null && needsBoard(preview);
   const boardMissing = making && pieces.length === 0 && boardRequired && board === null;
   const boardDiffers = (b: ConversionBoard | null) =>
-    boardDifference(b, {
-      label: preview?.boardLabel ?? null,
-      matches: b === null || !boardRequired || b.matches,
-      priced: boardPriced,
-    });
+    preview === null ? null : itemBoardDifference(preview, b, mainSeq);
   // Nobody is bought from who was not the one priced without it being said.
   const difference = boardDiffers(board);
   // A kit is ordered with its components: the order waits until they are listed.
@@ -1035,7 +1018,9 @@ function ConvertForm({
 
   return (
     <form
-      className="grid gap-5"
+      // A column, not a grid: a field that spans both columns under "Change" is asked for here too,
+      // and in a grid it would make a second column of everything.
+      className="flex flex-col gap-5"
       onChange={() => setRefusal(null)}
       onSubmit={(e) => {
         e.preventDefault();

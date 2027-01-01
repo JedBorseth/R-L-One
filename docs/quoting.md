@@ -1037,7 +1037,8 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
 - **The item's board.** The preview says whose price each quantity was worked out on and the board
   that goes with it (`pricedBy`), so the board follows the quantity ordered. The dialog always names the supplier
   it will buy from and the one priced. When they differ, or the board is not the one quoted, it says
-  so with the board list beside it (`convert-board.ts`). A price book with no supplier on file is named
+  so with the board list beside it (`convert-board.ts`). Applying a rebuild to its item goes by the same
+  rule, on the quote's first quantity, as converting without an order does. A price book with no supplier on file is named
   as one: it may be the same company under another name.
 - **Print and die on a custom quote.** Its **Ink colours** section (`CustomInputs.print`) says how many
   colours and which: they print on the customer's copy and go on the item. The cost stays where
@@ -2135,7 +2136,8 @@ cost it alike. The sheeter type takes the roll stock and a flat charge a sheet, 
 also pays for the roll's trim, the sheeter's set-up and run, and the small-run charges, so it is the
 fuller costing, most of all on a short run. Which one the company sells at is the owner's choice. The
 sheeter quote says what the pad would be at each quantity where they are more than 1% apart
-(`quoting/types/sheeter-as-pad.ts`).
+(`quoting/types/sheeter-as-pad.ts`), at the sheeter quote's own margin, which it names: a new pad quote
+starts at another.
 
 ### Laminated quotes
 

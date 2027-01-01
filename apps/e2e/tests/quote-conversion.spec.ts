@@ -1,4 +1,4 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
+import { type APIRequestContext, expect, type Locator, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { downloadPdf } from "./pdf-text.ts";
@@ -696,6 +696,39 @@ test("converting says when the board is another supplier's than the one priced, 
   const { specNo } = await rpc<{ specNo: string }>(request, "getQuote", { quoteNo: quote.quoteNo });
   const spec = await rpc<{ supplierMaterialId: number }>(request, "getSpec", { specNo });
   expect(spec.supplierMaterialId).toBe(supplierMaterialId);
+});
+
+test("the convert dialog keeps its width when it asks for the board, however long the mill's name", async ({
+  page,
+  request,
+}) => {
+  const priced = testCode(10);
+  const long = " Corrugated Board and Packaging Products of the Western Division";
+  await rpc(request, "createSupplier", { code: priced, name: `ZZ Mill ${priced}${long}` });
+  const { grade, book, mill } = await boardOnFile(request, priced, long);
+  const customer = await newCustomer(request);
+  const quote = await slottedQuote(request, customer.code, book, grade);
+
+  await openQuote(page, quote);
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
+  const picker = dialog.getByRole("combobox", { name: "Board" });
+  await expect(picker).toContainText(mill);
+  await expect(dialog.getByRole("note", { name: "Not the board priced" })).toContainText(mill);
+  const box = async (at: Locator) => (await at.boundingBox())!;
+  for (const width of [1280, 1366, 1440, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(async () => {
+      // Nothing is wider than the dialog, and the order's details start where the board does: not
+      // in a column of their own beside it.
+      expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      const board = await box(picker);
+      const quantity = await box(dialog.getByLabel("Quantity", { exact: true }));
+      const po = await box(dialog.getByLabel("Customer PO / reference"));
+      expect(Math.abs(quantity.x - board.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(po.x + po.width - (board.x + board.width))).toBeLessThanOrEqual(1);
+    }, `at ${width} wide`).toPass({ timeout: 10_000 });
+  }
 });
 
 test("a sheet quote converts to an item of the sheet's own size", async ({ page, request }) => {

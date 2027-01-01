@@ -68,7 +68,9 @@ const oldDieCut = Effect.gen(function* () {
   const { orders } = yield* clients;
   const grade = freshGrade();
   const mill = yield* fixtures.supplier();
-  yield* priceBook(grade, mill);
+  // Bought from one mill and priced from another's list.
+  const priced = yield* fixtures.supplier();
+  yield* priceBook(grade, priced);
   const board = yield* material(`${grade} C`, [mill]);
   const [guillotine, rotary, sheeter] = [yield* machine, yield* machine, yield* machine];
   yield* machinesAre({ guillotine, rotary, sheeter });
@@ -95,7 +97,15 @@ const oldDieCut = Effect.gen(function* () {
   yield* sql`
     INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${partId}, 400, 0.5)
   `;
-  return { ...item, specNo: item.specNo as never, woNo: line.worksOrderNo!, rotary, guillotine };
+  return {
+    ...item,
+    specNo: item.specNo as never,
+    woNo: line.worksOrderNo!,
+    rotary,
+    guillotine,
+    priced,
+    supplierMaterialId: board.supplierMaterialIds[0]!,
+  };
 }).pipe(Effect.orDie);
 
 export const itemRebuildSuite = () =>
@@ -124,6 +134,14 @@ export const itemRebuildSuite = () =>
           expect(seeded.columns.values).toEqual([500, 1000]);
           // The item never said what cuts it, so the quote starts on the usual die cutter.
           expect(seeded.dcMachine).toBe("rotary");
+          // It keeps its own board, and who was priced is told, so the dialog can say they differ.
+          const converts = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+          expect(converts.suggestedBoard).toEqual({
+            kind: "supplier",
+            id: item.supplierMaterialId,
+          });
+          expect(converts.pricedBy[0]).toMatchObject({ supplierCode: item.priced });
+          expect(converts.boards.find((b) => b.id === item.supplierMaterialId)?.matches).toBe(true);
 
           // One rebuild at a time, and it is not a quote to make a new item of.
           const again = yield* rebuilds
