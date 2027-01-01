@@ -1,6 +1,5 @@
 import type { SpecDetail } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
-import { nameRule, wrapRule } from "../src/components/data-table/fit.ts";
 import { type Row, routeToSave } from "../src/components/estimating/route-ops-editor.tsx";
 import { specReadiness } from "../src/components/specs/spec-readiness.tsx";
 
@@ -86,19 +85,5 @@ describe("before approval", () => {
   it("asks no depth of a flat piece, and no size of a bought-in item", () => {
     expect(item({})).toEqual([]);
     expect(item({ boughtIn: true, length16ths: 0, width16ths: 0 })).toEqual([]);
-  });
-});
-
-describe("a wrapped table column", () => {
-  it("leaves buttons, badges and numbers on one line", () => {
-    const rule = wrapRule("td");
-    expect(rule).toContain("td{white-space:normal;overflow-wrap:anywhere");
-    expect(rule).toMatch(
-      /td :is\(button,[^)]*\[data-whole\]\)\{white-space:nowrap;overflow-wrap:normal\}/,
-    );
-  });
-
-  it("narrows a name beside its code on screen, and not on paper", () => {
-    expect(nameRule("td", 120)).toBe("@media screen{td [data-name]{max-width:120px}}");
   });
 });

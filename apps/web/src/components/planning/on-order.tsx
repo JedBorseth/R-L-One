@@ -84,7 +84,6 @@ const columns = helper.columns([
   }),
   helper.accessor("lineNo", {
     header: "Line",
-    enableSorting: false,
     enableGlobalFilter: false,
     cell: (info) => info.getValue(),
     meta: { label: "Line", align: "right", priority: 3 },
@@ -117,7 +116,6 @@ const columns = helper.columns([
   }),
   helper.accessor("partNo", {
     header: "Part no.",
-    enableSorting: false,
     enableGlobalFilter: false,
     cell: (info) => <Code>{info.getValue()}</Code>,
     meta: { label: "Part no.", priority: 3 },
@@ -190,7 +188,6 @@ const columns = helper.columns([
   helper.accessor((l) => effectOf(l), {
     id: "plan",
     header: "Plan",
-    enableSorting: false,
     enableGlobalFilter: false,
     filterFn: "oneOf",
     cell: (info) => {

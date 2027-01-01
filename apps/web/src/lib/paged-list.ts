@@ -6,7 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
-import { useCallback, useContext, useRef } from "react";
+import { useCallback, useContext, useRef, useState } from "react";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -67,6 +67,8 @@ export interface PagedListOptions<Row> {
 }
 
 const DEFAULT_PAGE_SIZE = 100;
+/** Rows a page holds when every page is wanted: the most the server sends. */
+const WHOLE_PAGE_SIZE = 500;
 
 // biome-ignore lint/suspicious/noExplicitAny: the tag decides the payload; checked by callers.
 const queryPage = (tag: PagedTag, payload: any, options: PagedListOptions<unknown>) =>
@@ -201,7 +203,7 @@ export const wholeListAtom = <Tag extends PagedTag>(
   payload: PagedPayload<Tag>,
   options: PagedListOptions<PagedRow<Tag>> = {},
 ): Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<PagedRow<Tag>>, PagedError<Tag>>> => {
-  const paging = { pageSize: 500, ...options } as PagedListOptions<unknown>;
+  const paging = { pageSize: WHOLE_PAGE_SIZE, ...options } as PagedListOptions<unknown>;
   const entry = entryFor(tag, payload, paging, true);
   const atom = wholeRows(entry.list);
   if (!firstPages.has(atom)) {
@@ -261,6 +263,13 @@ export interface InfiniteList<Row, E> {
   readonly loadMore: () => void;
   /** Every row that matches, fetched page by page: for an export or "Print all". */
   readonly fetchAll: FetchAll<Row>;
+  /**
+   * Loads every row that matches and keeps them all, live: for a heading the server can't sort by,
+   * which the browser then sorts. Another search or filter starts from the first page again.
+   */
+  readonly loadAll: () => void;
+  /** Every row is here, or on its way, because `loadAll` asked. */
+  readonly whole: boolean;
 }
 
 /**
@@ -273,7 +282,16 @@ export function useInfiniteList<Tag extends PagedTag>(
   options: PagedListOptions<PagedRow<Tag>> = {},
 ): InfiniteList<PagedRow<Tag>, PagedError<Tag>> {
   const registry = useContext(RegistryContext);
-  const entry = entryFor(tag, payload, options as PagedListOptions<unknown>, false);
+  const asked = JSON.stringify(payload);
+  /** What `loadAll` was pressed for: a list asked something else starts as a page again. */
+  const [wholeOf, setWholeOf] = useState<string | null>(null);
+  const whole = wholeOf === asked;
+  const entry = entryFor(
+    tag,
+    payload,
+    (whole ? { ...options, pageSize: WHOLE_PAGE_SIZE } : options) as PagedListOptions<unknown>,
+    whole,
+  );
   const current = useAtomValue(entry.list) as AsyncResult.AsyncResult<
     PagedList<PagedRow<Tag>>,
     PagedError<Tag>
@@ -288,7 +306,7 @@ export function useInfiniteList<Tag extends PagedTag>(
     PagedError<Tag>
   > = AsyncResult.isInitial(current) && shown.current
     ? AsyncResult.success(
-        { ...shown.current, hasMore: false, loadingMore: true, failedPage: undefined },
+        { ...shown.current, hasMore: whole, loadingMore: true, failedPage: undefined },
         { waiting: true },
       )
     : current;
@@ -343,6 +361,8 @@ export function useInfiniteList<Tag extends PagedTag>(
     failedMore: value?.failedPage !== undefined,
     loadMore,
     fetchAll,
+    loadAll: useCallback(() => setWholeOf(asked), [asked]),
+    whole,
   };
 }
 

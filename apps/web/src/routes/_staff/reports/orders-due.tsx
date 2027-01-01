@@ -12,6 +12,7 @@ import { CustomerFilter } from "@/components/account-filter";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { ColumnChart } from "@/components/charts/charts";
 import { ListHead } from "@/components/data-table/frozen";
+import { ariaSort, SortHeading, sortRows, useSorting } from "@/components/data-table/sort-heading";
 import { FilterBar } from "@/components/filters";
 import { CustomerLink, JobLink, OrderLink, PartLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
@@ -208,6 +209,18 @@ function Analysis({
   readonly facts: ReadonlyArray<readonly [string, string]>;
 }) {
   const groups = useMemo(() => summariseOrdersDue(analysis, by, measure), [analysis, by, measure]);
+  const sorts = useSorting();
+  const sortedGroups = sorts.sorting
+    ? sortRows(
+        groups,
+        (g) => {
+          const column = sorts.sorting?.column;
+          if (column === "name") return g.label;
+          return column === "total" ? g.total : g.due[Number(column)];
+        },
+        sorts.sorting.desc,
+      )
+    : groups;
   const format = measure === "value" ? formatMoney : formatNumber;
   const totals = analysis.buckets.map((_, i) =>
     groups.reduce((sum, g) => sum + (g.due[i] ?? 0), 0),
@@ -311,9 +324,28 @@ function Analysis({
       <Table aria-label="Orders due summary" className="print:text-[10px]">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead>{BY_LABEL[by]}</TableHead>
+            <TableHead aria-sort={ariaSort(sorts.by("name"))}>
+              <SortHeading
+                sorted={sorts.by("name")}
+                right={false}
+                onSort={() => sorts.next("name")}
+              >
+                {BY_LABEL[by]}
+              </SortHeading>
+            </TableHead>
             {analysis.buckets.map((b, i) => (
-              <TableHead key={b.label} className="text-right whitespace-normal">
+              <TableHead
+                key={b.label}
+                aria-sort={ariaSort(sorts.by(String(i)))}
+                className="text-right"
+              >
+                <SortHeading
+                  sorted={sorts.by(String(i))}
+                  right={false}
+                  onSort={() => sorts.next(String(i))}
+                >
+                  <span className="sr-only">Sort by {b.label}</span>
+                </SortHeading>
                 <button
                   type="button"
                   className={cn(
@@ -326,7 +358,11 @@ function Analysis({
                 </button>
               </TableHead>
             ))}
-            <TableHead className="text-right">Total</TableHead>
+            <TableHead aria-sort={ariaSort(sorts.by("total"))} className="text-right">
+              <SortHeading sorted={sorts.by("total")} right onSort={() => sorts.next("total")}>
+                Total
+              </SortHeading>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -340,7 +376,7 @@ function Analysis({
               </TableCell>
             </TableRow>
           )}
-          {groups.map((g) => (
+          {sortedGroups.map((g) => (
             <TableRow
               key={g.key}
               data-state={picked.key === g.key ? "selected" : undefined}

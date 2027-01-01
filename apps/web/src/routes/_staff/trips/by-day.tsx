@@ -10,7 +10,7 @@ import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { QueryView } from "@/components/query-view";
 import { type ReportColumn, ReportTable } from "@/components/report/report";
 import { printTable, type ReportPrint } from "@/components/report/report-print";
-import { materialFlag, onScreen, orderText, scheduleColumns } from "@/components/trips/schedule";
+import { materialFlag, orderText, scheduleColumns } from "@/components/trips/schedule";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -167,6 +167,7 @@ const SHOWN = new Set([
   "Zone",
   "Customer PO",
   "Item",
+  "Description",
   "Quantity",
   "Pallets",
   "Where",
@@ -192,11 +193,13 @@ function Days({ days }: { readonly days: ReadonlyArray<ScheduleDay> }) {
   const lines = days.flatMap((day, at) => day.rows.map((row) => ({ day, at, row })));
   type Line = (typeof lines)[number];
   const columns: ReadonlyArray<ReportColumn<Line>> = [
-    ...onScreen(scheduleColumns(null, comments))
+    ...scheduleColumns(null, comments)
       .filter((c) => SHOWN.has(c.header))
       .map(
-        ({ value, cell, lines: _, total, ...column }): ReportColumn<Line> => ({
+        ({ value, cell, lines: _, total, priority, ...column }): ReportColumn<Line> => ({
           ...column,
+          // How staff find a delivery here: it stays, as the description does.
+          ...(priority === undefined || column.header === "Customer PO" ? {} : { priority }),
           value: (l) => value(l.row),
           ...(cell ? { cell: (l: Line) => cell(l.row) } : {}),
           ...(total === "sum" ? { total } : {}),

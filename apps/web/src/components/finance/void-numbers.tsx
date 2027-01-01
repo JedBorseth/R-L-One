@@ -3,13 +3,14 @@ import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { signedValue, typeMeta } from "@/components/invoices/invoice-meta";
 import { CustomerLink, InvoiceLink } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { Section } from "@/components/page";
 import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cents } from "@/lib/csv";
-import { dateTime, dateTimeForCsv, formatDate, formatMoneyIn, todayIso } from "@/lib/format";
+import { dateTime, dateTimeForCsv, formatDate, todayIso } from "@/lib/format";
 import { voidInvoicesAtom } from "@/rpc/finance";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -36,7 +37,6 @@ const columns: ReadonlyArray<Column<VoidInvoice>> = [
     header: "Customer",
     cell: (row) => <CustomerLink code={row.customerCode}>{row.customerName}</CustomerLink>,
     sort: (row) => row.customerName,
-    wrap: true,
     csv: [
       { header: "Customer", value: (row) => row.customerCode },
       { header: "Customer name", value: (row) => row.customerName },
@@ -45,7 +45,7 @@ const columns: ReadonlyArray<Column<VoidInvoice>> = [
   {
     header: "Amount",
     numeric: true,
-    cell: (row) => formatMoneyIn(signedValue(row, row.total), row),
+    cell: (row) => moneyIn(signedValue(row, row.total), row),
     csv: [
       { header: "Amount", value: (row) => cents(signedValue(row, row.total)) },
       { header: "Currency", value: (row) => row.currencyCode },
@@ -57,7 +57,6 @@ const columns: ReadonlyArray<Column<VoidInvoice>> = [
     cell: (row) => row.reason || "Not recorded",
     sort: (row) => row.reason,
     csv: (row) => row.reason || "Not recorded",
-    wrap: true,
     keep: true,
   },
   {

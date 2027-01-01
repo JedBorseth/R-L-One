@@ -192,7 +192,7 @@ export function QuotePrices({ quote }: { readonly quote: Quote }) {
   return (
     <div className="space-y-3">
       <div className="overflow-x-auto rounded-md border">
-        <table className={cn("w-full text-sm", condensedTable)}>
+        <table data-many-lines="" className={cn("w-full text-sm", condensedTable)}>
           <thead className="text-muted-foreground bg-muted/50 text-xs">
             <tr>
               <th className="px-3 py-2 text-right font-medium">Quantity</th>

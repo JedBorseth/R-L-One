@@ -42,6 +42,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { KeepOpen } from "@/components/keep-open";
 import { CustomerLink, JobLink, OrderLink, SpecLink } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
 import { AddressBlock } from "@/components/print/print-page";
@@ -1170,7 +1171,7 @@ function LinesTable({
                 NO_PRICE
               ) : (
                 <>
-                  {formatMoneyIn(l.price, currency, price)}{" "}
+                  {moneyIn(l.price, currency, price)}{" "}
                   <span className="text-muted-foreground">{perText(l)}</span>
                 </>
               ),
@@ -1180,7 +1181,7 @@ function LinesTable({
             header: "Per MSF",
             priority: 3,
             numeric: true,
-            cell: (l) => (hasNoPrice(l) ? NO_PRICE : formatMoneyIn(rollPricePerMsf(l), currency)),
+            cell: (l) => (hasNoPrice(l) ? NO_PRICE : moneyIn(rollPricePerMsf(l), currency)),
           }),
         ]
       : []),
@@ -1197,7 +1198,7 @@ function LinesTable({
             numeric: true,
             cell: (l: PurchaseOrderLine) => (
               <span className="font-medium">
-                {hasNoPrice(l) ? NO_PRICE : formatMoneyIn(l.value, currency)}
+                {hasNoPrice(l) ? NO_PRICE : moneyIn(l.value, currency)}
               </span>
             ),
             sort: (l: PurchaseOrderLine) => l.value,
@@ -1329,7 +1330,6 @@ function ReceiptTable({
       ? [
           {
             header: "Cancelled",
-            wrap: true,
             cell: (r: GoodsReceiptSummary) =>
               r.cancelledAt === null
                 ? "—"

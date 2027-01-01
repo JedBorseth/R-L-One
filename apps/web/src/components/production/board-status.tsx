@@ -8,7 +8,7 @@ import {
   type JobToolingStatus,
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { createContext, type ReactNode, useContext, useMemo } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useMemo } from "react";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { AskStaff } from "@/components/asks/ask-staff";
 import { PurchaseOrderLink } from "@/components/links";
@@ -380,9 +380,20 @@ export const useBoardStatus = (woNo: number): JobBoardStatus | undefined => {
 
 /** Whether any of these jobs waits for board, a die, plates or an ink, from the nearest provider. */
 export const useAnyWaits = (jobs: ReadonlyArray<{ readonly woNo: number }>): boolean => {
+  const waits = useWaitsText();
+  return jobs.some((job) => waits(job) !== "");
+};
+
+/** What each job waits for, in the words of its cell (`JobWaitsFor`); "" for nothing. */
+export const useWaitsText = () => {
   const statuses = useContext(BoardStatusContext).byJob;
-  return jobs.some((job) => {
-    const status = statuses.get(job.woNo);
-    return status !== undefined && boardWait(status).length + waitsFor(status).length > 0;
-  });
+  return useCallback(
+    (job: { readonly woNo: number }) => {
+      const status = statuses.get(job.woNo);
+      return status === undefined
+        ? ""
+        : [...boardWait(status), ...waitsFor(status)].map((w) => w.text).join("; ");
+    },
+    [statuses],
+  );
 };

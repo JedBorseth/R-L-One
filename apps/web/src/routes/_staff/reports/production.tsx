@@ -69,7 +69,7 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
   { header: "Machine", value: (l) => l.machineCode },
   { header: "Job", value: (l) => l.woNo, cell: (l) => <JobLink woNo={l.woNo} /> },
   { header: "Op", value: (l) => [l.seq, l.operationCode].filter(Boolean).join(" ") },
-  { header: "Customer PO", value: (l) => l.customerPo, className: "max-w-40 truncate" },
+  { header: "Customer PO", value: (l) => l.customerPo, className: "max-w-44 truncate" },
   {
     header: "Order",
     value: (l) => (l.orderNo === null ? "" : `${l.orderNo}/${l.lineNo}`),

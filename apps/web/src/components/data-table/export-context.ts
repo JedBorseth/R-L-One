@@ -12,12 +12,14 @@ export const ListRows = createContext<{
   // biome-ignore lint/suspicious/noExplicitAny: the rows of the table inside, whatever they are.
   readonly fetchAll?: FetchAll<any>;
   readonly loading?: boolean;
+  /** Loads every row, for a heading that sorts them here (`InfiniteList.loadAll`). */
+  readonly loadAll?: () => void;
 }>({});
 
 /** What a plain table's column writes to a CSV file. */
 interface ExportedColumn<T> {
   readonly header: unknown;
-  readonly sort?: (row: T) => CsvValue | Date | undefined;
+  readonly sort?: ((row: T) => CsvValue | Date | undefined) | null;
   readonly csv?: ((row: T) => CsvValue | undefined) | ReadonlyArray<CsvColumn<T>>;
 }
 
@@ -40,7 +42,7 @@ export const csvColumnsOf = <T>(
 ): ReadonlyArray<CsvColumn<T>> =>
   columns.flatMap(({ header, sort, csv }): ReadonlyArray<CsvColumn<T>> => {
     if (typeof csv === "object") return csv;
-    const value = csv ?? sort;
+    const value = csv ?? sort ?? undefined;
     if (value === undefined || typeof header !== "string") return [];
     return [{ header, value: (row) => asCsv(value(row)) }];
   });

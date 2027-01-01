@@ -9,8 +9,9 @@ import { Code } from "@/components/app/page";
 import { DataTableColumnHeader } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { PickAllBox, PickBox } from "@/components/email/picked";
+import { moneyIn } from "@/components/money-in";
 import { useCadRates } from "@/lib/cad-rates";
-import { formatDate, formatInteger, formatMoneyIn, todayIso } from "@/lib/format";
+import { formatDate, formatInteger, todayIso } from "@/lib/format";
 import { FollowUpFlag } from "./follow-ups";
 import {
   DueDate,
@@ -117,7 +118,7 @@ function PoValue({ po }: { readonly po: PoRow }) {
   const missing = po.noPriceLines ?? 0;
   return (
     <>
-      {formatMoneyIn(po.totalValue, buying(po))}
+      {moneyIn(po.totalValue, buying(po))}
       {missing > 0 && (
         <span className="text-muted-foreground text-xs font-normal">
           {" "}

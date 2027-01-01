@@ -204,7 +204,6 @@ function PricingBody({
                   <TableCell>
                     <PriceInput
                       twin={cadTwin(currency)}
-                      stacked
                       aria-label={`Price each ${label}`}
                       inputMode="decimal"
                       value={prices[i] ?? ""}

@@ -310,7 +310,7 @@ function SpecCatalogue() {
   const showPrices = access.can("prices.view");
   const table = useDataTable({
     urlState: true,
-    server: { sorts: serverSorts },
+    server: { sorts: serverSorts, list },
     data: rows,
     columns,
     getRowId: (r) => String(r.specNo),

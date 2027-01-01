@@ -52,7 +52,7 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
     cell: (l) => <OrderLink orderNo={l.orderNo}>{orderNumber(l)}</OrderLink>,
   },
   { header: "Call-off", value: (l) => l.callOffSeq, priority: 3 },
-  { header: "Customer PO", value: (l) => l.customerPo, className: "max-w-32 truncate" },
+  { header: "Customer PO", value: (l) => l.customerPo, className: "max-w-44 truncate" },
   {
     header: "Code",
     value: (l) => l.customerCode,

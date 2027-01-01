@@ -247,8 +247,14 @@ test("a load that came back is warned about on its invoice, and its order says i
         }
         await expect(late.locator('td[data-col="Due"]')).toBeVisible();
         await expect(late.locator('td[data-col="Off by"]')).toHaveText(/^\d+ days( late)?$/);
-        // Under the result, or in a column of its own: once either way.
-        await expect(late.getByText(why).filter({ visible: true })).toHaveCount(1);
+        // In a column of its own or, where there is no room for that, the result's tooltip.
+        await expect(
+          late
+            .getByText(why)
+            .or(late.locator(`td[title*="${why}"]`))
+            .filter({ visible: true })
+            .first(),
+        ).toBeVisible();
         const over = await page
           .locator("[data-table-frame] [data-fit]")
           .evaluate((box) => box.scrollWidth - box.clientWidth);

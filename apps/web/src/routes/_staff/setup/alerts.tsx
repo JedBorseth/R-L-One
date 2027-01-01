@@ -455,7 +455,6 @@ function SentTable({ alerts }: { readonly alerts: ReadonlyArray<StaffAlert> }) {
           )}
         </>
       ),
-      wrap: true,
       keep: true,
     },
     {
@@ -464,7 +463,7 @@ function SentTable({ alerts }: { readonly alerts: ReadonlyArray<StaffAlert> }) {
       sort: (a) => (a.from === "system" ? SYSTEM_SENDER : a.sentBy),
     },
     { header: "Sent by", cell: (a) => a.sentBy, sort: (a) => a.sentBy, priority: 2 },
-    { header: "To", cell: audience, sort: audience, wrap: true, priority: 1 },
+    { header: "To", cell: audience, sort: audience, priority: 1 },
     {
       header: "Read by",
       cell: (a) => (

@@ -95,10 +95,11 @@ export function OrderLink({ orderNo, children }: { orderNo: Key; children?: Reac
 export function OrderRef({ link = false, ...order }: OrderRefParts & { link?: boolean }) {
   const number = orderNumber(order);
   const content = order.customerPo ? (
-    <>
-      PO {order.customerPo}{" "}
+    // Cut short in a table, the PO gives way and our number stays (`styles.css`).
+    <span data-ref="">
+      <span>PO {order.customerPo}</span>{" "}
       <span className="text-muted-foreground font-mono text-[11px] font-normal">{number}</span>
-    </>
+    </span>
   ) : (
     <span className="font-mono text-[0.93em]">{number}</span>
   );

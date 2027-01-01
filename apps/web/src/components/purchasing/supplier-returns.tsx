@@ -11,6 +11,7 @@ import { useCommentCounts } from "@/components/comments/comments-button";
 import { type Column, DataTable } from "@/components/data-table";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
-import { date, dateTime, formatMoneyIn, money, qty, todayIso } from "@/lib/format";
+import { date, dateTime, money, qty, todayIso } from "@/lib/format";
 import { returnUnit } from "@/lib/units";
 import { purchasingKey } from "@/rpc/purchasing";
 import { partPalletsAtom, stockKey } from "@/rpc/stock";
@@ -470,7 +471,7 @@ export function SupplierReturnList({
       ? [
           {
             header: "Value",
-            cell: (r: SupplierReturn) => formatMoneyIn(r.value, buying(r), money),
+            cell: (r: SupplierReturn) => moneyIn(r.value, buying(r), money),
             numeric: true,
             sort: (r: SupplierReturn) => r.value,
           },

@@ -250,7 +250,6 @@ const columns = columnHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Rep" />,
     cell: (info) => <RepLabel code={info.getValue() || null} />,
     filterFn: "oneOf",
-    enableSorting: false,
     meta: { priority: 3, label: "Rep", facet: {} },
   }),
   columnHelper.accessor(
@@ -571,7 +570,7 @@ export function QuoteList({
     openPrices.isOpen(quote.quoteNo) ? otherPriceRows(quote, minMarginPct) : [];
   const table = useDataTable({
     urlState: true,
-    server: { sorts },
+    server: { sorts, list },
     data: rows,
     columns: columnsShown,
     getRowId: (r) => String(r.quoteNo),

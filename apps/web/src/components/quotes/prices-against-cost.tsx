@@ -34,6 +34,7 @@ export function PricesAgainstCost({
     <div className="grid gap-2">
       <div className="overflow-x-auto rounded-md border">
         <table
+          data-many-lines=""
           aria-label="Prices against the new cost"
           className={cn("w-full text-sm", condensedTable)}
         >

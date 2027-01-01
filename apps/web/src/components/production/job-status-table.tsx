@@ -188,7 +188,11 @@ function StepName({
       title={title}
     >
       <span className={cn("truncate font-medium", note ? "shrink-0" : "min-w-0")}>{name}</span>
-      {note && <span className="text-muted-foreground min-w-0 truncate text-xs">{note}</span>}
+      {note && (
+        <span data-words="" className="text-muted-foreground min-w-0 truncate text-xs">
+          {note}
+        </span>
+      )}
     </div>
   );
 }
@@ -343,7 +347,7 @@ export function JobStatusTable({
                   variant="link"
                   size="sm"
                   className="h-auto p-0 text-xs"
-                  onClick={() => fitted.keep(leftOut.map((c) => c.id))}
+                  onClick={fitted.keepAll}
                 >
                   Show them
                 </Button>
@@ -353,6 +357,7 @@ export function JobStatusTable({
         >
           <ShownColumns.Provider value={shown.map((c) => c.id)}>
             <table
+              data-own-order=""
               aria-label="Job status"
               className={cn("w-full caption-bottom text-[13px]", condensedTable)}
             >
@@ -604,7 +609,7 @@ export function JobStatusTable({
                         {done || shownStep(op.step) === null ? (
                           dash
                         ) : (
-                          <div data-whole="" className="w-max max-w-30 in-data-fit-tight:max-w-27">
+                          <div data-whole="" className="w-max">
                             <StepLine
                               step={op.step}
                               short

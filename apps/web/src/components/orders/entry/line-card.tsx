@@ -344,7 +344,6 @@ export function LineCard({
         >
           <PriceInput
             twin={cadTwin(pricedIn)}
-            stacked
             id={`${id}-price`}
             inputMode="decimal"
             autoComplete="off"

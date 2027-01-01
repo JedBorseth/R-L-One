@@ -64,13 +64,13 @@ export const Route = createFileRoute("/_staff/production/plan")({
 
 type Row = ProductionPlanRow;
 
+/** The plan's columns. Reference ones (`priority` 3) are left out where not all of them fit. */
 const columns: ReadonlyArray<ReportColumn<Row>> = [
   { header: "Planned", value: (r) => r.plannedOn, cell: (r) => date(r.plannedOn) },
   { header: "Due", value: (r) => r.dueOn, cell: (r) => date(r.dueOn) },
   { header: "Job", value: (r) => r.woNo, cell: (r) => <JobLink woNo={r.woNo} /> },
   {
     header: "Order",
-    priority: 1,
     value: orderText,
     cell: (r) =>
       r.orderNo === null ? (
@@ -113,7 +113,7 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
       r.board ? (
         <span className="inline-flex items-center gap-1.5">
           <BoardStockFlag board={r.board} />
-          {boardGradeText(r.board)}
+          <span className="truncate">{boardGradeText(r.board)}</span>
         </span>
       ) : (
         "—"

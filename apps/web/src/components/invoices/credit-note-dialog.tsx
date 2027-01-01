@@ -506,7 +506,7 @@ function CreditNoteBody({
 
   const percentLines = (
     <div className="overflow-x-auto rounded-lg border">
-      <table className={cn("w-full text-sm", condensedTable)}>
+      <table data-many-lines="" className={cn("w-full text-sm", condensedTable)}>
         <thead className="bg-muted/40 text-muted-foreground text-xs">
           <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
             <th className="text-right">Line</th>
@@ -576,7 +576,7 @@ function CreditNoteBody({
 
   const goodsLines = (
     <div className="overflow-x-auto rounded-lg border">
-      <table className={cn("w-full text-sm", condensedTable)}>
+      <table data-many-lines="" className={cn("w-full text-sm", condensedTable)}>
         <thead className="bg-muted/40 text-muted-foreground text-xs">
           <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
             <th className="text-right">Line</th>
@@ -665,7 +665,6 @@ function CreditNoteBody({
                       <>
                         <PriceInput
                           twin={cadTwin(invoice)}
-                          stacked
                           type="number"
                           inputMode="decimal"
                           aria-label={`Price to credit at on line ${line.lineNo}`}
@@ -725,7 +724,7 @@ function CreditNoteBody({
 
   const taxLines = (
     <div className="overflow-x-auto rounded-lg border">
-      <table className={cn("w-full text-sm", condensedTable)}>
+      <table data-many-lines="" className={cn("w-full text-sm", condensedTable)}>
         <thead className="bg-muted/40 text-muted-foreground text-xs">
           <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
             <th className="text-right">Line</th>
@@ -762,7 +761,6 @@ function CreditNoteBody({
                     <>
                       <PriceInput
                         twin={cadTwin(invoice)}
-                        stacked
                         decimals={2}
                         type="number"
                         inputMode="decimal"

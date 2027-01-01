@@ -54,7 +54,7 @@ function Table({
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className={cn("text-sm", condensedTable)}>
+      <table data-many-lines="" className={cn("text-sm", condensedTable)}>
         <thead>
           <tr className="text-muted-foreground text-left text-xs">
             {head.map((h) => (

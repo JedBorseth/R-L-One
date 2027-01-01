@@ -9,7 +9,8 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { JobLink, OrderRef, PartLink, SpecLink } from "@/components/links";
-import { fillColumn, OneLine, wrapsWithin } from "@/components/one-line";
+import { moneyIn } from "@/components/money-in";
+import { fillColumn, OneLine } from "@/components/one-line";
 import {
   isClosedShort,
   isLateLine,
@@ -23,7 +24,7 @@ import { FollowFilterFields, followPayload } from "@/components/watching/follow-
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
-import { date, formatMoneyIn, qty } from "@/lib/format";
+import { date, qty } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { boolean, day, followSearch, literal, searchParams, string } from "@/lib/search-params";
 
@@ -55,7 +56,7 @@ const valueColumn = (outstanding: boolean): Column<SalesOrderLine> => {
   return {
     header: outstanding ? "Outstanding value" : "Line value",
     priority: 0,
-    cell: (l) => formatMoneyIn(value(l), l),
+    cell: (l) => moneyIn(value(l), l),
     numeric: true,
     // In Canadian dollars, so that US$ lines fall where they belong.
     sort: (l) => {
@@ -82,11 +83,7 @@ const columnsOf = (
   },
   {
     header: "PO / order",
-    cell: (l) => (
-      <span className={wrapsWithin}>
-        <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />
-      </span>
-    ),
+    cell: (l) => <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />,
     sort: (l) => l.customerPo || String(l.orderNo),
     csv: [
       { header: "Customer PO", value: (l) => l.customerPo },

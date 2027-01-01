@@ -1067,7 +1067,7 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
                   </td>
                 )}
                 <td className="px-3 py-1.5 text-right">
-                  <span className={cn(cellWithNote, "items-end compact:justify-end")}>
+                  <span className={cn(cellWithNote, "justify-end")}>
                     {formatCadIn(b.unitPrice, currency, unitPriceText)}
                     {b.priceOverride && (
                       <span className="text-muted-foreground text-xs">typed price</span>

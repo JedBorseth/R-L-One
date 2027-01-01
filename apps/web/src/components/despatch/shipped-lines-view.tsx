@@ -20,6 +20,7 @@ import {
 } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
 import { PagedView } from "@/components/paged-view";
 import { PrintPdfDialog } from "@/components/pdf/report/viewer";
@@ -33,7 +34,6 @@ import {
   date,
   formatDate,
   formatInteger,
-  formatMoneyIn,
   formatNumber,
   qty,
   rowsSoFar,
@@ -67,9 +67,9 @@ const daysOff = ({ daysLate }: DespatchHistoryLine) => {
 const whyText = ({ why }: DespatchHistoryLine) => (why ? notOnTimeText(why) : "");
 
 /**
- * The list's columns. Due and Off by always show beside the result; on a tight screen Why goes under
- * it, then Value, the customer's PO and Code go (weight stays: it was asked for). One left out
- * still prints (`ReportTable`), so the printed list always carries the customer's PO and their
+ * The list's columns. On a tight screen the customer's reference, the description, Why (the result's
+ * tooltip has it) and last the customer's code, beside their name, are left out. Value or weight was
+ * asked for, so it stays. One left out still prints (`ReportTable`), so the printed list always carries the customer's PO and their
  * reference.
  */
 const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<DespatchHistoryLine>> =>
@@ -84,7 +84,6 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
       },
       {
         header: "Customer PO",
-        priority: 2,
         value: (l) => l.customerPo,
         cell: (l) => (
           <OneLine fill className="min-w-24">
@@ -121,7 +120,6 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
       },
       {
         header: "Item",
-        priority: 0,
         value: (l) => l.partNo,
         cell: (l) => (
           <span className="flex items-center gap-1.5">
@@ -152,9 +150,8 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
         : {
             header: "Value",
             numeric: true,
-            priority: 2,
             value: (l) => l.value,
-            cell: (l) => formatMoneyIn(l.value, l),
+            cell: (l) => moneyIn(l.value, l),
           },
       {
         header: "On time",

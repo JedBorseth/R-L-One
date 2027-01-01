@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Anchor } from "@/components/app/anchor";
 import { Code, Panel } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
+import { useSortedRows } from "@/components/data-table/sort-heading";
 import { CustomerLink, JobLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { JobStepsDialog } from "@/components/production/job-steps-dialog";
@@ -81,6 +82,16 @@ function JobsOffThePlan({
 }) {
   const today = useToday();
   const canSet = useAccess().canCall("setJobSteps") && jobs.some((job) => !job.hasRoute);
+  const sort = useSortedRows(jobs, {
+    Job: (job) => job.woNo,
+    Customer: (job) => job.customerName ?? job.customerCode,
+    Part: (job) => job.partNo,
+    Description: (job) => job.description,
+    Steps: (job) => job.machineToChoose,
+    Item: (job) => (job.specNo === null ? null : itemNumber(job.specNo, job.versionNo)),
+    Quantity: (job) => job.quantity,
+    Due: (job) => job.dueOn,
+  });
   if (jobs.length === 0) return null;
   return (
     <Anchor id={anchor}>
@@ -92,14 +103,14 @@ function JobsOffThePlan({
         <Table aria-label={name} className={condensedTable}>
           <TableHeader>
             <TableRow>
-              <TableHead>Job</TableHead>
-              <TableHead>Customer</TableHead>
-              <TableHead>Part</TableHead>
-              <TableHead>Description</TableHead>
-              {steps && <TableHead>Steps</TableHead>}
-              <TableHead>Item</TableHead>
-              <TableHead className="text-right">Quantity</TableHead>
-              <TableHead>Due</TableHead>
+              <TableHead {...sort.th("Job")} />
+              <TableHead {...sort.th("Customer")} />
+              <TableHead {...sort.th("Part")} />
+              <TableHead {...sort.th("Description")} />
+              {steps && <TableHead {...sort.th("Steps")} />}
+              <TableHead {...sort.th("Item")} />
+              <TableHead className="text-right" {...sort.th("Quantity", true)} />
+              <TableHead {...sort.th("Due")} />
               {canSet && (
                 <TableHead>
                   <span className="sr-only">Actions</span>
@@ -108,7 +119,7 @@ function JobsOffThePlan({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {jobs.map((job) => (
+            {sort.rows.map((job) => (
               <TableRow key={job.woNo}>
                 <TableCell>
                   <JobLink woNo={job.woNo} />
@@ -152,9 +163,12 @@ function JobsOffThePlan({
                 </TableCell>
                 <TableCell className="text-right tabular">{formatInteger(job.quantity)}</TableCell>
                 <TableCell>
-                  <span data-whole="">
-                    <span className="tabular">{formatDate(job.dueOn)}</span>{" "}
+                  <span>
+                    <span data-whole="" className="tabular">
+                      {formatDate(job.dueOn)}
+                    </span>{" "}
                     <span
+                      data-aside="note"
                       className={cn(
                         "text-xs",
                         job.dueOn < today ? "text-critical-ink" : "text-muted-foreground",

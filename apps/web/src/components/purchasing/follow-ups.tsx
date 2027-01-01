@@ -129,7 +129,11 @@ export function FollowUpList({
       header: "Item",
       priority: 1,
       className: fillColumn,
-      cell: (f) => <OneLine fill text={purchaseLineText(f)} />,
+      cell: (f) => (
+        <OneLine fill text={purchaseLineText(f)}>
+          <span data-words="">{purchaseLineText(f)}</span>
+        </OneLine>
+      ),
       sort: purchaseLineText,
     },
     {
@@ -159,7 +163,6 @@ export function FollowUpList({
       ? [
           {
             header: "Note",
-            wrap: true,
             cell: (f: PurchaseFollowUp) => f.note || <OneLine />,
           },
         ]
@@ -168,7 +171,6 @@ export function FollowUpList({
       ? [
           {
             header: "Cleared",
-            wrap: true,
             cell: (f: PurchaseFollowUp) =>
               f.clearedAt === null
                 ? "—"

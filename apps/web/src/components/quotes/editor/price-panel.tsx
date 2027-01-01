@@ -259,7 +259,10 @@ export function PricePanel({
       </header>
 
       <div className="relative overflow-x-auto overflow-y-hidden">
-        <table className="w-full border-separate border-spacing-0 text-[13px] tabular-nums">
+        <table
+          data-many-lines=""
+          className="w-full border-separate border-spacing-0 text-[13px] tabular-nums"
+        >
           <thead>
             <tr className="[&>th]:text-muted-foreground [&>th]:border-b [&>th]:px-1 [&>th]:pt-1.5 [&>th]:pb-1 [&>th]:text-right [&>th]:text-xs [&>th]:font-medium [&>th]:whitespace-nowrap [&>th:first-child]:pl-3 [&>th:last-child]:pr-2">
               {onSentChange && (
@@ -843,7 +846,6 @@ function CellInput({
       decimals={decimals}
       least={decimals}
       twinCell={`${cell}-twin`}
-      stacked
       reads={cell === "quantity" ? "whole" : cell === "margin" ? "percent" : "number"}
       refuses={refuses}
       inputMode="decimal"

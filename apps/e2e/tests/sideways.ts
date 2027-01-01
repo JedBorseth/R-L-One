@@ -3,15 +3,21 @@ import { resolve } from "node:path";
 import { type APIRequestContext, test as base, expect, type Page } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
-import { openManualInvoice } from "./invoice-helpers.ts";
+import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
+import { tableFaults } from "./one-line.ts";
 import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
 
 /**
  * The sideways-scroll guard's shared parts. Nothing on a staff screen scrolls sideways at the
- * sizes staff use: office laptops and desktops (1280×720, 1366×768, 1920×1080, sidebar open and
+ * sizes staff use: office laptops and desktops (1280×720 to 1920×1080, sidebar open and
  * folded) and, for the shop floor and driver screens, tablets and phones. The page itself never
  * scrolls sideways; an element may only when it is on `EXCEPTIONS` below and carries the
- * matching `data-scroll-x`.
+ * matching `data-scroll-x`, or is a table that has cut its words as far as they go and would have
+ * to cut a date, a number or a code next (`data-fit-scrolls`, from `data-table/fit.ts`).
+ *
+ * It also holds every table it passes to one line a record (`one-line.ts`): no row is taller than
+ * one line of text at the desktop sizes, what is cut short has a tooltip, no date, number, amount or
+ * code is cut short, and every heading sorts.
  *
  * Visits every sidebar screen (read from apps/web/src/components/app/nav.ts, so a new screen is
  * covered without a line here) and the main record pages, each with every one of its tabs.
@@ -40,6 +46,7 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
 
 const DESKTOP = [
   { width: 1920, height: 1080 },
+  { width: 1440, height: 900 },
   { width: 1366, height: 768 },
   { width: 1280, height: 720 },
 ] as const;
@@ -54,6 +61,8 @@ const FULL_SCREEN = new Set(["/floor", "/driver"]);
 
 interface Seed {
   readonly customer: string;
+  /** A customer who buys in US dollars: its amounts show both currencies. */
+  readonly usCustomer: string;
   readonly supplier: string;
   readonly quoteNo: number;
   readonly specNo: string;
@@ -84,6 +93,12 @@ const LONG = {
 async function seed(request: APIRequestContext): Promise<Seed> {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ ${code} ${LONG.customer}` });
+  const usCustomer = testCode();
+  await rpc(request, "createCustomer", {
+    code: usCustomer,
+    name: `ZZ ${usCustomer} ${LONG.customer}`,
+    currencyCode: "USD",
+  });
   const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: `ZZ ${LONG.item}`,
@@ -233,6 +248,7 @@ async function seed(request: APIRequestContext): Promise<Seed> {
   });
   return {
     customer: job.code,
+    usCustomer,
     supplier: mill,
     quoteNo: quote.quoteNo,
     specNo: job.specNo,
@@ -327,8 +343,9 @@ export const recordPages = (r: Seed): ReadonlyArray<string> => [
 export interface Finding {
   readonly path: string;
   readonly size: string;
-  /** "page" for the page itself, else a description of the element that scrolls. */
+  /** "page" for the page itself, a description of the element that scrolls, or a table's fault. */
   readonly what: string;
+  /** Pixels too wide; 0 for a table's fault. */
   readonly by: number;
 }
 
@@ -390,6 +407,7 @@ const measure = (page: Page, exceptions: ReadonlyArray<string>) =>
       if (style.visibility === "hidden") continue;
       const name = el.getAttribute("data-scroll-x");
       if (name && allowed.includes(name)) continue;
+      if (el.hasAttribute("data-fit-scrolls")) continue;
       out.push({ what: label(el), by });
     }
     return out;
@@ -421,6 +439,17 @@ async function steady(page: Page) {
     found = again;
   }
   return found;
+}
+
+/** What is wrong with the tables on screen once they have stopped changing (`tableFaults`). */
+async function steadyFaults(page: Page) {
+  let found = await tableFaults(page);
+  const until = Date.now() + 2000;
+  while (found.length > 0 && Date.now() < until) {
+    await page.waitForTimeout(200);
+    found = await tableFaults(page);
+  }
+  return found.map((f) => ({ what: `${f.fault}: ${f.where}: ${f.what}`, by: 0 }));
 }
 
 export async function loaded(page: Page) {
@@ -458,7 +487,10 @@ export async function measureSizes(
       const label = fullScreen
         ? `${size.width}×${size.height}`
         : `${size.width}×${size.height} sidebar ${open ? "open" : "folded"}`;
-      for (const f of await steady(page)) findings.push({ path: where, size: label, ...f });
+      const wrong = await steady(page);
+      // The sidebar folded only gives a table more room.
+      if (open && !fullScreen) wrong.push(...(await steadyFaults(page)));
+      for (const f of wrong) findings.push({ path: where, size: label, ...f });
     }
   }
   await page.setViewportSize(DESKTOP[0]);
@@ -522,6 +554,18 @@ export const overlays = (
     },
   },
   {
+    name: "manual invoice in US dollars",
+    path: "/invoices",
+    show: async (page) => {
+      await openManualInvoice(page);
+      const dialog = page.getByRole("dialog");
+      await chooseInvoiceCustomer(page, dialog, r.usCustomer);
+      await dialog.getByLabel("Description, line 1").fill(`ZZ ${LONG.item}`);
+      await dialog.getByLabel("Quantity, line 1").fill("12500");
+      await dialog.getByLabel("Price, line 1", { exact: true }).fill("1234.5678");
+    },
+  },
+  {
     name: "edit customer",
     path: `/customers/${r.customer}`,
     show: async (page) => {
@@ -549,11 +593,11 @@ export const overlays = (
 
 const report = process.env.SWEEP_REPORT;
 
-/** Fails on what scrolls sideways, or with SWEEP_REPORT writes it down. */
+/** Fails on what scrolls sideways or breaks a row, or with SWEEP_REPORT writes it down. */
 export const finish = (name: string, findings: ReadonlyArray<Finding>) => {
   if (report) {
     writeFileSync(`${report}.${name.replace(/\W+/g, "-")}.json`, JSON.stringify(findings, null, 1));
     return;
   }
-  expect(findings, "scrolls sideways").toEqual([]);
+  expect(findings, "scrolls sideways, or a table's rows or headings are wrong").toEqual([]);
 };

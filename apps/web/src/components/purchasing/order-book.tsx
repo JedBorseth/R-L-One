@@ -3,11 +3,12 @@ import type { PurchaseOrderBookLine } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { useState } from "react";
 import { toast } from "sonner";
+import { moneyIn } from "@/components/money-in";
 import { PriceInput } from "@/components/price-input";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useCadRates } from "@/lib/cad-rates";
-import { dateTime, formatMoneyIn } from "@/lib/format";
+import { dateTime } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
 import {
   purchasingKey,
@@ -89,7 +90,7 @@ export function ExpectedValueInput({
   }
 
   if (!canEdit)
-    return <>{line.expectedValue === null ? "—" : formatMoneyIn(line.expectedValue, currency)}</>;
+    return <>{line.expectedValue === null ? "—" : moneyIn(line.expectedValue, currency)}</>;
 
   const save = async () => {
     setTyping(false);
@@ -119,7 +120,6 @@ export function ExpectedValueInput({
   return (
     <PriceInput
       twin={cadTwin(currency)}
-      stacked
       decimals={2}
       aria-label={`Expected value ${lineName(line)}`}
       inputMode="decimal"

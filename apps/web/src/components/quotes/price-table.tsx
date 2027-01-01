@@ -89,7 +89,7 @@ export function PriceTable({
 
   return (
     <div className="-mx-5 overflow-x-auto sm:mx-0 sm:rounded-lg sm:border">
-      <table className="w-full border-separate border-spacing-0 text-sm">
+      <table data-many-lines="" className="w-full border-separate border-spacing-0 text-sm">
         <thead>
           <tr>
             <th

@@ -45,7 +45,10 @@ export function GradeLimits({
     return <p className="text-muted-foreground py-6 text-center text-sm">No grades yet.</p>;
   return (
     <div className="overflow-x-auto">
-      <table className={cn("min-w-full border-separate border-spacing-0 text-sm", condensedTable)}>
+      <table
+        data-many-lines=""
+        className={cn("min-w-full border-separate border-spacing-0 text-sm", condensedTable)}
+      >
         <caption className="sr-only">Sheet limits by grade</caption>
         <thead>
           <tr className="text-muted-foreground text-xs">

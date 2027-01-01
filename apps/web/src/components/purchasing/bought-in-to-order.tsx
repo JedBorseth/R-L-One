@@ -335,7 +335,6 @@ function BoughtInLinesList() {
           <span className="flex items-center gap-1.5">
             <PriceInput
               twin={cadTwin(currencyOf(l))}
-              stacked
               type="number"
               min={0}
               step="any"

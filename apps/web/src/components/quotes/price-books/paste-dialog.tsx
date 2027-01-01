@@ -157,7 +157,7 @@ export function PasteDialog({
               </ul>
             )}
             <div className="max-h-[40vh] overflow-auto rounded-md border">
-              <table className={cn("w-full text-sm", condensedTable)}>
+              <table data-many-lines="" className={cn("w-full text-sm", condensedTable)}>
                 <thead className="bg-muted/60 text-muted-foreground sticky top-0 text-xs">
                   <tr className="[&>th]:px-2 [&>th]:py-1.5 [&>th]:font-medium">
                     <th className="text-left">Grade</th>
