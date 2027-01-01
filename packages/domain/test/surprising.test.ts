@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { DATES_ASKED, doubtsAboutDates } from "../src/DatesAsked.ts";
+import { RlOneRpcs } from "../src/Rpcs.ts";
 import {
   decodeSaidYes,
   doubtfulCharge,
+  doubtfulDate,
+  doubtfulDue,
   doubtfulOvers,
   doubtsAbout,
   doubtsAboutBreak,
   encodeSaidYes,
+  NeedsConfirming,
   onRecord,
   questionOf,
   tooManyOvers,
@@ -146,5 +151,53 @@ describe("the question and its answer", () => {
   it("refuses a line that no plant could make", () => {
     expect(tooMuchForOneLine(10_000, 20)).toBeNull();
     expect(tooMuchForOneLine(10_000_000, 1_000_000)).toContain("too much for one line");
+  });
+});
+
+describe("the dates asked about", () => {
+  const today = "2027-01-01";
+
+  it("asks about a document dated more than 60 days ahead or a year back", () => {
+    for (const date of ["2026-12-31", "2027-03-02", "2025-12-31"]) {
+      expect(doubtfulDate("ship date", date, today)).toBeNull();
+    }
+    expect(doubtfulDate("ship date", "2027-12-31", today)).toBe(
+      "The ship date, 12/31/27, is 364 days from now.",
+    );
+    expect(doubtfulDate("invoice date", "2025-12-30", today)).toBe(
+      "The invoice date, 12/30/25, is 367 days ago.",
+    );
+  });
+
+  it("asks about a due date gone by, not one of today", () => {
+    expect(doubtfulDue("2026-12-30", today)).toBe("The due date 12/30/26 has already passed.");
+    expect(doubtfulDue(today, today)).toBeNull();
+  });
+
+  it("finds them in a save, and asks nothing of a date left out", () => {
+    const asked = (name: Parameters<typeof doubtsAboutDates>[0], payload: unknown) =>
+      doubtsAboutDates(name, payload, today).length;
+    expect(asked("createDespatch", { despatchDate: "2027-12-31" })).toBe(1);
+    expect(asked("createDespatch", {})).toBe(0);
+    expect(asked("createPurchaseOrder", { lines: [{ dueOn: "2026-12-30" }, {}] })).toBe(1);
+    expect(asked("createPurchaseOrder", {})).toBe(0);
+    // Call-offs have days of their own, in place of the line's.
+    const callOffs = [{ dueOn: "2027-02-01" }];
+    expect(asked("enterSalesOrder", { lines: [{ dueOn: "2026-12-30", callOffs }] })).toBe(0);
+    expect(asked("updateOrderLine", { dueOn: "2026-12-30" })).toBe(0);
+  });
+
+  it("are asked only by saves that can answer with the question", () => {
+    const mayAsk = (schema: unknown): boolean =>
+      schema === NeedsConfirming ||
+      ((schema as { members?: ReadonlyArray<unknown> }).members ?? []).some(mayAsk);
+    const cannot = DATES_ASKED.filter(
+      (name) =>
+        !mayAsk(
+          (RlOneRpcs.requests as ReadonlyMap<string, { errorSchema: unknown }>).get(name)
+            ?.errorSchema,
+        ),
+    );
+    expect(cannot).toEqual([]);
   });
 });

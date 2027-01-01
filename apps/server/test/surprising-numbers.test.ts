@@ -142,6 +142,50 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a number that is probably a 
     }),
   );
 
+  it.effect("asks about a date in the wrong year, once what can't be saved is refused", () =>
+    Effect.gen(function* () {
+      const { client, customerCode, spec } = yield* setup;
+      const enter = client.enterSalesOrder({
+        customerCode,
+        lines: [{ specNo: spec.specNo, quantity: 500, dueOn: "2020-01-06" as IsoDate }],
+      });
+      const late = yield* question(enter);
+      expect(late).toBe("The due date 01/06/20 has already passed.");
+      expect(yield* count("sales_orders", "customer_code", customerCode)).toBe(0);
+      const order = yield* enter.pipe(sayingYes(late));
+      // It is late from here on: nothing else about it asks again.
+      yield* client
+        .updateOrderLine({ lineId: order.lines[0]!.id, customerPo: "ZZPO-8" })
+        .pipe(signedIn);
+
+      const bill = client.createManualInvoice({
+        customerCode,
+        invoiceDate: DUE,
+        lines: [{ description: "ZZ boxes", quantity: 1, price: 5, costPrice: 1 }],
+      });
+      expect(yield* question(bill)).toContain("The invoice date, 07/15/34, is ");
+
+      const supplierCode = yield* fixtures.supplier();
+      const po = yield* client
+        .createPurchaseOrder({
+          type: "sundry",
+          supplierCode,
+          lines: [{ description: "ZZ tape", quantity: 10, price: 4 }],
+        })
+        .pipe(signedIn);
+      const receive = (receivedOn: IsoDate) =>
+        client.receiveGoods({
+          poNo: po.poNo,
+          receivedOn,
+          lines: [{ poLineId: po.lines[0]!.id, quantity: 10 }],
+        });
+      // A day still to come is refused, with nothing to say yes to.
+      expect(yield* receive(DUE).pipe(signedIn, Effect.flip)).not.toMatchObject({
+        _tag: "NeedsConfirming",
+      });
+    }),
+  );
+
   it.effect("takes an ordinary typed price on a Custom quote with only some costs in", () =>
     Effect.gen(function* () {
       const { client, customerCode } = yield* setup;

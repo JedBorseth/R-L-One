@@ -1958,6 +1958,7 @@ export class PurchasingRpcs extends RpcGroup.make(
     },
     success: GoodsReceipt,
     error: Schema.Union([
+      NeedsConfirming,
       NotFound,
       UnknownReference,
       InvalidState,
@@ -1981,6 +1982,7 @@ export class PurchasingRpcs extends RpcGroup.make(
     },
     success: Schema.Array(GoodsReceipt),
     error: Schema.Union([
+      NeedsConfirming,
       NotFound,
       UnknownReference,
       InvalidState,
@@ -2125,7 +2127,13 @@ export class PurchasingRpcs extends RpcGroup.make(
       notes: Schema.optionalKey(Schema.String),
     },
     success: PurchaseOrder,
-    error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      UnknownReference,
+      InvalidState,
+      ValidationFailed,
+    ]),
   }),
   /**
    * Jobs that need corrugated board sheets and are short of them, each with a proposed board

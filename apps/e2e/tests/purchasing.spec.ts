@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { postRpc } from "./post-rpc.ts";
 import { showEveryColumn } from "./table-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -8,9 +9,7 @@ test.use({ storageState: STAFF_STATE });
 
 /** Calls one RPC the way the web app does (JSON over POST /rpc) and returns its value. */
 async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {
-  const response = await request.post("/rpc", {
-    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
-  });
+  const response = await postRpc(request, tag, payload);
   expect(response.status(), await response.text()).toBe(200);
   const [message] = (await response.json()) as Array<{
     exit: { _tag: string; value: A; cause?: unknown };

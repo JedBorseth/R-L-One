@@ -855,7 +855,7 @@ layer(TestLive)("supplier returns and invoices", (it) => {
         .updatePurchaseInvoice({
           id: bill.id,
           invoiceNo: ` ${invoiceNo} `,
-          invoiceDate: "2026-01-20" as IsoDate,
+          invoiceDate: businessDate(),
           dueDate: null,
           lines: [{ id: bill.lines[0]!.id, nominal: "ZZ5100" }],
         })
@@ -863,7 +863,7 @@ layer(TestLive)("supplier returns and invoices", (it) => {
       expect(fixed).toMatchObject({
         invoiceNo,
         internalRef: "ZZREF",
-        invoiceDate: "2026-01-20",
+        invoiceDate: businessDate(),
         dueDate: null,
         total: bill.total,
         lines: [{ nominal: "ZZ5100" }],

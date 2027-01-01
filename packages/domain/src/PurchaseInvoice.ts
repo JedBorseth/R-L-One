@@ -22,6 +22,7 @@ import {
   within,
 } from "./Common.ts";
 import { PostingTotals } from "./PostingTotals.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * Supplier invoice matching (OrderlineBOX `PCKt017` Allocate PO Invoice with `PCKt017d`
@@ -625,7 +626,13 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
      * currency, a receipt twice, a charge naming a PO and a job, or a value variance not
      * accepted.
      */
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      InvalidState,
+      ValidationFailed,
+      UnknownReference,
+    ]),
   }),
   /**
    * Record a supplier's credit note (OrderlineBOX has none): what it credits, line by line, and
@@ -649,7 +656,13 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
      * ValidationFailed: a number the supplier has used, an invoice or follow-up of another
      * supplier, or a follow-up that asks for no credit.
      */
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      InvalidState,
+      ValidationFailed,
+      UnknownReference,
+    ]),
   }),
   /** Charges on purchase orders that no supplier invoice bills yet, by supplier and PO. */
   Rpc.make("listUnbilledPurchaseCharges", {
@@ -683,7 +696,13 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
      * ValidationFailed: a blank number, one the supplier's other invoice has, a due date before
      * the invoice date, or a line of another invoice.
      */
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      InvalidState,
+      ValidationFailed,
+      UnknownReference,
+    ]),
   }),
   Rpc.make("removePurchaseInvoiceLine", {
     payload: { id: RowId },

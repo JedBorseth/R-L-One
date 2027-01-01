@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { type IsoDate, RlOneRpcs } from "@rl-one/domain";
+import { businessDate, type IsoDate, RlOneRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
@@ -89,7 +89,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("supplier charges, tax and cr
       const bill = {
         supplierCode,
         invoiceNo: "ZZ-B1",
-        invoiceDate: day("2034-02-10"),
+        invoiceDate: businessDate(),
         receipts: [{ grnLineId: grn.lines[0]!.id, quantity: 10, value: 25 }],
         charges: [{ description: "ZZ tariff", value: 22, poChargeId: first!.id }],
         taxes: [

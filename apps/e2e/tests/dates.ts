@@ -1,3 +1,5 @@
+import type { Locator } from "@playwright/test";
+
 /** RL One's business calendar (BUSINESS_TIME_ZONE in packages/domain). CI runs on UTC. */
 const TIME_ZONE = "America/Vancouver";
 
@@ -29,3 +31,9 @@ export const nextMonday = () => {
 /** A date as RL One shows it, MM/DD/YY: "2026-12-11" → "12/11/26". */
 export const shownDate = (iso: string) =>
   `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(2, 4)}`;
+
+/** Fills a date with a time ("2027-01-15T14:05", the plant's): a date box and a time box. */
+export const fillMoment = async (form: Locator, label: string, moment: string) => {
+  await form.getByLabel(label).fill(moment.slice(0, 10));
+  await form.getByLabel("At what time").fill(moment.slice(11, 16));
+};

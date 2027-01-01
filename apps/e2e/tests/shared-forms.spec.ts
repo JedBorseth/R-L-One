@@ -48,8 +48,7 @@ test("a date box takes a two-digit year, and list search ignores spaces around a
 
   await openManualInvoice(page);
   const date = page.getByRole("dialog", { name: "New manual invoice" }).getByLabel("Invoice date");
-  // As the browser leaves it when 26 is typed for the year.
-  await date.fill("0026-11-30");
+  await date.fill("11/30/2026");
   await date.blur();
-  await expect(date).toHaveValue("2026-11-30");
+  await expect(date).toHaveValue("11/30/26");
 });

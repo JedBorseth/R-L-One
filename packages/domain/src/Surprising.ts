@@ -1,9 +1,9 @@
 import * as Schema from "effect/Schema";
-import { LIMITS } from "./Common.ts";
+import { dateText, LIMITS } from "./Common.ts";
 
 /**
- * Numbers that could be right but are probably a slip: a digit or two too many, a price typed in
- * the quantity. Nobody is refused one; whoever saves it is shown the figures and asked "Is that
+ * Numbers and dates that could be right but are probably a slip: a digit or two too many, a price
+ * typed in the quantity, a date in the wrong year. Nobody is refused one; whoever saves it is shown the figures and asked "Is that
  * right?" once (docs/surprising-numbers.md). What no number may pass is `LIMITS`.
  */
 
@@ -194,6 +194,28 @@ export const tooMuchOnQuote = (
     ? null
     : `The charge ${charge.label} is too big. It can be at most ${money(LIMITS.amount)}`;
 };
+
+/**
+ * The days a document's date stays within, seen from today. Terms and month ends are well inside
+ * them; a date typed with the wrong year is not.
+ */
+export const SANE_DATE = { ahead: 60, back: 366 } as const;
+
+const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86_400_000;
+
+/** What is surprising about the date of a document, which `what` names; null for an ordinary one. */
+export const doubtfulDate = (what: string, date: string, today: string): string | null => {
+  const days = dayNumber(date) - dayNumber(today);
+  return days > SANE_DATE.ahead
+    ? `The ${what}, ${dateText(date)}, is ${number(days)} days from now.`
+    : days < -SANE_DATE.back
+      ? `The ${what}, ${dateText(date)}, is ${number(-days)} days ago.`
+      : null;
+};
+
+/** What is surprising about the day something not yet here is due; null when it is still to come. */
+export const doubtfulDue = (date: string, today: string): string | null =>
+  date < today ? `The due date ${dateText(date)} has already passed.` : null;
 
 /** The most doubts one question lists. */
 const SHOWN = 4;

@@ -2,6 +2,7 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 import { STAFF_STATE } from "./auth.ts";
 import { canSeedSql, sql } from "./db.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
+import { postRpc } from "./post-rpc.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -11,10 +12,7 @@ test.setTimeout(60_000);
 
 /** Calls one staff RPC with the signed-in cookies and returns its success value. */
 async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {
-  const response = await request.post("/rpc", {
-    headers: { "content-type": "application/json" },
-    data: { _tag: "Request", id: String(Date.now()), tag, payload, headers: [] },
-  });
+  const response = await postRpc(request, tag, payload);
   const body = await response.text();
   const [message] = JSON.parse(body) as Array<{
     exit?: { _tag: string; value?: unknown };

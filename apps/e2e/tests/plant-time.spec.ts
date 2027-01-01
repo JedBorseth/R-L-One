@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { fillMoment } from "./dates.ts";
 import { newJob, rpc } from "./print-helpers.ts";
 
 /**
@@ -58,7 +59,7 @@ test("a device in another time zone shows and takes the plant's times", async ({
   const started = new Date(Math.floor((Date.now() - 3 * HOUR) / 60_000) * 60_000);
   await clock.getByRole("button", { name: "Correct" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Started at").fill(plant(started).slice(0, 16));
+  await fillMoment(dialog, "Started at", plant(started).slice(0, 16));
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(clock).toContainText(`since ${shown(started)}`);
   await expect(clock.getByRole("timer")).toHaveText(/^3:0\d:\d\d$/);
@@ -67,7 +68,7 @@ test("a device in another time zone shows and takes the plant's times", async ({
   const stopped = new Date(started.getTime() + 1.5 * HOUR);
   await clock.getByRole("button", { name: "Stop" }).click();
   await dialog.getByLabel("Good").fill("40");
-  await dialog.getByLabel("Stopped at").fill(plant(stopped).slice(0, 16));
+  await fillMoment(dialog, "Stopped at", plant(stopped).slice(0, 16));
   // A part of the run, so the step is left open: a run stopped here completes it otherwise.
   await dialog.getByRole("checkbox", { name: "Operation complete" }).click();
   await dialog.getByRole("button", { name: "Stop and book" }).click();

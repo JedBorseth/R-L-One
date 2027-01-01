@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { fillMoment } from "./dates.ts";
 import { createTestMachine, newJob, rpc } from "./print-helpers.ts";
 
 /**
@@ -156,10 +157,10 @@ test("the office is asked before a clock is made, or booked, far too long", asyn
 
   // A year back is no start at all; yesterday's might be.
   await row.getByRole("button", { name: "Correct" }).click({ timeout: 30_000 });
-  await dialog.getByLabel("Started at").fill(typed(hoursAgo(365 * 24)));
+  await fillMoment(dialog, "Started at", typed(hoursAgo(365 * 24)));
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(question).toContainText("hours ago: check the date and the year");
-  await dialog.getByLabel("Started at").fill(typed(hoursAgo(20)));
+  await fillMoment(dialog, "Started at", typed(hoursAgo(20)));
   await expect(dialog).toContainText(/The clock then reads 20 h/);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(question).toContainText(/That is 20 h.* of setup/);
@@ -174,13 +175,13 @@ test("the office is asked before a clock is made, or booked, far too long", asyn
   await expect(dialog.getByRole("status", { name: "Time to book" })).toContainText(/^Books 20 h/);
   await dialog.getByRole("button", { name: "Stop and book" }).click();
   await expect(question).toContainText(/That is 20 h.* of setup/);
-  await dialog.getByLabel("Stopped at").fill(typed(hoursAgo(-365 * 24)));
+  await fillMoment(dialog, "Stopped at", typed(hoursAgo(-365 * 24)));
   await dialog.getByRole("button", { name: "Stop and book" }).click();
   await expect(question).toContainText("cannot stop in the future");
   expect((await jobOf(request, woNo)).bookings).toHaveLength(0);
 
   // It really ended an hour after it started.
-  await dialog.getByLabel("Stopped at").fill(typed(hoursAgo(19)));
+  await fillMoment(dialog, "Stopped at", typed(hoursAgo(19)));
   await expect(dialog.getByRole("status", { name: "Time to book" })).toContainText(/^Books 1 h/);
   await dialog.getByRole("button", { name: "Stop and book" }).click();
   await expect(dialog).toBeHidden();
@@ -205,7 +206,7 @@ test("a start put back over hours already booked there is asked about", async ({
   const row = page.getByRole("listitem", { name: `${step.machineCode}, job ${woNo}` });
   const dialog = page.getByRole("dialog");
   await row.getByRole("button", { name: "Correct" }).click({ timeout: 30_000 });
-  await dialog.getByLabel("Started at").fill(typed(hoursAgo(1.5)));
+  await fillMoment(dialog, "Started at", typed(hoursAgo(1.5)));
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText(
     `counted after that start, on job ${woNo}: those hours would be booked twice.`,

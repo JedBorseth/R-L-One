@@ -18,6 +18,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { PurchaseOrder } from "./Purchasing.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * Roll stock (Trello card 72): Masonite and chipboard rolls, bought by the ton from a few
@@ -449,6 +450,12 @@ export class RollStockRpcs extends RpcGroup.make(
   Rpc.make("raiseRollStockOrder", {
     payload: RaiseRollStockOrderInput,
     success: PurchaseOrder,
-    error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      UnknownReference,
+      InvalidState,
+      ValidationFailed,
+    ]),
   }),
 ).middleware(Authentication) {}

@@ -16,6 +16,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage } from "@/components/app/page";
 import { useCommentCounts } from "@/components/comments/comments-button";
+import { DateInput } from "@/components/date-input";
 import { PrintBolsButton } from "@/components/despatch/despatch-notes-print";
 import { ShipProvider } from "@/components/despatch/ship-line-dialog";
 import { Page, Section } from "@/components/page";
@@ -37,7 +38,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, todayIso } from "@/lib/format";
@@ -139,12 +139,11 @@ function TripDay() {
         >
           <ChevronLeftIcon />
         </Button>
-        <Input
-          type="date"
+        <DateInput
           aria-label="Day"
           className="h-9 w-40"
           value={date}
-          onChange={(e) => ISO.test(e.currentTarget.value) && goTo(e.currentTarget.value)}
+          onChange={(next) => next !== undefined && goTo(next)}
         />
         <Button
           variant="outline"

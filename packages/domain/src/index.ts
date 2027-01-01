@@ -25,6 +25,7 @@ export * from "./Customer.ts";
 export * from "./CustomerReturn.ts";
 export * from "./CustomerSheets.ts";
 export * from "./Customs.ts";
+export * from "./DatesAsked.ts";
 export * from "./DeliverToPricing.ts";
 export * from "./Delivery.ts";
 export * from "./DeliveryBoard.ts";

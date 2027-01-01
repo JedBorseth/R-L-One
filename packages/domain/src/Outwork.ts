@@ -18,6 +18,7 @@ import {
   within,
 } from "./Common.ts";
 import { PurchaseOrder } from "./Purchasing.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * Outwork: work a supplier does for us (go-live questionnaire P9).
@@ -187,7 +188,13 @@ export const RecordOutworkSendInput = Schema.Struct({
 });
 export type RecordOutworkSendInput = typeof RecordOutworkSendInput.Type;
 
-const RaiseErrors = Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]);
+const RaiseErrors = Schema.Union([
+  NeedsConfirming,
+  NotFound,
+  UnknownReference,
+  InvalidState,
+  ValidationFailed,
+]);
 
 export class OutworkRpcs extends RpcGroup.make(
   /** Steps and whole items with suppliers: to order first, then by the day due back. */

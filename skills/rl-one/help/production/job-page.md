@@ -202,7 +202,7 @@ date as a link to the planning board.
 
 1. In **Job status**, press the step's **Planned** date (or **No date yet**). A small calendar
    opens. Closed days are struck through; days already full are red.
-2. Press a day, or type it in the box as MM/DD/YY.
+2. Press a day, or type it in the box (`1/15` is enough: it takes the nearest year and shows it).
 3. Tick **Lock this date** to keep it where it is when an earlier step moves.
 4. Press **Save**. The planning board has the new day at once, and a day changed on the board
    shows here at once too.

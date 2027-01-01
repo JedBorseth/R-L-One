@@ -22,6 +22,7 @@ import type { Permission } from "./Permissions.ts";
 import { arrivesAfterRun } from "./PlanArrival.ts";
 import { WorksOrderStatus } from "./Production.ts";
 import { PurchaseOrder, PurchaseOrderType } from "./Purchasing.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * Whose turn it is (docs/quote-to-invoice-gaps.md, "Across every step"): how many things wait
@@ -623,6 +624,12 @@ export class QueueRpcs extends RpcGroup.make(
       lines: Schema.Array(ConfirmedBoughtInLine).pipe(Schema.check(Schema.isMinLength(1))),
     },
     success: Schema.Array(PurchaseOrder),
-    error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      UnknownReference,
+      InvalidState,
+      ValidationFailed,
+    ]),
   }),
 ).middleware(Authentication) {}

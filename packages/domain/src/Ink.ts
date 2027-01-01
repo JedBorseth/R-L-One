@@ -17,6 +17,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { PurchaseOrder } from "./Purchasing.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * Ink (Trello card "Ink: stock tracking and ordering", docs/ink.md). Each ink colour is a
@@ -406,7 +407,13 @@ export class InkRpcs extends RpcGroup.make(
   Rpc.make("raiseInkOrder", {
     payload: RaiseInkOrderInput,
     success: PurchaseOrder,
-    error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+    error: Schema.Union([
+      NeedsConfirming,
+      NotFound,
+      UnknownReference,
+      InvalidState,
+      ValidationFailed,
+    ]),
   }),
   /**
    * Records a count of an ink: on hand becomes `quantity`, as stock adjustments (old and new

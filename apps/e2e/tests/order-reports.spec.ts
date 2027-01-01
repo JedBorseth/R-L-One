@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { addDays, businessDaysFromToday, businessToday } from "./dates.ts";
+import { addDays, businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
 
@@ -169,8 +169,8 @@ test("a report's and a list's dates are set to last month in one choice, and say
   const lastMonth = async (from: string, to: string, period = "Period") => {
     await page.getByRole("combobox", { name: period, exact: true }).click();
     await page.getByRole("option", { name: "Last month" }).click();
-    await expect(page.getByLabel(from, { exact: true })).toHaveValue(start);
-    await expect(page.getByLabel(to, { exact: true })).toHaveValue(end);
+    await expect(page.getByLabel(from, { exact: true })).toHaveValue(shownDate(start));
+    await expect(page.getByLabel(to, { exact: true })).toHaveValue(shownDate(end));
     await expect(page).toHaveURL(new RegExp(`from=${start}.*to=${end}`));
   };
   const period = page.getByRole("combobox", { name: "Period", exact: true });
