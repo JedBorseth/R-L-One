@@ -346,7 +346,9 @@ number but is a `TextField` an `inputMode` or `reads="size"`, so it does too.
 **Messages keep off the buttons.** Messages show in the bottom-right corner. The one that says
 which box stopped a button picks its place with `messagePlace` (`lib/unread-number.ts`), so it
 covers neither that button nor the box. Don't send one to the top of the window: page headers
-keep Save and their other buttons there.
+keep Save and their other buttons there. The red note under a number box
+(`NumberProblem`) shows only while its box does, so a tab kept out of sight or a scrolled table
+leaves none behind.
 
 **Unsaved changes.** A create/edit form in a `Dialog` or `Sheet` guards what was typed: call
 `useDirtyDialog(useFormDirty(form))` inside the dialog (or pass `dirty` to `DialogContent` /

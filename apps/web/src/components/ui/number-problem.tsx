@@ -1,9 +1,19 @@
 import { type RefObject, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
+/** Whether `box` is behind something the page scrolls under, such as its header or a table's. */
+const isUnderStuck = (box: Element, rect: DOMRect): boolean => {
+  const over = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  for (let at = over; at !== null && !at.contains(box); at = at.parentElement) {
+    if (getComputedStyle(at).position === "sticky") return true;
+  }
+  return false;
+};
+
 /**
  * Why a number box refused what is in it, under the box. It floats, so it reads the same in a
- * table cell, a form or a row of boxes and moves nothing, and it takes no clicks.
+ * table cell, a form or a row of boxes and moves nothing, and it takes no clicks. It shows only
+ * while the box does: not for one in a tab that is not open, or scrolled out of view.
  */
 export function NumberProblem({
   id,
@@ -16,9 +26,13 @@ export function NumberProblem({
 }) {
   const [at, setAt] = useState<{ readonly top: number; readonly left: number } | null>(null);
   useLayoutEffect(() => {
+    const node = box.current;
+    if (node === null) return;
+    /** Whether most of it is inside the window and whatever it scrolls in. */
+    let inView = true;
     const place = () => {
-      const rect = box.current?.getBoundingClientRect();
-      const seen = rect !== undefined && rect.width > 0;
+      const rect = node.getBoundingClientRect();
+      const seen = inView && rect.width > 0 && !isUnderStuck(node, rect);
       const left = seen ? Math.max(8, Math.min(rect.left, window.innerWidth - 264)) : 0;
       setAt((was) =>
         !seen
@@ -29,9 +43,19 @@ export function NumberProblem({
       );
     };
     place();
+    // Also tells when the box is hidden or shown again without a scroll, as a tab does.
+    const view = new IntersectionObserver(
+      (entries) => {
+        inView = (entries.at(-1)?.intersectionRatio ?? 0) >= 0.5;
+        place();
+      },
+      { threshold: [0, 0.5, 1] },
+    );
+    view.observe(node);
     window.addEventListener("scroll", place, true);
     window.addEventListener("resize", place);
     return () => {
+      view.disconnect();
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
