@@ -626,7 +626,7 @@ export class SpecRepo extends Context.Service<
       readonly create: (
         input: NewItem,
       ) => Effect.Effect<
-        { readonly specNo: ItemNo; readonly versionNo: number },
+        { readonly specId: number; readonly specNo: ItemNo; readonly versionNo: number },
         NotFound | InvalidState | UnknownReference | ValidationFailed,
         CurrentUser
       >;
@@ -772,31 +772,42 @@ export class SpecRepo extends Context.Service<
         sql`SELECT spec_id FROM spec_former_item_nos WHERE former_item_no = ${specNo}`;
 
       const findVersion = Effect.fn("SpecRepo.findVersion")(function* (ref: SpecRef, lock = false) {
-        const [row] = yield* decodeRefs(sql`
-          SELECT s.id AS "specId", s.item_no AS "specNo", s.customer_code AS "customerCode",
-                 s.latest_version AS "latestVersion", s.archived, v.id AS "versionId",
-                 v.version_no AS "versionNo", v.status,
-                 ${sql.literal(VERSION_ORDERED("v"))} AS ordered,
-                 ${sql.literal(aiUnreviewedSql("s"))} AS "aiUnreviewed"
+        const named = sql`
           FROM specs s
           JOIN spec_versions v
             ON v.spec_id = s.id AND v.version_no = coalesce(${ref.versionNo ?? null}::int, s.latest_version)
           WHERE s.item_no = ${ref.specNo} OR s.id = (${formerSpec(ref.specNo)})
           ORDER BY s.item_no = ${ref.specNo} DESC
-          LIMIT 1
+          LIMIT 1`;
+        const found = decodeRefs(sql`
+          SELECT s.id AS "specId", s.item_no AS "specNo", s.customer_code AS "customerCode",
+                 s.latest_version AS "latestVersion", s.archived, v.id AS "versionId",
+                 v.version_no AS "versionNo", v.status,
+                 ${sql.literal(VERSION_ORDERED("v"))} AS ordered,
+                 ${sql.literal(aiUnreviewedSql("s"))} AS "aiUnreviewed"
+          ${named}
           ${lock ? sql`FOR UPDATE OF s, v` : sql``}
         `);
+        // Whether it has been ordered is read again after the lock: the statement that waited
+        // for it still sees the parts as they were before an order committed meanwhile. The two can
+        // share a trip (`fewerTrips`), as each statement sees what was committed when it starts.
+        const orderedNow = (of: Statement.Fragment) =>
+          sql<{ id: number; ordered: boolean }>`
+            SELECT v.id, ${sql.literal(VERSION_ORDERED("v"))} AS ordered ${of}
+          `.pipe(Effect.orDie);
+        const [[row], [again]] = lock
+          ? yield* Effect.all([found, orderedNow(named)], { concurrency: "unbounded" })
+          : [yield* found, []];
         if (!row) {
           const key = itemNumber(ref.specNo, ref.versionNo);
           return yield* new NotFound({ entity: "Spec", key });
         }
         if (!lock) return row;
-        // Whether it has been ordered is read again after the lock: the statement that waited
-        // for it still sees the parts as they were before an order committed meanwhile.
-        const [ordered] = yield* sql<{ ordered: boolean }>`
-          SELECT ${sql.literal(VERSION_ORDERED("v"))} AS ordered
-          FROM spec_versions v WHERE v.id = ${row.versionId}
-        `.pipe(Effect.orDie);
+        // The name can come to mean another version while the lock is waited for.
+        const [ordered] =
+          again?.id === row.versionId
+            ? [again]
+            : yield* orderedNow(sql`FROM spec_versions v WHERE v.id = ${row.versionId}`);
         return { ...row, ordered: ordered?.ordered ?? row.ordered };
       });
 
@@ -1150,6 +1161,14 @@ export class SpecRepo extends Context.Service<
         return row.customerCode;
       });
 
+      const checkStyle = Effect.fn("SpecRepo.checkStyle")(function* (
+        id: number | null | undefined,
+      ) {
+        if (id == null) return;
+        const rows = yield* sql`SELECT 1 FROM styles WHERE id = ${id}`.pipe(Effect.orDie);
+        if (rows.length === 0) return yield* new NotFound({ entity: "Style", key: String(id) });
+      });
+
       const checkSupplierMaterial = Effect.fn("SpecRepo.checkSupplierMaterial")(function* (
         id: number | null | undefined,
       ) {
@@ -1185,18 +1204,16 @@ export class SpecRepo extends Context.Service<
           ["priceUnitCode", "unit", input.priceUnitCode],
         ]);
         if (input.priceUnitCode !== undefined) yield* requirePieceUnit(sql, input.priceUnitCode);
-        if (input.styleId != null) {
-          const rows = yield* sql`SELECT 1 FROM styles WHERE id = ${input.styleId}`.pipe(
-            Effect.orDie,
-          );
-          if (rows.length === 0) {
-            return yield* new NotFound({ entity: "Style", key: String(input.styleId) });
-          }
-        }
-        yield* checkSupplierMaterial(input.supplierMaterialId);
-        yield* checkBoardPart(input.stockBoardPartId);
-        yield* checkSupplierMaterial(input.innerSupplierMaterialId);
-        yield* checkBoardPart(input.innerStockBoardPartId);
+        yield* Effect.all(
+          [
+            checkStyle(input.styleId),
+            checkSupplierMaterial(input.supplierMaterialId),
+            checkBoardPart(input.stockBoardPartId),
+            checkSupplierMaterial(input.innerSupplierMaterialId),
+            checkBoardPart(input.innerStockBoardPartId),
+          ],
+          { concurrency: "unbounded" },
+        );
         if (input.deliveryAddressId != null) {
           const owner = yield* ownerOf("DeliveryAddress", input.deliveryAddressId);
           if (owner !== customerCode) {
@@ -1248,28 +1265,64 @@ export class SpecRepo extends Context.Service<
             });
           }
         }
-        const rows = yield* sql`
+        // Read together, in one trip, and judged in turn below.
+        const [twoBoards, [inner], halfSheet, halfDie, , [pieces]] = yield* Effect.all(
+          [
+            sql`
           SELECT 1 FROM spec_versions
           WHERE id = ${versionId}
             AND supplier_material_id IS NOT NULL AND stock_board_part_id IS NOT NULL
-        `.pipe(Effect.orDie);
-        if (rows.length > 0) {
-          return yield* new ValidationFailed({
-            message: "Board is either a supplier material or a stock board, not both",
-          });
-        }
-        const [inner] = yield* sql<{
-          innerSleeve: boolean;
-          material: number | null;
-          part: number | null;
-          ownWidth: number;
-          ownLength: number;
-        }>`
+        `.pipe(Effect.orDie),
+            sql<{
+              innerSleeve: boolean;
+              material: number | null;
+              part: number | null;
+              ownWidth: number;
+              ownLength: number;
+            }>`
           SELECT inner_sleeve AS "innerSleeve", inner_supplier_material_id AS material,
                  inner_stock_board_part_id AS part,
                  inner_blank_width_16ths AS "ownWidth", inner_blank_length_16ths AS "ownLength"
           FROM spec_versions WHERE id = ${versionId}
-        `.pipe(Effect.orDie);
+        `.pipe(Effect.orDie),
+            sql`
+          SELECT 1 FROM spec_versions
+          WHERE id = ${versionId} AND (sheet_deckle_16ths = 0) <> (sheet_chop_16ths = 0)
+        `.pipe(Effect.orDie),
+            sql`
+          SELECT 1 FROM spec_versions
+          WHERE id = ${versionId} AND (die_width_16ths = 0) <> (die_length_16ths = 0)
+        `.pipe(Effect.orDie),
+            // An item that is not die cut has no die-cut type.
+            sql`
+          UPDATE spec_versions SET die_cut_type = NULL
+          WHERE id = ${versionId} AND NOT die_cut AND die_cut_type IS NOT NULL
+        `.pipe(Effect.orDie),
+            sql<{
+              components: number;
+              partition: boolean;
+              second: boolean;
+              third: boolean;
+            }>`
+          SELECT (SELECT count(*) FROM style_components sc WHERE sc.style_id = v.style_id)::int
+                   AS components,
+                 (v.partition_pieces IS NOT NULL) AS partition,
+                 (v.blank2_width_16ths > 0 OR v.blank2_length_16ths > 0
+                  OR v.number_out_deckle2 > 1 OR v.number_out_chop2 > 1
+                  OR cardinality(v.component2_mill_scores_16ths) > 0
+                  OR cardinality(v.component2_cross_scores_16ths) > 0) AS second,
+                 (cardinality(v.component3_mill_scores_16ths) > 0
+                  OR cardinality(v.component3_cross_scores_16ths) > 0) AS third
+          FROM spec_versions v WHERE v.id = ${versionId}
+        `.pipe(Effect.orDie),
+          ],
+          { concurrency: "unbounded" },
+        );
+        if (twoBoards.length > 0) {
+          return yield* new ValidationFailed({
+            message: "Board is either a supplier material or a stock board, not both",
+          });
+        }
         if (inner && inner.ownWidth > 0 !== inner.ownLength > 0) {
           return yield* new ValidationFailed({
             message:
@@ -1288,47 +1341,18 @@ export class SpecRepo extends Context.Service<
           });
         }
         // The job sheet and board purchasing use an ordered sheet only with both sizes.
-        const halfSheet = yield* sql`
-          SELECT 1 FROM spec_versions
-          WHERE id = ${versionId} AND (sheet_deckle_16ths = 0) <> (sheet_chop_16ths = 0)
-        `.pipe(Effect.orDie);
         if (halfSheet.length > 0) {
           return yield* new ValidationFailed({
             message: "An ordered sheet has both a width and a length, or neither",
           });
         }
-        // A die size likewise (Trello card 101). An item that is not die cut has no die-cut type.
-        const halfDie = yield* sql`
-          SELECT 1 FROM spec_versions
-          WHERE id = ${versionId} AND (die_width_16ths = 0) <> (die_length_16ths = 0)
-        `.pipe(Effect.orDie);
+        // A die size likewise (Trello card 101).
         if (halfDie.length > 0) {
           return yield* new ValidationFailed({
             message: "A die size has both a width and a length, or neither",
           });
         }
-        yield* sql`
-          UPDATE spec_versions SET die_cut_type = NULL
-          WHERE id = ${versionId} AND NOT die_cut AND die_cut_type IS NOT NULL
-        `.pipe(Effect.orDie);
         // Component 2's and 3's sizes and scores belong to a style with that many components.
-        const [pieces] = yield* sql<{
-          components: number;
-          partition: boolean;
-          second: boolean;
-          third: boolean;
-        }>`
-          SELECT (SELECT count(*) FROM style_components sc WHERE sc.style_id = v.style_id)::int
-                   AS components,
-                 (v.partition_pieces IS NOT NULL) AS partition,
-                 (v.blank2_width_16ths > 0 OR v.blank2_length_16ths > 0
-                  OR v.number_out_deckle2 > 1 OR v.number_out_chop2 > 1
-                  OR cardinality(v.component2_mill_scores_16ths) > 0
-                  OR cardinality(v.component2_cross_scores_16ths) > 0) AS second,
-                 (cardinality(v.component3_mill_scores_16ths) > 0
-                  OR cardinality(v.component3_cross_scores_16ths) > 0) AS third
-          FROM spec_versions v WHERE v.id = ${versionId}
-        `.pipe(Effect.orDie);
         if (pieces?.third && pieces.components < 3) {
           return yield* new ValidationFailed({
             message: "Only an item whose style has three components has component 3 scores",
@@ -1491,7 +1515,7 @@ export class SpecRepo extends Context.Service<
           if (existing.archived) {
             yield* recordEvent(existing.id, "restored", { note: `Quote ${quoted.reference} won` });
           }
-          return { specId: existing.id, itemNo: quoted.itemNo, versionNo };
+          return { specId: existing.id, itemNo: quoted.itemNo, versionNo, isNew: false };
         }
         const own = quoted !== undefined && existing === undefined;
         const itemNo = own ? quoted.itemNo : yield* itemNumbers.next(customerCode);
@@ -1501,7 +1525,7 @@ export class SpecRepo extends Context.Service<
           VALUES (${itemNo}, ${customerCode}, ${versionNo}, ${yield* actorId})
           RETURNING id
         `);
-        return { specId: spec!.id, itemNo, versionNo };
+        return { specId: spec!.id, itemNo, versionNo, isNew: true };
       });
 
       const writeNew = Effect.fn("SpecRepo.create")(function* (
@@ -1515,10 +1539,12 @@ export class SpecRepo extends Context.Service<
       ) {
         return yield* transaction(
           Effect.gen(function* () {
-            yield* requireCustomer(input.customerCode);
-            yield* checkDesign(input.customerCode, input);
+            yield* Effect.all(
+              [requireCustomer(input.customerCode), checkDesign(input.customerCode, input)],
+              { concurrency: "unbounded" },
+            );
             const createdBy = yield* actorId;
-            const { specId, itemNo, versionNo } = yield* placeItem(
+            const { specId, itemNo, versionNo, isNew } = yield* placeItem(
               input.customerCode,
               input.quoted,
             );
@@ -1529,10 +1555,12 @@ export class SpecRepo extends Context.Service<
               `.pipe(Effect.orDie);
             }
             // A requote that says nothing about pallets leaves the item's price as it is.
-            const [before] = yield* sql<{ price: number | null }>`
-              SELECT pallet_price::float8 AS price FROM spec_versions
-              WHERE spec_id = ${specId} ORDER BY version_no DESC LIMIT 1
-            `.pipe(Effect.orDie);
+            const [before] = isNew
+              ? []
+              : yield* sql<{ price: number | null }>`
+                  SELECT pallet_price::float8 AS price FROM spec_versions
+                  WHERE spec_id = ${specId} ORDER BY version_no DESC LIMIT 1
+                `.pipe(Effect.orDie);
             const [version] = yield* decodeIds(sql`
               INSERT INTO spec_versions ${sql.insert({
                 spec_id: specId,
@@ -1562,7 +1590,7 @@ export class SpecRepo extends Context.Service<
                 FROM style_route_ops WHERE style_id = ${input.styleId}
               `.pipe(Effect.orDie);
             }
-            return { versionId, specNo: ItemNo.make(itemNo), versionNo };
+            return { specId, versionId, specNo: ItemNo.make(itemNo), versionNo };
           }),
         );
       });

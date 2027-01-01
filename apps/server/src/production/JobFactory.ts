@@ -195,12 +195,17 @@ export class JobFactory extends Context.Service<
         }));
 
       const create = Effect.fn("JobFactory.create")(function* (input: NewWorksOrder) {
-        const route = yield* routeOf(input.partId);
-        const notes = yield* sql`
-            SELECT v.job_notes AS "jobNotes", v.special_requirements AS "specialRequirements"
-            FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id
-            WHERE p.id = ${input.partId}
-          `.pipe(Effect.flatMap(decodeNotes));
+        const [route, notes] = yield* Effect.all(
+          [
+            routeOf(input.partId),
+            sql`
+              SELECT v.job_notes AS "jobNotes", v.special_requirements AS "specialRequirements"
+              FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id
+              WHERE p.id = ${input.partId}
+            `.pipe(Effect.flatMap(decodeNotes)),
+          ],
+          { concurrency: "unbounded" },
+        );
 
         yield* sql`
             INSERT INTO works_orders ${sql.insert({
@@ -220,7 +225,7 @@ export class JobFactory extends Context.Service<
             })}
           `;
         // Noted for `ChangeNotices.send`, which tells Production staff as the call ends.
-        yield* sql`
+        const noted = sql`
           SELECT set_config('rlone.new_jobs',
                             concat_ws(',', nullif(current_setting('rlone.new_jobs', true), ''),
                                       ${String(input.woNo)}::text), true)
@@ -230,7 +235,9 @@ export class JobFactory extends Context.Service<
         if (rows.length > 0) {
           yield* sql`INSERT INTO job_operations ${sql.insert(rows as [(typeof rows)[0]])}`;
           // Planned on its suggested days straight away (owner decision 2026-12-16).
-          yield* suggestions.plan(input.woNo);
+          yield* Effect.all([noted, suggestions.plan(input.woNo)], { concurrency: "unbounded" });
+        } else {
+          yield* noted;
         }
       }, Effect.orDie);
 

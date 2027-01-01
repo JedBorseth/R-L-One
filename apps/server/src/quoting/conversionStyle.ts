@@ -251,14 +251,19 @@ export const keptStyle = (
 };
 
 export const readStyles = Effect.fn("readStyles")(function* (sql: SqlClient.SqlClient) {
-  const styles = yield* decodeStyles(sql`
-    SELECT id, style_no AS "styleNo", flute_code AS "fluteCode", description, live,
-           non_corrugated AS "nonCorrugated", blank_layout AS "blankLayout"
-    FROM styles ORDER BY style_no, flute_code
-  `);
-  const flutes = yield* decodeFlutes(sql`
-    SELECT code, description, board_flutes AS "boardFlutes" FROM flutes
-  `);
+  const [styles, flutes] = yield* Effect.all(
+    [
+      decodeStyles(sql`
+        SELECT id, style_no AS "styleNo", flute_code AS "fluteCode", description, live,
+               non_corrugated AS "nonCorrugated", blank_layout AS "blankLayout"
+        FROM styles ORDER BY style_no, flute_code
+      `),
+      decodeFlutes(sql`
+        SELECT code, description, board_flutes AS "boardFlutes" FROM flutes
+      `),
+    ],
+    { concurrency: "unbounded" },
+  );
   return { styles, flutes };
 });
 
@@ -269,12 +274,13 @@ export const readStyles = Effect.fn("readStyles")(function* (sql: SqlClient.SqlC
 export const ensureStyle = Effect.fn("ensureStyle")(function* (
   sql: SqlClient.SqlClient,
   style: ConversionStyleChoice,
+  /** RL One's flutes, as `readStyles` read them. */
+  flutes: ReadonlyArray<FluteRow>,
 ) {
   if (style.id !== null) return style.id;
   const { styleNo, fluteCode, description } = style;
   // A flute the old system had under another code (its D is BC) lends its thickness, stack and
   // glue flap.
-  const { flutes } = yield* readStyles(sql);
   const like = flutes.find((f) => f.code !== fluteCode && isSameFlute(flutes, f.code, fluteCode));
   const letters = fluteCode !== NO_FLUTE && fluteWall(fluteCode) === "DW" ? [...fluteCode] : [];
   yield* sql`
