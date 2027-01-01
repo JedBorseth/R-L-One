@@ -50,7 +50,8 @@ to repair it (pick the supplier, optionally a price and when it is **Due back**)
 ## Raise a tooling PO
 
 For one die or plate set, press **Create PO** on its row. For several one maker makes, tick
-them (**Pick all** ticks every row) and press **Raise tooling PO**. Either way:
+them (**Pick all** ticks every row) and press **Raise tooling PO**. Each die shows its number, when
+its quote or item gives one. Either way:
 
 1. Check the **Supplier** (the die maker or plate supplier). It starts as the supplier on file:
    whoever made this item's last die (or plates), else whoever made the last die (or plates) on

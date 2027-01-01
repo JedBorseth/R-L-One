@@ -419,7 +419,8 @@ function DeliveryForm({
     },
     {
       header: "Job",
-      priority: 2,
+      // Whoever books board to its jobs sees which: it stays on a tablet, others make room for it.
+      ...(forJobs ? {} : { priority: 2 as const }),
       cell: (row) => (row.worksOrderNo === null ? "—" : <JobLink woNo={row.worksOrderNo} />),
       sort: (row) => row.worksOrderNo,
     },
@@ -530,7 +531,11 @@ function DeliveryForm({
             />
           </div>
           {rows.some((row) => takesLocation(row.poType, row)) && (
-            <ReceivingLocationField id="delivery-put-in" location={putIn} />
+            <ReceivingLocationField
+              id="delivery-put-in"
+              location={putIn}
+              withBoard={rows.some((row) => isBoardLine(row.poType, row))}
+            />
           )}
         </div>
       )}

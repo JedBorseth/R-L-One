@@ -1,6 +1,7 @@
 import type * as SqlClient from "effect/sql/SqlClient";
 import { BOARD_NEEDS, coveredFor, JOB_STOCK_PARTS } from "../production/boardPromises.ts";
 import { HELD_QTY, ON_ORDER_QTY, TO_MAKE_QTY, USED_QTY } from "../production/kitRows.ts";
+import type { MillBoardNeed } from "../production/millBoardNeeds.ts";
 import { INK_JOB_WHERE, INK_JOBS_FROM } from "./inkSql.ts";
 import type { RollNeed } from "./rollDemand.ts";
 
@@ -22,16 +23,24 @@ const KIT_NEEDS = `
  * `s.set_aside`: there, but neither allocated nor in `s.free` until somebody accepts them. `o.on_order` from open PO lines and
  * `o.on_order_stock` from those not for a job, and `r.required`: the open requirement, which
  * for a finished part is the outstanding quantity of its open order lines and for a board part
- * the sheets open jobs still need (`BOARD_NEEDS`). For an ink it is what open jobs still to
+ * the sheets open jobs still need: those cut from stock sheets (`BOARD_NEEDS`) and, for a custom
+ * size, those its board is bought for (`mill`, from `millBoardNeeds`). For an ink it is what open jobs still to
  * print with it usually take (docs/ink.md); for a roll the pounds in `rolls` (`rollNeeds`, read
  * first: which width a job runs off is worked out in the domain). A kit's component, made or
  * bought in, adds what open kit jobs still need of it. `r.uncovered` is what of it no stock is held or on
- * order for: what is still to come off free stock and stock on order for stock. `av.available` is
+ * order for: what is still to come off free stock and stock on order for stock; `r.to_buy` is the
+ * same of board bought for its job, which Board to order buys and no stock covers. `av.available` is
  * the one figure every screen shows as available: free stock and what is on order for stock, less
- * `r.uncovered`. It is stock - set aside + on order - required, apart from stock held or on order
+ * both. It is stock - set aside + on order - required, apart from stock held or on order
  * for a job beyond what the job needs, which nobody else has either. Below 0, jobs are short.
+ * `av.for_stock` leaves `r.to_buy` out: what a minimum is checked against, and what tells a size
+ * that is bought as stock from one that is bought for its jobs.
  */
-export const partFigures = (sql: SqlClient.SqlClient, rolls: ReadonlyArray<RollNeed>) => sql`
+export const partFigures = (
+  sql: SqlClient.SqlClient,
+  rolls: ReadonlyArray<RollNeed>,
+  mill: ReadonlyArray<MillBoardNeed>,
+) => sql`
   CROSS JOIN LATERAL (
     SELECT coalesce(sum(pl.quantity), 0) AS physical,
            coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NOT NULL
@@ -50,37 +59,61 @@ export const partFigures = (sql: SqlClient.SqlClient, rolls: ReadonlyArray<RollN
   ) o
   CROSS JOIN LATERAL (
     SELECT coalesce(sum(x.need), 0) AS required,
-           coalesce(sum(greatest(x.need - x.covered, 0)), 0) AS uncovered
+           coalesce(sum(greatest(x.need - x.covered, 0)) FILTER (WHERE NOT x.for_job), 0)
+             AS uncovered,
+           coalesce(sum(greatest(x.need - x.covered, 0)) FILTER (WHERE x.for_job), 0) AS to_buy
     FROM (
       SELECT greatest(l.quantity - l.despatched_qty, 0) AS need,
              ${sql.literal(
                coveredFor(
                  "SELECT lw.wo_no FROM works_orders lw WHERE lw.sales_order_line_id = l.id",
                ),
-             )} AS covered
+             )} AS covered, false AS for_job
       FROM sales_order_lines l
       WHERE p.kind = 'finished' AND l.part_id = p.id AND l.status = 'open'
       UNION ALL
-      SELECT b.need, b.covered FROM (${sql.literal(BOARD_NEEDS)}) b WHERE p.kind = 'board'
+      SELECT b.need, b.covered, false FROM (${sql.literal(BOARD_NEEDS)}) b WHERE p.kind = 'board'
+      UNION ALL
+      -- Board bought for its job. A stock sheet of the same size is left out: that board comes off
+      -- no stock, and Board to order lists the job. Looked up by grade and size, so a long list of
+      -- parts doesn't read every job's need for each.
+      SELECT mn.sheets, ${sql.literal(coveredFor("mn.wo_no"))}, true
+      FROM jsonb_to_recordset(${millBySize(mill)}::text::jsonb
+             -> (p.material_id || '/' || p.deckle_16ths || '/' || p.chop_16ths))
+        AS mn(wo_no int, sheets numeric)
+      WHERE p.kind = 'board' AND NOT p.is_trim AND NOT p.is_stock_board
       UNION ALL
       SELECT i.job_qty * (SELECT count(*) FROM ${sql.literal(INK_JOBS_FROM)}
-                          WHERE ${sql.literal(INK_JOB_WHERE)}), 0
+                          WHERE ${sql.literal(INK_JOB_WHERE)}), 0, false
       FROM ink_parts i WHERE p.kind = 'other' AND i.part_id = p.id
       UNION ALL
-      SELECT kn.need, kn.covered FROM (${sql.literal(KIT_NEEDS)}) kn
+      SELECT kn.need, kn.covered, false FROM (${sql.literal(KIT_NEEDS)}) kn
       WHERE p.kind IN ('finished', 'other')
       UNION ALL
-      SELECT rn.lbs, ${sql.literal(coveredFor("rn.wo_no"))}
+      SELECT rn.lbs, ${sql.literal(coveredFor("rn.wo_no"))}, false
       FROM jsonb_to_recordset(${JSON.stringify(
         rolls.map((n) => ({ part_id: n.partId, wo_no: n.woNo, lbs: n.lbs })),
       )}::text::jsonb) AS rn(part_id int, wo_no int, lbs numeric)
       WHERE p.kind = 'roll' AND rn.part_id = p.id
     ) x
   ) r
-  CROSS JOIN LATERAL (SELECT s.free + o.on_order_stock - r.uncovered AS available) av
+  CROSS JOIN LATERAL (
+    SELECT s.free + o.on_order_stock - r.uncovered AS for_stock,
+           s.free + o.on_order_stock - r.uncovered - r.to_buy AS available
+  ) av
 `;
 
-/** `av.available` of `partFigures` for board part `p` by itself, for a count of sizes. */
+/** `mill` as JSON, by grade and sheet as `partFigures` looks it up. */
+const millBySize = (mill: ReadonlyArray<MillBoardNeed>) => {
+  const sizes: Record<string, Array<{ readonly wo_no: number; readonly sheets: number }>> = {};
+  for (const n of mill) {
+    const key = `${n.materialId}/${n.width}/${n.length}`;
+    sizes[key] = [...(sizes[key] ?? []), { wo_no: n.woNo, sheets: n.sheets }];
+  }
+  return JSON.stringify(sizes);
+};
+
+/** `av.for_stock` of `partFigures` for board part `p` by itself, for a count of sizes. */
 const BOARD_AVAILABLE = `(
   coalesce((SELECT sum(pl.quantity) FROM pallets pl
             WHERE pl.part_id = p.id AND pl.quantity > 0 AND pl.works_order_no IS NULL
@@ -92,9 +125,9 @@ const BOARD_AVAILABLE = `(
   - coalesce((SELECT sum(greatest(b.need - b.covered, 0)) FROM (${BOARD_NEEDS}) b), 0))`;
 
 /**
- * Whether Board inventory lists board part `p` of `available` sheets: an active stock sheet
+ * Whether Board inventory lists board part `p` of `available` sheets for stock: an active stock sheet
  * size, and any size open jobs are cut from and short of, custom or inactive, so a job's board is
- * always on a list to buy. Trim is never bought.
+ * always on a list to buy. (Board bought for its job is on Board to order.) Trim is never bought.
  */
 export const stockSheetListed = (available: string) => `(NOT p.is_trim
   AND ((p.is_stock_board AND p.active) OR (p.id IN ${JOB_STOCK_PARTS} AND ${available} < 0)))`;

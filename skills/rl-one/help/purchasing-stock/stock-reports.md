@@ -17,8 +17,8 @@ stock − set aside + on order − required**; below zero is short. **Set aside*
 another size or grade than was ordered and that nobody has accepted.
 
 **Required** is the sheets open jobs still need: of the item's stock sheet, the sheet a board
-decision put the job on, or the custom sheet bought for the job. Board a job still has to buy is on
-[Board to order](board-to-order.md), not here. A job stops counting once it has its sheets (a substitute board counts),
+decision put the job on, or the custom sheet bought for the job, bought yet or not (it is bought on
+[Board to order](board-to-order.md)). A job stops counting once it has its sheets (a substitute board counts),
 ran on rack trim, or its material issue is marked complete. For rolls it is the pounds open jobs
 still take off that width, and for a bought-in part what open kits have not used yet.
 

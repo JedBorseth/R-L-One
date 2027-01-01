@@ -33,7 +33,8 @@ sheets** tab of Purchasing → [To order](to-order.md), with the To order tabs a
   ticked size's summary), and so are **Standard value** and **Standard supplier** (rest the mouse
   on the standard order to see them).
 - **Standard order**: what is usually ordered of the size, as "500 sh · 13.33 MSF", then its value
-  and supplier, or **No price on file**. "—" when none is set. The gear at the end of the row
+  and supplier: the supplier's price, else the last one paid them for the size, else **No price on
+  file**. "—" when none is set. The gear at the end of the row
   opens the size's [settings](#re-order-settings-for-a-size), where it is set.
 - **Available** = on hand + on order − required. Board to order and the
   [stock lists](stock-reports.md) use the same figure. Required leaves out a job that has its sheets.
@@ -50,6 +51,10 @@ sheets** tab of Purchasing → [To order](to-order.md), with the To order tabs a
   the flute in one of its own.
 - Filters: **Search** (grade or part), **Due a re-order only**, **Include custom sheets** (adds
   board bought for one job, which can't be ticked). Trim is never listed: it is not bought.
+- A custom sheet's **Required** is what its jobs need, with **Available** below 0 while some is still
+  to buy, the same as on Board to order. It then shows **Short for jobs** with a link to
+  [Board to order](board-to-order.md), where it is bought: it is not re-ordered here and doesn't
+  count as due a re-order.
 
 ## Re-order
 
@@ -66,8 +71,10 @@ sheets** tab of Purchasing → [To order](to-order.md), with the To order tabs a
    **$ / sheet**, with the line total under them. It comes from the supplier's own board prices
    for the grade; a supplier with none is priced from the price book linked to it on
    **Setup › Board prices** (the same lists quotes use), and the line says "From price book …".
-   **No price on file** means neither has a price: type the **$ / MSF**, or link the supplier's
-   price book (see [Board price books](../estimating/board-price-books.md)).
+   With neither, the last price paid that supplier for the grade is filled in, marked **Last
+   price paid** with its PO; type another to change it. **No price on file** means it was never
+   bought from them either: type the **$ / MSF**, or link the supplier's price book (see
+   [Board price books](../estimating/board-price-books.md)).
 5. Under each size (the arrow at the start of its row folds this away):
    - A summary: **On hand**, **Held for jobs**, **On order**, **Use / week** (the 4, 13 and 52
      week averages after it), **Weeks of cover**, **Lead time** with the weeks to order and the
@@ -83,7 +90,7 @@ sheets** tab of Purchasing → [To order](to-order.md), with the To order tabs a
    - Notes: how much more reaches the next price break and what it saves ("2.4 MSF more …
      reaches the next price break: saves $8.00 / MSF ($96.00 on this order)"), a warning when
      the order takes the size past its maximum weeks of cover, and when the supplier has no
-     price for the grade.
+     price for the grade or the last one paid is used.
 6. Change **Supplier**, sheets or MSF, price per MSF or due date if needed; **Remove** a size
    you don't want. The price and total update as you type, and the notes a moment later.
 7. Below the sizes, each supplier's PO shows its lines, **total MSF** and value, and a warning
@@ -133,7 +140,7 @@ number it from the grade and size (`ECT 32 C-48x96`). See
   quantity as **Sheets** or **MSF** the same way; a line with no price typed takes the price
   the review shows: see [Raise a purchase order](raise-a-purchase-order.md).
 - A grade a price book can't be read from (HEX, chipboard, WRA or other special board) has
-  **No price on file** unless the supplier has its own price for it.
+  **No price on file** unless the supplier has its own price for it or was paid one before.
 
 ## Coming from the old system
 

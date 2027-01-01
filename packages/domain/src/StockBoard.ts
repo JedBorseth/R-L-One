@@ -32,6 +32,15 @@ export const StockBoardLevel = Schema.Literals(["below_min", "reorder", "ok"]);
 export type StockBoardLevel = typeof StockBoardLevel.Type;
 
 /**
+ * What of a size's `available` stands against its minimum, and is short for jobs cut from stock:
+ * without the sheets jobs are to have bought for them, which Board to order buys.
+ */
+export const stockBoardForStock = (line: {
+  readonly available: number;
+  readonly toBuyForJobs?: number;
+}): number => line.available + (line.toBuyForJobs ?? 0);
+
+/**
  * The sheets to order for a size: back up to its re-order level or minimum, whichever is
  * higher, from what is available; at least one sheet when it is due a re-order, none when not.
  */
@@ -117,14 +126,19 @@ export class StockBoardLine extends Schema.Class<StockBoardLine>("StockBoardLine
   allocated: Schema.Number,
   /** Still to come on open and part-received PO lines, for a job or for stock. */
   onOrder: Schema.Number,
-  /** Sheets open jobs on this stock sheet still need, not yet issued. */
+  /** Sheets open jobs still need, not yet issued: cut from it, or for a custom size bought for them. */
   required: Schema.Number,
   /**
    * What is free or on order for stock, less what open jobs still need with nothing held or on
-   * order for them: what the minimum is checked against. Below 0, jobs are short of it.
+   * order for them. Below 0, jobs are short of it. The same figure as Board to order's.
    */
   available: Schema.Number,
-  /** When `available` is below 0: the jobs its free sheets are promised to, first promised first. */
+  /**
+   * Of a custom size, the sheets jobs are still to have bought for them: off `available`, and
+   * bought on Board to order, not here. The minimum is checked without them (`stockBoardForStock`).
+   */
+  toBuyForJobs: Schema.optionalKey(Schema.Number),
+  /** When jobs cut from it are short: the jobs its free sheets are promised to, first promised first. */
   shortFor: Schema.optionalKey(
     Schema.Array(Schema.Struct({ woNo: Schema.Int, sheets: Schema.Number })),
   ),

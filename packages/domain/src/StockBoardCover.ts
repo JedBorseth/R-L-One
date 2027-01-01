@@ -245,6 +245,8 @@ export interface StockOrderLineInput {
   readonly pricePerMsf?: number | null;
   /** The supplier's price breaks for the size's grade; empty when it has none. */
   readonly bands: ReadonlyArray<BoardPriceBand>;
+  /** What the supplier was last paid for the grade, used when it has no price on file. */
+  readonly lastPaid?: { readonly pricePerMsf: number; readonly poNo: number } | null;
   /** On hand less held for jobs, plus on order. */
   readonly available: number;
   readonly weeklySheets: number;
@@ -295,7 +297,7 @@ export const reviewStockBoardOrder = (input: StockOrderReviewInput): StockBoardO
       ? (poFt2.get(line.supplierCode) ?? 0) + extraOrderFt2
       : sheets * line.sheetFt2;
   const priceOf = (line: StockOrderLineInput, ft2: number) =>
-    line.pricePerMsf ?? bandPrice(line.bands, ft2);
+    line.pricePerMsf ?? bandPrice(line.bands, ft2) ?? line.lastPaid?.pricePerMsf ?? null;
 
   const lines = input.lines.map((line): StockBoardOrderReviewLine => {
     const supplier = terms.get(line.supplierCode);
@@ -368,8 +370,12 @@ export const reviewStockBoardOrder = (input: StockOrderReviewInput): StockBoardO
       notes.push("No board of this size issued to jobs in the last 52 weeks: no usage to go by.");
     }
     if (supplier && line.bands.length === 0) {
+      const { lastPaid } = line;
       notes.unshift(
-        `${supplier.supplierName} has no price on file for this grade: type the price per MSF, or link its price book on Setup › Board prices.`,
+        `${supplier.supplierName} has no price on file for this grade` +
+          (lastPaid && line.pricePerMsf == null
+            ? `, so the last price paid is used${show ? `: ${moneyText(lastPaid.pricePerMsf, supplier)} / MSF` : ""}, on PO ${lastPaid.poNo}. Type another to change it.`
+            : ": type the price per MSF, or link its price book on Setup › Board prices."),
       );
     }
 

@@ -27,7 +27,6 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { partFound } from "../customers/sqlHelpers.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
-import { coveredFor } from "../production/boardPromises.ts";
 import { millBoardNeeds } from "../production/millBoardNeeds.ts";
 import { nextDueOn } from "../sales/deliveries.ts";
 import { PART_CATEGORY } from "./categories.ts";
@@ -179,45 +178,28 @@ export class StockReportRepo extends Context.Service<
           ...partRangeWhere(sql, { partFrom: input.partFrom, partTo: input.partTo }),
           ...(input.search ? [partFound(sql, input.search)] : []),
           ...(show === "held"
-            ? [sql`(s.physical <> 0 OR o.on_order <> 0 OR n.required <> 0)`]
+            ? [sql`(s.physical <> 0 OR o.on_order <> 0 OR r.required <> 0)`]
             : show === "required"
-              ? [sql`n.required > 0`]
+              ? [sql`r.required > 0`]
               : []),
         ];
         const rolls =
           input.kind === undefined || input.kind === "roll" ? yield* rollNeeds(sql) : [];
-        const mill = JSON.stringify(
-          input.kind === undefined || input.kind === "board" ? yield* millBoardNeeds(sql) : [],
-        );
+        const mill =
+          input.kind === undefined || input.kind === "board" ? yield* millBoardNeeds(sql) : [];
         return yield* sql`
-          WITH mill AS MATERIALIZED (
-            SELECT x."materialId" AS material_id, x.width, x.length, x."woNo" AS wo_no, x.sheets
-            FROM jsonb_to_recordset(${mill}::text::jsonb)
-              AS x("materialId" int, width int, length int, "woNo" int, sheets numeric))
           SELECT p.id AS "partId", p.part_no AS "partNo", p.kind,
                  ${sql.literal(PART_CATEGORY)} AS category, p.description,
                  coalesce(m.grade, p.roll_grade) AS grade, p.unit_code AS "unitCode",
                  p.is_stock_board AS "isStockBoard", s.physical::float8 AS physical,
                  s.allocated::float8 AS allocated, s.free::float8 AS free,
                  s.set_aside::float8 AS "setAside",
-                 o.on_order::float8 AS "onOrder", n.required::float8 AS required,
-                 (av.available - n.uncovered)::float8 AS available,
+                 o.on_order::float8 AS "onOrder", r.required::float8 AS required,
+                 av.available::float8 AS available,
                  p.min_stock::float8 AS "minStock"
           FROM parts p
           LEFT JOIN materials m ON m.id = p.material_id
-          ${partFigures(sql, rolls)}
-          CROSS JOIN LATERAL (
-            -- What jobs need of a sheet bought for them, and what of it is not held or on order.
-            -- A stock sheet of the same size is left out: those jobs' board is bought for them,
-            -- so it comes off no stock and Board inventory does not count it either.
-            SELECT r.required + coalesce(sum(mill.sheets), 0) AS required,
-                   coalesce(sum(greatest(mill.sheets - ${sql.literal(coveredFor("mill.wo_no"))}, 0)), 0)
-                     AS uncovered
-            FROM mill
-            WHERE p.kind = 'board' AND NOT p.is_trim AND NOT p.is_stock_board
-              AND mill.material_id = p.material_id AND mill.width = p.deckle_16ths
-              AND mill.length = p.chop_16ths
-          ) n
+          ${partFigures(sql, rolls, mill)}
           WHERE ${sql.and(where)}
           ORDER BY p.kind, p.part_no
           LIMIT ${STOCK_REPORT_LIMIT}
