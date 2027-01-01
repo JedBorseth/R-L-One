@@ -89,7 +89,9 @@ test("the overdue tile counts the lines its link opens", async ({ page, request 
     });
     const link = tile.getByRole("link", { name: /chase suppliers/ });
     await expect(link).toBeVisible({ timeout: 30_000 });
-    const shown = /Overdue lines\s*([\d,]+)/.exec(await tile.innerText())?.[1]?.replace(",", "");
+    const shown = /Overdue lines\s*([\d,]+)/
+      .exec((await tile.textContent()) ?? "")?.[1]
+      ?.replace(",", "");
     await link.click();
     await expect(page.getByTestId("chase-totals")).toHaveText(
       new RegExp(`^${shown} lines? · ${shown} overdue$`),
