@@ -5,13 +5,66 @@ import {
   type CalcColumn,
   type CalcResult,
   emptyResult,
+  foreignTotal,
+  foreignUnitPrice,
   priceBreaks,
   quotedPriceFor,
   quotingSettings,
   round,
+  savedAtMinimum,
   sentPriceOverrides,
   unpricedBoardMessage,
 } from "../../src/quoting/index.ts";
+
+describe("a price in US dollars", () => {
+  const at = (quantity: number, unitPrice: number, total: number, atMinimum?: boolean) => ({
+    quantity,
+    unitPrice,
+    total,
+    ...(atMinimum === undefined ? {} : { atMinimum }),
+  });
+
+  it("totals the 3-decimal price, as the order bills it", () => {
+    const b = at(2795, 1.222, 3415.49, false);
+    expect(foreignUnitPrice(b, 1.32)).toBe(0.926);
+    expect(foreignTotal(b, 1.32)).toBe(2588.17);
+  });
+
+  it("totals a minimum from its amount, however little that is each", () => {
+    for (const [quantity, unitPrice] of [
+      [500, 0.3],
+      [160_000, 0.0009],
+      [1_600_000, 0.0001],
+    ] as const) {
+      const b = at(quantity, unitPrice, 150, true);
+      expect(foreignTotal(b, 1.32)).toBe(113.64);
+      expect(foreignUnitPrice(b, 1.32) * quantity).toBeCloseTo(113.64, 2);
+    }
+    // Only a minimum is kept to 4 decimals, so one saved without the mark is still known.
+    expect(foreignTotal(at(160_000, 0.0009, 150), 1.32)).toBe(113.64);
+  });
+
+  it("knows a saved minimum from its results, or from the quote it was sent on", () => {
+    const saved = (quantity: number, priceOverride = false) => ({
+      quantity,
+      priceOverride,
+      total: 150,
+    });
+    const results = {
+      columns: [
+        col({ key: "q500", qty: 500, pricePerPc: 0.3, total: 150, values: { minApplied: 1 } }),
+        col({ key: "q5000", qty: 5000, pricePerPc: 0.5, total: 2500 }),
+      ],
+    };
+    expect(savedAtMinimum(results, {}, saved(500))).toBe(true);
+    expect(savedAtMinimum(results, {}, saved(5000))).toBe(false);
+    // A price typed over the minimum is a price; one carried over with its total is not.
+    expect(savedAtMinimum(results, { "500": 0.3 }, saved(500, true))).toBe(false);
+    const sent = sentPriceOverrides([at(500, 0.3, 150, true)]);
+    expect(savedAtMinimum(results, sent, saved(500, true))).toBe(true);
+    expect(savedAtMinimum(null, null, saved(500))).toBe(false);
+  });
+});
 
 describe("quotingSettings", () => {
   it("keeps terms somebody cleared blank, and gives the default ones when none were saved", () => {

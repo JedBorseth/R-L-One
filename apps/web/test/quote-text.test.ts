@@ -204,6 +204,27 @@ describe("the quote as text to email", () => {
       ),
     ).toBe("$3,415.49 ($2,588.17 USD)");
   });
+
+  it("totals a US dollar minimum from the amount, not from its price each", () => {
+    const lines = text(
+      {
+        breaks: [500, 160_000, 1_600_000].map((quantity, i) => ({
+          seq: i + 1,
+          quantity,
+          unitPrice: [0.3, 0.0009, 0.0001][i],
+          total: 150,
+          deliveredUnitPrice: null,
+          atMinimum: true,
+        })) as unknown as Quote["breaks"],
+        usdSell: 1.32,
+      },
+      {},
+      { showUsd: true, accountInUsd: true },
+    );
+    const totals = lines.filter((l) => l.includes(" boxes: "));
+    expect(totals).toHaveLength(3);
+    for (const line of totals) expect(line).toContain("$150.00 total, US$113.64 total)");
+  });
 });
 
 describe("a multi-part quote", () => {

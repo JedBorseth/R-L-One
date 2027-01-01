@@ -1306,7 +1306,18 @@ function ConvertForm({
             <p className="text-muted-foreground text-xs sm:col-span-2">
               Order value about{" "}
               {formatBreakTotalIn(
-                { quantity: qty, unitPrice: orderPrice, total: qty * orderPrice },
+                // At a minimum the amount is what was quoted, whatever the price each rounds to.
+                priceBreak.atMinimum && priceBreak.total !== null
+                  ? {
+                      quantity: qty,
+                      unitPrice: orderPrice,
+                      total:
+                        (priceBreak.total / priceBreak.quantity) *
+                        qty *
+                        (withIncrease ? increase.factor : 1),
+                      atMinimum: true,
+                    }
+                  : { quantity: qty, unitPrice: orderPrice, total: qty * orderPrice },
                 currency,
               )}{" "}
               at {shownPrice(orderPrice)} each
