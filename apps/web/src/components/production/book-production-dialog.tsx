@@ -4,11 +4,12 @@ import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { countDoubt, countOver } from "@/components/floor/count-check";
 import { useAppForm } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { formatLinFt, formatRollWidth } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -736,15 +737,7 @@ function BookProductionForm({
         </div>
       )}
 
-      {serverError && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {serverError}
-        </div>
-      )}
+      <Refusal message={serverError} />
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={() => onDone()}>

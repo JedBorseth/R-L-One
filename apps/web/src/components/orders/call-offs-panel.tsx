@@ -16,6 +16,7 @@ import {
   callOffTotal,
   emptyCallOff,
 } from "@/components/orders/call-off-rows";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -354,13 +355,14 @@ function ScheduleEditor({
           <EmptyMessage icon={CalendarRangeIcon} title="Every open line has a schedule" />
         )}
 
-        {((touched && problem) || serverError) && (
+        <Refusal message={serverError} />
+        {touched && problem !== null && (
           <div
             role="alert"
             className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
           >
             <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-            {serverError ?? problem}
+            {problem}
           </div>
         )}
       </div>

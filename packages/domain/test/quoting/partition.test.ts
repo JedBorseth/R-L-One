@@ -3,6 +3,7 @@ import type { BoardSpec } from "../../src/Quote.ts";
 import type { BoardPricer, BoardResolution, BoardTier } from "../../src/quoting/board.ts";
 import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
 import {
+  defaultCutting,
   defaultPartitionRates,
   type PartitionInputs,
   partitionEngine,
@@ -207,6 +208,17 @@ describe("partition engine", () => {
     expect(res5.columns[0]!.orderSheets[0]).toMatchObject({ sheetsNet: 112, sheets: 118 });
     expect(res5.summary.find((s) => s.label === "Order — Long pieces")?.value).toContain(
       "· +5% overs",
+    );
+    // With the cutting asked, the box is called Spoilage, and so is what it gives.
+    const cut = partitionEngine.calc(
+      {
+        ...typed,
+        cutting: { ...defaultCutting("diecut", defaultPartitionRates()), together: false },
+      },
+      ctx0,
+    );
+    expect(cut.summary.find((s) => s.label === "Order — Long pieces")?.value).toContain(
+      "· +5% spoilage",
     );
   });
 

@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { failureOf } from "@/components/customers/customer-meta";
 import type { Column } from "@/components/data-table";
 import { touchDialog } from "@/components/floor/touch";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -196,7 +197,7 @@ function MoveChosen({
             : `${palletsNamed(seen.map((p) => p.id))}, now at ${places.slice(0, 4).join(", ")}${places.length > 4 ? ` and ${places.length - 4} more` : ""}. Pick where they all go.`}
         </DialogDescription>
       </DialogHeader>
-      <FormAlert message={error} />
+      <Refusal message={error} />
       <WhereTo
         disabled={saving}
         at={places.length === 1 ? places[0]! : null}
@@ -286,7 +287,7 @@ function MoveByNumber() {
           </div>
         </Field>
       </form>
-      <FormAlert message={error} />
+      <Refusal message={error} />
       {asked !== null && (
         <FoundPallet
           palletId={asked}

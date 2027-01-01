@@ -13,6 +13,7 @@ import {
   locationText,
 } from "@/components/delivery/location-field";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { SavedFormGuard, useSavedValues } from "@/components/saved-form";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,14 +43,6 @@ const NAME = Schema.String.check(
 
 /** `new` to add one, or the record to change. */
 export type SetupTarget<T> = { readonly kind: "new" } | { readonly kind: "edit"; readonly row: T };
-
-function ErrorLine({ message }: { readonly message: string | null }) {
-  return message ? (
-    <p role="alert" className="text-destructive text-sm">
-      {message}
-    </p>
-  ) : null;
-}
 
 // Drivers ----------------------------------------------------------------------------------
 
@@ -159,7 +152,7 @@ function DriverFields({
           />
         )}
       </form.AppField>
-      <ErrorLine message={error} />
+      <Refusal message={error} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -438,7 +431,7 @@ function TruckFields({
       <form.AppField name="notes">
         {(f) => <f.TextareaField label="Notes" rows={2} />}
       </form.AppField>
-      <ErrorLine message={error} />
+      <Refusal message={error} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -580,7 +573,7 @@ export function TransportSettingsForm({
         Drive times are estimates from straight-line distance. Google Maps gives the driver the real
         route and traffic.
       </p>
-      <ErrorLine message={error} />
+      <Refusal message={error} plain />
       {canEdit && (
         <div>
           <form.AppForm>

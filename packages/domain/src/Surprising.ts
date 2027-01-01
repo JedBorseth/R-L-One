@@ -119,15 +119,18 @@ export const doubtfulCharge = (what: string, amount: number): string | null =>
     ? `${what} at ${money(Math.abs(amount))} is a lot for one charge.`
     : null;
 
-export const doubtfulOvers = (pct: number): string | null =>
+/** What a quote's box calls the extra sheets: a question names the box it is about. */
+export type OversWord = "overs" | "spoilage";
+
+export const doubtfulOvers = (pct: number, word: OversWord = "overs"): string | null =>
   pct > SANE.oversPct
-    ? `${number(pct)}% overs is a lot: ${number(pct)} extra sheets for every 100 the job needs.`
+    ? `${number(pct)}% ${word} is a lot: ${number(pct)} extra sheets for every 100 the job needs.`
     : null;
 
 /** Why overs can't be taken: more extra sheets than the job itself needs. */
-export const tooManyOvers = (pct: number): string | null =>
+export const tooManyOvers = (pct: number, word: OversWord = "overs"): string | null =>
   pct > LIMITS.overs
-    ? `${number(pct)}% overs is too much. It can be at most ${number(LIMITS.overs)}%`
+    ? `${number(pct)}% ${word} is too much. It can be at most ${number(LIMITS.overs)}%`
     : null;
 
 /** Why a line can't be taken: its quantity and price each pass, but together can't be meant. */

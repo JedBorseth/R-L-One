@@ -11,8 +11,8 @@ import { type Column, DataTable } from "@/components/data-table";
 import { JobLink, PartLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { AddTrimDialog } from "@/components/stock/add-trim-dialog";
-import { FormAlert } from "@/components/stock/form-alert";
 import { MoveToTrimDialog, type TrimFrom } from "@/components/stock/move-to-trim-dialog";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { inchesTo16ths } from "@/components/stock/trim-fields";
@@ -399,7 +399,7 @@ function TrimSettingsBody({
             Big enough to make a box. Either way round; blank checks no size.
           </FieldDescription>
         </div>
-        <FormAlert message={error} />
+        <Refusal message={error} />
       </div>
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         <Button type="button" variant="ghost" onClick={onDone}>

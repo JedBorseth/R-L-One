@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -290,11 +291,7 @@ function CorrectFields({
         </p>
       )}
       {edit.notice}
-      {error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

@@ -14,7 +14,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { AcceptBoardButton } from "@/components/purchasing/set-aside-board";
-import { FormAlert } from "@/components/stock/form-alert";
+import { Refusal } from "@/components/refusal";
 import { formatTons } from "@/components/stock/roll-figures";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -291,7 +291,7 @@ function ClearFollowUpForm({
         />
         <FieldDescription>Optional.</FieldDescription>
       </Field>
-      <FormAlert message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel

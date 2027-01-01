@@ -23,8 +23,8 @@ import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { EditSupplierInvoiceAction } from "@/components/purchasing/edit-supplier-invoice";
 import { RecordSupplierCreditAction } from "@/components/purchasing/supplier-credit";
-import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { ReportWarning } from "@/components/report/valuation-notes";
 import { StatusBadge } from "@/components/status-badge";
 import { boardSize } from "@/components/stock/part-no";
@@ -225,7 +225,7 @@ function ClearLineAction({
                 : "The receipt goes back on the list waiting for an invoice."}
             </DialogDescription>
           </DialogHeader>
-          <ErrorNote message={error} />
+          <Refusal message={error} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
               Keep it
@@ -289,7 +289,7 @@ function MarkPostedAction({ invoice }: { readonly invoice: PurchaseInvoice }) {
               onChange={(e) => setPostingRef(e.target.value)}
             />
           </Field>
-          <ErrorNote message={error} />
+          <Refusal message={error} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
               Not yet

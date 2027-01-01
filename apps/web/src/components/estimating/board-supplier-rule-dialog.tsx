@@ -7,8 +7,8 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton, useDirtyDialog } from "@/components/confirm";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Refusal } from "@/components/refusal";
 import { parseSixteenths, sixteenthsText } from "@/components/specs/spec-format";
-import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -290,7 +290,7 @@ function RuleForm({
           onChange={(e) => set({ notes: e.target.value })}
         />
       </div>
-      <FormAlert message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         {rule && canCall("removeBoardSupplierRule") && (
           <ConfirmButton

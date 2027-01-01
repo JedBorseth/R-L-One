@@ -18,6 +18,7 @@ import { InfoIcon, Loader2Icon, TrendingDownIcon, TriangleAlertIcon } from "luci
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { PurchaseOrderLink } from "@/components/links";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -672,11 +673,7 @@ function SettingsForm({
             </div>
           )}
         </fieldset>
-        {error && (
-          <p role="alert" className="text-critical-ink text-sm">
-            {error}
-          </p>
-        )}
+        <Refusal message={error} plain />
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onDone} disabled={busy}>

@@ -7,8 +7,9 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
-import { NONE, ServerError } from "@/components/estimating/dialog-parts";
+import { NONE } from "@/components/estimating/dialog-parts";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -232,7 +233,7 @@ function NewSpecForm({
           </Field>
         ))}
       </div>
-      <ServerError message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>
           Cancel

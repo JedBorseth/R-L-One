@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useId, useState } from "react";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -233,11 +234,7 @@ function FormShell({
       }}
     >
       {children}
-      {error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={pending || !ready}>
           {pending ? "Sending…" : submitLabel}

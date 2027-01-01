@@ -15,6 +15,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { recodeCustomerRecents } from "@/components/app/recent-records";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Refusal } from "@/components/refusal";
 import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -171,7 +172,7 @@ function MergeFields({
       ) : (
         picked && <MergePreview into={intoCode} preview={preview} />
       )}
-      <FormAlert message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" disabled={pending} onClick={onDone}>
           Cancel

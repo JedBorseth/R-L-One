@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import { FilesIcon, Loader2Icon, XIcon } from "lucide-react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import {
@@ -245,11 +246,7 @@ function ProofsForm({
                       ? "Looking for its BOL…"
                       : match.message}
                 </p>
-                {f.error && (
-                  <p role="alert" className="text-critical-ink text-xs">
-                    {f.error}
-                  </p>
-                )}
+                <Refusal message={f.error} plain className="text-xs" />
               </div>
               {sending === f.id && <Loader2Icon className="size-4 animate-spin" />}
               <Input
@@ -282,11 +279,7 @@ function ProofsForm({
           shipped straight to them. Change that on the BOL.
         </p>
       )}
-      {problem && (
-        <p role="alert" className="bg-critical-soft text-critical-ink rounded-md px-3 py-2 text-sm">
-          {problem}
-        </p>
-      )}
+      <Refusal message={problem} />
       <DialogFooter>
         <Button type="button" variant="outline" disabled={busy} onClick={onDone}>
           Close

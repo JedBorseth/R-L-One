@@ -17,6 +17,7 @@ import { agoText, timeText, useNow } from "@/components/forklift/model";
 import { JobLink, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { describeFailure } from "@/components/production/status";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -293,11 +294,7 @@ function AnswerForm({
           {p.operatorName && <> · {p.operatorName}</>} · reported {timeText(p.reportedAt)}
         </DialogDescription>
       </DialogHeader>
-      {error && (
-        <p role="alert" className="text-critical-ink text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
       {(p.note || problemFacts(p)) && (
         <div className="space-y-1 text-sm">
           {problemFacts(p) && <p className="text-muted-foreground">{problemFacts(p)}</p>}

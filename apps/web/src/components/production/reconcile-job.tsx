@@ -15,13 +15,14 @@ import {
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertCircleIcon, ScaleIcon } from "lucide-react";
+import { ScaleIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { Refusal } from "@/components/refusal";
 import { PartPicker, type PickablePart } from "@/components/stock/part-picker";
 import { inchesTo16ths } from "@/components/stock/trim-fields";
 import { Badge } from "@/components/ui/badge";
@@ -678,12 +679,7 @@ function ReconcileForm({
         placeholder="Why the job came out as it did"
       />
 
-      {error && (
-        <p role="alert" className="text-destructive flex items-start gap-2 text-sm">
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>

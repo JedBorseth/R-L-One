@@ -20,6 +20,7 @@ import {
 } from "@/components/delivery/delivery-terms";
 import { useAppForm } from "@/components/form";
 import { FreightReason, needsFreightReason } from "@/components/freight/freight-reason";
+import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -173,11 +174,7 @@ function DeliveryFields({
         }
       </form.Subscribe>
       {edit.notice}
-      {error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

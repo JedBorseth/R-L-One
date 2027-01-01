@@ -22,6 +22,7 @@ import { ACCEPT_ATTRIBUTE, useProofUpload } from "@/components/despatch/proof-up
 import { drawReceipt } from "@/components/driver/receipt";
 import { goodsLines } from "@/components/driver/receipt-lines";
 import { SignaturePad, type SignaturePadHandle } from "@/components/driver/signature-pad";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -47,7 +48,7 @@ import {
   ShortLineFields,
   useDeliveryCounts,
 } from "./delivery-counts";
-import { ErrorText, receiverLabel } from "./delivery-record-dialogs";
+import { receiverLabel } from "./delivery-record-dialogs";
 
 /**
  * What became of a BOL that went on none of our trips (docs/transport.md, "Recording a delivery
@@ -271,7 +272,7 @@ function RecordDeliveryForm({
           )}
         </div>
       )}
-      {error && <ErrorText>{error}</ErrorText>}
+      <Refusal message={error} plain />
       <DialogFooter>
         <Button variant="outline" disabled={busy} onClick={onDone}>
           Cancel

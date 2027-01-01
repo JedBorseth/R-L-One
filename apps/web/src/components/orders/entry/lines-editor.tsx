@@ -2,6 +2,7 @@ import type { OrderItem, PriceCurrency } from "@rl-one/domain";
 import { PackagePlusIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { NewSpecDialog } from "@/components/specs/new-spec-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -207,9 +208,10 @@ export function LinesEditor({
       {/* Over a panel's heading and buttons (z-13), which scroll under it. */}
       <div className="bg-card/95 shadow-card sticky bottom-3 z-15 grid gap-2 rounded-xl border px-(--panel-p) py-1.5 backdrop-blur">
         {pending && <StillSaving />}
-        {(entry.error ?? blocked) && (
+        <Refusal message={entry.error} plain />
+        {blocked && (
           <p role="alert" className="text-destructive text-sm">
-            {entry.error ?? blocked}
+            {blocked}
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-4">

@@ -29,7 +29,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { ReasonDialog } from "@/components/reason-dialog";
-import { FormAlert } from "@/components/stock/form-alert";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -725,7 +725,7 @@ function YearForm({ editing, onDone }: { readonly editing: Editing; readonly onD
       {opens !== undefined && (
         <FirstPeriodNote opens={opens} closes={closes} agreed={agreed} setAgreed={setAgreed} />
       )}
-      <FormAlert message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={busy}>
           Cancel

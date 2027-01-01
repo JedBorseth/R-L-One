@@ -19,6 +19,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,7 +39,7 @@ import {
   updateMaterialAtom,
 } from "@/rpc/estimating";
 import { BoardCombinationEditor } from "./board-combination";
-import { fluteOptions, NONE, ServerError } from "./dialog-parts";
+import { fluteOptions, NONE } from "./dialog-parts";
 
 const MaterialForm = Schema.Struct({
   grade: Schema.String.check(
@@ -318,7 +319,7 @@ function MaterialFormBody({
       </div>
 
       {shared.notice}
-      <ServerError message={serverError} />
+      <Refusal message={serverError} />
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>

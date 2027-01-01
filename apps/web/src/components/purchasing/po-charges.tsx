@@ -13,7 +13,7 @@ import { DataTable } from "@/components/data-table";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { round2, rowKey, typedNumber } from "@/components/purchasing/supplier-invoice-parts";
-import { ErrorNote } from "@/components/purchasing/supplier-returns";
+import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
@@ -362,7 +362,7 @@ function ChargesForm({
         </div>
       </div>
       {edit.notice}
-      <ErrorNote message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" disabled={busy} onClick={onDone}>
           Cancel

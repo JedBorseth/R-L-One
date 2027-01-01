@@ -11,7 +11,6 @@ import type * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
@@ -23,6 +22,7 @@ import {
   movedPin,
 } from "@/components/delivery/location-field";
 import { useAppForm, useFormDirty, withForm } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { RegionField, regionCheck } from "@/components/region-field";
 import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
@@ -652,19 +652,6 @@ const SupplierFields = withForm({
   },
 });
 
-function ServerError({ message }: { readonly message: string | null }) {
-  if (!message) return null;
-  return (
-    <div
-      role="alert"
-      className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-    >
-      <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-      <span>{message}</span>
-    </div>
-  );
-}
-
 /* -------------------------------------------------------------------------------------------- */
 /* Create and edit                                                                               */
 /* -------------------------------------------------------------------------------------------- */
@@ -713,7 +700,7 @@ function NewSupplierForm({ onDone }: { readonly onDone: (supplier: Supplier) => 
         Add a supplier or outwork contractor. You can fill in the rest later.
       </WideFormHeader>
       <SupplierFields form={form} mode="create" />
-      <WideFormFooter error={serverError && <ServerError message={serverError} />}>
+      <WideFormFooter error={serverError && <Refusal message={serverError} />}>
         <DialogClose asChild>
           <Button type="button" variant="outline">
             Cancel
@@ -783,7 +770,7 @@ function EditSupplierForm({
           notice || serverError ? (
             <>
               {notice}
-              {serverError && <ServerError message={serverError} />}
+              {serverError && <Refusal message={serverError} />}
             </>
           ) : null
         }

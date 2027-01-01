@@ -3,7 +3,7 @@ import type { CustomerCode, IsoDate, ReferenceCode } from "@rl-one/domain";
 import { isPieceUnit, priceUnitOf, roundLinePrice, roundMoney } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertCircleIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
+import { PlusIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
@@ -20,6 +20,7 @@ import {
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { PriceInput } from "@/components/price-input";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Refusal } from "@/components/refusal";
 import { StackedMoney } from "@/components/stacked-money";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -305,15 +306,7 @@ function CreditBody({
           </form.AppField>
         </div>
 
-        {error && (
-          <div
-            role="alert"
-            className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-          >
-            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-            {error}
-          </div>
-        )}
+        <Refusal message={error} />
       </div>
 
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">

@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
 import { useAppForm } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -220,11 +221,7 @@ function RecordCheckFields({
       <form.AppField name="receivedOn">
         {(f) => <f.TextField label="Received on" type="date" max={todayIso()} />}
       </form.AppField>
-      {formError && (
-        <p role="alert" className="text-destructive text-sm">
-          {formError}
-        </p>
-      )}
+      <Refusal message={formError} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -439,11 +436,7 @@ function ConvertFields({
           />
         )}
       </form.AppField>
-      {formError && (
-        <p role="alert" className="text-destructive text-sm">
-          {formError}
-        </p>
-      )}
+      <Refusal message={formError} plain />
       <form.Subscribe
         selector={(s) => ({ override: s.values.override, taxCode: s.values.taxCode })}
       >

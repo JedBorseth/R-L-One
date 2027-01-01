@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ClosedDateNote } from "@/components/finance/closed-date";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -26,7 +27,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { formatNumber, todayIso } from "@/lib/format";
 import { partPalletsAtom, recordWarehouseUseAtom, stockKey } from "@/rpc/stock";
-import { FormAlert } from "./form-alert";
 import { mutationErrorMessage } from "./rpc-errors";
 import { movedOnPayload, STOCK_DATE_HINT, stockDateProblem } from "./stock-date";
 
@@ -208,7 +208,7 @@ function WarehouseUseBody({
             onChange={(e) => setNote(e.target.value)}
           />
         </Field>
-        <FormAlert message={error} />
+        <Refusal message={error} />
       </div>
 
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">

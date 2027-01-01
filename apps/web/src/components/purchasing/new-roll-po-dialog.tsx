@@ -17,12 +17,13 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { CircleAlertIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
+import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
+import { Refusal } from "@/components/refusal";
 import {
   formatRollWidth,
   isRoll,
@@ -340,15 +341,7 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
         </div>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-        >
-          <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      <Refusal message={error} />
 
       <DialogFooter className="items-center sm:justify-between">
         <span className="text-muted-foreground text-sm tabular">

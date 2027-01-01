@@ -28,7 +28,7 @@ import {
   useTaxCodes,
 } from "@/components/purchasing/supplier-invoice-parts";
 import { SupplierPicker } from "@/components/purchasing/supplier-picker";
-import { ErrorNote } from "@/components/purchasing/supplier-returns";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -469,7 +469,7 @@ function CreditForm({
           {formatMoneyIn(round2(net + tax), currency)}
         </span>
       </p>
-      <ErrorNote message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" disabled={busy} onClick={onDone}>
           Cancel

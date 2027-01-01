@@ -1,0 +1,112 @@
+import { AlertCircleIcon } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
+
+/** The form or dialog a refusal is about; outside one, the smallest part of the page with a box. */
+const areaOf = (note: HTMLElement): Element => {
+  const form = note.closest('form, [role="dialog"], [role="alertdialog"]');
+  if (form) return form;
+  let at = note.parentElement;
+  while (at && at.querySelector("input, textarea, select, [role=combobox]") === null) {
+    at = at.parentElement;
+  }
+  return at ?? document.body;
+};
+
+/** A choice in a list: the list floats outside the form, over it. */
+const CHOICE = '[role="option"], [role="menuitemradio"], [role="menuitemcheckbox"]';
+const TICK = '[role="checkbox"], [role="switch"], [role="radio"]';
+/** The buttons that save: what they ran into is said again, even in the same words. */
+const SAVES =
+  '[type="submit"], [data-slot="button"][data-variant="default"], [data-slot="button"][data-variant="destructive"]';
+/** Checked as it is chosen, so what is said may be about this very file. */
+const FILE = 'input[type="file"]';
+
+/** Calls `onEdit` when something in `area` is typed, ticked or chosen, `onSave` on a save. */
+export const watchEdits = (area: Element, onEdit: () => void, onSave: () => void) => {
+  const at = (event: Event) => (event.target instanceof Element ? event.target : null);
+  const edited = (event: Event) => {
+    const node = at(event);
+    if (node && area.contains(node) && !node.matches(FILE)) onEdit();
+  };
+  const pressed = (event: Event) => {
+    const node = at(event);
+    if (!node) return;
+    if (node.closest(CHOICE)) return onEdit();
+    if (!area.contains(node)) return;
+    if (node.closest(TICK)) onEdit();
+    else if (node.closest(SAVES)) onSave();
+  };
+  const keyed = (event: Event) => {
+    if ((event as KeyboardEvent).key === "Enter" && at(event)?.closest(`${CHOICE}, [cmdk-root]`)) {
+      onEdit();
+    }
+  };
+  const sent = (event: Event) => {
+    const node = at(event);
+    if (node && (area.contains(node) || node.contains(area))) onSave();
+  };
+  const listeners = [
+    ["input", edited],
+    ["change", edited],
+    ["click", pressed],
+    ["keydown", keyed],
+    ["submit", sent],
+  ] as const;
+  for (const [name, listener] of listeners) document.addEventListener(name, listener, true);
+  return () => {
+    for (const [name, listener] of listeners) document.removeEventListener(name, listener, true);
+  };
+};
+
+/**
+ * Why a form could not be saved, shown by its buttons. Every form shows its refusals with this:
+ * one goes as soon as the form is edited, since it is about what was there before, and comes back
+ * if the next save is refused too.
+ */
+export function Refusal({
+  message,
+  plain = false,
+  id,
+  className,
+}: {
+  readonly message: string | null | undefined;
+  /** Words alone, for a tight place; else a coloured bar. */
+  readonly plain?: boolean;
+  readonly id?: string;
+  readonly className?: string;
+}) {
+  const note = useRef<HTMLDivElement>(null);
+  const [about, setAbout] = useState(message);
+  const [edited, setEdited] = useState(false);
+  if (about !== message) {
+    setAbout(message);
+    setEdited(false);
+  }
+  useLayoutEffect(() => {
+    if (!message || note.current === null) return;
+    return watchEdits(
+      areaOf(note.current),
+      () => setEdited(true),
+      () => setEdited(false),
+    );
+  }, [message]);
+  if (!message || (edited && about === message)) return null;
+  return (
+    <div
+      ref={note}
+      id={id}
+      role="alert"
+      className={cn(
+        "text-sm",
+        plain
+          ? "text-critical-ink"
+          : "bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5",
+        className,
+      )}
+    >
+      {!plain && <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />}
+      <span>{message}</span>
+    </div>
+  );
+}

@@ -13,7 +13,7 @@ import {
 import { CustomerCopyOnly } from "@/components/print/customer-copy";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { CustomerPicker } from "@/components/quotes/quote-header";
-import { FormAlert } from "@/components/stock/form-alert";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -285,7 +285,7 @@ function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
       </div>
       {error && (
         <div className="sm:col-span-4">
-          <FormAlert message={error} />
+          <Refusal message={error} />
         </div>
       )}
       <div className="flex items-center gap-2 sm:col-span-3">

@@ -2,11 +2,12 @@ import { useAtomSet } from "@effect/atom-react";
 import type { IsoDate, MergeableJob, WorksOrder } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { AlertCircleIcon, Loader2Icon, SplitIcon } from "lucide-react";
+import { Loader2Icon, SplitIcon } from "lucide-react";
 import { type FormEvent, Fragment, useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { JobLink } from "@/components/links";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -33,19 +34,6 @@ import { describeFailure } from "./status";
  */
 export const canChangeShape = (job: WorksOrder) =>
   canCancel(job) && job.kitWoNo === null && job.sample === null;
-
-function ServerError({ message }: { readonly message: string | null }) {
-  if (message === null) return null;
-  return (
-    <div
-      role="alert"
-      className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
-    >
-      <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-      {message}
-    </div>
-  );
-}
 
 /** Where the rest of a split job is being made, or where a merged job went. */
 export function JobSplitNotice({ job }: { readonly job: WorksOrder }) {
@@ -183,7 +171,7 @@ function SplitForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone:
         {job.orderNo === null ? "" : `, and is for the same line of order ${job.orderNo}`}. Its
         steps are planned from its due date.
       </p>
-      <ServerError message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -294,7 +282,7 @@ function MergeForm({
         cancelled.
         {job.orderNo !== null && " The order line keeps its first job."}
       </p>
-      <ServerError message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

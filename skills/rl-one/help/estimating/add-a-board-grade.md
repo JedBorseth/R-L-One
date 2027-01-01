@@ -40,6 +40,8 @@ Setup → Board and styles → **Board grades**. Needs `rates.edit` (Quoting, Ma
 ## Good to know
 
 - Inactive grades stay on old records but are no longer offered.
+- A box that takes a number says so when what is typed isn't one. If a save is refused, here or on any
+  form, the reason goes once you change something, and comes back if the next save is refused too.
 - If someone else changes the grade while you have it open, a note shows their value beside yours for a
   box you both changed: keep what you typed or take theirs. Anything else they changed comes in by itself.
 - Quoting doesn't use this list: a quote picks grade, liner and upgrades from the price books.

@@ -60,6 +60,7 @@ import {
 import { OrderInstructionsText } from "@/components/delivery/order-instructions";
 import { lastKnown, useCatchUp } from "@/components/floor/live";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
+import { Refusal } from "@/components/refusal";
 import { mapPickup, PickupBadge, tripRows } from "@/components/trips/collection-stop";
 import { mapStop } from "@/components/trips/trip-card";
 import { weightText } from "@/components/trips/trip-rows";
@@ -1632,11 +1633,7 @@ function DeliveryForm({
         <p className="text-muted-foreground text-xs">
           {location ? `Location: ${location.lat}, ${location.lng}` : "Location: not available"}
         </p>
-        {error && (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        )}
+        <Refusal message={error} plain />
         <Button
           size="lg"
           className="h-14 text-base"

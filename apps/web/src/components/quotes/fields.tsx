@@ -16,6 +16,7 @@ import { readNumber } from "@/lib/format";
 import type { PriceTwin } from "@/lib/price-twin";
 import { foreignTwin } from "@/lib/price-twin";
 import { parseQuantityList } from "@/lib/quantity";
+import { readTyped } from "@/lib/typed-number";
 import { sayStopped } from "@/lib/unread-number";
 import { cn } from "@/lib/utils";
 
@@ -271,12 +272,14 @@ export function NumberInput({
   const entered = useRef(value);
   const [refused, setRefused] = useState<string | null>(null);
   const kind = whole ? "whole number" : "number";
+  // What can't be read at all says so; a number out of range says the range.
   const wanted =
-    min === undefined
+    readTyped(text, whole ? "whole" : "number")?.problem ??
+    (min === undefined
       ? `Enter a ${kind}`
       : max === undefined
         ? `Enter a ${kind}, ${showNumber(min)} or more`
-        : `Enter a ${kind} from ${showNumber(min)} to ${showNumber(max)}`;
+        : `Enter a ${kind} from ${showNumber(min)} to ${showNumber(max)}`);
   const problem = refused !== null && refused === text ? wanted : null;
   const fits = (n: number) =>
     (min === undefined || n >= min) &&

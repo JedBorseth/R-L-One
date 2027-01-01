@@ -15,7 +15,6 @@ import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import {
-  CircleAlertIcon,
   Loader2Icon,
   PaperclipIcon,
   PlusIcon,
@@ -45,6 +44,7 @@ import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { RepairedDialog, type RepairTarget, toolName } from "@/components/tooling/tooling-repair";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -627,15 +627,7 @@ function RaiseBody({
           />
         ))}
       </section>
-      {error && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-        >
-          <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={() => onClose(false)}>
           Cancel
@@ -696,11 +688,7 @@ function DismissDialog({
             onChange={(e) => setNote(e.target.value)}
           />
         </Field>
-        {error && (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        )}
+        <Refusal message={error} plain />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             Back
@@ -1060,15 +1048,7 @@ function RepairPoBody({
           />
         </Field>
       </div>
-      {error && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-        >
-          <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel

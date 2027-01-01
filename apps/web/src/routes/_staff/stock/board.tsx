@@ -56,6 +56,7 @@ import { JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
+import { Refusal } from "@/components/refusal";
 import { ReportActions, type ReportColumn } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
@@ -954,15 +955,7 @@ function BoardStockLoaded({
             onRemove={(line) => toggle(line, false)}
             onSettings={canSet ? setSettingsFor : undefined}
           />
-          {error && (
-            <div
-              role="alert"
-              className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-            >
-              <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
+          <Refusal message={error} />
           <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
             {review && review.orders.length > 0 && !stale ? (
               <StockBoardPoReview orders={review.orders} />

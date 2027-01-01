@@ -1,5 +1,6 @@
 import { Loader2Icon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -73,11 +74,7 @@ export function ReasonDialog({
             onChange={(e) => setReason(e.currentTarget.value)}
           />
         </div>
-        {error && (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        )}
+        <Refusal message={error} plain />
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={close}>
             Cancel

@@ -9,11 +9,12 @@ import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon, MapPinIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { MapPinIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
 import { PriceInput } from "@/components/price-input";
+import { Refusal } from "@/components/refusal";
 import { RaisedPricesNote } from "@/components/specs/break-price";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -432,15 +433,7 @@ export function EditPricesFormBody({
           )}
         </form.AppField>
 
-        {serverError && (
-          <div
-            role="alert"
-            className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-          >
-            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-            {serverError}
-          </div>
-        )}
+        <Refusal message={serverError} />
       </div>
 
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">

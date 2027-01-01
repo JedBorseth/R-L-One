@@ -23,6 +23,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PurchaseOrderLink } from "@/components/links";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
+import { Refusal } from "@/components/refusal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -285,11 +286,7 @@ function PickupFields({
           onChange={(e) => setNotes(e.target.value)}
         />
       </div>
-      {error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
       <DialogFooter>
         <Button variant="outline" onClick={onDone}>
           Cancel

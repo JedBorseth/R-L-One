@@ -9,13 +9,13 @@ import {
 import { ClientOnly, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertCircleIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
 import { kindLabel, kindTone, pauseLabel, timerLabel } from "@/components/floor/kinds";
 import { formatClock, lastKnown, useCatchUp, useTimerClock } from "@/components/floor/live";
 import { FORGOTTEN_SECONDS } from "@/components/floor/long-clock";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -214,15 +214,7 @@ function FormShell({
         </DialogDescription>
       </DialogHeader>
       {children}
-      {error && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {error}
-        </div>
-      )}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel

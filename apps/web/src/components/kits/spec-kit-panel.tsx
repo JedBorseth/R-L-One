@@ -4,7 +4,7 @@ import { isItemNo, itemNumber } from "@rl-one/domain/literals";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertCircleIcon, BoxesIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { BoxesIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Panel, StatusBadge } from "@/components/app/page";
@@ -13,6 +13,7 @@ import { ItemNumberField } from "@/components/kits/item-number-field";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { describeFailure } from "@/components/production/status";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
+import { Refusal } from "@/components/refusal";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { PartPicker } from "@/components/stock/part-picker";
 import { Button } from "@/components/ui/button";
@@ -576,15 +577,7 @@ function EditComponents({
         </div>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {error}
-        </div>
-      )}
+      <Refusal message={error} />
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>

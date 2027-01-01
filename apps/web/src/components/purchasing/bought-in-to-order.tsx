@@ -8,7 +8,7 @@ import {
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { CircleAlertIcon, Loader2Icon, PackageCheckIcon } from "lucide-react";
+import { Loader2Icon, PackageCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel, StatusBadge } from "@/components/app/page";
@@ -17,6 +17,7 @@ import { CustomerLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { describeFailure } from "@/components/production/status";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -403,15 +404,7 @@ function BoughtInLinesList() {
               rowKey={(l) => l.salesOrderLineId}
               rowProps={(l) => (draft(l).ticked ? { className: "bg-muted" } : {})}
             />
-            {error && (
-              <div
-                role="alert"
-                className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-              >
-                <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
+            <Refusal message={error} />
             {canRaise && (
               <div className="flex justify-end">
                 <Button onClick={submit} disabled={busy || ticked.length === 0}>

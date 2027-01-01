@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -19,7 +20,6 @@ import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import { describeSheets, sheetSizeText } from "@/lib/units";
 import { addTrimLotAtom, stockKey, stockMaterialsAtom } from "@/rpc/stock";
-import { FormAlert } from "./form-alert";
 import { mutationErrorMessage } from "./rpc-errors";
 import { CutOffWarning, inchesTo16ths, TrimSheetFields, useTrimSettings } from "./trim-fields";
 
@@ -197,7 +197,7 @@ function AddTrimBody({ onDone }: { readonly onDone: () => void }) {
           </Field>
         </div>
         <CutOffWarning below={below} anyway={anyway} onAnyway={setAnyway} />
-        <FormAlert message={error} />
+        <Refusal message={error} />
       </div>
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         <Button type="button" variant="ghost" onClick={onDone}>

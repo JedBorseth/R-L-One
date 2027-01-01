@@ -11,7 +11,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { HammerIcon } from "lucide-react";
 import { useId, useState } from "react";
-import { ServerError } from "@/components/estimating/dialog-parts";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -174,7 +174,7 @@ function StartForm({
           </SelectContent>
         </Select>
       </div>
-      <ServerError message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel

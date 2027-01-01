@@ -29,6 +29,7 @@ import {
   movedPin,
 } from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { RegionField, regionCheck } from "@/components/region-field";
 import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
@@ -968,11 +969,7 @@ function EditCustomerFields({
           shared.notice || formError ? (
             <>
               {shared.notice}
-              {formError && (
-                <p role="alert" className="text-destructive">
-                  {formError}
-                </p>
-              )}
+              <Refusal message={formError} plain />
             </>
           ) : null
         }

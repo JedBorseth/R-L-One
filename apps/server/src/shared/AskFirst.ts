@@ -13,7 +13,7 @@ import {
   tooMuchForOneLine,
   ValidationFailed,
 } from "@rl-one/domain";
-import { storedOneTime, unpricedColumns } from "@rl-one/domain/quoting";
+import { oversWordOf, storedOneTime, unpricedColumns } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -223,7 +223,8 @@ const doubtsOnQuote = (before: Quote, after: Quote, seesMoney: boolean) => {
         .map((c) => doubtfulCharge(c.label, c.amount))
     : [];
   const overs = raisedOvers(before, after);
-  const more = overs === null ? null : doubtfulOvers(overs);
+  const more =
+    overs === null ? null : doubtfulOvers(overs, oversWordOf(after.quoteType, after.inputs));
   return [...prices, ...charges, more].filter((doubt) => doubt !== null);
 };
 
@@ -236,7 +237,10 @@ export const askAboutQuote = <E, R, E2, R2>(
     if ((yield* SaidYes) === null) return yield* save;
     const before = yield* current;
     const saved = yield* save;
-    const tooMany = tooManyOvers(raisedOvers(before, saved) ?? 0);
+    const tooMany = tooManyOvers(
+      raisedOvers(before, saved) ?? 0,
+      oversWordOf(saved.quoteType, saved.inputs),
+    );
     if (tooMany !== null) return yield* new ValidationFailed({ message: tooMany });
     const user = yield* CurrentUser;
     yield* askFirst(doubtsOnQuote(before, saved, user.can("prices.view")));

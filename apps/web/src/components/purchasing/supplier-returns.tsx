@@ -3,7 +3,7 @@ import type { GoodsReceiptLine, IsoDate, SupplierReturn } from "@rl-one/domain";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CircleAlertIcon, Loader2Icon, PrinterIcon, Undo2Icon } from "lucide-react";
+import { Loader2Icon, PrinterIcon, Undo2Icon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { RowRecordButtons } from "@/components/app/record-sheet";
@@ -12,6 +12,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -34,20 +35,6 @@ import { returnUnit } from "@/lib/units";
 import { purchasingKey } from "@/rpc/purchasing";
 import { partPalletsAtom, stockKey } from "@/rpc/stock";
 import { cancelSupplierReturnAtom, returnToSupplierAtom } from "@/rpc/supplier-invoices";
-
-/** A refusal or error shown in a dialog or form. */
-export function ErrorNote({ message }: { readonly message: string | null }) {
-  if (!message) return null;
-  return (
-    <div
-      role="alert"
-      className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-    >
-      <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-      <span>{message}</span>
-    </div>
-  );
-}
 
 /** Which pallets the goods came in on, and where to go and get them. */
 function WhereTheGoodsAre({
@@ -230,7 +217,7 @@ export function ReturnToSupplierDialog({
             </Label>
           </div>
         </div>
-        <ErrorNote message={error} />
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Close
@@ -309,7 +296,7 @@ export function CancelReturnDialog({
             onChange={(e) => setReason(e.target.value)}
           />
         </Field>
-        <ErrorNote message={error} />
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Keep return

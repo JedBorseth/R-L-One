@@ -75,6 +75,7 @@ import {
 } from "@/components/purchasing/stock-board-picker";
 import { supplierNote } from "@/components/purchasing/supplier-note";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
+import { Refusal } from "@/components/refusal";
 import { lacksPieces } from "@/components/specs/item-gaps-note";
 import { PartitionWorking } from "@/components/specs/spec-partition";
 import { PartNo } from "@/components/stock/part-no";
@@ -691,15 +692,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
           </Panel>
 
           <div className="bg-card shadow-card sticky bottom-4 z-15 grid gap-3 rounded-xl p-4">
-            {error && (
-              <div
-                role="alert"
-                className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-              >
-                <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
+            <Refusal message={error} />
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-sm">
                 {pos.length === 0 ? (
@@ -1579,15 +1572,7 @@ function UseStockBoardDialog({
               onChange={(e) => setNote(e.target.value)}
             />
           </Field>
-          {error && (
-            <div
-              role="alert"
-              className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-            >
-              <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
+          <Refusal message={error} />
           <DialogFooter className="bg-background sticky bottom-0 z-10 border-t py-3">
             <Button variant="outline" onClick={onClose} disabled={busy}>
               Back

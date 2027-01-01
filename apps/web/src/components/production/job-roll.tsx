@@ -9,7 +9,7 @@ import {
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertCircleIcon, CylinderIcon, TriangleAlertIcon } from "lucide-react";
+import { CylinderIcon, TriangleAlertIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
@@ -17,6 +17,7 @@ import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { OneLine } from "@/components/one-line";
 import { isOutstanding } from "@/components/production/status";
+import { Refusal } from "@/components/refusal";
 import { formatLinFt, formatRollWidth } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
 import {
@@ -480,15 +481,7 @@ function PickRollForm({
             second roll for the rest.
           </p>
         )}
-        {error && (
-          <div
-            role="alert"
-            className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-          >
-            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-            {error}
-          </div>
-        )}
+        <Refusal message={error} />
       </div>
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         <Button type="button" variant="ghost" onClick={onDone}>

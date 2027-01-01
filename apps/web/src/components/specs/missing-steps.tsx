@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
 import { RateMachines, StepMachines, stepsWithoutMachine } from "@/components/quotes/step-machines";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -146,11 +147,7 @@ function AddSteps({ specNo, versionNo, woNo }: MissingStepsProps) {
           Already there or not needed: remove the note
         </Button>
       </div>
-      {refusal !== null && (
-        <p role="alert" className="text-destructive">
-          {refusal}
-        </p>
-      )}
+      <Refusal message={refusal} plain />
     </div>
   );
 }

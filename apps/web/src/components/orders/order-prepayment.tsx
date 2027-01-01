@@ -8,6 +8,7 @@ import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { PriceInput } from "@/components/price-input";
 import { ReasonDialog } from "@/components/reason-dialog";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -301,11 +302,7 @@ function RecordPaymentDialog({
             </div>
           )}
         </div>
-        {error && (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        )}
+        <Refusal message={error} plain />
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={onClose}>
             Cancel

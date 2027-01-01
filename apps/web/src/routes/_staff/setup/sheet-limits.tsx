@@ -12,8 +12,8 @@ import { SupplierLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { formatSixteenths, parseSixteenths, sixteenthsText } from "@/components/specs/spec-format";
-import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -405,7 +405,7 @@ function LimitForm({
         {field("maxWidth", "Max width (in)")}
         {field("maxLength", "Max length (in)")}
       </div>
-      <FormAlert message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="submit" disabled={pending}>
           {pending && <Loader2Icon className="animate-spin" />}
@@ -519,7 +519,7 @@ function TargetForm({
           />
         </div>
       </div>
-      <FormAlert message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="submit" disabled={pending}>
           {pending && <Loader2Icon className="animate-spin" />}

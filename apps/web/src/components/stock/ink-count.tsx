@@ -5,6 +5,7 @@ import { PencilIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
+import { Refusal } from "@/components/refusal";
 import { pailsLabel, pailsText } from "@/components/stock/ink-model";
 import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
@@ -268,14 +269,7 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
           onChange={(e) => setNote(e.target.value)}
         />
       </div>
-      {error && (
-        <p
-          role="alert"
-          className="bg-critical-soft text-critical-ink rounded-md px-2 py-1.5 text-xs"
-        >
-          {error}
-        </p>
-      )}
+      <Refusal message={error} className="px-2 py-1.5 text-xs" />
       {sure.notice}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onDone}>

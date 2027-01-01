@@ -12,6 +12,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { SavedFormGuard, useSavedValues } from "@/components/saved-form";
 import {
   Dialog,
@@ -51,14 +52,6 @@ const METHOD_HINTS: Record<FreightMethod, string> = {
   rate_card:
     "The rate card below: the zone of the delivery post code, else its city, else the address's own zone, at the standard rate for the pallets on the shipment.",
 };
-
-function ErrorLine({ message }: { readonly message: string | null }) {
-  return message ? (
-    <p role="alert" className="text-destructive text-sm">
-      {message}
-    </p>
-  ) : null;
-}
 
 interface SettingsValues {
   method: string;
@@ -198,7 +191,7 @@ export function FreightSettingsForm({
           </div>
         </fieldset>
       </fieldset>
-      <ErrorLine message={error} />
+      <Refusal message={error} plain />
       {canEdit && (
         <div>
           <form.AppForm>
@@ -373,7 +366,7 @@ function PostCodeForm({
           />
         )}
       </form.AppField>
-      <ErrorLine message={error} />
+      <Refusal message={error} plain />
       <DialogFooter>
         <form.AppForm>
           <form.SubmitButton>Save post code</form.SubmitButton>

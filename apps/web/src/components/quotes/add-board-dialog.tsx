@@ -23,6 +23,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { BoardCombinationEditor } from "@/components/estimating/board-combination";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -445,11 +446,7 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
           </div>
         </RadioGroup>
       )}
-      {problem && (
-        <p role="alert" className="text-destructive text-sm">
-          {problem}
-        </p>
-      )}
+      <Refusal message={problem} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
           Cancel

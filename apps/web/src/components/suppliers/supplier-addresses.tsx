@@ -13,6 +13,7 @@ import {
   movedPin,
 } from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { RegionField, regionCheck } from "@/components/region-field";
 import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
@@ -189,11 +190,7 @@ function DeleteAddressFields({
   };
   return (
     <div className="grid gap-5">
-      {formError && (
-        <p role="alert" className="text-destructive text-sm">
-          {formError}
-        </p>
-      )}
+      <Refusal message={formError} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -354,11 +351,7 @@ function AddressFields({
         )}
       </div>
       {shared.notice}
-      {formError && (
-        <p role="alert" className="text-destructive text-sm">
-          {formError}
-        </p>
-      )}
+      <Refusal message={formError} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

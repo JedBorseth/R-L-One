@@ -1,12 +1,12 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { EmptyPalletChange, EmptyPalletSize } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { AlertCircleIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { movementLabels } from "@/components/stock/model";
 import { Button } from "@/components/ui/button";
 import {
@@ -204,15 +204,7 @@ function PalletActionForm({
           onChange={(e) => setReason(e.target.value)}
         />
       </div>
-      {error && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {error}
-        </div>
-      )}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel

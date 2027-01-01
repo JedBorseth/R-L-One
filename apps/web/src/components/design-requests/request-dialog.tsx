@@ -6,8 +6,8 @@ import { Loader2Icon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { ChosenFiles, useChosenFiles } from "@/components/design-requests/request-files";
-import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -268,7 +268,7 @@ export function DesignRequestDialog({
             ))}
           </div>
         </div>
-        <ErrorNote message={error} />
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel

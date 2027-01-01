@@ -21,6 +21,7 @@ import { CustomerCurrency } from "@/components/quotes/fields";
 import { PriceTable } from "@/components/quotes/price-table";
 import { QUOTE_TYPE_UI } from "@/components/quotes/types";
 import { useQuotingContext } from "@/components/quotes/use-quoting";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -234,11 +235,7 @@ function CostingDialog({
             </ul>
           )}
         </div>
-        {error && (
-          <p role="alert" className="text-critical-ink text-sm">
-            {error}
-          </p>
-        )}
+        <Refusal message={error} plain />
         <DialogFooter className="sm:justify-between">
           {/* A partition, laminated box, kit or custom job has no box design to start from. */}
           {setsBlank ? (

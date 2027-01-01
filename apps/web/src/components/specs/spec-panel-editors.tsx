@@ -9,9 +9,9 @@ import { CopyIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, useDirtyDialog, useSavingDialog } from "@/components/confirm";
-import { ServerError } from "@/components/estimating/dialog-parts";
 import { type RouteOp, RouteOpsEditor } from "@/components/estimating/route-ops-editor";
 import { PriceInput } from "@/components/price-input";
+import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { CadPricesNote, RaisedPricesNote } from "@/components/specs/break-price";
 import { belowCostText, breaksBelowCost } from "@/components/specs/spec-readiness";
@@ -293,7 +293,7 @@ function QtyBreaksForm({
         </Table>
       </div>
       {edit.notice}
-      <ServerError message={error} />
+      <Refusal message={error} />
       <DialogFooter className="sm:justify-between">
         <Button
           type="button"
@@ -676,7 +676,7 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
         </Table>
       </div>
       {edit.notice}
-      <ServerError message={error} />
+      <Refusal message={error} />
       <DialogFooter className="sm:justify-between">
         <Button
           type="button"

@@ -3,8 +3,8 @@ import type { OrderDeposit, OrderDeposits, SalesOrder } from "@rl-one/domain";
 import { roundMoney, toCents } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertCircleIcon, Loader2Icon, PlusIcon } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { Loader2Icon, PlusIcon } from "lucide-react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import {
@@ -15,6 +15,7 @@ import {
 import { InvoiceStatusBadge } from "@/components/invoices/invoice-meta";
 import { InvoiceLink, OrderLink } from "@/components/links";
 import { PriceInput } from "@/components/price-input";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -149,16 +150,6 @@ export function DepositsPanel({ order }: { readonly order: SalesOrder }) {
   );
 }
 
-const Problem = ({ children }: { readonly children: ReactNode }) => (
-  <p
-    role="alert"
-    className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-md px-3 py-2 text-sm"
-  >
-    <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-    {children}
-  </p>
-);
-
 function NewDeposit({
   order,
   deposits,
@@ -282,7 +273,7 @@ function NewDeposit({
           />
         </div>
       )}
-      {error && <Problem>{error}</Problem>}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
           Cancel
@@ -355,7 +346,7 @@ function MoveDeposit({
           onChange={(e) => setNumber(e.target.value)}
         />
       </div>
-      {error && <Problem>{error}</Problem>}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
           Cancel

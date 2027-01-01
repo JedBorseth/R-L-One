@@ -69,6 +69,7 @@ import {
   RequestItemsEditor,
 } from "@/components/purchasing/supplier-request-items";
 import { UsePricesDialog } from "@/components/purchasing/use-prices-dialog";
+import { Refusal } from "@/components/refusal";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -943,14 +944,7 @@ function MarkSentDialog({
           <Label htmlFor={`${id}-to`}>To</Label>
           <Input id={`${id}-to`} value={sentTo} onChange={(e) => setSentTo(e.target.value)} />
         </div>
-        {error && (
-          <p
-            role="alert"
-            className="bg-critical-soft text-critical-ink rounded-lg px-3 py-2 text-sm"
-          >
-            {error}
-          </p>
-        )}
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
@@ -1020,14 +1014,7 @@ function AskOthersDialog({
             placeholder={codes.length === 0 ? "Choose a supplier" : "Add another supplier"}
           />
         </div>
-        {error && (
-          <p
-            role="alert"
-            className="bg-critical-soft text-critical-ink rounded-lg px-3 py-2 text-sm"
-          >
-            {error}
-          </p>
-        )}
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
@@ -1128,14 +1115,7 @@ function EditDialog({
             </Label>
           </div>
         )}
-        {error && (
-          <p
-            role="alert"
-            className="bg-critical-soft text-critical-ink rounded-lg px-3 py-2 text-sm"
-          >
-            {error}
-          </p>
-        )}
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel

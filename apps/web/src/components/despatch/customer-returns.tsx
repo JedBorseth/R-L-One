@@ -30,12 +30,9 @@ import {
   PartLink,
 } from "@/components/links";
 import { OneLine } from "@/components/one-line";
-import {
-  CancelReturnDialog,
-  cancelledText,
-  ErrorNote,
-} from "@/components/purchasing/supplier-returns";
+import { CancelReturnDialog, cancelledText } from "@/components/purchasing/supplier-returns";
 import { ReasonDialog } from "@/components/reason-dialog";
+import { Refusal } from "@/components/refusal";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -448,7 +445,7 @@ export function RecordReturnDialog({
             </div>
           )}
         </div>
-        <ErrorNote message={error} />
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Close
@@ -530,7 +527,7 @@ export function MakeAgainDialog({
             onChange={(e) => setDueOn(e.target.value)}
           />
         </Field>
-        <ErrorNote message={error} />
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Close
@@ -750,7 +747,7 @@ export function CreditReturnDialog({
             </Field>
           )}
         </div>
-        <ErrorNote message={error} />
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Close

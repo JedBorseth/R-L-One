@@ -14,6 +14,7 @@ import { RecordNotFound } from "@/components/app/page";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,7 +30,6 @@ import { dateTime, qty } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
 import { changeCountAtom, deleteCountAtom, lineCountsAtom, stocktakeKey } from "@/rpc/stocktakes";
 import { parseQuantity } from "./count-rows";
-import { FormAlert } from "./form-alert";
 import { mutationErrorMessage } from "./rpc-errors";
 
 /** What a stocktake counts, in words. */
@@ -210,7 +210,7 @@ function ChangeCountDialog({
               onChange={(event) => setTyped(event.target.value)}
             />
           </div>
-          <FormAlert message={error} />
+          <Refusal message={error} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
               Cancel

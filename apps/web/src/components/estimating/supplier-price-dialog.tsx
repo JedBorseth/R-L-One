@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { ConfirmButton, useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { PriceInput } from "@/components/price-input";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -33,7 +34,6 @@ import {
   upsertSupplierMaterialAtom,
 } from "@/rpc/estimating";
 import { currenciesAtom, suppliersAtom } from "@/rpc/suppliers";
-import { ServerError } from "./dialog-parts";
 
 /** At most ten area breaks per grade and supplier. */
 const MAX_BANDS = 10;
@@ -415,7 +415,7 @@ function SupplierPriceFormBody({
         )}
       </div>
 
-      <ServerError message={serverError} />
+      <Refusal message={serverError} />
 
       <DialogFooter>
         {price && canDelete && (

@@ -12,7 +12,7 @@ import {
   taxesToSave,
   useTaxCodes,
 } from "@/components/purchasing/supplier-invoice-parts";
-import { ErrorNote } from "@/components/purchasing/supplier-returns";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -225,7 +225,7 @@ function EditForm({
           </div>
         ))}
       </div>
-      <ErrorNote message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" disabled={busy} onClick={onDone}>
           Cancel

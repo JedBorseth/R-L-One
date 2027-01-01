@@ -14,6 +14,7 @@ import * as Exit from "effect/Exit";
 import { Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -50,12 +51,6 @@ import {
 /** Whose name is asked for: nobody receives a load they refuse. */
 export const receiverLabel = (outcome: DeliveryOutcome) =>
   outcome === "refused" ? "Refused by" : "Received by";
-
-export const ErrorText = ({ children }: { readonly children: string }) => (
-  <p role="alert" className="text-destructive text-sm">
-    {children}
-  </p>
-);
 
 /** Why a load came back: a usual reason to tap, or any other typed. */
 export function NotDeliveredDialog({
@@ -124,7 +119,7 @@ export function NotDeliveredDialog({
             onChange={(e) => setReason(e.currentTarget.value)}
           />
         </div>
-        {error && <ErrorText>{error}</ErrorText>}
+        <Refusal message={error} plain />
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={close}>
             Cancel
@@ -383,7 +378,7 @@ function ChangeDeliveryForm({
           yourself.
         </p>
       )}
-      {error && <ErrorText>{error}</ErrorText>}
+      <Refusal message={error} plain />
       <DialogFooter>
         <Button variant="outline" disabled={busy} onClick={onDone}>
           Cancel

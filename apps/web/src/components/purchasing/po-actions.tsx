@@ -13,6 +13,7 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { drawingLabel } from "@/components/app/drawing-badge";
 import { useDirtyDialog } from "@/components/confirm";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -206,7 +207,7 @@ function MarkSentForm({
           <LoadedSendCheck key={order.poNo} poNo={order.poNo} />
         ),
       )}
-      <ErrorNote message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Back
@@ -448,7 +449,7 @@ function CancelPoBody({
           </Choice>
         </RadioGroup>
       )}
-      <ErrorNote message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Keep PO
@@ -530,7 +531,7 @@ export function UnlockPoDialog({
             change it, then print it and send it again so the supplier has the new version.
           </DialogDescription>
         </DialogHeader>
-        <ErrorNote message={error} />
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Keep locked
@@ -623,7 +624,7 @@ export function CancelReceiptDialog({
             onChange={(e) => setReason(e.target.value)}
           />
         </Field>
-        <ErrorNote message={error} />
+        <Refusal message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Keep receipt

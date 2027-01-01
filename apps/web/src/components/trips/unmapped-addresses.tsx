@@ -12,6 +12,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
 import { locationHelp } from "@/components/delivery/location-field";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
@@ -211,11 +212,7 @@ function UnmappedAddress({
           </Button>
         </form>
       )}
-      {error && (
-        <p role="alert" className="text-critical-ink text-xs">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain className="text-xs" />
     </li>
   );
 }

@@ -10,9 +10,9 @@ import { type Column, DataTable } from "@/components/data-table";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { ToolingKeepTimeForm } from "@/components/setup/tooling-keep-time";
 import { StatusBadge } from "@/components/status-badge";
-import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -278,7 +278,7 @@ function DieTypeForm({
           onChange={(e) => setName(e.target.value)}
         />
       </div>
-      <FormAlert message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="submit" disabled={pending}>
           {pending && <Loader2Icon className="animate-spin" />}

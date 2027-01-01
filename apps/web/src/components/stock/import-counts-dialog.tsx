@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import { UploadIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,7 +19,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { dateTime, qty } from "@/lib/format";
 import { importCountsAtom, stocktakeAtom, stocktakeKey } from "@/rpc/stocktakes";
 import { type CountRow, leaveOutCounted, readCountFile, type SkippedRow } from "./count-rows";
-import { FormAlert } from "./form-alert";
 import { mutationErrorMessage } from "./rpc-errors";
 
 /** Rows as a file again, under the headings they had. */
@@ -237,7 +237,7 @@ export function ImportCountsDialog({
             Saving the counts. Keep this open until it is done.
           </p>
         )}
-        <FormAlert message={error} />
+        <Refusal message={error} />
         <DialogFooter>
           <Button variant="outline" onClick={close} disabled={importing}>
             Close

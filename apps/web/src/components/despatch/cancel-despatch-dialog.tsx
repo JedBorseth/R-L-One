@@ -1,11 +1,12 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { DespatchDetail } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { AlertCircleIcon, Loader2Icon, ReceiptTextIcon, TriangleAlertIcon } from "lucide-react";
+import { Loader2Icon, ReceiptTextIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { InvoiceLink } from "@/components/links";
+import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import {
@@ -165,15 +166,7 @@ export function CancelDespatchDialog({
           </div>
         )}
 
-        {error && (
-          <p
-            role="alert"
-            className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-md px-3 py-2 text-sm"
-          >
-            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-            {error}
-          </p>
-        )}
+        <Refusal message={error} />
 
         <DialogFooter>
           <Button variant="outline" onClick={close} disabled={busy}>

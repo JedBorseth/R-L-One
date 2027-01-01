@@ -19,6 +19,7 @@ import { ConfirmDialog } from "@/components/confirm";
 import { describeCustomerError, failureOf } from "@/components/customers/customer-meta";
 import { useAppForm } from "@/components/form";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Refusal } from "@/components/refusal";
 import { useSharedForm } from "@/components/shared-edit";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
@@ -521,11 +522,7 @@ function TaskFields({
         </form.AppField>
       </div>
       {shared.notice}
-      {formError && (
-        <p role="alert" className="text-destructive text-sm">
-          {formError}
-        </p>
-      )}
+      <Refusal message={formError} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -774,11 +771,7 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
         </Field>
       )}
       <FollowUpFields value={followUp} onChange={setFollowUp} />
-      {formError && (
-        <p role="alert" className="text-destructive text-sm">
-          {formError}
-        </p>
-      )}
+      <Refusal message={formError} plain />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

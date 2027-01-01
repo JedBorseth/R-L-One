@@ -41,9 +41,9 @@ import {
   useTaxCodes,
 } from "@/components/purchasing/supplier-invoice-parts";
 import { SupplierPicker } from "@/components/purchasing/supplier-picker";
-import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { QueryView } from "@/components/query-view";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
+import { Refusal } from "@/components/refusal";
 import { boardSize } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -964,7 +964,7 @@ function AllocateInvoicePage() {
                         </Label>
                       </div>
                     ) : null}
-                    <ErrorNote message={error} />
+                    <Refusal message={error} />
                     <Button disabled={busy} onClick={() => submit(rows)}>
                       {busy && <Loader2Icon className="animate-spin" />}
                       Allocate invoice

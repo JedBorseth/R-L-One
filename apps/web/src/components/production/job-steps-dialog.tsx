@@ -2,9 +2,10 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { itemNumber, type JobOperation, type Machine, type WorksOrder } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertCircleIcon, RouteIcon, XIcon } from "lucide-react";
+import { RouteIcon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -250,15 +251,7 @@ function JobStepsForm({ job, onDone }: { readonly job: JobRef; readonly onDone: 
         </div>
       )}
 
-      {error !== null && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {error}
-        </div>
-      )}
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={busy}>
           Cancel

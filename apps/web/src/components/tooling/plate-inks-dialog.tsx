@@ -4,8 +4,8 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ServerError } from "@/components/estimating/dialog-parts";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -169,7 +169,7 @@ function PlateInksForm({
       {inks.length === 0 && (
         <p className="text-muted-foreground text-sm">No inks yet: add them on Stock, Ink first.</p>
       )}
-      <ServerError message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           {canEdit ? "Cancel" : "Close"}

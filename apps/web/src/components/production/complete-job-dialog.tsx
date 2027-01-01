@@ -1,9 +1,10 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { LeftoverDisposition, WorksOrder } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { AlertCircleIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
+import { Loader2Icon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -212,15 +213,7 @@ function CompleteJobForm({
         )}
       </div>
 
-      {serverError && (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {serverError}
-        </div>
-      )}
+      <Refusal message={serverError} />
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>

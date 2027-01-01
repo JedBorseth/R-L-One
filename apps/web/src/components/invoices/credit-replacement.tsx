@@ -1,9 +1,10 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { InvoiceDetail } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { AlertCircleIcon, Link2Icon, Loader2Icon } from "lucide-react";
+import { Link2Icon, Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -144,15 +145,7 @@ function ReplacementBody({
           </p>
         </div>
       </div>
-      {error && (
-        <p
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-md px-3 py-2 text-sm"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-          {error}
-        </p>
-      )}
+      <Refusal message={error} />
       <DialogFooter>
         {current !== null && (
           <Button

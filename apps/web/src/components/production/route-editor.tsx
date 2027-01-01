@@ -14,6 +14,7 @@ import { AlertCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
@@ -434,7 +435,7 @@ function AddOperationForm({
         </div>
       )}
 
-      <ServerError message={serverError} />
+      <Refusal message={serverError} />
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
@@ -590,7 +591,7 @@ function ChangeMachineForm({
         </SomeoneMovedIt>
       )}
 
-      <ServerError message={serverError} />
+      <Refusal message={serverError} />
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
@@ -909,7 +910,7 @@ function EditStepFields({
       ) : (
         shared.notice
       )}
-      <ServerError message={serverError} />
+      <Refusal message={serverError} />
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
@@ -977,7 +978,7 @@ export function RemoveOperationDialog({
                 Step {operation.seq} comes off job {job.woNo} and off the machine's schedule.
               </DialogDescription>
             </DialogHeader>
-            <ServerError message={serverError} />
+            <Refusal message={serverError} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => close(false)}>
                 Cancel

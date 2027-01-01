@@ -21,6 +21,7 @@ import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { StatusBadge } from "@/components/status-badge";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -341,11 +342,7 @@ function CancelDraftDialog({
             onChange={(e) => setReason(e.target.value)}
           />
         </div>
-        {error && (
-          <p role="alert" className="text-critical-ink text-sm">
-            {error}
-          </p>
-        )}
+        <Refusal message={error} plain />
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
             Back

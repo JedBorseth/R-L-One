@@ -5,7 +5,7 @@ import { BookCheckIcon, Loader2Icon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { downloadSupplierInvoiceLines } from "@/components/finance/supplier-invoice-export";
-import { ErrorNote } from "@/components/purchasing/supplier-returns";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -189,7 +189,7 @@ function PostBatchForm({
           Download the export file (CSV of the invoice lines)
         </Label>
       </div>
-      <ErrorNote message={error} />
+      <Refusal message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
           Not yet

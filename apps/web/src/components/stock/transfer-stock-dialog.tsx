@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,7 +26,6 @@ import {
   transferStockAtom,
   warehouseCodesAtom,
 } from "@/rpc/stock";
-import { FormAlert } from "./form-alert";
 import { categoryLabels } from "./model";
 import { PartPicker } from "./part-picker";
 import { mutationErrorMessage } from "./rpc-errors";
@@ -287,7 +287,7 @@ function TransferFormBody({
           </div>
         )}
 
-        <FormAlert message={serverError} />
+        <Refusal message={serverError} />
       </div>
 
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">

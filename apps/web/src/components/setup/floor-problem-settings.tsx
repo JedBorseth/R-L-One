@@ -17,6 +17,7 @@ import { useState } from "react";
 import { Section } from "@/components/page";
 import { describeFailure } from "@/components/production/status";
 import { QueryView } from "@/components/query-view";
+import { Refusal } from "@/components/refusal";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -87,11 +88,7 @@ function Lines({
   if (rows.length === 0) return <p className="text-muted-foreground text-sm">No machines yet.</p>;
   return (
     <div className="space-y-2">
-      {error && (
-        <p role="alert" className="text-critical-ink text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
       <ul
         aria-label="Machines that take problem reports"
         className="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3"
@@ -251,11 +248,7 @@ function RecipientsForm({
           everyone with the Admin, Manager or Production / Planning role is.
         </DialogDescription>
       </DialogHeader>
-      {error && (
-        <p role="alert" className="text-critical-ink text-sm">
-          {error}
-        </p>
-      )}
+      <Refusal message={error} plain />
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-medium">People</legend>
         {people.length > 0 && (

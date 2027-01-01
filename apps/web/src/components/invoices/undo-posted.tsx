@@ -1,9 +1,10 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { InvoiceSummary } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { AlertCircleIcon, Loader2Icon, Undo2Icon } from "lucide-react";
+import { Loader2Icon, Undo2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -81,15 +82,7 @@ export function UndoPostedButton({
               placeholder="e.g. Marked posted by mistake; it is not in QuickBooks"
             />
           </div>
-          {error && (
-            <p
-              role="alert"
-              className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-md px-3 py-2 text-sm"
-            >
-              <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-              {error}
-            </p>
-          )}
+          <Refusal message={error} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>
               Cancel
