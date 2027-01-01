@@ -8,10 +8,10 @@ import { codeOf, OrderReportPage, rangeText } from "@/components/report/order-re
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
 import { useAccess } from "@/lib/access";
 import { date, formatMoneyIn, formatNumber, todayIso } from "@/lib/format";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams, string } from "@/lib/search-params";
 import { supplierReturnsAtom } from "@/rpc/supplier-invoices";
 
-const returnsSearch = searchParams({ from: string, to: string, supplier: string });
+const returnsSearch = searchParams({ from: day, to: day, supplier: string });
 
 export const Route = createFileRoute("/_staff/reports/supplier-returns")({
   validateSearch: returnsSearch,

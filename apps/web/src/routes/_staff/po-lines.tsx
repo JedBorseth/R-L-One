@@ -39,7 +39,7 @@ import { type RateFor, useCadRates } from "@/lib/cad-rates";
 import { cents, downloadCsv, toCsv } from "@/lib/csv";
 import { date, formatMoneyIn, label, money, price, qty, rowsSoFar } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
-import { boolean, literal, searchParams, string } from "@/lib/search-params";
+import { boolean, day, literal, searchParams, string } from "@/lib/search-params";
 import { perWord, purchaseLineText } from "@/lib/units";
 import { purchasingKey } from "@/rpc/purchasing";
 import { buyersAtom } from "@/rpc/suppliers";
@@ -56,12 +56,12 @@ const poLinesSearch = searchParams({
   type: literal(purchaseOrderTypes),
   /** OrderlineBOX's order range: raw material, out work, bought in, sundries. */
   category: literal(purchaseOrderCategories),
-  orderedFrom: string,
-  orderedTo: string,
+  orderedFrom: day,
+  orderedTo: day,
   /** Outstanding only is the default; `all: true` lifts it. */
   all: boolean,
-  dueFrom: string,
-  dueTo: string,
+  dueFrom: day,
+  dueTo: day,
   job: string,
   /** Only lines the supplier has not acknowledged. */
   unacked: boolean,

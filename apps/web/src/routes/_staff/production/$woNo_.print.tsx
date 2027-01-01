@@ -3,6 +3,7 @@ import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { BackToJob, JobSheetsPrint } from "@/components/production/job-sheet-print";
 import { isDocketType } from "@/components/production/job-sheet-search";
+import { onlyParams } from "@/lib/search-params";
 
 /**
  * One job's job sheet, ready to print. The `_` keeps it out of the job page's layout so it
@@ -16,10 +17,12 @@ interface JobSheetSearch {
 }
 
 export const Route = createFileRoute("/_staff/production/$woNo_/print")({
-  validateSearch: (search: Record<string, unknown>): JobSheetSearch => ({
-    ...(isDocketType(search.docket) ? { docket: search.docket } : {}),
-    ...(search.from === "floor" ? { from: "floor" as const } : {}),
-  }),
+  validateSearch: onlyParams(
+    (search: Record<string, unknown>): JobSheetSearch => ({
+      ...(isDocketType(search.docket) ? { docket: search.docket } : {}),
+      ...(search.from === "floor" ? { from: "floor" as const } : {}),
+    }),
+  ),
   component: JobSheetPrintPage,
 });
 

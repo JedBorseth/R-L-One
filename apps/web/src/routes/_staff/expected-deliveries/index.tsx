@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { DownloadIcon, TabletIcon } from "lucide-react";
 import { ExpectedDeliveriesView } from "@/components/purchasing/expected/expected-deliveries-view";
 import { Button } from "@/components/ui/button";
-import { code, literal, searchParams, string } from "@/lib/search-params";
+import { code, day, literal, searchParams, string } from "@/lib/search-params";
 
 export const Route = createFileRoute("/_staff/expected-deliveries/")({
   validateSearch: searchParams({
@@ -12,7 +12,7 @@ export const Route = createFileRoute("/_staff/expected-deliveries/")({
     kinds: string,
     supplier: code,
     /** Only what is expected on this day (the dashboard's "Goods due in today"). */
-    day: string,
+    day: day,
     /** How lines sort inside each day; ETA when not given. */
     sort: literal(["supplier", "po", "jobRun"] as const),
   }),

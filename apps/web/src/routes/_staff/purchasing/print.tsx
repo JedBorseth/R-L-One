@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import { day, onlyParams } from "@/lib/search-params";
 import {
   markPurchaseOrdersPrintedAtom,
   purchaseOrdersToPrintAtom,
@@ -47,7 +48,7 @@ interface PrintSearch {
   readonly all?: boolean;
 }
 
-const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isDate = (v: unknown): v is string => day(v) !== undefined;
 
 /** "70001,70002" (or 70001, or ["70001"]) → [70001, 70002]: positive whole numbers, no repeats. */
 const parseNos = (raw: unknown): ReadonlyArray<number> => {
@@ -62,7 +63,7 @@ const parseNos = (raw: unknown): ReadonlyArray<number> => {
 };
 
 export const Route = createFileRoute("/_staff/purchasing/print")({
-  validateSearch: (search: Record<string, unknown>): PrintSearch => {
+  validateSearch: onlyParams((search: Record<string, unknown>): PrintSearch => {
     const nos = parseNos(search.nos);
     return {
       ...(nos.length > 0 ? { nos: nos.join(",") } : {}),
@@ -74,7 +75,7 @@ export const Route = createFileRoute("/_staff/purchasing/print")({
       ...(isDate(search.to) ? { to: search.to } : {}),
       ...(search.all === true || search.all === "1" || search.all === 1 ? { all: true } : {}),
     };
-  },
+  }),
   component: BoardOrdersPrintPage,
 });
 

@@ -14,12 +14,12 @@ import {
 import type { ReportColumn } from "@/components/report/report";
 import { useAccess } from "@/lib/access";
 import { label } from "@/lib/format";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { day, literal, searchParams, string } from "@/lib/search-params";
 import { purchaseOrderReportQuery } from "@/rpc/order-reports";
 
 const outstandingPoSearch = searchParams({
-  from: string,
-  to: string,
+  from: day,
+  to: day,
   supplier: string,
   category: literal(purchaseOrderCategories),
   /** The report's sequence: due date (default) or order date; the dates filter the same. */

@@ -21,14 +21,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { addDays, date, qty, todayIso } from "@/lib/format";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams, string } from "@/lib/search-params";
 import { calendarKey, copyMachineCalendarMutation, deleteCalendarDayMutation } from "@/rpc/setup";
 import { RlOneClient } from "@/rpc-client";
 
 const calendarSearch = searchParams({
   machine: string,
-  from: string,
-  to: string,
+  from: day,
+  to: day,
 });
 
 export const Route = createFileRoute("/_staff/setup/calendar")({

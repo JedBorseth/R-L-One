@@ -3,6 +3,7 @@ import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/pr
 import { BackToFloor, BackToJob } from "@/components/production/job-sheet-print";
 import { ProductionTagsPrint } from "@/components/production/production-tag";
 import { MAX_TAGS } from "@/components/production/tag-limit";
+import { onlyParams } from "@/lib/search-params";
 
 /**
  * A job's production tags (Trello card 103), one to a letter page, outside the job page's
@@ -24,7 +25,7 @@ const whole = (value: unknown, max: number) => {
 };
 
 export const Route = createFileRoute("/_staff/production/$woNo_/tag")({
-  validateSearch: (search: Record<string, unknown>): ProductionTagSearch => {
+  validateSearch: onlyParams((search: Record<string, unknown>): ProductionTagSearch => {
     const pallets = whole(search.pallets, MAX_TAGS);
     const each = whole(search.each, 10_000_000);
     const last = whole(search.last, 10_000_000);
@@ -36,7 +37,7 @@ export const Route = createFileRoute("/_staff/production/$woNo_/tag")({
       ...(seq !== undefined ? { seq } : {}),
       ...(search.from === "floor" ? { from: "floor" as const } : {}),
     };
-  },
+  }),
   component: ProductionTagPage,
 });
 

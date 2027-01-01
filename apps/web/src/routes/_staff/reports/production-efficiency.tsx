@@ -25,15 +25,15 @@ import {
 } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
 import { date, formatInteger, formatNumber, formatPercent } from "@/lib/format";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { day, literal, searchParams, string } from "@/lib/search-params";
 import { costCentresAtom, productionEfficiencyQuery } from "@/rpc/production-reports";
 
 const sequences = ["machine", "operator"] as const;
 type Sequence = (typeof sequences)[number];
 
 const efficiencySearch = searchParams({
-  from: string,
-  to: string,
+  from: day,
+  to: day,
   machine: string,
   costCentre: string,
   by: literal(sequences),

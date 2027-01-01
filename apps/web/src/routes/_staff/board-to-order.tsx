@@ -104,7 +104,7 @@ import { useAccess } from "@/lib/access";
 import { date, formatMoneyIn, formatNumber, moneyUnit, qty } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { cadTwin } from "@/lib/price-twin";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams } from "@/lib/search-params";
 import { sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { whoCan } from "@/lib/who-can";
@@ -124,7 +124,7 @@ import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
 /** Board Shortages' due range (OrderlineBOX `PCKe009`): jobs due between two dates. */
-const boardToOrderSearch = searchParams({ from: string, to: string });
+const boardToOrderSearch = searchParams({ from: day, to: day });
 
 export const Route = createFileRoute("/_staff/board-to-order")({
   validateSearch: boardToOrderSearch,
