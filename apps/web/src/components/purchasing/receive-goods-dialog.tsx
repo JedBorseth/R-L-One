@@ -35,6 +35,11 @@ import {
 import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
 import { takesPallets, typedPallets } from "@/components/purchasing/receipt-pallets";
 import {
+  ReceivingLocationField,
+  takesLocation,
+  useReceivingLocation,
+} from "@/components/purchasing/receiving-location";
+import {
   type ToolCheck,
   ToolingReceiptFields,
   toolCheckInput,
@@ -340,6 +345,9 @@ function ReceiveGoodsBody({
   const onlyDirect = toCustomer && !can("goods.receive");
   const direct = toCustomer && (wentDirect || onlyDirect);
   const splits = (line: PurchaseOrderLine) => !direct && takesPallets(order.type, line);
+  // Where the goods are put (board goes to no location).
+  const putIn = useReceivingLocation();
+  const located = (line: PurchaseOrderLine) => !direct && takesLocation(order.type, line);
   /** Sheets of board put into stock: they can come as another size or grade than was ordered. */
   const isStockedBoard = (line: PurchaseOrderLine) =>
     !direct && order.type === "board" && line.partId !== null && !isRoll(line);
@@ -482,6 +490,7 @@ function ReceiveGoodsBody({
             // Goods that never came here go on no pallets, rolls included.
             ...(direct ? { quantity: receipt.quantity } : receipt),
             ...(pallets ? { pallets } : {}),
+            ...(putIn.code && located(poLine) ? { locationCode: putIn.code } : {}),
             ...(check.kind === "over" ? { acceptOverReceipt: true } : {}),
             ...(wasComplete ? { acceptCompleteLine: true } : {}),
             ...(damagedQty > 0 ? { damagedQty } : {}),
@@ -625,6 +634,9 @@ function ReceiveGoodsBody({
             </div>
           )}
         </form.AppField>
+        {formLines.some((l) => l.shown && located(l.line)) && (
+          <ReceivingLocationField id="receive-put-in" location={putIn} />
+        )}
       </div>
 
       {toCustomer && (

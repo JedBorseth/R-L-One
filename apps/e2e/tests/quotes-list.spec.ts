@@ -400,7 +400,7 @@ test("a quote's status is changed from its row, without opening it", async ({ pa
     title,
   });
   await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, method: "phone", recipients: [] });
-  const list = `/quotes?search=${encodeURIComponent(title)}`;
+  const list = `/quotes?q=${encodeURIComponent(title)}`;
   await page.goto(list);
   const row = page.getByRole("row").filter({ hasText: quote.reference });
   const status = (label: string) =>

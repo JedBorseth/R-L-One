@@ -73,7 +73,7 @@ import { describeCause } from "@/lib/errors";
 import { formatDate, formatMoneyWhole, formatNumber } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { useRememberRecordList } from "@/lib/record-list";
-import { itemNo } from "@/lib/search-params";
+import { itemNo, onlyParams } from "@/lib/search-params";
 import { specCataloguePaging, specQuery } from "@/rpc/specs";
 
 interface SpecsSearch extends TableSearch {
@@ -91,7 +91,7 @@ interface SpecsSearch extends TableSearch {
 }
 
 export const Route = createFileRoute("/_staff/specs/")({
-  validateSearch: (search: Record<string, unknown>): SpecsSearch => {
+  validateSearch: onlyParams((search: Record<string, unknown>): SpecsSearch => {
     const spec = itemNo(search.spec);
     return {
       ...tableSearch(search),
@@ -102,7 +102,7 @@ export const Route = createFileRoute("/_staff/specs/")({
       ...(search.ai === true || search.ai === "true" ? { ai: true } : {}),
       ...(search.noquote === true || search.noquote === "true" ? { noquote: true } : {}),
     };
-  },
+  }),
   component: SpecsPage,
 });
 

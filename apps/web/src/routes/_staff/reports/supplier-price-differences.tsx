@@ -9,15 +9,15 @@ import type { ReportColumn, ReportGrouping } from "@/components/report/report";
 import { ReportFigure } from "@/components/report/stock-report";
 import { ReportWarning } from "@/components/report/valuation-notes";
 import { date, formatMoney, formatNumber, todayIso } from "@/lib/format";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { day, literal, searchParams, string } from "@/lib/search-params";
 import { purchaseVariancesAtom } from "@/rpc/supplier-invoices";
 
 const groupings = ["supplier", "po", "job"] as const;
 type Grouping = (typeof groupings)[number];
 
 const differencesSearch = searchParams({
-  from: string,
-  to: string,
+  from: day,
+  to: day,
   supplier: string,
   by: literal(groupings),
 });

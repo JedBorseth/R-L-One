@@ -11,6 +11,7 @@ import {
   isWholeEnough,
   MAX_SHIPMENT_MEASURE,
   type PalletGroup,
+  type PalletTake,
   partBoxText,
   plannedPallets,
   shippingRulesFor,
@@ -28,7 +29,7 @@ import {
   Trash2Icon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
@@ -95,12 +96,15 @@ import {
   createDraftDespatchAtom,
   despatchInvoicePreviewAtom,
   despatchKey,
+  linePalletsAtom,
+  noLinePalletsAtom,
 } from "@/rpc/despatch";
 import { productionKey } from "@/rpc/production";
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
 import { BilledAheadShort } from "./billed-ahead-short";
+import { LoadedPallets, loadsOf, palletsToSend } from "./loaded-pallets";
 import {
   canShipBlind,
   deliverToLabel,
@@ -262,6 +266,24 @@ export function CreateDespatchBody({
   const [closeShort, setCloseShort] = useState<Readonly<Record<string, boolean>>>({});
   // The customer's PO for lines that came with none (PCKt009's `custorder`).
   const [customerPos, setCustomerPos] = useState<Readonly<Record<string, string>>>({});
+  // The pallets said to be loaded, by row id: until then, the ones the server would take.
+  const [loaded, setLoaded] = useState<Readonly<Record<string, ReadonlyArray<PalletTake>>>>({});
+  const [lineIds] = useState(() => picked.map((r) => r.line.salesOrderLineId));
+  const linePallets = AsyncResult.getOrElse(
+    useAtomValue(
+      useMemo(() => (lineIds.length > 0 ? linePalletsAtom(lineIds) : noLinePalletsAtom), [lineIds]),
+    ),
+    () => [],
+  );
+  const loadsFor = (quantities: ReadonlyArray<number | undefined>) =>
+    loadsOf(
+      rows.map((r, i) => ({
+        salesOrderLineId: r.line.salesOrderLineId,
+        quantity: gone.has(r.id) || dropShips[i] ? 0 : (quantities[i] ?? 0),
+        chosen: loaded[r.id] ?? [],
+      })),
+      linePallets,
+    );
   const [serverError, setServerError] = useState<string | null>(null);
   const first = rows.find((r) => !gone.has(r.id)) ?? rows[0];
   const { customer, failed: customerFailed } = useDespatchCustomer(first?.customerCode);
@@ -467,10 +489,18 @@ export function CreateDespatchBody({
         setServerError(freightMissing);
         return;
       }
+      const loads = loadsFor(value.quantities);
+      // The lines still here, as `payloadOf` lists them.
+      const kept = rows.flatMap((r, i) => (gone.has(r.id) ? [] : [i]));
+      const payload = payloadOf(value, first.customerCode);
       setBusy(true);
       const exit = await create({
         payload: {
-          ...payloadOf(value, first.customerCode),
+          ...payload,
+          lines: payload.lines.map((line, n) => ({
+            ...line,
+            ...palletsToSend(loads[kept[n]!], line.quantity),
+          })),
           ...freightPayload(freight),
           ...answersFor(rules, answers),
           ...(unsent.length > 0 ? { supplierHasOrder } : {}),
@@ -909,144 +939,168 @@ export function CreateDespatchBody({
                   />
                 );
                 return (
-                  <tr
-                    key={r.id}
-                    className="border-t align-top sm:align-middle [&>td]:px-3 max-sm:[&>td]:px-2 [&>td]:py-2"
-                  >
-                    <td>
-                      <div className="flex items-baseline gap-x-2 max-sm:flex-wrap sm:whitespace-nowrap">
-                        <Code>{r.orderRef}</Code>
-                        <span className="font-mono text-xs">{r.partNo}</span>
-                      </div>
-                      {phone && (
-                        <div className="text-muted-foreground space-y-1 text-xs">
-                          <p className="truncate">{description}</p>
-                          <div>{customerPo}</div>
+                  <Fragment key={r.id}>
+                    <tr className="border-t align-top sm:align-middle [&>td]:px-3 max-sm:[&>td]:px-2 [&>td]:py-2">
+                      <td>
+                        <div className="flex items-baseline gap-x-2 max-sm:flex-wrap sm:whitespace-nowrap">
+                          <Code>{r.orderRef}</Code>
+                          <span className="font-mono text-xs">{r.partNo}</span>
                         </div>
-                      )}
-                      <div className="text-muted-foreground mt-1 text-xs tabular sm:hidden">
-                        {formatNumber(r.outstanding)} outstanding
-                        {r.line.maxQuantity > r.outstanding &&
-                          ` (up to ${formatNumber(r.line.maxQuantity)})`}
-                        , {formatNumber(r.available)} in stock
-                        {direct}
-                      </div>
-                    </td>
-                    <td className="text-muted-foreground text-right whitespace-nowrap tabular max-sm:hidden">
-                      {formatNumber(r.outstanding)}
-                      {r.line.maxQuantity > r.outstanding && (
-                        <span className="block text-xs">
-                          up to {formatNumber(r.line.maxQuantity)}
-                        </span>
-                      )}
-                    </td>
-                    <td className="text-muted-foreground text-right tabular max-sm:hidden">
-                      {formatNumber(r.available)}
-                    </td>
-                    <td className="text-right sm:whitespace-nowrap">
-                      <form.Field name={`quantities[${i}]`}>
-                        {(field) => {
-                          const value = field.state.value;
-                          const invalid =
-                            value === undefined ||
-                            value <= 0 ||
-                            value > Math.min(mostOf(r, i), r.line.maxQuantity);
-                          return (
-                            <Input
-                              type="number"
-                              reads={Number.isInteger(r.outstanding) ? "whole" : "number"}
-                              inputMode="decimal"
-                              aria-label={`Quantity to ship for line ${r.orderRef}`}
-                              className="h-8 text-right tabular sm:inline-flex sm:w-24"
-                              aria-invalid={invalid || undefined}
-                              min={0}
-                              step="any"
-                              value={value ?? ""}
-                              onBlur={field.handleBlur}
-                              onChange={(e) =>
-                                field.handleChange(
-                                  e.target.value === "" ? undefined : e.target.valueAsNumber,
-                                )
-                              }
-                            />
-                          );
-                        }}
-                      </form.Field>
-                      <form.Subscribe selector={(state) => state.values.quantities[i]}>
-                        {(quantity) =>
-                          shipsShort(r, quantity) && (
-                            <Label className="mt-1 justify-end text-xs font-normal">
-                              <Checkbox
-                                checked={closeShort[r.id] ?? false}
-                                onCheckedChange={(v) =>
-                                  setCloseShort((prev) => ({ ...prev, [r.id]: v === true }))
-                                }
-                                aria-label={`Close line ${r.orderRef} short`}
-                              />
-                              Close {formatNumber(shortBy(r, quantity))} short
-                            </Label>
-                          )
-                        }
-                      </form.Subscribe>
-                      {closeShort[r.id] && (
-                        <form.Subscribe selector={(state) => state.values.quantities[i]}>
-                          {(quantity) =>
-                            shipsShort(r, quantity) && (
-                              <BilledAheadShort
-                                billedAhead={r.line.billedAheadQty}
-                                shipping={quantity ?? 0}
-                              />
-                            )
-                          }
-                        </form.Subscribe>
-                      )}
-                    </td>
-                    <td className="text-right">
-                      <form.Field name={`linePallets[${i}]`}>
-                        {(field) => (
-                          <form.Subscribe selector={(state) => palletsByLine(state.values)[i]}>
-                            {(count) => (
+                        {phone && (
+                          <div className="text-muted-foreground space-y-1 text-xs">
+                            <p className="truncate">{description}</p>
+                            <div>{customerPo}</div>
+                          </div>
+                        )}
+                        <div className="text-muted-foreground mt-1 text-xs tabular sm:hidden">
+                          {formatNumber(r.outstanding)} outstanding
+                          {r.line.maxQuantity > r.outstanding &&
+                            ` (up to ${formatNumber(r.line.maxQuantity)})`}
+                          , {formatNumber(r.available)} in stock
+                          {direct}
+                        </div>
+                      </td>
+                      <td className="text-muted-foreground text-right whitespace-nowrap tabular max-sm:hidden">
+                        {formatNumber(r.outstanding)}
+                        {r.line.maxQuantity > r.outstanding && (
+                          <span className="block text-xs">
+                            up to {formatNumber(r.line.maxQuantity)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="text-muted-foreground text-right tabular max-sm:hidden">
+                        {formatNumber(r.available)}
+                      </td>
+                      <td className="text-right sm:whitespace-nowrap">
+                        <form.Field name={`quantities[${i}]`}>
+                          {(field) => {
+                            const value = field.state.value;
+                            const invalid =
+                              value === undefined ||
+                              value <= 0 ||
+                              value > Math.min(mostOf(r, i), r.line.maxQuantity);
+                            return (
                               <Input
                                 type="number"
-                                inputMode="numeric"
-                                aria-label={`Pallets for line ${r.orderRef}`}
-                                className="h-8 text-right tabular sm:w-16"
+                                reads={Number.isInteger(r.outstanding) ? "whole" : "number"}
+                                inputMode="decimal"
+                                aria-label={`Quantity to ship for line ${r.orderRef}`}
+                                className="h-8 text-right tabular sm:inline-flex sm:w-24"
+                                aria-invalid={invalid || undefined}
                                 min={0}
-                                step={1}
-                                placeholder="—"
-                                value={count ?? ""}
+                                step="any"
+                                value={value ?? ""}
                                 onBlur={field.handleBlur}
                                 onChange={(e) =>
                                   field.handleChange(
-                                    e.target.value === "" ? null : e.target.valueAsNumber,
+                                    e.target.value === "" ? undefined : e.target.valueAsNumber,
                                   )
                                 }
                               />
-                            )}
+                            );
+                          }}
+                        </form.Field>
+                        <form.Subscribe selector={(state) => state.values.quantities[i]}>
+                          {(quantity) =>
+                            shipsShort(r, quantity) && (
+                              <Label className="mt-1 justify-end text-xs font-normal">
+                                <Checkbox
+                                  checked={closeShort[r.id] ?? false}
+                                  onCheckedChange={(v) =>
+                                    setCloseShort((prev) => ({ ...prev, [r.id]: v === true }))
+                                  }
+                                  aria-label={`Close line ${r.orderRef} short`}
+                                />
+                                Close {formatNumber(shortBy(r, quantity))} short
+                              </Label>
+                            )
+                          }
+                        </form.Subscribe>
+                        {closeShort[r.id] && (
+                          <form.Subscribe selector={(state) => state.values.quantities[i]}>
+                            {(quantity) =>
+                              shipsShort(r, quantity) && (
+                                <BilledAheadShort
+                                  billedAhead={r.line.billedAheadQty}
+                                  shipping={quantity ?? 0}
+                                />
+                              )
+                            }
                           </form.Subscribe>
                         )}
-                      </form.Field>
-                    </td>
-                    {someDirect && (
-                      <td className="text-muted-foreground whitespace-nowrap max-sm:hidden">
-                        {direct}
                       </td>
-                    )}
-                    {!phone && (
-                      <>
-                        <td className="text-muted-foreground">
-                          {typeof customerPo === "string" ? (
-                            <OneLine className="max-w-40">{customerPo}</OneLine>
-                          ) : (
-                            customerPo
+                      <td className="text-right">
+                        <form.Field name={`linePallets[${i}]`}>
+                          {(field) => (
+                            <form.Subscribe selector={(state) => palletsByLine(state.values)[i]}>
+                              {(count) => (
+                                <Input
+                                  type="number"
+                                  inputMode="numeric"
+                                  aria-label={`Pallets for line ${r.orderRef}`}
+                                  className="h-8 text-right tabular sm:w-16"
+                                  min={0}
+                                  step={1}
+                                  placeholder="—"
+                                  value={count ?? ""}
+                                  onBlur={field.handleBlur}
+                                  onChange={(e) =>
+                                    field.handleChange(
+                                      e.target.value === "" ? null : e.target.valueAsNumber,
+                                    )
+                                  }
+                                />
+                              )}
+                            </form.Subscribe>
                           )}
+                        </form.Field>
+                      </td>
+                      {someDirect && (
+                        <td className="text-muted-foreground whitespace-nowrap max-sm:hidden">
+                          {direct}
                         </td>
-                        <td className="text-muted-foreground">
-                          <OneLine fill>{description}</OneLine>
-                        </td>
-                      </>
+                      )}
+                      {!phone && (
+                        <>
+                          <td className="text-muted-foreground">
+                            {typeof customerPo === "string" ? (
+                              <OneLine className="max-w-40">{customerPo}</OneLine>
+                            ) : (
+                              customerPo
+                            )}
+                          </td>
+                          <td className="text-muted-foreground">
+                            <OneLine fill>{description}</OneLine>
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                    {!dropShips[i] && (
+                      <form.Subscribe selector={(state) => state.values.quantities}>
+                        {(quantities) => {
+                          const load = loadsFor(quantities)[i];
+                          return load === undefined || load.pallets.length === 0 ? null : (
+                            <tr>
+                              <td colSpan={8} className="px-3 pb-3 max-sm:px-2">
+                                <LoadedPallets
+                                  lineRef={r.orderRef}
+                                  load={load}
+                                  whole={Number.isInteger(r.outstanding)}
+                                  onChange={(takes, quantity) => {
+                                    setLoaded((prev) => ({ ...prev, [r.id]: takes }));
+                                    form.setFieldValue(
+                                      `quantities[${i}]`,
+                                      quantity > 0 ? quantity : undefined,
+                                    );
+                                  }}
+                                />
+                              </td>
+                            </tr>
+                          );
+                        }}
+                      </form.Subscribe>
                     )}
-                  </tr>
+                  </Fragment>
                 );
               })}
             </tbody>

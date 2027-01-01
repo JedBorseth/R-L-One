@@ -125,6 +125,19 @@ export const sizedFinder = (search: string): ((text: string) => boolean) => {
   return (text) => written.some((w) => w.test(text));
 };
 
+/**
+ * Whether a text holds every word of `search`, in any order: "ECT 32 C 48 x 96" finds
+ * "48 × 96 ECT32 C". A size is one word, however it is written.
+ */
+export const wordsFinder = (search: string): ((text: string) => boolean) => {
+  const words = fractionsToDecimals(search)
+    .replace(/(?<=\d)\s*(?:"|″|in)?\s*[x×*]\s*(?=\d)/gi, "x")
+    .split(/\s+/)
+    .filter((word) => /[\p{L}\p{N}]/u.test(word))
+    .map(sizedFinder);
+  return (text) => words.every((found) => found(text));
+};
+
 /** One size in a board part number: four or more digits are sixteenths, else inches. */
 export const partNoSize = (s: string) =>
   /^\d{4,}$/.test(s) ? Number(s) : Math.round(Number(s) * 16);

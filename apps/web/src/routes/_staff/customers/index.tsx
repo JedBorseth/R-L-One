@@ -52,16 +52,17 @@ import {
 } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { useRememberRecordList } from "@/lib/record-list";
+import { onlyParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { accountCodesAtom, customerListPaging, customerListSummaryAtom } from "@/rpc/customers";
 
 export const Route = createFileRoute("/_staff/customers/")({
-  validateSearch: (search): TableSearch => {
+  validateSearch: onlyParams((search): TableSearch => {
     const { sort, ...rest } = tableSearch(search);
     // A saved link can sort by a column the list no longer has (credit, postcode, added).
     const known = sort?.split(",").every((s) => serverSorts.includes(s.replace(/^-/, "")));
     return known && sort !== undefined ? { ...rest, sort } : rest;
-  },
+  }),
   component: CustomersPage,
 });
 

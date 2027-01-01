@@ -36,7 +36,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { date, formatInteger, formatMoneyIn, formatTotalIn } from "@/lib/format";
-import { boolean, literal, searchParams, string } from "@/lib/search-params";
+import { boolean, day, literal, searchParams, string } from "@/lib/search-params";
 import {
   type PurchaseInvoicesFilter,
   purchaseInvoicesList,
@@ -49,9 +49,9 @@ const invoicesSearch = searchParams({
   type: literal(["invoice", "credit_note"] as const),
   status: literal(["entered", "posted"] as const),
   q: string,
-  from: string,
-  to: string,
-  due: string,
+  from: day,
+  to: day,
+  due: day,
   changed: boolean,
 });
 

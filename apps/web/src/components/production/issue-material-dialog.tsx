@@ -665,7 +665,8 @@ function IssueMaterialForm({
         e.preventDefault();
         form.handleSubmit();
       }}
-      className="grid gap-5"
+      // One column that is never wider than the dialog: a phone's screen is all there is.
+      className="grid min-w-0 grid-cols-1 gap-5"
     >
       <DialogHeader>
         <DialogTitle>Issue material</DialogTitle>
@@ -674,7 +675,7 @@ function IssueMaterialForm({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="grid gap-4">
+      <div className="grid min-w-0 grid-cols-1 gap-4">
         {!sampleChooser && (
           <BoardRequirement
             job={job}
@@ -730,7 +731,7 @@ function IssueMaterialForm({
                     variant={picked ? "secondary" : "outline"}
                     size="sm"
                     aria-pressed={picked}
-                    className="h-auto min-h-8 gap-1.5 py-1 text-xs"
+                    className="h-auto min-h-8 max-w-full shrink flex-wrap justify-start gap-x-1.5 gap-y-0 py-1 text-left text-xs whitespace-normal"
                     onClick={() => toggle(c)}
                   >
                     {picked && <CheckIcon className="size-3.5" />}
@@ -748,8 +749,8 @@ function IssueMaterialForm({
           </div>
         )}
 
-        <div className="grid gap-2">
-          <div className="text-muted-foreground grid grid-cols-[minmax(0,1fr)_7rem_2rem] gap-2 text-xs font-medium">
+        <div className="grid min-w-0 grid-cols-1 gap-2">
+          <div className="text-muted-foreground grid grid-cols-[minmax(0,1fr)_7rem_2rem] gap-2 text-xs font-medium max-sm:hidden">
             <span>Board</span>
             <span>Sheets</span>
           </div>
@@ -971,58 +972,66 @@ function LineRow({
         substitute && "border-warning/60 bg-warning-soft/40",
       )}
     >
-      <div className="grid grid-cols-[minmax(0,1fr)_7rem_2rem] items-center gap-2">
+      {/* On a phone the board has the width to itself, and its sheets go under it. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_2rem] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_2rem]">
         <label htmlFor={id} className="sr-only">
           Board {n}
         </label>
-        {canChoose && !done ? (
-          <PartPicker
-            id={id}
-            parts={pickable}
-            value={line.partId ?? 0}
-            onChange={(partId) => onChange({ partId })}
-            placeholder="Choose a board…"
-            searchPlaceholder="Search size or grade, e.g. 48 x 96…"
-            emptyText="No board in stock matches."
-          />
-        ) : (
-          <span id={id} className="py-1.5 text-sm">
-            {choice ? (
-              <PartNo
-                partNo={choice.partNo}
-                width16ths={choice.width16ths}
-                length16ths={choice.length16ths}
-                inline
-              />
-            ) : line.partId === job.boardPartId &&
-              job.sheetWidth16ths !== null &&
-              job.sheetLength16ths !== null ? (
-              <span className="font-medium tabular">
-                {sheetSizeText(job.sheetWidth16ths, job.sheetLength16ths)}
-              </span>
-            ) : line.partId === null ? (
-              <span className="text-muted-foreground">Ask stores which board to issue</span>
-            ) : (
-              <span className="text-muted-foreground">The job's board</span>
-            )}
+        <div className="grid min-w-0 grid-cols-1 max-sm:col-span-2">
+          {canChoose && !done ? (
+            <PartPicker
+              id={id}
+              parts={pickable}
+              value={line.partId ?? 0}
+              onChange={(partId) => onChange({ partId })}
+              placeholder="Choose a board…"
+              searchPlaceholder="Search size or grade, e.g. 48 x 96…"
+              emptyText="No board in stock matches."
+            />
+          ) : (
+            <span id={id} className="py-1.5 text-sm">
+              {choice ? (
+                <PartNo
+                  partNo={choice.partNo}
+                  width16ths={choice.width16ths}
+                  length16ths={choice.length16ths}
+                  inline
+                />
+              ) : line.partId === job.boardPartId &&
+                job.sheetWidth16ths !== null &&
+                job.sheetLength16ths !== null ? (
+                <span className="font-medium tabular">
+                  {sheetSizeText(job.sheetWidth16ths, job.sheetLength16ths)}
+                </span>
+              ) : line.partId === null ? (
+                <span className="text-muted-foreground">Ask stores which board to issue</span>
+              ) : (
+                <span className="text-muted-foreground">The job's board</span>
+              )}
+            </span>
+          )}
+        </div>
+        <div className="flex min-w-0 items-center gap-2">
+          <span aria-hidden className="text-muted-foreground text-xs sm:hidden">
+            Sheets
           </span>
-        )}
-        <Input
-          type="number"
-          inputMode="numeric"
-          min={0}
-          step="1"
-          placeholder="0"
-          aria-label={`Sheets ${n}`}
-          className="tabular"
-          disabled={done}
-          value={line.quantity ?? ""}
-          onChange={(e) =>
-            onChange({
-              quantity: e.target.value === "" ? undefined : e.target.valueAsNumber,
-            })
-          }
-        />
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            step="1"
+            placeholder="0"
+            aria-label={`Sheets ${n}`}
+            className="tabular"
+            disabled={done}
+            value={line.quantity ?? ""}
+            onChange={(e) =>
+              onChange({
+                quantity: e.target.value === "" ? undefined : e.target.valueAsNumber,
+              })
+            }
+          />
+        </div>
         <Button
           type="button"
           variant="ghost"

@@ -180,8 +180,21 @@ export class StockLedger extends Context.Service<
     readonly relocate: (
       palletId: number,
       locationCode: string,
-      note: MovementNote & { readonly toReference: string },
+      note: { readonly reference: string; readonly toReference: string },
     ) => Effect.Effect<void, NotFound, CurrentUser>;
+    /** `relocate` for several different pallets in one statement, in the order given. */
+    readonly relocateMany: (
+      moves: ReadonlyArray<{
+        readonly palletId: number;
+        readonly locationCode: string;
+        readonly reference: string;
+        readonly toReference: string;
+      }>,
+    ) => Effect.Effect<void, NotFound, CurrentUser>;
+    /** Lock these pallets, in the order given, for the rest of the transaction. */
+    readonly lockPallets: (
+      palletIds: ReadonlyArray<number>,
+    ) => Effect.Effect<ReadonlyArray<PalletRow>, NotFound>;
     /** Read a pallet and lock it for the rest of the transaction. */
     readonly lockPallet: (palletId: number) => Effect.Effect<PalletRow, NotFound>;
   }
@@ -411,36 +424,77 @@ export class StockLedger extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      const relocate = Effect.fn("StockLedger.relocate")(
+      const lockPallets = Effect.fn("StockLedger.lockPallets")(function* (
+        palletIds: ReadonlyArray<number>,
+      ) {
+        const pallets = yield* lockMany(palletIds);
+        const gone = palletIds.find((id) => !pallets.some((p) => p.id === id));
+        if (gone !== undefined) {
+          return yield* new NotFound({ entity: "Pallet", key: String(gone) });
+        }
+        return pallets;
+      });
+
+      const relocateMany = Effect.fn("StockLedger.relocateMany")(
         function* (
-          palletId: number,
-          locationCode: string,
-          note: MovementNote & { readonly toReference: string },
+          moves: ReadonlyArray<{
+            readonly palletId: number;
+            readonly locationCode: string;
+            readonly reference: string;
+            readonly toReference: string;
+          }>,
         ) {
-          const pallet = yield* lockPallet(palletId);
-          yield* writeMovement({
-            partId: pallet.partId,
-            palletId: pallet.id,
-            type: "transfer_out",
-            delta: -pallet.quantity,
-            unitCost: pallet.unitCost,
-            note,
-          });
-          yield* sql`UPDATE pallets SET location_code = ${locationCode} WHERE id = ${pallet.id}`.pipe(
-            Effect.orDie,
-          );
-          yield* writeMovement({
-            partId: pallet.partId,
-            palletId: pallet.id,
-            type: "transfer_in",
-            delta: pallet.quantity,
-            unitCost: pallet.unitCost,
-            note: { ...note, reference: note.toReference },
-          });
+          if (moves.length === 0) return;
+          yield* lockPallets(moves.map((m) => m.palletId));
+          const rows = moves.map((m, n) => ({
+            n,
+            pallet_id: m.palletId,
+            location_code: m.locationCode,
+            reference: m.reference,
+            to_reference: m.toReference,
+          }));
+          const by = yield* actorId;
+          // A movement is kept at its pallet's location as it is written (the trigger
+          // `stock_movement_location`), so the pallets move between the two. The part's stock is
+          // less by the quantity on its way, and as it was once it is there.
+          const step = (type: "transfer_out" | "transfer_in") => {
+            const out = type === "transfer_out";
+            return sql`
+              WITH input AS MATERIALIZED (
+                SELECT i.*, p.part_id, p.quantity, p.unit_cost
+                FROM json_to_recordset(${JSON.stringify(rows)}::json) AS i(
+                  n int, pallet_id int, reference text, to_reference text)
+                JOIN pallets p ON p.id = i.pallet_id
+              ),
+              stock AS (${sql.literal(STOCK_BEFORE)})
+              INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, unit_cost,
+                                           reference, stock_after, created_by)
+              SELECT i.part_id, i.pallet_id, ${type}, ${sql.literal(out ? "-i.quantity" : "i.quantity")},
+                     i.unit_cost, ${sql.literal(out ? "i.reference" : "i.to_reference")},
+                     s.quantity ${sql.literal(out ? "- i.quantity" : "")}, ${by}
+              FROM input i
+              JOIN stock s USING (part_id)
+              ORDER BY i.n
+            `.pipe(Effect.orDie);
+          };
+          yield* step("transfer_out");
+          yield* sql`
+            UPDATE pallets p SET location_code = i.location_code
+            FROM json_to_recordset(${JSON.stringify(rows)}::json) AS i(
+              pallet_id int, location_code text)
+            WHERE p.id = i.pallet_id
+          `.pipe(Effect.orDie);
+          yield* step("transfer_in");
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
       );
+
+      const relocate = (
+        palletId: number,
+        locationCode: string,
+        note: { readonly reference: string; readonly toReference: string },
+      ) => relocateMany([{ palletId, locationCode, ...note }]);
 
       return StockLedger.of({
         receive,
@@ -450,6 +504,8 @@ export class StockLedger extends Context.Service<
         changeMany,
         allocate,
         relocate,
+        relocateMany,
+        lockPallets,
         lockPallet,
       });
     }),

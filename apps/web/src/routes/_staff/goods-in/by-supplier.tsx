@@ -23,6 +23,11 @@ import { Page, Section } from "@/components/page";
 import type { PalletRow } from "@/components/production/pallet-quantities";
 import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
 import { LinePallets, takesPallets, typedPallets } from "@/components/purchasing/receipt-pallets";
+import {
+  ReceivingLocationField,
+  takesLocation,
+  useReceivingLocation,
+} from "@/components/purchasing/receiving-location";
 import { QueryView } from "@/components/query-view";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { Button } from "@/components/ui/button";
@@ -32,7 +37,7 @@ import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { date, formatNumber, todayIso } from "@/lib/format";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams, string } from "@/lib/search-params";
 import { describePartNo, purchaseUnit } from "@/lib/units";
 import { outworkKeys } from "@/rpc/outwork";
 import { purchasingKey } from "@/rpc/purchasing";
@@ -44,7 +49,7 @@ import { RlOneClient } from "@/rpc-client";
  * lines of several POs is booked in one go: a GRN per PO, each with the delivery note number.
  */
 
-const receiveSearch = searchParams({ supplier: string, from: string, to: string });
+const receiveSearch = searchParams({ supplier: string, from: day, to: day });
 
 export const Route = createFileRoute("/_staff/goods-in/by-supplier")({
   validateSearch: receiveSearch,
@@ -156,6 +161,7 @@ function DeliveryForm({
   const canReceive = useAccess().can("goods.receive");
   const goodsReceived = useGoodsReceived();
   const receive = useAtomSet(receiveSupplierDeliveryAtom, { mode: "promiseExit" });
+  const putIn = useReceivingLocation();
   const [adviceNo, setAdviceNo] = useState("");
   const [receivedOn, setReceivedOn] = useState(todayIso());
   const [entries, setEntries] = useState<Record<number, Entry>>({});
@@ -241,6 +247,7 @@ function DeliveryForm({
         poLineId: row.id,
         quantity,
         ...(pallets ? { pallets } : {}),
+        ...(putIn.code && takesLocation(row.poType, row) ? { locationCode: putIn.code } : {}),
         ...(entry.close ? { markComplete: true } : {}),
         ...(isOver ? { acceptOverReceipt: true } : {}),
       });
@@ -485,6 +492,9 @@ function DeliveryForm({
               onChange={(e) => setReceivedOn(e.target.value)}
             />
           </div>
+          {rows.some((row) => takesLocation(row.poType, row)) && (
+            <ReceivingLocationField id="delivery-put-in" location={putIn} />
+          )}
         </div>
       )}
       <DataTable rows={rows} columns={columns} rowKey={(row) => row.id} />

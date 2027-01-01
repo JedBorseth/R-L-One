@@ -20,15 +20,15 @@ import { PartNo } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
 import { date, formatInteger, label, money, price, qty, todayIso } from "@/lib/format";
-import { boolean, literal, searchParams, string } from "@/lib/search-params";
+import { boolean, day, literal, searchParams } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
 const valuationSearch = searchParams({
-  asAt: string,
+  asAt: day,
   kind: literal(stockPartKinds),
   noCost: boolean,
-  adjustedFrom: string,
-  adjustedTo: string,
+  adjustedFrom: day,
+  adjustedTo: day,
 });
 
 export const Route = createFileRoute("/_staff/stock/valuation")({

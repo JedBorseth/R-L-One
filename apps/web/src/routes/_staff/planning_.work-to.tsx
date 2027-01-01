@@ -10,7 +10,7 @@ import { resourceOf } from "@/components/planning/model";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 import { date, todayIso } from "@/lib/format";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams, string } from "@/lib/search-params";
 import { queryIf } from "@/rpc/allowed";
 import { machineScheduleQuery, machinesAtom, planArrearsQuery } from "@/rpc/production";
 
@@ -24,7 +24,7 @@ import { machineScheduleQuery, machinesAtom, planArrearsQuery } from "@/rpc/prod
 
 const workToSearch = searchParams({
   /** The day; omitted, today. */
-  day: string,
+  day: day,
   /** One planning resource; omitted, every machine with work that day. */
   machine: string,
 });

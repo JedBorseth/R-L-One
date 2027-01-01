@@ -13,7 +13,12 @@ test.describe.configure({ timeout: 180_000 });
  * customer (PCKt009). Every record is a made-up ZZ one.
  */
 
-type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number };
+type Ready = {
+  salesOrderLineId: number;
+  orderNo: number;
+  lineNo: number;
+  customerCode: string;
+};
 
 /** A made-up customer's order line for 1,000, due in 10 days, with `stock` booked to stock. */
 async function readyLine(page: Page, stock: number) {
@@ -97,6 +102,65 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
   expect(page.url()).toContain(`/despatches/${draft.despatchNo}`);
   const order = await rpc<{ status: string }>(page.request, "getSalesOrder", { orderNo });
   expect(order.status).toBe("complete");
+});
+
+test("ships the pallet that was loaded, not the one on the pick list", async ({ page }) => {
+  const { line, ref } = await readyLine(page, 1000);
+  type Pallets = ReadonlyArray<{
+    pallets: ReadonlyArray<{ palletId: number; quantity: number }>;
+  }>;
+  const linePallets = async () =>
+    (
+      await rpc<Pallets>(page.request, "listLinePallets", {
+        salesOrderLineIds: [line.salesOrderLineId],
+      })
+    )[0]!.pallets;
+  const [picked] = await linePallets();
+  if (!picked) throw new Error("the job's stock is on no pallet");
+  // A second pallet of the box, in a rack of its own.
+  const rack = testCode("R", 10);
+  await rpc(page.request, "upsertReferenceCode", {
+    kind: "location",
+    code: rack,
+    description: "ZZ e2e rack",
+  });
+  const [stocked] = await rpc<ReadonlyArray<{ partId: number }>>(page.request, "listPallets", {
+    palletId: picked.palletId,
+  });
+  const other = await rpc<{ id: number }>(page.request, "adjustStock", {
+    partId: stocked?.partId,
+    quantityDelta: 500,
+    locationCode: rack,
+    reasonText: "ZZ e2e second pallet",
+  });
+  const draft = await rpc<{ draftNo: number; customerCode: string }>(
+    page.request,
+    "createDraftDespatch",
+    {
+      customerCode: line.customerCode,
+      lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 200 }],
+    },
+  );
+
+  await page.goto(`/despatches/drafts/${draft.draftNo}`);
+  await page.getByRole("button", { name: "Confirm shipment…" }).click({ timeout: 30_000 });
+  const confirm = page.getByRole("dialog", { name: `Confirm D${draft.draftNo}` });
+  const from = (palletId: number) =>
+    confirm.getByRole("spinbutton", { name: `Loaded from pallet ${palletId} for line ${ref}` });
+  // The pick list's pallet stands until somebody says otherwise.
+  await expect(from(picked.palletId)).toHaveValue("200");
+  await confirm.getByRole("button", { name: /other pallets?$/ }).click();
+  await from(picked.palletId).fill("");
+  // 10 short, off the pallet that went.
+  await from(other.id).fill("190");
+  await expect(
+    confirm.getByRole("spinbutton", { name: `Quantity loaded for line ${ref}` }),
+  ).toHaveValue("190");
+  await confirm.getByRole("button", { name: "Ship and invoice" }).click();
+  await expect(page).toHaveURL(/\/despatches\/\d+$/, { timeout: 30_000 });
+
+  const left = new Map((await linePallets()).map((p) => [p.palletId, p.quantity]));
+  expect([left.get(picked.palletId), left.get(other.id)]).toEqual([picked.quantity, 310]);
 });
 
 test("cancels a draft note", async ({ page }) => {

@@ -1,9 +1,10 @@
-import { useAtomSet } from "@effect/atom-react";
-import { type DraftDespatch, type IsoDate, shippingStop } from "@rl-one/domain";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { type DraftDespatch, type IsoDate, type PalletTake, shippingStop } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
@@ -27,11 +28,17 @@ import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { date, qty, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { confirmDraftDespatchAtom, despatchKey } from "@/rpc/despatch";
+import {
+  confirmDraftDespatchAtom,
+  despatchKey,
+  linePalletsAtom,
+  noLinePalletsAtom,
+} from "@/rpc/despatch";
 import { productionKey } from "@/rpc/production";
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 import { BilledAheadShort } from "./billed-ahead-short";
+import { LoadedPallets, loadsOf, palletsToSend } from "./loaded-pallets";
 import { draftLabel, invoiceRaised } from "./model";
 import { answersFor, NOT_ANSWERED, ShippingStops } from "./shipping-stops";
 import { notSentSupply, SUPPLIER_NOT_SENT, SupplierNotSent, unsentPos } from "./supplier-not-sent";
@@ -41,6 +48,8 @@ interface PickedLine {
   readonly include: boolean;
   readonly quantity: number | undefined;
   readonly pallets: number | undefined;
+  /** The pallets it came off, as the pick list has them until somebody says otherwise. */
+  readonly loaded: ReadonlyArray<PalletTake>;
   /** Close the order line although less than it is owed was loaded (PCKt028's complete tick). */
   readonly close: boolean;
   /** The customer's PO, for an order line that has none. */
@@ -127,6 +136,7 @@ export function ConfirmDraftBody({
       include: !l.closed,
       quantity: l.quantity,
       pallets: l.palletCount ?? undefined,
+      loaded: l.picks,
       close: l.completeLine,
       customerPo: "",
     })),
@@ -147,6 +157,22 @@ export function ConfirmDraftBody({
     onBusyChange?.(next);
   };
   const [error, setError] = useState<string | null>(null);
+
+  // The order lines that ship from our stock, as the dialog opened.
+  const [stocked] = useState(() =>
+    draft.lines.flatMap((l) => (l.dropShip || l.closed ? [] : [l.salesOrderLineId])),
+  );
+  const linePallets = useAtomValue(
+    useMemo(() => (stocked.length > 0 ? linePalletsAtom(stocked) : noLinePalletsAtom), [stocked]),
+  );
+  const loads = loadsOf(
+    draft.lines.map((l, i) => ({
+      salesOrderLineId: l.salesOrderLineId,
+      quantity: lines[i]?.include && !l.dropShip ? (lines[i]?.quantity ?? 0) : 0,
+      chosen: lines[i]?.loaded ?? [],
+    })),
+    AsyncResult.getOrElse(linePallets, () => []),
+  );
 
   const loadedDifferently = lines.some(
     (l, i) =>
@@ -206,19 +232,16 @@ export function ConfirmDraftBody({
         ...(unsent.length > 0 ? { supplierHasOrder } : {}),
         despatchDate: despatchDate as IsoDate,
         idempotencyKey,
-        ...(changed
-          ? {
-              lines: picked.map(({ line, entry }) => ({
-                salesOrderLineId: line.salesOrderLineId,
-                quantity: entry.quantity ?? 0,
-                completeLine: entry.close && shortBy(line, entry) > 0,
-                ...(!line.customerPo.trim() && entry.customerPo.trim()
-                  ? { customerPo: entry.customerPo.trim() }
-                  : {}),
-                ...(entry.pallets === undefined ? {} : { palletCount: entry.pallets }),
-              })),
-            }
-          : {}),
+        lines: picked.map(({ line, entry }) => ({
+          salesOrderLineId: line.salesOrderLineId,
+          quantity: entry.quantity ?? 0,
+          completeLine: changed ? entry.close && shortBy(line, entry) > 0 : line.completeLine,
+          ...(!line.customerPo.trim() && entry.customerPo.trim()
+            ? { customerPo: entry.customerPo.trim() }
+            : {}),
+          ...(entry.pallets === undefined ? {} : { palletCount: entry.pallets }),
+          ...palletsToSend(loads[draft.lines.indexOf(line)], entry.quantity ?? 0),
+        })),
       },
       reactivityKeys: [despatchKey, stockKey, tripsKey, productionKey],
     });
@@ -240,8 +263,8 @@ export function ConfirmDraftBody({
       <DialogHeader>
         <DialogTitle>Confirm {draftLabel(draft.draftNo)}</DialogTitle>
         <DialogDescription>
-          Enter what was loaded. This makes the BOL, takes the stock off its pallets and raises the
-          invoice.
+          Enter what was loaded, and off which pallets. This makes the BOL, takes the stock off
+          those pallets and raises the invoice.
         </DialogDescription>
       </DialogHeader>
       <ShippingStops rules={draft} answers={answers} onChange={setAnswers} />
@@ -265,92 +288,115 @@ export function ConfirmDraftBody({
               const ref = `${line.orderNo}/${line.lineNo}`;
               const update = (patch: Partial<PickedLine>) =>
                 setLines((prev) => prev.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+              const load = loads[i];
               return (
-                <tr key={line.salesOrderLineId} className="border-t [&>td]:px-3 [&>td]:py-2">
-                  <td>
-                    <Checkbox
-                      checked={entry?.include ?? false}
-                      disabled={line.closed}
-                      onCheckedChange={(v) => update({ include: v === true })}
-                      aria-label={`Ship line ${ref}`}
-                    />
-                  </td>
-                  <td className="font-mono text-xs whitespace-nowrap">
-                    {ref} {line.partNo}
-                  </td>
-                  <td className="text-muted-foreground">
-                    <OneLine fill>
-                      {line.closed ? "Order line no longer open" : line.description}
-                    </OneLine>
-                  </td>
-                  <td className="text-muted-foreground whitespace-nowrap">
-                    {line.customerPo.trim() ? (
-                      <OneLine>{`PO ${line.customerPo}`}</OneLine>
-                    ) : (
-                      <Input
-                        className="h-7 w-40 text-xs"
-                        aria-label={`Customer PO for line ${ref}`}
-                        placeholder="No customer PO: add it"
-                        disabled={!entry?.include}
-                        value={entry?.customerPo ?? ""}
-                        onChange={(e) => update({ customerPo: e.target.value })}
+                <Fragment key={line.salesOrderLineId}>
+                  <tr className="border-t [&>td]:px-3 [&>td]:py-2">
+                    <td>
+                      <Checkbox
+                        checked={entry?.include ?? false}
+                        disabled={line.closed}
+                        onCheckedChange={(v) => update({ include: v === true })}
+                        aria-label={`Ship line ${ref}`}
                       />
-                    )}
-                  </td>
-                  <td className="text-muted-foreground text-right tabular">{qty(line.quantity)}</td>
-                  <td className="text-right whitespace-nowrap">
-                    <Input
-                      type="number"
-                      reads={Number.isInteger(line.outstanding) ? "whole" : "number"}
-                      inputMode="decimal"
-                      className="inline-flex h-8 w-24 text-right tabular"
-                      aria-label={`Quantity loaded for line ${ref}`}
-                      min={0}
-                      step="any"
-                      disabled={!entry?.include}
-                      value={entry?.quantity ?? ""}
-                      onChange={(e) =>
-                        update({
-                          quantity: e.target.value === "" ? undefined : e.target.valueAsNumber,
-                        })
-                      }
-                    />
-                    {shortBy(line, entry) > 0 && (
-                      <Label className="mt-1 justify-end text-xs font-normal">
-                        <Checkbox
-                          checked={entry?.close ?? false}
-                          onCheckedChange={(v) => update({ close: v === true })}
-                          aria-label={`Close line ${ref} short`}
+                    </td>
+                    <td className="font-mono text-xs whitespace-nowrap">
+                      {ref} {line.partNo}
+                    </td>
+                    <td className="text-muted-foreground">
+                      <OneLine fill>
+                        {line.closed ? "Order line no longer open" : line.description}
+                      </OneLine>
+                    </td>
+                    <td className="text-muted-foreground whitespace-nowrap">
+                      {line.customerPo.trim() ? (
+                        <OneLine>{`PO ${line.customerPo}`}</OneLine>
+                      ) : (
+                        <Input
+                          className="h-7 w-40 text-xs"
+                          aria-label={`Customer PO for line ${ref}`}
+                          placeholder="No customer PO: add it"
+                          disabled={!entry?.include}
+                          value={entry?.customerPo ?? ""}
+                          onChange={(e) => update({ customerPo: e.target.value })}
                         />
-                        Close {qty(shortBy(line, entry))} short
-                      </Label>
-                    )}
-                    {shortBy(line, entry) > 0 && entry?.close && (
-                      <BilledAheadShort
-                        billedAhead={line.billedAheadQty}
-                        shipping={entry.quantity ?? 0}
+                      )}
+                    </td>
+                    <td className="text-muted-foreground text-right tabular">
+                      {qty(line.quantity)}
+                    </td>
+                    <td className="text-right whitespace-nowrap">
+                      <Input
+                        type="number"
+                        reads={Number.isInteger(line.outstanding) ? "whole" : "number"}
+                        inputMode="decimal"
+                        className="inline-flex h-8 w-24 text-right tabular"
+                        aria-label={`Quantity loaded for line ${ref}`}
+                        min={0}
+                        step="any"
+                        disabled={!entry?.include}
+                        value={entry?.quantity ?? ""}
+                        onChange={(e) =>
+                          update({
+                            quantity: e.target.value === "" ? undefined : e.target.valueAsNumber,
+                          })
+                        }
                       />
+                      {shortBy(line, entry) > 0 && (
+                        <Label className="mt-1 justify-end text-xs font-normal">
+                          <Checkbox
+                            checked={entry?.close ?? false}
+                            onCheckedChange={(v) => update({ close: v === true })}
+                            aria-label={`Close line ${ref} short`}
+                          />
+                          Close {qty(shortBy(line, entry))} short
+                        </Label>
+                      )}
+                      {shortBy(line, entry) > 0 && entry?.close && (
+                        <BilledAheadShort
+                          billedAhead={line.billedAheadQty}
+                          shipping={entry.quantity ?? 0}
+                        />
+                      )}
+                    </td>
+                    <td className="text-right">
+                      <Input
+                        type="number"
+                        inputMode="numeric"
+                        className="h-8 w-16 text-right tabular"
+                        aria-label={`Pallets for line ${ref}`}
+                        min={0}
+                        step={1}
+                        placeholder="—"
+                        disabled={!entry?.include}
+                        value={entry?.pallets ?? ""}
+                        onChange={(e) =>
+                          update({
+                            pallets: e.target.value === "" ? undefined : e.target.valueAsNumber,
+                          })
+                        }
+                      />
+                    </td>
+                  </tr>
+                  {entry?.include &&
+                    !line.dropShip &&
+                    load !== undefined &&
+                    load.pallets.length > 0 && (
+                      <tr>
+                        <td />
+                        <td colSpan={6} className="px-3 pb-3">
+                          <div className="max-sm:max-w-[75vw]">
+                            <LoadedPallets
+                              lineRef={ref}
+                              load={load}
+                              whole={Number.isInteger(line.outstanding)}
+                              onChange={(loaded, quantity) => update({ loaded, quantity })}
+                            />
+                          </div>
+                        </td>
+                      </tr>
                     )}
-                  </td>
-                  <td className="text-right">
-                    <Input
-                      type="number"
-                      inputMode="numeric"
-                      className="h-8 w-16 text-right tabular"
-                      aria-label={`Pallets for line ${ref}`}
-                      min={0}
-                      step={1}
-                      placeholder="—"
-                      disabled={!entry?.include}
-                      value={entry?.pallets ?? ""}
-                      onChange={(e) =>
-                        update({
-                          pallets: e.target.value === "" ? undefined : e.target.valueAsNumber,
-                        })
-                      }
-                    />
-                  </td>
-                </tr>
+                </Fragment>
               );
             })}
           </tbody>

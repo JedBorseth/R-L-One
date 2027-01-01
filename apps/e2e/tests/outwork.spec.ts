@@ -103,7 +103,8 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
   // The printing step goes to a supplier: the job raises its purchase order.
   await page.getByRole("button", { name: `Change step 10 (${press})` }).click();
   await page.getByRole("menuitem", { name: "Send to a supplier" }).click();
-  const raise = page.getByRole("dialog");
+  // By name: the supplier list still closing counts as a second dialog.
+  const raise = page.getByRole("dialog", { name: "Purchase order for outwork" });
   await raise.getByRole("combobox", { name: "What they do" }).click();
   await page.getByRole("option", { name: "Printing", exact: true }).click();
   await raise.getByRole("combobox", { name: "Supplier" }).click();
@@ -194,7 +195,7 @@ test("buys an order line whole from a supplier and completes its job on receipt"
   await page.goto(`/orders/${orderNo}`);
   await page.getByRole("button", { name: "Actions for line 1" }).click();
   await page.getByRole("menuitem", { name: "Buy from a supplier" }).click();
-  const buy = page.getByRole("dialog");
+  const buy = page.getByRole("dialog", { name: "Buy the whole item from a supplier" });
   await buy.getByRole("combobox", { name: "Supplier" }).click();
   await page.getByRole("option", { name: supplier }).click();
   await expect(buy.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("1000");

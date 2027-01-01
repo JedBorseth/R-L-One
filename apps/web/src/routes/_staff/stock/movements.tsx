@@ -10,21 +10,25 @@ import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFilter } from "@/components/stock/part-filter";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { useAccess } from "@/lib/access";
-import { date, dateTime, label, price, qty, stockReference, text } from "@/lib/format";
+import { cents } from "@/lib/csv";
+import { date, dateTime, label, money, price, qty, stockReference, text } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
-import { literal, number, searchParams, string } from "@/lib/search-params";
+import { day, literal, number, searchParams } from "@/lib/search-params";
 
 const movementsSearch = searchParams({
   part: number,
   type: literal(stockMovementTypes),
-  from: string,
-  to: string,
+  from: day,
+  to: day,
 });
 
 export const Route = createFileRoute("/_staff/stock/movements")({
   validateSearch: movementsSearch,
   component: MovementsPage,
 });
+
+const movementValue = (m: StockMovement) =>
+  m.unitCost === null ? null : m.quantityDelta * m.unitCost;
 
 const columns: ReadonlyArray<Column<StockMovement>> = [
   { header: "Date", cell: (m) => date(m.movedOn), sort: (m) => m.movedOn },
@@ -41,10 +45,10 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
   },
   {
     header: "Pallet",
-    priority: 3,
     cell: (m) => <span className="font-mono">{m.palletId}</span>,
     sort: (m) => m.palletId,
   },
+  { header: "Location", cell: (m) => text(m.locationCode), sort: (m) => m.locationCode ?? "" },
   { header: "Type", cell: (m) => <OneLine>{label(m.type)}</OneLine>, sort: (m) => label(m.type) },
   {
     header: "Unit cost",
@@ -73,7 +77,6 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
   },
   {
     header: "By",
-    priority: 2,
     cell: (m) => <OneLine>{m.createdByName}</OneLine>,
     sort: (m) => m.createdByName,
   },
@@ -84,7 +87,16 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
     sort: (m) => m.quantityDelta,
   },
   {
+    // What the movement put on or took off the books: the total of a list of adjustments.
+    header: "Value",
+    cell: (m) => money(movementValue(m)),
+    numeric: true,
+    sort: movementValue,
+    csv: (m) => cents(movementValue(m)),
+  },
+  {
     header: "Stock on hand",
+    priority: 1,
     cell: (m) => qty(m.stockAfter),
     numeric: true,
     sort: (m) => m.stockAfter,
@@ -92,7 +104,7 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
 ];
 
 /** Columns for staff who can't see costs. */
-const columnsWithoutCosts = columns.filter((c) => c.header !== "Unit cost");
+const columnsWithoutCosts = columns.filter((c) => c.header !== "Unit cost" && c.header !== "Value");
 
 function MovementsPage() {
   const showCosts = useAccess().can("costs.view");

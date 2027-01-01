@@ -18,12 +18,14 @@ import {
   isWholeEnough,
   type ListDraftDespatchesPayload,
   NotFound,
+  type OrderLinePallets,
   OverShipment,
   PalletGroup,
   PrintedAddress,
   partBoxText,
   ShippingRules,
   shippingRulesFor,
+  takePallets,
   ValidationFailed,
 } from "@rl-one/domain";
 import { quotingSettings } from "@rl-one/domain/quoting";
@@ -41,13 +43,7 @@ import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { orderInstructionsSql } from "../shared/orderInstructions.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { appointmentFor, blindOf, boardPlan } from "../transport/boardMarks.ts";
-import {
-  cents,
-  DespatchService,
-  maxQuantityFor,
-  PICK_JOINS,
-  PICK_ORDER,
-} from "./DespatchService.ts";
+import { cents, DespatchService, maxQuantityFor } from "./DespatchService.ts";
 import { fillCustomerPo } from "./fillCustomerPo.ts";
 import { lastCarrierFor } from "./lastCarrierSql.ts";
 import { notOpenMessage } from "./notOpenMessage.ts";
@@ -102,44 +98,47 @@ const decodeHeads = Schema.decodeUnknownEffect(
     }),
   ),
 );
+const PrintedPick = Schema.Struct({
+  salesOrderLineId: Schema.Int,
+  palletId: Schema.Int,
+  quantity: Schema.Number,
+});
+const decodePrintedPicks = Schema.decodeUnknownEffect(Schema.Array(PrintedPick));
+
 const { picks: _picks, ...DraftLineFields } = DraftDespatchLine.fields;
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct(DraftLineFields)));
-const decodePickable = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      salesOrderLineId: Schema.Int,
-      palletId: Schema.Int,
-      quantity: Schema.Number,
-      locationCode: Schema.String,
-    }),
-  ),
-);
-
 /**
- * The pallets each line would be picked from, taking stock line by line as a BOL does: what one
- * line takes is not offered to the next. `inStock` is what the lines above leave it.
+ * The pallets to pick each line from (`takePallets`), line by line as a BOL takes them: what one
+ * line takes is not offered to the next. `inStock` is what the lines above leave it. The pallets
+ * its pick list was printed with come first (`printed`). In walking order.
  */
 const picksFor = (
   lines: ReadonlyArray<{ readonly salesOrderLineId: number; readonly quantity: number }>,
-  pickable: ReadonlyArray<DraftPick & { readonly salesOrderLineId: number }>,
+  pickable: ReadonlyArray<OrderLinePallets>,
+  printed: ReadonlyArray<typeof PrintedPick.Type>,
 ): ReadonlyArray<{ readonly picks: ReadonlyArray<DraftPick>; readonly inStock: number }> => {
   const taken = new Map<number, number>();
   return lines.map((line) => {
-    const inStock = pickable
-      .filter((p) => p.salesOrderLineId === line.salesOrderLineId)
-      .reduce((sum, p) => sum + cents(p.quantity) - (taken.get(p.palletId) ?? 0), 0);
-    let left = cents(line.quantity);
-    const picks: Array<DraftPick> = [];
-    for (const p of pickable) {
-      if (left <= 0) break;
-      if (p.salesOrderLineId !== line.salesOrderLineId) continue;
-      const take = Math.min(left, cents(p.quantity) - (taken.get(p.palletId) ?? 0));
-      if (take <= 0) continue;
-      taken.set(p.palletId, (taken.get(p.palletId) ?? 0) + take);
-      left -= take;
-      picks.push({ palletId: p.palletId, quantity: take / 100, locationCode: p.locationCode });
+    const pallets =
+      pickable.find((p) => p.salesOrderLineId === line.salesOrderLineId)?.pallets ?? [];
+    const inStock = pallets.reduce(
+      (sum, p) => sum + cents(p.quantity) - cents(taken.get(p.palletId) ?? 0),
+      0,
+    );
+    const picks = takePallets(pallets, line.quantity, {
+      chosen: printed.filter((p) => p.salesOrderLineId === line.salesOrderLineId),
+      taken,
+    });
+    for (const p of picks) {
+      taken.set(p.palletId, (cents(taken.get(p.palletId) ?? 0) + cents(p.quantity)) / 100);
     }
-    return { picks, inStock: inStock / 100 };
+    const palletOf = (id: number) => pallets.find((p) => p.palletId === id)!;
+    return {
+      picks: picks
+        .map((p) => ({ ...p, locationCode: palletOf(p.palletId).locationCode }))
+        .sort((a, b) => palletOf(a.palletId).walk - palletOf(b.palletId).walk),
+      inStock: inStock / 100,
+    };
   });
 };
 
@@ -313,6 +312,15 @@ export class DraftDespatches extends Context.Service<
           Effect.withSpan("DraftDespatches.list"),
         );
 
+      /** The pallets its pick list was last printed with, in the order it named them. */
+      const printedPicks = (draftNo: number) =>
+        sql`
+          SELECT sales_order_line_id AS "salesOrderLineId", pallet_id AS "palletId",
+                 quantity::float8 AS quantity
+          FROM draft_despatch_picks WHERE draft_no = ${draftNo}
+          ORDER BY sales_order_line_id, pallet_id
+        `.pipe(Effect.flatMap(decodePrintedPicks), Effect.orDie);
+
       const get = Effect.fn("DraftDespatches.get")(function* (draftNo: number) {
         const [head] = yield* sql`
           SELECT ${sql.literal(SUMMARY_COLUMNS)},
@@ -399,25 +407,15 @@ export class DraftDespatches extends Context.Service<
           })),
         );
         const keyed = draft.deliveryTerms.deliveryWindow;
-        const pickable =
-          head.status === "open"
-            ? yield* sql`
-                SELECT sol.id AS "salesOrderLineId", pa.id AS "palletId",
-                       pa.quantity::float8 AS quantity,
-                       coalesce(pa.location_code, '') AS "locationCode"
-                FROM draft_despatch_lines ddl
-                JOIN sales_order_lines sol ON sol.id = ddl.sales_order_line_id
-                                          AND sol.status = 'open'
-                LEFT JOIN works_orders wo ON wo.sales_order_line_id = sol.id
-                JOIN pallets pa ON pa.part_id = sol.part_id AND pa.quantity > 0
-                               AND (pa.works_order_no IS NULL OR pa.works_order_no = wo.wo_no)
-                ${sql.literal(PICK_JOINS)}
-                WHERE ddl.draft_no = ${draftNo} AND NOT ddl.drop_ship
-                  AND NOT ${atCustomerLocation(sql, "pa")}
-                ORDER BY ddl.seq, ${sql.literal(PICK_ORDER)}
-              `.pipe(Effect.flatMap(decodePickable), Effect.orDie)
-            : [];
-        const picks = picksFor(lines, pickable);
+        const open = head.status === "open";
+        const pickable = open
+          ? yield* despatches.linePallets(
+              lines.flatMap((l) => (l.dropShip ? [] : [l.salesOrderLineId])),
+              draftNo,
+            )
+          : [];
+        const printed = open ? yield* printedPicks(draftNo) : [];
+        const picks = picksFor(lines, pickable, printed);
         return {
           ...draft,
           lines: lines.map((line, i) => ({
@@ -814,10 +812,32 @@ export class DraftDespatches extends Context.Service<
                   });
                 }
               }
+              // Nobody said which pallets were loaded: the ones on the pick list, as many as went.
+              const unsaid = picked.filter((l) => !("pallets" in l) || l.pallets === undefined);
+              const pickList = picksFor(
+                unsaid,
+                yield* despatches.linePallets(
+                  unsaid.map((l) => l.salesOrderLineId),
+                  input.draftNo,
+                ),
+                draft.lines.flatMap(({ salesOrderLineId, picks }) =>
+                  picks.map(({ palletId, quantity }) => ({ salesOrderLineId, palletId, quantity })),
+                ),
+              );
+              const palletsLoaded = (line: (typeof picked)[number]) => {
+                if ("pallets" in line && line.pallets !== undefined) return line.pallets;
+                const picks = pickList[unsaid.indexOf(line)]!.picks;
+                // Too few to fill it: named, they would only say they don't add up.
+                const held = picks.reduce((sum, p) => sum + cents(p.quantity), 0);
+                return held < cents(line.quantity)
+                  ? undefined
+                  : picks.map(({ palletId, quantity }) => ({ palletId, quantity }));
+              };
               const lines = picked.map((line): CreateDespatchPayload["lines"][number] => {
                 const drafted = draftLines.find(
                   (d) => d.salesOrderLineId === line.salesOrderLineId,
                 )!;
+                const pallets = drafted.dropShip ? undefined : palletsLoaded(line);
                 const palletCount = line.palletCount ?? drafted.palletCount;
                 const completeLine = line.completeLine ?? drafted.completeLine;
                 // As drafted only while the quantity and pallets loaded are.
@@ -837,6 +857,7 @@ export class DraftDespatches extends Context.Service<
                   ...(palletCount === null || palletCount === undefined ? {} : { palletCount }),
                   ...(palletGroups.length > 0 ? { palletGroups } : {}),
                   ...(drafted.dropShip ? { dropShip: true } : {}),
+                  ...(pallets === undefined ? {} : { pallets }),
                 };
               });
               // The pallet breakdown holds what was drafted: it stands only if that is what was
@@ -929,30 +950,51 @@ export class DraftDespatches extends Context.Service<
         return yield* get(draftNo).pipe(Effect.orDie);
       });
 
-      const markPrinted = Effect.fn("DraftDespatches.markPrinted")(function* (draftNo: number) {
-        const printedBy = yield* actorId;
-        const updated = yield* sql`
-          UPDATE draft_despatches SET printed_at = now(), printed_by = ${printedBy}
-          WHERE draft_no = ${draftNo} AND status = 'open'
-          RETURNING draft_no
-        `.pipe(Effect.orDie);
-        if (updated.length === 0) {
+      const markPrinted = Effect.fn("DraftDespatches.markPrinted")(
+        function* (draftNo: number) {
+          const printedBy = yield* actorId;
+          const updated = yield* sql`
+            UPDATE draft_despatches SET printed_at = now(), printed_by = ${printedBy}
+            WHERE draft_no = ${draftNo} AND status = 'open'
+            RETURNING draft_no
+          `.pipe(Effect.orDie);
           const draft = yield* get(draftNo);
-          return yield* new InvalidState({
-            entity: "Draft despatch",
-            key: String(draftNo),
-            message:
-              draft.status === "confirmed"
-                ? `The draft is confirmed as BOL ${draft.despatchNo}: print the BOL instead`
-                : "The draft is cancelled",
-          });
-        }
-        const [summary] = yield* sql`
-          SELECT ${sql.literal(SUMMARY_COLUMNS)} FROM ${sql.literal(SUMMARY_FROM)}
-          WHERE dd.draft_no = ${draftNo}
-        `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
-        return summary!;
-      });
+          if (updated.length === 0) {
+            return yield* new InvalidState({
+              entity: "Draft despatch",
+              key: String(draftNo),
+              message:
+                draft.status === "confirmed"
+                  ? `The draft is confirmed as BOL ${draft.despatchNo}: print the BOL instead`
+                  : "The draft is cancelled",
+            });
+          }
+          // The pallets it names are now the ones somebody is sent to fetch.
+          const picks = draft.lines.flatMap((l) =>
+            l.picks.map((p) => ({
+              line_id: l.salesOrderLineId,
+              pallet_id: p.palletId,
+              quantity: p.quantity,
+            })),
+          );
+          yield* sql`DELETE FROM draft_despatch_picks WHERE draft_no = ${draftNo}`.pipe(
+            Effect.orDie,
+          );
+          yield* sql`
+            INSERT INTO draft_despatch_picks (draft_no, sales_order_line_id, pallet_id, quantity)
+            SELECT ${draftNo}, line_id, pallet_id, quantity
+            FROM json_to_recordset(${JSON.stringify(picks)}::json)
+                   AS i(line_id int, pallet_id int, quantity numeric)
+          `.pipe(Effect.orDie);
+          const [summary] = yield* sql`
+            SELECT ${sql.literal(SUMMARY_COLUMNS)} FROM ${sql.literal(SUMMARY_FROM)}
+            WHERE dd.draft_no = ${draftNo}
+          `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
+          return summary!;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
       return DraftDespatches.of({ create, list, get, confirm, cancel, markPrinted });
     }),

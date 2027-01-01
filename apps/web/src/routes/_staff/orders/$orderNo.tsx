@@ -276,6 +276,23 @@ const orderFigures = (lines: ReadonlyArray<SalesOrderLine>, prices: boolean, uni
   };
 };
 
+/**
+ * What the value of a cancelled order comes from: no line of it counts any more, and a charge
+ * still to invoice went with it. One already invoiced was billed all the same.
+ */
+const cancelledText = (order: SalesOrder) => {
+  const lines = order.lines.length;
+  const charges = (invoiced: boolean) =>
+    order.charges.filter((c) => c.invoiced === invoiced).reduce((s, c) => s + (c.value ?? 0), 0);
+  return [
+    lines === 1 ? "1 line cancelled" : `all ${lines} lines cancelled`,
+    charges(true) !== 0 && `${formatMoneyIn(charges(true), order)} charges billed`,
+    charges(false) !== 0 && `${formatMoneyIn(charges(false), order)} charges not billed`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+};
+
 /** "10 not delivered", or that it came short when nobody counted by how much. */
 const undeliveredText = (undelivered: SalesOrder["undelivered"]) => {
   const missing = undeliveredQty(undelivered);
@@ -435,12 +452,20 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
       <div className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:divide-y-0 lg:grid-cols-4 lg:divide-x [&>*]:border-border/70">
         {prices ? (
           <Figure label="Order value" value={formatMoneyIn(total, order)}>
-            {live.length} line{live.length === 1 ? "" : "s"}
-            {chargesValue !== 0 && <> + {formatMoneyIn(chargesValue, order)} charges</>}
+            {order.status === "cancelled" ? (
+              cancelledText(order)
+            ) : (
+              <>
+                {live.length} line{live.length === 1 ? "" : "s"}
+                {chargesValue !== 0 && <> + {formatMoneyIn(chargesValue, order)} charges</>}
+              </>
+            )}
           </Figure>
         ) : (
           <Figure label="Ordered" value={formatInteger(total)}>
-            pieces on {live.length} line{live.length === 1 ? "" : "s"}
+            {order.status === "cancelled"
+              ? cancelledText(order)
+              : `pieces on ${live.length} line${live.length === 1 ? "" : "s"}`}
           </Figure>
         )}
         <Figure

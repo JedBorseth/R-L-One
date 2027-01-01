@@ -120,6 +120,38 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
     }),
   );
 
+  it.effect("finds a pallet by the number on its tag, and says where it is", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const customer = yield* fixtures.customer();
+      const { specVersionId } = yield* fixtures.spec(customer);
+      const partId = yield* fixtures.finishedPart(specVersionId, customer);
+      const at = yield* fixtures.referenceCode("location", zz("L"));
+      const [pallet] = yield* sql<{ id: number }>`
+        INSERT INTO pallets (part_id, location_code, quantity) VALUES (${partId}, ${at}, 40)
+        RETURNING id
+      `.pipe(Effect.orDie);
+      const id = pallet!.id;
+      for (const query of [String(id), `#${id}`]) {
+        const { hits } = yield* rpc.globalSearch({ query });
+        expect(hits.find((h) => h.kind === "pallet")).toMatchObject({
+          key: String(id),
+          number: `#${id}`,
+          subtitle: `At ${at} · 40 on it`,
+        });
+      }
+      // A box size or part of a number is not a pallet.
+      expect((yield* rpc.globalSearch({ query: `${id}x` })).hits.map((h) => h.kind)).not.toContain(
+        "pallet",
+      );
+      // Used up, it still says where it was.
+      yield* sql`UPDATE pallets SET quantity = 0 WHERE id = ${id}`.pipe(Effect.orDie);
+      const { hits } = yield* rpc.globalSearch({ query: `#${id}`, kinds: ["pallet"] });
+      expect(hits.map((h) => h.subtitle)).toEqual([`Used up; last at ${at}`]);
+    }),
+  );
+
   it.effect("tells one record from another without naming a price", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
@@ -819,8 +851,9 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
         const columns = sql.literal(
           "kind, key, number, title, subtitle, account_code, status, is_open, doc_date, seq, number_alt, haystack",
         );
-        // Dies and plates share the tooling register's definition, and both kinds of trip one.
-        const shared: ReadonlyArray<SearchKind> = ["die", "plate", "collection_trip"];
+        // Dies and plates share the tooling register's definition, and both kinds of trip one. A
+        // pallet has no document: it is found by its number alone.
+        const shared: ReadonlyArray<SearchKind> = ["die", "plate", "collection_trip", "pallet"];
         const views = [...SEARCH_KINDS.filter((k) => !shared.includes(k)), "tooling"];
         const accounts = [customer, other, supplier, newCode, newSupplier];
         const mine = sql`(${sql.in("account_code", accounts)} 
@@ -844,7 +877,13 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
         SELECT DISTINCT kind FROM search_documents WHERE ${mine}
       `.pipe(Effect.orDie);
         // The quote, the supplier's contact, the plate and the trip are gone or never were.
-        const gone: ReadonlyArray<SearchKind> = ["quote", "supplier_contact", "plate", "trip"];
+        const gone: ReadonlyArray<SearchKind> = [
+          "quote",
+          "supplier_contact",
+          "plate",
+          "trip",
+          "pallet",
+        ];
         expect(kinds.map((k) => k.kind).sort()).toEqual(
           SEARCH_KINDS.filter((k) => !gone.includes(k)).sort(),
         );

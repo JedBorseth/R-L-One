@@ -67,7 +67,7 @@ import { useAccess } from "@/lib/access";
 import { downloadCsv } from "@/lib/csv";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, todayIso } from "@/lib/format";
-import { boolean, code, literal, number, searchParams, string } from "@/lib/search-params";
+import { boolean, code, day, literal, number, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
@@ -85,7 +85,7 @@ import { stockOnOrderQuery } from "@/rpc/queues";
 
 const planningSearch = searchParams({
   /** The Monday of the week shown; omitted = this week. */
-  week: string,
+  week: day,
   /** Every active machine gets a row. */
   all: boolean,
   /** Two weeks from `week`: ten working days on one screen (OrderlineBOX's Machine View). */
@@ -102,7 +102,7 @@ const planningSearch = searchParams({
   job: number,
   /** With `day`: the machine and day of the step opened from the job page, scrolled to. */
   machine: code,
-  day: string,
+  day: day,
   /** The overdue steps, open over the board (the dashboard's tile). */
   overdue: boolean,
 });

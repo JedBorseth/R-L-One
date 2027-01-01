@@ -34,7 +34,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, qty, todayIso } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
-import { searchParams, string } from "@/lib/search-params";
+import { day, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { despatchAddressesAtom, despatchKey } from "@/rpc/despatch";
 
@@ -48,7 +48,7 @@ const balanceSearch = searchParams({
   customer: string,
   /** "account" for the account's own address, else a delivery address id. */
   address: string,
-  dueBy: string,
+  dueBy: day,
 });
 
 export const Route = createFileRoute("/_staff/despatch/balance-list")({

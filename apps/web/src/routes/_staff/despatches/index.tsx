@@ -5,7 +5,7 @@ import { BolsView } from "@/components/despatch/bols-view";
 import { ShippedLinesView } from "@/components/despatch/shipped-lines-view";
 import { Page, Section } from "@/components/page";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { boolean, code, literal, number, searchParams, string } from "@/lib/search-params";
+import { boolean, code, day, literal, number, searchParams, string } from "@/lib/search-params";
 
 export const Route = createFileRoute("/_staff/despatches/")({
   validateSearch: searchParams({
@@ -13,8 +13,8 @@ export const Route = createFileRoute("/_staff/despatches/")({
     view: literal(["lines"] as const),
     customer: string,
     order: number,
-    from: string,
-    to: string,
+    from: day,
+    to: day,
     /** The BOL view's own filters. A BOL number searched for may arrive as a number. */
     q: code,
     status: literal(despatchStatuses),

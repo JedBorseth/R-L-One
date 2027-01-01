@@ -483,4 +483,138 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
       expect(refused._tag).toBe("InvalidState");
     }),
   );
+
+  /** A pallet of `quantity` at a new location that is `sort` along the way round. */
+  const palletAt = (partId: number, quantity: number, sort: number) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const at = yield* fixtures.referenceCode("location", zz("L"));
+      yield* sql`
+        UPDATE reference_codes SET sort_order = ${sort} WHERE kind = 'location' AND code = ${at}
+      `.pipe(Effect.orDie);
+      const id = yield* stock(partId, quantity);
+      yield* sql`UPDATE pallets SET location_code = ${at} WHERE id = ${id}`.pipe(Effect.orDie);
+      return { id, at };
+    });
+
+  it.effect("picks the oldest pallets, listed in the order they are walked to", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const line = yield* orderLine(100);
+      const oldest = yield* palletAt(line.partId, 60, 9002);
+      const newer = yield* palletAt(line.partId, 60, 9001);
+      const newest = yield* palletAt(line.partId, 60, 9000);
+
+      const draft = yield* client.createDraftDespatch({
+        customerCode: line.customerCode as never,
+        lines: [{ salesOrderLineId: line.lineId, quantity: 100 }],
+      });
+      expect(draft.lines[0]!.picks).toEqual([
+        { palletId: newer.id, quantity: 40, locationCode: newer.at },
+        { palletId: oldest.id, quantity: 60, locationCode: oldest.at },
+      ]);
+      // What the shipping screens offer: every pallet, the ones taken unsaid first.
+      const [offered] = yield* client.listLinePallets({ salesOrderLineIds: [line.lineId] });
+      expect(offered!.pallets.map((p) => [p.palletId, p.quantity])).toEqual([
+        [oldest.id, 60],
+        [newer.id, 60],
+        [newest.id, 60],
+      ]);
+    }),
+  );
+
+  it.effect("ships the pallets that were loaded, not the oldest", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const line = yield* orderLine(100);
+      const oldest = yield* palletAt(line.partId, 60, 1);
+      const loaded = yield* palletAt(line.partId, 60, 2);
+      const draft = yield* client.createDraftDespatch({
+        customerCode: line.customerCode as never,
+        lines: [{ salesOrderLineId: line.lineId, quantity: 60 }],
+      });
+      expect(draft.lines[0]!.picks.map((p) => p.palletId)).toEqual([oldest.id]);
+
+      // The picker took the other pallet, and 10 short off it.
+      const bol = yield* client.confirmDraftDespatch({
+        draftNo: draft.draftNo,
+        lines: [
+          {
+            salesOrderLineId: line.lineId,
+            quantity: 50,
+            pallets: [{ palletId: loaded.id, quantity: 50 }],
+          },
+        ],
+      });
+      expect(bol.lines[0]!.quantity).toBe(50);
+      expect([yield* palletQty(oldest.id), yield* palletQty(loaded.id)]).toEqual([60, 10]);
+
+      // Pallets that don't add up to what ships are refused, and nothing moves.
+      const wrong = yield* client
+        .createDespatch({
+          customerCode: line.customerCode as never,
+          lines: [
+            {
+              salesOrderLineId: line.lineId,
+              quantity: 20,
+              pallets: [{ palletId: oldest.id, quantity: 15 }],
+            },
+          ],
+        })
+        .pipe(Effect.flip);
+      expect(wrong._tag).toBe("ValidationFailed");
+      expect(yield* palletQty(oldest.id)).toBe(60);
+    }),
+  );
+
+  it.effect(
+    "keeps the pallets a pick list was printed with, and sends the next one elsewhere",
+    () =>
+      Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(DespatchRpcs);
+        const sql = yield* SqlClient.SqlClient;
+        const line = yield* orderLine(100);
+        const [second] = yield* sql`
+        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                       price_unit_code, cost_price, due_on)
+        VALUES (${line.orderNo}, 2, ${line.partId}, 'sales_and_works', 50, 2, 'EAC', 1,
+                '2026-12-20'::date)
+        RETURNING id
+      `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        const first = yield* palletAt(line.partId, 50, 1);
+        const other = yield* palletAt(line.partId, 50, 2);
+        const draftOf = (salesOrderLineId: number) =>
+          client.createDraftDespatch({
+            customerCode: line.customerCode as never,
+            lines: [{ salesOrderLineId, quantity: 50 }],
+          });
+        const picksOf = (draftNo: number) =>
+          client
+            .getDraftDespatch({ draftNo })
+            .pipe(Effect.map((d) => d.lines[0]!.picks.map((p) => p.palletId)));
+
+        const printed = yield* draftOf(line.lineId);
+        yield* client.markDraftDespatchPrinted({ draftNo: printed.draftNo });
+        // Another truck's pick list doesn't send a second person to the same pallet.
+        const next = yield* draftOf(second!.id);
+        expect(yield* picksOf(next.draftNo)).toEqual([other.id]);
+        const [offered] = yield* client.listLinePallets({ salesOrderLineIds: [second!.id] });
+        expect(offered!.pallets.map((p) => [p.palletId, p.onDraftNo])).toEqual([
+          [other.id, null],
+          [first.id, printed.draftNo],
+        ]);
+
+        // An older pallet turning up changes nothing on the list in the picker's hand.
+        const older = yield* palletAt(line.partId, 50, 0);
+        yield* sql`
+        UPDATE pallets SET created_at = now() - interval '9 days' WHERE id = ${older.id}
+      `.pipe(Effect.orDie);
+        expect(yield* picksOf(printed.draftNo)).toEqual([first.id]);
+        yield* client.confirmDraftDespatch({
+          draftNo: printed.draftNo,
+          lines: [{ salesOrderLineId: line.lineId, quantity: 30 }],
+        });
+        expect([yield* palletQty(first.id), yield* palletQty(older.id)]).toEqual([20, 50]);
+      }),
+  );
 });

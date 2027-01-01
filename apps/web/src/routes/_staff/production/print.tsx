@@ -9,6 +9,7 @@ import {
   parseOrderNo,
   parseWoNos,
 } from "@/components/production/job-sheet-search";
+import { onlyParams } from "@/lib/search-params";
 
 /**
  * Several job sheets in one print run, one page each (Print all on outstanding job
@@ -27,7 +28,7 @@ interface JobSheetsSearch {
 }
 
 export const Route = createFileRoute("/_staff/production/print")({
-  validateSearch: (search: Record<string, unknown>): JobSheetsSearch => {
+  validateSearch: onlyParams((search: Record<string, unknown>): JobSheetsSearch => {
     const order = parseOrderNo(search.order);
     const wos = parseWoNos(search.wos, order ? MAX_ORDER_JOB_SHEETS : MAX_JOB_SHEETS);
     return {
@@ -36,7 +37,7 @@ export const Route = createFileRoute("/_staff/production/print")({
       ...(isDocketType(search.only) ? { only: search.only } : {}),
       ...(order ? { order } : {}),
     };
-  },
+  }),
   component: JobSheetsPrintPage,
 });
 
