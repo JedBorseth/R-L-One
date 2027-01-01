@@ -85,6 +85,19 @@ describe("what a docket's steps do", () => {
     ]);
   });
 
+  it("says a supplier does outside work, not what the machine it stands on does", () => {
+    const ours = { ...assemble, operationCode: "ZZGLU", operationDescription: "ZZ Gluer" };
+    const text = (outsideProcess: string, operation: typeof assemble = ours) =>
+      operationTexts(
+        new JobSheet({ ...fx.partition, operations: [{ ...operation, outsideProcess }] }),
+      ).get(operation.seq);
+    expect(text("ZZ wax coating")).toBe("Done by a supplier");
+    // With no name for the work, the operation is all that says what it is.
+    expect(text("Other outside work")).toBe("ZZ Gluer");
+    const blank = { ...ours, operationCode: null, operationDescription: "" };
+    expect(text("Other outside work", blank)).toBe("Done by a supplier");
+  });
+
   it("leaves other steps as they are", () => {
     expect([...operationTexts(fx.partition).values()]).toEqual([
       "Slot long and short pieces",

@@ -91,10 +91,13 @@ export const pointsOf = (text: string | null | undefined): number | null => {
   return m ? Number(m[1]) : null;
 };
 
-/** A style's name without the thickness in it: "0901 Pad 10pt Flute" is "0901 Pad". */
+/**
+ * A style's name without the thickness in it: "0901 Pad 10pt Flute" is "0901 Pad", and so is
+ * "0901 Pad 24pt P2S Flute", whose P2S (paper on two sides) is the solid board's too.
+ */
 export const withoutPoints = (style: string): string =>
   style
-    .replace(/\s*\b\d{1,3}\s?pt\b(\s+flutes?\b)?/gi, "")
+    .replace(/\s*\b\d{1,3}\s?pt\b(\s+(P\dS|flutes?)\b)*/gi, "")
     .replace(/\s{2,}/g, " ")
     .trim();
 

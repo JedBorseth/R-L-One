@@ -59,6 +59,10 @@ export const quotedWorkSql = (version: string) => `(
                      WHERE qo.wo_no = o.wo_no AND qo.seq < o.seq
                        AND qo.outside_process_code = o.outside_process_code))`;
 
+/** A quote's words for outside work say what it is, and carry no money. */
+const NAMES_THE_WORK = (label: string) =>
+  `${label} !~ '[$]' AND lower(btrim(${label})) <> 'outside work'`;
+
 /**
  * What a supplier does on operation `o`: the quote's own words for it ("Wax coating"), else the
  * outside process, which for most of it is only "Other outside work". A name with money typed in
@@ -69,8 +73,24 @@ export const OUTSIDE_WORK = `(CASE WHEN o.outside_process_code IS NOT NULL THEN 
      SELECT ${quotedWorkSql(`(
        SELECT wp.spec_version_id FROM works_orders ww JOIN parts wp ON wp.id = ww.part_id
        WHERE ww.wo_no = o.wo_no)`)} ->> 'label' AS label) named
-   WHERE named.label !~ '[$]' AND lower(btrim(named.label)) <> 'outside work'),
+   WHERE ${NAMES_THE_WORK("named.label")}),
   ${OUTSIDE_PROCESS}) END)`;
+
+/**
+ * The same on step `ro` of item version `v`'s route, before there is a job: the quote's words for
+ * the step, else its process.
+ */
+export const ROUTE_OUTSIDE_WORK = `(CASE WHEN ro.outside_process_code IS NOT NULL THEN coalesce(
+  (SELECT nullif(btrim(q.label), '') FROM (
+     SELECT x.work ->> 'label' AS label, row_number() OVER (ORDER BY x.n) AS nth
+     FROM jsonb_array_elements(v.outside_work) WITH ORDINALITY x (work, n)
+     WHERE x.work ->> 'process' = ro.outside_process_code) q
+   WHERE q.nth = 1 + (SELECT count(*) FROM spec_route_ops ro2
+                      WHERE ro2.spec_version_id = ro.spec_version_id AND ro2.seq < ro.seq
+                        AND ro2.outside_process_code = ro.outside_process_code)
+     AND ${NAMES_THE_WORK("q.label")}),
+  (SELECT coalesce(nullif(xp.description, ''), xp.code) FROM reference_codes xp
+   WHERE xp.kind = 'outside_process' AND xp.code = ro.outside_process_code)) END)`;
 
 /**
  * Crew-hours still to do here on an operation `o` (0 once complete, or when a supplier does

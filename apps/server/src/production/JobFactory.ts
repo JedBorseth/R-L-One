@@ -160,7 +160,11 @@ export class JobFactory extends Context.Service<
       const routeOf = (partId: number) =>
         sql`
             SELECT r.seq, r.machine_code AS "machineCode",
-                   coalesce(r.operation_code, m.operation_code) AS "operationCode",
+                   -- A supplier's step with no operation is one put on a machine of ours that
+                   -- does something else (the folder-gluer, for a coating): it stays without.
+                   CASE WHEN r.outside_process_code IS NULL
+                        THEN coalesce(r.operation_code, m.operation_code)
+                        ELSE r.operation_code END AS "operationCode",
                    r.setup_minutes AS "setupMinutes", r.run_speed::float8 AS "runSpeed",
                    r.operators, r.piece,
                    -- A supplier's operation (WIPm003 outside process) is outwork even on a

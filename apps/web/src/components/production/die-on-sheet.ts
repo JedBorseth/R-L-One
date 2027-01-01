@@ -1,4 +1,4 @@
-import { inchesText, type JobSheet } from "@rl-one/domain";
+import { inchesText, type JobSheet, partitionSheetPlan } from "@rl-one/domain";
 import { inchText, sizeInches } from "@/lib/units";
 
 /**
@@ -149,8 +149,13 @@ export interface DieSheetDrawing {
   readonly width: number;
   readonly height: number;
   readonly sheet: Box;
-  readonly die: Box;
+  /** Null on a sheet cut without a die. */
+  readonly die: Box | null;
   readonly pieces: ReadonlyArray<Box>;
+  /** The pieces to shade, telling a partition's long pieces from its short ones. */
+  readonly shaded: ReadonlyArray<Box>;
+  /** What a partition's piece is, written in the first of each kind that has room. */
+  readonly names: ReadonlyArray<{ readonly x: number; readonly y: number; readonly text: string }>;
   /** One piece's size, written in the first when several come out and it has room. */
   readonly pieceNote: {
     readonly x: number;
@@ -158,7 +163,7 @@ export interface DieSheetDrawing {
     readonly text: string;
     readonly size: string;
   } | null;
-  /** The trim, the sheet less the die: an even-odd path. */
+  /** The trim, the sheet less the die: an even-odd path; empty without a die. */
   readonly trim: string;
   /** Dimension lines with their end ticks. */
   readonly lines: ReadonlyArray<{
@@ -175,6 +180,9 @@ export interface DieSheetDrawing {
     readonly bold: boolean;
   }>;
 }
+
+/** How dark a partition's long pieces are, over the board. */
+export const LONG_SHADE = 0.22;
 
 const MAX_W = 290;
 const MAX_H = 170;
@@ -227,7 +235,42 @@ export const dieSheetDrawing = (sheet: JobSheet): DieSheetDrawing | null => {
           size: `${inchText(lay.piece.w)}″ × ${inchText(lay.piece.l)}″`,
         }
       : null;
-  const ring = (b: Box) => `M${b.x},${b.y} H${b.x + b.w} V${b.y + b.h} H${b.x} Z`;
+  // Without the die's size the pieces are what is measured.
+  const inside = sheet.die ? "Die" : lay.out > 1 ? "Pieces" : "Piece";
+  return {
+    caption: `${sheet.dieRef ? `Die ${sheet.dieRef}` : "Die"} on its sheet: ${lay.across} × ${lay.along} = ${lay.out} out`,
+    width,
+    height,
+    sheet: s,
+    die: d,
+    pieces,
+    shaded: [],
+    names: [],
+    pieceNote,
+    trim: trimOf(s, d),
+    ...measures(
+      s,
+      { w: inchText(lay.sheetW), l: inchText(lay.sheetL) },
+      { box: d, name: inside, w: inchText(lay.finishedW), l: inchText(lay.finishedL) },
+    ),
+  };
+};
+
+const ring = (b: Box) => `M${b.x},${b.y} H${b.x + b.w} V${b.y + b.h} H${b.x} Z`;
+/** The sheet less its die, an even-odd path. */
+const trimOf = (sheet: Box, die: Box) => `${ring(sheet)} ${ring(die)}`;
+
+/** The sheet's size below and on the left, and what is cut from it above and on the right. */
+const measures = (
+  s: Box,
+  size: { readonly w: string; readonly l: string },
+  inner: {
+    readonly box: Box;
+    readonly name: string;
+    readonly w: string;
+    readonly l: string;
+  } | null,
+): Pick<DieSheetDrawing, "lines" | "labels"> => {
   const across = (b: Box, y: number) => [
     { x1: b.x, y1: y, x2: b.x + b.w, y2: y },
     { x1: b.x, y1: y - 4, x2: b.x, y2: y + 4 },
@@ -238,10 +281,8 @@ export const dieSheetDrawing = (sheet: JobSheet): DieSheetDrawing | null => {
     { x1: x - 4, y1: b.y, x2: x + 4, y2: b.y },
     { x1: x - 4, y1: b.y + b.h, x2: x + 4, y2: b.y + b.h },
   ];
-  const cx = width / 2;
-  const cy = height / 2;
-  // Without the die's size the pieces are what is measured.
-  const inside = sheet.die ? "Die" : lay.out > 1 ? "Pieces" : "Piece";
+  const cx = s.x + s.w / 2;
+  const cy = s.y + s.h / 2;
   const label = (x: number, y: number, text: string, rotate: boolean, bold: boolean) => ({
     x,
     y,
@@ -250,25 +291,128 @@ export const dieSheetDrawing = (sheet: JobSheet): DieSheetDrawing | null => {
     bold,
   });
   return {
-    caption: `${sheet.dieRef ? `Die ${sheet.dieRef}` : "Die"} on its sheet: ${lay.across} × ${lay.along} = ${lay.out} out`,
-    width,
-    height,
-    sheet: s,
-    die: d,
-    pieces,
-    pieceNote,
-    trim: `${ring(s)} ${ring(d)}`,
     lines: [
-      ...across(d, s.y - 9),
-      ...down(d, s.x + w + 9),
-      ...across(s, s.y + h + 9),
+      ...(inner ? [...across(inner.box, s.y - 9), ...down(inner.box, s.x + s.w + 9)] : []),
+      ...across(s, s.y + s.h + 9),
       ...down(s, s.x - 9),
     ],
     labels: [
-      label(cx, s.y - 24, `${inside} ${inchText(lay.finishedL)}″`, false, true),
-      label(s.x + w + 24, cy, `${inside} ${inchText(lay.finishedW)}″`, true, true),
-      label(cx, s.y + h + 24, `Sheet ${inchText(lay.sheetL)}″`, false, false),
-      label(s.x - 24, cy, `Sheet ${inchText(lay.sheetW)}″`, true, false),
+      ...(inner
+        ? [
+            label(cx, s.y - 24, `${inner.name} ${inner.l}″`, false, true),
+            label(s.x + s.w + 24, cy, `${inner.name} ${inner.w}″`, true, true),
+          ]
+        : []),
+      label(cx, s.y + s.h + 24, `Sheet ${size.l}″`, false, false),
+      label(s.x - 24, cy, `Sheet ${size.w}″`, true, false),
     ],
   };
+};
+
+/** The most one of two sheets takes: they stand one above the other, in the room of one. */
+const TWO_MAX_W = 200;
+const TWO_MAX_H = 110;
+/** What fits "Short" in a piece. */
+const NAME_W = 36;
+const NAME_H = 18;
+
+/** Room on a side of the sheet with nothing measured on it. */
+const BARE = 6;
+
+/**
+ * A partition's sheets with every piece where it is cut, drawn the same way: one of whole
+ * partitions, its long pieces shaded, or one for each kind of piece. A sheet whose pieces do not
+ * fit as the item lists them is left out.
+ */
+export const partitionSheetDrawings = (sheet: JobSheet): ReadonlyArray<DieSheetDrawing> => {
+  const p = sheet.partition;
+  if (!p) return [];
+  return p.sheets.flatMap((on) => {
+    const plan = partitionSheetPlan(p, on);
+    if (!plan) return [];
+    const [maxW, maxH] = p.sheets.length > 1 ? [TWO_MAX_W, TWO_MAX_H] : [MAX_W, MAX_H];
+    const k = Math.min(maxW / on.lengthIn, maxH / on.widthIn);
+    const w = on.lengthIn * k;
+    const h = on.widthIn * k;
+    const boxW = Math.max(w, 110);
+    const boxH = Math.max(h, 110);
+    const far = plan.die ? PAD : BARE;
+    const s: Box = { x: PAD + (boxW - w) / 2, y: far + (boxH - h) / 2, w, h };
+    // The sheet's length runs across the drawing, its width down.
+    const at = (b: { x: number; y: number; w: number; l: number }): Box => ({
+      x: s.x + b.y * k,
+      y: s.y + b.x * k,
+      w: b.l * k,
+      h: b.w * k,
+    });
+    const die = plan.die && at(plan.die);
+    const sets = on.key === "set";
+    const names = (["long", "short"] as const).flatMap((key) => {
+      const first = plan.pieces.find((x) => x.key === key);
+      const b = first && at(first);
+      return b && b.w >= NAME_W && b.h >= NAME_H
+        ? [{ x: b.x + b.w / 2, y: b.y + b.h / 2, text: key === "long" ? "Long" : "Short" }]
+        : [];
+    });
+    const noun = sets ? (on.up === 1 ? "partition" : "partitions") : on.label.toLowerCase();
+    return [
+      {
+        caption: `${on.up} ${noun} a sheet${sets ? ", long pieces shaded" : ""}`,
+        width: PAD + boxW + far,
+        height: PAD + boxH + far,
+        sheet: s,
+        die,
+        pieces: plan.pieces.map(at),
+        shaded: sets ? plan.pieces.filter((x) => x.key === "long").map(at) : [],
+        names,
+        pieceNote: null,
+        trim: die ? trimOf(s, die) : "",
+        ...measures(
+          s,
+          { w: inchesText(on.widthIn), l: inchesText(on.lengthIn) },
+          die && plan.die
+            ? { box: die, name: "Die", w: inchesText(plan.die.w), l: inchesText(plan.die.l) }
+            : null,
+        ),
+      },
+    ];
+  });
+};
+
+/** A drawing moved within its figure. */
+const moved = (d: DieSheetDrawing, dx: number, dy: number): DieSheetDrawing => {
+  const shift = <A extends { readonly x: number; readonly y: number }>(a: A): A => ({
+    ...a,
+    x: a.x + dx,
+    y: a.y + dy,
+  });
+  const sheet = shift(d.sheet);
+  const die = d.die && shift(d.die);
+  return {
+    ...d,
+    sheet,
+    die,
+    pieces: d.pieces.map(shift),
+    shaded: d.shaded.map(shift),
+    names: d.names.map(shift),
+    pieceNote: d.pieceNote && shift(d.pieceNote),
+    trim: die ? trimOf(sheet, die) : "",
+    lines: d.lines.map((n) => ({ x1: n.x1 + dx, y1: n.y1 + dy, x2: n.x2 + dx, y2: n.y2 + dy })),
+    labels: d.labels.map(shift),
+  };
+};
+
+/**
+ * Drawings one above the other in one figure. Their measurements are moved, not a group drawn
+ * from them: react-pdf doesn't clip to an outline defined inside a group, so the flutes ran on.
+ */
+export const stackDrawings = (all: ReadonlyArray<DieSheetDrawing>) => {
+  const width = Math.max(0, ...all.map((d) => d.width));
+  let height = 0;
+  const drawings = all.map((d) => {
+    const at = moved(d, (width - d.width) / 2, height);
+    height += d.height;
+    return at;
+  });
+  return { width, height, drawings, caption: all.map((d) => d.caption).join("; ") };
 };
