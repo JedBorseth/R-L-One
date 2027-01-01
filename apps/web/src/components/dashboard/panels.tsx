@@ -206,7 +206,9 @@ export function HeadlineStats({
         icon={BanknoteIcon}
         value={sales ? formatMoneyCompact(sales.mtd) : <ValueSkeleton />}
         {...(sales
-          ? { delta: delta(sales.mtd, sales.lastMtd), deltaLabel: "vs same days last month" }
+          ? sales.lastMtd === 0
+            ? { deltaLabel: "No sales in the same days last month" }
+            : { delta: delta(sales.mtd, sales.lastMtd), deltaLabel: "vs same days last month" }
           : {})}
         chart={
           !sales || isFlat(sales.series) ? undefined : (

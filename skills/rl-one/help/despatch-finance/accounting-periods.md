@@ -66,7 +66,8 @@ day after it ends. It asks first, naming the year and its first and last day: a 
 once it is made. Do it before the last period of a year ends.
 
 Until it is made, an invoice, credit note or supplier bill dated in the new year has no period. The form
-says "There is no accounting period for January 2027: create next year in Accounting periods". You can
+says "There is no accounting period for January 2027: create next year in Accounting periods". For a date
+years ahead it says how far the account years must go. You can
 still save and issue it: making the year puts it in the right period. Meanwhile **Accounting period** on
 the invoice says "None yet".
 

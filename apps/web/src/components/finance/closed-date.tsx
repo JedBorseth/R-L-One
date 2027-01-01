@@ -66,6 +66,17 @@ export const monthsWithoutPeriod = (lastDay: string | null, days: ReadonlyArray<
       ];
 
 /**
+ * The year of the last of these days when next year's calendar would not reach it, so more than one
+ * year is to be made; null when next year is enough.
+ */
+export const yearsNeededTo = (nextYearEnds: string | null, days: ReadonlyArray<string>) => {
+  const last = days.filter(isDay).sort().at(-1);
+  return nextYearEnds !== null && last !== undefined && last > nextYearEnds
+    ? last.slice(0, 4)
+    : null;
+};
+
+/**
  * Beside a document's date: no account year has been made for it yet. It can still be saved: it
  * counts in no period until the year is made, which puts it in its own.
  */
@@ -80,27 +91,32 @@ export function NoPeriodNote({
   const result = useAtomValue(
     queryIf(canCall("getAccountingCalendar"), () => accountingCalendarAtom),
   );
-  const lastDay = AsyncResult.isSuccess(result)
-    ? (result.value?.years.at(-1)?.endsOn ?? null)
-    : null;
-  const months = monthsWithoutPeriod(lastDay, dates);
+  const calendar = AsyncResult.isSuccess(result) ? result.value : null;
+  const months = monthsWithoutPeriod(calendar?.years.at(-1)?.endsOn ?? null, dates);
   if (months.length === 0) return null;
+  const upTo = yearsNeededTo(calendar?.nextYear?.endsOn ?? null, dates);
   return (
     <p
       role="status"
       aria-label="No accounting period"
       className={cn("text-warning-ink text-xs", className)}
     >
-      There is no accounting period for {months.join(", ")}:{" "}
+      There is no accounting period for {months.join(", ")}
+      {upTo === null ? ": " : `. Account years up to ${upTo} are needed: `}
+      {canCall("createNextAccountingYear") ? "create " : "ask accounting to create "}
+      {upTo === null ? "next year" : "them"} in{" "}
       {canCall("createNextAccountingYear") ? (
-        <>
-          create next year in{" "}
-          <Link to="/finance/calendar" target="_blank" className="underline underline-offset-2">
-            Accounting periods
-          </Link>
-        </>
+        // Out of the way of Tab, which goes from the date to the next box.
+        <Link
+          to="/finance/calendar"
+          target="_blank"
+          tabIndex={-1}
+          className="underline underline-offset-2"
+        >
+          Accounting periods
+        </Link>
       ) : (
-        "ask accounting to create next year in Accounting periods"
+        "Accounting periods"
       )}
       . Until then it counts in no period; making the year puts it in the right one.
     </p>

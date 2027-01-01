@@ -79,6 +79,7 @@ shows it.
 
 Every form with an invoice, credit note or supplier bill date says so when its date has no period
 (`NoPeriodNote`): "There is no accounting period for January 2027: create next year in Accounting
+periods", or for one further on "Account years up to 2031 are needed: create them in Accounting
 periods". It is a warning, not a refusal: goods still ship and are billed on 1 January.
 
 **Create next year** names the year with its first and last day (`nextYear`) and asks first: a year
