@@ -66,11 +66,13 @@ import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { OWED_BOARD_MARKS } from "./boardMarks.ts";
 import { CollectionTripService, type TripPickupRow } from "./CollectionTripService.ts";
 import {
-  BOL_SHIP_TO,
   estimatedPallets,
   estimatedWeight,
   SHIP_TO_ADDRESS,
+  SHIP_TO_LOCATION,
   SHIP_TO_RESTRICTIONS,
+  STOP_LOCATION,
+  STOP_SHIP_TO,
 } from "./planningSql.ts";
 import {
   CAME_BACK_JSON,
@@ -212,12 +214,8 @@ const stopSelect = (stops: "every" | "open") => `
             JOIN sales_orders so ON so.order_no = sol.order_no
             WHERE dl.despatch_no = d.despatch_no
           ) pos WHERE po <> '') AS "customerPos",
-         ${BOL_SHIP_TO} AS "deliverTo", d.delivery_address_id AS "deliveryAddressId",
-         CASE WHEN da.id IS NOT NULL AND da.latitude IS NOT NULL
-                THEN json_build_object('lat', da.latitude::float8, 'lng', da.longitude::float8)
-              WHEN da.id IS NULL AND c.latitude IS NOT NULL
-                THEN json_build_object('lat', c.latitude::float8, 'lng', c.longitude::float8)
-         END AS location,
+         ${STOP_SHIP_TO} AS "deliverTo", d.delivery_address_id AS "deliveryAddressId",
+         ${STOP_LOCATION} AS location,
          d.delivery_window AS "deliveryWindow", d.appointment, d.board_tags AS tags,
          ${OFF_TRIP} AS "offTripNo", d.call_ahead AS "callAhead",
          d.call_ahead_note AS "callAheadNote", c.delivery_instructions AS "deliveryInstructions",
@@ -310,11 +308,7 @@ const LINE_SELECT = `
            AS "weightLb",
          w.wo_no AS "worksOrderNo", so.special_instructions AS "specialInstructions",
          ${SHIP_TO_RESTRICTIONS} AS restrictions,
-         CASE WHEN da.id IS NOT NULL AND da.latitude IS NOT NULL
-                THEN json_build_object('lat', da.latitude::float8, 'lng', da.longitude::float8)
-              WHEN da.id IS NULL AND c.latitude IS NOT NULL
-                THEN json_build_object('lat', c.latitude::float8, 'lng', c.longitude::float8)
-         END AS location
+         ${SHIP_TO_LOCATION} AS location
   FROM trip_order_lines tol
   JOIN sales_order_lines sol ON sol.id = tol.sales_order_line_id
   JOIN sales_orders so ON so.order_no = sol.order_no
@@ -1085,6 +1079,20 @@ export class TripService extends Context.Service<
           );
       });
 
+      /** The truck did not leave after all, so its BOLs go where their address says now. */
+      const followAddressesAgain = (tripNo: number) =>
+        Effect.gen(function* () {
+          yield* sql`
+            UPDATE trip_stops SET sent_address = NULL, sent_location = NULL
+            WHERE trip_no = ${tripNo} AND sent_address IS NOT NULL
+          `;
+          yield* sql`
+            UPDATE despatch_notes n SET kept_address = NULL, kept_location = NULL
+            WHERE n.kept_address IS NOT NULL AND NOT bol_has_gone(n)
+              AND n.despatch_no IN (SELECT despatch_no FROM trip_stops WHERE trip_no = ${tripNo})
+          `;
+        }).pipe(Effect.orDie);
+
       const MOVES: Record<TripStatus, ReadonlyArray<TripStatus>> = {
         planned: ["dispatched"],
         dispatched: ["done", "planned"],
@@ -1139,6 +1147,7 @@ export class TripService extends Context.Service<
                     updated_at = now()
                 WHERE trip_no = ${tripNo}
               `.pipe(Effect.orDie);
+              if (status === "planned") yield* followAddressesAgain(tripNo);
               // Done: the order lines planned on it that did not ship go back to unplanned,
               // as OrderlineBOX's Complete releases items not despatched.
               // Its collection stops' lines are collected, as a collection trip's are.
@@ -1473,6 +1482,10 @@ export class TripService extends Context.Service<
           FROM despatch_notes d
           WHERE d.status = 'confirmed' AND ${sql.literal(ON_OUR_TRUCK("d"))}
             AND d.despatch_date >= ${businessDate()}::date - 14
+            -- One that keeps where it was sent does not follow a place given to the address now.
+            AND d.kept_address IS NULL
+            AND NOT EXISTS (SELECT 1 FROM trip_stops ts WHERE ts.despatch_no = d.despatch_no
+                              AND ts.not_delivered_id IS NULL AND ts.sent_address IS NOT NULL)
             AND NOT EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = d.despatch_no)
             AND NOT EXISTS (SELECT 1 FROM despatch_proofs dp WHERE dp.despatch_no = d.despatch_no)
             AND NOT EXISTS (SELECT 1 FROM trip_stops ts JOIN trips r ON r.trip_no = ts.trip_no

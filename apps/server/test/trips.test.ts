@@ -477,6 +477,12 @@ layer(
         expect(names(board.trips.find((t) => t.tripNo === first.tripNo)!.clashes)).toEqual([
           ["driver", second.tripNo],
         ]);
+        // The delivery board says it in the same words.
+        const delivery = yield* RpcTest.makeClient(DeliveryBoardRpcs);
+        const week = yield* delivery.deliveryBoard({ weekOf: date });
+        expect(week.trips.find((t) => t.tripNo === second.tripNo)!.warnings).toEqual([
+          expect.stringContaining("ZZ Driver is on two trucks at once"),
+        ]);
         // Later in the day the driver is free again.
         const later = yield* rpc.updateTrip({ tripNo: second.tripNo, departAt: "14:00" });
         expect(later.clashes).toEqual([]);
@@ -604,6 +610,108 @@ layer(
         ]);
         // It is back: nothing on it is late any more.
         expect(first.estimate).toMatchObject({ lateStops: 0, overMinutes: 0 });
+      }),
+    ),
+  );
+
+  it.effect("keeps where a stop was sent, place and all, when its address changes later", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        yield* takeNumbers;
+        const sql = yield* SqlClient.SqlClient;
+        const rpc = yield* RpcTest.makeClient(TripRpcs);
+        const drive = yield* RpcTest.makeClient(DriverRpcs);
+        const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
+        yield* setup.updateTransportSettings({ plantLocation: PLANT, departAt: "07:30" });
+        const date = cameBackDate();
+        const lorry = yield* truck(10, 50_000);
+        const c = yield* customer({ lat: 49.1, lng: -122.2 });
+        const unplaced = yield* customer(null);
+        const goes = (to: typeof c) =>
+          Effect.gen(function* () {
+            const despatchNo = yield* despatch(to, date);
+            const { tripNo } = yield* rpc.createTrip({
+              tripDate: date,
+              truckCode: lorry.code,
+              despatchNos: [despatchNo],
+            });
+            return { tripNo, despatchNo };
+          });
+        const delivered = yield* goes(c);
+        const cameBack = yield* goes(c);
+        const out = yield* goes(c);
+        const planned = yield* goes(c);
+        const lost = yield* goes(unplaced);
+        for (const { tripNo } of [delivered, cameBack, out, lost])
+          yield* rpc.setTripStatus({ tripNo, status: "dispatched" });
+        const at = { location: null, capturedAt: new Date(`${date}T18:00:00Z`) };
+        yield* drive.recordDelivery({
+          ...delivered,
+          ...at,
+          idempotencyKey: crypto.randomUUID(),
+          outcome: "delivered",
+          receiverName: "ZZ Receiver",
+          note: "",
+          receipt: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]),
+        });
+        yield* drive.recordNotDelivered({
+          ...cameBack,
+          ...at,
+          idempotencyKey: crypto.randomUUID(),
+          reason: "ZZ closed",
+        });
+        /** Where the trip says its stop is, and what its route and its clock make of that. */
+        const where = ({ tripNo }: { tripNo: number }) =>
+          rpc.getTrip({ tripNo }).pipe(
+            Effect.map((t) => ({
+              city: t.stops[0]!.deliverTo.city,
+              location: t.stops[0]!.location,
+              km: t.estimate?.totalKm,
+              back: t.estimate?.backAt,
+            })),
+          );
+        const all = Effect.all([where(delivered), where(cameBack), where(out)]);
+        const before = yield* all;
+        expect(before[0]).toMatchObject({
+          city: "Testville",
+          location: { lat: 49.1, lng: -122.2 },
+          km: expect.any(Number),
+        });
+
+        // A place put right moves none of them; an address that had none helps the truck out.
+        yield* sql`
+          UPDATE customers SET latitude = 50, longitude = -121 WHERE code = ${c.customerCode}
+        `;
+        expect(yield* all).toEqual(before);
+        yield* sql`
+          UPDATE customers SET latitude = 49.3, longitude = -122.5
+          WHERE code = ${unplaced.customerCode}
+        `;
+        expect((yield* where(lost)).location).toEqual({ lat: 49.3, lng: -122.5 });
+
+        // The customer moves: only what is still here goes to the new address, and its place.
+        yield* sql`
+          UPDATE customers SET city = 'Newville', latitude = 51, longitude = -120
+          WHERE code = ${c.customerCode}
+        `;
+        expect(yield* all).toEqual(before);
+        const moved = { city: "Newville", location: { lat: 51, lng: -120 } };
+        expect(yield* where(planned)).toMatchObject(moved);
+        const waiting = (yield* rpc.getTripBoard({ date })).waiting;
+        expect(waiting.find((s) => s.despatchNo === cameBack.despatchNo)).toMatchObject({
+          deliverTo: { city: "Newville" },
+          location: moved.location,
+        });
+        // The driver reads the same address the map is sent to.
+        const day = yield* drive.getDriverDay({ date, driverCode: lorry.usualDriverCode! });
+        expect(day.trips.find((t) => t.tripNo === out.tripNo)!.stops[0]).toMatchObject({
+          deliverTo: { city: "Testville" },
+          location: { lat: 49.1, lng: -122.2 },
+        });
+
+        // It had not left after all: its BOL follows the change again.
+        yield* rpc.setTripStatus({ tripNo: out.tripNo, status: "planned" });
+        expect(yield* where(out)).toMatchObject(moved);
       }),
     ),
   );

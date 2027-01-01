@@ -454,6 +454,28 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
   );
 
   // Rolled back: a load nobody took tells staff, whom other tests count the notifications of.
+  it.effect("keeps the address a drop-ship went to once the supplier delivered it", () =>
+    Effect.gen(function* () {
+      const client = yield* makeClient;
+      const sql = yield* SqlClient.SqlClient;
+      const line = yield* order(day(), 2000);
+      const po = yield* supplierPo(client, line);
+      // Both ship today; the supplier's receipt covers the first.
+      const arrived = yield* shipDirect(client, line, 1000);
+      const waiting = yield* shipDirect(client, line, 1000);
+      yield* received(client, po, 1000);
+      yield* sql`UPDATE delivery_addresses SET city = 'ZZ City' WHERE id = ${line.addressId}`;
+      expect(yield* client.getDespatch({ despatchNo: arrived.despatchNo })).toMatchObject({
+        deliveryAddress: { city: "ZZ Town" },
+        addressChangedSince: true,
+      });
+      expect(yield* client.getDespatch({ despatchNo: waiting.despatchNo })).toMatchObject({
+        deliveryAddress: { city: "ZZ City" },
+        addressChangedSince: false,
+      });
+    }),
+  );
+
   it.effect("judges on time by the day the goods were accepted", () =>
     Effect.gen(function* () {
       yield* takeNumbers;

@@ -21,7 +21,8 @@ Delivery and invoicing → Trucks and drivers → **Trips** → **Plan the day**
    collection trip that day starts unticked ("out collecting, RT-…"); tick it to plan
    deliveries on it anyway. A delivery trip with a collection stop doesn't count as out
    collecting.
-   Each shows its spaces, weight and tail lift.
+   Each shows its room, weight and tail lift: "24 pallet spaces (12 on the floor, 2 high)" stacks
+   its pallets two high. Editing a trip shows the same.
 3. Change **First trucks leave** or **Trucks back by** if today is different. They hold for this
    plan only; the usual times are in [transport setup](transport-setup.md).
 4. Read the plan: each trip's truck, when it leaves and is back, and its stops in order with the

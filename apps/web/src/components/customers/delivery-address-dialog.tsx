@@ -217,7 +217,7 @@ export function DeliveryAddressDialog({
           </DialogTitle>
           <DialogDescription>
             {editing
-              ? "Orders already going here keep it; changes show on their next BOL."
+              ? "A change goes onto every BOL that hasn't gone out yet. One already out keeps where it was sent."
               : `Another place ${customerCode}'s goods can be delivered.`}
           </DialogDescription>
         </DialogHeader>
