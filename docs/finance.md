@@ -71,9 +71,18 @@ did is not documented, and RL One has no retained-items ledger for them to act o
 ## Periods on invoices (PCKe013)
 
 An invoice or credit note gets its accounting period when it is issued: the open period its
-date falls in, or the current period when its date is after the last year made. Before there is a
-calendar, invoices get none. Amending an issued invoice's date works its period out again the same way.
-The invoice page shows it.
+date falls in. Dated after the last year made, or before there is a calendar, it gets none rather than
+the current one, which would put January's sales in December. Creating the year then files every issued
+or posted invoice dated in it, and with them any an earlier version put in an open period of the year
+before. Amending an issued invoice's date works its period out again the same way. The invoice page
+shows it.
+
+Every form with an invoice, credit note or supplier bill date says so when its date has no period
+(`NoPeriodNote`): "There is no accounting period for January 2027: create next year in Accounting
+periods". It is a warning, not a refusal: goods still ship and are billed on 1 January.
+
+**Create next year** names the year with its first and last day (`nextYear`) and asks first: a year
+can't be deleted.
 
 Marking invoices posted can be limited to the current period (the old system's 'Only Update Where
 Period Matches'): the posting dialog has the tick, ticked to start with when every invoice in

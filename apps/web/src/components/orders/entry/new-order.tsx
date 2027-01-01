@@ -52,6 +52,7 @@ import {
   useDeliveryAddresses,
 } from "@/components/orders/delivery-address-select";
 import {
+  ClosedDayHint,
   DuplicatePoWarning,
   FutureOrderDateWarning,
   PastDueWarning,
@@ -547,6 +548,7 @@ function OrderDetails({
         {!entry.lines.some((line) => line.dueOn === requiredBy) && (
           <PastDueWarning dueOn={requiredBy ?? ""} what="The required-by date" />
         )}
+        <ClosedDayHint dueOn={requiredBy ?? entry.proposedDue} what="Required by" />
         {canEditAttachments("salesOrder", can) && <PoFiles files={files} onChange={setFiles} />}
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
           <AccountFacts code={code} onConverted={onConverted} />
