@@ -55,7 +55,6 @@ export function NumCell({
   return (
     <PriceInput
       twin={twin}
-      stacked
       type="text"
       inputMode="decimal"
       autoComplete="off"

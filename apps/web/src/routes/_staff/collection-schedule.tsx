@@ -18,7 +18,7 @@ import { SupplierFilter } from "@/components/account-filter";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { OrderLink, PurchaseOrderLink } from "@/components/links";
-import { fillColumn, OneLine, wrapsWithin } from "@/components/one-line";
+import { fillColumn, OneLine, oneLineRoom } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PeriodFilter } from "@/components/period-filter";
 import { SupplierCell } from "@/components/purchasing/cells";
@@ -130,7 +130,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     header: "Customer PO",
     priority: 2,
     sort: (l) => l.customerPo,
-    cell: (l) => (l.customerPo ? <span className={wrapsWithin}>{l.customerPo}</span> : "—"),
+    cell: (l) => (l.customerPo ? <span className={oneLineRoom}>{l.customerPo}</span> : "—"),
   },
   {
     header: "PO status",

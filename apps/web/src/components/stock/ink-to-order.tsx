@@ -20,6 +20,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
+import { useSortedRows } from "@/components/data-table/sort-heading";
 import { JobLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
@@ -363,6 +364,24 @@ function SupplierInks({
 
   const supplierName = proposal.supplierName ?? "No supplier on file";
   const count = lines.length;
+  // By what was proposed, so a row stays where it is while its boxes are typed in.
+  const sort = useSortedRows(lines, {
+    Ink: (l) => l.colour,
+    Type: (l) => inkTypeLabels[l.inkType],
+    Customer: (l) => l.customerName,
+    Why: (l) => Number(l.belowMin),
+    "Needed by": (l) => firstNeed(l)?.on,
+    "First job": (l) => firstNeed(l)?.job.woNo,
+    "On hand": (l) => l.physical,
+    Free: (l) => l.free,
+    "Last counted": (l) => l.lastCountedAt,
+    Minimum: (l) => l.minStock,
+    "Jobs need": (l) => l.demand || l.jobs.length,
+    "On order": (l) => l.onOrder,
+    Suggested: (l) => l.quantity,
+    "To order": (l) => l.quantity,
+    Price: (l) => l.price,
+  });
   return (
     <Section
       title={supplierName}
@@ -380,34 +399,61 @@ function SupplierInks({
           <thead className="text-muted-foreground border-b text-xs">
             <tr>
               {mayRaise && <th className="w-8 py-2" aria-label="Order" />}
-              <th className={cn("py-2 pr-3 text-left font-medium", fillColumn)}>Ink</th>
-              <th className="hidden py-2 pr-3 text-left font-medium 2xl:table-cell">Type</th>
+              <th
+                className={cn("py-2 pr-3 text-left font-medium", fillColumn)}
+                {...sort.th("Ink")}
+              />
+              <th
+                className="hidden py-2 pr-3 text-left font-medium 2xl:table-cell"
+                {...sort.th("Type")}
+              />
               {someCustomer && (
-                <th className="hidden py-2 pr-3 text-left font-medium 2xl:table-cell">Customer</th>
+                <th
+                  className="hidden py-2 pr-3 text-left font-medium 2xl:table-cell"
+                  {...sort.th("Customer")}
+                />
               )}
-              <th className="py-2 pr-3 text-left font-medium">Why</th>
-              <th className="py-2 pr-3 text-left font-medium">Needed by</th>
-              <th className="hidden py-2 pr-3 text-left font-medium 2xl:table-cell">First job</th>
-              <th className="py-2 pr-3 text-right font-medium">On hand</th>
+              <th className="py-2 pr-3 text-left font-medium" {...sort.th("Why")} />
+              <th className="py-2 pr-3 text-left font-medium" {...sort.th("Needed by")} />
+              <th
+                className="hidden py-2 pr-3 text-left font-medium 2xl:table-cell"
+                {...sort.th("First job")}
+              />
+              <th className="py-2 pr-3 text-right font-medium" {...sort.th("On hand", true)} />
               {someHeld && (
-                <th className="hidden py-2 pr-3 text-right font-medium 2xl:table-cell">Free</th>
+                <th
+                  className="hidden py-2 pr-3 text-right font-medium 2xl:table-cell"
+                  {...sort.th("Free", true)}
+                />
               )}
-              <th className="hidden py-2 pr-3 text-left font-medium 2xl:table-cell">
-                Last counted
-              </th>
-              <th className="hidden py-2 pr-3 text-right font-medium 2xl:table-cell">Minimum</th>
-              <th className="py-2 pr-3 text-right font-medium">Jobs need</th>
-              <th className="hidden py-2 pr-3 text-right font-medium md:table-cell">On order</th>
+              <th
+                className="hidden py-2 pr-3 text-left font-medium 2xl:table-cell"
+                {...sort.th("Last counted")}
+              />
+              <th
+                className="hidden py-2 pr-3 text-right font-medium 2xl:table-cell"
+                {...sort.th("Minimum", true)}
+              />
+              <th className="py-2 pr-3 text-right font-medium" {...sort.th("Jobs need", true)} />
+              <th
+                className="hidden py-2 pr-3 text-right font-medium md:table-cell"
+                {...sort.th("On order", true)}
+              />
               {someChanged && (
-                <th className="hidden py-2 pr-3 text-right font-medium lg:table-cell">Suggested</th>
+                <th
+                  className="hidden py-2 pr-3 text-right font-medium lg:table-cell"
+                  {...sort.th("Suggested", true)}
+                />
               )}
-              <th className="py-2 pr-3 text-right font-medium">To order</th>
-              {seesCosts && mayRaise && <th className="py-2 pr-3 text-right font-medium">Price</th>}
+              <th className="py-2 pr-3 text-right font-medium" {...sort.th("To order", true)} />
+              {seesCosts && mayRaise && (
+                <th className="py-2 pr-3 text-right font-medium" {...sort.th("Price", true)} />
+              )}
               {added.length > 0 && <th className="w-8 py-2" aria-label="Take off" />}
             </tr>
           </thead>
           <tbody className="tabular">
-            {lines.map((l) => {
+            {sort.rows.map((l) => {
               const need = firstNeed(l);
               return (
                 <tr key={l.partId} className="border-b last:border-0">
@@ -529,7 +575,6 @@ function SupplierInks({
                     <td className="py-2 pr-3 text-right">
                       <PriceInput
                         twin={cadTwin(currency)}
-                        stacked
                         aria-label={`Price of ${l.colour}`}
                         className="ml-auto h-8 w-20 text-right"
                         inputMode="decimal"
@@ -675,53 +720,86 @@ function CountOnHand({
               {inks.length === 0 ? "No inks yet: add them on Stock, Ink." : "No ink matches."}
             </p>
           ) : (
-            <table className={cn("w-full text-sm", condensedTable)} aria-label="Ink on hand">
-              <thead className="text-muted-foreground border-b text-xs">
-                <tr>
-                  <th className="py-2 pr-3 text-left font-medium">Ink</th>
-                  <th className="hidden py-2 pr-3 text-left font-medium lg:table-cell">Type</th>
-                  <th className="hidden py-2 pr-3 text-left font-medium lg:table-cell">Customer</th>
-                  <th className="hidden py-2 pr-3 text-left font-medium md:table-cell">Supplier</th>
-                  <th className="hidden py-2 pr-3 text-right font-medium sm:table-cell">
-                    On order
-                  </th>
-                  <th className="py-2 pr-3 text-right font-medium">On hand</th>
-                  <th className="py-2 text-left font-medium">Last counted</th>
-                </tr>
-              </thead>
-              <tbody className="tabular">
-                {shown.map((i) => (
-                  <tr key={i.partId} className="border-b last:border-0">
-                    <td className="py-2 pr-3 font-medium">
-                      <OneLine text={i.colour} className="max-w-64" />
-                    </td>
-                    <td className="hidden py-2 pr-3 whitespace-nowrap lg:table-cell">
-                      {inkTypeLabels[i.inkType]}
-                    </td>
-                    <td className="hidden py-2 pr-3 lg:table-cell">
-                      <OneLine text={i.customerName} />
-                    </td>
-                    <td className="hidden py-2 pr-3 md:table-cell">
-                      <OneLine text={i.supplierName} />
-                    </td>
-                    <td className="hidden py-2 pr-3 text-right sm:table-cell">
-                      {i.onOrder > 0
-                        ? `${formatNumber(i.onOrder)} ${unitCount(i.unitCode, i.onOrder)}`
-                        : "—"}
-                    </td>
-                    <td className="py-2 pr-3 text-right">
-                      <InkOnHand ink={i} canCount={canCount} />
-                    </td>
-                    <td className="py-2">
-                      <LastCounted ink={i} countDays={countDays} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <InkTable inks={shown} canCount={canCount} countDays={countDays} />
           );
         }}
       </QueryView>
     </Section>
+  );
+}
+
+function InkTable({
+  inks,
+  canCount,
+  countDays,
+}: {
+  readonly inks: ReadonlyArray<Ink>;
+  readonly canCount: boolean;
+  readonly countDays: number;
+}) {
+  const sort = useSortedRows(inks, {
+    Ink: (i) => i.colour,
+    Type: (i) => inkTypeLabels[i.inkType],
+    Customer: (i) => i.customerName,
+    Supplier: (i) => i.supplierName,
+    "On order": (i) => i.onOrder,
+    "On hand": (i) => i.physical,
+    "Last counted": (i) => i.lastCountedAt,
+  });
+  return (
+    <table className={cn("w-full text-sm", condensedTable)} aria-label="Ink on hand">
+      <thead className="text-muted-foreground border-b text-xs">
+        <tr>
+          <th className="py-2 pr-3 text-left font-medium" {...sort.th("Ink")} />
+          <th
+            className="hidden py-2 pr-3 text-left font-medium lg:table-cell"
+            {...sort.th("Type")}
+          />
+          <th
+            className="hidden py-2 pr-3 text-left font-medium lg:table-cell"
+            {...sort.th("Customer")}
+          />
+          <th
+            className="hidden py-2 pr-3 text-left font-medium md:table-cell"
+            {...sort.th("Supplier")}
+          />
+          <th
+            className="hidden py-2 pr-3 text-right font-medium sm:table-cell"
+            {...sort.th("On order", true)}
+          />
+          <th className="py-2 pr-3 text-right font-medium" {...sort.th("On hand", true)} />
+          <th className="py-2 text-left font-medium" {...sort.th("Last counted")} />
+        </tr>
+      </thead>
+      <tbody className="tabular">
+        {sort.rows.map((i) => (
+          <tr key={i.partId} className="border-b last:border-0">
+            <td className="py-2 pr-3 font-medium">
+              <OneLine text={i.colour} className="max-w-64" />
+            </td>
+            <td className="hidden py-2 pr-3 whitespace-nowrap lg:table-cell">
+              {inkTypeLabels[i.inkType]}
+            </td>
+            <td className="hidden py-2 pr-3 lg:table-cell">
+              <OneLine text={i.customerName} />
+            </td>
+            <td className="hidden py-2 pr-3 md:table-cell">
+              <OneLine text={i.supplierName} />
+            </td>
+            <td className="hidden py-2 pr-3 text-right sm:table-cell">
+              {i.onOrder > 0
+                ? `${formatNumber(i.onOrder)} ${unitCount(i.unitCode, i.onOrder)}`
+                : "—"}
+            </td>
+            <td className="py-2 pr-3 text-right">
+              <InkOnHand ink={i} canCount={canCount} />
+            </td>
+            <td className="py-2">
+              <LastCounted ink={i} countDays={countDays} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

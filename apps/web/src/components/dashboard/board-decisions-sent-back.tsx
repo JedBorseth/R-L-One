@@ -79,7 +79,7 @@ const columns = helper.columns([
   helper.accessor("returnNote", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Question" />,
     cell: (info) => <span className="whitespace-pre-wrap">“{info.getValue()}”</span>,
-    meta: { label: "Question", wrap: true },
+    meta: { label: "Question" },
   }),
   helper.accessor("returnedAt", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Sent back" />,

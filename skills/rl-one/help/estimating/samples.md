@@ -44,7 +44,7 @@ sent, a row has **Packing slip** instead of **Mark sent**. The **⋯** menu afte
 sent** for a sample made without a job, **Change** (while pending) and **Correct sending** (once
 sent).
 
-Click a heading to sort, once every sample is loaded. On a narrow screen the table leaves out some
+Click a heading to sort every sample by it. On a narrow screen the table leaves out some
 columns; the note under it shows them again. Hold the pointer over text that is cut short to read
 all of it.
 

@@ -753,6 +753,9 @@ const hintBadge: Record<BoardHint["kind"], { readonly tone: Tone; readonly text:
     tolerance: null,
   };
 
+/** The hints that stop an order or cost money first: a laptop shows one. */
+const urgency: ReadonlyArray<Tone> = ["critical", "warning", "success", "info", "neutral"];
+
 /** A proposal with what the buyer has made of it, and what that comes to. */
 interface ProposalLine {
   readonly proposal: BoardProposal;
@@ -813,7 +816,6 @@ function PriceField({ line: l, withUnit, onChange }: FieldProps & { readonly wit
     <span className="flex items-center gap-1.5">
       <PriceInput
         twin={cadTwin(l.option ?? HOME_PRICE_CURRENCY)}
-        stacked
         type="number"
         inputMode="decimal"
         min={0}
@@ -834,7 +836,11 @@ function PriceField({ line: l, withUnit, onChange }: FieldProps & { readonly wit
   );
 }
 
-function DueField({ line: { proposal: p, draft: d }, onChange }: FieldProps) {
+function DueField({
+  line: { proposal: p, draft: d },
+  onChange,
+  inRow = false,
+}: FieldProps & { readonly inRow?: boolean }) {
   return (
     <>
       <Input
@@ -844,8 +850,8 @@ function DueField({ line: { proposal: p, draft: d }, onChange }: FieldProps) {
         value={d.dueOn}
         onChange={(e) => onChange({ dueOn: e.target.value })}
       />
-      <FieldWarning text={dayPassedText(d.dueOn)} />
-      <FieldWarning text={afterRunText(d.dueOn, p.runsOn)} />
+      <FieldWarning inRow={inRow} text={dayPassedText(d.dueOn)} />
+      <FieldWarning inRow={inRow} text={afterRunText(d.dueOn, p.runsOn)} />
     </>
   );
 }
@@ -867,27 +873,9 @@ function CoveredText({ proposal: p }: { readonly proposal: BoardProposal }) {
 }
 
 /**
- * The sheet size under its board, on a laptop. A table with no room left puts the length on a
- * line of its own: neither figure is broken.
- */
-function SheetSizeUnder({ proposal: p }: { readonly proposal: BoardProposal }) {
-  const [width, length] = sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths).split(" × ");
-  return (
-    <span className="text-muted-foreground tabular block text-xs">
-      <span data-whole="">{width} ×</span> <span data-whole="">{length}</span>
-    </span>
-  );
-}
-
-/** The room of a job's customer and order under its number: less on the smallest laptop. */
-const jobLine = "max-w-32 min-[1360px]:max-w-40";
-
-/**
  * The board RL One proposes, one row a line: what the job needs, what the buyer orders of it, and
  * in "Check" what to look at first. A row opens to the hints in full, with their buttons,
- * whether its sheets are ordered with mill scores, and on a laptop its price and due date. A
- * laptop also has the customer and order under the job, the sheet size under the board, and what
- * is covered under what is needed.
+ * whether its sheets are ordered with mill scores, and on a laptop its price and due date.
  */
 function ProposalTable({
   lines,
@@ -941,63 +929,25 @@ function ProposalTable({
             )}
           </span>
         );
-        if (wide) return job;
-        return (
-          <>
-            {job}
-            <OneLine text={p.customerName ?? p.customerCode} className={cn(jobLine, "text-xs")} />
-            {p.salesOrderNo !== null && (
-              <OneLine
-                text={orderText({
-                  customerPo: p.customerPo,
-                  orderNo: p.salesOrderNo,
-                  lineNo: p.lineNo,
-                })}
-                className={cn(jobLine, "text-muted-foreground text-xs")}
-              >
-                <OrderRef
-                  link
-                  customerPo={p.customerPo}
-                  orderNo={p.salesOrderNo}
-                  lineNo={p.lineNo}
-                />
-              </OneLine>
-            )}
-          </>
-        );
+        return job;
       },
       sort: (l) => l.proposal.worksOrderNo,
     },
-    // A laptop has no room for these columns: whose job it is goes under its number.
-    ...(wide
-      ? [orderColumn<BoardProposal>(), ...itemColumns<BoardProposal>()]
-      : itemColumns<BoardProposal>().filter((c) => c.header !== "Customer")
-    ).map(ofProposal),
+    ...[orderColumn<BoardProposal>(), ...itemColumns<BoardProposal>()].map(ofProposal),
     {
       header: "Board",
-      cell: ({ proposal: p }) =>
-        wide ? (
-          <Code>{p.grade}</Code>
-        ) : (
-          <>
-            <Code>{p.grade}</Code>
-            <SheetSizeUnder proposal={p} />
-          </>
-        ),
+      cell: ({ proposal: p }) => <Code>{p.grade}</Code>,
       sort: (l) => l.proposal.grade,
     },
-    ...(wide
-      ? [
-          {
-            header: "Sheet size",
-            cell: ({ proposal: p }: HintedLine) => (
-              <span className="tabular">{sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)}</span>
-            ),
-            sort: (l: HintedLine) =>
-              l.proposal.sheetDeckle16ths * 100_000 + l.proposal.sheetChop16ths,
-          },
-        ]
-      : []),
+    {
+      header: "Sheet size",
+      cell: ({ proposal: p }) => (
+        <span data-whole="" className="tabular">
+          {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)}
+        </span>
+      ),
+      sort: (l) => l.proposal.sheetDeckle16ths * 100_000 + l.proposal.sheetChop16ths,
+    },
     {
       header: "Up",
       priority: 2,
@@ -1009,18 +959,11 @@ function ProposalTable({
       header: "Needs",
       numeric: true,
       cell: ({ proposal: p }) => (
-        <>
-          <span data-testid={`needs-${tagOf(p)}`}>{qty(p.neededSheets)}</span>
-          {!wide && covered(p) > 0 && (
-            <span className="block max-w-28 text-xs whitespace-normal">
-              <CoveredText proposal={p} />
-            </span>
-          )}
-        </>
+        <span data-testid={`needs-${tagOf(p)}`}>{qty(p.neededSheets)}</span>
       ),
       sort: (l) => l.proposal.neededSheets,
     },
-    ...(wide && lines.some((l) => covered(l.proposal) > 0)
+    ...(lines.some((l) => covered(l.proposal) > 0)
       ? [
           {
             header: "Already covered",
@@ -1037,7 +980,6 @@ function ProposalTable({
     },
     {
       header: "Customer due",
-      priority: 1,
       cell: ({ proposal: p }) => <span data-testid="customer-due">{date(p.customerDueOn)}</span>,
       sort: (l) => l.proposal.customerDueOn,
     },
@@ -1052,8 +994,7 @@ function ProposalTable({
             <SelectTrigger
               aria-label={`Supplier for ${nameOf(p)}`}
               title={p.suppliers.find((s) => s.supplierCode === d.supplierCode)?.supplierName}
-              // A long name goes onto a second line instead of being cut off.
-              className="w-36 min-[1360px]:w-40 whitespace-normal text-left leading-tight data-[size=default]:h-auto data-[size=default]:min-h-(--control-h) py-1 *:data-[slot=select-value]:line-clamp-none 2xl:w-48"
+              className="w-36 min-[1360px]:w-40 2xl:w-48 in-data-fit-tight:w-30"
             >
               <SelectValue placeholder="Choose a supplier">
                 {p.suppliers.find((s) => s.supplierCode === d.supplierCode)?.supplierName}
@@ -1073,6 +1014,8 @@ function ProposalTable({
     },
     {
       header: "Sheets",
+      // A box being typed in stays where it is.
+      sort: null,
       cell: ({ proposal: p, draft: d }) =>
         canOrder(p) && (
           <>
@@ -1090,7 +1033,7 @@ function ProposalTable({
                 })
               }
             />
-            <FieldWarning text={manyTimesText(d.sheets, p.sheets)} />
+            <FieldWarning inRow text={manyTimesText(d.sheets, p.sheets)} />
           </>
         ),
     },
@@ -1098,6 +1041,7 @@ function ProposalTable({
       ? [
           {
             header: currencies.length === 1 ? `${moneyUnit(currencies[0])} / MSF` : "Price / MSF",
+            sort: null,
             cell: (l: HintedLine) =>
               canOrder(l.proposal) && (
                 <PriceField
@@ -1109,9 +1053,10 @@ function ProposalTable({
           },
           {
             header: "Due",
+            sort: null,
             cell: (l: HintedLine) =>
               canOrder(l.proposal) && (
-                <DueField line={l} onChange={(patch) => onChange(l.proposal, patch)} />
+                <DueField inRow line={l} onChange={(patch) => onChange(l.proposal, patch)} />
               ),
           },
         ]
@@ -1139,8 +1084,8 @@ function ProposalTable({
     },
     {
       header: "Check",
-      wrap: true,
       cell: (l) => <Checks line={l} decision={decisions.get(l.proposal.worksOrderNo)} />,
+      sort: checkRank,
     },
     {
       header: "",
@@ -1155,7 +1100,7 @@ function ProposalTable({
               onClick={() => setUsingStock(p)}
             >
               <BoxesIcon />
-              {wide && "Use stock"}
+              {wide && <span className="in-data-fit-tight:hidden">Use stock</span>}
             </Button>
           )}
         </span>
@@ -1207,17 +1152,42 @@ const ofProposal = (column: Column<BoardProposal>): Column<HintedLine> => {
   };
 };
 
+/** What to look at before ordering a line, the most urgent first. */
+const badgesOf = ({ proposal: p, draft: d, lastPaid, hints }: HintedLine) =>
+  [
+    ...hints.flatMap((h) => hintBadge[h.kind] ?? []),
+    ...(canOrder(p) && afterRunText(d.dueOn, p.runsOn) !== null
+      ? [{ tone: "critical" as const, text: "Due after the job runs" }]
+      : []),
+    ...(canOrder(p) && lastPaid ? [{ tone: "info" as const, text: "Last price paid" }] : []),
+    ...(p.millScores16ths.length > 0 && !d.withMillScores
+      ? [{ tone: "neutral" as const, text: "No mill scores" }]
+      : []),
+  ].toSorted((a, b) => urgency.indexOf(a.tone) - urgency.indexOf(b.tone));
+
+/** Where a line sorts by its checks: what can't be ordered, then by the most urgent. */
+const checkRank = (line: HintedLine) => {
+  if (line.proposal.problem !== null) return -1;
+  const [first] = badgesOf(line);
+  return first ? urgency.indexOf(first.tone) : null;
+};
+
 /** What to look at before ordering a line, in a few words each; the row opens to them in full. */
 function Checks({
-  line: { proposal: p, draft: d, lastPaid, hints },
+  line,
   decision,
 }: {
   readonly line: HintedLine;
   readonly decision: BoardDecision | undefined;
 }) {
-  const badges = hints.flatMap((h) => hintBadge[h.kind] ?? []);
+  const { proposal: p } = line;
+  const wide = useWideScreen();
+  const badges = badgesOf(line);
+  // A laptop has room for one: the others are counted, and named when pointed at.
+  const shown = wide ? badges : badges.slice(0, 1);
+  const more = badges.slice(shown.length);
   return (
-    <span className="flex flex-wrap items-center gap-1" data-testid={`check-${tagOf(p)}`}>
+    <span className="flex items-center gap-1" data-testid={`check-${tagOf(p)}`}>
       {p.problem !== null && (
         <span className="text-critical-ink">
           {p.problem}{" "}
@@ -1236,17 +1206,19 @@ function Checks({
         </Link>
       )}
       {p.freeSheets > 0 && <HoldFreeSheets proposal={p} />}
-      {badges.map((b) => (
-        <StatusBadge key={b.text} tone={b.tone}>
-          {b.text}
-        </StatusBadge>
+      {shown.map((b, i) => (
+        <span key={b.text} data-aside={i === 0 ? undefined : "note"}>
+          <StatusBadge tone={b.tone}>{b.text}</StatusBadge>
+        </span>
       ))}
-      {canOrder(p) && afterRunText(d.dueOn, p.runsOn) !== null && (
-        <StatusBadge tone="critical">Due after the job runs</StatusBadge>
-      )}
-      {canOrder(p) && lastPaid && <StatusBadge tone="info">Last price paid</StatusBadge>}
-      {p.millScores16ths.length > 0 && !d.withMillScores && (
-        <StatusBadge tone="neutral">No mill scores</StatusBadge>
+      {more.length > 0 && (
+        <span
+          data-whole=""
+          className="text-muted-foreground text-xs"
+          title={badges.map((b) => b.text).join(", ")}
+        >
+          +{more.length}
+        </span>
       )}
     </span>
   );

@@ -16,7 +16,6 @@ export function PriceInput({
   twin,
   decimals = 4,
   least,
-  stacked = false,
   twinCell,
   className,
   ...props
@@ -28,8 +27,6 @@ export function PriceInput({
   readonly least?: number | undefined;
   /** `data-cell` of the second box, for a table that moves between its boxes by it. */
   readonly twinCell?: string | undefined;
-  /** One box above the other, for a table's column; else they are side by side where they fit. */
-  readonly stacked?: boolean;
 }) {
   const own = useRef<HTMLInputElement>(null);
   /** What is being typed in the second box; null when it is not being typed in. */
@@ -45,12 +42,12 @@ export function PriceInput({
   // A Canadian price beside a US one is worked out from it: 3 decimals say enough.
   const beside = twin.other === HOME_CURRENCY ? Math.min(decimals, CAD_DECIMALS) : decimals;
   return (
-    <span className={cn("flex min-w-0 gap-1.5", stacked ? "w-fit flex-col gap-1" : "flex-wrap")}>
+    <span className="flex min-w-0 flex-wrap gap-1.5">
       <Boxed sign={currencySign(twin.own)}>
         <Input
           {...props}
           ref={own}
-          className={cn(className, "min-w-28 pl-9")}
+          className={cn(className, "min-w-30 pr-1.5 pl-8")}
           onChange={(e) => {
             // Typed here: a price the second box could not read no longer stands.
             if (!crossing.current) setDraft(null);
@@ -73,7 +70,7 @@ export function PriceInput({
           title={twinRateText(twin)}
           data-cell={twinCell}
           placeholder={convertedPrice(props.placeholder, twin.per, beside)}
-          className={cn(className, "min-w-28 pl-9")}
+          className={cn(className, "min-w-30 pr-1.5 pl-8")}
           value={draft ?? convertedPrice(props.value, twin.per, beside, least)}
           onFocus={() => tell("focusin")}
           onChange={(e) => {
@@ -105,7 +102,7 @@ export function PriceInput({
 
 function Boxed({ sign, children }: { readonly sign: string; readonly children: ReactNode }) {
   return (
-    <span className="relative flex min-w-28 flex-1 items-center">
+    <span className="relative flex min-w-30 flex-1 items-center">
       <span className="text-muted-foreground pointer-events-none absolute left-2 text-xs">
         {sign}
       </span>

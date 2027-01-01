@@ -3,6 +3,7 @@ import { Fragment, type ReactNode, useMemo, useRef } from "react";
 import { actedOn, useFitColumns, useFitToWidth } from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
 import { useGrowingRows } from "@/components/data-table/growing";
+import { ariaSort, SortHeading, sortRows, useSorting } from "@/components/data-table/sort-heading";
 import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { Button } from "@/components/ui/button";
 import {
@@ -65,22 +66,21 @@ export interface ReportColumn<T> {
    */
   readonly priority?: 0 | 1 | 2 | 3;
   /**
-   * The heading of the column whose cell says this one's `value` on a line below its own while this
-   * one is left out to fit the screen: a few words some rows have, which then cost no column.
+   * The heading of the column whose tooltip says this one's `value` while this one is left out to
+   * fit the screen: a few words some rows have.
    * Needs a `priority`.
    */
   readonly under?: string;
 }
 
 /**
- * Why a row reads late or not delivered, in words that wrap, so a reason is never cut short. It is
- * the first column a tight table gives up, as the result then says it underneath.
+ * Why a row reads late or not delivered. Cut short where the table is tight, and left out after
+ * the reference columns, as the result's tooltip then says it.
  */
 export const whyColumn = <T,>(value: (row: T) => string, result: string): ReportColumn<T> => ({
   header: "Why",
   value,
-  className: "min-w-44 whitespace-normal",
-  priority: 3,
+  priority: 1,
   under: result,
 });
 
@@ -153,36 +153,8 @@ function TotalsRow<T>({
 }
 
 /**
- * What a row's cell says below its own words: the column left out to fit that goes `under` it. It is
- * drawn hidden while that column has its own place, so the row's words don't change as it goes and
- * the table isn't fitted all over again (`useFitToWidth`).
- */
-function Below<T>({
-  column,
-  row,
-  shown,
-}: {
-  readonly column: ReportColumn<T> | undefined;
-  readonly row: T;
-  readonly shown: boolean;
-}) {
-  const text = column?.value(row);
-  if (!text) return null;
-  return (
-    <span
-      data-below=""
-      className={cn(
-        "text-muted-foreground mt-0.5 block min-w-36 text-xs leading-4 whitespace-normal print:hidden",
-        !shown && "hidden",
-      )}
-    >
-      {String(text)}
-    </span>
-  );
-}
-
-/**
- * A report's rows, optionally grouped with a subtotal under each group, and a grand total. A long
+ * A report's rows, optionally grouped with a subtotal under each group, and a grand total. Every
+ * heading sorts them, by the column's `value` and within the groups. A long
  * report draws its first rows, and more as the user scrolls; totals are always of every row, and
  * it prints whole.
  */
@@ -232,11 +204,32 @@ export function ReportTable<T>({
   const leftOut = columns.filter(
     (column) => hidden.has(column.header) && column.under === undefined,
   );
-  const below = new Map(columns.flatMap((c) => (c.under === undefined ? [] : [[c.under, c]])));
+  /** The tooltip of a cell that speaks for a column left out to fit (`under`). */
+  const spoken = new Map(columns.flatMap((c) => (c.under === undefined ? [] : [[c.under, c]])));
+  const saidBy = (column: ReportColumn<T>, row: T) => {
+    const other = spoken.get(column.header);
+    if (other === undefined || !hidden.has(other.header)) return undefined;
+    const text = String(other.value(row) ?? "");
+    return text === "" ? undefined : `${String(column.value(row))}: ${text}`;
+  };
+  const sorts = useSorting();
+  const { sorting } = sorts;
+  const sortColumn = columns.find((column) => column.header === sorting?.column);
   const groups = useMemo(() => {
-    if (!groupBy) return [{ key: "", rows }];
+    const inOrder =
+      sorting && sortColumn
+        ? sortRows(
+            rows,
+            (row) => {
+              const value = sortColumn.value(row);
+              return typeof value === "boolean" ? Number(value) : value;
+            },
+            sorting.desc,
+          )
+        : rows;
+    if (!groupBy) return [{ key: "", rows: inOrder }];
     const byKey = new Map<string, Array<T>>();
-    for (const row of rows) {
+    for (const row of inOrder) {
       const key = groupBy.key(row);
       const group = byKey.get(key);
       if (group) group.push(row);
@@ -245,7 +238,9 @@ export function ReportTable<T>({
     return [...byKey]
       .sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }))
       .map(([key, groupRows]) => ({ key, rows: groupRows }));
-  }, [rows, groupBy]);
+    // The columns are often made anew each render: which one sorts is what counts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, groupBy, sorting, sortColumn === undefined]);
   const { drawn, foot } = useGrowingRows(rows.length, { id: label, className: "mt-2" });
   const hasTotals = columns.some((c) => c.total !== undefined);
 
@@ -265,12 +260,7 @@ export function ReportTable<T>({
                 Left out to fit the screen (printed and in the CSV):{" "}
                 {leftOut.map((column) => column.header).join(", ")}
               </span>
-              <Button
-                variant="link"
-                size="sm"
-                className="h-auto p-0 text-xs"
-                onClick={() => fit.keep(leftOut.map((column) => column.header))}
-              >
+              <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={fit.keepAll}>
                 Show them
               </Button>
             </p>
@@ -285,13 +275,22 @@ export function ReportTable<T>({
               <TableHead
                 key={column.header}
                 data-col={column.header}
+                aria-sort={column.header === "" ? undefined : ariaSort(sorts.by(column.header))}
                 className={cn(
                   column.numeric && "text-right",
                   column.className,
                   hidden.has(column.header) && leftOutClass,
                 )}
               >
-                {column.header}
+                {column.header !== "" && (
+                  <SortHeading
+                    sorted={sorts.by(column.header)}
+                    right={column.numeric}
+                    onSort={() => sorts.next(column.header)}
+                  >
+                    {column.header}
+                  </SortHeading>
+                )}
               </TableHead>
             ))}
           </TableRow>
@@ -318,6 +317,7 @@ export function ReportTable<T>({
                       <TableCell
                         key={column.header}
                         data-col={column.header}
+                        title={saidBy(column, row)}
                         className={cn(
                           column.numeric && "text-right tabular-nums",
                           column.className,
@@ -325,11 +325,6 @@ export function ReportTable<T>({
                         )}
                       >
                         {column.cell ? column.cell(row) : show(column, column.value(row))}
-                        <Below
-                          column={below.get(column.header)}
-                          row={row}
-                          shown={hidden.has(below.get(column.header)?.header ?? "")}
-                        />
                       </TableCell>
                     ))}
                   </TableRow>

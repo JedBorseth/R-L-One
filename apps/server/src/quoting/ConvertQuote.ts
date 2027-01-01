@@ -98,6 +98,7 @@ import { customerIncreasesSince } from "../sales/lastOrder.ts";
 import { toUnitPrice } from "../sales/OrderPricing.ts";
 import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
 import { actorId } from "../shared/Actor.ts";
+import { fewerTrips } from "../shared/fewerTrips.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { SpecRepo, type SpecWithoutHistory } from "../specs/SpecRepo.ts";
 import { isRollStock, rollGradeNamed, supplierMaterialOf } from "../stock/rollGrades.ts";
@@ -516,7 +517,6 @@ const decodeToday = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ day:
 const decodeAccountCurrency = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ currencyCode: Schema.String })),
 );
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeAddresses = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, onFile: Schema.Int, usual: Schema.Boolean })),
 );
@@ -649,10 +649,12 @@ export class ConvertQuote extends Context.Service<
         seq: number,
         ctx: QuotingContext,
         machines: ConvertQuoteInput["machines"] = undefined,
+        /** The machines on file, when they are read already. */
+        active?: ReadonlySet<string>,
       ) {
         const column: CalcColumn | undefined = results.columns[seq - 1];
         const run = engines.run(quoteType, inputs, ctx);
-        const known = yield* activeMachines(sql);
+        const known = active ?? (yield* activeMachines(sql));
         const picked = yield* pickedMachines(machines, known);
         const drafted =
           column === undefined ? null : engines.toSpec(quoteType, run.inputs, column, ctx);
@@ -662,7 +664,9 @@ export class ConvertQuote extends Context.Service<
 
       /** Every active board: supplier grades and stock board parts. */
       const loadBoards = Effect.fn("ConvertQuote.loadBoards")(function* () {
-        const rows = yield* sql`
+        const [rows, books] = yield* Effect.all(
+          [
+            sql`
           SELECT 'supplier' AS kind, sm.id, m.grade, m.flute_code AS "fluteCode",
                  su.code AS "supplierCode", su.name AS "supplierName",
                  NULL::text AS "partNo", NULL::int AS "deckle16ths", NULL::int AS "chop16ths"
@@ -676,11 +680,14 @@ export class ConvertQuote extends Context.Service<
           FROM parts p JOIN materials m ON m.id = p.material_id
           WHERE p.kind = 'board' AND p.is_stock_board AND p.active
           ORDER BY grade, kind DESC, "supplierName", "partNo"
-        `.pipe(Effect.flatMap(decodeBoards), Effect.orDie);
-        const books = yield* sql`
+        `.pipe(Effect.flatMap(decodeBoards), Effect.orDie),
+            sql`
           SELECT b.code, su.code AS "supplierCode", su.name AS "supplierName"
           FROM board_price_books b JOIN suppliers su ON su.code = b.supplier_code
-        `.pipe(Effect.flatMap(decodeBookSuppliers), Effect.orDie);
+        `.pipe(Effect.flatMap(decodeBookSuppliers), Effect.orDie),
+          ],
+          { concurrency: "unbounded" },
+        );
         return {
           rows,
           books: new Map(
@@ -873,9 +880,11 @@ export class ConvertQuote extends Context.Service<
         quoteType: QuoteTypeId,
         draft: SpecDraft | null,
         old: SpecWithoutHistory | null,
+        /** The styles and flutes on file, when they are read already. */
+        onFile?: Effect.Success<ReturnType<typeof readStyles>>,
       ) {
         if (!draft?.style && old === null) return null;
-        const { styles, flutes } = yield* readStyles(sql);
+        const { styles, flutes } = onFile ?? (yield* readStyles(sql));
         const board = draft?.board ?? draft?.suppliedBoard;
         // A board with no flute picked prices in the wall's default, so that is what it is made in.
         const flute = board ? (board.flute ?? DEFAULT_BOARD_FLUTE[board.wall]) : null;
@@ -1259,7 +1268,27 @@ export class ConvertQuote extends Context.Service<
               message: `An item holds at most ${MAX_SPEC_BREAKS} quantity breaks; choose which to carry`,
             });
           }
-          const quoteCtx = yield* quotes.context(row);
+          // What the rest works from, read together: each alone is a trip to the database.
+          const [quoteCtx, active, boardList, stylesOnFile, stripping, palletTypes, [address]] =
+            yield* Effect.all(
+              [
+                quotes.context(row),
+                activeMachines(sql),
+                // A bought-in product is not made here, so it needs no board.
+                boughtIn === undefined ? loadBoards() : Effect.succeed(noBoards),
+                readStyles(sql),
+                strippingOperation(sql),
+                activeCodes("pallet_type"),
+                sql`
+                SELECT id, count(*) OVER ()::int AS "onFile",
+                       (is_default OR (id = ${row.shipToAddressId}) IS TRUE) AS usual
+                FROM delivery_addresses
+                WHERE customer_code = ${row.customerCode} AND active
+                ORDER BY (id = ${row.shipToAddressId}) IS TRUE DESC, is_default DESC, number LIMIT 1
+              `.pipe(Effect.flatMap(decodeAddresses), Effect.orDie),
+              ],
+              { concurrency: "unbounded" },
+            );
           // The minimum order value the item's breaks carry: the company's, or a custom quote's
           // minimum order when that is higher. A break the quote sold for less keeps what it
           // came to, so an order at the quoted price is never below its own minimum.
@@ -1357,6 +1386,7 @@ export class ConvertQuote extends Context.Service<
             main.seq,
             ctx,
             input.machines,
+            active,
           );
           const routeDrafts = draft?.route ?? [];
           // A die only another break is made with is not this order's.
@@ -1369,7 +1399,6 @@ export class ConvertQuote extends Context.Service<
 
           // Boards: as picked, else the one matching what the quote priced. A bought-in
           // product is not made here, so it needs none.
-          const boardList = boughtIn === undefined ? yield* loadBoards() : noBoards;
           const { rows } = boardList;
           const topChoice: ConversionBoardChoice | undefined =
             input.supplierMaterialId !== undefined || input.stockBoardPartId !== undefined
@@ -1415,13 +1444,17 @@ export class ConvertQuote extends Context.Service<
                 });
               }
             }
-            if (supplierMaterialId !== null) {
-              const active = yield* sql`
+            // One on the list is active: it was read for that.
+            if (
+              supplierMaterialId !== null &&
+              !rows.some((r) => r.kind === "supplier" && r.id === supplierMaterialId)
+            ) {
+              const onFile = yield* sql`
                 SELECT 1 FROM supplier_materials sm
                 JOIN materials m ON m.id = sm.material_id
                 WHERE sm.id = ${supplierMaterialId} AND sm.active AND m.active
               `.pipe(Effect.orDie);
-              if (active.length === 0) {
+              if (onFile.length === 0) {
                 return yield* new ValidationFailed({
                   message: `Supplier board ${supplierMaterialId} is not an active board grade`,
                 });
@@ -1524,9 +1557,14 @@ export class ConvertQuote extends Context.Service<
           // The quote's style unless another was picked, added to Styles when RL One does not
           // have it in the quote's flute.
           const quotedStyle =
-            input.styleId === undefined ? yield* styleFor(quoteType, draft, old) : null;
+            input.styleId === undefined
+              ? yield* styleFor(quoteType, draft, old, stylesOnFile)
+              : null;
           const styleId =
-            input.styleId ?? (quotedStyle === null ? null : yield* ensureStyle(sql, quotedStyle));
+            input.styleId ??
+            (quotedStyle === null
+              ? null
+              : yield* ensureStyle(sql, quotedStyle, stylesOnFile.flutes));
 
           // Delivery: as picked, else the quote's Ship to, else the customer's default address,
           // else the only one they have. With several to choose from, nobody guesses.
@@ -1534,13 +1572,6 @@ export class ConvertQuote extends Context.Service<
           if (input.deliveryAddressId === undefined && old !== null) {
             deliveryAddressId = row.shipToAddressId ?? old.deliveryAddressId;
           } else if (input.deliveryAddressId === undefined) {
-            const [address] = yield* sql`
-              SELECT id, count(*) OVER ()::int AS "onFile",
-                     (is_default OR (id = ${row.shipToAddressId}) IS TRUE) AS usual
-              FROM delivery_addresses
-              WHERE customer_code = ${row.customerCode} AND active
-              ORDER BY (id = ${row.shipToAddressId}) IS TRUE DESC, is_default DESC, number LIMIT 1
-            `.pipe(Effect.flatMap(decodeAddresses), Effect.orDie);
             const known = address !== undefined && (address.usual || address.onFile === 1);
             if (
               address !== undefined &&
@@ -1567,7 +1598,6 @@ export class ConvertQuote extends Context.Service<
           // Outside work is a step of its own; one whose process is not in Codes stays a note.
           const outsideWork =
             boughtIn === undefined ? quotedWork.filter((w) => processes.has(w.process)) : [];
-          const stripping = yield* strippingOperation(sql);
           const routeOf = (drafts: ReadonlyArray<SpecRouteDraft>, numberUp: number) =>
             drafts
               .filter((r) => isRouted(r, known))
@@ -1721,10 +1751,7 @@ export class ConvertQuote extends Context.Service<
             input.palletTypeCode !== undefined
               ? input.palletTypeCode
               : (old?.palletTypeCode ??
-                palletTypeOfSize(
-                  palletSizeOf(run, row.palletSize),
-                  yield* activeCodes("pallet_type"),
-                ));
+                palletTypeOfSize(palletSizeOf(run, row.palletSize), palletTypes));
 
           // A blank with scores is as long and wide as they add up to, so a cut to its
           // scores (a laminated box's sleeve) is the blank to the 1/16". A kit of pieces has
@@ -2045,22 +2072,28 @@ export class ConvertQuote extends Context.Service<
             yield* specs.unread.setStatus({ ...specRef, status: "approved" });
             // Due the lead time the quote gave the customer from today, else the sales lead time
             // as order entry fills it in, on a day the plant works.
-            const [today] = yield* sql`
+            const [[today], [account], chargeItemFor] = yield* Effect.all(
+              [
+                sql`
               SELECT ${
                 row.leadTimeDays === null
                   ? sql`plant_due_on(${businessDate()}::date, sales_lead_days)`
                   : workingDaysAfter(sql, businessDate(), row.leadTimeDays)
               }::text AS day
               FROM system_parameters
-            `.pipe(Effect.flatMap(decodeToday), Effect.orDie);
-            // The order is in the customer's currency: for one on US dollars, the US$ price
-            // the quote showed (its Canadian dollar unit price ÷ the quote's own US$ selling
-            // divisor, rounded as the customer's copy rounds it), and the order keeps that
-            // divisor. docs/sales.md, "Orders in US dollars".
-            const [account] = yield* sql`
+            `.pipe(Effect.flatMap(decodeToday), Effect.orDie),
+                // The order is in the customer's currency: for one on US dollars, the US$ price
+                // the quote showed (its Canadian dollar unit price ÷ the quote's own US$ selling
+                // divisor, rounded as the customer's copy rounds it), and the order keeps that
+                // divisor. docs/sales.md, "Orders in US dollars".
+                sql`
               SELECT currency_code AS "currencyCode" FROM customers
               WHERE code = ${row.customerCode}
-            `.pipe(Effect.flatMap(decodeAccountCurrency), Effect.orDie);
+            `.pipe(Effect.flatMap(decodeAccountCurrency), Effect.orDie),
+                quoteChargeItems(sql),
+              ],
+              { concurrency: "unbounded" },
+            );
             // A line added to an order is in that order's currency.
             const addTo =
               input.order.addToOrderNo === undefined
@@ -2095,8 +2128,9 @@ export class ConvertQuote extends Context.Service<
               lot !== null &&
               Math.abs(comesTo - lot) > LOT_IF_OFF_BY &&
               (yield* activeCodes("unit")).some((u) => u.code === "LOT");
-            const created = yield* orders
-              .createFromSpec(
+            // The numbers it takes are held from the start of the transaction (`holdNumbers` above).
+            const placed = yield* orders
+              .placeLine(
                 {
                   ...specRef,
                   quantity: orderQty,
@@ -2108,7 +2142,9 @@ export class ConvertQuote extends Context.Service<
                   customerPo: input.order.customerOrderRef ?? addTo?.customerPo ?? "",
                   ...(row.contactId === null ? {} : { contactId: row.contactId }),
                 },
+                undefined,
                 currency.rate ?? undefined,
+                undefined,
                 // A pallet too is charged what the quote said, not the standard US$ price.
                 row.palletPrice === null || !isForeign(currency)
                   ? undefined
@@ -2120,12 +2156,11 @@ export class ConvertQuote extends Context.Service<
                 // Taken below the minimum above, so this cannot happen.
                 Effect.catchTag("BelowMinimumOrderValue", (e) => Effect.die(e)),
               );
-            orderNo = created.order.orderNo;
+            orderNo = placed.orderNo;
             // Plates, dies and tooling are billed once, on the order's first invoice
             // (rl-erp round 22; docs/departures.md, "Quote charges are billed on
             // the order").
             // Later orders from the spec, and repeat orders, get none.
-            const chargeItemFor = yield* quoteChargeItems(sql);
             for (const c of charges) {
               yield* sql`
                 INSERT INTO sales_order_charges ${sql.insert({
@@ -2171,7 +2206,7 @@ export class ConvertQuote extends Context.Service<
                 LEFT JOIN works_orders k ON k.wo_no = w.kit_wo_no
                 JOIN sales_order_lines l
                   ON l.id = coalesce(w.sales_order_line_id, k.sales_order_line_id)
-                WHERE l.id = ${created.line.id} AND w.status <> 'cancelled' ORDER BY w.wo_no
+                WHERE l.id = ${placed.lineId} AND w.status <> 'cancelled' ORDER BY w.wo_no
               `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
               for (const { woNo } of jobs) {
                 // A kit's own job, and one on stock board, has no board to decide on.
@@ -2181,12 +2216,8 @@ export class ConvertQuote extends Context.Service<
             }
           }
 
-          const [specRow] = yield* sql`SELECT id FROM specs WHERE item_no = ${spec.specNo}`.pipe(
-            Effect.flatMap(decodeIds),
-            Effect.orDie,
-          );
-          yield* carryFiles(row.id, specRow!.id);
-          if (row.aiSourceFile !== null) yield* carryOldQuote(row.id, specRow!.id);
+          yield* carryFiles(row.id, spec.specId);
+          if (row.aiSourceFile !== null) yield* carryOldQuote(row.id, spec.specId);
           // The item keeps what it was costed from, so it shows its costing and can be recosted.
           // Something bought in has a supplier's price instead.
           if (made) {
@@ -2204,7 +2235,7 @@ export class ConvertQuote extends Context.Service<
               INSERT INTO spec_costings (spec_version_id, quote_type, inputs, costed_at, costed_by)
               SELECT v.id, ${quoteType}, ${JSON.stringify(inputs)}::jsonb, now(), ${yield* actorId}
               FROM spec_versions v
-              WHERE v.spec_id = ${specRow!.id} AND v.version_no = ${spec.versionNo}
+              WHERE v.spec_id = ${spec.specId} AND v.version_no = ${spec.versionNo}
               ON CONFLICT (spec_version_id) DO NOTHING
             `.pipe(Effect.orDie);
           }
@@ -2245,7 +2276,7 @@ export class ConvertQuote extends Context.Service<
               yield* sql`
                 INSERT INTO tooling_needs ${sql.insert({
                   kind: n.kind,
-                  spec_id: specRow!.id,
+                  spec_id: spec.specId,
                   sales_order_no: orderNo,
                   quote_id: row.id,
                   colours: n.colours,
@@ -2257,7 +2288,7 @@ export class ConvertQuote extends Context.Service<
           }
 
           yield* quotes.recordConverted(row, {
-            specId: specRow!.id,
+            specId: spec.specId,
             versionNo: spec.versionNo,
             item: itemNumber(spec.specNo, spec.versionNo),
             orderNo,
@@ -2269,7 +2300,7 @@ export class ConvertQuote extends Context.Service<
             orderNo,
           };
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-      });
+      }, fewerTrips(sql));
 
       const convert = Effect.fn("ConvertQuote.convert")(function* (input: ConvertQuoteInput) {
         const result = yield* place(input, null);
@@ -2280,7 +2311,7 @@ export class ConvertQuote extends Context.Service<
           pieceSpecNos: result.pieces.map((p) => p.specNo),
           salesOrderNo: result.orderNo,
         });
-      });
+      }, fewerTrips(sql));
 
       return ConvertQuote.of({ preview, convert, convertOnto: place });
     }),

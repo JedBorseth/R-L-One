@@ -80,7 +80,8 @@ const columns: ReadonlyArray<Column<Trip>> = [
         {qty(t.weightLb)}
         {t.weightEstimated && <span className="text-muted-foreground"> est.</span>}
         {unweighedText(t) !== null && (
-          <span className="text-warning-ink block text-xs font-normal">
+          <span data-aside="note" className="text-warning-ink text-xs font-normal">
+            {" "}
             + unknown for {unweighedText(t)}
           </span>
         )}

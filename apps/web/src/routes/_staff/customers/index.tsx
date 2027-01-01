@@ -60,7 +60,7 @@ export const Route = createFileRoute("/_staff/customers/")({
   validateSearch: onlyParams((search): TableSearch => {
     const { sort, ...rest } = tableSearch(search);
     // A saved link can sort by a column the list no longer has (credit, postcode, added).
-    const known = sort?.split(",").every((s) => serverSorts.includes(s.replace(/^-/, "")));
+    const known = sort?.split(",").every((s) => listSorts.has(s.replace(/^-/, "")));
     return known && sort !== undefined ? { ...rest, sort } : rest;
   }),
   component: CustomersPage,
@@ -68,6 +68,15 @@ export const Route = createFileRoute("/_staff/customers/")({
 
 /** The columns it sorts by: the server also has "Added", which is the order it starts in. */
 const serverSorts: ReadonlyArray<string> = customerSorts.filter((sort) => sort !== "createdAt");
+/** Those, and the columns sorted here once every row has come. */
+const listSorts: ReadonlySet<string> = new Set([
+  ...serverSorts,
+  "taxCode",
+  "currencyCode",
+  "paymentTerms",
+  "creditLimit",
+  "phone",
+]);
 
 function CustomersPage() {
   const navigate = useNavigate();
@@ -333,18 +342,15 @@ const makeColumns = (
           </span>
         );
       },
-      enableSorting: false,
       meta: { priority: 2, label: "Tax code" },
     }),
     columnHelper.accessor("currencyCode", {
       header: ({ column }) => <DataTableColumnHeader column={column} title="Currency" />,
-      enableSorting: false,
       meta: { priority: 3, label: "Currency" },
     }),
     columnHelper.accessor("paymentTerms", {
       header: ({ column }) => <DataTableColumnHeader column={column} title="Terms" />,
       cell: (info) => info.getValue() || <span className="text-muted-foreground">—</span>,
-      enableSorting: false,
       meta: { priority: 2, label: "Terms" },
     }),
     columnHelper.accessor("creditLimit", {
@@ -355,7 +361,6 @@ const makeColumns = (
         ) : (
           <span className="text-muted-foreground">—</span>
         ),
-      enableSorting: false,
       meta: { priority: 2, label: "Credit limit" },
     }),
     // Never shown: it gives the toolbar its filter for tax codes accounting should look at.
@@ -388,7 +393,6 @@ const makeColumns = (
       cell: (info) => (
         <span className="text-muted-foreground tabular">{info.getValue() || "—"}</span>
       ),
-      enableSorting: false,
       meta: { priority: 2, label: "Phone" },
     }),
     // Sorts by city: what says where a customer is.
@@ -527,7 +531,7 @@ function CustomerTable() {
   const list = useInfiniteList("pageCustomers", payload, customerListPaging);
   const table = useDataTable({
     urlState: true,
-    server: { sorts: serverSorts },
+    server: { sorts: serverSorts, list },
     data: list.rows,
     columns,
     getRowId: (row) => row.code,

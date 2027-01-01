@@ -21,9 +21,9 @@ board** needs `purchasing.decide`.
 
 A table with a row per job, which sorts by a click on a heading. The arrow at the start of a row
 opens its details: the hints in full and the mill scores tick box, and on a laptop the price and
-due date, which a wide screen shows on the row. A laptop also has the customer and order under the
-job, the sheet size under the board, and what is already covered under **Needs**. Columns that don't fit are named under the table,
-with **Show them**.
+due date, which a wide screen shows on the row. Each job is one line: on a laptop **Check** shows
+the most urgent hint and how many more there are ("+2"), all in the details. Columns that don't fit are named under the
+table, with **Show them**.
 
 - **Job** (linked), "Component 2" for an item's second blank, "Inner sleeve" for a laminated
   item's sleeve, **Top-up** when part of the

@@ -83,18 +83,18 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
     sort: (m) => m.createdByName,
   },
   {
-    header: "Adjustment",
-    cell: (m) => (m.quantityDelta > 0 ? `+${qty(m.quantityDelta)}` : qty(m.quantityDelta)),
-    numeric: true,
-    sort: (m) => m.quantityDelta,
-  },
-  {
     // What the movement put on or took off the books: the total of a list of adjustments.
     header: "Value",
     cell: (m) => money(movementValue(m)),
     numeric: true,
     sort: movementValue,
     csv: (m) => cents(movementValue(m)),
+  },
+  {
+    header: "Adjustment",
+    cell: (m) => (m.quantityDelta > 0 ? `+${qty(m.quantityDelta)}` : qty(m.quantityDelta)),
+    numeric: true,
+    sort: (m) => m.quantityDelta,
   },
   {
     header: "Stock on hand",

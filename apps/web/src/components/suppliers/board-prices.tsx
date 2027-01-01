@@ -4,13 +4,14 @@ import { useState } from "react";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { SupplierPriceDialog } from "@/components/estimating/supplier-price-dialog";
+import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { type RateFor, useCadRates } from "@/lib/cad-rates";
-import { formatMoneyIn, money, qty } from "@/lib/format";
+import { money, qty } from "@/lib/format";
 import { supplierMaterialsAtom } from "@/rpc/estimating";
 
 /** An area band, as a heading: "0–1,000 ft²". */
@@ -34,7 +35,7 @@ const priceColumns = (
   { header: "Contract", priority: 2, cell: (m) => (m.contractPrices ? "Contract prices" : "—") },
   {
     header: "Transport",
-    cell: (m) => formatMoneyIn(m.transportCost, buying(m), money),
+    cell: (m) => moneyIn(m.transportCost, buying(m), money),
     numeric: true,
     sort: (m) => m.transportCost,
   },
@@ -45,7 +46,7 @@ const priceColumns = (
       header: label,
       priority: 1,
       numeric: true,
-      cell: (m) => formatMoneyIn(priceOf(m), buying(m), money),
+      cell: (m) => moneyIn(priceOf(m), buying(m), money),
       sort: priceOf,
     };
   }),

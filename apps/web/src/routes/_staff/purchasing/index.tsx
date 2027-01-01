@@ -228,7 +228,7 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
   );
   const table = useDataTable({
     urlState: true,
-    server: { sorts: serverSorts },
+    server: { sorts: serverSorts, list },
     data: rows,
     columns: useMemo(
       () => [pickColumn(picked, pick), ...poColumns(showCosts)],

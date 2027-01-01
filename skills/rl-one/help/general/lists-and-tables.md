@@ -40,8 +40,10 @@ Sales orders and Purchase orders still shows its own. The main figures are on th
 ## Sort
 
 Click a column heading to sort by it; click again to reverse; a third time to stop sorting by
-it. An arrow shows which way it's sorted. In some tables the headings can be clicked only once
-every row has loaded: scroll to the end, or narrow the list down.
+it. An arrow shows which way it's sorted. Every heading sorts, in lists and in the tables on a
+record, except a column of buttons or boxes to type in and a table whose order is the point (a
+job's steps). Rows with nothing in the column come last. On a long list the first click may take
+a moment: it loads the rest of the list first, so the whole of it is sorted.
 
 ## Choose columns
 
@@ -49,12 +51,18 @@ every row has loaded: scroll to the end, or narrow the list down.
 
 ## On a narrower screen
 
-Lists fit the screen instead of scrolling sideways. When a list is too wide (a laptop, or the
-sidebar open), it first wraps long text, such as a name, a description or a long reference, onto
-more lines, and wraps the column headings onto two. If it still doesn't fit, it leaves out its
-least needed columns, and brings them back when there is room again, or when a search or filter
-leaves rows that fit. A column with a button, a tick box, a box to type in or a menu is never
-left out, nor are the ones you act on, such as the status, the due date or what is left to ship.
+Every record is one line, so you can read down a column. Lists fit the screen where they can. When
+a list is too wide (a laptop, or the sidebar open), it first puts the column headings onto two
+lines and cuts long text short, such as a description or a name, ending it in "…": point at it to
+read the whole of it. If it still doesn't fit, it leaves out its least needed columns, and brings
+them back when there is room again, or when a search or filter leaves rows that fit. A column with
+a button, a tick box, a box to type in or a menu is never left out, nor are the ones you act on,
+such as the status, the due date or what is left to ship.
+
+A date, a quantity, an amount, a code or an order, PO or item number is never cut short. When a
+list still has too much to show, it scrolls sideways in its own box: Board to order does on a
+laptop. A customer's own PO of twenty characters or more can be cut, like other text.
+
 Nothing is lost:
 
 - **View** says how many columns are hidden (**View 2 hidden**). Open it and tick a column to show
@@ -62,11 +70,12 @@ Nothing is lost:
 - A table without a **View** button says under it what it left out, with **Show them**.
 - A report leaves columns out on screen only: printing and **Download CSV** keep every column. The
   columns it adds up are the last to go.
-- An amount in US dollars puts its Canadian figure underneath instead of beside it.
+- On a tight list a date leaves out its "in 5 days", and an amount in US dollars the Canadian
+  figure beside it: point at it to read them. On a phone text wraps instead.
 - Folding the sidebar, or a wider window, gives the list room for more columns.
 
 The planning board (its days, or its lane per machine) and the quoting rates' machine table
-still scroll sideways: they have more than fits a laptop. On the week board and the rates table
+always scroll sideways: they have more than fits a laptop. On the week board and the rates table
 the machine column stays in view as they scroll.
 
 ## Scroll through a list

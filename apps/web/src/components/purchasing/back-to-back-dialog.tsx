@@ -612,7 +612,6 @@ function BackToBackLine({
         <Cell label="Sell price" note={sellNote}>
           <PriceInput
             twin={cadTwin(sellIn)}
-            stacked
             aria-label={`Selling price, line ${n}`}
             inputMode="decimal"
             autoComplete="off"
@@ -633,7 +632,6 @@ function BackToBackLine({
         <Cell label="Buy price" note={buyNote} warn={terms === null}>
           <PriceInput
             twin={cadTwin(buyIn)}
-            stacked
             aria-label={`Supplier price, line ${n}`}
             inputMode="decimal"
             autoComplete="off"

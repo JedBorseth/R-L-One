@@ -188,31 +188,23 @@ export const dueState = (dueOn: string | null, today = todayIso()): DueState => 
 export function DueDate({
   dueOn,
   settled = false,
-  stacked = false,
   className,
 }: {
   readonly dueOn: string | null;
   /** Complete or cancelled: show the date without urgency. */
   readonly settled?: boolean;
-  /** Relative phrasing on its own line under the date. */
-  readonly stacked?: boolean;
   readonly className?: string;
 }) {
   if (!dueOn) return <span className="text-muted-foreground">—</span>;
   const state = settled ? "later" : dueState(dueOn);
   return (
-    <span
-      className={cn(
-        "tabular",
-        stacked ? "flex flex-col leading-tight" : "inline-flex items-baseline gap-2",
-        className,
-      )}
-    >
-      <span>{formatDate(dueOn)}</span>
+    <span className={cn("inline-flex items-baseline gap-2 tabular", className)}>
+      <span data-whole="">{formatDate(dueOn)}</span>
       {!settled && (
         <span
+          data-aside="note"
           className={cn(
-            stacked ? "text-[11px]" : "text-xs",
+            "text-xs",
             state === "late" && "text-critical-ink font-medium",
             state === "soon" && "text-warning-ink font-medium",
             state === "later" && "text-muted-foreground",

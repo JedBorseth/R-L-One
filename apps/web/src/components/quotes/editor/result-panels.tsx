@@ -237,7 +237,7 @@ export function SheetsToOrder({
   if (!lines.size) return null;
   return (
     <div className="-mx-5 overflow-x-auto sm:mx-0">
-      <table className="w-full border-separate border-spacing-0 text-sm">
+      <table data-many-lines="" className="w-full border-separate border-spacing-0 text-sm">
         <thead>
           <tr>
             <th className="bg-card sticky left-0 z-10 border-b py-1.5 pr-3 text-left text-xs font-medium text-muted-foreground">

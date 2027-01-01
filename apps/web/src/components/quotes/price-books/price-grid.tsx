@@ -49,7 +49,10 @@ export function PriceGrid({
   let section = "";
   return (
     <div className="overflow-x-auto">
-      <table className={cn("min-w-full border-separate border-spacing-0 text-sm", condensedTable)}>
+      <table
+        data-many-lines=""
+        className={cn("min-w-full border-separate border-spacing-0 text-sm", condensedTable)}
+      >
         <caption className="sr-only">Base prices, {currency} per MSF</caption>
         <thead>
           <tr className="text-muted-foreground text-xs">

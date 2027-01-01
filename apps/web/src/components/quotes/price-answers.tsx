@@ -61,7 +61,7 @@ export function PriceAnswersTable({
   const currency = useQuoteCurrency(quote);
   return (
     <div className="overflow-x-auto rounded-md border">
-      <table className={cn("w-full text-sm", condensedTable)}>
+      <table data-many-lines="" className={cn("w-full text-sm", condensedTable)}>
         <thead className="text-muted-foreground bg-muted/50 text-xs">
           <tr>
             <th className="px-3 py-2 text-left font-medium">Approve</th>
@@ -94,7 +94,6 @@ export function PriceAnswersTable({
                   <PriceInput
                     twin={foreignTwin(currency)}
                     decimals={3}
-                    stacked
                     value={answer.minimum}
                     onChange={(e) => set({ minimum: e.target.value })}
                     disabled={!answer.approved}

@@ -1192,21 +1192,26 @@ export class SalesOrderRepo extends Context.Service<
 
       /** Insert a line on a locked open order and raise its works order. */
       const insertLine = Effect.fn("SalesOrderRepo.insertLine")(function* (input: NewLine) {
-        const next = yield* sql`
-          SELECT coalesce(max(line_no), 0) + 1 AS value FROM sales_order_lines
-          WHERE order_no = ${input.orderNo}
-        `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
+        const [next, [item]] = yield* Effect.all(
+          [
+            sql`
+              SELECT coalesce(max(line_no), 0) + 1 AS value FROM sales_order_lines
+              WHERE order_no = ${input.orderNo}
+            `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie),
+            sql<{ palletPrice: number | null }>`
+              SELECT pallet_price::float8 AS "palletPrice" FROM spec_versions
+              WHERE id = ${input.specVersionId}
+            `.pipe(Effect.orDie),
+          ],
+          { concurrency: "unbounded" },
+        );
         const lineNo = next[0]?.value ?? 1;
         if (lineNo > MAX_LINES) {
           return yield* new ValidationFailed({
             message: `an order holds at most ${MAX_LINES} lines`,
           });
         }
-        const [item] = yield* sql<{ palletPrice: number | null }>`
-          SELECT pallet_price::float8 AS "palletPrice" FROM spec_versions
-          WHERE id = ${input.specVersionId}
-        `.pipe(Effect.orDie);
-        const inserted = yield* sql`
+        const insert = sql`
           INSERT INTO sales_order_lines ${sql.insert({
             order_no: input.orderNo,
             line_no: lineNo,
@@ -1242,9 +1247,13 @@ export class SalesOrderRepo extends Context.Service<
           })}
           RETURNING id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        const makes = input.orderType === "sales_and_works" || input.orderType === "works_only";
+        const [inserted, woNo] = yield* Effect.all(
+          [insert, makes ? sequences.next("job") : Effect.succeed(null)],
+          { concurrency: "unbounded" },
+        );
         const lineId = inserted[0]!.id;
-        if (input.orderType === "sales_and_works" || input.orderType === "works_only") {
-          const woNo = yield* sequences.next("job");
+        if (woNo !== null) {
           yield* jobs.create({
             woNo,
             salesOrderLineId: lineId,
@@ -1479,15 +1488,20 @@ export class SalesOrderRepo extends Context.Service<
         if (shipTo !== undefined && shipTo.deliveryAddressId !== null) {
           yield* checkDeliveryAddress(shipTo.deliveryAddressId, customer.code);
         }
-        const currency: SaleCurrency =
-          existing === null
-            ? yield* orderCurrency(sql, orderNo)
-            : { code: existing.currencyCode, rate: existing.exchangeRate };
-
-        const partId = yield* finishedPart(spec);
-
-        // Priced as the spec's break and the customer's bands stood on the order date.
-        const asOf = yield* orderDateOf(orderNo);
+        // Priced as the spec's break and the customer's bands stood on the order date (`asOf`).
+        const [currency, partId, asOf] = yield* Effect.all(
+          [
+            existing === null
+              ? orderCurrency(sql, orderNo)
+              : Effect.succeed<SaleCurrency>({
+                  code: existing.currencyCode,
+                  rate: existing.exchangeRate,
+                }),
+            finishedPart(spec),
+            orderDateOf(orderNo),
+          ],
+          { concurrency: "unbounded" },
+        );
         // A typed price per area, weight or pallet becomes one per 1,000 pieces.
         const givenUnit = input.priceUnitCode ?? spec.priceUnitCode;
         const pieceUnit = yield* asPieceUnit(sql, givenUnit);
@@ -1503,8 +1517,10 @@ export class SalesOrderRepo extends Context.Service<
             : null;
         const priceUnitCode = converted?.priceUnitCode ?? pieceUnit;
         const typedPrice = converted?.price ?? input.price;
+        // A new order has none of it yet.
         const orderQuantity =
-          chosen?.orderQuantity ?? input.quantity + (yield* onOrder(orderNo, partId));
+          chosen?.orderQuantity ??
+          input.quantity + (existing === null ? 0 : yield* onOrder(orderNo, partId));
         const query = {
           specVersionId: spec.specVersionId,
           customerCode: customer.code,
@@ -1546,16 +1562,21 @@ export class SalesOrderRepo extends Context.Service<
           chosen?.finalPrice,
         );
         const { priced, belowMinimum } = settled;
-        const costPrice = (yield* pricing.cost(spec.specVersionId, input.quantity)) ?? 0;
-
         // The customer's price list for the part starts at the first order's price: the
         // ordering customer's, a stock item's too, so each customer has their own. Until staff
         // set it, it prices repeats only when the item has no break (`OrderPricing.price`).
-        const prices = yield* sql`
-            SELECT id FROM customer_prices
-            WHERE customer_code = ${customer.code} AND part_id = ${partId}
-              AND delivery_address_id IS NULL
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        const [cost, prices] = yield* Effect.all(
+          [
+            pricing.cost(spec.specVersionId, input.quantity),
+            sql`
+              SELECT id FROM customer_prices
+              WHERE customer_code = ${customer.code} AND part_id = ${partId}
+                AND delivery_address_id IS NULL
+            `.pipe(Effect.flatMap(decodeIds), Effect.orDie),
+          ],
+          { concurrency: "unbounded" },
+        );
+        const costPrice = cost ?? 0;
         if (prices.length === 0) {
           // Priced from the break before an approved increase takes effect: the price list
           // starts at today's break price and carries that increase's change, so repeats

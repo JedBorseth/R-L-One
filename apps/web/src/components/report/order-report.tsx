@@ -16,13 +16,13 @@ import {
   SpecLink,
   SupplierLink,
 } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { hasNoPrice, homeValue, NO_PRICE, outstandingValue } from "@/components/purchasing/po-meta";
 import { QueryView } from "@/components/query-view";
 import {
   date,
   formatMoney,
-  formatMoneyIn,
   formatNumber,
   price as formatPrice,
   label,
@@ -398,7 +398,7 @@ export const poColumns = {
     header: "Value",
     priority: 2,
     value: (l) => (hasNoPrice(l) ? NO_PRICE : l.value),
-    cell: (l) => (hasNoPrice(l) ? NO_PRICE : formatMoneyIn(l.value, l)),
+    cell: (l) => (hasNoPrice(l) ? NO_PRICE : moneyIn(l.value, l)),
     numeric: true,
     format: moneyFormat,
     total: homeTotal((l) => l.value),
@@ -412,7 +412,7 @@ export const poColumns = {
       const value = outstandingValue(l);
       return value === null ? null : Math.round(value * 100) / 100;
     },
-    cell: (l) => (hasNoPrice(l) ? NO_PRICE : formatMoneyIn(outstandingValue(l), l)),
+    cell: (l) => (hasNoPrice(l) ? NO_PRICE : moneyIn(outstandingValue(l), l)),
     numeric: true,
     format: moneyFormat,
     total: homeTotal(outstandingValue),
@@ -421,7 +421,7 @@ export const poColumns = {
     header: "Received value",
     priority: 3,
     value: (l) => l.receivedValue,
-    cell: (l) => formatMoneyIn(l.receivedValue, l),
+    cell: (l) => moneyIn(l.receivedValue, l),
     numeric: true,
     format: moneyFormat,
     total: homeTotal((l) => l.receivedValue),

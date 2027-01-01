@@ -315,13 +315,14 @@ const columnsFor = (
         {
           header: "Jobs",
           cell: (o: BoardOrderToPrint) => (
-            <OneLine text={o.jobNos.join(", ")} className="max-w-56">
-              <span className="space-x-2">
-                {o.jobNos.map((no) => (
-                  <JobLink key={no} woNo={no} />
-                ))}
-              </span>
-            </OneLine>
+            <span data-whole="" className="space-x-2" title={o.jobNos.join(", ")}>
+              {o.jobNos.slice(0, 4).map((no) => (
+                <JobLink key={no} woNo={no} />
+              ))}
+              {o.jobNos.length > 4 && (
+                <span className="text-muted-foreground">+{o.jobNos.length - 4}</span>
+              )}
+            </span>
           ),
           priority: 2 as const,
         },

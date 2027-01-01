@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { Panel } from "@/components/app/page";
+import { useSortedRows } from "@/components/data-table/sort-heading";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -67,7 +68,15 @@ export function SupplierOnTimePanel({ today }: { readonly today: string }) {
 function Figures({ figures, today }: { readonly figures: SupplierOnTime; readonly today: string }) {
   const [all, setAll] = useState(false);
   const { thisMonth, lastMonth, suppliers } = figures;
-  const shown = all ? suppliers : suppliers.slice(0, SHOWN);
+  const sort = useSortedRows(suppliers, {
+    Supplier: (s) => s.supplierName,
+    "Lines in": (s) => s.received,
+    "On time": (s) => s.rate,
+    "Avg days late": (s) => s.avgDaysLate,
+    "Avg days to deliver": (s) => s.avgDaysToDeliver,
+    Overdue: (s) => s.overdue,
+  });
+  const shown = all ? sort.rows : sort.rows.slice(0, SHOWN);
   const overdueTo = addDays(today, -1);
   const anyOverdue = suppliers.some((s) => s.overdue > 0);
   return (
@@ -100,14 +109,20 @@ function Figures({ figures, today }: { readonly figures: SupplierOnTime; readonl
         <Table aria-label="Suppliers, worst on time first">
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-0">Supplier</TableHead>
-              <TableHead className="text-right">Lines in</TableHead>
-              <TableHead className="text-right">On time</TableHead>
-              <TableHead className="text-right whitespace-normal">Avg days late</TableHead>
-              <TableHead className={cn("text-right whitespace-normal", !anyOverdue && "pr-0")}>
-                Avg days to deliver
-              </TableHead>
-              {anyOverdue && <TableHead className="pr-0 text-right">Overdue</TableHead>}
+              <TableHead className="pl-0" {...sort.th("Supplier")} />
+              <TableHead className="text-right" {...sort.th("Lines in", true)} />
+              <TableHead className="text-right" {...sort.th("On time", true)} />
+              <TableHead
+                className="text-right whitespace-normal"
+                {...sort.th("Avg days late", true)}
+              />
+              <TableHead
+                className={cn("text-right whitespace-normal", !anyOverdue && "pr-0")}
+                {...sort.th("Avg days to deliver", true)}
+              />
+              {anyOverdue && (
+                <TableHead className="pr-0 text-right" {...sort.th("Overdue", true)} />
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>

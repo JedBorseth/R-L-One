@@ -18,6 +18,7 @@ import { StandardGradesDialog } from "@/components/estimating/standard-grades-di
 import { SupplierPriceDialog } from "@/components/estimating/supplier-price-dialog";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { SupplierLink } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -96,7 +97,7 @@ const supplierColumns = (
     ? [
         {
           header: "Transport",
-          cell: (m: SupplierMaterial) => formatMoneyIn(m.transportCost, buying(m), money),
+          cell: (m: SupplierMaterial) => moneyIn(m.transportCost, buying(m), money),
           sort: (m: SupplierMaterial) => m.transportCost,
           numeric: true,
         },

@@ -275,7 +275,7 @@ function JobPage({
           <BoardStatusProvider>
             <JobsTable
               rows={shown}
-              complete={!list.hasMore}
+              list={list}
               emptyTitle={
                 state.search || state.machine || isFollowing(state.follow)
                   ? "No jobs match"

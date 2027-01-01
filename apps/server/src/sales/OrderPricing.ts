@@ -462,23 +462,34 @@ export class OrderPricing extends Context.Service<
       const options = Effect.fn("OrderPricing.options")(function* (query: PriceQuery) {
         const per = yield* perValue(query.priceUnitCode);
         const quantities = quantitiesOf(query);
-        const priced = yield* Effect.forEach(quantities, (at) =>
-          Effect.gen(function* () {
-            const fromBand = yield* bandPrice(query, per, at);
-            const fromBreak = yield* breakPrice(query, per, at, "atOrBelow");
-            const exact = fromBreak?.row.fromQuantity === at;
-            const own = yield* ownListPrice(query, per, at);
-            return {
-              proposed: own ?? (exact ? fromBreak : fromBand),
-              options: [fromBreak, fromBand].filter((o) => o !== null),
-            };
-          }),
+        const [priced, started] = yield* Effect.all(
+          [
+            Effect.forEach(
+              quantities,
+              (at) =>
+                Effect.all(
+                  [
+                    bandPrice(query, per, at),
+                    breakPrice(query, per, at, "atOrBelow"),
+                    ownListPrice(query, per, at),
+                  ],
+                  { concurrency: "unbounded" },
+                ).pipe(
+                  Effect.map(([fromBand, fromBreak, own]) => ({
+                    proposed: own ?? (fromBreak?.row.fromQuantity === at ? fromBreak : fromBand),
+                    options: [fromBreak, fromBand].filter((o) => o !== null),
+                  })),
+                ),
+              { concurrency: "unbounded" },
+            ),
+            bandPrice(query, per, quantities[0]!, "started"),
+          ],
+          { concurrency: "unbounded" },
         );
         const same = (a: PriceOnFile, b: PriceOnFile) =>
           a.source === b.source && a.row.key === b.row.key && a.row.sub === b.row.sub;
         const together = priced[0]!;
         const near = together.proposed === null ? yield* nearest(query, per, quantities[0]!) : null;
-        const started = yield* bandPrice(query, per, quantities[0]!, "started");
         const all = [...priced.flatMap((p) => p.options), near, started].filter((o) => o !== null);
         return {
           proposed: cheapest([together.proposed ?? near, ...priced.map((p) => p.proposed)]),

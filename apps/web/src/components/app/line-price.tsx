@@ -1,6 +1,7 @@
 import type { PriceCurrency } from "@rl-one/domain";
+import { moneyIn } from "@/components/money-in";
 import { usePriceUnits } from "@/hooks/use-price-units";
-import { formatMoneyIn, linePrice } from "@/lib/format";
+import { linePrice } from "@/lib/format";
 
 /**
  * An order or invoice line's price as its unit is read: 3 decimals each, cents for the rest. In
@@ -20,5 +21,5 @@ export function LinePrice({
   readonly currency: PriceCurrency;
 }) {
   const { perValue } = usePriceUnits();
-  return formatMoneyIn(price, currency, (v) => linePrice(v, charge ? 0 : perValue(unitCode)));
+  return moneyIn(price, currency, (v) => linePrice(v, charge ? 0 : perValue(unitCode)));
 }

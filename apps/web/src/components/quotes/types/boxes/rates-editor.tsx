@@ -185,7 +185,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
       >
         {/* Fifteen figures a machine, each its own box: wider than a laptop, so it scrolls. */}
         <div data-scroll-x="quoting-rates-machines" className="-mx-4 overflow-x-auto px-4">
-          <table className="w-full min-w-[1100px] text-sm">
+          <table data-many-lines="" className="w-full min-w-[1100px] text-sm">
             <thead>
               <tr className="text-muted-foreground text-left text-xs">
                 <th className="bg-card sticky left-0 z-10 py-1 pr-2 font-medium">Machine</th>
@@ -415,7 +415,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
         hint="inches added to each inside dimension, per panel · caliper converts OD ↔ ID"
       >
         <div className="-mx-4 overflow-x-auto px-4">
-          <table className="w-full min-w-[420px] text-sm">
+          <table data-many-lines="" className="w-full min-w-[420px] text-sm">
             <thead>
               <tr className="text-muted-foreground text-left text-xs">
                 <th className="py-1 pr-2 font-medium">Flute</th>

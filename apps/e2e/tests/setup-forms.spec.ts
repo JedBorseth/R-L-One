@@ -484,7 +484,9 @@ test("supplier sheet limits fit a phone, and removing one asks first", async ({
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/setup/sheet-limits");
     await expect(page.getByRole("row").filter({ hasText: code })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Change" }).first()).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Change", exact: true }).first()).toBeInViewport({
+      ratio: 1,
+    });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
     await page.setViewportSize({ width: 1280, height: 720 });

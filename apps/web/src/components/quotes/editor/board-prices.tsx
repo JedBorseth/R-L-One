@@ -455,7 +455,7 @@ function SupplierLadder({
           </Button>
         )}
       </div>
-      <Table className="tabular-nums">
+      <Table data-many-lines="" className="tabular-nums">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead className="text-muted-foreground h-8 px-3 text-xs">Tier</TableHead>
@@ -588,7 +588,7 @@ function UpgradesBySupplier({
         {at ? `, at ${at}` : ""}.
       </p>
       <div className="rounded-lg border">
-        <Table className="tabular-nums">
+        <Table data-many-lines="" className="tabular-nums">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="text-muted-foreground h-8 px-3 text-xs">Option</TableHead>

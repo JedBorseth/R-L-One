@@ -82,6 +82,7 @@ import {
   SpecLink,
   TripLink,
 } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { AmendLineDialog, kitChangeText } from "@/components/orders/amend-line-dialog";
 import { BoardOrderedNotice } from "@/components/orders/board-ordered-notice";
@@ -109,9 +110,11 @@ import { LineDetailsDialog } from "@/components/orders/line-details-dialog";
 import {
   BoardAfterDueNotice,
   componentJobRows,
+  isJobFact,
   jobLabel,
   LatePlanNotice,
   LineJobCell,
+  lineJobFact,
   OrderJobSheetPanel,
   OrderLineJobsProvider,
   showsBoard,
@@ -757,7 +760,10 @@ function DateDue({ on, late }: { readonly on: string; readonly late: boolean }) 
       <span data-whole="" className={cn(late && "text-warning-ink font-medium")}>
         {formatDate(on)}
       </span>
-      <span className={cn("text-xs", late ? "text-warning-ink" : "text-muted-foreground")}>
+      <span
+        data-aside="note"
+        className={cn("text-xs", late ? "text-warning-ink" : "text-muted-foreground")}
+      >
         {formatDue(on)}
       </span>
     </span>
@@ -861,31 +867,31 @@ const lineColumns = lineHelper.columns([
   }),
   lineHelper.display({
     id: "production",
-    header: () => "Production",
+    header: "Production",
     cell: (info) => <LineJobCell lineId={info.row.original.id} fact="production" />,
     meta: { label: "Production", priority: 1 },
   }),
   lineHelper.display({
     id: "made",
-    header: () => "Made",
+    header: "Made",
     cell: (info) => <LineJobCell lineId={info.row.original.id} fact="made" />,
     meta: { label: "Made", align: "right", priority: 2 },
   }),
   lineHelper.display({
     id: "toStock",
-    header: () => "To stock",
+    header: "To stock",
     cell: (info) => <LineJobCell lineId={info.row.original.id} fact="toStock" />,
     meta: { label: "To stock", align: "right", priority: 3 },
   }),
   lineHelper.display({
     id: "jobSheet",
-    header: () => "Job sheet",
+    header: "Job sheet",
     cell: (info) => <LineJobCell lineId={info.row.original.id} fact="jobSheet" />,
     meta: { label: "Job sheet", priority: 2 },
   }),
   lineHelper.display({
     id: "board",
-    header: () => "Board",
+    header: "Board",
     cell: (info) => <LineJobCell lineId={info.row.original.id} fact="board" />,
     meta: { label: "Board", priority: 2 },
   }),
@@ -899,7 +905,7 @@ const lineColumns = lineHelper.columns([
     cell: (info) => {
       const line = info.row.original;
       return (
-        <div className="ml-auto flex w-24 flex-col items-end gap-1 compact:w-16 compact:flex-row-reverse compact:items-center compact:gap-2">
+        <div className="ml-auto flex w-24 flex-row-reverse items-center gap-2 compact:w-16">
           <span className={cn(info.getValue() === 0 && "text-muted-foreground")}>
             {formatInteger(info.getValue())}
           </span>
@@ -935,7 +941,7 @@ const lineColumns = lineHelper.columns([
   lineHelper.accessor("price", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Price" />,
     cell: (info) => (
-      <span className={cn(cellWithNote, "items-end compact:justify-end")}>
+      <span className={cn(cellWithNote, "justify-end")}>
         <span>
           {info.getValue() === null ? "" : "$"}
           <LinePrice
@@ -961,7 +967,7 @@ const lineColumns = lineHelper.columns([
           info.row.original.status === "cancelled" && "text-muted-foreground line-through",
         )}
       >
-        {formatMoneyIn(info.getValue(), info.row.original)}
+        {moneyIn(info.getValue(), info.row.original)}
       </span>
     ),
     meta: { priority: 1, label: "Value", align: "right" },
@@ -1151,7 +1157,13 @@ function LinesPanel({
       plannedTrip: lines.some((l) => l.plannedTrip !== null),
     };
     // By `id`, which a column that can be left out names itself.
-    return lineColumns.filter((column) => shown[column.id ?? ""] ?? true);
+    return lineColumns
+      .filter((column) => shown[column.id ?? ""] ?? true)
+      .map((column) =>
+        isJobFact(column.id)
+          ? lineHelper.accessor(lineJobFact(byLine, column.id), { ...column, id: column.id })
+          : column,
+      );
   }, [lines, jobs, progress, byLine]);
   const table = useDataTable({
     data: lines,
@@ -2032,7 +2044,7 @@ const shipmentColumns = (
             d.invoiceTotal === null
               ? dash
               : // The rate is null on a Canadian dollar invoice.
-                formatMoneyIn(
+                moneyIn(
                   d.invoiceTotal,
                   d.invoiceExchangeRate === null
                     ? HOME_PRICE_CURRENCY
@@ -2069,7 +2081,7 @@ const invoiceColumns: ReadonlyArray<Column<InvoiceSummary>> = [
   { header: "Date", cell: (i) => formatDate(i.invoiceDate), sort: (i) => i.invoiceDate },
   {
     header: "Total",
-    cell: (i) => <span className="font-medium">{formatMoneyIn(signedTotal(i), i)}</span>,
+    cell: (i) => <span className="font-medium">{moneyIn(signedTotal(i), i)}</span>,
     sort: (i) => signedTotal(i),
     numeric: true,
   },

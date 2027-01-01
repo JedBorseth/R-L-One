@@ -63,8 +63,8 @@ before its due date, and is **Late** once that has passed.
 - Lines due before **Shipped from** and still not all shipped are said beside the share: "28 carried
   over from December, still not all shipped". They count against these dates, as they are late today. But
   while they are all there is, as in the first days of a month, there is no percentage.
-- On a narrow screen **Why** goes under the result, and To ship and Call-off are left out first. They
-  still print and are in the CSV; **Show them** under the table brings them back.
+- On a narrow screen To ship and Call-off are left out first, and **Why** is read by pointing at the
+  result. They still print and are in the CSV; **Show them** under the table brings them back.
 - Shipped and still to ship are as they stand today, also when the dates are in the past.
 
 ## Related

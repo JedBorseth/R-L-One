@@ -18,6 +18,7 @@ import { deliverToLabel } from "@/components/despatch/model";
 import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, OrderLink } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
 import { MoveReasonFields, NO_ANSWER } from "@/components/orders/new-date";
 import { Page, Section } from "@/components/page";
@@ -49,7 +50,7 @@ import {
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
 import { type CsvColumn, cents, csvOf, downloadCsv } from "@/lib/csv";
-import { date, dateTime, formatDate, formatMoneyIn, qty, todayIso } from "@/lib/format";
+import { date, dateTime, formatDate, qty, todayIso } from "@/lib/format";
 import { everyRow, wholeListAtom } from "@/lib/paged-list";
 import { boolean, day, followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
@@ -146,7 +147,7 @@ const printColumns = (withValue: boolean): ReadonlyArray<ReportColumn<Despatchab
           header: "Value",
           numeric: true,
           value: (l: DespatchableLine) => l.outstandingValue,
-          cell: (l: DespatchableLine) => formatMoneyIn(l.outstandingValue, l),
+          cell: (l: DespatchableLine) => moneyIn(l.outstandingValue, l),
         } as const,
       ]
     : []),
@@ -427,7 +428,7 @@ function DeliveryRequirementsPage() {
           {
             header: "Value",
             sort: (l: DespatchableLine) => l.outstandingValue,
-            cell: (l: DespatchableLine) => formatMoneyIn(l.outstandingValue, l),
+            cell: (l: DespatchableLine) => moneyIn(l.outstandingValue, l),
             numeric: true,
           },
         ]

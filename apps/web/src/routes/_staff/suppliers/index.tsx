@@ -121,7 +121,6 @@ const columns = columnHelper.columns([
   columnHelper.accessor("phone", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Phone" />,
     cell: (info) => (info.getValue() ? <PhoneNumber value={info.getValue()} /> : <Dash />),
-    enableSorting: false,
     meta: { label: "Phone" },
   }),
   columnHelper.accessor("email", {

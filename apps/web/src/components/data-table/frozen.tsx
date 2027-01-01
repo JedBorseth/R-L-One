@@ -220,6 +220,8 @@ const keepHeadings = (pinned: HTMLElement, scroller: HTMLElement) => {
     clone.appendChild(head.cloneNode(true));
     const widths = document.createElement("colgroup");
     for (const cell of head.rows[head.rows.length - 1]?.cells ?? []) {
+      // A column a report leaves out on screen (but prints) has no place among the others.
+      if (getComputedStyle(cell).display === "none") continue;
       const col = document.createElement("col");
       col.style.width = `${cell.getBoundingClientRect().width}px`;
       widths.appendChild(col);
@@ -228,6 +230,12 @@ const keepHeadings = (pinned: HTMLElement, scroller: HTMLElement) => {
     for (const el of clone.querySelectorAll<HTMLElement>("*")) {
       el.removeAttribute("id");
       if (el.matches("a, button, input")) el.tabIndex = -1;
+    }
+    // Headings on two lines in the list are on two in the copy.
+    for (const name of ["data-fit-tight", "data-fit-asides"]) {
+      const is = scroller.getAttribute(name);
+      if (is === null) copy.removeAttribute(name);
+      else copy.setAttribute(name, is);
     }
     copy.replaceChildren(clone);
     copy.scrollLeft = scroller.scrollLeft;

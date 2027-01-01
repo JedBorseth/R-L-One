@@ -150,7 +150,7 @@ function Recipients({
   return (
     <div className="space-y-2">
       <h3 className="text-sm font-medium">Who is alerted</h3>
-      <Table aria-label="Who each kind of problem alerts">
+      <Table data-own-order="" aria-label="Who each kind of problem alerts">
         <TableHeader>
           <TableRow>
             <TableHead>Problem</TableHead>

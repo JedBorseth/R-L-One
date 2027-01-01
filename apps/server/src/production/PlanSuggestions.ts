@@ -314,8 +314,9 @@ export class PlanSuggestions extends Context.Service<
           job.operations.push(row);
           jobs.set(row.woNo, job);
         }
-        const [neededBefore, partSteps] = yield* Effect.all([
-          sql`
+        const [neededBefore, partSteps] = yield* Effect.all(
+          [
+            sql`
             SELECT w.wo_no AS "woNo", o.machine_code AS "machineCode",
                    o.planned_on::text AS "plannedOn", 0::float8 AS "machineHours"
             FROM works_orders w
@@ -325,7 +326,7 @@ export class PlanSuggestions extends Context.Service<
               ORDER BY f.seq LIMIT 1) o
             WHERE w.wo_no IN ${sql.in([...jobs.keys()])}
           `.pipe(Effect.flatMap(decodeKitSteps)),
-          sql`
+            sql`
             SELECT w.kit_wo_no AS "woNo", o.machine_code AS "machineCode",
                    o.planned_on::text AS "plannedOn", o.hours AS "machineHours"
             FROM works_orders w
@@ -336,7 +337,9 @@ export class PlanSuggestions extends Context.Service<
               ORDER BY o.seq DESC LIMIT 1) o
             WHERE w.kit_wo_no IN ${sql.in([...jobs.keys()])} AND w.status IN ('open', 'in_progress')
           `.pipe(Effect.flatMap(decodeKitSteps)),
-        ]).pipe(Effect.orDie);
+          ],
+          { concurrency: "unbounded" },
+        ).pipe(Effect.orDie);
         const today = businessDate();
         const dates = [
           ...rows.flatMap((r) => (r.plannedOn === null ? [r.dueOn] : [r.dueOn, r.plannedOn])),

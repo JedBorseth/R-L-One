@@ -21,6 +21,7 @@ import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { KeepOpen } from "@/components/keep-open";
 import { SpecKitPanel } from "@/components/kits/spec-kit-panel";
 import { CustomerLink, OrderRef } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { OutdatedLinesPanel } from "@/components/orders/item-version-notices";
 import { LastOrderNote } from "@/components/orders/last-order-note";
 import { isClosedShort, OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
@@ -78,7 +79,6 @@ import {
   formatInteger,
   formatMoney,
   formatMoneyCompact,
-  formatMoneyIn,
   inCad,
 } from "@/lib/format";
 import { onlyParams, recordTab, searchParams } from "@/lib/search-params";
@@ -523,7 +523,7 @@ const historyColumns = lineHelper.columns([
   lineHelper.accessor("despatchedQty", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Shipped" />,
     cell: (info) => (
-      <div className="ml-auto flex w-24 flex-col items-end gap-1 compact:w-20 compact:flex-row-reverse compact:items-center compact:gap-2">
+      <div className="ml-auto flex w-24 flex-row-reverse items-center gap-2 compact:w-20">
         <span className={info.getValue() === 0 ? "text-muted-foreground" : undefined}>
           {formatInteger(info.getValue())}
         </span>
@@ -534,7 +534,7 @@ const historyColumns = lineHelper.columns([
   }),
   lineHelper.accessor("lineValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
-    cell: (info) => formatMoneyIn(info.getValue(), info.row.original),
+    cell: (info) => moneyIn(info.getValue(), info.row.original),
     meta: { label: "Value", align: "right" },
   }),
   lineHelper.accessor("price", {

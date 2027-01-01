@@ -10,6 +10,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useState } from "react";
 import { Panel } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
+import { useSortedRows } from "@/components/data-table/sort-heading";
 import { JobLink, OrderLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { type DatedLine, NewDateDialog } from "@/components/orders/new-date";
@@ -50,12 +51,15 @@ interface RiskRow {
   readonly dueOn: string;
   readonly movableLineId: number | null;
   readonly where: ReactNode;
+  /** What `where` sorts by: a date first, where it has one. */
+  readonly whereBy: string;
   readonly daysLate: number;
 }
 
 const jobRow = (
   job: BriefFinishingLate | BriefLateArrival | BriefOverdueJob,
   where: ReactNode,
+  whereBy: string,
   daysLate: number,
 ): RiskRow => ({
   key: `job-${job.woNo}`,
@@ -66,6 +70,7 @@ const jobRow = (
   dueOn: job.dueOn,
   movableLineId: job.movableLineId ?? null,
   where,
+  whereBy,
   daysLate,
 });
 
@@ -75,13 +80,18 @@ const machineText = (code: string | null) =>
 /** What a job waits for that comes in after the day it runs: "PO 5012, 01/08/27; runs JLP 01/07/27". */
 const arrivalWhere = (job: BriefLateArrival): ReactNode => (
   <>
-    {job.waitsFor === "board" ? "Board" : "Outside work"}
+    <span data-aside={job.poNo === null ? undefined : "note"}>
+      {job.waitsFor === "board" ? "Board" : "Outside work"},{" "}
+    </span>
     {job.poNo !== null && (
       <>
-        , <PurchaseOrderLink poNo={job.poNo}>PO {job.poNo}</PurchaseOrderLink>
+        <PurchaseOrderLink poNo={job.poNo}>PO {job.poNo}</PurchaseOrderLink>,{" "}
       </>
     )}
-    , {formatDate(job.expectedOn)}; runs {job.machineCode} {formatDate(job.plannedOn)}
+    {formatDate(job.expectedOn)}
+    <span data-aside="note">
+      ; runs {job.machineCode} {formatDate(job.plannedOn)}
+    </span>
   </>
 );
 
@@ -111,6 +121,7 @@ const lineRow = (line: BriefLateLine): RiskRow => ({
   dueOn: line.dueOn,
   movableLineId: line.movableLineId,
   where: lineWhere(line),
+  whereBy: line.madeWoNo !== null ? "" : (line.expectedOn ?? "9999"),
   daysLate: line.daysLate,
 });
 
@@ -152,6 +163,7 @@ export function AtRiskPanel({
         jobRow(
           job,
           `${formatDate(job.plannedFinishOn)} on ${job.lastMachineCode}`,
+          job.plannedFinishOn,
           job.daysAfterDue,
         ),
       ),
@@ -161,12 +173,21 @@ export function AtRiskPanel({
     jobs &&
     listOf(
       jobs.overdue,
-      jobs.overdue.rows.map((job) => jobRow(job, machineText(job.nextMachineCode), job.daysLate)),
+      jobs.overdue.rows.map((job) =>
+        jobRow(
+          job,
+          machineText(job.nextMachineCode),
+          machineText(job.nextMachineCode),
+          job.daysLate,
+        ),
+      ),
       jobs.overdueLines,
     );
   const arrivesLate = jobs?.arrivesLate && {
     count: jobs.arrivesLate.count,
-    rows: jobs.arrivesLate.rows.map((job) => jobRow(job, arrivalWhere(job), job.daysLate)),
+    rows: jobs.arrivesLate.rows.map((job) =>
+      jobRow(job, arrivalWhere(job), job.expectedOn, job.daysLate),
+    ),
   };
   if (
     quiet &&
@@ -233,7 +254,14 @@ function RiskList({
   const [all, setAll] = useState(false);
   const [dating, setDating] = useState<DatedLine | null>(null);
   const mayDate = useAccess().canCall("rescheduleDeliveries");
-  const shown = all ? list.rows : list.rows.slice(0, SHOWN);
+  const sort = useSortedRows(list.rows, {
+    "Job or order": (row) => row.name,
+    Customer: (row) => row.customerName,
+    Due: (row) => row.dueOn,
+    [heading]: (row) => row.whereBy,
+    "Late by": (row) => row.daysLate,
+  });
+  const shown = all ? sort.rows : sort.rows.slice(0, SHOWN);
   return (
     <section aria-label={title}>
       <h3 className="mb-1 flex items-baseline gap-2 text-sm font-medium">
@@ -246,11 +274,11 @@ function RiskList({
         <Table aria-label={title} className={condensedTable}>
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-0">Job or order</TableHead>
-              <TableHead className={fillColumn}>Customer</TableHead>
-              <TableHead>Due</TableHead>
-              <TableHead>{heading}</TableHead>
-              <TableHead className="pr-0 text-right">Late by</TableHead>
+              <TableHead className="pl-0" {...sort.th("Job or order")} />
+              <TableHead className={fillColumn} {...sort.th("Customer")} />
+              <TableHead {...sort.th("Due")} />
+              <TableHead {...sort.th(heading)} />
+              <TableHead className="pr-0 text-right" {...sort.th("Late by", true)} />
             </TableRow>
           </TableHeader>
           <TableBody>

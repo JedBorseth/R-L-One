@@ -271,7 +271,6 @@ export function KitPartsToOrder() {
         return (
           <PriceInput
             twin={cadTwin(currency)}
-            stacked
             type="number"
             min={0}
             step="any"

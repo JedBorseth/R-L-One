@@ -46,7 +46,8 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { signedValue } from "@/components/invoices/invoice-meta";
 import { OrderLink } from "@/components/links";
 import { MapLink } from "@/components/map-link";
-import { fillColumn, OneLine, wrapsWithin } from "@/components/one-line";
+import { moneyIn } from "@/components/money-in";
+import { fillColumn, OneLine, oneLineRoom } from "@/components/one-line";
 import { OrderStatusBadge } from "@/components/orders/order-status";
 import { AddressPricesButton } from "@/components/prices/address-prices-dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -56,7 +57,6 @@ import {
   formatDate,
   formatDue,
   formatMoneyCompact,
-  formatMoneyIn,
   formatMonth,
   formatMonthYear,
   formatPlace,
@@ -113,14 +113,13 @@ const Dash = () => <span className="text-muted-foreground/60">—</span>;
 /* -------------------------------------------------------------------------------------------- */
 
 const CustomerPo = ({ po }: { readonly po: string }) =>
-  po ? <span className={wrapsWithin}>{po}</span> : <Dash />;
+  po ? <span className={oneLineRoom}>{po}</span> : <Dash />;
 
 const orderColumnHelper = createDataTableColumns<SalesOrderSummary>();
 const orderColumns = orderColumnHelper.columns([
   orderColumnHelper.accessor("customerPo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
     cell: (info) => <CustomerPo po={info.getValue()} />,
-    enableSorting: false,
   }),
   orderColumnHelper.accessor("orderNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
@@ -158,7 +157,7 @@ const orderColumns = orderColumnHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Outstanding" />,
     cell: (info) => {
       const value = info.getValue();
-      return value !== null && value > 0 ? formatMoneyIn(value, info.row.original) : <Dash />;
+      return value !== null && value > 0 ? moneyIn(value, info.row.original) : <Dash />;
     },
     meta: { align: "right" },
     sortFn: "basic",
@@ -166,7 +165,7 @@ const orderColumns = orderColumnHelper.columns([
   orderColumnHelper.accessor("orderValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
     cell: (info) => (
-      <span className="font-medium">{formatMoneyIn(info.getValue(), info.row.original)}</span>
+      <span className="font-medium">{moneyIn(info.getValue(), info.row.original)}</span>
     ),
     meta: { label: "Value", align: "right", priority: 1 },
     sortFn: "basic",
@@ -307,7 +306,6 @@ const invoiceColumns = invoiceColumnHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
     cell: (info) => <CustomerPo po={info.getValue()} />,
     meta: { label: "Customer PO", priority: 2 },
-    enableSorting: false,
   }),
   invoiceColumnHelper.accessor("salesOrderNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
@@ -322,9 +320,7 @@ const invoiceColumns = invoiceColumnHelper.columns([
     id: "goodsTotal",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Goods" />,
     cell: (info) => (
-      <span className="text-muted-foreground">
-        {formatMoneyIn(info.getValue(), info.row.original)}
-      </span>
+      <span className="text-muted-foreground">{moneyIn(info.getValue(), info.row.original)}</span>
     ),
     meta: { label: "Goods", align: "right", priority: 3 },
     sortFn: "basic",
@@ -333,7 +329,7 @@ const invoiceColumns = invoiceColumnHelper.columns([
     id: "total",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
     cell: (info) => (
-      <span className="font-medium">{formatMoneyIn(info.getValue(), info.row.original)}</span>
+      <span className="font-medium">{moneyIn(info.getValue(), info.row.original)}</span>
     ),
     meta: { align: "right" },
     sortFn: "basic",
@@ -608,7 +604,7 @@ const activityColumns = activityColumnHelper.columns([
       <span className="block whitespace-pre-line">{info.getValue() || <Dash />}</span>
     ),
     // The notes are what the log is read for: they take the room the other columns leave.
-    meta: { wrap: true, cellClassName: "w-full" },
+    meta: { cellClassName: "w-full" },
   }),
   activityColumnHelper.accessor("loggedBy", {
     header: "Logged by",
@@ -930,6 +926,7 @@ const taskColumns = taskColumnHelper.columns([
           <span className="tabular">{formatDate(t.dueOn)}</span>
           {!t.completedAt && (
             <span
+              data-aside="note"
               className={cn(
                 "text-xs",
                 t.dueOn < todayIso() ? "text-critical-ink" : "text-muted-foreground",
@@ -964,7 +961,6 @@ const taskColumns = taskColumnHelper.columns([
           {info.getValue()}
         </OneLine>
       ),
-      enableSorting: false,
       meta: { label: "Notes", cellClassName: fillColumn },
     },
   ),

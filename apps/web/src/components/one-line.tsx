@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
  * With `fill` it takes the room the other columns leave instead, and its own length doesn't widen
  * the table (`contain`): for the one long column of a table, whose `className` is `fillColumn`.
  *
- * `data-whole` keeps a tight table from wrapping it (`data-table/fit.ts`). On paper, where nothing
+ * A table too wide for the screen cuts it further (`data-table/fit.ts`). On paper, where nothing
  * can be hovered, it is written out whole.
  */
 export function OneLine({
@@ -43,16 +43,12 @@ export function OneLine({
   );
 }
 
-/**
- * The class of a reference that can be any length and is read whole (a customer's PO): one line
- * up to 11rem, then onto more lines, so it neither widens its table nor is cut short.
- */
-export const wrapsWithin =
-  "block w-max max-w-44 whitespace-normal wrap-break-word print:w-auto print:max-w-none";
-
 /** Cut short on screen, written out on paper. */
 export const cutShort =
   "truncate print:max-w-none print:overflow-visible print:whitespace-normal! print:[contain:none]";
+
+/** The class of a reference that can be any length (a customer's PO), on one line and cut short. */
+export const oneLineRoom = `block max-w-44 ${cutShort}`;
 
 /** The `className` of the column that holds a `OneLine fill`. */
 export const fillColumn = "w-full";

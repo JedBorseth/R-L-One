@@ -165,7 +165,6 @@ function CodesPage() {
           header: "Note text",
           cell: (c) => <span className="whitespace-pre-line">{c.description || "—"}</span>,
           sort: (c) => c.description,
-          wrap: true,
         }
       : {
           header: "Description",

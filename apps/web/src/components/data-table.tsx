@@ -1,11 +1,5 @@
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  ChevronsUpDownIcon,
-} from "lucide-react";
-import { Fragment, type ReactNode, useContext, useMemo, useRef, useState } from "react";
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { csvColumnsOf, ListRows } from "@/components/data-table/export-context";
 import { ExportRowsButton } from "@/components/data-table/export-csv-button";
 import { actedOn, useFitColumns, useFitToWidth } from "@/components/data-table/fit";
@@ -16,6 +10,14 @@ import {
   clickableRowProps,
   followLinkIn,
 } from "@/components/data-table/row-click";
+import { sortableWords, wordsIn } from "@/components/data-table/sort-by-cell";
+import {
+  ariaSort,
+  SortHeading,
+  type SortValue,
+  sortRows,
+  useSorting,
+} from "@/components/data-table/sort-heading";
 import { Button } from "@/components/ui/button";
 import type { CsvColumn, CsvValue } from "@/lib/csv";
 import { firstRows } from "@/lib/first-rows";
@@ -35,19 +37,18 @@ export interface Column<T> {
   priority?: 0 | 1 | 2 | 3;
   /** Never left out, in a table that sets no priorities, which otherwise leaves out from the right. */
   keep?: boolean;
-  /** Long text (a description, a name): wraps onto more lines rather than widen the table. */
-  wrap?: boolean;
   /** Only the heading wraps, onto two lines: for a narrow column of figures with a long name. */
   wrapHeading?: boolean;
   /** What the column means, shown when the heading is pointed at. */
   hint?: string;
   /**
-   * What the column sorts by: its heading becomes a button that sorts the rows, once the table
-   * has every row there is (in `PagedView`, not while the server has more to send). Empty values
-   * come last either way. Not used with `groupBy`, whose order is the groups'. An instant is
-   * given as it is, so the file of a table with `exportAs` has its date and time.
+   * What the column sorts by, when that is not what its cell says (`sortableWords`). Every heading
+   * with words sorts the rows; `null` is for the rare one that makes no sense to sort by. Empty
+   * values come last either way. With `groupBy` the rows sort within their groups. In `PagedView`
+   * the rows still to come are loaded first. An instant is given as it is, so the file of a table
+   * with `exportAs` has its date and time.
    */
-  sort?: (row: T) => string | number | Date | null | undefined;
+  sort?: ((row: T) => SortValue) | null;
   /**
    * For a column the server sorts the whole list by, so it can be sorted while there are more
    * rows to come: how the rows are sorted now, and what its heading does.
@@ -83,67 +84,18 @@ export const columnIds = (columns: ReadonlyArray<{ readonly header: ReactNode }>
   });
 };
 
-interface Sorting {
-  /** The column's name (`columnIds`). */
-  readonly column: string;
-  readonly desc: boolean;
-}
-
-/** An instant as a number, to sort by. */
-const sortable = (value: string | number | Date | null | undefined) =>
-  value instanceof Date ? value.getTime() : value;
-
-const sortText = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
-
-/** The rows in the order of `by`, those with nothing in the column last. */
-const sortRows = <T,>(
-  rows: ReadonlyArray<T>,
-  by: NonNullable<Column<T>["sort"]>,
-  desc: boolean,
-): ReadonlyArray<T> => {
-  const blank = (v: unknown) => v === null || v === undefined || v === "";
-  return rows
-    .map((row) => ({ row, value: sortable(by(row)) }))
-    .sort((a, b) => {
-      if (blank(a.value) || blank(b.value)) return Number(blank(a.value)) - Number(blank(b.value));
-      const order =
-        typeof a.value === "number" && typeof b.value === "number"
-          ? a.value - b.value
-          : sortText.compare(String(a.value), String(b.value));
-      return desc ? -order : order;
-    })
-    .map(({ row }) => row);
+/** What `column` sorts by: its own `sort`, else what it writes to a file, else what its cell says. */
+const sortOf = <T,>(column: Column<T>): ((row: T) => SortValue) => {
+  if (column.sort) return column.sort;
+  const { csv, cell, numeric } = column;
+  if (typeof csv === "function") {
+    return (row) => {
+      const value = csv(row);
+      return typeof value === "boolean" ? Number(value) : value;
+    };
+  }
+  return (row) => sortableWords(wordsIn(cell(row)), numeric);
 };
-
-/** A heading that sorts: up, then down, then back to the order the rows came in. */
-function SortHeading({
-  children,
-  sorted,
-  right,
-  onSort,
-}: {
-  readonly children: ReactNode;
-  readonly sorted: "asc" | "desc" | undefined;
-  readonly right: boolean | undefined;
-  readonly onSort: () => void;
-}) {
-  const Icon =
-    sorted === "asc" ? ArrowUpIcon : sorted === "desc" ? ArrowDownIcon : ChevronsUpDownIcon;
-  return (
-    <button
-      type="button"
-      onClick={onSort}
-      className={cn(
-        "hover:text-foreground -mx-1.5 inline-flex h-7 items-center gap-1 rounded px-1.5 transition-colors compact:h-6",
-        sorted && "text-foreground",
-        right && "flex-row-reverse",
-      )}
-    >
-      {children}
-      <Icon className={cn("size-3.5 print:hidden", !sorted && "opacity-40")} />
-    </button>
-  );
-}
 
 const followFirstLink = followLinkIn("a[href]");
 
@@ -247,39 +199,45 @@ export function DataTable<T>({
   /** The file's columns, where the table shows its rows another way (one cell on a phone). */
   exportColumns?: ReadonlyArray<Column<T>>;
 }) {
-  const [sorting, setSorting] = useState<Sorting | undefined>(undefined);
+  const sorts = useSorting();
+  const { sorting } = sorts;
   /** Rows somebody opened, or closed where they start open. */
   const [toggled, setToggled] = useState<ReadonlySet<string | number>>(new Set());
   const moreToCome = useContext(MoreRowsToCome);
   const list = useContext(ListRows);
-  const canSort = !moreToCome && !groupBy;
+  // With rows still to come a heading loads them first, where the view can.
+  const canSort = !moreToCome || list.loadAll !== undefined;
   const ids = columnIds(all);
   const idOf = (i: number) => ids[i] ?? String(i);
-  const sortBy = sorting && canSort ? all[ids.indexOf(sorting.column)]?.sort : undefined;
+  const sortColumn = sorting && canSort ? all[ids.indexOf(sorting.column)] : undefined;
+  const { loadAll } = list;
+  const waiting = sortColumn !== undefined && moreToCome;
+  useEffect(() => {
+    if (waiting) loadAll?.();
+  }, [waiting, loadAll]);
   const rows = useMemo(
-    () => (sortBy && sorting ? sortRows(given, sortBy, sorting.desc) : given),
+    () => {
+      if (!sortColumn || !sorting || moreToCome) return given;
+      const by = sortOf(sortColumn);
+      return groups(given, groupBy?.key).flatMap((g) => sortRows(g.rows, by, sorting.desc));
+    },
     // The columns are often made anew each render: which one sorts is what counts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [given, sorting, sortBy === undefined],
+    [given, sorting, sortColumn === undefined, moreToCome],
   );
   const serverSortOf = (column: Column<T>) =>
-    sortBy === undefined ? column.serverSort : undefined;
+    sortColumn === undefined ? column.serverSort : undefined;
+  // A table that is filled in keeps its order while somebody types, unless the page says what by.
   const canSortBy = (column: Column<T>) =>
-    column.serverSort !== undefined || (column.sort !== undefined && canSort);
-  const sortedAs = (column: string) =>
-    sortBy === undefined || sorting?.column !== column
-      ? undefined
-      : sorting.desc
-        ? ("desc" as const)
-        : ("asc" as const);
-  const nextSort = (column: string) =>
-    setSorting((now) =>
-      now?.column !== column
-        ? { column, desc: false }
-        : now.desc
-          ? undefined
-          : { column, desc: true },
-    );
+    column.serverSort !== undefined ||
+    (canSort &&
+      column.sort !== null &&
+      (column.sort !== undefined ||
+        (!drawAll &&
+          given.length > 1 &&
+          typeof column.header === "string" &&
+          column.header.trim() !== "")));
+  const sortedAs = (column: string) => (sortColumn === undefined ? undefined : sorts.by(column));
   const instance = useRef({});
   const scroller = useRef<HTMLDivElement>(null);
   const fit = useFitColumns(instance.current);
@@ -345,12 +303,7 @@ export function DataTable<T>({
                   .filter((header) => typeof header === "string")
                   .join(", ")}
               </span>
-              <Button
-                variant="link"
-                size="sm"
-                className="h-auto p-0 text-xs"
-                onClick={() => fit.keep(leftOut.map(idOf))}
-              >
+              <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={fit.keepAll}>
                 Show them
               </Button>
             </p>
@@ -381,19 +334,15 @@ export function DataTable<T>({
                   key={id}
                   data-col={id}
                   title={column.hint}
+                  data-no-sort={column.sort === null || undefined}
                   aria-sort={
                     canSortBy(column)
-                      ? {
-                          asc: "ascending" as const,
-                          desc: "descending" as const,
-                          none: "none" as const,
-                        }[sortedAs(id) ?? serverSortOf(column)?.sorted ?? "none"]
+                      ? ariaSort(sortedAs(id) ?? serverSortOf(column)?.sorted)
                       : undefined
                   }
                   className={cn(
                     "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-left text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:bg-muted compact:text-foreground/75 compact:first:rounded-l-none compact:last:rounded-r-none",
                     column.numeric && "text-right",
-                    column.wrap && "whitespace-normal",
                     column.wrapHeading &&
                       "leading-tight whitespace-normal [&_button]:h-auto [&_button]:py-0.5 [&_button]:text-inherit",
                     leftOutClass(i, true),
@@ -404,11 +353,12 @@ export function DataTable<T>({
                     <SortHeading
                       sorted={sortedAs(id) ?? serverSortOf(column)?.sorted}
                       right={column.numeric}
+                      waiting={waiting && sorting?.column === id}
                       onSort={() => {
-                        if (column.serverSort === undefined) return nextSort(id);
-                        setSorting(undefined);
+                        if (column.serverSort === undefined) return sorts.next(id);
+                        sorts.clear();
                         // Sorted by another column, this one first goes back to the list's order.
-                        if (sortBy === undefined) column.serverSort.onSort();
+                        if (sortColumn === undefined) column.serverSort.onSort();
                       }}
                     >
                       {column.header}
@@ -488,7 +438,6 @@ export function DataTable<T>({
                           className={cn(
                             "border-border/70 h-(--row-h) border-b px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:first:border-l",
                             column.numeric && "text-right tabular",
-                            column.wrap && "min-w-32 whitespace-normal",
                             leftOutClass(i),
                             column.className,
                           )}

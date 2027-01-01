@@ -15,6 +15,7 @@ import {
 import { PostingTotalsView } from "@/components/finance/posting-totals";
 import { ExportSupplierInvoicesButton } from "@/components/finance/supplier-invoice-export";
 import { PurchaseOrderLink } from "@/components/links";
+import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
@@ -36,7 +37,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { date, formatInteger, formatMoneyIn, formatTotalIn } from "@/lib/format";
+import { date, formatInteger, formatTotalIn } from "@/lib/format";
 import { boolean, day, literal, searchParams, string } from "@/lib/search-params";
 import {
   type PurchaseInvoicesFilter,
@@ -90,8 +91,8 @@ const columns: ReadonlyArray<Column<PurchaseInvoiceSummary>> = [
         date(i.invoiceDate)
       ) : (
         <span title="It came in after its own month was closed">
-          {date(i.invoiceDate)}
-          <span className="text-muted-foreground block text-xs">
+          {date(i.invoiceDate)}{" "}
+          <span data-aside="note" className="text-muted-foreground text-xs">
             counted {date(i.accountingDate)}
           </span>
         </span>
@@ -128,26 +129,26 @@ const columns: ReadonlyArray<Column<PurchaseInvoiceSummary>> = [
   {
     header: "Before tax",
     priority: 2,
-    cell: (i) => formatMoneyIn(i.total, i),
+    cell: (i) => moneyIn(i.total, i),
     numeric: true,
     sort: (i) => i.total,
   },
   {
     header: "Tax",
     priority: 2,
-    cell: (i) => formatMoneyIn(i.tax, i),
+    cell: (i) => moneyIn(i.tax, i),
     numeric: true,
     sort: (i) => i.tax,
   },
   {
     header: "Total",
-    cell: (i) => formatMoneyIn(i.payable, i),
+    cell: (i) => moneyIn(i.payable, i),
     numeric: true,
     sort: (i) => i.payable,
   },
   {
     header: "Variance",
-    cell: (i) => (Math.abs(i.variance) >= 0.005 ? formatMoneyIn(i.variance, i) : ""),
+    cell: (i) => (Math.abs(i.variance) >= 0.005 ? moneyIn(i.variance, i) : ""),
     numeric: true,
     sort: (i) => i.variance,
   },

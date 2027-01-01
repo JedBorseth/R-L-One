@@ -27,6 +27,7 @@ import {
 } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -269,6 +270,33 @@ const quoteFor = (
     });
     return { quote: saved, customerCode };
   }).pipe(Effect.orDie);
+
+/** Runs `effect` in a transaction, counting its trips to the database and its statements. */
+const countTrips =
+  (sql: SqlClient.SqlClient) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.gen(function* () {
+      const [connection, depth] = Option.getOrThrow(
+        yield* Effect.serviceOption(sql.transactionService),
+      );
+      const count = { trips: 0, statements: 0 };
+      const counting: typeof connection = Object.assign(Object.create(connection), {
+        execute: (...of: Parameters<typeof connection.execute>) => {
+          count.trips++;
+          count.statements++;
+          return connection.execute(...of);
+        },
+        executeBatch: (statements: Parameters<NonNullable<typeof connection.executeBatch>>[0]) => {
+          count.trips++;
+          count.statements += statements.length;
+          return connection.executeBatch!(statements);
+        },
+      });
+      const result = yield* effect.pipe(
+        Effect.provideService(sql.transactionService, [counting, depth]),
+      );
+      return { result, ...count };
+    }).pipe(sql.withTransaction);
 
 /** A style's number and flute. */
 const styleOf = (id: number | null) =>
@@ -1445,6 +1473,36 @@ export const quoteConversionSuite = () =>
           expect(line.currencyCode).toBe("USD");
           expect(line.lineValue! / line.quantity).toBeCloseTo(roundUnitPrice(cad / 1.25), 3);
         }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "takes few trips to the database, each of which is 60 ms from the worker",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          yield* material(`${grade} C`, [mill]);
+          yield* withQuoting({ gluing: yield* machine })(
+            Effect.gen(function* () {
+              const { quote } = yield* quoteFor("slotted", (d) => ({
+                ...(d as object),
+                board: quoteBoard(grade, book),
+                machines: { gluing: true },
+              }));
+              const { result, trips, statements } = yield* countTrips(sql)(
+                quotes.convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } }),
+              );
+              expect(result.salesOrderNo).not.toBeNull();
+              // 109 statements, savepoints aside, each took a trip of its own before `fewerTrips`.
+              expect(statements).toBeGreaterThan(90);
+              expect(trips).toBeLessThanOrEqual(48);
+            }),
+          );
+        }),
       60_000,
     );
 

@@ -23,7 +23,7 @@ import { printTable } from "@/components/report/report-print";
 import { DeliveryBoardView } from "@/components/trips/delivery-board";
 import { DeliveryTagsButton } from "@/components/trips/delivery-card-tags";
 import { DeliveryTripsTab } from "@/components/trips/delivery-trips-tab";
-import { onScreen, scheduleColumns } from "@/components/trips/schedule";
+import { scheduleColumns } from "@/components/trips/schedule";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -369,7 +369,7 @@ function ScheduleTable({
     <ReportTable
       label="Delivery schedule"
       rows={rows}
-      columns={onScreen(scheduleColumns(trips, comments, canShip))}
+      columns={scheduleColumns(trips, comments, canShip)}
       rowKey={scheduleKey}
       rowProps={(r) =>
         // A post code's colour is the truck's: it stays, and the star alone says starred.
