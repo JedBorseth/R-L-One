@@ -104,7 +104,7 @@ Setup and reports:
 - [Transport setup](transport-setup.md), [set up a driver](set-up-a-driver.md),
   [freight setup](freight-setup.md).
 - [Outstanding orders](outstanding-orders.md), [by customer](outstanding-orders-by-customer.md),
-  [orders due](orders-due.md).
+  [orders due](orders-due.md), [on-time shipping](report-on-time-shipping.md).
 
 ## Words
 

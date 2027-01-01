@@ -265,4 +265,13 @@ test("a PO and a line nobody has priced say No price, not $0.00", async ({ page,
   // Nothing has come yet, which is $0.00 whatever the price.
   await expect(row(none).getByText("No price")).toHaveCount(2);
   await expect(row("ZZ tape 1").filter({ hasText: String(some) })).toContainText("$200.00");
+
+  // The PO's own page says the same.
+  await page.goto(`/purchasing/${some}`);
+  await expect(row("ZZ tape 2")).toContainText("No price", { timeout: 30_000 });
+  await expect(row("ZZ tape 1")).toContainText("$20.00");
+  await expect(page.getByText("1 line with no price left out")).toBeVisible();
+  await page.goto(`/purchasing/${none}`);
+  await expect(row("ZZ tape 1")).toContainText("No price", { timeout: 30_000 });
+  await expect(page.getByText("No price for what is to come")).toBeVisible();
 });

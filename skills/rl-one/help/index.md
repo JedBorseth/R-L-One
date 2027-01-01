@@ -322,6 +322,7 @@ README: what the area is for, its screens and its words.
 - [Invoices](despatch-finance/invoices.md): The invoice register, with what accounts still has to issue or post to QuickBooks, monthly figures and the batch actions.
 - [Issue and post invoices](despatch-finance/issue-and-post-invoices.md): Mark checked invoices as issued, record when they were sent to the customer, then mark them posted once keyed into QuickBooks, with the export file.
 - [Not delivered (a load that came back)](despatch-finance/not-delivered.md): Record that a load couldn't be delivered and came back, with why, then put its BOL on another trip.
+- [On-time shipping](despatch-finance/report-on-time-shipping.md): Every delivery the dashboard's on-time figure counts, whether it was on time, late, not delivered or late and not all shipped.
 - [Orders due](despatch-finance/orders-due.md): What open orders still have to deliver, late and week by week, by customer, item or machine.
 - [Outstanding orders by customer](despatch-finance/outstanding-orders-by-customer.md): Each customer's open order lines, totalled per customer, by outstanding value or free stock.
 - [Outstanding orders report](despatch-finance/outstanding-orders.md): Open order lines with quantity still to ship, with the free finished stock of each part, to print or download.

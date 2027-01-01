@@ -28,6 +28,7 @@ export const SummaryHandlers = SummaryRpcs.toLayer(
         Effect.gen(function* () {
           return redactMorningNumbers(yield* CurrentUser, yield* morning.get(input));
         }),
+      onTimeDeliveries: (input) => morning.onTime(input),
       supplierOnTime: (input) => suppliers.get(input),
       ordersByStage: (input) => stages.get(input),
       listFollowedLines: (input) => CurrentUser.use((user) => followed.list(user, input)),

@@ -73,7 +73,7 @@ function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly 
           label="On-time shipping"
           period="this week"
           icon={TruckIcon}
-          link={{ to: "/despatches", search: { view: "lines", from: onTime.week.from, to: today } }}
+          link={{ to: "/reports/on-time-shipping", search: { from: onTime.week.from, to: today } }}
           value={onTime.week.rate === null ? "—" : formatPercent(onTime.week.rate)}
           warn={onTime.week.rate !== null && onTime.week.rate < WARN_BELOW}
         >
