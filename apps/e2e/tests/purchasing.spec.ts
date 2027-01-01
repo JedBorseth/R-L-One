@@ -78,6 +78,26 @@ test("lists purchase orders and opens one", async ({ page, request }) => {
   await expect(page.getByText("Nothing received yet")).toBeVisible();
 });
 
+test("the overdue tile counts the lines its link opens", async ({ page, request }) => {
+  test.slow();
+  await createOrder(request);
+  // Other tests order and receive too: try again when one did between the two readings.
+  await expect(async () => {
+    await page.goto("/purchasing");
+    const tile = page.locator("section").filter({
+      has: page.getByText("Overdue lines", { exact: true }),
+    });
+    const link = tile.getByRole("link", { name: /chase suppliers/ });
+    await expect(link).toBeVisible({ timeout: 30_000 });
+    const shown = /Overdue lines\s*([\d,]+)/.exec(await tile.innerText())?.[1]?.replace(",", "");
+    await link.click();
+    await expect(page.getByTestId("chase-totals")).toHaveText(
+      new RegExp(`^${shown} lines? · ${shown} overdue$`),
+      { timeout: 10_000 },
+    );
+  }).toPass({ timeout: 120_000 });
+});
+
 test("receives goods against a purchase order", async ({ page, request }) => {
   const { poNo } = await createOrder(request);
 

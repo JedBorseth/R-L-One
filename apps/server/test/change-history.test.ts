@@ -126,6 +126,36 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
     }),
   );
 
+  it.effect("gives the reason typed on an order line's change, and codes as words", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const { specNo } = yield* fixtures.spec(yield* fixtures.customer());
+      const { order, line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 1000,
+        dueOn: "2071-01-05" as IsoDate,
+      });
+      yield* client.amendOrderLine({
+        lineId: line.id,
+        priceOption: "set",
+        price: 1.25,
+        note: "ZZ agreed by phone",
+      });
+      const { entries } = yield* client.listRecordHistory({
+        kind: "salesOrder",
+        key: String(order.orderNo),
+      });
+      const changed = entries.find((e) => e.table === "sales_order_lines" && e.action === "update");
+      expect(changed?.fields).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ field: "price", after: "1.25" }),
+          expect.objectContaining({ field: "price_source", after: "typed by hand" }),
+          expect.objectContaining({ field: "amendment_reason", after: "ZZ agreed by phone" }),
+        ]),
+      );
+    }),
+  );
+
   it.effect("pages newest first", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);

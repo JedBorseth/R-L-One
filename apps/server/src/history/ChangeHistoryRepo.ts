@@ -64,6 +64,7 @@ const Row = Schema.Struct({
   actorName: Schema.NullOr(Schema.String),
   viaAi: Schema.Boolean,
   changes: Schema.Record(Schema.String, Schema.Tuple([Schema.Unknown, Schema.Unknown])),
+  reason: Schema.NullOr(Schema.String),
 });
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row));
 
@@ -100,6 +101,22 @@ const settingText = (value: unknown): string =>
     ? `(${settingsText(value)})`
     : (formatHistoryValue("", value) ?? "none");
 
+/** Where an order line's price came from (`PriceSource`), as its screen says it. */
+const PRICE_SOURCES: Readonly<Record<string, string>> = {
+  break: "price break",
+  band: "price band",
+  manual: "typed by hand",
+};
+/** A status or choice kept as a code: "on_stop" reads "on stop". */
+const codeWords = (field: string, value: string): string =>
+  field === "price_source"
+    ? (PRICE_SOURCES[value] ?? value)
+    : /^[a-z]+(_[a-z]+)+$/.test(value) && !TYPED_NAMES.has(field)
+      ? value.replaceAll("_", " ")
+      : value;
+/** Text somebody typed or a file came with, which keeps its underscores. */
+const TYPED_NAMES: ReadonlySet<string> = new Set(["file_name", "source_path", "body", "note"]);
+
 /** A recorded value written out: inches for sixteenths, Yes/No, lists joined. */
 export const formatHistoryValue = (field: string, value: unknown): string | null => {
   if (value === null || value === undefined) return null;
@@ -109,7 +126,7 @@ export const formatHistoryValue = (field: string, value: unknown): string | null
     if (field.endsWith("_16ths")) return `${inchesText(value / 16)}"`;
     return String(field === "price_each" ? shownPriceEach(value, 1000) : value);
   }
-  if (typeof value === "string") return value === "" ? null : value;
+  if (typeof value === "string") return value === "" ? null : codeWords(field, value);
   if (Array.isArray(value)) {
     const items = value.map((v) => formatHistoryValue(field, v)).filter((v) => v !== null);
     return items.length === 0 ? null : items.join(", ");
@@ -237,7 +254,12 @@ export class ChangeHistoryRepo extends Context.Service<
         const rows = yield* sql`
           SELECT h.id::float8 AS id, h.at, h.action, h.table_name AS "table",
                  h.record_id AS "recordId", h.label, h.actor AS "actorId",
-                 u.name AS "actorName", h.via_ai AS "viaAi", h.changes, t.label_column AS "labelColumn"
+                 u.name AS "actorName", h.via_ai AS "viaAi", h.changes, t.label_column AS "labelColumn",
+                 -- The reason typed on an order line's amendment, saved in the same transaction.
+                 CASE WHEN h.table_name = 'sales_order_lines' AND h.action = 'update' THEN (
+                   SELECT nullif(btrim(a.note), '') FROM sales_order_line_amendments a
+                   WHERE a.sales_order_line_id = h.record_id::int AND a.amended_at = h.at
+                   ORDER BY a.id DESC LIMIT 1) END AS reason
           FROM change_history h
           LEFT JOIN change_history_tables t ON t.table_name = h.table_name
           LEFT JOIN auth_user u ON u.id = h.actor
@@ -340,7 +362,17 @@ export class ChangeHistoryRepo extends Context.Service<
                       after: hidden ? null : value(field, after),
                       hidden,
                     });
-                  }),
+                  })
+                  .concat(
+                    row.reason === null
+                      ? []
+                      : new FieldChange({
+                          field: "amendment_reason",
+                          hidden: false,
+                          before: null,
+                          after: value("amendment_reason", row.reason),
+                        }),
+                  ),
               }),
           ),
           nextBefore: rows.length > limit ? page[page.length - 1]!.id : null,

@@ -6,8 +6,8 @@ import { JobLink, PurchaseOrderLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import { codeOf, OrderReportPage, rangeText } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
+import { noExchangeRateNotes } from "@/components/report/report-notes";
 import { ReportFigure } from "@/components/report/stock-report";
-import { ReportWarning } from "@/components/report/valuation-notes";
 import { date, formatMoney, formatNumber, todayIso } from "@/lib/format";
 import { day, literal, searchParams, string } from "@/lib/search-params";
 import { purchaseVariancesAtom } from "@/rpc/supplier-invoices";
@@ -159,17 +159,9 @@ function DifferenceFigures({ rows }: { readonly rows: ReadonlyArray<PurchaseVari
   );
 }
 
-/** What the C$ total leaves out. */
-function NoRateNote({ rows }: { readonly rows: ReadonlyArray<PurchaseVariance> }) {
-  const without = rows.filter((r) => r.homeDifference === null).length;
-  if (without === 0) return null;
-  return (
-    <ReportWarning>
-      {without === 1 ? "1 line is" : `${formatNumber(without)} lines are`} in another currency with
-      no exchange rate: not in the C$ totals. Enter the rate on the purchase order.
-    </ReportWarning>
-  );
-}
+/** What the C$ totals leave out. */
+const differenceNotes = (rows: ReadonlyArray<PurchaseVariance>) =>
+  noExchangeRateNotes(rows.filter((r) => r.homeDifference === null).length, ["line", "lines"]);
 
 /** What suppliers billed off the PO price, and extra charges, over invoice dates. */
 function SupplierPriceDifferencesPage() {
@@ -191,14 +183,10 @@ function SupplierPriceDifferencesPage() {
       atom={atom}
       summary={
         <QueryView atom={atom} loading={null}>
-          {(rows) => (
-            <div className="space-y-3">
-              <DifferenceFigures rows={rows} />
-              <NoRateNote rows={rows} />
-            </div>
-          )}
+          {(rows) => <DifferenceFigures rows={rows} />}
         </QueryView>
       }
+      notes={differenceNotes}
       columns={columns}
       rowKey={(r) => String(r.id)}
       groupBy={groupBy[by]}

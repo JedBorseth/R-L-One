@@ -61,6 +61,8 @@ The full order is in
 - **History** at the top lists every change made here, by whom, with the old values
   ([A record's History](record-history.md)).
 - A code that has been retired shows "(retired)" and counts as not set. Pick another.
+- A customer or address whose own code is retired is still taxed at it. Its page and its pending invoices
+  say so, until you pick another.
 
 ## Coming from the old system
 

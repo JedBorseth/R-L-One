@@ -138,10 +138,15 @@ The owner's daily figures, under the work queues:
 
 - **On-time shipping**, this week and this month: deliveries shipped on or before their due date
   ("3 of 4 on or before due"). When we moved a date, the day first promised counts, not the new
-  one, unless the customer asked for it or the first date was a mistake.
+  one, unless the customer asked for it or the first date was a mistake. A delivery that is late now
+  and not all shipped counts as late too, however old, by the date it is due now. It opens the lines
+  shipped this week.
 - **Downtime** this week, with the top reason and the machine with most down hours.
-- **Quotes won** this week and this month, and their value.
-- **Efficiency**, last seven days: standard hours over hours booked on finished job steps.
+- **Quotes won** this week and this month, and their value. It opens the quotes the customer accepted
+  this week.
+- **Efficiency**, last seven days: standard hours over hours booked. It is the total of the
+  [Production efficiency](../production/report-production-efficiency.md) report for the same days, which
+  it opens: steps with no run speed or no hours booked are left out.
 - **Revenue per labour hour**, month to date, against the target an admin sets on
   [Company details](company-details.md) ("No target set" until then).
 - **Redo material**, this week and this month: what the material issued to jobs that make goods

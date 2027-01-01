@@ -26,25 +26,33 @@ const yesterday = addDays(today, -1);
 const makeClient = RpcTest.makeClient(RlOneRpcs);
 type Client = Effect.Success<typeof makeClient>;
 
-interface Page {
-  readonly rows: ReadonlyArray<unknown>;
+interface Page<A> {
+  readonly rows: ReadonlyArray<A>;
   readonly next: string | null;
 }
 
-/** Rows of a list that comes a page at a time, to its last page. */
-const pages = <E, R>(
-  page: (at: { readonly after?: string; readonly limit: number }) => Effect.Effect<Page, E, R>,
+/** Every row of a list that comes a page at a time. */
+const whole = <A, E, R>(
+  page: (at: { readonly after?: string; readonly limit: number }) => Effect.Effect<Page<A>, E, R>,
 ) =>
   Effect.gen(function* () {
-    let count = 0;
+    const all: Array<A> = [];
     let after: string | null = null;
     do {
-      const got: Page = yield* page({ ...(after === null ? {} : { after }), limit: 100 });
-      count += got.rows.length;
+      const got: Page<A> = yield* page({ ...(after === null ? {} : { after }), limit: 100 });
+      all.push(...got.rows);
       after = got.next;
     } while (after !== null);
-    return count;
+    return all;
   });
+
+/** How many rows such a list has. */
+const pages = <E, R>(
+  page: (at: {
+    readonly after?: string;
+    readonly limit: number;
+  }) => Effect.Effect<Page<unknown>, E, R>,
+) => Effect.map(whole(page), (all) => all.length);
 
 const rows = <E, R>(list: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
   Effect.map(list, (all) => all.length);
@@ -251,6 +259,41 @@ layer(testLayer(RpcHandlers), { timeout: "60 seconds" })("dashboard numbers", (i
             ),
           ).toBe(lateLines.count);
           expect((yield* c.worksOrderCounts({ asOf: today })).late).toBe(lateJobs.count);
+
+          // The Order schedule's value of the late lines is what is still to ship of them.
+          yield* sql`
+            UPDATE sales_order_lines SET due_on = ${yesterday}, despatched_qty = 40
+            WHERE part_id = ${calledOff.partId} AND line_no = 2
+          `;
+          const { overdueLines } = yield* c.orderBookSummary({ asOf: today, months: 1 });
+          const late = yield* whole((at) =>
+            c.pageOrderLines({ outstandingOnly: true, dueTo: yesterday, ...at }),
+          );
+          expect(late.find((l) => l.despatchedQty === 40)?.outstandingValue).toBe(60);
+          expect(overdueLines.count).toBe(late.length);
+
+          // Quotes won this week and month, by the day the customer accepted, not the quote's.
+          const customerCode = yield* fixtures.customer();
+          for (const decidedOn of [today, addDays(today, -40)]) {
+            const { quoteNo } = yield* c.createQuote({
+              quoteType: "partition",
+              customerCode,
+              title: "ZZ partition",
+            });
+            yield* sql`
+              UPDATE quotes SET status = 'won', decided_at = ${decidedOn}::date + time '10:00'
+              WHERE quote_no = ${quoteNo}
+            `;
+          }
+          const { quotesWon } = yield* c.morningNumbers({ asOf: today });
+          for (const { from, count } of [quotesWon!.week, quotesWon!.month]) {
+            expect(count).toBeGreaterThan(0);
+            expect(
+              yield* pages((at) =>
+                c.pageQuotes({ status: "won", wonFrom: from, wonTo: today, ...at }),
+              ),
+            ).toBe(count);
+          }
 
           const { stages } = yield* c.ordersByStage({});
           for (const { stage, orders } of stages) {

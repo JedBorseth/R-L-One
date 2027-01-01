@@ -32,7 +32,7 @@ export type SummaryInput = typeof SummaryInput.Type;
 
 export const OrderMonth = Schema.Struct({
   month: MonthKey,
-  /** Orders dated in the month, cancelled ones included. */
+  /** Orders dated in the month up to `asOf`, cancelled ones left out, as in `OrdersTaken`. */
   orders: Schema.Int,
   /** Value of the month's orders that are not cancelled (order intake). */
   intakeValue: Schema.Number,
@@ -211,8 +211,9 @@ export type InvoiceSummaryInput = typeof InvoiceSummaryInput.Type;
 
 export const InvoiceRegisterSummary = Schema.Struct({
   /**
-   * Oldest month first, ending with the month of `asOf`. Only issued and posted documents count,
-   * here and in every figure but the two queues, as in the finance reports.
+   * Oldest month first, ending with the month of `asOf`, up to that day: a document dated ahead
+   * counts once its day comes. Only issued and posted documents count, here and in every figure
+   * but the two queues, as in the finance reports.
    */
   months: Schema.Array(InvoiceMonth),
   /** Net goods of last month up to the same day of the month as `asOf`. */
@@ -230,17 +231,23 @@ export type InvoiceRegisterSummary = typeof InvoiceRegisterSummary.Type;
 // Morning numbers
 
 /**
- * Deliveries made in a period against their due dates. A delivery is an order line, or one
- * instalment of a line called off in instalments, counted once in the period of its latest
- * despatch (cancelled despatch notes left out). It is on time when that despatch was on or
- * before its due date.
+ * Deliveries against their due dates. A delivery is an order line, or one instalment of a line
+ * called off in instalments, counted once in the period of its latest despatch (cancelled
+ * despatch notes left out). It is on time when that despatch was on or before its due date.
+ *
+ * One past its due date with some still to ship is late, however old: it counts now, in every
+ * period that runs to `asOf`, by the rule of the late order lines (`DashboardSummary.lateLines`).
+ * Without them a late line would count against us only once it went.
  */
 export const OnTimeShipping = Schema.Struct({
   /** First day of the period; it runs to `asOf`. */
   from: IsoDate,
+  /** Shipped in the period and not still owing goods that are late. */
   delivered: Schema.Int,
   onTime: Schema.Int,
-  /** On time / delivered; null when nothing was delivered. */
+  /** Late now with some still to ship. */
+  overdue: Schema.Int,
+  /** On time / (delivered + overdue); null when there is nothing to judge. */
   rate: Schema.NullOr(Schema.Number),
 });
 export type OnTimeShipping = typeof OnTimeShipping.Type;
@@ -276,15 +283,14 @@ export const QuotesWon = Schema.Struct({
 export type QuotesWon = typeof QuotesWon.Type;
 
 /**
- * Standard hours against hours booked on the job steps finished in the last seven days (a
- * step counts on the day of its last booking), as rl-erp's Efficiency screen works it out.
- * A step's standard is its setup plus its planned quantity (the good booked, without one) at
- * its run speed; its hours are the setup and run hours booked on it. Steps without a
- * standard or without hours are left out.
+ * Standard hours against hours booked in the last seven days: the Production efficiency
+ * report's total for the same dates (`efficiencyOf`), so the figure and the report it opens
+ * are one calculation. Steps with no run speed, or no hours booked, are left out.
  */
 export const PlantEfficiency = Schema.Struct({
   from: IsoDate,
   to: IsoDate,
+  /** Job steps measured. */
   operations: Schema.Int,
   standardHours: Schema.Number,
   actualHours: Schema.Number,

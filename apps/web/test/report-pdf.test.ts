@@ -1,6 +1,7 @@
 import { extractText, getDocumentProxy } from "unpdf";
 import { beforeAll, expect, it, vi } from "vitest";
 import { reportPdfFile } from "@/components/pdf/report/report-pdf-file";
+import { noLabourRateNotes } from "@/components/report/report-notes";
 import { printTable } from "@/components/report/report-print";
 import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
 
@@ -9,6 +10,22 @@ vi.setConfig({ testTimeout: 30_000 });
 
 beforeAll(() => {
   registerNodePdfFonts();
+});
+
+it("prints what the figures leave out, as the screen warns", async () => {
+  const columns = [{ header: "Labour", value: (n: number) => n }];
+  const file = await reportPdfFile(
+    {
+      title: "ZZ report",
+      parameters: [],
+      notes: noLabourRateNotes(["ZZGLU"], "its labour reads $0.00"),
+      tables: [printTable({ label: "ZZ", columns, rows: [0], rowKey: String })],
+    },
+    "12/31/26",
+  );
+  const pdf = await getDocumentProxy(new Uint8Array(await file.blob.arrayBuffer()));
+  const { text } = await extractText(pdf, { mergePages: true });
+  expect(text.replaceAll(/\s+/g, " ")).toContain("1 machine has no labour rate");
 });
 
 it("never leaves a table's heading alone at the foot of a page", async () => {

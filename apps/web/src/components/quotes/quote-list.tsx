@@ -419,6 +419,9 @@ export function QuoteList({
   from,
   to,
   onDatesChange,
+  wonFrom,
+  wonTo,
+  onWonDatesClear,
   lostReason,
   onLostReasonChange,
   showAllPrices = false,
@@ -439,6 +442,10 @@ export function QuoteList({
   readonly from?: string | undefined;
   readonly to?: string | undefined;
   readonly onDatesChange?: (dates: { from?: string; to?: string }) => void;
+  /** Only quotes won between these days, as the dashboard counts them. */
+  readonly wonFrom?: string | undefined;
+  readonly wonTo?: string | undefined;
+  readonly onWonDatesClear?: () => void;
   /** On the Lost tab: only quotes lost for this reason code. */
   readonly lostReason?: string | undefined;
   readonly onLostReasonChange?: (code: string | undefined) => void;
@@ -466,6 +473,8 @@ export function QuoteList({
       ...(expired ? { expired: true } : {}),
       ...(from ? { from: from as IsoDate } : {}),
       ...(to ? { to: to as IsoDate } : {}),
+      ...(wonFrom ? { wonFrom: wonFrom as IsoDate } : {}),
+      ...(wonTo ? { wonTo: wonTo as IsoDate } : {}),
       ...(tab === "lost" && lostReason ? { lostReasonCode: lostReason } : {}),
       ...(query.search ? { search: query.search } : {}),
       ...(status ? { statuses: status as ReadonlyArray<QuoteStatus> } : {}),
@@ -478,7 +487,7 @@ export function QuoteList({
         ? { sort: query.sort as { by: QuoteSort; desc: boolean } }
         : {}),
     };
-  }, [tab, mine, expired, from, to, lostReason, query, sorts]);
+  }, [tab, mine, expired, from, to, wonFrom, wonTo, lostReason, query, sorts]);
   useRememberRecordList("pageQuotes", payload);
   const list = useInfiniteList("pageQuotes", payload, quoteListPaging);
   const { result, rows } = list;
@@ -488,7 +497,9 @@ export function QuoteList({
     mine ||
     expired ||
     from !== undefined ||
-    to !== undefined;
+    to !== undefined ||
+    wonFrom !== undefined ||
+    wonTo !== undefined;
   // The counts on the tabs come from the totals over every quote, not from the rows loaded.
   const totals = useAtomValue(quoteSummaryQuery(ALL));
   const awaitingCount = AsyncResult.isSuccess(totals)
@@ -628,6 +639,17 @@ export function QuoteList({
               </Button>
             </div>
           </div>
+          {(wonFrom || wonTo) && (
+            <p className="flex flex-wrap items-center gap-1.5 text-sm">
+              Won {wonFrom && `from ${formatDate(wonFrom)}`} {wonTo && `to ${formatDate(wonTo)}`}
+              <span className="text-muted-foreground">
+                by the day the customer accepted; old items quoted again are left out
+              </span>
+              <Button variant="ghost" size="sm" className="h-7" onClick={onWonDatesClear}>
+                Show all won
+              </Button>
+            </p>
+          )}
           {tab === "lost" && (
             <LostReasons selected={lostReason} onSelect={(code) => onLostReasonChange?.(code)} />
           )}

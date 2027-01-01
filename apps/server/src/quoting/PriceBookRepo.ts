@@ -10,9 +10,11 @@ import {
   type UpsertPriceBookInput,
   ValidationFailed,
 } from "@rl-one/domain";
+import { unknownFlutes, unknownFlutesText } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows } from "../estimating/sqlSupport.ts";
 import { canonical } from "../shared/canonical.ts";
@@ -105,6 +107,9 @@ export class PriceBookRepo extends Context.Service<
       const decodeBooks = decodeRows(PriceBook);
       const decodeVersions = decodeRows(PriceBookVersion);
       const decodeScheduled = decodeRows(ScheduledPriceBook);
+      const decodeFlutes = decodeRows(
+        Schema.Struct({ code: Schema.String, boardFlutes: Schema.Array(Schema.String) }),
+      );
 
       const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
@@ -212,6 +217,11 @@ export class PriceBookRepo extends Context.Service<
                 });
             }
             const existing = yield* find(input.code, true);
+            const flutes = yield* decodeFlutes(
+              sql`SELECT code, board_flutes AS "boardFlutes" FROM flutes`,
+            );
+            const strange = unknownFlutesText(unknownFlutes(input.body, flutes, existing?.body));
+            if (strange !== null) return yield* new ValidationFailed({ message: strange });
             const ahead =
               input.effectiveDate !== undefined && input.effectiveDate > businessDate()
                 ? input.effectiveDate

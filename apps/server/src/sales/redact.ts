@@ -35,6 +35,7 @@ export const redactOrderLine = (user: StaffUser, line: SalesOrderLine): SalesOrd
     ...line,
     price: prices ? line.price : null,
     lineValue: prices ? line.lineValue : null,
+    outstandingValue: prices ? line.outstandingValue : null,
     preIncreasePrice: prices ? line.preIncreasePrice : null,
     rolledBackFrom: prices ? line.rolledBackFrom : null,
     belowMinOrderValue: prices ? line.belowMinOrderValue : null,

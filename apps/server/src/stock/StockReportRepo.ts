@@ -32,7 +32,7 @@ import { nextDueOn } from "../sales/deliveries.ts";
 import { PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
 import { rollNeeds } from "./rollDemand.ts";
-import { palletsAsAt } from "./valuationSql.ts";
+import { datedLater, palletsAsAt } from "./valuationSql.ts";
 
 export interface MaterialStockListInput extends PartRangeInput {
   readonly show?: MaterialStockShow;
@@ -74,6 +74,7 @@ const valuedRows = <S extends Schema.Top & { readonly DecodingServices: never }>
         lineCount: Schema.Int,
         totalValue: Schema.Number,
         noCostLines: Schema.Int,
+        datedLater: Schema.Number,
         lines: Schema.Array(line),
       }),
     ),
@@ -154,6 +155,7 @@ export class StockReportRepo extends Context.Service<
         lines: Statement.Fragment,
         orderBy: Statement.Fragment,
         noCostOnly: boolean | undefined,
+        later: Statement.Fragment,
       ) =>
         sql`
           WITH every AS MATERIALIZED (${lines}),
@@ -161,6 +163,7 @@ export class StockReportRepo extends Context.Service<
           SELECT (SELECT count(*) FROM l)::int AS "lineCount",
                  (SELECT coalesce(sum(value::numeric), 0) FROM l)::float8 AS "totalValue",
                  (SELECT count(*) FROM every WHERE "noCostQty" > 0)::int AS "noCostLines",
+                 ${later} AS "datedLater",
                  coalesce((SELECT json_agg(x) FROM (
                    SELECT * FROM l ORDER BY ${orderBy} LIMIT ${STOCK_REPORT_LIMIT}
                  ) x), '[]'::json) AS lines
@@ -253,10 +256,12 @@ export class StockReportRepo extends Context.Service<
             GROUP BY p.id
             HAVING sum(pa.qty) <> 0
           `;
-        const [result] = yield* valued(lines, sql`kind, "partNo"`, input.noCostOnly).pipe(
-          Effect.flatMap(decodeMaterialValuation),
-          Effect.orDie,
-        );
+        const [result] = yield* valued(
+          lines,
+          sql`kind, "partNo"`,
+          input.noCostOnly,
+          datedLater(sql, asAt, where),
+        ).pipe(Effect.flatMap(decodeMaterialValuation), Effect.orDie);
         return new MaterialStockValuation({ asAt, basis: STOCK_VALUATION_BASIS, ...result! });
       });
 
@@ -291,10 +296,12 @@ export class StockReportRepo extends Context.Service<
             GROUP BY p.id, c.name, v.description, sp.item_no
             HAVING sum(pa.qty) <> 0
           `;
-        const [result] = yield* valued(lines, sql`"customerCode", "partNo"`, input.noCostOnly).pipe(
-          Effect.flatMap(decodeFinishedValuation),
-          Effect.orDie,
-        );
+        const [result] = yield* valued(
+          lines,
+          sql`"customerCode", "partNo"`,
+          input.noCostOnly,
+          datedLater(sql, asAt, where),
+        ).pipe(Effect.flatMap(decodeFinishedValuation), Effect.orDie);
         return new FinishedStockValuation({ asAt, basis: STOCK_VALUATION_BASIS, ...result! });
       });
 

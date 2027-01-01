@@ -510,7 +510,8 @@ against what the customer was told and not against the last date we gave ourselv
 - **On time** (Shipping history, the morning numbers and the line's own result) is the day the
   customer accepted the goods against the promise: the delivery recorded, for a drop-ship the day its
   receipt says, else the ship date. Refused is never on time. Brought back is not delivered until it
-  goes again, and late once the promise has passed. One rule: `apps/server/src/despatch/onTime.ts`. "Late" work queues still go by the date now due.
+  goes again, and late once the promise has passed. One rule: `apps/server/src/despatch/onTime.ts`. The morning numbers also count
+  a line late now and not all shipped, once. "Late" work queues still go by the date now due.
 - Moves are kept in `order_date_changes`, one row a move. The migration that added it
   (`rush_promises_new_jobs`) took the promise of a line already moved later from its amendments,
   as its first due date, with no reason.

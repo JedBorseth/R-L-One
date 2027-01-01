@@ -17,8 +17,9 @@ import {
   ReportTable,
   roundTo,
 } from "@/components/report/report";
+import { jobProfitNotes } from "@/components/report/report-notes";
 import { printTable } from "@/components/report/report-print";
-import { ReportWarning } from "@/components/report/valuation-notes";
+import { ReportNotes } from "@/components/report/valuation-notes";
 import { followPayload, RepFilter, useRepName } from "@/components/watching/follow-filters";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { jobCostGap } from "@/lib/job-cost-gap";
@@ -128,32 +129,6 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
   },
 ];
 
-/** Jobs with nothing booked to them: their profit is not known, and no $0.00. */
-function NoCostNote({ rows }: { readonly rows: ReadonlyArray<Line> }) {
-  const none = rows.filter((l) => l.actualCost === null).length;
-  if (none === 0) return null;
-  return (
-    <ReportWarning>
-      {none === rows.length
-        ? "No costs recorded: nothing was booked to these jobs, so their profit isn't known."
-        : `${none === 1 ? "1 job has" : `${formatInteger(none)} jobs have`} no costs recorded. The actual cost and gross profit totals leave ${none === 1 ? "it" : "them"} out; the sales total doesn't.`}
-    </ReportWarning>
-  );
-}
-
-/** Jobs whose cost looks short: their margin, and the totals with them in, read too high. */
-function CostGapNote({ rows }: { readonly rows: ReadonlyArray<Line> }) {
-  const short = rows.filter((l) => jobCostGap(l) !== null).length;
-  if (short === 0) return null;
-  return (
-    <ReportWarning>
-      {short === 1 ? "1 job looks" : `${formatInteger(short)} jobs look`} short of costs, so{" "}
-      {short === 1 ? "its margin" : "their margins"} and the totals may read too high. The Check
-      column says why: book the material or time on the job.
-    </ReportWarning>
-  );
-}
-
 const groupBy: Record<(typeof groupings)[number], ReportGrouping<Line>> = {
   customer: {
     key: (l) => l.customerCode,
@@ -249,8 +224,7 @@ function JobProfitPage() {
         <QueryView atom={atom}>
           {(rows) => (
             <>
-              <NoCostNote rows={rows} />
-              <CostGapNote rows={rows} />
+              <ReportNotes notes={jobProfitNotes(rows)} />
               <ReportTable
                 label={title}
                 rows={rows}
@@ -307,6 +281,7 @@ function Actions({
             ["Customer", customer ?? "All"],
             ["Rep", repName],
           ],
+          notes: jobProfitNotes(rows),
           tables: [
             printTable({
               columns,

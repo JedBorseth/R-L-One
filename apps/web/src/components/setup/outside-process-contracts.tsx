@@ -3,6 +3,7 @@ import type { OutsideProcessContract } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type FormEvent, useState } from "react";
 import { StatusBadge } from "@/components/app/page";
+import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { SupplierLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -54,6 +55,8 @@ interface Draft {
   unitCode: string;
   preferred: boolean;
   blanketPo: string;
+  /** The contract Edit opened, as `process/supplier`; without it a new one is being added. */
+  opened?: string;
 }
 
 const emptyDraft: Draft = {
@@ -75,7 +78,6 @@ export function OutsideProcessContracts() {
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const { buying } = useCadRates();
   const remove = useAtomSet(deleteContractAtom, { mode: "promiseExit" });
-  const [error, setError] = useState<string | null>(null);
   const edit = (c: OutsideProcessContract) =>
     setDraft({
       processCode: c.processCode,
@@ -84,6 +86,7 @@ export function OutsideProcessContracts() {
       unitCode: c.unitCode,
       preferred: c.preferred,
       blanketPo: c.blanketPo,
+      opened: `${c.processCode}/${c.supplierCode}`,
     });
 
   const columns: ReadonlyArray<Column<OutsideProcessContract>> = [
@@ -128,21 +131,22 @@ export function OutsideProcessContracts() {
                 <Button variant="outline" size="sm" onClick={() => edit(c)}>
                   Edit
                 </Button>
-                <Button
+                <ConfirmButton
                   variant="ghost"
                   size="sm"
                   aria-label={`Remove ${c.supplierCode} from ${c.processCode}`}
-                  onClick={async () => {
-                    setError(null);
-                    const exit = await remove({
+                  title={`Remove ${c.supplierName} from ${c.processCode}?`}
+                  description="Its cost and blanket PO are lost. Purchase orders already raised keep theirs."
+                  confirmLabel="Remove contract"
+                  onConfirm={() =>
+                    remove({
                       payload: { processCode: c.processCode, supplierCode: c.supplierCode },
                       reactivityKeys: [contractsKey],
-                    });
-                    setError(describeExit(exit));
-                  }}
+                    })
+                  }
                 >
                   Remove
-                </Button>
+                </ConfirmButton>
               </div>
             ),
           },
@@ -156,7 +160,6 @@ export function OutsideProcessContracts() {
       description="Who does each outside process and at what cost. The preferred supplier fills in a new outwork purchase order."
     >
       {canEdit && <ContractForm draft={draft} setDraft={setDraft} />}
-      {error && <ErrorMessage message={error} />}
       <QueryView atom={outsideProcessContractsAtom}>
         {(contracts) => (
           <DataTable
@@ -203,6 +206,7 @@ function ContractForm({
       payload: {
         processCode: draft.processCode,
         supplierCode: draft.supplierCode,
+        ...(draft.opened === `${draft.processCode}/${draft.supplierCode}` ? {} : { create: true }),
         cost,
         unitCode: draft.unitCode,
         preferred: draft.preferred,

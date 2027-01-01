@@ -40,6 +40,7 @@ export const RPC_PERMISSIONS = {
   listReferenceCodes: "signedIn",
   upsertReferenceCode: ["setup.edit", "invoicing.edit"],
   setReferenceCodeActive: ["setup.edit", "invoicing.edit"],
+  referenceCodeUses: ["setup.edit", "invoicing.edit"],
   // Outside process contracts: costs are blanked without `costs.view`.
   listOutsideProcessContracts: "signedIn",
   upsertOutsideProcessContract: "rates.edit",

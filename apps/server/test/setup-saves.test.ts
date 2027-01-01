@@ -279,7 +279,10 @@ layer(
         const rpc = yield* RpcTest.makeClient(EstimatingRpcs);
         const machine = yield* fixtures.machine();
         const flute = zz().slice(0, 6);
-        yield* rpc.upsertFlute({ code: flute });
+        yield* rpc.upsertFlute({ code: flute, create: true });
+        // Adding it again is refused, not taken as a change.
+        const again = yield* rpc.upsertFlute({ code: flute, create: true }).pipe(Effect.flip);
+        expect(again._tag).toBe("AlreadyExists");
         const style = yield* rpc.createStyle({
           styleNo: "201",
           fluteCode: flute,
