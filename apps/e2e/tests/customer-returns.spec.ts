@@ -401,7 +401,7 @@ test("a credit for goods asks whether they came back, and records them scrapped"
   page,
   request,
 }) => {
-  const { invoiceNo } = await shipped(request);
+  const { despatchNo, invoiceNo } = await shipped(request);
   await page.goto(`/invoices/${invoiceNo}`);
   await page.getByRole("button", { name: "Raise credit note" }).click({ timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: "Raise credit note" });
@@ -416,4 +416,9 @@ test("a credit for goods asks whether they came back, and records them scrapped"
     timeout: 15_000,
   });
   await expect(page.getByText("Returned and scrapped", { exact: true })).toBeVisible();
+
+  // A return on its BOL can take only the rest.
+  await page.goto(`/despatches/${despatchNo}`);
+  await page.getByRole("button", { name: "Record return" }).click({ timeout: 30_000 });
+  await expect(page.getByRole("dialog")).toContainText("40 back on a credit note");
 });

@@ -165,6 +165,57 @@ layer(
     }),
   );
 
+  it.effect("puts the order back at its price when the BOL that raised it is cancelled", () =>
+    Effect.gen(function* () {
+      const { despatch } = yield* clients;
+      const { customerCode, spec } = yield* account();
+      const line = yield* order(spec.specNo, 1000);
+      const first = yield* increase(customerCode, 10);
+      const second = yield* increase(customerCode, 10, LATER);
+      const shipOn = (despatchDate: IsoDate) =>
+        despatch
+          .createDespatch({
+            customerCode,
+            despatchDate,
+            lines: [{ salesOrderLineId: line.id, quantity: 100 }],
+          })
+          .pipe(Effect.map((d) => d.despatchNo));
+      const cancel = (despatchNo: number) =>
+        despatch.cancelDespatch({ despatchNo, reason: "ZZ wrong day" });
+      const at = lineOf(line.orderNo).pipe(
+        Effect.map((l) => [l.price, l.priceIncreaseId, l.preIncreasePrice]),
+      );
+      const before = [1.5, null, null];
+      const raised = [1.65, first.id, 1.5];
+      expect(yield* at).toEqual(before);
+
+      const only = yield* shipOn(EFFECTIVE);
+      expect(yield* at).toEqual(raised);
+      yield* cancel(only);
+      expect(yield* at).toEqual(before);
+
+      // A second BOL at the new price keeps the order there until it is cancelled too.
+      const one = yield* shipOn(EFFECTIVE);
+      const two = yield* shipOn(AFTER);
+      yield* cancel(one);
+      expect(yield* at).toEqual(raised);
+      // And one that raised it further goes back a step.
+      const three = yield* shipOn(LATER);
+      expect(yield* at).toEqual([1.815, second.id, 1.65]);
+      yield* cancel(three);
+      expect(yield* at).toEqual(raised);
+      yield* cancel(two);
+      expect(yield* at).toEqual(before);
+
+      // Priced by hand since, it stays as priced.
+      const last = yield* shipOn(EFFECTIVE);
+      const { orders } = yield* clients;
+      yield* orders.updateOrderLine({ lineId: line.id, price: 1.7, priceReason: "ZZ agreed" });
+      yield* cancel(last);
+      expect((yield* lineOf(line.orderNo)).price).toBe(1.7);
+    }),
+  );
+
   it.effect("keeps a BOL's ship date on its side of an increase", () =>
     Effect.gen(function* () {
       const { despatch } = yield* clients;

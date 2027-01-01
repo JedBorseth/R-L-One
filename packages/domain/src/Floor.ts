@@ -133,6 +133,8 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
   rush: Schema.optionalKey(Schema.Boolean),
   /** Its order line has shipped in full (`WorksOrderSummary.shippedInFull`): listed last. */
   shippedInFull: Schema.optionalKey(Schema.Boolean),
+  /** With `shippedInFull`: the line was closed before all of it shipped. */
+  orderClosedShort: Schema.optionalKey(Schema.Boolean),
   /** The job's earlier operation still to do, if any. */
   previousMachineCode: Schema.NullOr(Schema.String),
   /**

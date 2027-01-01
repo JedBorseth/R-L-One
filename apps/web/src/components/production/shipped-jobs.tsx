@@ -65,7 +65,7 @@ export function ShippedJobsNotice() {
         <TruckIcon className="size-4 shrink-0" />
         <span>
           <span className="font-semibold">
-            {count} {jobs.length === 1 ? "has" : "have"} shipped in full
+            {count} {jobs.length === 1 ? "has" : "have"} nothing left to ship
           </span>{" "}
           and {jobs.length === 1 ? "is" : "are"} still open.{" "}
           {jobs.length === 1 ? "It is" : "They are"} off the plan, and last on the tablets.

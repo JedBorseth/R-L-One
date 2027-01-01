@@ -225,3 +225,21 @@ export const taxBreakdown = (
     return g.split.size > 0 && g.goods === 0 ? lines.filter((t) => t.taxValue !== 0) : lines;
   });
 };
+
+/**
+ * A credit note's taxes as they print, each on the goods it comes to at its rate. Once an earlier
+ * credit has taken tax alone, later ones take the share of the tax that is left, which is less than
+ * the rate of the goods: "GST 5% on 180.00" is what 9.00 is, not on the 300.00 credited. For the
+ * printed document only: a tax return counts all the goods.
+ */
+export const printedBases = (
+  taxes: ReadonlyArray<InvoiceTax>,
+  /** Lines on the document: each can round its tax by a cent. */
+  lineCount: number,
+): ReadonlyArray<InvoiceTax> =>
+  taxes.map((tax) => {
+    if (!tax.goodsValue || tax.taxValue === null || tax.ratePct <= 0) return tax;
+    const due = roundCents((cents(tax.goodsValue) * tax.ratePct) / 100);
+    if (Math.abs(due - cents(tax.taxValue)) <= lineCount) return tax;
+    return { ...tax, goodsValue: Math.round((cents(tax.taxValue) * 100) / tax.ratePct) / 100 };
+  });

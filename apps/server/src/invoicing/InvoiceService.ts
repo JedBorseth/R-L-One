@@ -56,6 +56,7 @@ import {
   VALUE_LEFT_TO_INVOICE,
 } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
+import { palletCost } from "../shared/GoodsBack.ts";
 import { isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { IS_LOT_UNIT } from "../shared/LineValue.ts";
@@ -74,6 +75,7 @@ import {
   quantityCredit,
   taxCredit,
 } from "./creditValues.ts";
+import { goodsOnCredit, holdShipment } from "./goodsOnCredit.ts";
 import {
   type InvoiceLineInput,
   InvoiceStore,
@@ -1206,6 +1208,8 @@ export class InvoiceService extends Context.Service<
           const creditNoteNo = yield* sql.withTransaction(
             Effect.gen(function* () {
               yield* holdNumbers(sql, "credit_note");
+              const cameBack = restock || input.goodsBack === "scrapped";
+              if (cameBack) yield* holdShipment(sql, input.invoiceNo);
               const invoice = yield* store.lock(input.invoiceNo);
               if (invoice.type === "credit_note") {
                 return yield* new InvalidState({
@@ -1403,7 +1407,7 @@ export class InvoiceService extends Context.Service<
                     "Say what became of the goods: not returned, back in stock, or returned and scrapped",
                 });
               }
-              if (restock || input.goodsBack === "scrapped") {
+              if (cameBack) {
                 const shippedLater = creditLines.find((l) => l.billsAhead && !l.priceCredit);
                 if (shippedLater) {
                   return yield* new ValidationFailed({
@@ -1418,6 +1422,17 @@ export class InvoiceService extends Context.Service<
                   });
                 }
               }
+              const costs = yield* goodsOnCredit(
+                sql,
+                invoice.invoiceNo,
+                cameBack
+                  ? parts.map((l) => ({
+                      invoiceLineId: l.creditedLineId!,
+                      lineNo: byId.get(l.creditedLineId!)!.lineNo,
+                      quantity: l.quantity,
+                    }))
+                  : [],
+              );
               const releaseFor = (line: (typeof creditLines)[number]) => {
                 if (!line.billsAhead || line.salesOrderLineId === null) return 0;
                 const room = released.get(line.salesOrderLineId) ?? 0;
@@ -1451,8 +1466,8 @@ export class InvoiceService extends Context.Service<
                   lineNo: index + 1,
                   prebillReleasedQty: releaseFor(line),
                 });
-                // Restocked: the quantity credited comes back on a new pallet at the
-                // line's cost. Price credits and charges return nothing.
+                // Restocked: the quantity credited comes back on a new pallet, at what it cost
+                // when it left, as on a return. Price credits and charges return nothing.
                 if (!restock || line.priceCredit || line.isCharge || line.partId === null) {
                   continue;
                 }
@@ -1460,7 +1475,7 @@ export class InvoiceService extends Context.Service<
                   type: "adjustment",
                   partId: line.partId,
                   quantity: line.quantity,
-                  unitCost: line.costPrice,
+                  unitCost: palletCost(costs.get(line.creditedLineId!) ?? line.costPrice),
                   locationCode: input.returnLocationCode ?? "WHSE",
                   reference: `Credit note ${creditNoteNo}`,
                   reasonText: "Goods returned",
