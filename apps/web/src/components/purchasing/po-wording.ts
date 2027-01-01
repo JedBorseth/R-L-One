@@ -79,7 +79,17 @@ const UNIT_WORDS: Readonly<
   LBS: { one: "lb", many: "lb", per: "per lb" },
   KG: { one: "kg", many: "kg", per: "per kg" },
   KGS: { one: "kg", many: "kg", per: "per kg" },
+  TON: { one: "ton", many: "tons", per: "per ton" },
+  TNE: { one: "tonne", many: "tonnes", per: "per tonne" },
+  TTH: { one: "pc", many: "pcs", per: "per 10,000" },
+  HTH: { one: "pc", many: "pcs", per: "per 100,000" },
   FT2: { one: "sq ft", many: "sq ft", per: "per sq ft" },
+  MSF: { one: "MSF", many: "MSF", per: "per MSF" },
+  M2: { one: "sq m", many: "sq m", per: "per sq m" },
+  SM: { one: "sq m", many: "sq m", per: "per sq m" },
+  SQM: { one: "sq m", many: "sq m", per: "per sq m" },
+  MTR: { one: "metre", many: "metres", per: "per metre" },
+  LTR: { one: "litre", many: "litres", per: "per litre" },
 };
 
 /** "12 cases", "500 pcs"; a unit with no words of its own prints its code. */

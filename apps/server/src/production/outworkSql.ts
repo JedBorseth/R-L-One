@@ -71,8 +71,8 @@ export const isMaterialLine = (alias: string) => `(${alias}.job_operation_id IS 
  * costs it when it is issued, so its line is not here.
  */
 export const OUTWORK_COST = `coalesce((
-  SELECT sum(priced_value(cl.quantity, cl.price, cl.unit_code) * (1 - cl.discount_pct / 100)
-             * (CASE WHEN priced_value(0, 1, cl.unit_code) <> 1 THEN cl.received_qty / cl.quantity
+  SELECT sum(purchase_value(cl.quantity, cl.price, cl.unit_code) * (1 - cl.discount_pct / 100)
+             * (CASE WHEN purchase_value(0, 1, cl.unit_code) <> 1 THEN cl.received_qty / cl.quantity
                      WHEN cl.status = 'complete' AND cl.received_qty > 0 THEN 1
                      ELSE least(cl.received_qty / cl.quantity, 1) END) * coalesce(co.exchange_rate, 1))
   FROM purchase_order_lines cl JOIN purchase_orders co ON co.po_no = cl.po_no

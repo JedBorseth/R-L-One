@@ -815,7 +815,7 @@ export class PriceIncreaseRepo extends Context.Service<
                                    THEN r.quantity * l.sheet_ft2 / 1000 * l.price
                                    WHEN l.price_basis = 'per_ton'
                                    THEN r.quantity / 2000 * l.price
-                                   ELSE priced_value(r.quantity, l.price, l.unit_code) END)
+                                   ELSE purchase_value(r.quantity, l.price, l.unit_code) END)
                              * (1 - l.discount_pct / 100), 2)
                        * CASE WHEN po.currency_code = 'USD' THEN ${fx}::numeric ELSE 1 END
                    )::float8 AS spend

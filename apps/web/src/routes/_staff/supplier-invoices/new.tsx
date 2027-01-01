@@ -62,7 +62,13 @@ import { describeExit } from "@/lib/errors";
 import { date, formatMoneyIn, price, qty, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
 import { searchParams, string } from "@/lib/search-params";
-import { perWord, purchaseLineGrade, purchaseLineText, purchaseUnit } from "@/lib/units";
+import {
+  perWord,
+  pricedByTheCount,
+  purchaseLineGrade,
+  purchaseLineText,
+  purchaseUnit,
+} from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { purchasingKey, supplierLinesToComeAtom } from "@/rpc/purchasing";
 import {
@@ -468,7 +474,8 @@ function AllocateInvoicePage() {
       sort: (r) => r.unallocatedQty,
     },
     {
-      // Board is billed per MSF, so that is what the supplier's paper has beside it.
+      // Board is billed per MSF, so that is what the supplier's paper has beside it. Goods priced
+      // per 1,000, or as a lot, show what one comes to.
       header: "PO price",
       priority: 1,
       cell: (r) => (
@@ -479,7 +486,9 @@ function AllocateInvoicePage() {
             price,
           )}{" "}
           <span className="text-muted-foreground">
-            {r.sheetFt2 ? "/ MSF" : `/ ${perWord(r.unitCode)}`}
+            {r.sheetFt2
+              ? "/ MSF"
+              : `/ ${perWord(pricedByTheCount(r.unitCode) ? "EAC" : r.unitCode)}`}
           </span>
         </>
       ),

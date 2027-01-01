@@ -141,16 +141,22 @@ export const purchaseLineGrade = (line: {
   return board ? board.grade : line.description;
 };
 
+/** Units whose price covers several pieces, or all of them: the quantity beside one is in pieces. */
+const PRICED_BY_THE_COUNT: ReadonlySet<string> = new Set(["HUN", "THO", "TH", "TTH", "HTH", "LOT"]);
+export const pricedByTheCount = (unitCode: string) => PRICED_BY_THE_COUNT.has(unitCode);
+
 /**
  * What a purchase line is counted in: sheets for board, and for a supplier's step done before the
- * job is cut, whatever the unit code, else "pcs".
+ * job is cut, whatever the unit code; "pcs" for pieces, however many a price covers; else its unit.
  */
 export const purchaseUnit = (line: {
   readonly unitCode: string;
   readonly priceBasis: string;
   readonly inSheets?: boolean;
 }) =>
-  line.priceBasis === "per_msf" || line.inSheets === true ? "sheets" : countWord(line.unitCode);
+  line.priceBasis === "per_msf" || line.inSheets === true
+    ? "sheets"
+    : countWord(pricedByTheCount(line.unitCode) ? "EAC" : line.unitCode);
 
 /** What goods sent back to a supplier are counted in: board, known by its part number, in sheets. */
 export const returnUnit = (ret: { readonly unitCode: string; readonly partNo: string | null }) =>

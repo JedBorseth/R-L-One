@@ -696,20 +696,14 @@ export class PurchasingRepo extends Context.Service<
       const quotingSetup = yield* QuotingSetupRepo;
       const invoices = yield* InvoiceStore;
 
-      // Expressions over `purchase_order_lines l` joined to its unit `u`.
-      const perValue = sql`coalesce((u.attributes->>'perValue')::numeric, 1)`;
-      const lineValue = sql`round(
-        (CASE WHEN l.price_basis = 'per_msf' THEN l.quantity * l.sheet_ft2 / 1000 * l.price
-              WHEN l.price_basis = 'per_ton' THEN l.quantity / ${LB_PER_TON}::numeric * l.price
-              ELSE priced_value(l.quantity, l.price, l.unit_code) END)
-        * (1 - l.discount_pct / 100), 2)`;
+      // Expressions over `purchase_order_lines l`.
+      const perValue = sql`purchase_unit_per(l.unit_code)`;
       const unitCost = sql`round(
         (CASE WHEN l.price_basis = 'per_msf' THEN l.sheet_ft2 / 1000 * l.price
               WHEN l.price_basis = 'per_ton' THEN l.price / ${LB_PER_TON}::numeric
               WHEN ${perValue} = 0 THEN l.price / l.quantity
               ELSE l.price / ${perValue} END) * (1 - l.discount_pct / 100), 8)`;
-      const { isLot, creditedQty, receivedValue, receiptWorth } = purchaseValueSql(sql);
-      const unitJoin = sql`LEFT JOIN reference_codes u ON u.kind = 'unit' AND u.code = l.unit_code`;
+      const { lineValue, isLot, creditedQty, receivedValue, receiptWorth } = purchaseValueSql(sql);
       const outstanding = sql`(CASE WHEN l.status IN ('open', 'part_received')
                                     THEN greatest(l.quantity - l.received_qty, 0) ELSE 0 END)`;
 
@@ -786,7 +780,6 @@ export class PurchasingRepo extends Context.Service<
         FROM purchase_order_lines l
         JOIN purchase_orders xr ON xr.po_no = l.po_no
         LEFT JOIN parts pt ON pt.id = l.part_id
-        ${unitJoin}
       `;
 
       const summarySelect = sql`
@@ -823,7 +816,7 @@ export class PurchasingRepo extends Context.Service<
                  (count(*) FILTER (WHERE l.status <> 'cancelled' AND l.price = 0))::int
                    AS no_price_lines,
                  coalesce(bool_or(l.status IN ('open', 'part_received')), false) AS outstanding
-          FROM purchase_order_lines l ${unitJoin}
+          FROM purchase_order_lines l
           WHERE l.po_no = po.po_no
         ) t
       `;
@@ -2010,7 +2003,6 @@ export class PurchasingRepo extends Context.Service<
           FROM purchase_order_lines l
           JOIN purchase_orders po ON po.po_no = l.po_no
           JOIN suppliers su ON su.code = po.supplier_code
-          ${unitJoin}
           WHERE l.id IN ${sql.in(ids)}
           FOR UPDATE OF l
         `.pipe(Effect.flatMap(decodeLineLocks), Effect.orDie);

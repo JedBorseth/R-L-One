@@ -46,6 +46,8 @@ Admin).
      optionally **Department**, **Cost centre** and **Nominal** (blank nominal takes the
      supplier's default). **Job**: the job it is bought for, if any; what is received adds to
      that job's cost.
+     The quantity is in the unit picked: 5 and **TNE** at $900 is 5 tonnes, $4,500. For a price per
+     100 or 1,000 (HUN, THO) or for the lot, type the pieces: 5,000 at $20 per THO is $100.
    - **Stocked product**: search the **Product** by part number or description, then
      quantity, unit, price, due, **Pack size** and **Supplier ref**. Blank fields take
      the supplier's price on file. The list has items bought in to receive to stock, and stock
