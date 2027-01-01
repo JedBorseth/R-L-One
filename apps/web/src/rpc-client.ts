@@ -12,7 +12,7 @@ import * as AtomRpc from "effect/reactivity/AtomRpc";
 import { type Rpc, RpcClient, type RpcGroup, RpcSerialization } from "effect/rpc";
 import { askIsThatRight } from "@/lib/is-that-right";
 import { liveChangedAt, pokeLiveQueries, registerLiveQuery } from "@/lib/live-queries";
-import { stopSave, watchPresses } from "@/lib/pressed-button";
+import { noteLookup, stopSave, watchPresses } from "@/lib/pressed-button";
 import { saveAnswered, saveKeyFor } from "@/lib/save-keys";
 import {
   clearCachedSessionUser,
@@ -58,6 +58,8 @@ const referenceTags: ReadonlySet<string> = new Set([
 let lastWriteAt = 0;
 /** The RPCs registered with `RlOneClient.mutation`: only these count as writes. */
 const mutationTags = new Set<string>();
+/** Those registered with `RlOneClient.lookup`: a button may wait for one before it saves. */
+const lookupTags = new Set<string>();
 
 /** Each query atom's RPC and call, so `prefetch` (`lib/atom-registry.tsx`) can check and quiet it. */
 const queryCalls = new WeakMap<
@@ -188,7 +190,8 @@ const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
             hasTag(error, "Forbidden") ? Effect.sync(handleForbidden) : Effect.void,
           ),
         );
-        return trackWrites(tag, call);
+        if (!lookupTags.has(tag)) return trackWrites(tag, call);
+        return Effect.suspend(() => Effect.ensuring(call, Effect.sync(noteLookup(tag))));
       }) as typeof client,
   ),
 );
@@ -465,7 +468,10 @@ export class RlOneClient extends RlOneClientBase {
    * handler. It is used like a `mutation` atom (`useAtomSet(atom, { mode: "promiseExit" })`),
    * but calling it leaves the cached screens fresh.
    */
-  static readonly lookup: typeof RlOneClientBase.mutation = (tag) => RlOneClientBase.mutation(tag);
+  static readonly lookup: typeof RlOneClientBase.mutation = (tag) => {
+    lookupTags.add(tag);
+    return RlOneClientBase.mutation(tag);
+  };
 }
 
 /** The write tracking behind the cache, for unit tests. */

@@ -35,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { afterPress } from "@/lib/after-press";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { cadTwin, type PriceTwin } from "@/lib/price-twin";
@@ -333,7 +334,7 @@ export function EditPricesFormBody({
                         label={`From quantity, band ${i + 1}`}
                         value={f.state.value}
                         invalid={f.state.meta.isTouched && f.state.meta.errors.length > 0}
-                        onBlur={f.handleBlur}
+                        onBlur={() => afterPress(f.handleBlur)}
                         onChange={f.handleChange}
                         step="1"
                       />
@@ -345,7 +346,7 @@ export function EditPricesFormBody({
                         label={`Price each, band ${i + 1}`}
                         value={f.state.value}
                         invalid={f.state.meta.isTouched && f.state.meta.errors.length > 0}
-                        onBlur={f.handleBlur}
+                        onBlur={() => afterPress(f.handleBlur)}
                         onChange={f.handleChange}
                         step="any"
                         placeholder="0.0000"

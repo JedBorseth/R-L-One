@@ -6,6 +6,9 @@ import { Input } from "@/components/ui/input";
  * address catching up never puts the old one back; `onChange` gets undefined once the box is
  * emptied. `wait` holds a typed date back that many milliseconds (or until Enter, or leaving the
  * box), for a page that starts afresh on each day.
+ *
+ * It only picks what the page shows, so left half typed it stops no save there
+ * (`lib/unread-number.ts`).
  */
 export function DateInput({
   value,
@@ -46,6 +49,7 @@ export function DateInput({
     <Input
       ref={box}
       type="date"
+      data-shows-only
       value={typed}
       onChange={(event) => {
         const next = event.currentTarget.value;

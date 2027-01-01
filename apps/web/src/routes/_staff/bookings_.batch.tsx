@@ -390,10 +390,9 @@ function BatchBookingsPage() {
               className="w-40"
               max={todayIso()}
               value={madeOn}
-              onChange={(e) => {
-                sure.drop();
-                setMadeOn(e.target.value);
-              }}
+              // Each key, as `onChange` tells only of a date that can be read.
+              onInput={sure.drop}
+              onChange={(e) => setMadeOn(e.target.value)}
             />
           </div>
           <div className="grid gap-1.5">

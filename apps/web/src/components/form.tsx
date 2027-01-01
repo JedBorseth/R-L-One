@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { afterPress } from "@/lib/after-press";
 import type { PriceTwin } from "@/lib/price-twin";
 
 /**
@@ -134,7 +135,7 @@ function TextField({
         id={field.name}
         name={field.name}
         value={field.state.value ?? ""}
-        onBlur={field.handleBlur}
+        onBlur={() => afterPress(field.handleBlur)}
         onChange={(e) => field.handleChange(transform ? transform(e.target.value) : e.target.value)}
         aria-invalid={invalid || undefined}
         onProblem={setUnread}
@@ -163,7 +164,7 @@ function StaffField({
         id={field.name}
         name={field.name}
         value={field.state.value ?? ""}
-        onBlur={field.handleBlur}
+        onBlur={() => afterPress(field.handleBlur)}
         onChange={field.handleChange}
         aria-invalid={invalid || undefined}
         {...input}
@@ -201,7 +202,7 @@ function NumberField({
         type="number"
         inputMode="decimal"
         value={field.state.value ?? ""}
-        onBlur={field.handleBlur}
+        onBlur={() => afterPress(field.handleBlur)}
         onChange={(e) =>
           field.handleChange(e.target.value === "" ? undefined : e.target.valueAsNumber)
         }
@@ -231,7 +232,7 @@ function TextareaField({
         id={field.name}
         name={field.name}
         value={field.state.value ?? ""}
-        onBlur={field.handleBlur}
+        onBlur={() => afterPress(field.handleBlur)}
         onChange={(e) => field.handleChange(e.target.value)}
         {...input}
       />

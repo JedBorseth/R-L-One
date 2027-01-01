@@ -82,6 +82,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
+import { afterPress } from "@/lib/after-press";
 import { formatMoneyIn, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
@@ -995,7 +996,7 @@ export function CreateDespatchBody({
                                 min={0}
                                 step="any"
                                 value={value ?? ""}
-                                onBlur={field.handleBlur}
+                                onBlur={() => afterPress(field.handleBlur)}
                                 onChange={(e) =>
                                   field.handleChange(
                                     e.target.value === "" ? undefined : e.target.valueAsNumber,
@@ -1020,7 +1021,7 @@ export function CreateDespatchBody({
                                   step={1}
                                   placeholder="—"
                                   value={count ?? ""}
-                                  onBlur={field.handleBlur}
+                                  onBlur={() => afterPress(field.handleBlur)}
                                   onChange={(e) =>
                                     field.handleChange(
                                       e.target.value === "" ? null : e.target.valueAsNumber,
@@ -1145,7 +1146,7 @@ export function CreateDespatchBody({
                       value={
                         field.state.value ?? (goesByCarrier(delivery) ? usual.carrierName : "")
                       }
-                      onBlur={field.handleBlur}
+                      onBlur={() => afterPress(field.handleBlur)}
                       onChange={(e) => field.handleChange(e.target.value)}
                     />
                   </div>
@@ -1316,7 +1317,7 @@ export function CreateDespatchBody({
                         step="any"
                         aria-describedby="gross-weight-note"
                         value={(grossTyped ? field.state.value : estimate) ?? ""}
-                        onBlur={field.handleBlur}
+                        onBlur={() => afterPress(field.handleBlur)}
                         onChange={(e) => {
                           setGrossTyped(true);
                           field.handleChange(
@@ -1551,7 +1552,7 @@ export function CreateDespatchBody({
                 placeholder="Optional"
                 aria-describedby="driver-note-note"
                 value={field.state.value ?? rules.driverNote}
-                onBlur={field.handleBlur}
+                onBlur={() => afterPress(field.handleBlur)}
                 onChange={(e) => field.handleChange(e.target.value)}
               />
               <p id="driver-note-note" className="text-muted-foreground text-xs">

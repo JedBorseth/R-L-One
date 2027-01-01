@@ -366,15 +366,23 @@ For any other button (outline, a plain `<button>`) the RPC client looks as the s
 couldn't be read as it was pressed, nothing is sent, the box is entered and says why, and the
 mutation fails with that message for `describeExit`. So a new button needs no check of its own.
 Deleting, cancelling, undoing and a person's own settings go through (`savesWhatIsTyped`); add to
-that list an RPC that never holds what is typed beside its button. The message goes as soon as the
-box is put right.
+that list an RPC that never holds what is typed beside its button. So does a save the screen sends by
+itself a moment after a change, which must wait longer than `PRESS_MS`. A date that only picks what
+the page shows (`DateInput`, `DateFilter`) stops no save: it is marked `data-shows-only`, as are the
+dates of a form that only finds things, which stop that form's own button. The message goes as soon
+as the box is put right.
+
+**What shows on leaving a box waits for the press.** Pressing a button leaves the box first, and a
+note that appears then can push the button out from under the pointer, so the press is lost. The form
+fields wait with `afterPress` (`lib/after-press.ts`); write `onBlur={() => afterPress(field.handleBlur)}`
+in a field of your own.
 
 **Messages keep off the buttons.** Messages show in the bottom-right corner. The one that says
 which box stopped a button picks its place with `messagePlace` (`lib/unread-number.ts`), so it
 covers neither that button nor the box. Don't send one to the top of the window: page headers
 keep Save and their other buttons there. The red note under a number box
 (`NumberProblem`) shows only while its box does, so a tab kept out of sight or a scrolled table
-leaves none behind.
+leaves none behind, and lies under any dialog opened over its box.
 
 **Unsaved changes.** A create/edit form in a `Dialog` or `Sheet` guards what was typed: call
 `useDirtyDialog(useFormDirty(form))` inside the dialog (or pass `dirty` to `DialogContent` /

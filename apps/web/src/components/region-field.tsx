@@ -11,6 +11,7 @@ import { useId, useRef, useState } from "react";
 import { useFieldContext } from "@/components/form";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { afterPress } from "@/lib/after-press";
 
 /** What `regionCheck` reads of the form its field is in. */
 interface RegionFieldApi {
@@ -102,7 +103,7 @@ export function RegionField({
           before.current = null;
           const code = known ? provinceCode(text) : text.trim().toUpperCase();
           if (code !== null && code !== text) field.handleChange(code);
-          field.handleBlur();
+          afterPress(field.handleBlur);
         }}
       />
       {known && (

@@ -47,6 +47,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { afterPress } from "@/lib/after-press";
 import { formatDate, formatMoneyIn, formatNumber, linePrice, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
@@ -540,7 +541,7 @@ function CreditNoteBody({
                       step="any"
                       placeholder="0"
                       value={field.state.value ?? ""}
-                      onBlur={field.handleBlur}
+                      onBlur={() => afterPress(field.handleBlur)}
                       onChange={(e) =>
                         field.handleChange(
                           e.target.value === "" ? undefined : e.target.valueAsNumber,
@@ -636,7 +637,7 @@ function CreditNoteBody({
                                 placeholder="0"
                                 disabled={credited !== undefined && left === 0 && !priced}
                                 value={value ?? ""}
-                                onBlur={field.handleBlur}
+                                onBlur={() => afterPress(field.handleBlur)}
                                 onChange={(e) =>
                                   field.handleChange(
                                     e.target.value === "" ? undefined : e.target.valueAsNumber,
@@ -666,7 +667,7 @@ function CreditNoteBody({
                           step="any"
                           placeholder={line.price === null ? "" : String(line.price)}
                           value={field.state.value ?? ""}
-                          onBlur={field.handleBlur}
+                          onBlur={() => afterPress(field.handleBlur)}
                           onChange={(e) =>
                             field.handleChange(
                               e.target.value === "" ? undefined : e.target.valueAsNumber,
@@ -765,7 +766,7 @@ function CreditNoteBody({
                         placeholder="0"
                         disabled={line.taxParts.length === 0}
                         value={field.state.value ?? ""}
-                        onBlur={field.handleBlur}
+                        onBlur={() => afterPress(field.handleBlur)}
                         onChange={(e) =>
                           field.handleChange(
                             e.target.value === "" ? undefined : e.target.valueAsNumber,

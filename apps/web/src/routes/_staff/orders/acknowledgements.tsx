@@ -270,13 +270,20 @@ function RangeForm({ search }: { readonly search: AcknowledgementsSearch }) {
         <Input
           id="ack-from-date"
           type="date"
+          data-shows-only
           value={from}
           onChange={(e) => setFrom(e.target.value)}
         />
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="ack-to-date">Ordered to</Label>
-        <Input id="ack-to-date" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+        <Input
+          id="ack-to-date"
+          type="date"
+          data-shows-only
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+        />
       </div>
       <div className="flex items-center gap-2 sm:col-span-3">
         <Checkbox

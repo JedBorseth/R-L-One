@@ -1,4 +1,5 @@
 import * as React from "react";
+import { afterPress } from "@/lib/after-press";
 import { sayCut } from "@/lib/cut-paste";
 import { SHOW_UNREAD } from "@/lib/unread-number";
 import { cn } from "@/lib/utils";
@@ -60,6 +61,8 @@ export const useProblem = ({
     [ref],
   );
   const [left, setLeft] = React.useState(false);
+  /** The box is left, so it says what is wrong: once the button being pressed has been pressed. */
+  const leave = React.useCallback(() => afterPress(() => setLeft(true)), []);
   if (left && problem === null) setLeft(false);
 
   React.useLayoutEffect(() => {
@@ -79,7 +82,7 @@ export const useProblem = ({
 
   /** What the box itself is to say now; null when nothing, or when its form says it. */
   const say = left && onProblem === undefined ? problem : null;
-  return { box, setBox, setLeft, say };
+  return { box, setBox, leave, say };
 };
 
 export function PlainInput({ className, type, onPaste, ...props }: React.ComponentProps<"input">) {

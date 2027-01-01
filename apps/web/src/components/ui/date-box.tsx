@@ -29,6 +29,8 @@ const NOT_YET = Symbol("not yet");
 const isLive = (draft: Draft, value: unknown) =>
   draft.held === NOT_YET || Object.is(draft.held, value) || String(value ?? "") === draft.given;
 
+const hasMouse = () => window.matchMedia("(pointer: fine)").matches;
+
 /** The event as a screen sees it: its box holds an ISO date, or nothing. */
 const holding = <E extends React.SyntheticEvent<HTMLInputElement>>(event: E, iso: string): E => {
   const box = answering(event.currentTarget, { value: iso });
@@ -56,7 +58,7 @@ export function DateBox({
   onBlur,
   onKeyDown,
   onMouseDown,
-  onMouseUp,
+  onClick,
   onInvalid,
   type: _type,
   "aria-invalid": ariaInvalid,
@@ -80,7 +82,7 @@ export function DateBox({
   const problem = off ? null : (read?.problem ?? null);
   const iso = live ? (read?.iso ?? "") : given;
   const limit = off || iso === "" ? null : dateLimitProblem(iso, { min, max });
-  const { box, setBox, setLeft, say } = useProblem({ ref, problem, limit, onProblem });
+  const { box, setBox, leave, say } = useProblem({ ref, problem, limit, onProblem });
 
   /** Puts a date in the box as if it had been typed whole, so the screen hears of it. */
   const put = (next: string) => {
@@ -95,7 +97,7 @@ export function DateBox({
   const finish = () => {
     if (problem === null) typedIn.current = false;
     if (!live) return;
-    if (problem !== null) setLeft(true);
+    if (problem !== null) leave();
     else if (iso !== given) put(iso);
     else setDraft(controlled ? null : { typed: shownDate(iso), given: iso, held });
   };
@@ -110,7 +112,7 @@ export function DateBox({
   const openCalendar = () => {
     if (off) return;
     // Not on a touch screen, whose keyboard would come up over the calendar.
-    if (window.matchMedia("(pointer: fine)").matches) box.current?.focus();
+    if (hasMouse()) box.current?.focus();
     flushSync(() => setPicking(true));
     try {
       calendar.current?.showPicker();
@@ -227,18 +229,33 @@ export function DateBox({
               onChange?.(holding(event, next));
             }}
             onMouseDown={(event) => {
-              entering.current =
-                document.activeElement !== event.currentTarget || !settledIn.current;
+              const focused = document.activeElement === event.currentTarget;
+              entering.current = !focused || !settledIn.current;
+              // Pressed on a date that is all selected, the browser puts the cursor there after the
+              // click is over. Told not to, it leaves it selected. A finger's press is let be, as it
+              // also brings the keyboard back, and the date is selected after it.
+              if (
+                focused &&
+                entering.current &&
+                problem === null &&
+                event.button === 0 &&
+                hasMouse()
+              ) {
+                event.preventDefault();
+                event.currentTarget.select();
+              }
               onMouseDown?.(event);
             }}
-            onMouseUp={(event) => {
+            onClick={(event) => {
               const node = event.currentTarget;
               // Not one left half typed: that is there to be finished.
-              if (entering.current && problem === null && node.selectionStart === node.selectionEnd)
-                node.select();
+              if (entering.current && problem === null) {
+                if (node.selectionStart === node.selectionEnd) node.select();
+                else if (!hasMouse()) setTimeout(() => node.select());
+              }
               entering.current = false;
               settledIn.current = true;
-              onMouseUp?.(event);
+              onClick?.(event);
             }}
             onFocus={(event) => {
               settledIn.current = false;

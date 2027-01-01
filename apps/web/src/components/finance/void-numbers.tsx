@@ -96,13 +96,20 @@ export function VoidNumbers() {
           <Input
             id="void-from"
             type="date"
+            data-shows-only
             value={from}
             onChange={(e) => setFrom(e.target.value)}
           />
         </div>
         <div className="grid gap-2">
           <Label htmlFor="void-to">Void numbers to</Label>
-          <Input id="void-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          <Input
+            id="void-to"
+            type="date"
+            data-shows-only
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+          />
         </div>
         <PeriodFilter
           label="Void numbers period"

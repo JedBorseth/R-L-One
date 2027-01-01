@@ -136,7 +136,7 @@ function TypedNumberInput({
     type === "number" && !off && read?.problem === null
       ? limitProblem(read.value, { min, max, step: kind === "size" ? "any" : step })
       : null;
-  const { box, setBox, setLeft, say } = useProblem({ ref, problem, limit, onProblem });
+  const { box, setBox, leave, say } = useProblem({ ref, problem, limit, onProblem });
 
   return (
     <>
@@ -172,7 +172,7 @@ function TypedNumberInput({
           const node = event.currentTarget;
           const now = readBox(node.value);
           // The screen is not told, or one that saves on leaving would put its old number back.
-          if (now?.problem) return given ? onBlur?.(event) : setLeft(true);
+          if (now?.problem) return given ? onBlur?.(event) : leave();
           onBlur?.(asRead(event, now));
           // From here the box shows the number as the screen keeps it.
           setDraft(controlled ? null : { typed: node.value, given: node.value, held });
@@ -180,7 +180,7 @@ function TypedNumberInput({
         onKeyDown={(event) => {
           if (event.key === "Enter" && problem !== null) {
             event.preventDefault();
-            setLeft(true);
+            leave();
             return;
           }
           const now = readBox(event.currentTarget.value);

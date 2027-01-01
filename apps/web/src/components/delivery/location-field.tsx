@@ -6,6 +6,7 @@ import { useFieldContext } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { afterPress } from "@/lib/after-press";
 
 /** A point as the location field shows it: "49.052300, -122.378700"; "" for none. */
 export const locationText = (point: GeoPoint | null): string =>
@@ -95,7 +96,7 @@ export function LocationField({ label = "Location on the map" }: { readonly labe
         name={field.name}
         value={text}
         placeholder="Paste a Google Maps link, or 49.0523, -122.3787"
-        onBlur={field.handleBlur}
+        onBlur={() => afterPress(field.handleBlur)}
         onChange={(e) => field.handleChange(e.target.value)}
         aria-invalid={invalid || undefined}
       />

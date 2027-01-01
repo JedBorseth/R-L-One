@@ -90,6 +90,7 @@ import {
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAccess } from "@/lib/access";
+import { afterPress } from "@/lib/after-press";
 import { type InCurrency, useCadRates } from "@/lib/cad-rates";
 import { formatDate, formatMoneyIn, formatNumber, formatPlace, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
@@ -1281,7 +1282,7 @@ function Lines({
                               placeholder="e.g. Cutting die"
                               maxLength={200}
                               value={field.state.value}
-                              onBlur={field.handleBlur}
+                              onBlur={() => afterPress(field.handleBlur)}
                               onChange={(e) => field.handleChange(e.target.value)}
                             />
                           )}
@@ -1300,7 +1301,7 @@ function Lines({
                                 }
                                 maxLength={60}
                                 value={field.state.value}
-                                onBlur={field.handleBlur}
+                                onBlur={() => afterPress(field.handleBlur)}
                                 onChange={(e) => field.handleChange(e.target.value)}
                               />
                             </div>
