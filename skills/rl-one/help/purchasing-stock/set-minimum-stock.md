@@ -25,8 +25,8 @@ On the part: **Edit part** (Inventory, a part's page, or Board inventory). Needs
 
 - **Inventory**: a part is **Below min** when free stock plus what is on order for stock is under its minimum.
   The **Below minimum** panel and tile count them.
-- **Board inventory**: a size is **Below min** when available (on hand less held, plus on order for
-  stock) is under the minimum, and **Re-order** at or under its re-order level. Tick them there
+- **Board inventory**: a size is **Below min** when available (on hand plus on order, less what open
+  jobs need) is under the minimum, and **Re-order** at or under its re-order level. Tick them there
   to [raise the board POs](reorder-stock-sheets.md).
 - **Valuation and minimums**: the **Below minimum** list with **Minimum**, **Re-order**,
   **Physical**, **Free**, **On order** and **Shortfall** ([Valuation and minimums](valuation-and-minimums.md)).

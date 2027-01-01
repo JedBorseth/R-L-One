@@ -41,7 +41,7 @@ export const Route = createFileRoute("/_staff/reports/minimum-stock")({
 });
 
 const modeLabels: Record<MinimumStockMode, string> = {
-  available: "Free + on order below minimum",
+  available: "Free + on order below minimum (board: less what jobs need)",
   physical: "Physical stock below minimum",
   availableLessOrders: "Free + on order less what orders still need below minimum",
   all: "Every part with a minimum",

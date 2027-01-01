@@ -313,7 +313,10 @@ export const ToolingLineInput = Schema.Struct({
    * is changed, the line keeps what it was.
    */
   repair: Schema.optionalKey(Schema.Boolean),
-  /** A new tool's number; blank while the maker has not given one. Ignored with `toolingId`. */
+  /**
+   * A new tool's number; blank while the maker has not given one. Ignored with `toolingId`. A die
+   * added with none for a need takes the number its item has, when no die in use has it.
+   */
   number: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(30)))),
   dieType: Schema.optionalKey(Schema.NullOr(DieType)),
   colours: Schema.optionalKey(ToolingColours),

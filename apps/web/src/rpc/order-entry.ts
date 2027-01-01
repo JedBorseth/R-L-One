@@ -3,6 +3,7 @@ import { customerPricesKey } from "@/rpc/customer-prices";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
+import { purchasingKey } from "@/rpc/purchasing";
 import { specsKey } from "@/rpc/specs";
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
@@ -41,4 +42,5 @@ export const orderEntryKeys = [
   specsKey,
   customerPricesKey,
   stockKey,
+  purchasingKey,
 ];

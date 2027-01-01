@@ -64,6 +64,7 @@ import {
   type StockSheetUse,
   StockShortfall,
 } from "@/components/purchasing/stock-board-picker";
+import { supplierNote } from "@/components/purchasing/supplier-note";
 import { lacksPieces } from "@/components/specs/item-gaps-note";
 import { PartitionWorking } from "@/components/specs/spec-partition";
 import { Button } from "@/components/ui/button";

@@ -24,13 +24,18 @@ goods, and can [ask them](../general/ask-a-colleague.md) from the purchase order
 2. The **Lines due** list shows each open line with its PO, product, the customer, sales order,
    customer PO and job it is for, and what is ordered, received and outstanding.
 3. Type the **Delivery note no.** and **Received on** date (not one still to come).
-4. Type the quantity received on each line that came; tick **Close** on a line that came in
+4. If all of it came, press **Receive all**: it fills in what is outstanding on every line shown that
+   is still blank. Change the ones that came differently. Rolls and dies or plates are left blank:
+   receive them on their own PO. Otherwise type the quantity received on each line that came; tick **Close** on a line that came in
    short and will get no more. A line nothing came on is closed on its PO, with **Complete** in
    the line's menu.
 5. **Pallets** says how a stocked line goes in, from the item's pallet quantity ("2 pallets of 100
    and 1 of 50"). If it came differently, click it, type the pallets and press **Use these
    pallets**.
-6. Click **Book delivery**. If a line is over what was ordered you are asked to confirm
+6. For board bought for jobs, tick **Issue the board to its job now** if it goes straight to them.
+   One tick covers the whole delivery, and is remembered for the next one. It shows only to people who
+   can issue material.
+7. Click **Book delivery**. If a line is over what was ordered you are asked to confirm
    (**Receive the extra**).
 
 ## Good to know
@@ -39,6 +44,8 @@ goods, and can [ask them](../general/ask-a-colleague.md) from the purchase order
   somebody else**. Clear its quantity to book the rest.
 - RL One makes one GRN per PO, each carrying the delivery note number. The message lists them,
   with **Match invoice** if you match supplier invoices.
+- If the delivery books but a job's board can't be issued, a message says which job: issue it from
+  the job.
 - The same tolerance rules as [Receive goods](receive-goods.md) apply: over the order is flagged
   for credit, beyond the supplier's tolerance it is refused.
 - Damage and roll weights are entered on the PO's own **Receive goods** dialog.
