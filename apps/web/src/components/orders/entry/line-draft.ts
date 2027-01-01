@@ -12,7 +12,7 @@ import { roundLinePrice, specChargeAt } from "@rl-one/domain";
 import { type CallOffRow, callOffInput, callOffProblem } from "@/components/orders/call-off-rows";
 import { formatInteger, readNumber } from "@/lib/format";
 import { readPalletPrice } from "@/lib/pallet-charge";
-import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
+import { parseWholeQuantity, quantityProblem } from "@/lib/quantity";
 
 /** An order line as it is being typed. */
 export interface LineDraft {
@@ -219,7 +219,7 @@ export const awaitsPrice = (line: LineDraft, preview: OrderLinePreview | null) =
 export function lineProblem(line: LineDraft, preview: OrderLinePreview | null): string | null {
   const quantity = parseQuantity(line.quantity);
   if (quantity === null) {
-    return line.quantity.trim() === "" ? "Enter a quantity" : WHOLE_QUANTITY;
+    return line.quantity.trim() === "" ? "Enter a quantity" : quantityProblem(line.quantity);
   }
   if (!isDate(line.dueOn)) return "Pick a due date";
   if (line.priceText !== null && parsePrice(line.priceText) === null) return "Enter a price";

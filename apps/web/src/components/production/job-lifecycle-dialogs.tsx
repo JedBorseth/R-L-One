@@ -1,5 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { IsoDate, MaterialIssue, ProductionBooking, WorksOrder } from "@rl-one/domain";
+import {
+  type IsoDate,
+  longHours,
+  type MaterialIssue,
+  type ProductionBooking,
+  type WorksOrder,
+} from "@rl-one/domain";
 import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -25,7 +31,6 @@ import {
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
-import { longHours } from "@/lib/surprising";
 import { describePartNo } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { jobCheckFactsQuery } from "@/rpc/close-out";

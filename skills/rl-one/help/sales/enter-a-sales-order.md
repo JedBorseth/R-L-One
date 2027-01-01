@@ -79,7 +79,8 @@ Value, Last ordered.
 10. Add **Charges** if needed (plates, dies, freight): **Add charge**, a description and value,
    and tick **Every shipment** for one billed on each shipment. **Work out freight** proposes the
    freight from the rate card ([Order charges](order-charges.md)).
-11. Check the totals and press **Enter order**.
+11. Check the totals and press **Enter order**. A quantity, price or charge far outside what this item
+    has been before is shown back: [Is that right?](#is-that-right)
 
 The order opens as "Order … entered", listing each line with links to its item and job. From
 there: **Order acknowledgement** (send it next:
@@ -87,6 +88,20 @@ there: **Order acknowledgement** (send it next:
 if you didn't on the form), **Print job sheet** (or **Print 3 job
 sheets**: every line's, in one run), **Open order**, **Another for** the same customer, or **Order
 for another customer**.
+
+## Is that right?
+
+Saving an order, a purchase order or a quote with a number that looks like a slip asks **Is that
+right?**, with the figures: "40,000 is 40 times the most ever ordered of ZZB1000, 1,000." Nothing is
+saved yet.
+
+- **Go back and change it** returns to the form with everything as you typed it.
+- **Yes, save it** saves it as it is. You are asked once, however many lines are in the question.
+
+It asks about a quantity or price more than 10 times the highest before, a line over $250,000, a
+single charge over $25,000, and a quantity over 100,000 or a price each over $1,000 on something never
+ordered. Changing a date or a PO number on a big line doesn't ask again. A number too big to be meant
+at all (a quantity over 10,000,000) is refused at the box, which says the most it takes.
 
 ## Repeat an order
 

@@ -34,6 +34,7 @@ import {
   SalesOrderChargeInput,
   SalesOrderEntryType,
 } from "./SalesOrder.ts";
+import { NeedsConfirming } from "./Surprising.ts";
 
 /**
  * Order entry: one customer order with its lines, call-off schedules and charges, saved as a
@@ -400,6 +401,7 @@ export class OrderLineRefused extends Schema.TaggedError<OrderLineRefused>()("Or
 
 /** `Forbidden` when a line rolls a price increase back without `prices.edit`. */
 const OrderEntryError = Schema.Union([
+  NeedsConfirming,
   Forbidden,
   NotFound,
   InvalidState,

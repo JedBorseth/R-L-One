@@ -34,7 +34,8 @@ invoice. Needs `invoices.credit` (Accounts, Manager, Admin).
    filled in already: check them.
 5. When you credit a quantity of an item, answer **Did the goods come back?** (see below).
 6. Check Goods, Tax and **Credit total**, then click **Raise credit note**. They show a dash, and say
-   why, while a number can't be used.
+   why, while a number can't be used: the box says the most it takes, and **Raise credit note** is off
+   until it is put right.
 7. RL One says "Credit note … raised … It waits for accounting to issue." and opens it.
 
 The credit note is **To issue**; [issue and post it](issue-and-post-invoices.md) like an

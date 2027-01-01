@@ -35,6 +35,10 @@ export const describeFailure = (error: unknown): string => {
       const { permission } = fields as { permission?: string };
       return `Forbidden: the signed-in person's RL One roles don't allow this (it needs the "${permission}" permission). An RL One admin can change their roles.`;
     }
+    if (_tag === "NeedsConfirming") {
+      const { question } = fields as { question?: string };
+      return `NeedsConfirming: nothing was saved yet. Show the person these figures and ask "Is that right?": ${question} If they say yes, make the same call again with saidYesTo: ${JSON.stringify([question])}. Never say yes for them.`;
+    }
     if (_tag === "Unauthorized") return "Unauthorized: sign in to RL One again.";
     // An error's `message` (why it was refused) isn't enumerable, so the spread leaves it out.
     const { message } = error as { readonly message?: unknown };

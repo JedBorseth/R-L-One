@@ -8,6 +8,7 @@ import type {
 } from "@rl-one/domain";
 import {
   invoiceDeliveryWarning,
+  LIMITS,
   roundCents,
   roundLinePrice,
   roundMoney,
@@ -202,8 +203,18 @@ const checkNumbers = (
   if (value.mode === "tax")
     return value.taxes.some(wrong) ? "Tax to credit must be 0 or more." : null;
   if (value.quantities.some(wrong)) return "Quantities to credit must be 0 or more.";
-  return value.prices.some(wrong) ? "Prices must be 0 or more." : null;
+  if (value.prices.some(wrong)) return "Prices must be 0 or more.";
+  return value.prices.some((n) => (n ?? 0) > LIMITS.price)
+    ? `A price to take off can be at most ${formatNumber(LIMITS.price)}.`
+    : null;
 };
+
+/** Under a box that holds more than it can. */
+function AtMost({ most }: { readonly most: string }) {
+  return (
+    <span className="text-destructive block text-xs whitespace-nowrap tabular">At most {most}</span>
+  );
+}
 
 /** What stops the credit note being raised, checked when it is submitted. */
 const checkCredit = (value: CreditValues, lines: ReadonlyArray<InvoiceLine>) => {
@@ -602,34 +613,38 @@ function CreditNoteBody({
                         {(field) => {
                           const value = field.state.value;
                           const cap = priced ? line.quantity : left;
-                          const invalid =
+                          const over =
                             value !== undefined &&
-                            (value < 0 ||
-                              (credited !== undefined && toCents(value) > toCents(cap)));
+                            credited !== undefined &&
+                            toCents(value) > toCents(cap);
+                          const invalid = over || (value !== undefined && value < 0);
                           return (
-                            <Input
-                              type="number"
-                              reads={
-                                !line.isCharge && line.partNo && Number.isInteger(left)
-                                  ? "whole"
-                                  : "number"
-                              }
-                              inputMode="decimal"
-                              aria-label={`Quantity to credit on line ${line.lineNo}`}
-                              className="h-8 w-24 text-right tabular"
-                              aria-invalid={invalid || undefined}
-                              min={0}
-                              step="any"
-                              placeholder="0"
-                              disabled={credited !== undefined && left === 0 && !priced}
-                              value={value ?? ""}
-                              onBlur={field.handleBlur}
-                              onChange={(e) =>
-                                field.handleChange(
-                                  e.target.value === "" ? undefined : e.target.valueAsNumber,
-                                )
-                              }
-                            />
+                            <>
+                              <Input
+                                type="number"
+                                reads={
+                                  !line.isCharge && line.partNo && Number.isInteger(left)
+                                    ? "whole"
+                                    : "number"
+                                }
+                                inputMode="decimal"
+                                aria-label={`Quantity to credit on line ${line.lineNo}`}
+                                className="h-8 w-24 text-right tabular"
+                                aria-invalid={invalid || undefined}
+                                min={0}
+                                step="any"
+                                placeholder="0"
+                                disabled={credited !== undefined && left === 0 && !priced}
+                                value={value ?? ""}
+                                onBlur={field.handleBlur}
+                                onChange={(e) =>
+                                  field.handleChange(
+                                    e.target.value === "" ? undefined : e.target.valueAsNumber,
+                                  )
+                                }
+                              />
+                              {over && <AtMost most={formatNumber(cap)} />}
+                            </>
                           );
                         }}
                       </form.Field>
@@ -658,6 +673,9 @@ function CreditNoteBody({
                             )
                           }
                         />
+                        {(field.state.value ?? 0) > LIMITS.price && (
+                          <AtMost most={formatNumber(LIMITS.price)} />
+                        )}
                         {/* The whole price typed by mistake for the difference shows as 0 here. */}
                         {field.state.value !== undefined &&
                           line.price !== null &&
@@ -733,26 +751,36 @@ function CreditNoteBody({
               <td className="text-right">
                 <form.Field name={`taxes[${i}]`}>
                   {(field) => (
-                    <PriceInput
-                      twin={cadTwin(invoice)}
-                      stacked
-                      decimals={2}
-                      type="number"
-                      inputMode="decimal"
-                      aria-label={`Tax to credit on line ${line.lineNo}`}
-                      className="h-8 w-24 text-right tabular"
-                      min={0}
-                      step="any"
-                      placeholder="0"
-                      disabled={line.taxParts.length === 0}
-                      value={field.state.value ?? ""}
-                      onBlur={field.handleBlur}
-                      onChange={(e) =>
-                        field.handleChange(
-                          e.target.value === "" ? undefined : e.target.valueAsNumber,
-                        )
-                      }
-                    />
+                    <>
+                      <PriceInput
+                        twin={cadTwin(invoice)}
+                        stacked
+                        decimals={2}
+                        type="number"
+                        inputMode="decimal"
+                        aria-label={`Tax to credit on line ${line.lineNo}`}
+                        className="h-8 w-24 text-right tabular"
+                        min={0}
+                        step="any"
+                        placeholder="0"
+                        disabled={line.taxParts.length === 0}
+                        value={field.state.value ?? ""}
+                        onBlur={field.handleBlur}
+                        onChange={(e) =>
+                          field.handleChange(
+                            e.target.value === "" ? undefined : e.target.valueAsNumber,
+                          )
+                        }
+                      />
+                      <form.Subscribe selector={(s) => s.values.taxName}>
+                        {(name) => {
+                          const left = taxLeft(line, credited?.get(line.id), name);
+                          return toCents(field.state.value ?? 0) > toCents(left) ? (
+                            <AtMost most={inCurrency(left)} />
+                          ) : null;
+                        }}
+                      </form.Subscribe>
+                    </>
                   )}
                 </form.Field>
               </td>
@@ -1043,10 +1071,18 @@ function CreditNoteBody({
         </Button>
         {!nothingLeft && (
           <form.AppForm>
-            {/* Until what was already credited loads, the over-credit check can't run. */}
-            <form.SubmitButton disabled={credited === undefined}>
-              Raise credit note
-            </form.SubmitButton>
+            <form.Subscribe selector={(s) => s.values}>
+              {(values) => (
+                // Until what was already credited loads, the over-credit check can't run.
+                <form.SubmitButton
+                  disabled={
+                    credited === undefined || (checkNumbers(values) ?? overCredit(values)) !== null
+                  }
+                >
+                  Raise credit note
+                </form.SubmitButton>
+              )}
+            </form.Subscribe>
           </form.AppForm>
         )}
       </DialogFooter>

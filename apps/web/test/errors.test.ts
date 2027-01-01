@@ -148,6 +148,11 @@ describe("describeError", () => {
     expect(send({ length16ths: 16, from: "02/30" })).toBe(
       "Check the from. RL One can't read what is there.",
     );
+    // A quote's typed prices go by their quantity, which is not what is wrong.
+    const Prices = Schema.Struct({ priceOverrides: Schema.Record(Schema.String, Positive) });
+    expect(
+      describeExit(Schema.encodeUnknownExit(Prices)({ priceOverrides: { "1000": 1e14 } })),
+    ).toBe("Check the price each for 1,000. It can be at most 999,999,999,999.");
     expect(send({ length16ths: Number.NaN })).not.toMatch(/NaN|16ths|RegExp/);
   });
 

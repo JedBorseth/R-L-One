@@ -121,6 +121,7 @@ const messages: { readonly [K in ContractErrorTag]: MessageFor<K> } = {
     `${e.partNo} is not the latest version of the item: ${itemNumber(e.specNo, e.latestVersionNo)} is. Use the latest version.`,
   ProspectChecksMissing: (e) =>
     `Not recorded yet: ${e.missing.map((check) => label(check).toLowerCase()).join(" and ")}. Record them, or convert anyway.`,
+  NeedsConfirming: (e) => `Not saved. ${sentence(e.question)} Check the number, then save again.`,
   StatusLinkInvalid: () =>
     "This link has expired or been turned off. Ask RL Packaging for a new one.",
   Unauthorized: () => "Your session has ended. Sign in again.",
@@ -203,7 +204,12 @@ const describeRefusedInput = (message: string): string | null => {
   const takes =
     whatItTakes(expected.slice("Expected ".length).replace(/, got .*$/, ""), field) ??
     "RL One can't read what is there.";
-  const check = `heck the ${boxName(field)}. ${takes}`;
+  // A quote's typed prices go by their quantity: the price is what is wrong, not the 1,000.
+  const name =
+    path[0]?.[1] === "priceOverrides" && field !== "priceOverrides"
+      ? `price each for ${formatNumber(Number(field))}`
+      : boxName(field);
+  const check = `heck the ${name}. ${takes}`;
   return line === undefined ? `C${check}` : `Line ${Number(line) + 1}: c${check}`;
 };
 

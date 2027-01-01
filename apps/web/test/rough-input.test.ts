@@ -1,10 +1,10 @@
+import { longHours, surprising } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { amendDoubt } from "../src/components/production/reverse-receipt-dialog.tsx";
 import { halfSize, sizeProblem } from "../src/components/specs/spec-format.tsx";
 import { cutOff } from "../src/lib/cut-paste.ts";
 import { recordNo } from "../src/lib/record-no.ts";
 import { string } from "../src/lib/search-params.ts";
-import { longHours, surprising } from "../src/lib/surprising.ts";
 
 describe("a quantity that is probably a slip", () => {
   const inStock = (n: string) => `the ${n} in stock`;

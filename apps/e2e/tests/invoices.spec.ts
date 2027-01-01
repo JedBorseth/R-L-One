@@ -335,8 +335,8 @@ test("raises credit notes against an issued invoice, never more than was invoice
   const second = page.getByRole("dialog", { name: "Raise credit note" });
   await second.getByLabel("Quantity to credit on line 1").fill("601");
   await second.getByLabel("Reason").fill("ZZ rest of the order returned");
-  await second.getByRole("button", { name: "Raise credit note" }).click();
-  await expect(second.getByRole("alert")).toContainText("only 600 left to credit");
+  await expect(second.getByTestId("credit-unusable")).toContainText("only 600 left to credit");
+  await expect(second.getByRole("button", { name: "Raise credit note" })).toBeDisabled();
 
   await second.getByRole("button", { name: "Credit everything left" }).click();
   await expect(second.getByLabel("Quantity to credit on line 1")).toHaveValue("600");

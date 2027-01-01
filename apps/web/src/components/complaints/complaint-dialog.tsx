@@ -17,6 +17,7 @@ import type { ComplaintAbout } from "@/components/complaints/complaints";
 import { OrderPicker } from "@/components/orders/number-pickers";
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -36,6 +37,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { todayIso } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
@@ -72,6 +74,18 @@ const draftOf = (about: ComplaintAbout | undefined, complaint: Complaint | undef
   notes: complaint?.notes ?? about?.notes ?? "",
 });
 
+/** What a change to a complaint sends, its notes trimmed. */
+const sentOf = (draft: Draft) => ({
+  orderNo: draft.orderNo,
+  despatchNo: numberOf(draft.despatchNo) ?? null,
+  reasonCode: draft.reasonCode,
+  ...(draft.raisedOn ? { raisedOn: draft.raisedOn as IsoDate } : {}),
+  notes: draft.notes.trim(),
+});
+
+/** Stands for the record while the form raises one: nobody else can have it open. */
+const NEW_COMPLAINT = {} as Complaint;
+
 /**
  * Raise a complaint, about the record it is opened from (`about`) or any customer, or change
  * what one says (`complaint`). A new one opens its page, where what was done is linked.
@@ -96,8 +110,30 @@ export function ComplaintDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch }));
-  const opened = draftOf(about, complaint);
-  const dirty = (Object.keys(opened) as Array<keyof Draft>).some((k) => draft[k] !== opened[k]);
+  const { can } = useAccess();
+  const shared = useSharedEdit<Complaint, Draft>({
+    record: complaint ?? NEW_COMPLAINT,
+    valuesOf: (record) => draftOf(about, record === NEW_COMPLAINT ? undefined : record),
+    values: draft,
+    onValues: set,
+    fields: {
+      customerCode: { name: "Customer", show: (code) => code ?? "" },
+      orderNo: { name: "Order", show: (no) => (no === null ? "" : String(no)) },
+      despatchNo: { name: "BOL", show: (no) => no },
+      reasonCode: {
+        name: "Reason",
+        show: (code) => reasons.find((r) => r.code === code)?.description || code,
+      },
+      raisedOn: { name: "Raised on", show: (day) => day },
+      notes: { name: "Notes", show: (notes) => notes },
+    },
+  });
+  const sending = () => {
+    const { opened, ...changes } = shared.changes(sentOf);
+    // Phone numbers in the notes are hidden from some: what they were shown isn't what is kept.
+    const { notes: _, ...rest } = opened;
+    return { ...changes, opened: can("contacts.view") ? opened : rest };
+  };
 
   // Opened again: from the record as it is now, not as it was typed last time.
   useEffect(() => {
@@ -126,13 +162,9 @@ export function ComplaintDialog({
       ? await update({
           payload: {
             complaintNo: complaint.complaintNo,
-            orderNo,
-            despatchNo,
-            reasonCode,
-            ...(raisedOn ? { raisedOn: raisedOn as IsoDate } : {}),
-            // Only when retyped: phone numbers in it may be hidden from this person, and
-            // sending it back as shown would lose them.
-            ...(draft.notes === complaint.notes ? {} : { notes: draft.notes.trim() }),
+            // Only what was retyped: phone numbers in the notes may be hidden from this person,
+            // and sending them back as shown would lose them.
+            ...sending(),
           },
           reactivityKeys: [complaintsKey],
         })
@@ -149,7 +181,10 @@ export function ComplaintDialog({
           reactivityKeys: [complaintsKey],
         });
     setBusy(false);
-    if (Exit.isFailure(exit)) return setError(describeExit(exit));
+    if (Exit.isFailure(exit)) {
+      shared.refused();
+      return setError(describeExit(exit));
+    }
     onOpenChange(false);
     if (complaint) {
       toast.success(`Complaint ${complaint.complaintNo} saved`);
@@ -171,7 +206,7 @@ export function ComplaintDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-lg" dirty={dirty}>
+      <DialogContent className="sm:max-w-lg" dirty={shared.dirty}>
         <DialogHeader>
           <DialogTitle>
             {complaint ? `Edit complaint ${complaint.complaintNo}` : "Raise a complaint"}
@@ -269,6 +304,7 @@ export function ComplaintDialog({
             />
           </Field>
         </div>
+        {shared.notice}
         <ErrorNote message={error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

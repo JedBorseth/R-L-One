@@ -75,7 +75,7 @@ import { useSendForBoardDecision } from "@/lib/order-entry-settings";
 import { itemPalletPriceText } from "@/lib/pallet-charge";
 import { foreignTwin } from "@/lib/price-twin";
 import { useProposedDueDate } from "@/lib/proposed-due-date";
-import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
+import { parseWholeQuantity, quantityProblem } from "@/lib/quantity";
 import { cn } from "@/lib/utils";
 import { whoCan } from "@/lib/who-can";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
@@ -642,7 +642,7 @@ function ConvertForm({
                       : withOrder && componentsMissing
                         ? "List the kit's components to raise its order, or untick the order."
                         : making && !palletOk
-                          ? `Pallet quantity: ${WHOLE_QUANTITY.toLowerCase()}.`
+                          ? `Pallet quantity: ${quantityProblem(pallet).toLowerCase()}.`
                           : amounts.some(([, amount]) => !(Number.isFinite(amount) && amount >= 0))
                             ? "Type the charges to be confirmed as amounts, or leave them blank."
                             : !withOrder
@@ -1221,7 +1221,7 @@ function ConvertForm({
               onChange={(e) => setOrderQty(e.target.value)}
             />
             {!qtyOk && orderQty.trim() !== "" && (
-              <p className="text-destructive text-xs">{WHOLE_QUANTITY}.</p>
+              <p className="text-destructive text-xs">{quantityProblem(orderQty)}.</p>
             )}
             <div className="flex flex-wrap gap-1.5">
               {breaks.map((b) => (
@@ -1520,7 +1520,9 @@ function ConvertForm({
                     aria-invalid={!palletOk || undefined}
                     onChange={(e) => setPallet(e.target.value)}
                   />
-                  {!palletOk && <p className="text-destructive text-xs">{WHOLE_QUANTITY}.</p>}
+                  {!palletOk && (
+                    <p className="text-destructive text-xs">{quantityProblem(pallet)}.</p>
+                  )}
                   {quote.copy.palletPrice !== null && (
                     <p className="text-muted-foreground text-xs">
                       The item takes the quote's price per pallet:{" "}

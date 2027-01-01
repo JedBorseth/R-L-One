@@ -1,4 +1,4 @@
-import type { PriceCurrency } from "@rl-one/domain";
+import { LIMITS, type PriceCurrency } from "@rl-one/domain";
 import {
   type CalcColumn,
   type CalcResult,
@@ -384,6 +384,8 @@ export function PricePanel({
   );
 }
 
+const TOO_MANY = `That quantity is too big. The most is ${intText(LIMITS.quantity)}.`;
+
 /** The most gross profit a break can have, percent (`normalizeGpByCol`). */
 const MAX_GP = 95;
 
@@ -498,6 +500,8 @@ function PriceRow({
   const was = showPrices && c ? earlierPriceAt(earlier, c.qty) : null;
   const change = was === null || !p ? null : changeFrom(was, p.unitPrice);
   const minimum = c?.values.minApplied === 1 && !p?.priceOverride;
+  // A sq ft bracket is no quantity: the pieces it makes are checked when it is saved.
+  const tooMany = (n: number) => (!sqft || row.place === "small") && n > LIMITS.quantity;
   const cell = "border-b px-1 py-1 align-top compact:py-0.5";
   const plain = "leading-8 compact:leading-7";
   const note = "text-muted-foreground block text-[11px] leading-tight whitespace-nowrap";
@@ -535,11 +539,11 @@ function PriceRow({
               price: { quantity: c?.qty ?? row.value, marks: row.marks },
             };
           }}
-          refuses={(n) => (n > 0 ? null : "Enter 1 or more.")}
+          refuses={(n) => (n <= 0 ? "Enter 1 or more." : tooMany(n) ? TOO_MANY : null)}
           restorePoint={restorePoint}
           onType={(text) => {
             const n = readNumber(text) ?? Number.NaN;
-            const ok = Number.isInteger(n) && n > 0;
+            const ok = Number.isInteger(n) && n > 0 && !tooMany(n);
             if (ok) onValueChange(row.place, n, own.current);
             return ok;
           }}
@@ -657,7 +661,11 @@ function PriceRow({
                   typed?.stale && "border-warning bg-warning-soft dark:bg-warning-soft",
                 )}
                 refuses={(n) =>
-                  n > 0 ? null : "Enter more than 0, or clear it for the calculated price."
+                  n <= 0
+                    ? "Enter more than 0, or clear it for the calculated price."
+                    : n > LIMITS.price
+                      ? `That price is too big. The most is ${formatMoney(LIMITS.price)} each.`
+                      : null
                 }
                 restorePoint={restorePoint}
                 onType={(text) => {
@@ -666,7 +674,7 @@ function PriceRow({
                     return true;
                   }
                   const n = readNumber(text) ?? Number.NaN;
-                  const ok = Number.isFinite(n) && n > 0;
+                  const ok = Number.isFinite(n) && n > 0 && n <= LIMITS.price;
                   if (ok) onPriceChange?.(c, n);
                   return ok;
                 }}

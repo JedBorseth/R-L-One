@@ -56,7 +56,8 @@ an **open** line. Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin),
    this line** offers each at its new quantity, ticked. Untick any that should stay as they are.
    When the job is closing, it offers to cancel the board on order for it.
 7. **Reason** (optional, except for a price below the quoted one): kept on the line's history.
-8. Press **Save amendment**. "Line n amended" confirms it, with "It was taken off RT-…" when
+8. Press **Save amendment**. A new quantity or price far above what the item has been before asks
+   **Is that right?** first ([what it asks about](enter-a-sales-order.md#is-that-right)). "Line n amended" confirms it, with "It was taken off RT-…" when
    the line left its trip.
 
 ## A date later than promised

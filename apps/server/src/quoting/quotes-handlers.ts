@@ -16,6 +16,7 @@ import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { SalesOrderLive } from "../sales/handlers.ts";
 import { actorId } from "../shared/Actor.ts";
+import { askAboutOrder, askAboutQuote } from "../shared/AskFirst.ts";
 import { offsetPage } from "../shared/Paging.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
@@ -215,7 +216,12 @@ export const quotesHandlers = Effect.gen(function* () {
       Effect.gen(function* () {
         const user = yield* CurrentUser;
         const { priceOverrides: _, usdSell: __, ...rest } = input;
-        return yield* visible(quotes.save(user.can("prices.view") ? input : rest));
+        return yield* visible(
+          askAboutQuote(
+            quotes.get(input.quoteNo),
+            quotes.save(user.can("prices.view") ? input : rest),
+          ),
+        );
       }),
     previewQuoteTypeChange: ({ quoteNos, to }) =>
       Effect.gen(function* () {
@@ -271,7 +277,11 @@ export const quotesHandlers = Effect.gen(function* () {
         if (input.order !== undefined && !user.can("orders.edit")) {
           return yield* new Forbidden({ permission: "orders.edit" });
         }
-        const result = yield* converter.convert(input);
+        const result = yield* askAboutOrder(sql)(
+          input.order?.addToOrderNo ?? null,
+          converter.convert(input),
+          ({ salesOrderNo }) => (salesOrderNo === null ? [] : [salesOrderNo]),
+        );
         return redactConvertResult(user, result);
       }),
   };

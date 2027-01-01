@@ -523,6 +523,10 @@ kept their rates follows the quoting settings until you type one.
   an upgrade listed only at $0 (or with no price) can't be priced. An upgrade a book sells both
   per MSF and per 1000 lineal feet is costed per MSF.
 - A custom quote's margin can't go below 0% or above 95%.
+- Saving asks **Is that right?** about a typed price more than 10 times what the quote works out at, a
+  price break over $250,000, a charge over $25,000 or overs above 50%
+  ([what it asks about](../sales/enter-a-sales-order.md#is-that-right)). A quantity over 10,000,000 or a
+  price over $1,000,000 is refused at its box.
 - Leaving with unsaved changes asks whether to save first.
 - Turn on **Compact view** (click your name) to see a whole box quote without scrolling.
 - The address keeps the open tab, so a link or a reload comes back to it.

@@ -1,8 +1,16 @@
+import { asTyped, readTyped } from "./typed-number";
+
 /** The most a quantity typed by a customer can be, as the server allows. */
 export const MAX_ASKED_QUANTITY = 10_000_000;
 
 /** Said by a quantity box that holds something else. */
 export const WHOLE_QUANTITY = "Enter a whole number, like 2500";
+
+/** Why a quantity box's text can't be used: too big, or no whole number. Without a full stop. */
+export const quantityProblem = (text: string): string => {
+  const problem = readTyped(asTyped(text), "quantity")?.problem ?? "";
+  return problem.includes("too big") ? problem.replace(/\.$/, "") : WHOLE_QUANTITY;
+};
 
 const WHOLE = /^(\d+|\d{1,3}(?:,\d{3})+|\d{1,3}(?: \d{3})+)(\.\d+)?(k?)$/i;
 

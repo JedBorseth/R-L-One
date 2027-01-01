@@ -41,6 +41,8 @@ Setup → Board and styles → **Flutes** (Setup starts folded in the sidebar). 
 
 - The allowances a flute adds to each box dimension, and its caliper for the quote engine, are
   on Setup › Quoting rates (Flute allowances), not here.
+- If someone else changes the flute while you have it open, a note shows their value beside yours for a
+  box you both changed: keep what you typed or take theirs. Anything else they changed comes in by itself.
 - Styles are kept per flute: a new flute needs its styles ([Copy a style](add-a-style.md)).
 - **History** at the top lists every change made here, by whom, with the old values
   ([A record's History](../general/record-history.md)).

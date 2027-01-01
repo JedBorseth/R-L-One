@@ -1,4 +1,4 @@
-import { RlOneRpcs, SAVE_KEY_HEADER } from "@rl-one/domain";
+import { encodeSaidYes, RlOneRpcs, SAID_YES_HEADER, SAVE_KEY_HEADER } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -10,6 +10,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRpc from "effect/reactivity/AtomRpc";
 import { type Rpc, RpcClient, type RpcGroup, RpcSerialization } from "effect/rpc";
+import { askIsThatRight } from "@/lib/is-that-right";
 import { liveChangedAt, pokeLiveQueries, registerLiveQuery } from "@/lib/live-queries";
 import { saveAnswered, saveKeyFor } from "@/lib/save-keys";
 import {
@@ -123,6 +124,30 @@ const hasTag = (error: unknown, tag: string): boolean =>
   "_tag" in error &&
   (error as { readonly _tag?: unknown })._tag === tag;
 
+/**
+ * Sends `save`, and when the server asks "Is that right?" (docs/surprising-numbers.md) asks the
+ * person and sends it again with their yes. After a no it fails as the server refused it, with
+ * nothing saved.
+ */
+const answering = (
+  save: Effect.Effect<unknown, unknown, unknown>,
+  saidYes: ReadonlyArray<string> = [],
+): Effect.Effect<unknown, unknown, unknown> =>
+  Effect.catch(
+    saidYes.length === 0
+      ? save
+      : save.pipe(RpcClient.withHeaders({ [SAID_YES_HEADER]: encodeSaidYes(saidYes) })),
+    (error) => {
+      if (!hasTag(error, "NeedsConfirming")) return Effect.fail(error);
+      const { question } = error as { readonly question: string };
+      return Effect.promise(() => askIsThatRight(question)).pipe(
+        Effect.andThen((yes) =>
+          yes ? answering(save, [...saidYes, question]) : Effect.fail(error),
+        ),
+      );
+    },
+  );
+
 const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
   Effect.map(
     (client) =>
@@ -140,7 +165,7 @@ const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
         const quietOn =
           quietCalls.size > 0 ? quietCalls.get(callKey(tag, payload) ?? "")?.path : undefined;
         // The server did nothing with a call it refused, so sending it again saves it once.
-        const call = result.pipe(
+        const sendOnceSignedIn = result.pipe(
           Effect.catch((error) => {
             if (!hasTag(error, "Unauthorized")) return Effect.fail(error);
             const back = onUnauthorized(quietOn, mutationTags.has(tag));
@@ -151,6 +176,8 @@ const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
                   result,
                 );
           }),
+        );
+        const call = answering(sendOnceSignedIn).pipe(
           Effect.tapError((error) =>
             hasTag(error, "Forbidden") ? Effect.sync(handleForbidden) : Effect.void,
           ),

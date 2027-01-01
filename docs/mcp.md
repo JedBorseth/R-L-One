@@ -143,7 +143,8 @@ sessions in memory, which Worker isolates don't share. Revisit when Claude speak
   to say what it will change and get the person's go-ahead; bulk changes have a preview tool
   (`previewSupplierPriceChange`, `previewOrderLineAmendment`, `planWhatIf`). Nothing is deleted
   through Claude: codes and tools are retired. A tool offers only the fields it is for (`only`):
-  moving a PO line's date can't change its price.
+  moving a PO line's date can't change its price. A number that is probably a slip is refused until the
+  person has seen it and said yes ([Is that right?](surprising-numbers.md)).
 - **Arguments are strict.** A field a tool doesn't take is refused, with what it does take, not
   dropped: Claude would otherwise report a change that wasn't made.
 - **Outside text can't do lasting harm.** Claude reads customers' emails, files and requests,

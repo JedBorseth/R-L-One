@@ -34,6 +34,7 @@ import {
   createMaterialAtom,
   estimatingKey,
   flutesAtom,
+  materialsAtom,
   updateMaterialAtom,
 } from "@/rpc/estimating";
 import { BoardCombinationEditor } from "./board-combination";
@@ -126,6 +127,13 @@ function MaterialFormBody({
   const update = useAtomSet(updateMaterialAtom, { mode: "promiseExit" });
   const flutes = AsyncResult.getOrElse(useAtomValue(flutesAtom), () => []);
   const [serverError, setServerError] = useState<string | null>(null);
+  // The grade as it stands, not as the list had it when this was opened, so that what somebody
+  // else saves meanwhile comes in.
+  const grades = AsyncResult.getOrElse(
+    useAtomValue(materialsAtom({ includeInactive: true })),
+    () => [],
+  );
+  const live = material && (grades.find((g) => g.id === material.id) ?? material);
   const [combination, setCombination] = useState<BoardCombination | null>(
     material?.boardCombination ?? null,
   );
@@ -157,7 +165,7 @@ function MaterialFormBody({
   });
   const values = { ...useStore(form.store, (state) => state.values), combination };
   const shared = useSharedEdit({
-    record: material ?? NEW_GRADE,
+    record: live ?? NEW_GRADE,
     valuesOf: (from) => valuesOf(from === NEW_GRADE ? null : from),
     values,
     onValues: ({ combination: theirs, ...changed }) => {
@@ -169,11 +177,11 @@ function MaterialFormBody({
     fields: {
       grade: { name: "Grade", show: (text) => text },
       fluteCode: { name: "Flute", show: (code) => (code === NONE ? "" : code) },
-      boardType: { name: "Walls", show: (type) => type },
+      boardType: { name: "Board type", show: (type) => boardTypeLabels[type as BoardType] ?? type },
       description: { name: "Description", show: (text) => text },
       lbsPerMsf: { name: "Weight", show: (n) => (n === undefined ? "" : String(n)) },
       ect: { name: "ECT", show: (n) => (n === undefined ? "" : String(n)) },
-      burstLbs: { name: "Burst", show: (n) => (n === undefined ? "" : String(n)) },
+      burstLbs: { name: "Mullen burst", show: (n) => (n === undefined ? "" : String(n)) },
       active: { name: "Active", show: (on) => (on ? "ticked" : "not ticked") },
       combination: { name: "Linerboard combination" },
     },

@@ -71,7 +71,9 @@ describe("a number box", () => {
     expect(readTyped("2.5k", "quantity")?.text).toBe("2500");
     expect(value("2,500", "quantity")).toBe(2500);
     expect(value("2.5", "quantity")).toBeNull();
-    expect(problem("99999999999", "quantity")).toContain("more than an order can be for");
+    expect(problem("99999999999", "quantity")).toBe(
+      "99999999999 is too big. The most is 10,000,000.",
+    );
     expect(value("2.5k")).toBeNull();
   });
 

@@ -7,11 +7,13 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { CallOffRepo } from "../sales/CallOffRepo.ts";
 import { OrderEntryLive, SalesOrderLive } from "../sales/handlers.ts";
+import { askAboutPurchase } from "../shared/AskFirst.ts";
 import { offsetPage } from "../shared/Paging.ts";
 import { eachOf, eachRowOf, withCosts } from "../stock/redact.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
@@ -70,6 +72,8 @@ const BackToBackLive = BackToBackOrders.layer.pipe(
 
 export const PurchasingHandlers = PurchasingRpcs.toLayer(
   Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const ask = askAboutPurchase(sql);
     const repo = yield* PurchasingRepo;
     const rolls = yield* RollPurchasing;
     const board = yield* BoardPurchasing;
@@ -96,19 +100,30 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
           return yield* repo.setLineExpectedValue(input);
         }),
       getPurchaseOrder: ({ poNo }) => repo.getPurchaseOrder(poNo).pipe(visibleOrder),
-      createPurchaseOrder: (input) => repo.createPurchaseOrder(input).pipe(visibleOrder),
+      createPurchaseOrder: (input) =>
+        ask(null, repo.createPurchaseOrder(input), (po) => [po.poNo]).pipe(visibleOrder),
       updatePurchaseOrder: (input) => repo.updatePurchaseOrder(input).pipe(visibleOrder),
       // A charge is a cost: only staff who can see costs may enter one.
       setPurchaseOrderCharges: ({ poNo, charges, opened }) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
           if (!user.can("costs.view")) return yield* new Forbidden({ permission: "costs.view" });
-          return orderFor(user, yield* repo.setPurchaseOrderCharges(poNo, charges, opened));
+          return orderFor(
+            user,
+            yield* ask(poNo, repo.setPurchaseOrderCharges(poNo, charges, opened), () => [poNo]),
+          );
         }),
       addPurchaseOrderLine: ({ poNo, line }) =>
-        repo.addPurchaseOrderLine(poNo, line).pipe(withCosts(blankLine)),
+        ask(poNo, repo.addPurchaseOrderLine(poNo, line), () => [poNo]).pipe(withCosts(blankLine)),
       updatePurchaseOrderLine: (input) =>
-        repo.updatePurchaseOrderLine(input).pipe(withCosts(blankLine)),
+        Effect.gen(function* () {
+          const [line] = yield* sql<{ poNo: number }>`
+            SELECT po_no AS "poNo" FROM purchase_order_lines WHERE id = ${input.id}
+          `.pipe(Effect.orDie);
+          return yield* ask(line?.poNo ?? null, repo.updatePurchaseOrderLine(input), () =>
+            line === undefined ? [] : [line.poNo],
+          );
+        }).pipe(withCosts(blankLine)),
       completePurchaseOrderLine: ({ id, askForRest }) =>
         repo.completePurchaseOrderLine(id, askForRest).pipe(withCosts(blankLine)),
       cancelPurchaseOrderLine: ({ id }) =>
@@ -165,7 +180,9 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
         Effect.gen(function* () {
           const user = yield* CurrentUser;
           if (!user.can("orders.edit")) return yield* new Forbidden({ permission: "orders.edit" });
-          const made = yield* backToBack.enter(input);
+          const made = yield* ask(null, backToBack.enter(input), (order) => [
+            order.purchaseOrder.poNo,
+          ]);
           return new BackToBackOrder({
             ...made,
             purchaseOrder: orderFor(user, made.purchaseOrder),
@@ -198,9 +215,13 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
       listJobBoardProposals: (input) => board.proposals(input),
       listJobsWithoutBoard: (input) => board.withoutBoard(input),
       holdFreeBoardForJob: (input) => board.holdFree(input),
-      raiseJobBoardPurchaseOrders: (input) => board.raise(input).pipe(visibleOrders),
+      raiseJobBoardPurchaseOrders: (input) =>
+        ask(null, board.raise(input), (raised) => raised.map((po) => po.poNo)).pipe(visibleOrders),
       listKitPartProposals: () => kitParts.proposals(),
-      raiseKitPartPurchaseOrders: (input) => kitParts.raise(input).pipe(visibleOrders),
+      raiseKitPartPurchaseOrders: (input) =>
+        ask(null, kitParts.raise(input), (raised) => raised.map((po) => po.poNo)).pipe(
+          visibleOrders,
+        ),
     };
   }),
 ).pipe(

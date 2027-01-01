@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { JobCheckFacts, JobReceipt } from "@rl-one/domain";
+import { type JobCheckFacts, type JobReceipt, surprising } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon } from "lucide-react";
@@ -19,7 +19,6 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
-import { surprising } from "@/lib/surprising";
 import { queryIf } from "@/rpc/allowed";
 import { jobCheckFactsQuery } from "@/rpc/close-out";
 import { amendJobReceiptAtom, productionKey, reverseJobReceiptAtom } from "@/rpc/production";

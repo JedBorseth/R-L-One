@@ -12,7 +12,9 @@ import { fixtures, testLayer, zz } from "./support.ts";
 
 /** What a cancelled BOL, or board issued and returned, must not go on standing in the way of. */
 
-const TestLive = testLayer(Layer.mergeAll(DespatchHandlers, ProductionHandlers, PurchasingHandlers));
+const TestLive = testLayer(
+  Layer.mergeAll(DespatchHandlers, ProductionHandlers, PurchasingHandlers),
+);
 
 /** An order of one line for `quantity` of `partId`, shipped from stock with no job of its own. */
 const order = (customerCode: string, partId: number, quantity: number) =>

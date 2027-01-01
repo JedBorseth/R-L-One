@@ -12,6 +12,7 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 import { JobFactory } from "../production/JobFactory.ts";
 import { KitJobs } from "../production/KitJobs.ts";
 import { BoardDecisions } from "../purchasing/BoardDecisions.ts";
@@ -19,6 +20,7 @@ import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { BoughtInPurchasing } from "../queues/BoughtInPurchasing.ts";
 import { QueueRepo } from "../queues/QueueRepo.ts";
+import { askAboutOrder } from "../shared/AskFirst.ts";
 import { forViewer } from "../shared/followFilters.ts";
 import { offsetPage } from "../shared/Paging.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
@@ -101,6 +103,16 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
     const orders = yield* SalesOrderRepo;
     const amendments = yield* OrderLineAmendments;
     const acknowledgements = yield* AcknowledgementRepo;
+    const sql = yield* SqlClient.SqlClient;
+    const ask = askAboutOrder(sql);
+    /** The order a line is on; null when there is no such line, which the save then says. */
+    const orderOf = (lineId: number) =>
+      sql<{ orderNo: number }>`
+        SELECT order_no AS "orderNo" FROM sales_order_lines WHERE id = ${lineId}
+      `.pipe(
+        Effect.orDie,
+        Effect.map(([line]) => line?.orderNo ?? null),
+      );
     /**
      * Whoever enters orders prices their lines, on amending as at entry (docs/departures.md,
      * "One rule for pricing an order line"); a line whose new item's price awaits approval takes
@@ -126,10 +138,17 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
       getSalesOrder: ({ orderNo }) => orders.get(orderNo).pipe(visible(redactOrder)),
       // A typed price is to 3 decimals; converting a quote calls the repo at the exact price quoted.
       createOrderFromSpec: ({ price, ...input }) =>
-        orders
-          .createFromSpec(price === undefined ? input : { ...input, price: roundLinePrice(price) })
-          .pipe(visible(redactLineCreated)),
-      addOrderLine: (input) => orders.addLine(input).pipe(visible(redactLineCreated)),
+        ask(
+          input.orderNo ?? null,
+          orders.createFromSpec(
+            price === undefined ? input : { ...input, price: roundLinePrice(price) },
+          ),
+          (made) => [made.order.orderNo],
+        ).pipe(visible(redactLineCreated)),
+      addOrderLine: (input) =>
+        ask(input.orderNo, orders.addLine(input), () => [input.orderNo]).pipe(
+          visible(redactLineCreated),
+        ),
       updateSalesOrder: (input) => orders.updateOrder(input).pipe(visible(redactOrder)),
       /** A price per pallet comes from Setup, not order entry: changing it needs `prices.edit`. */
       updateOrderLine: (input) =>
@@ -139,14 +158,20 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
             return yield* new Forbidden({ permission: "prices.edit" });
           }
           if (input.price !== undefined) yield* mayPrice(input.lineId);
-          return yield* orders.updateLine(input);
+          return yield* ask(yield* orderOf(input.lineId), orders.updateLine(input), (line) => [
+            line.orderNo,
+          ]);
         }).pipe(visible(redactOrderLine)),
       previewOrderLineAmendment: (input) =>
         amendments.preview(input).pipe(visible(redactAmendmentPreview)),
       amendOrderLine: (input) =>
         Effect.gen(function* () {
           if ((input.priceOption ?? "keep") !== "keep") yield* mayPrice(input.lineId);
-          const orderNo = yield* amendments.amend(input);
+          const orderNo = yield* ask(
+            yield* orderOf(input.lineId),
+            amendments.amend(input),
+            (amended) => [amended],
+          );
           return yield* Effect.orDie(orders.get(orderNo));
         }).pipe(visible(redactOrder)),
       recordCustomerTold: ({ changeId }) => amendments.customerTold(changeId),
@@ -186,7 +211,10 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
         orders.decidePriceChange(input).pipe(visible(redactOrderLine)),
       rollBackOrderLinePrices: (input) =>
         orders.rollBackPrices(input).pipe(visible(each(redactOrderLine))),
-      setOrderCharges: (input) => orders.setCharges(input).pipe(visible(each(redactCharge))),
+      setOrderCharges: (input) =>
+        ask(input.orderNo, orders.setCharges(input), () => [input.orderNo]).pipe(
+          visible(each(redactCharge)),
+        ),
       getOrderAcknowledgement: ({ orderNo }) =>
         acknowledgements.get(orderNo).pipe(visible(redactAcknowledgement)),
       markOrderAcknowledgementSent: ({ orderNo }) =>
@@ -238,13 +266,20 @@ const mayEnter = Effect.fn("OrderEntry.mayEnter")(function* (
 export const OrderEntryHandlers = OrderEntryRpcs.toLayer(
   Effect.gen(function* () {
     const entry = yield* OrderEntry;
+    const ask = askAboutOrder(yield* SqlClient.SqlClient);
     return {
       listOrderItems: (input) => entry.items(input).pipe(visible(each(redactOrderItem))),
       previewOrderLine: (input) => entry.preview(input).pipe(visible(redactLinePreview)),
       enterSalesOrder: (input) =>
-        mayEnter(input.lines).pipe(Effect.andThen(entry.enter(input)), visible(redactOrder)),
+        mayEnter(input.lines).pipe(
+          Effect.andThen(ask(null, entry.enter(input), (order) => [order.orderNo])),
+          visible(redactOrder),
+        ),
       addSalesOrderLines: (input) =>
-        mayEnter(input.lines).pipe(Effect.andThen(entry.addLines(input)), visible(redactOrder)),
+        mayEnter(input.lines).pipe(
+          Effect.andThen(ask(input.orderNo, entry.addLines(input), () => [input.orderNo])),
+          visible(redactOrder),
+        ),
     };
   }),
 ).pipe(

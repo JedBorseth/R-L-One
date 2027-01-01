@@ -3,6 +3,7 @@ import {
   type StocktakeDetail,
   type StocktakeLine,
   sizedFinder,
+  surprising,
 } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeftIcon, CheckIcon, Loader2Icon, ScanBarcodeIcon, WifiOffIcon } from "lucide-react";
@@ -30,7 +31,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { dateTime, qty } from "@/lib/format";
-import { surprising } from "@/lib/surprising";
 import { cn } from "@/lib/utils";
 import { myCountsAtom, stocktakeAtom } from "@/rpc/stocktakes";
 

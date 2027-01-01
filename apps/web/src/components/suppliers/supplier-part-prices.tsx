@@ -24,6 +24,7 @@ import { PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { PartPicker } from "@/components/purchasing/po-line-dialog";
+import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -53,6 +54,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatMoneyIn, formatNumber, price as unitPrice } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { openedWith } from "@/lib/shared-edit";
 import { perWord } from "@/lib/units";
 import {
   deleteSupplierPartPriceAtom,
@@ -288,6 +290,25 @@ function PriceActions({
   );
 }
 
+interface PriceValues {
+  readonly amount: string;
+  readonly unitCode: string;
+  readonly packSize: string;
+  readonly supplierRef: string;
+}
+
+type PriceRecord = Pick<SupplierPartPrice, keyof SupplierPartPrice>;
+
+const priceValues = (price: PriceRecord | undefined): PriceValues => ({
+  amount: String(price?.price ?? ""),
+  unitCode: price?.unitCode ?? "EAC",
+  packSize: String(price?.packSize ?? ""),
+  supplierRef: price?.supplierRef ?? "",
+});
+
+/** Stands for the record while the form adds one: nobody else can have it open. */
+const NEW_PRICE = {} as PriceRecord;
+
 function PriceForm({
   supplierCode,
   currency,
@@ -306,21 +327,32 @@ function PriceForm({
     () => [] as ReadonlyArray<ReferenceCode>,
   );
   const [part, setPart] = useState<PurchasablePart | null>(null);
-  const [amount, setAmount] = useState(price?.price === null || !price ? "" : String(price.price));
-  const [unitCode, setUnitCode] = useState(price?.unitCode ?? "EAC");
-  const [packSize, setPackSize] = useState(
-    price?.packSize === null || !price ? "" : String(price.packSize),
-  );
-  const [supplierRef, setSupplierRef] = useState(price?.supplierRef ?? "");
+  const [values, setValues] = useState(() => priceValues(price));
+  const { amount, unitCode, packSize, supplierRef } = values;
+  const set = (patch: Partial<PriceValues>) => setValues((prev) => ({ ...prev, ...patch }));
+  const shared = useSharedEdit<PriceRecord, PriceValues>({
+    record: price ?? NEW_PRICE,
+    valuesOf: (record) => priceValues(record === NEW_PRICE ? undefined : record),
+    values,
+    onValues: set,
+    fields: {
+      amount: { name: "Price", show: (text) => text },
+      unitCode: { name: "Per", show: (code) => code },
+      packSize: { name: "Pack size", show: (text) => text },
+      supplierRef: { name: "Supplier ref", show: (text) => text },
+    },
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const pick = (p: PurchasablePart) => {
     setPart(p);
-    setUnitCode(p.supplierUnitCode ?? p.unitCode);
-    if (p.supplierPrice !== null) setAmount(String(p.supplierPrice));
-    if (p.packSize !== null) setPackSize(String(p.packSize));
-    if (p.supplierRef) setSupplierRef(p.supplierRef);
+    set({
+      unitCode: p.supplierUnitCode ?? p.unitCode,
+      ...(p.supplierPrice === null ? {} : { amount: String(p.supplierPrice) }),
+      ...(p.packSize === null ? {} : { packSize: String(p.packSize) }),
+      ...(p.supplierRef ? { supplierRef: p.supplierRef } : {}),
+    });
   };
 
   const submit = async () => {
@@ -340,6 +372,10 @@ function PriceForm({
         unitCode,
         packSize: packSize.trim() === "" ? null : Number(packSize),
         supplierRef: supplierRef.trim(),
+        // All of it is saved, so none of it may have changed meanwhile.
+        ...(price
+          ? { opened: openedWith(shared.opened, ["price", "unitCode", "packSize", "supplierRef"]) }
+          : {}),
       },
       reactivityKeys: [purchasingKey],
     });
@@ -349,6 +385,7 @@ function PriceForm({
       onDone();
       return;
     }
+    shared.refused();
     setError(describeExit(exit));
   };
 
@@ -371,12 +408,12 @@ function PriceForm({
             inputMode="decimal"
             autoComplete="off"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => set({ amount: e.target.value })}
           />
         </Field>
         <Field>
           <FieldLabel htmlFor={ids.unit}>Per</FieldLabel>
-          <Select value={unitCode} onValueChange={setUnitCode}>
+          <Select value={unitCode} onValueChange={(unit) => set({ unitCode: unit })}>
             <SelectTrigger id={ids.unit} className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -396,7 +433,7 @@ function PriceForm({
             inputMode="decimal"
             autoComplete="off"
             value={packSize}
-            onChange={(e) => setPackSize(e.target.value)}
+            onChange={(e) => set({ packSize: e.target.value })}
           />
         </Field>
         <Field>
@@ -405,10 +442,11 @@ function PriceForm({
             id={ids.ref}
             autoComplete="off"
             value={supplierRef}
-            onChange={(e) => setSupplierRef(e.target.value)}
+            onChange={(e) => set({ supplierRef: e.target.value })}
           />
         </Field>
       </div>
+      {shared.notice}
       {error && (
         <div
           role="alert"

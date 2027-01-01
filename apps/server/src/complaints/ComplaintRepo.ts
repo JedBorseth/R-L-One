@@ -21,6 +21,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { MATERIAL_COST, withSplits } from "../production/jobProfitSql.ts";
 import { actorId } from "../shared/Actor.ts";
+import { refuseChanged } from "../shared/openedWith.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 
@@ -367,6 +368,7 @@ export class ComplaintRepo extends Context.Service<
           const { complaintNo, status } = input;
           const now = yield* lock(complaintNo);
           const before = yield* get(complaintNo);
+          yield* refuseChanged({ entity: "Complaint", key: String(complaintNo) }, input, before);
           // A retired reason stays on the complaints that have it.
           if (input.reasonCode !== undefined && input.reasonCode !== before.reasonCode) {
             yield* references.check("reasonCode", "complaint_reason", input.reasonCode);
