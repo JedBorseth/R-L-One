@@ -30,6 +30,9 @@ const decodeBalances = Schema.decodeUnknownEffect(Schema.Array(PalletBalance));
 const decodeDue = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ despatchNo: Schema.Int, ...PalletCreditDue.fields })),
 );
+const decodeStatuses = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ status: Schema.String })),
+);
 const decodeNotes = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -44,14 +47,18 @@ const decodeNotes = Schema.decodeUnknownEffect(
 /**
  * Empty pallets counted on the delivery that stands of each BOL, as a FROM item `col`:
  * `despatch_no`, `customer_code`, `captured_at` and `quantity`; and what accounts did, as `pc`
- * (`pallet_credits`), only while it holds: the same count, and a credit note not void.
+ * (`pallet_credits`), only while it holds: the same count, and a credit note not void. A cancelled
+ * BOL delivered nothing, so its count asks for no credit; one settled before stays as settled.
  */
 const COLLECTIONS = `
   (SELECT s.despatch_no, d.customer_code, s.captured_at, s.empty_pallets,
           (SELECT sum((e->>'quantity')::int) FROM jsonb_array_elements(s.empty_pallets) e)::int
             AS quantity
    FROM stop_deliveries s JOIN despatch_notes d ON d.despatch_no = s.despatch_no
-   WHERE s.empty_pallets <> '[]'::jsonb) col
+   WHERE s.empty_pallets <> '[]'::jsonb
+     AND (d.status <> 'cancelled'
+          OR EXISTS (SELECT 1 FROM pallet_credits kc LEFT JOIN invoices kv ON kv.id = kc.credit_note_id
+                     WHERE kc.despatch_no = s.despatch_no AND kv.status IS DISTINCT FROM 'void'))) col
   LEFT JOIN pallet_credits pc
     ON pc.despatch_no = col.despatch_no AND pc.quantity = col.quantity
    AND NOT EXISTS (SELECT 1 FROM invoices v WHERE v.id = pc.credit_note_id AND v.status = 'void')`;
@@ -250,8 +257,8 @@ export class PalletBalances extends Context.Service<
           const fail = (message: string) => Effect.fail(new ValidationFailed({ message }));
           const why = input.reason?.trim() ?? "";
           const locked = yield* sql`
-            SELECT despatch_no FROM despatch_notes WHERE despatch_no = ${despatchNo} FOR UPDATE
-          `.pipe(Effect.orDie);
+            SELECT status FROM despatch_notes WHERE despatch_no = ${despatchNo} FOR UPDATE
+          `.pipe(Effect.flatMap(decodeStatuses), Effect.orDie);
           if (locked.length === 0) return yield* new NotFound({ entity: "Despatch", key });
           const find = select([sql`col.despatch_no = ${despatchNo}`]);
           const [collection] = yield* find;
@@ -263,6 +270,13 @@ export class PalletBalances extends Context.Service<
             });
           }
           if (creditNoteNo === null && input.reason === null) {
+            if (locked[0]!.status === "cancelled") {
+              return yield* new InvalidState({
+                entity: "Despatch",
+                key,
+                message: `BOL ${despatchNo} is cancelled, so its pallets can't wait for a credit again`,
+              });
+            }
             yield* sql`DELETE FROM pallet_credits WHERE despatch_no = ${despatchNo}`.pipe(
               Effect.orDie,
             );

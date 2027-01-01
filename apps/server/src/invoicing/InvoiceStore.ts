@@ -34,7 +34,13 @@ import { INVOICE_NOT_DELIVERED_JSON, INVOICE_PROBLEM_JSON } from "../transport/d
 import { applyDeposits as takeDepositsOff } from "./applyDeposits.ts";
 import { dueDate } from "./dueDate.ts";
 import { settleTax } from "./settleTax.ts";
-import { lineTaxParts, type TaxCodeInfo, type TaxPart, taxBreakdown } from "./taxBreakdown.ts";
+import {
+  lineTaxParts,
+  printedBases,
+  type TaxCodeInfo,
+  type TaxPart,
+  taxBreakdown,
+} from "./taxBreakdown.ts";
 
 export interface InvoiceHeaderInput {
   readonly invoiceNo: number;
@@ -942,7 +948,10 @@ export class InvoiceStore extends Context.Service<
               : (dueDate(printed!.paymentTerms, summary!.invoiceDate) as InvoiceDetail["dueOn"]),
           customerTaxNumber: printed!.customerTaxNumber,
           rep: printed!.rep,
-          taxes: taxBreakdown(lines, taxInfo),
+          taxes:
+            summary!.type === "credit_note"
+              ? printedBases(taxBreakdown(lines, taxInfo), lines.length)
+              : taxBreakdown(lines, taxInfo),
           priceUnits,
           deliveryAddressId: extra!.deliveryAddressId,
           narrative: extra!.narrative,

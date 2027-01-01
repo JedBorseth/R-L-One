@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-form";
 import { Loader2Icon } from "lucide-react";
 import { type ComponentProps, type ReactNode, useCallback, useState } from "react";
-import { useSavingDialog } from "@/components/confirm";
+import { KeepOpen } from "@/components/confirm";
 import { PriceInput } from "@/components/price-input";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
@@ -317,12 +317,6 @@ function CheckboxField({
   );
 }
 
-/** Keeps the dialog the form is in open until its save has answered. */
-function KeepOpen({ while: saving }: { readonly while: boolean }) {
-  useSavingDialog(saving);
-  return null;
-}
-
 /**
  * Beside a greyed-out save button: what is still needed. A box left alone says nothing itself
  * yet, and one that does may be out of sight, so pressing this marks them all and goes to the
@@ -344,6 +338,7 @@ function WhyNot() {
   return (
     <button
       type="button"
+      data-why-not
       className="text-muted-foreground hover:text-foreground self-center text-xs underline underline-offset-2"
       onClick={(event) => {
         const area = event.currentTarget.closest("form") ?? document;

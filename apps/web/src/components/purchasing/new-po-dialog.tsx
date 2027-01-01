@@ -13,7 +13,7 @@ import * as Schema from "effect/Schema";
 import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { useDirtyDialog } from "@/components/confirm";
+import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -144,6 +144,7 @@ function NewPurchaseOrderBody({
     supplierCode !== "" || typedRate !== null || notes.trim() !== "" || salesOrder.trim() !== "",
   );
   const [busy, setBusy] = useState(false);
+  useSavingDialog(busy);
   const [error, setError] = useState<string | null>(null);
   const supplier = suppliers.find((s) => s.code === supplierCode);
   const foreign = supplier !== undefined && supplier.currencyCode !== HOME_CURRENCY;

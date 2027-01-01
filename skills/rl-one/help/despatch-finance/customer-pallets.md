@@ -57,6 +57,7 @@ Pick a **Customer** to see one account.
   [Record delivery](record-delivery-from-the-office.md).
 - If the count is corrected afterwards, or the credit note is voided, the collection comes back on the
   list.
+- A [cancelled BOL](cancel-a-bol.md)'s pallets leave the list: nothing is due for them.
 - The pallets themselves go into [Empty pallets](../purchasing-stock/empty-pallets.md) at no cost.
 
 ## Coming from the old system

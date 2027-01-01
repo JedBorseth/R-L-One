@@ -436,6 +436,7 @@ export const WORKS_ORDER_COLUMNS = `
   w.quantity::float8 AS quantity, w.due_on::text AS "dueOn", w.status,
   (w.status IN ('open', 'in_progress') AND l.id IS NOT NULL AND l.status <> 'cancelled'
    AND ${LINE_OUTSTANDING} <= 0) AS "shippedInFull",
+  coalesce(l.status = 'complete' AND l.despatched_qty < l.quantity, false) AS "orderClosedShort",
   w.job_sheet_printed_at AS "jobSheetPrintedAt", w.completed_at AS "completedAt",
   ${NEXT_PLACE} AS "nextMachineCode",
   (SELECT min(o.planned_on)::text FROM job_operations o

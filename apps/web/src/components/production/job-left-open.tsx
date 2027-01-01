@@ -132,7 +132,7 @@ export function JobsLeftOpen({
             <TriangleAlertIcon className="size-4 shrink-0" />
             <p className="min-w-0 flex-1 basis-60">
               <JobLink woNo={job.woNo}>Job {job.woNo}</JobLink> is still open, though its order line
-              has shipped in full and nobody started it
+              has nothing left to ship and nobody started it
               {board === null ? "" : `: ${board}`}.{" "}
               {splits.length > 0
                 ? `Cancel job ${splits.join(", ")}, split from it, first.`

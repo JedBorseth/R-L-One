@@ -83,8 +83,8 @@ gets their own invoice.
   the customer.
 - An item made here is from Canada unless its page says otherwise. A bought-in item has no origin
   until someone sets it.
-- **Unit value** is the price of one piece that the BOL's invoice bills, to 3 decimals or more, and
-  **Value** is the quantity times it. An item priced per 1,000 shows its price for one.
+- **Value** is what the customer is billed for the goods, with a line's surcharge or discount in it, and
+  **Unit value** is that for one piece, to 3 decimals or more. An item priced per 1,000 shows its price for one.
 - Part of a lot price is valued by the share of the lot on this BOL.
 - It shows prices, so it prints only for staff who can see them (`prices.view`).
 - What makes a BOL cross-border is the country on the address it ships to. If the mark is missing,
