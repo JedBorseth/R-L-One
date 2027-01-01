@@ -47,7 +47,7 @@ test("the planning board's today moves on at midnight", async ({ page, request }
 test("the trips board's day moves on at midnight, and not under a plan", async ({ page }) => {
   await page.goto("/trips");
   const day = page.getByLabel("Day", { exact: true });
-  await expect(day).toHaveValue(tuesday, { timeout: 30_000 });
+  await expect(day).toHaveValue(shownDate(tuesday), { timeout: 30_000 });
   await page.getByRole("button", { name: "Plan the day" }).click();
   const plan = page.getByRole("dialog", { name: "Plan the day" });
   await expect(plan).toBeVisible();
@@ -58,7 +58,7 @@ test("the trips board's day moves on at midnight, and not under a plan", async (
   });
   await page.clock.fastForward("02:00:00");
   // The page is hidden from roles while the dialog is open, so by its label.
-  await expect(day).toHaveValue(wednesday);
+  await expect(day).toHaveValue(shownDate(wednesday));
   expect(replanned.filter((body) => body.includes(wednesday))).toEqual([]);
   await plan.getByRole("button", { name: "Cancel" }).click();
   await expect(plan).toBeHidden();
