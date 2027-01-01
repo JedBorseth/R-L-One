@@ -21,7 +21,6 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm, useFormDirty } from "@/components/form";
@@ -33,6 +32,11 @@ import {
   palletRows as rowsOfPallets,
 } from "@/components/production/pallet-quantities";
 import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
+import {
+  IssueOnReceiptField,
+  isBoardLine,
+  useIssueOnReceipt,
+} from "@/components/purchasing/issue-on-receipt";
 import { takesPallets, typedPallets } from "@/components/purchasing/receipt-pallets";
 import {
   ReceivingLocationField,
@@ -74,9 +78,7 @@ import { describePartNo, purchaseLineText, purchaseUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { outworkKeys } from "@/rpc/outwork";
-import { issueMaterialAtom, productionKey } from "@/rpc/production";
 import { purchaseOrderBookLinesAtom, receiveGoodsAtom } from "@/rpc/purchasing";
-import { stockKey } from "@/rpc/stock";
 
 /**
  * Goods in against one purchase order: how much of each open line arrived, and whether to
@@ -236,23 +238,6 @@ const failureMessage = (cause: Cause.Cause<unknown>) =>
     unknown: () => "Something went wrong booking the receipt. Try again.",
   });
 
-/** Whether whoever receives here issues a job's board as it comes in, as they last chose. */
-const ISSUE_ON_RECEIPT = "rl-one:issue-on-receipt";
-const issuesOnReceipt = () => {
-  try {
-    return localStorage.getItem(ISSUE_ON_RECEIPT) === "yes";
-  } catch {
-    return false;
-  }
-};
-const keepIssuesOnReceipt = (on: boolean) => {
-  try {
-    localStorage.setItem(ISSUE_ON_RECEIPT, on ? "yes" : "no");
-  } catch {
-    // Storage is off: it is asked again next time.
-  }
-};
-
 export function ReceiveGoodsDialog({
   order,
   open,
@@ -349,8 +334,7 @@ function ReceiveGoodsBody({
   const putIn = useReceivingLocation();
   const located = (line: PurchaseOrderLine) => !direct && takesLocation(order.type, line);
   /** Sheets of board put into stock: they can come as another size or grade than was ordered. */
-  const isStockedBoard = (line: PurchaseOrderLine) =>
-    !direct && order.type === "board" && line.partId !== null && !isRoll(line);
+  const isStockedBoard = (line: PurchaseOrderLine) => !direct && isBoardLine(order.type, line);
   // What the receiver checked on each die or plate line (Trello card 114), by PO line id.
   const [toolChecks, setToolChecks] = useState<Readonly<Record<number, ToolCheck>>>(() =>
     Object.fromEntries(opened.filter((l) => l.tooling !== null).map((l) => [l.id, toolCheckOf(l)])),
@@ -380,11 +364,10 @@ function ReceiveGoodsBody({
 
   const goodsReceived = useGoodsReceived();
   // Board bought for a job can go to it in the same press; the choice is kept for the next PO.
-  const issueMaterial = useAtomSet(issueMaterialAtom, { mode: "promiseExit" });
+  const issuing = useIssueOnReceipt();
   const forJobs =
-    canCall("issueMaterial") &&
+    issuing.allowed &&
     formLines.some((l) => l.shown && isStockedBoard(l.line) && l.line.worksOrderNo !== null);
-  const [issueNow, setIssueNow] = useState(issuesOnReceipt);
   const form = useAppForm({
     defaultValues: {
       supplierAdviceNo: "",
@@ -536,31 +519,24 @@ function ReceiveGoodsBody({
           `${lines.length} ${lines.length === 1 ? "line" : "lines"} on PO ${order.poNo}`,
         );
         onDone();
-        if (!forJobs || !issueNow) return;
-        for (const line of lines) {
-          const poLine = opened.find((l) => l.id === line.poLineId);
-          if (!poLine || !isStockedBoard(poLine) || poLine.worksOrderNo === null) continue;
-          // Damaged board, or board that isn't what was ordered, waits for somebody to look at it.
-          if (line.damagedQty !== undefined || line.notAsOrdered !== undefined) continue;
-          const issued = await issueMaterial({
-            payload: {
-              woNo: poLine.worksOrderNo,
-              partId: poLine.partId!,
-              quantity: line.quantity,
-              idempotencyKey: `${idempotencyKey}:${line.poLineId}`,
-            },
-            reactivityKeys: [productionKey, stockKey],
-          });
-          if (Exit.isSuccess(issued)) {
-            toast.success(
-              `${formatNumber(line.quantity)} sheets issued to job ${poLine.worksOrderNo}`,
-            );
-          } else {
-            toast.error(`Received, but not issued to job ${poLine.worksOrderNo}`, {
-              description: `${describeCause(issued.cause, {})} Issue it from the job.`,
-            });
-          }
-        }
+        if (!forJobs || !issuing.on) return;
+        await issuing.issue(
+          lines.flatMap((line) => {
+            const poLine = opened.find((l) => l.id === line.poLineId);
+            if (!poLine || !isStockedBoard(poLine) || poLine.worksOrderNo === null) return [];
+            // Damaged board, or board that isn't what was ordered, waits for somebody to look at it.
+            if (line.damagedQty !== undefined || line.notAsOrdered !== undefined) return [];
+            return [
+              {
+                poLineId: poLine.id,
+                woNo: poLine.worksOrderNo,
+                partId: poLine.partId!,
+                quantity: line.quantity,
+              },
+            ];
+          }),
+          idempotencyKey,
+        );
       } else {
         overConfirmed.current = false;
         setOverWarning(null);
@@ -663,26 +639,7 @@ function ReceiveGoodsBody({
         </div>
       )}
 
-      {forJobs && (
-        <div className="flex items-start gap-2 text-sm">
-          <Checkbox
-            id="receive-issue"
-            className="mt-0.5"
-            checked={issueNow}
-            onCheckedChange={(v) => {
-              setIssueNow(v === true);
-              keepIssuesOnReceipt(v === true);
-            }}
-          />
-          <label htmlFor="receive-issue" className="grid gap-0.5">
-            <span className="font-medium">Issue the board to its job now</span>
-            <span className="text-muted-foreground text-xs">
-              It counts as used by the job, not as stock. Damaged board, and board that isn't what
-              was ordered, stays to issue.
-            </span>
-          </label>
-        </div>
-      )}
+      {forJobs && <IssueOnReceiptField id="receive-issue" issuing={issuing} />}
 
       {allComplete && (
         <p className="text-muted-foreground text-sm">

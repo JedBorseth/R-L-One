@@ -17,7 +17,8 @@ stock − set aside + on order − required**; below zero is short. **Set aside*
 another size or grade than was ordered and that nobody has accepted.
 
 **Required** is the sheets open jobs still need: of the item's stock sheet, the sheet a board
-decision put the job on, or the sheet bought for the job. A job stops counting once it has its sheets (a substitute board counts),
+decision put the job on, or the custom sheet bought for the job. Board a job still has to buy is on
+[Board to order](board-to-order.md), not here. A job stops counting once it has its sheets (a substitute board counts),
 ran on rack trim, or its material issue is marked complete. For rolls it is the pounds open jobs
 still take off that width, and for a bought-in part what open kits have not used yet.
 
@@ -26,14 +27,16 @@ still take off that width, and for a bought-in part what open kits have not used
 - Columns: **Part**, **Type** (Stock sheets, Rolls, Trim, Custom sheets, Other), **Grade**,
   **Unit**, **Stock**, **Allocated**,
   **Free**, **On order**, **Required**, **Available**, **Minimum**.
-- The same figures for board show in the **Board inventory** panel on [Board to order](board-to-order.md).
+- The same figures for board show on [Board inventory](reorder-stock-sheets.md) and in the **Board
+  inventory** panel on [Board to order](board-to-order.md).
 
 ## Minimum stock list
 
 The re-order list: stocked parts against their minimum and re-order levels. A part is flagged
 **Re-order** when it is below its minimum, or at or below its re-order level.
 
-- **Show**: Free + on order below minimum; Physical stock below minimum; Free + on order less
+- **Show**: Free + on order below minimum (for board, less what open jobs need, as on
+  [Board inventory](reorder-stock-sheets.md)); Physical stock below minimum; Free + on order less
   what orders still need below minimum; or Every part with a minimum.
 - Filter by **Kind**, customer, a part number range and style.
 - Columns: **Part**, **Kind**, **Customer**, **Unit**, **Minimum**, **Re-order level**,

@@ -122,6 +122,35 @@ layer(TestLive)("tooling purchase orders", (it) => {
       }),
   );
 
+  it.effect("a new die's line takes the number its item has, unless a die in use has it", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplier = yield* fixtures.supplier();
+      const buy = (needId: number) =>
+        purchasing
+          .createPurchaseOrder({
+            type: "tooling",
+            supplierCode: supplier as never,
+            lines: [{ quantity: 1, tooling: { kind: "die", needIds: [needId] } }],
+          })
+          .pipe(Effect.map((po) => po.lines[0]!));
+      const number = zz("D");
+      const named = yield* proposal("die", 300);
+      yield* sql`UPDATE spec_versions SET die_ref = ${number} WHERE id = ${named.spec.specVersionId}`;
+      const line = yield* buy(named.needId);
+      expect(line.description).toBe(`New cutting die ${number}`);
+      expect(line.tooling?.number).toBe(number);
+
+      // The item names a die on the shelf: the new one's number is still to come.
+      const old = zz("D");
+      yield* sql`INSERT INTO tooling (kind, number) VALUES ('die', ${old})`;
+      const inUse = yield* proposal("die", 300);
+      yield* sql`UPDATE spec_versions SET die_ref = ${old} WHERE id = ${inUse.spec.specVersionId}`;
+      expect((yield* buy(inUse.needId)).tooling?.number).toBe("");
+    }),
+  );
+
   it.effect("a replacement renews the die it names; plates carry their colours", () =>
     Effect.gen(function* () {
       const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);

@@ -149,6 +149,37 @@ layer(TestLive)("buying with the order", (it) => {
     }),
   );
 
+  it.effect("orders a job's board at the last price paid when none is on file", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const entry = yield* RpcTest.makeClient(OrderEntryRpcs);
+      const s = yield* setup;
+      yield* sql`
+        DELETE FROM supplier_material_price_bands WHERE supplier_material_id IN
+          (SELECT id FROM supplier_materials WHERE supplier_code = ${s.mill})
+      `;
+      const enter = (customerPo: string) =>
+        entry
+          .enterSalesOrder({
+            customerCode: s.customerCode,
+            customerPo,
+            lines: [
+              { specNo: s.made.specNo, quantity: 1000, price: 1.5, dueOn: DUE, orderBoard: true },
+            ],
+          })
+          .pipe(
+            Effect.flatMap((order) => jobOf(order.lines[0]!.id)),
+            Effect.flatMap((job) => poLines("wo", job!.woNo)),
+          );
+      // Never bought: the PO is raised with no price, which the screen says.
+      const [first] = yield* enter("ZZ-LAST-1");
+      expect(first).toMatchObject({ quantity: 500, price: 0 });
+      yield* sql`UPDATE purchase_order_lines SET price = 92 WHERE po_no = ${first!.poNo}`;
+      const [second] = yield* enter("ZZ-LAST-2");
+      expect(second).toMatchObject({ quantity: 500, price: 92 });
+    }),
+  );
+
   it.effect("orders a second component's sheet with the order, on the same board PO", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

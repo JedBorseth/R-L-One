@@ -21,15 +21,13 @@ board** needs `purchasing.decide`.
 
 A table with a row per job, which sorts by a click on a heading. The arrow at the start of a row
 opens its details: the hints in full and the mill scores tick box, and on a laptop the price and
-due date, which a wide screen shows on the row. A laptop also has the sheet size under the board,
-and what is already covered under **Needs**. Columns that don't fit are named under the table,
+due date, which a wide screen shows on the row. A laptop also has the customer and order under the
+job, the sheet size under the board, and what is already covered under **Needs**. Columns that don't fit are named under the table,
 with **Show them**.
 
 - **Job** (linked), "Component 2" for an item's second blank, "Inner sleeve" for a laminated
   item's sleeve, **Top-up** when part of the
   board is already covered, the sales order, customer and item.
-- **Order shipped** beside the job: its order has already gone, from stock or another job. Open the
-  job and cancel it rather than buy its board; **Tick all** leaves it out.
 - The quantity, **Board needed by** and **Customer due**, the grade (**Board**), **Sheet size**
   (width × length) and number **Up**. **Board needed by** is the board required date typed on
   the order, else the day of the job's first step not done yet (for a supplier's step, the board lead
@@ -51,8 +49,9 @@ with **Show them**.
   When they cover the job there is nothing to order and the line can't be ticked: click **Hold
   N free** (with `purchasing.edit`) and it leaves the list. Until then another job can take them.
   Stock sheets and trim are not counted here: use **Use stock board**.
-- Editable: **Supplier** (the item's supplier is marked "(item's supplier)", the grade's
-  [preferred supplier](../estimating/board-grades.md) "(preferred supplier)"), **Sheets**,
+- Editable: **Supplier** ("(supplying this job)" is the one the job's last board PO went to, "(item's
+  supplier)" the item's, "(preferred supplier)" the grade's
+  [preferred supplier](../estimating/board-grades.md)), **Sheets**,
   **$ / MSF** (blank = the supplier's price) and **Due**. The MSF and value update as you type.
   A due date after the day the job is planned to run is marked **Due after the job runs**, with
   that day under the date: ask for an earlier one, or have Planning move the job.
@@ -60,8 +59,8 @@ with **Show them**.
   [price book](../estimating/board-price-books.md) linked to that supplier. With neither, the last price
   paid that supplier for the grade is filled in, marked **Last price paid**, and the details name its PO.
   With none of them, **Value**
-  says **No price** and the row's details say which is missing: no price book is linked to the
-  supplier, or the book doesn't sell the grade. **Board prices** beside it goes to Setup → Board
+  says **No price** until you type one, and the row's details say which is missing: no price book is
+  linked to the supplier, or the book doesn't sell the grade. **Board prices** beside it goes to Setup → Board
   prices, where **Linked supplier, for POs** is set.
 - Sheets that came for the job but are [not what was ordered](receive-goods.md) don't count: the
   job stays here, and its details say how many came and what they are, until they are accepted.
@@ -113,7 +112,8 @@ order. Stock sheets promised to another job are not free to this one.
   under the grade and sheet size: the job item's own, else the grade's. A line ordered with
   mill scores prints them in inches; one ordered plain prints "No mill scores".
 - The proposal orders exactly the sheets the job needs (quantity ÷ number up), no waste
-  allowance. The supplier is the grade's preferred supplier for that sheet size (set in Setup →
+  allowance. The supplier is the one the job's last board PO went to (for a top-up), else the grade's
+  preferred supplier for that sheet size (set in Setup →
   [Board grades](../estimating/board-grades.md)), else the item's board supplier, else the
   cheapest that sells the grade, compared in Canadian dollars. A supplier's prices and its PO are in its own currency, with the
   Canadian figure beside a US dollar one and a box for each; hints
@@ -132,17 +132,20 @@ order. Stock sheets promised to another job are not free to this one.
   the item has them ([Complete an item](../estimating/complete-an-old-item.md)).
 - A job cut from a [roll](roll-stock.md) is listed like any other, to buy sheets of its grade. Once
   a roll is planned for it or issued to it, on the job, it leaves the list.
-- **Jobs with no board on the item** are listed apart: set the board on the item, or order it
-  by hand.
-- Jobs on a stock board size are not proposed here; stock sheets are re-ordered against their
-  minimum on [Board inventory](reorder-stock-sheets.md).
+- **Jobs with no board on the item** are listed apart, under the jobs to buy for: set the board on
+  the item, or order it by hand.
+- A job whose order has already shipped, from stock or another job, is not listed: there is nothing
+  to buy for it. [Cancel the job](../production/complete-a-job.md) if it isn't wanted for stock.
+- Jobs on a stock board size are not proposed here. When stock can't cover them the size is marked
+  **Short for jobs** on [Board inventory](reorder-stock-sheets.md), under its **Stock sheets** tab
+  here, and bought there.
 - Board arriving on these POs is held for its job at goods in.
 - Further down: **Bought-in parts for kits** and **Bought-in order lines**
   ([order bought-in and kit parts](order-bought-in-and-kit-parts.md)), and a **Board inventory**
-  panel (sheets in stock, set aside, on order, needed and left per grade and size. **Required** counts
-  every open job's sheets, those bought for the job too. Sheets **Set aside** as not what was ordered are
-  not in **Available**; tick **Stock board
-  only** to narrow it, **Re-order stock sheets** to go to Board inventory).
+  panel (sheets on hand, set aside, on order, needed and left per grade and size, the same figures as
+  [Board inventory](reorder-stock-sheets.md)). Sheets **Set aside** as not what was ordered are
+  not in **On hand** or **Available**. Tick **Stock board
+  only** to narrow it, **Re-order stock sheets** to go to the sizes due a re-order.
 - The order entrant can also tick "Order the board now" on a job line when entering the order,
   which raises the same proposal with the order (see the [sales area](../sales/README.md)).
 

@@ -21,7 +21,7 @@ Needs `stock.view`.
 | Tab | The screen | Its count | Who sees the tab |
 | --- | --- | --- | --- |
 | **Board** | [Board to order](board-to-order.md): board for jobs, kit parts, bought-in lines | Jobs needing board | `costs.view` |
-| **Stock sheets** | [Board inventory](reorder-stock-sheets.md) with **Due a re-order only** ticked | Sheet sizes below min or at re-order level | `stock.view` |
+| **Stock sheets** | [Board inventory](reorder-stock-sheets.md) with **Due a re-order only** ticked | Sheet sizes short for jobs, below min or at re-order level | `stock.view` |
 | **Rolls** | [Roll stock to order](roll-stock-to-order.md) | Widths below min or short for jobs | `stock.view` |
 | **Ink** | [Ink to order](ink-to-order.md) | Inks short for jobs or below min (each once) | `stock.view` |
 | **Tooling** | [Tooling to order](tooling-to-order.md) | New dies and plates to order, plus tools to repair | `purchasing.view` |
