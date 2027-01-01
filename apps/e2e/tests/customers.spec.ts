@@ -56,7 +56,7 @@ test("creates a customer and opens its record", async ({ page }) => {
   await expect(page.getByRole("tabpanel").getByText("No orders yet")).toBeVisible();
 });
 
-test("Enter doesn't save a new customer half filled, and nothing typed while it saves is lost", async ({
+test("Enter goes through a new customer's boxes to the save button, and nothing typed while it saves is lost", async ({
   page,
 }) => {
   const code = testCode();
@@ -86,11 +86,20 @@ test("Enter doesn't save a new customer half filled, and nothing typed while it 
   await province.fill("AB");
   await province.press("Enter");
   const postcode = dialog.getByLabel("Billing postcode");
+  // It goes on to the next box instead.
+  await expect(postcode).toBeFocused();
   await postcode.fill("T0Z 1A1");
   await expect(dialog).not.toHaveAttribute("data-saving");
   expect(saves).toBe(0);
 
-  await dialog.getByRole("button", { name: "Add customer" }).click();
+  // From the last box it goes to the button that saves, and there it saves.
+  const shipsToBilling = dialog.getByRole("checkbox", { name: "Ships to the billing address" });
+  await shipsToBilling.focus();
+  await shipsToBilling.press("Enter");
+  const add = dialog.getByRole("button", { name: "Add customer" });
+  await expect(add).toBeFocused();
+  expect(saves).toBe(0);
+  await add.press("Enter");
   await expect(dialog).toHaveAttribute("data-saving", "");
   await postcode.click({ force: true });
   await postcode.pressSequentially("X");

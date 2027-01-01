@@ -250,7 +250,7 @@ function WhileOpen({
  * the form saying so: a box that no longer holds what it held when it was first entered.
  * `dirty` and `useDirtyDialog` add what that can't see (a select, a tick, rows added). While a save is under way
  * (`useSavingDialog`) they do nothing, and no box takes typing that the save would miss. Enter in a
- * long form doesn't save it (`keepLongForm`). `close` is a hidden Radix Close the guard clicks once the
+ * long form goes on to the next box (`keepLongForm`). `close` is a hidden Radix Close the guard clicks once the
  * user chooses to discard, so the dialog's `onOpenChange` runs as usual.
  */
 export function useDirtyGuard<OutsideEvent extends Event>(

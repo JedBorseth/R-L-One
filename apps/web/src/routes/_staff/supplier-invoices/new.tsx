@@ -975,7 +975,7 @@ function AllocateInvoicePage() {
                         </div>
                       ) : null}
                       <Refusal message={error} />
-                      <Button disabled={busy} onClick={() => submit(rows)}>
+                      <Button data-save disabled={busy} onClick={() => submit(rows)}>
                         {busy && <Loader2Icon className="animate-spin" />}
                         Allocate invoice
                       </Button>

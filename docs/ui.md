@@ -395,9 +395,11 @@ so a refusal is not lost behind an Escape. A dialog that saves without one calls
 `useSavingDialog(saving)` (or puts `<KeepOpen while={saving} />` inside its content). Until then no
 box takes typing, which would show and not be saved.
 
-**Enter in a long form.** Enter in a plain box of a dialog's form doesn't save it once the form has
-6 boxes or more (`lib/long-form.ts`): it would go half filled. Ctrl+Enter (⌘+Enter) saves from any
-box, and a short form still saves on Enter. A form that is a page of its own gets this, and the
+**Enter in a long form.** In a dialog of 6 boxes or more, Enter in a plain box goes on to the next
+one, as Tab does, and from the last to the button that saves (`lib/long-form.ts`): the browser would
+save it half filled. Ctrl+Enter (⌘+Enter) saves from any box, and a short form still saves on Enter.
+A note, a drop-down and a box that searches keep their own Enter. Mark the button that saves with
+`data-save` on a page with no `<form>`. A form that is a page of its own gets this, and the
 rule above, from `{...useLongForm(saving)}` on its `<form>`; it asks before it is left with
 `LeaveGuard`.
 

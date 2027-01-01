@@ -273,7 +273,7 @@ function ChangeForm() {
               }}
             />
           </div>
-          <Button onClick={() => void runPreview()} disabled={pending}>
+          <Button data-save onClick={() => void runPreview()} disabled={pending}>
             {pending && !preview ? "Checking…" : "Preview"}
           </Button>
         </div>
@@ -329,7 +329,12 @@ function ChangeForm() {
                     onChange={(e) => setStartsOn(e.target.value)}
                   />
                 </div>
-                <Button variant="destructive" disabled={pending} onClick={() => void runApply()}>
+                <Button
+                  data-save
+                  variant="destructive"
+                  disabled={pending}
+                  onClick={() => void runApply()}
+                >
                   {pending ? "Changing…" : waits ? "Set change" : "Apply change"}
                 </Button>
                 <p className="text-muted-foreground w-full text-xs">
