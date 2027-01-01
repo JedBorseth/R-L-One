@@ -2,6 +2,7 @@ import {
   type CompanySettings,
   type DespatchDetail,
   type DraftDespatch,
+  lotUnitValue,
   PrintedAddress,
 } from "@rl-one/domain";
 
@@ -236,6 +237,7 @@ export const crossBorderBol = despatch({
       quantity: l.quantity,
       hsCode: i === 1 ? "" : "4819.10",
       originCountry: i === 2 ? null : "CA",
+      unitValue: [1500, 2250.5, 125].map((value) => lotUnitValue(value, l.quantity))[i] ?? 0,
       value: [1500, 2250.5, 125][i] ?? 0,
     })),
     total: 3875.5,

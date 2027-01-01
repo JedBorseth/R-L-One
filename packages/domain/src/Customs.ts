@@ -54,6 +54,18 @@ export const originMarks = (
   ].filter((mark) => mark.trim() !== "");
 };
 
+const cents = (value: number) => Math.round(value * 100);
+
+/**
+ * One piece's share of goods sold for one sum, to 3 decimals, or as many more (7 at most) as it
+ * takes for the pieces at that price to come to the sum: $450 over 700 pieces is 0.64286 each.
+ */
+export const lotUnitValue = (value: number, quantity: number): number => {
+  if (quantity === 0) return 0;
+  const rounded = [3, 4, 5, 6, 7].map((places) => Number((value / quantity).toFixed(places)));
+  return rounded.find((each) => cents(each * quantity) === cents(value)) ?? value / quantity;
+};
+
 /** A line of the commercial invoice: one line of the BOL. */
 export const CustomsLine = Schema.Struct({
   despatchLineId: RowId,
@@ -64,8 +76,13 @@ export const CustomsLine = Schema.Struct({
   /** Null when it is not known (a bought-in item nobody has set). */
   originCountry: Schema.NullOr(Country),
   /**
-   * What the goods shipped are worth at the order's price; a lot price counts by the share of
-   * the lot shipped. Null for staff without `prices.view`.
+   * The price of one piece: what the BOL's invoice bills, or the order's price without one; a
+   * lot's is its value over the pieces (`lotUnitValue`). Null for staff without `prices.view`.
+   */
+  unitValue: Schema.NullOr(Schema.Number),
+  /**
+   * What the goods shipped are worth at that price; a lot price counts by the share of the lot
+   * shipped. Null for staff without `prices.view`.
    */
   value: Schema.NullOr(Schema.Number),
 });

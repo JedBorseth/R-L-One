@@ -314,6 +314,7 @@ const decimals = (min: number, max: number) =>
 const eachFormat = decimals(3, 3);
 const eachBilledFormat = decimals(3, 4);
 const piecePriceFormat = decimals(2, 5);
+const unitValueFormat = decimals(3, 7);
 
 /** A price or cost each, always to 3 decimals ("0.413", "13.120"). */
 export const each = (value: number | null | undefined) =>
@@ -326,6 +327,13 @@ export const each = (value: number | null | undefined) =>
  */
 export const linePrice = (value: number | null | undefined, per: number) =>
   value == null ? dash : (per === 1 ? eachBilledFormat : priceFormat).format(value);
+
+/**
+ * One piece's value on the commercial invoice for customs, with every decimal it has, so that
+ * quantity times it is the line's value: "1.050", or "0.085255" for a price of 85.255 per 1,000.
+ */
+export const unitValue = (value: number | null | undefined) =>
+  value == null ? dash : unitValueFormat.format(value);
 
 /** A price list's price per piece, as `shownPriceEach` rounds it ("1.500", or "0.08765" per 1,000). */
 export const priceEach = (value: number | null | undefined, per: number) =>
