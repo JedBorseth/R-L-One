@@ -12,8 +12,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
  *    a customer's or supplier's name (`data-name`) least of all.
  * 3. The reference columns (`meta.priority` 3) are left out.
  * 4. Notes beside a value go (`data-aside`: "in 5 days" after a date).
- * 5. Text is cut as far as it goes (`LEAST`), and the Canadian figure beside an amount goes
- *    (`data-aside="last"`).
+ * 5. Text is cut as far as it goes (`LEAST`), cells have less room around their words again, and
+ *    the Canadian figure beside an amount goes (`data-aside="last"`).
  * 6. More columns are left out, 2 before 1 before 0.
  * 7. The table scrolls sideways in its own box.
  *

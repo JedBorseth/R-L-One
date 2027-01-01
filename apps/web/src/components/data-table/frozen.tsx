@@ -232,7 +232,11 @@ const keepHeadings = (pinned: HTMLElement, scroller: HTMLElement) => {
       if (el.matches("a, button, input")) el.tabIndex = -1;
     }
     // Headings on two lines in the list are on two in the copy.
-    copy.toggleAttribute("data-fit-tight", scroller.hasAttribute("data-fit-tight"));
+    for (const name of ["data-fit-tight", "data-fit-asides"]) {
+      const is = scroller.getAttribute(name);
+      if (is === null) copy.removeAttribute(name);
+      else copy.setAttribute(name, is);
+    }
     copy.replaceChildren(clone);
     copy.scrollLeft = scroller.scrollLeft;
   };

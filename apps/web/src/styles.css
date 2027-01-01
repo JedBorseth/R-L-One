@@ -592,8 +592,13 @@
   [data-fit-tight] {
     --row-px: 0.5rem;
   }
-  html[data-density="compact"] [data-fit-tight] {
+  html[data-density="compact"] [data-fit-tight],
+  [data-fit-tight][data-fit-asides="all"] {
     --row-px: 0.375rem;
+  }
+  /* A plain table (`ui/table.tsx`) sets its cells' room itself. */
+  [data-fit-asides="all"] :is([data-slot="table-cell"], [data-slot="table-head"]) {
+    padding-inline: 0.375rem;
   }
 }
 [data-fit-tight] th > button {

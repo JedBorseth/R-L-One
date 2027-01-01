@@ -125,6 +125,8 @@ export type Fact = {
   readonly what: Range | Element;
   readonly parent: Element;
   readonly cell: Element;
+  /** Nothing is written after it in the cell, so no "…" takes room beside it. */
+  readonly last: boolean;
 };
 
 /** A box to type in, a menu or a button: whole, as what it says is. */
@@ -135,15 +137,17 @@ export const factsIn = (cells: Iterable<Element>): ReadonlyArray<Fact> => {
   const facts: Array<Fact> = [];
   for (const cell of cells) {
     for (const what of cell.querySelectorAll(CONTROL)) {
-      if (what.parentElement) facts.push({ what, parent: what.parentElement, cell });
+      if (what.parentElement) facts.push({ what, parent: what.parentElement, cell, last: false });
     }
-    for (const { node, text, parent } of textIn(cell)) {
+    const texts = [...textIn(cell)];
+    for (const [at, { node, text, parent }] of texts.entries()) {
       const length = factLength(text, setAs(parent, cell));
       if (length === 0) continue;
+      const last = at === texts.length - 1 && length >= text.trimEnd().length;
       const range = document.createRange();
       range.setStart(node, 0);
       range.setEnd(node, length);
-      facts.push({ what: range, parent, cell });
+      facts.push({ what: range, parent, cell, last });
     }
   }
   return facts;
@@ -153,14 +157,14 @@ export const factsIn = (cells: Iterable<Element>): ReadonlyArray<Fact> => {
 const DOTS = 14;
 
 /** How many pixels of `fact` its cell hides: 0 when all of it shows. */
-export const hiddenOf = ({ what, parent, cell }: Fact): number => {
+export const hiddenOf = ({ what, parent, cell, last }: Fact): number => {
   const { right, width } = what.getBoundingClientRect();
   if (width === 0) return 0;
   let most = 0;
   for (let el: Element | null = parent; el; el = el === cell ? null : el.parentElement) {
     const style = getComputedStyle(el);
     if (style.overflowX === "visible") continue;
-    const more = el.scrollWidth > el.clientWidth + 1 && style.textOverflow === "ellipsis";
+    const more = !last && el.scrollWidth > el.clientWidth + 1 && style.textOverflow === "ellipsis";
     const edge =
       el.getBoundingClientRect().right -
       Number.parseFloat(style.borderRightWidth) -
