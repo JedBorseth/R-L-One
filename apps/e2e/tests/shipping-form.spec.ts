@@ -3,6 +3,7 @@ import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob, rpc } from "./print-helpers.ts";
+import { restChoice, restFollows } from "./shipping-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 180_000 });
@@ -90,6 +91,7 @@ test("says what is wrong in view, and stays open until the shipment is saved", a
   const dialog = await openDialog(page, code, [ref]);
   const shipIt = dialog.getByRole("button", { name: "Ship and invoice" });
   const draft = dialog.getByRole("button", { name: "Save as draft" });
+  await restFollows(dialog, ref);
 
   // Half a row of the pallet breakdown is refused, not dropped, and the reason is in view.
   await dialog.getByRole("button", { name: "Pallet breakdown" }).click();
@@ -143,7 +145,8 @@ test("fits a phone, and so do the filters of the lists around it", async ({ page
     expect(box.width).toBeGreaterThan(40);
     expect(box.x + box.width).toBeLessThanOrEqual(edge.x + edge.width);
   }
-  await expect(dialog.getByRole("checkbox", { name: `Close line ${ref} short` })).toBeInViewport();
+  const rest = (await restChoice(dialog, ref).boundingBox())!;
+  expect(rest.x + rest.width).toBeLessThanOrEqual(edge.x + edge.width);
 
   // The frozen filters have room under them, so they don't cover the column headings.
   await page.goto("/trips/list");
@@ -291,6 +294,8 @@ test("gives stock two orders want to the one due first, and never ships more tha
   await shipIt.click();
   await expect(dialog.getByRole("alert")).toContainText("but only 700 are in stock");
   await ofA.fill("400");
+  await restFollows(dialog, a);
+  await restFollows(dialog, b);
   await shipIt.click();
   await expect(page.getByRole("dialog", { name: /^BOL \d+$/ })).toBeVisible({ timeout: 30_000 });
 });

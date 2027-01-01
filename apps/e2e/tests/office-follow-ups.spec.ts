@@ -3,6 +3,7 @@ import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { restFollows } from "./shipping-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
@@ -99,7 +100,7 @@ test("a customer's usual carrier and third-party billing fill in on a new BOL", 
   page,
   request,
 }) => {
-  const { code } = await readyLine(request, 250);
+  const { code, orderNo } = await readyLine(request, 250);
   await rpc(request, "updateCustomer", {
     code,
     deliveryMethod: "carrier",
@@ -125,6 +126,7 @@ test("a customer's usual carrier and third-party billing fill in on a new BOL", 
   await expect(dialog.getByLabel("Bill freight to")).toHaveValue("ZZ Freight Payers, acct 9");
   // Typed over, only this BOL changes.
   await dialog.getByLabel("Freight class").fill("85");
+  await restFollows(dialog, `${orderNo}/1`);
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden(SEEN);
   const [despatch] = await rpc<ReadonlyArray<{ despatchNo: number }>>(request, "listDespatches", {
@@ -394,7 +396,7 @@ test("a customer who must be told first stops the BOL, and the driver's note nev
   page,
   request,
 }) => {
-  const { code } = await readyLine(request, 250);
+  const { code, orderNo } = await readyLine(request, 250);
   await page.goto(`/customers/${code}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click(SEEN);
   const account = page.getByRole("dialog", { name: /^Edit ZZ Print/ });
@@ -422,6 +424,7 @@ test("a customer who must be told first stops the BOL, and the driver's note nev
     await dialog.getByLabel(`Quantity per pallet in group ${i + 1}`).fill(quantity);
   }
 
+  await restFollows(dialog, `${orderNo}/1`);
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Tell the customer before this ships");
   await dialog.getByRole("checkbox", { name: "Customer told" }).check();

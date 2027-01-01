@@ -186,11 +186,6 @@ export const DespatchableLine = Schema.Struct({
   /** The item's quantity per pallet; null when it has none. */
   piecesPerPallet: Schema.NullOr(Schema.Int),
   /**
-   * The most on one stock pallet it could ship from. More than `piecesPerPallet` is goods booked in
-   * as one lump, so the stock records don't say how many pallets go (`plannedPallets`).
-   */
-  largestPallet: Schema.optionalKey(Schema.NullOr(Schema.Number)),
-  /**
    * The open draft despatch note this row is on (the same order line and call-off), if any:
    * its note is printed for picking but not yet confirmed.
    */
@@ -202,6 +197,10 @@ export const DespatchableLine = Schema.Struct({
   dropShipPoNo: Schema.NullOr(RowId),
   /** Whether its supplier was sent that PO, and what it delivered; null without one. */
   dropShipSupply: Schema.optionalKey(Schema.NullOr(DropShipSupply)),
+  /** The job still open that will make the rest of the line (or one split off it); null with none. */
+  restJobNo: Schema.optionalKey(Schema.NullOr(RowId)),
+  /** The back-to-back PO still to bring more of it; null with none. */
+  restPoNo: Schema.optionalKey(Schema.NullOr(RowId)),
   /** The planned trip the order line is on, if any (`planOrderLines`). */
   tripNo: Schema.NullOr(RowId),
   /** The carrier the order's last BOL to this address went by; null when none did. */
@@ -216,20 +215,19 @@ export const DespatchableLine = Schema.Struct({
 export type DespatchableLine = typeof DespatchableLine.Type;
 
 /**
- * How many pallets `quantity` of a line was planned on, as the trips and the delivery board count
- * them: its quantity over the item's per pallet. Undefined when the stock pallets say it better, or
- * the item has no quantity per pallet: a BOL with no count of its own counts those.
+ * How many pallets go when `takes` come off a line's stock pallets and one holds more than the item
+ * goes on a pallet: goods booked in as one lump, which the stock records don't split. Each pallet
+ * taken from counts once, and a lump as many as the item's per pallet makes of what comes off it.
+ * Undefined when the stock pallets say it themselves: a BOL with no count of its own counts those.
  */
 export const plannedPallets = (
-  line: Pick<DespatchableLine, "piecesPerPallet" | "largestPallet">,
-  quantity: number | undefined,
+  piecesPerPallet: number | null | undefined,
+  takes: ReadonlyArray<{ readonly quantity: number }>,
 ): number | undefined =>
-  line.piecesPerPallet !== null &&
-  line.piecesPerPallet > 0 &&
-  (line.largestPallet ?? 0) > line.piecesPerPallet &&
-  quantity !== undefined &&
-  quantity > 0
-    ? Math.ceil(quantity / line.piecesPerPallet)
+  piecesPerPallet != null &&
+  piecesPerPallet > 0 &&
+  takes.some((take) => take.quantity > piecesPerPallet)
+    ? takes.reduce((n, take) => n + Math.ceil(take.quantity / piecesPerPallet), 0)
     : undefined;
 
 export const ListDespatchableLinesPayload = Schema.Struct({
@@ -1080,6 +1078,12 @@ export const DraftDespatchLine = Schema.Struct({
    * was printed with, else the line's job pallets, then the oldest free ones.
    */
   picks: Schema.Array(DraftPick),
+  /** As on `DespatchableLine`. */
+  piecesPerPallet: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  restJobNo: Schema.optionalKey(Schema.NullOr(RowId)),
+  restPoNo: Schema.optionalKey(Schema.NullOr(RowId)),
+  /** The line has other call-offs still to deliver, so it can't be closed on this one. */
+  moreToDeliver: Schema.optionalKey(Schema.Boolean),
   /** The order line is no longer open (shipped, closed or cancelled since). */
   closed: Schema.Boolean,
 });

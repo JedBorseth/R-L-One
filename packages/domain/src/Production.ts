@@ -487,6 +487,15 @@ export class SetAsideBoard extends Schema.Class<SetAsideBoard>("SetAsideBoard")(
   note: Schema.String,
 }) {}
 
+/** The last step of a job still to do, when it is planned after the job is due. */
+export const LateFinish = Schema.Struct({
+  on: IsoDate,
+  machineCode: Schema.NullOr(Schema.String),
+  /** The machine's description; null when it has none. */
+  machineName: Schema.NullOr(Schema.String),
+});
+export type LateFinish = typeof LateFinish.Type;
+
 export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   ...WorksOrderSummaryFields,
   /**
@@ -552,6 +561,8 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
    * (`acceptReceivedBoard`).
    */
   setAsideBoard: Schema.Array(SetAsideBoard),
+  /** The job's last step still to do is planned after the job is due; null when it is in time. */
+  lateFinish: Schema.optionalKey(Schema.NullOr(LateFinish)),
   operations: Schema.Array(JobOperation),
   bookings: Schema.Array(ProductionBooking),
   materialIssues: Schema.Array(MaterialIssue),
@@ -1065,9 +1076,20 @@ export class OrderLineJob extends Schema.Class<OrderLineJob>("OrderLineJob")({
    * null otherwise.
    */
   boardAfterLineDue: Schema.NullOr(IsoDate),
+  /** The job's last step still to do is planned after the job is due; null when it is in time. */
+  lateFinish: Schema.optionalKey(Schema.NullOr(LateFinish)),
+  /** The plant is closed all day on the job's due date, by the production calendar. */
+  dueClosed: Schema.optionalKey(Schema.NullOr(Schema.Literals(["closed", "holiday"]))),
   /** The order line has shipped in full, whatever became of the job. */
   orderShipped: Schema.optionalKey(Schema.Boolean),
 }) {}
+
+export const MarkJobSheetsPrintedInput = Schema.Struct({
+  woNos: Schema.Array(PositiveInt).pipe(
+    Schema.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+  ),
+});
+export type MarkJobSheetsPrintedInput = typeof MarkJobSheetsPrintedInput.Type;
 
 export const OrderJobSheetInput = Schema.Struct({ orderNo: PositiveInt, woNo: PositiveInt });
 export type OrderJobSheetInput = typeof OrderJobSheetInput.Type;
@@ -2253,6 +2275,17 @@ export class ProductionRpcs extends RpcGroup.make(
     payload: WoNoPayload,
     success: WorksOrder,
     error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Records that the sheets of several jobs went to the floor, all in one go: leaving the page
+   * while they are recorded misses none. A cancelled job, or one that is gone, is left out and
+   * named in `refused`.
+   */
+  Rpc.make("markJobSheetsPrinted", {
+    payload: MarkJobSheetsPrintedInput,
+    success: Schema.Struct({
+      refused: Schema.Array(Schema.Struct({ woNo: Schema.Int, message: Schema.String })),
+    }),
   }),
   Rpc.make("addJobOperation", {
     payload: AddJobOperationInput,

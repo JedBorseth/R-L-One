@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, rpc } from "./print-helpers.ts";
+import { restFollows } from "./shipping-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
@@ -56,6 +57,7 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   await choose(page, dialog, "Delivery method", "Carrier");
   await dialog.getByRole("textbox", { name: "Carrier", exact: true }).fill("ZZ Freightways");
   await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
+  await restFollows(dialog, ref);
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden();
 

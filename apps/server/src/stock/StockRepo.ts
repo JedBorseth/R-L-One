@@ -1337,13 +1337,15 @@ export class StockRepo extends Context.Service<
         input: MinimumStockInput,
       ) {
         // The figure each mode compares with the minimum. Stock held or on order for a job is
-        // that job's: it is not free, and it meets that job's need, not the minimum.
-        const available = sql`s.free + o.on_order_stock`;
+        // that job's: it is not free, and it meets that job's need, not the minimum. Board is
+        // always less what open jobs still need, as on Board inventory (partFigures).
+        const available = sql`(CASE WHEN p.kind = 'board' THEN av.available
+                                    ELSE s.free + o.on_order_stock END)`;
         const measure = {
           all: available,
           physical: sql`(s.physical - s.set_aside)`,
           available,
-          availableLessOrders: sql`${available} - r.uncovered`,
+          availableLessOrders: sql`av.available`,
         }[input.mode ?? "available"];
         // Below the minimum, or at or below the re-order level when the part has one.
         const toReorder = sql`((${measure}) < p.min_stock

@@ -31,6 +31,8 @@ export interface LineFacts {
   readonly waitingForMaterials: boolean;
   /** Its job has a day on a machine. */
   readonly planned: boolean;
+  /** A job still open, or a PO still to come, will bring more of it. */
+  readonly moreComing: boolean;
   /** The whole item is bought from a supplier, not made here. */
   readonly boughtIn: boolean;
   /**
@@ -121,7 +123,8 @@ export interface DeliveryState {
  *
  * The line's ETA is its next delivery's: the next call-off not fully shipped, else (with none,
  * or once they have all gone) the rest of the line, due on the line's date or the last
- * call-off's if that is later.
+ * call-off's if that is later. Part shipped with the rest neither in stock nor coming, it has none:
+ * a rest nobody is making is not promised for a day.
  */
 export const describeLine = (
   line: LineFacts,
@@ -140,10 +143,14 @@ export const describeLine = (
     dueOn: IsoDate,
   ): DeliveryState => {
     if (closed || owed <= 0) return { progress: "shipped", eta: null };
-    const ready = made || line.stockOnHand >= before + owed;
+    const here = line.stockOnHand >= before + owed;
+    const ready = made || here;
     return {
       progress: despatched > 0 ? "part_shipped" : ready ? "ready" : waiting,
-      eta: deliveryEta(dueOn, ready, line.readyOn, today),
+      eta:
+        line.despatchedQty > 0 && !here && !line.moreComing
+          ? null
+          : deliveryEta(dueOn, ready, line.readyOn, today),
     };
   };
 

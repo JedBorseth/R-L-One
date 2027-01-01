@@ -6,8 +6,8 @@ test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
- * A line set to be made can ship from stock instead. Its job was left open, its board still on the
- * list to buy, with nobody told: shipping says so, and the BOL and the order offer to cancel it.
+ * A line set to be made can ship from stock instead. Its job was left open, with nobody told:
+ * shipping says so, and the BOL and the order offer to cancel it. Its board is not to buy any more.
  */
 test("shipping from stock says the job is still open, and the BOL cancels it", async ({
   page,
@@ -46,7 +46,7 @@ test("shipping from stock says the job is still open, and the BOL cancels it", a
   const dialog = page.getByRole("dialog", { name: "Create BOL" });
   const warning = dialog.getByRole("note", { name: "Jobs left open" });
   await expect(warning).toContainText(`Job ${woNo} to make these has not started`);
-  await expect(warning).toContainText("its board is still on the list to buy");
+  await expect(warning).toContainText("its board has not been ordered");
   const quantity = dialog.getByRole("spinbutton", {
     name: `Quantity to ship for line ${orderNo}/1`,
   });
@@ -62,13 +62,18 @@ test("shipping from stock says the job is still open, and the BOL cancels it", a
     timeout: 30_000,
   });
   await page.goto("/board-to-order");
-  const proposal = page.getByTestId(`proposal-${woNo}`);
-  await expect(proposal).toContainText("Order shipped", { timeout: 30_000 });
-  await page.getByRole("button", { name: "Tick all" }).click();
-  await expect(proposal.getByRole("checkbox")).not.toBeChecked();
+  await expect(page.getByRole("heading", { name: "Board inventory" })).toBeVisible({
+    timeout: 30_000,
+  });
+  const proposals = await rpc<ReadonlyArray<{ worksOrderNo: number }>>(
+    request,
+    "listJobBoardProposals",
+    {},
+  );
+  expect(proposals.map((p) => p.worksOrderNo)).not.toContain(woNo);
 
   await page.goto(`/orders/${orderNo}`);
-  await expect(stillOpen).toContainText("its board is still on the list to buy", {
+  await expect(stillOpen).toContainText("its board has not been ordered", {
     timeout: 30_000,
   });
   await stillOpen.getByRole("button", { name: `Cancel job ${woNo}` }).click();
@@ -77,9 +82,5 @@ test("shipping from stock says the job is still open, and the BOL cancels it", a
   await expect(cancel).toBeHidden();
   await expect(stillOpen).toHaveCount(0);
 
-  // The job and its board are gone with it.
-  await page.goto("/board-to-order");
-  await expect(page.getByRole("heading", { name: "Board to order", level: 1 })).toBeVisible();
-  await expect(proposal).toHaveCount(0);
   expect(await rpc(request, "getWorksOrder", { woNo })).toMatchObject({ status: "cancelled" });
 });

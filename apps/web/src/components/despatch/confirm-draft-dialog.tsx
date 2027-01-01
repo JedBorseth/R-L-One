@@ -1,5 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { type DraftDespatch, type IsoDate, type PalletTake, shippingStop } from "@rl-one/domain";
+import {
+  type DraftDespatch,
+  type IsoDate,
+  type PalletTake,
+  plannedPallets,
+  shippingStop,
+} from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -37,33 +43,38 @@ import {
 import { productionKey } from "@/rpc/production";
 import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
-import { BilledAheadShort } from "./billed-ahead-short";
 import { LoadedPallets, loadsOf, palletsToSend } from "./loaded-pallets";
 import { draftLabel, invoiceRaised } from "./model";
 import { answersFor, NOT_ANSWERED, ShippingStops } from "./shipping-stops";
+import { type Rest, restUnanswered, ShortChoice } from "./short-choice";
 import { notSentSupply, SUPPLIER_NOT_SENT, SupplierNotSent, unsentPos } from "./supplier-not-sent";
 import { useDespatchCustomer } from "./use-despatch-customer";
 
 interface PickedLine {
   readonly include: boolean;
   readonly quantity: number | undefined;
-  readonly pallets: number | undefined;
+  /** The pallet count; null until somebody types one: the draft's, or what the pallets come to. */
+  readonly pallets: number | undefined | null;
   /** The pallets it came off, as the pick list has them until somebody says otherwise. */
   readonly loaded: ReadonlyArray<PalletTake>;
-  /** Close the order line although less than it is owed was loaded (PCKt028's complete tick). */
-  readonly close: boolean;
+  /**
+   * What becomes of the rest when less than the line is owed was loaded (PCKt028's complete tick):
+   * as the draft says when it closes the line, else unsaid until somebody picks.
+   */
+  readonly rest: Rest | undefined;
   /** The customer's PO, for an order line that has none. */
   readonly customerPo: string;
 }
 
-/** What the order line is still owed after this, when the line may be closed on it. */
+/**
+ * What the order line is still owed after this, when the line may be closed on it: not while other
+ * instalments of its call-off schedule are still to go, which closing it would drop.
+ */
 const shortBy = (line: DraftDespatch["lines"][number], entry: PickedLine | undefined): number =>
   entry?.include !== true ||
   entry.quantity === undefined ||
   entry.quantity <= 0 ||
-  // One instalment of a call-off schedule: closing the line would drop the others.
-  line.callOffId !== null ||
-  line.unscheduled
+  (line.moreToDeliver ?? (line.callOffId !== null || line.unscheduled))
     ? 0
     : Math.max(Math.round((line.outstanding - entry.quantity) * 100) / 100, 0);
 
@@ -135,9 +146,9 @@ export function ConfirmDraftBody({
     draft.lines.map((l) => ({
       include: !l.closed,
       quantity: l.quantity,
-      pallets: l.palletCount ?? undefined,
+      pallets: null,
       loaded: l.picks,
-      close: l.completeLine,
+      rest: l.completeLine ? "closed" : undefined,
       customerPo: "",
     })),
   );
@@ -174,21 +185,36 @@ export function ConfirmDraftBody({
     AsyncResult.getOrElse(linePallets, () => []),
   );
 
+  /**
+   * A line's pallet count: as typed, else the draft's while it goes out as drafted. Loaded
+   * differently, it is what the pallets come to (undefined: the server counts them).
+   */
+  const palletsOf = (i: number): number | undefined => {
+    const [line, entry] = [draft.lines[i]!, lines[i]!];
+    if (entry.pallets !== null) return entry.pallets;
+    return entry.quantity === line.quantity && entry.loaded === line.picks
+      ? (line.palletCount ?? undefined)
+      : plannedPallets(line.piecesPerPallet, loads[i]?.takes ?? []);
+  };
+
   const loadedDifferently = lines.some(
     (l, i) =>
       !l.include ||
       l.quantity !== draft.lines[i]?.quantity ||
-      (l.pallets ?? null) !== (draft.lines[i]?.palletCount ?? null),
+      (palletsOf(i) ?? null) !== (draft.lines[i]?.palletCount ?? null),
   );
   const changed =
     loadedDifferently ||
-    lines.some((l, i) => l.close !== draft.lines[i]?.completeLine || l.customerPo.trim() !== "");
+    lines.some(
+      (l, i) =>
+        (l.rest === "closed") !== draft.lines[i]?.completeLine || l.customerPo.trim() !== "",
+    );
 
   const submit = async () => {
     setError(null);
     const picked = draft.lines.flatMap((line, i) => {
       const entry = lines[i];
-      return entry?.include ? [{ line, entry }] : [];
+      return entry?.include ? [{ line, entry, pallets: palletsOf(i) }] : [];
     });
     if (picked.length === 0) {
       setError("Tick at least one line to ship, or cancel the draft.");
@@ -200,11 +226,18 @@ export function ConfirmDraftBody({
     }
     if (
       picked.some(
-        ({ entry }) =>
-          entry.pallets !== undefined && !(Number.isInteger(entry.pallets) && entry.pallets >= 0),
+        ({ pallets }) => pallets !== undefined && !(Number.isInteger(pallets) && pallets >= 0),
       )
     ) {
       setError("Pallets must be a whole number, 0 or more.");
+      return;
+    }
+    const unsaid = picked.find(
+      ({ line, entry }) => shortBy(line, entry) > 0 && entry.rest === undefined,
+    );
+    if (unsaid) {
+      const { line, entry } = unsaid;
+      setError(restUnanswered(`${line.orderNo}/${line.lineNo}`, shortBy(line, entry)));
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(despatchDate)) {
@@ -232,14 +265,16 @@ export function ConfirmDraftBody({
         ...(unsent.length > 0 ? { supplierHasOrder } : {}),
         despatchDate: despatchDate as IsoDate,
         idempotencyKey,
-        lines: picked.map(({ line, entry }) => ({
+        lines: picked.map(({ line, entry, pallets }) => ({
           salesOrderLineId: line.salesOrderLineId,
           quantity: entry.quantity ?? 0,
-          completeLine: changed ? entry.close && shortBy(line, entry) > 0 : line.completeLine,
+          completeLine: changed
+            ? entry.rest === "closed" && shortBy(line, entry) > 0
+            : line.completeLine,
           ...(!line.customerPo.trim() && entry.customerPo.trim()
             ? { customerPo: entry.customerPo.trim() }
             : {}),
-          ...(entry.pallets === undefined ? {} : { palletCount: entry.pallets }),
+          ...(pallets === undefined ? {} : { palletCount: pallets }),
           ...palletsToSend(loads[draft.lines.indexOf(line)], entry.quantity ?? 0),
         })),
       },
@@ -342,22 +377,6 @@ export function ConfirmDraftBody({
                           })
                         }
                       />
-                      {shortBy(line, entry) > 0 && (
-                        <Label className="mt-1 justify-end text-xs font-normal">
-                          <Checkbox
-                            checked={entry?.close ?? false}
-                            onCheckedChange={(v) => update({ close: v === true })}
-                            aria-label={`Close line ${ref} short`}
-                          />
-                          Close {qty(shortBy(line, entry))} short
-                        </Label>
-                      )}
-                      {shortBy(line, entry) > 0 && entry?.close && (
-                        <BilledAheadShort
-                          billedAhead={line.billedAheadQty}
-                          shipping={entry.quantity ?? 0}
-                        />
-                      )}
                     </td>
                     <td className="text-right">
                       <Input
@@ -369,7 +388,7 @@ export function ConfirmDraftBody({
                         step={1}
                         placeholder="—"
                         disabled={!entry?.include}
-                        value={entry?.pallets ?? ""}
+                        value={palletsOf(i) ?? ""}
                         onChange={(e) =>
                           update({
                             pallets: e.target.value === "" ? undefined : e.target.valueAsNumber,
@@ -378,6 +397,31 @@ export function ConfirmDraftBody({
                       />
                     </td>
                   </tr>
+                  {shortBy(line, entry) > 0 && (
+                    <tr>
+                      <td />
+                      <td colSpan={6} className="px-3 pb-3">
+                        <ShortChoice
+                          lineRef={ref}
+                          source={{
+                            short: shortBy(line, entry),
+                            inStock: line.dropShip ? 0 : line.inStock - (entry?.quantity ?? 0),
+                            jobNo: line.restJobNo ?? null,
+                            poNo: line.restPoNo ?? null,
+                          }}
+                          value={entry?.rest}
+                          onChange={(rest) => update({ rest })}
+                          billedAhead={line.billedAheadQty}
+                          shipping={entry?.quantity ?? 0}
+                          note={
+                            line.completeLine && entry?.rest === "closed"
+                              ? "the draft closes it"
+                              : undefined
+                          }
+                        />
+                      </td>
+                    </tr>
+                  )}
                   {entry?.include &&
                     !line.dropShip &&
                     load !== undefined &&

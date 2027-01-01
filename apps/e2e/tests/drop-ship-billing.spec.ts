@@ -131,7 +131,7 @@ test("the Issue window says a pickup was not collected, and freight on a Collect
     deliveryMethod: "pickup",
     freightTerms: "collect",
   });
-  await rpc(request, "bookToStock", { woNo, quantity: 250 });
+  await rpc(request, "bookToStock", { woNo, quantity: 1000 });
   const [line] = await rpc<ReadonlyArray<{ orderNo: number; lineNo: number }>>(
     request,
     "listDespatchableLines",

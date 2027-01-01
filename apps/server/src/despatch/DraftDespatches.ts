@@ -35,6 +35,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { nextDueOn, outstandingDeliveries, shipmentDueOn } from "../sales/deliveries.ts";
+import { REST_JOB, REST_PO } from "../sales/lineRest.ts";
 import { actorId } from "../shared/Actor.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
@@ -385,6 +386,14 @@ export class DraftDespatches extends Context.Service<
                              AND (pa.works_order_no IS NULL OR pa.works_order_no = wo.wo_no)
                              AND NOT ${atCustomerLocation(sql, "pa")}),
                           0)::float8 AS "inStock",
+                 nullif(v.pallet_qty, 0) AS "piecesPerPallet",
+                 ${sql.literal(REST_JOB("sol"))} AS "restJobNo",
+                 ${sql.literal(REST_PO("sol"))} AS "restPoNo",
+                 -- With no instalment named, confirming it ships the earliest still owed.
+                 (SELECT count(*) > 1 OR bool_or(ddl.call_off_named
+                                                 AND od.call_off_id IS DISTINCT FROM ddl.call_off_id)
+                  FROM (${sql.literal(outstandingDeliveries("sol"))}) od) IS TRUE
+                   AS "moreToDeliver",
                  sol.status <> 'open' AS closed
           FROM draft_despatch_lines ddl
           JOIN sales_order_lines sol ON sol.id = ddl.sales_order_line_id
@@ -833,12 +842,31 @@ export class DraftDespatches extends Context.Service<
                   ? undefined
                   : picks.map(({ palletId, quantity }) => ({ palletId, quantity }));
               };
+              /** The quantity drafted, off the pallets of the pick list (or nobody says). */
+              const asDrafted = (line: (typeof picked)[number], quantity: number) => {
+                if (cents(line.quantity) !== cents(quantity)) return false;
+                if (!("pallets" in line) || line.pallets === undefined) return true;
+                const picks =
+                  draft.lines.find((l) => l.salesOrderLineId === line.salesOrderLineId)?.picks ??
+                  [];
+                return (
+                  picks.length === line.pallets.length &&
+                  line.pallets.every((p) =>
+                    picks.some(
+                      (k) => k.palletId === p.palletId && cents(k.quantity) === cents(p.quantity),
+                    ),
+                  )
+                );
+              };
               const lines = picked.map((line): CreateDespatchPayload["lines"][number] => {
                 const drafted = draftLines.find(
                   (d) => d.salesOrderLineId === line.salesOrderLineId,
                 )!;
                 const pallets = drafted.dropShip ? undefined : palletsLoaded(line);
-                const palletCount = line.palletCount ?? drafted.palletCount;
+                // The draft's count is of what was drafted: loaded otherwise, the BOL counts it.
+                const palletCount =
+                  line.palletCount ??
+                  (asDrafted(line, drafted.quantity) ? drafted.palletCount : null);
                 const completeLine = line.completeLine ?? drafted.completeLine;
                 // As drafted only while the quantity and pallets loaded are.
                 const palletGroups =

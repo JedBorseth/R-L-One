@@ -3,6 +3,7 @@ import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { restChoice, restFollows } from "./shipping-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 180_000 });
@@ -86,8 +87,9 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
   const confirm = page.getByRole("dialog", { name: `Confirm D${draftNo}` });
   await confirm.getByRole("spinbutton", { name: `Quantity loaded for line ${ref}` }).fill("380");
   // Nothing more will ship: close the line on it.
-  await expect(confirm.getByText("Close 620 short")).toBeVisible();
-  await confirm.getByRole("checkbox", { name: `Close line ${ref} short` }).check();
+  await restChoice(confirm, ref)
+    .getByRole("radio", { name: "Close the line 620 short: the rest never ships" })
+    .click();
   await confirm.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(page).toHaveURL(/\/despatches\/\d+$/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BOL");
@@ -156,6 +158,7 @@ test("ships the pallet that was loaded, not the one on the pick list", async ({ 
   await expect(
     confirm.getByRole("spinbutton", { name: `Quantity loaded for line ${ref}` }),
   ).toHaveValue("190");
+  await restFollows(confirm, ref);
   await confirm.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(page).toHaveURL(/\/despatches\/\d+$/, { timeout: 30_000 });
 

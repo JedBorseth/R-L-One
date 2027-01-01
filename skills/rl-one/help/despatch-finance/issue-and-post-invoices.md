@@ -30,7 +30,8 @@ Admin).
    instead, and its due date follows.
 5. If a **Tax warning** names invoices whose tax code may be wrong for where the goods went,
    check those first ([Correct a pending invoice](correct-a-pending-invoice.md)). You can issue
-   them all the same.
+   them all the same. "PST was added to … because its goods went to BC" asks one thing: is that
+   customer PST exempt? If not, the tax is right.
    A **Deposit warning** means one takes off a [deposit](deposits.md) the customer hasn't been billed
    for yet: issue the deposit too.
    **No payment terms** names customers whose invoices will print no terms and no due date: set the

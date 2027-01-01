@@ -56,6 +56,8 @@ an order line already closed, stay as they are.
 - Stock can still be booked on a complete job.
 - Completing does not close the order line or touch its stock. The line closes once nothing is
   left to ship. Stock a line is still owed (call-offs) is not leftover.
+- Once the job is complete and its order line has closed, boxes still on its pallets were made over the
+  order: they become free stock by themselves.
 - Completing or closing out puts board still held for the job back to free stock.
 - If the order shipped in full but the job is open, the page says so. It is off the plan already. A
   job nobody started: **Cancel job**, which also frees its board or asks what to do with board on

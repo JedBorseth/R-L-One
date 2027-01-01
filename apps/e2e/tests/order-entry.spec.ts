@@ -2,6 +2,7 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
+import { createTestMachine } from "./print-helpers.ts";
 import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -177,6 +178,19 @@ test("enters a two-line order with different due dates from the order book", asy
   await expect(page.getByRole("link", { name: "Print 2 job sheets" })).toHaveAttribute(
     "href",
     new RegExp(`/production/print\\?wos=.*${jobs[0]}.*${jobs[1]}`),
+  );
+
+  // Planned to finish after its line is due, a job says so here, before the order is left.
+  const machineCode = await createTestMachine(request, { description: "ZZ entry press" });
+  const { id: operationId } = await rpc<{ id: number }>(request, "addJobOperation", {
+    woNo: jobs[0],
+    seq: 10,
+    machineCode,
+  });
+  await rpc(request, "planOperation", { operationId, plannedOn: businessDaysFromToday(40) });
+  await expect(page.getByTestId("planned-after-due")).toContainText(
+    `but job ${jobs[0]} is planned to finish on ZZ entry press`,
+    { timeout: 30_000 },
   );
 
   await page.getByRole("link", { name: "Order acknowledgement" }).click();
@@ -654,10 +668,8 @@ test("prices a per-1,000 item's line per 1,000, worth the same in dollars", asyn
   );
 });
 
-test("orders the job's board with the order, due on the board required date", async ({
-  page,
-  request,
-}) => {
+/** An account with an item made from a mill's board, at `pricePerMsf` or with no price on file. */
+async function itemOnMillBoard(request: APIRequestContext, pricePerMsf: number | null) {
   const mill = testCode(10);
   await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
   const grade = await rpc<{ id: number }>(request, "createMaterial", {
@@ -667,7 +679,7 @@ test("orders the job's board with the order, due on the board required date", as
   const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
     materialId: grade.id,
     supplierCode: mill,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
+    bands: pricePerMsf === null ? [] : [{ fromFt2: 0, toFt2: 99999, pricePerMsf }],
   });
   const { code } = await newAccount(request);
   // An 18 5/16" x 46" blank two out across the deckle: 700 boxes take 350 sheets.
@@ -686,6 +698,21 @@ test("orders the job's board with the order, due on the board required date", as
   // Priced at the quantity ordered: order entry never proposes the break below.
   await rpc(request, "setSpecQtyBreaks", { specNo, breaks: [{ quantity: 700, priceEach: 1.5 }] });
   await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  return { mill, code, specNo };
+}
+
+/** Ticks "Order the board now" on the first line. */
+async function orderBoardNow(page: Page) {
+  const box = line(page, 1).getByRole("checkbox", { name: /Order the board now/ });
+  await box.click();
+  await expect(box).toBeChecked();
+}
+
+test("orders the job's board with the order, due on the board required date", async ({
+  page,
+  request,
+}) => {
+  const { mill, code, specNo } = await itemOnMillBoard(request, 100);
   const boardOn = businessDaysFromToday(5);
 
   await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
@@ -694,12 +721,12 @@ test("orders the job's board with the order, due on the board required date", as
     .getByRole("button", { name: /Call-offs, line PO, ship-to, board and job options/ })
     .click();
   await line(page, 1).getByLabel("Board required", { exact: true }).fill(boardOn);
-  await line(page, 1)
-    .getByRole("checkbox", { name: /Order the board now/ })
-    .click();
-  await expect(line(page, 1).getByRole("checkbox", { name: /Order the board now/ })).toBeChecked();
+  await orderBoardNow(page);
 
   const { orderNo } = await enterOrder(page, request);
+  await expect(page.getByRole("status").filter({ hasText: "Board for job" })).toContainText(
+    "350 sheets at $100.00 per MSF",
+  );
   const pos = await rpc<ReadonlyArray<{ poNo: number; type: string; supplierCode: string }>>(
     request,
     "listPurchaseOrders",
@@ -710,6 +737,45 @@ test("orders the job's board with the order, due on the board required date", as
     lines: ReadonlyArray<{ quantity: number; dueOn: string; worksOrderNo: number | null }>;
   }>(request, "getPurchaseOrder", { poNo: pos[0]!.poNo });
   expect(po.lines).toEqual([expect.objectContaining({ quantity: 350, dueOn: boardOn })]);
+});
+
+test("says the board ordered with the order has no price, and uses the last one paid after that", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const { code, specNo } = await itemOnMillBoard(request, null);
+  const enter = async () => {
+    await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
+    await fillLine(page, 1, 700, businessDaysFromToday(12));
+    await line(page, 1)
+      .getByRole("button", { name: /Call-offs, line PO, ship-to, board and job options/ })
+      .click();
+    await orderBoardNow(page);
+    return enterOrder(page, request);
+  };
+
+  const { orderNo } = await enter();
+  const noPrice = page.getByRole("alert").filter({ hasText: "Price to be confirmed" });
+  await expect(noPrice).toContainText("350 sheets with no price");
+  await page.goto(`/orders/${orderNo}`);
+  await expect(noPrice).toBeVisible({ timeout: 30_000 });
+
+  const [po] = await rpc<ReadonlyArray<{ poNo: number }>>(request, "listPurchaseOrders", {
+    salesOrderNo: orderNo,
+  });
+  const { lines } = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(
+    request,
+    "getPurchaseOrder",
+    { poNo: po!.poNo },
+  );
+  await rpc(request, "updatePurchaseOrderLine", { id: lines[0]!.id, price: 92 });
+  await expect(noPrice).toHaveCount(0, { timeout: 30_000 });
+
+  await enter();
+  await expect(page.getByRole("status").filter({ hasText: "Board for job" })).toContainText(
+    "350 sheets at $92.00 per MSF",
+  );
 });
 
 test("dates new lines from the order date and makes a new item without leaving the order", async ({
