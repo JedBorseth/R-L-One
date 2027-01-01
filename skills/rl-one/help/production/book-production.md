@@ -38,7 +38,8 @@ On the job → **Book production**, or **Book** on a step of the route. Needs `p
     paper this morning? Pick yesterday, and every report counts it on that day. A day in the
     future is refused, and a day more than a week before the job was raised is asked about:
     check the year.
-12. **Notes** (optional), then **Book**.
+12. **Notes** (optional), then **Book**. More than 24 setup, run or down hours is asked about
+    first: **Is that right?** Put the hours right, or press **Yes, save it**.
 
 ## Booking the last step into stock
 

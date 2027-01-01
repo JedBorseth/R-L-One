@@ -24,6 +24,7 @@ import {
   useTimerClock,
 } from "@/components/floor/live";
 import { FORGOTTEN_SECONDS } from "@/components/floor/long-clock";
+import { useUnread } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
@@ -250,14 +251,38 @@ function FormShell({
 function TextField({
   label,
   hint,
+  says,
   ...input
-}: { readonly label: string; readonly hint?: string } & React.ComponentProps<"input">) {
+}: {
+  readonly label: string;
+  readonly hint?: string;
+  /** What the value comes to. Left out, as the hint is, while the box can't be read. */
+  readonly says?: string | null;
+} & React.ComponentProps<"input">) {
   const id = useId();
+  const [unread, onProblem] = useUnread();
+  const wrong = unread?.say ? unread.problem : null;
   return (
     <div className="grid content-start gap-2">
       <Label htmlFor={id}>{label}</Label>
-      <Input id={id} {...input} />
-      {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
+      <Input
+        id={id}
+        {...input}
+        onProblem={onProblem}
+        aria-invalid={wrong !== null || undefined}
+        aria-describedby={wrong === null ? undefined : `${id}-wrong`}
+      />
+      {wrong !== null && (
+        <p id={`${id}-wrong`} role="alert" className="text-critical-ink text-sm">
+          {wrong}
+        </p>
+      )}
+      {unread === null && hint && <p className="text-muted-foreground text-xs">{hint}</p>}
+      {unread === null && says && (
+        <p role="status" aria-label="Time on the clock" className="text-sm font-medium">
+          {says}
+        </p>
+      )}
     </div>
   );
 }
@@ -444,12 +469,8 @@ function StopForm({ timer, fetchedAt, onDone }: ClockFormProps) {
           min={plantMinute(timer.startedAt)}
           onChange={(e) => setStoppedAt(e.target.value)}
           hint="Change it when the machine stopped earlier than now."
+          says={books === null ? null : `Books ${books}.`}
         />
-        {books !== null && (
-          <p role="status" aria-label="Time to book" className="-mt-2 text-sm font-medium">
-            Books {books}.
-          </p>
-        )}
         <label htmlFor="stop-complete" className="flex items-center gap-2 text-sm">
           <Checkbox
             id="stop-complete"
@@ -584,7 +605,7 @@ function CorrectForm({ timer, fetchedAt, onDone }: ClockFormProps) {
           type="datetime-local"
           value={startedAt}
           onChange={(e) => setStartedAt(e.target.value)}
-          {...(counts === null ? {} : { hint: `The clock then reads ${counts}.` })}
+          says={counts === null ? null : `The clock then reads ${counts}.`}
         />
       </div>
     </FormShell>

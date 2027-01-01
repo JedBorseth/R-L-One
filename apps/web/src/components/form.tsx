@@ -68,7 +68,8 @@ const messagesOf = (
       ? errorMessages(meta.errors)
       : [];
 
-const useUnread = () => {
+/** What a box can't read, for a form that says so itself: the state, and the box's `onProblem`. */
+export const useUnread = () => {
   const [unread, setUnread] = useState<Unread | null>(null);
   const onProblem = useCallback(
     (problem: string | null, say: boolean) => setUnread(problem === null ? null : { problem, say }),

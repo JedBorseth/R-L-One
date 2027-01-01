@@ -72,7 +72,8 @@ really took, or press **As planned** or **The clock**. The button says what will
 ("Book 45 min"). After more than 12 hours no time is filled in: type it, or press **The clock** if
 it is right. The next clock still starts now. **Stop for now** does not ask.
 Running past midnight on a night shift is not asked about by itself. The hours before midnight are
-booked on that day and the rest on the next, and the count on the day you stop.
+booked on that day and the rest on the next, and the count on the day you stop. So for a clock
+forgotten yesterday, the time you type is booked on yesterday and the count on today.
 
 ## Another screen already booked it
 

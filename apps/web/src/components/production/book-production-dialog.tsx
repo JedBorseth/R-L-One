@@ -45,7 +45,7 @@ import {
   useStockBooking,
 } from "./book-to-stock-dialog";
 import { bookingWarning, bookingWarningText } from "./booking-warning";
-import { madeOnDoubt, madeOnPayload, madeOnProblem, madeOnText } from "./made-on";
+import { bookingDoubt, madeOnPayload, madeOnProblem, madeOnText } from "./made-on";
 import { completePayload, isComplete, runTogetherWith, shortOfPlan } from "./operation-complete";
 import { describeFailure } from "./status";
 
@@ -277,7 +277,9 @@ function BookProductionForm({
         ...(!crew && value.downHours ? { downHours: value.downHours } : {}),
         ...(value.notes.trim() ? { notes: value.notes.trim() } : {}),
       };
-      if (!sure.ask(madeOnDoubt(value.madeOn, [job]))) return;
+      const hours = crew ? [] : [value.setupHours, value.runHours, value.downHours];
+      const typed = { woNo: job.woNo, raisedOn: job.raisedOn, hours };
+      if (!sure.ask(bookingDoubt(value.madeOn, [typed]))) return;
       // The steps run together with it go first, in their order: each loads the next.
       const also = runTogetherWith(op, bookable).filter((o) => together.has(o.id));
       const [firstAlso, ...restAlso] = also.map((o) => ({

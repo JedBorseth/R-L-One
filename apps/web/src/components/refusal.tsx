@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 /** The form or dialog a refusal is about; outside one, the smallest part of the page with a box. */
-const areaOf = (note: HTMLElement): Element => {
+export const areaOf = (note: HTMLElement): Element => {
   const form = note.closest('form, [role="dialog"], [role="alertdialog"]');
   if (form) return form;
   let at = note.parentElement;
@@ -19,6 +19,11 @@ const TICK = '[role="checkbox"], [role="switch"], [role="radio"]';
 /** The buttons that save: what they ran into is said again, even in the same words. */
 const SAVES =
   '[type="submit"], [data-slot="button"][data-variant="default"], [data-slot="button"][data-variant="destructive"]';
+/** A form with a box it can't read isn't sent, so nothing new is said about it. */
+const isStopped = (button: Element | null) =>
+  button instanceof HTMLButtonElement &&
+  button.type === "submit" &&
+  button.form?.matches(":invalid") === true;
 /** Checked as it is chosen, so what is said may be about this very file. */
 const FILE = 'input[type="file"]';
 
@@ -54,7 +59,7 @@ export const watchEdits = (area: Element, onEdit: () => void, onSave: () => void
     if (node.closest(CHOICE)) return onEdit();
     if (!area.contains(node)) return;
     if (node.closest(TICK)) onEdit();
-    else if (node.closest(SAVES)) onSave();
+    else if (node.closest(SAVES) && !isStopped(node.closest("button"))) onSave();
   };
   const keyed = (event: Event) => {
     if ((event as KeyboardEvent).key === "Enter" && at(event)?.closest(`${CHOICE}, [cmdk-root]`)) {

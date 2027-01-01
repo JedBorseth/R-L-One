@@ -2634,12 +2634,13 @@ Stop books the hours, the operator is picked each time and downtime must have a 
 - A clock that runs past the plant's midnight is booked as one booking for each day, each with the
   hours worked that day (`clockDays`, `packages/domain/src/Common.ts`), so Booked today, Planning's
   hours and the production report agree without a rule of their own. The quantity is on the day it
-  stopped. Bookings typed by hand, and clocks stopped before this, have no start and stop to split.
+  was stopped, also when the tablet's operator types how long a forgotten clock really ran: its hours
+  stay on the day it ran. Bookings typed by hand, and clocks stopped before this, have no start and stop to split.
 - A correction's `booked_at` is that of the booking it corrects, everywhere; `created_at` says when
   it was made. No clock books more than 1,000 hours, a stop in the future is refused, and the office is
   asked about a long clock by the tablet's rule (`clock-hours.ts`), about a start put back over time
-  other clocks counted on the machine (`updateTimer.overBooked`), and about work made more than a
-  week before its job was raised (`madeOnDoubt`; rush work is often run a day or two before).
+  other clocks counted on the machine (`updateTimer.overBooked`), and about a booking typed by hand with more than 24 setup, run
+  or down hours, and about work made more than a week before its job was raised (`bookingDoubt`; rush work is often run a day or two before).
 - A clock that looks forgotten (over three times what was planned and over two hours; a run with
   no speed over eight hours; any clock over twelve hours, or over eight and on since an earlier
   day, so a night shift isn't asked at midnight) shows the time it is about to book and takes a
