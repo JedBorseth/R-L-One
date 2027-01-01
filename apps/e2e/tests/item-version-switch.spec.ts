@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -9,10 +10,6 @@ test.use({ storageState: STAFF_STATE });
  * the corrected one from a notice; the printed job sheet is void until reprinted, and a new
  * price waits for someone who may change prices.
  */
-
-/** A made-up account code (tests only use codes starting with ZZ). */
-const testCode = () =>
-  `ZZ${(Date.now().toString(36) + Math.random().toString(36).slice(2, 4)).toUpperCase().slice(-6)}`;
 
 /** Calls a staff RPC with the signed-in cookies and returns its success value. */
 async function rpc<A = unknown>(

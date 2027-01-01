@@ -1227,7 +1227,7 @@ BC customers came over on GST alone. Leaving off QST or HST is a warning. The cu
 filters by it (**Tax to check**). Migration `20270213022721_tax_code_problem.sql`.
 
 A retired tax code still taxes the customers and addresses that have it, and the same places say it is
-retired. Taxing them at nothing, or at another code, would change an invoice with nobody deciding.
+retired, as do an address's card and form for its own code. Taxing them at nothing, or at another code, would change an invoice with nobody deciding.
 Retiring any code that is in use first says what uses it. Migration
 `20270213225013_retired_tax_code.sql`.
 

@@ -343,6 +343,33 @@ layer(
       }),
   );
 
+  it.effect("says an address's own code is retired, whether or not it fits the province", () =>
+    Effect.gen(function* () {
+      const { invoices, reference } = yield* clients;
+      const { customerCode } = yield* customer("BC", 12);
+      for (const [number, ratePct] of [
+        [1, 12],
+        // Another tax than the province's, which was chosen for the address and is no warning.
+        [2, 5],
+      ] as const) {
+        const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct });
+        const site = yield* address(customerCode, number, "BC", { taxCode });
+        const there = { customerCode, region: "BC", country: "CA", taxCode };
+        const raised = yield* invoiceTo(customerCode, site);
+        expect(raised.taxProblem).toBeNull();
+        expect(yield* reference.taxForShipTo(there)).toMatchObject({ taxCode, problem: null });
+
+        yield* reference.setReferenceCodeActive({ kind: "tax_code", code: taxCode, active: false });
+        expect(yield* reference.taxForShipTo(there)).toMatchObject({ taxCode, problem: "retired" });
+        // Taxed as it was: only said.
+        expect(yield* invoices.getInvoice({ invoiceNo: raised.invoiceNo })).toMatchObject({
+          taxTotal: ratePct,
+          taxProblem: { problem: "retired", taxCode, addressNumber: number },
+        });
+      }
+    }),
+  );
+
   it.effect("follows the table when it changes, but not on invoices already raised", () =>
     rolledBack(
       Effect.gen(function* () {

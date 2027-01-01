@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { rpc } from "./quotes-helpers.ts";
+import { rpc, testCode } from "./quotes-helpers.ts";
 
 /**
  * Staff lists are continuous: no pages, more rows as you scroll, and the search box, filters and
@@ -24,19 +24,18 @@ const codeOf = (tag: string, i: number) => `ZZ${tag}${String(i).padStart(3, "0")
 
 /** Suppliers `ZZ<tag>000` on, and the tag. */
 async function newSuppliers(request: APIRequestContext) {
-  const tag = `${Date.now().toString(36).slice(-4)}${Math.floor(Math.random() * 36).toString(36)}`;
-  const upper = tag.toUpperCase();
+  const tag = testCode(7).slice(2);
   for (let from = 0; from < COUNT; from += 10) {
     await Promise.all(
       Array.from({ length: 10 }, (_, k) =>
         rpc(request, "createSupplier", {
-          code: codeOf(upper, from + k),
-          name: `ZZ Scroll ${upper} ${String(from + k).padStart(3, "0")}`,
+          code: codeOf(tag, from + k),
+          name: `ZZ Scroll ${tag} ${String(from + k).padStart(3, "0")}`,
         }),
       ),
     );
   }
-  return upper;
+  return tag;
 }
 
 const bodyRows = (page: Page) => page.getByRole("row").filter({ has: page.getByRole("cell") });
@@ -164,7 +163,7 @@ test("a list with labelled filters keeps them and its headings in view", async (
   page,
   request,
 }) => {
-  const tag = `${Date.now().toString(36).slice(-5)}`.toUpperCase();
+  const tag = testCode(7).slice(2);
   const gradeOf = (i: number) => `ZZ ${tag} ${String(i).padStart(3, "0")}`;
   for (let from = 0; from < COUNT; from += 10) {
     await Promise.all(
@@ -207,7 +206,7 @@ test("board inventory and reports draw 100 rows, and the rest when they are need
   request,
 }) => {
   const LONG = 230;
-  const tag = `${Date.now().toString(36).slice(-5)}`.toUpperCase();
+  const tag = testCode(7).slice(2);
   const { id: materialId } = await rpc<{ id: number }>(request, "createMaterial", {
     grade: `ZZ ${tag}`,
     description: "ZZ scroll",
@@ -271,7 +270,7 @@ test("a plain table draws 100 rows, and every one for the browser's find", async
   request,
 }) => {
   const LONG = 110;
-  const tag = `${Date.now().toString(36).slice(-5)}`.toUpperCase();
+  const tag = testCode(7).slice(2);
   for (let from = 0; from < LONG; from += 10) {
     await Promise.all(
       Array.from({ length: 10 }, (_, k) =>

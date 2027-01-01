@@ -400,7 +400,7 @@ test("sends a job back with a question, the office answers it from the dashboard
   const { orderJob } = await twoJobsOnOneGrade(request);
   const due = businessDaysFromToday(10);
   await rpc(request, "sendForBoardDecision", { woNo: orderJob });
-  const question = `Can the customer take 44 ECT? ${testCode(4)}`;
+  const question = `Can the customer take 44 ECT? ${testCode()}`;
 
   // The decider sees the customer's due date beside when the board is needed: nothing is
   // planned for the job, so that is an estimate.
