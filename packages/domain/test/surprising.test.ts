@@ -8,6 +8,7 @@ import {
   encodeSaidYes,
   onRecord,
   questionOf,
+  tooManyOvers,
   tooMuchForOneLine,
   tooMuchOnQuote,
 } from "../src/Surprising.ts";
@@ -75,7 +76,14 @@ describe("what is asked about before a line is saved", () => {
     expect(doubtfulCharge("ZZ die", 25_000)).toBeNull();
     expect(doubtfulCharge("ZZ die", 250_000)).toContain("$250,000.00");
     expect(doubtfulOvers(50)).toBeNull();
-    expect(doubtfulOvers(500)).toContain("500% overs");
+    expect(doubtfulOvers(80)).toBe(
+      "80% overs is a lot: 80 extra sheets for every 100 the job needs.",
+    );
+  });
+
+  it("refuses more overs than the job itself needs, naming them and the limit", () => {
+    expect(tooManyOvers(100)).toBeNull();
+    expect(tooManyOvers(99_999_999)).toBe("99,999,999% overs is too much. It can be at most 100%");
   });
 });
 

@@ -1,3 +1,4 @@
+import { LIMITS } from "@rl-one/domain";
 import {
   type BaseInputs,
   BOX_TYPES,
@@ -788,6 +789,7 @@ function PadRollForm(props: BoxFormProps & { readonly stock: PadRollStock }) {
             suffix="%"
             allowBlank
             min={0}
+            max={LIMITS.overs}
             value={line?.oversPct ?? null}
             placeholder={String(ctx.settings.oversPct)}
             onChange={(oversPct) =>

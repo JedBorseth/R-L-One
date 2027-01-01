@@ -274,6 +274,8 @@ export class WorksOrderPallet extends Schema.Class<WorksOrderPallet>("WorksOrder
   producedQty: Schema.Number,
   /** Quantity on the pallet now. */
   quantity: Schema.Number,
+  /** Goods left on it, on a BOL or a manual invoice that stands: not one cancelled since. */
+  shipped: Schema.Boolean,
   locationCode: Schema.String,
   palletTypeCode: Schema.NullOr(Schema.String),
   createdAt: Schema.Date,

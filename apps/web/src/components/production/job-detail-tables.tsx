@@ -366,6 +366,7 @@ interface PalletRow {
   readonly locationCode: string;
   readonly producedQty: number;
   readonly quantity: number;
+  readonly shipped: boolean;
   readonly writtenOff: boolean;
   readonly toStock: boolean;
 }
@@ -394,7 +395,9 @@ const palletColumns = palletHelper.columns([
         {row.original.writtenOff && row.original.quantity === 0
           ? "Written off"
           : row.original.quantity === 0
-            ? "Shipped"
+            ? row.original.shipped
+              ? "Shipped"
+              : "Empty"
             : row.original.toStock
               ? `${formatInteger(row.original.quantity)} (to stock)`
               : formatInteger(row.original.quantity)}

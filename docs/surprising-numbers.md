@@ -27,7 +27,7 @@ The amounts are a few times the largest the plant's own records held when they w
 `SANE`, in that file.
 
 What is refused outright: a quantity over 10,000,000, a price over $1,000,000, an amount over
-$100,000,000 (`LIMITS` in `Common.ts`), and a line of $100 billion or more. The box says so and
+$100,000,000, overs over 100% on a quote (`LIMITS` in `Common.ts`), and a line of $100 billion or more. The box says so and
 gives the limit.
 
 ## How it works

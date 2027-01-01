@@ -156,6 +156,24 @@ describe("describeError", () => {
     expect(send({ length16ths: Number.NaN })).not.toMatch(/NaN|16ths|RegExp/);
   });
 
+  it("calls a box what its label does, not what the contract does", () => {
+    const names = {
+      lbsPerMsf: "weight",
+      burstLbs: "Mullen burst",
+      palletQty: "quantity per pallet",
+      maxOrderQty: "largest order quantity",
+      operators: "crew",
+      unitCost: "cost per unit",
+      oversPct: "overs",
+    };
+    for (const [field, name] of Object.entries(names)) {
+      const Saved = Schema.Struct({ [field]: Positive });
+      expect(describeExit(Schema.encodeUnknownExit(Saved)({ [field]: 1e14 }))).toBe(
+        `Check the ${name}. It can be at most 999,999,999,999.`,
+      );
+    }
+  });
+
   it("knows a refusal from a call that never got through", () => {
     expect(wasAnswered(Cause.fail(new NotFound({ entity: "Driver", key: "ZZ" })))).toBe(true);
     expect(wasAnswered(Cause.die(new TypeError("Failed to fetch")))).toBe(false);

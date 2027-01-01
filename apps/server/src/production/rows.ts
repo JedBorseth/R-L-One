@@ -11,6 +11,7 @@ import {
 import { handWorkCapabilities } from "@rl-one/domain/literals";
 import * as Schema from "effect/Schema";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
+import { HAS_SHIPPED } from "../shared/cancelledShipments.ts";
 import { WHOLE_ITEM_PO } from "./outworkSql.ts";
 import {
   HAS_SECOND_COMPONENT,
@@ -554,7 +555,8 @@ export const PALLET_COLUMNS = `
             WHERE r.pallet_id = pl.id AND r.type = 'production_receipt'
             ORDER BY r.id LIMIT 1), 0)::float8
     AS "producedQty",
-  pl.quantity::float8 AS quantity, pl.location_code AS "locationCode",
+  pl.quantity::float8 AS quantity, ${HAS_SHIPPED("pl")} AS shipped,
+  pl.location_code AS "locationCode",
   pl.pallet_type_code AS "palletTypeCode", pl.created_at AS "createdAt"`;
 
 export const decodeOperations = Schema.decodeUnknownEffect(Schema.Array(JobOperation));
