@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { useSavingDialog } from "@/components/confirm";
 import { grabCard } from "@/components/planning/sensors";
 import { poTypeLabels } from "@/components/purchasing/po-meta";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
@@ -455,6 +456,7 @@ function QuickStopForm({
   const [location, setLocation] = useState<GeoPoint | null | undefined>(undefined);
   const [source, setSource] = useState<Source>("typed");
   const [saving, setSaving] = useState(false);
+  useSavingDialog(saving);
   const [error, setError] = useState<string | null>(null);
 
   const fill = (f: Filled) => {
@@ -780,6 +782,7 @@ function PoPickupForm({
   const [picked, setPicked] = useState<ReadonlyArray<number>>([]);
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
+  useSavingDialog(saving);
   const [error, setError] = useState<string | null>(null);
   const poNo = /^\d+$/.test(poText.trim()) ? Number(poText.trim()) : null;
 

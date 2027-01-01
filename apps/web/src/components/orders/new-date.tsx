@@ -9,6 +9,7 @@ import {
 import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { useSavingDialog } from "@/components/confirm";
 import { OneLine } from "@/components/one-line";
 import { ClosedDayHint, PastDueWarning } from "@/components/orders/po-warnings";
 import { Button } from "@/components/ui/button";
@@ -144,6 +145,7 @@ function NewDateForm({ line, onDone }: { readonly line: DatedLine; readonly onDo
   const [answer, setAnswer] = useState(NO_ANSWER);
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
+  useSavingDialog(pending);
   const { reason } = answer;
   const missing =
     !ISO_DATE.test(dueOn) || dueOn === line.dueOn

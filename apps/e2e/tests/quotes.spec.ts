@@ -291,7 +291,7 @@ test("duplicates a quote", async ({ page, request }) => {
   });
   await openQuote(page, quote);
   await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Duplicate" }).click();
+  await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
   await expect(page.getByText(/^Copied to quote [A-Z]{2,5}\d{4,}$/)).toBeVisible();
   await expect(page).not.toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
   const copy = await referenceOf(page);
@@ -304,6 +304,56 @@ test("duplicates a quote", async ({ page, request }) => {
   await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(customer.name);
   await openQuoteTab(page, "History");
   await expect(page.getByText(`Copied from quote ${quote.reference}`)).toBeVisible();
+});
+
+test("a duplicate for another customer keeps the box and leaves the first one's reference and notes", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  const other = await newCustomer(request);
+  const title = `ZZ copy ${testCode()}`;
+  const quote = await newQuote(request, {
+    quoteType: "partition",
+    customerCode: customer.code,
+    title,
+    yourRef: "ZZ-THEIR-REF",
+  });
+  await openQuote(page, quote);
+  const yourRef = page.getByRole("textbox", { name: "Customer's name for it" });
+  await expect(yourRef).toHaveValue("ZZ-THEIR-REF");
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Duplicate for another customer" }).click();
+  const dialog = page.getByRole("dialog", { name: /for another customer$/ });
+  const make = dialog.getByRole("button", { name: "Duplicate" });
+  await expect(make).toBeDisabled();
+  await dialog.getByRole("combobox", { name: "Customer" }).click();
+  await page.getByPlaceholder("Search customer name or code…").fill(other.code);
+  await page.getByRole("option", { name: new RegExp(other.code) }).click();
+  await make.click();
+  await expect(page).not.toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
+  await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(other.name);
+  await expect(page.getByRole("textbox", { name: "Title: what is it?" })).toHaveValue(
+    `Copy of ${title}`,
+  );
+  await expect(yourRef).toHaveValue("");
+});
+
+test("a new quote asks before what was typed is left behind", async ({ page }) => {
+  await page.goto("/quotes/new");
+  const title = page.getByRole("textbox", { name: "Title: what is it?" });
+  await title.fill("ZZ not started");
+  const away = page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Suppliers", exact: true });
+  await away.click();
+  const leaving = page.getByRole("dialog", { name: "Leave without saving?" });
+  await leaving.getByRole("button", { name: "Stay" }).click();
+  await expect(title).toHaveValue("ZZ not started");
+  // With nothing typed there is nothing to ask about.
+  await title.fill("");
+  await away.click();
+  await expect(page).toHaveURL(/\/suppliers/);
 });
 
 test("the requirements page starts from the template and keeps what is typed", async ({

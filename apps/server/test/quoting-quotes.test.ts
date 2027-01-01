@@ -3271,14 +3271,54 @@ layer(TestLayer)("quote RPCs", (it) => {
       });
       expect({ ...v2.copy }).toEqual({ ...patched.copy });
 
-      // A copy for another customer keeps the refs but not the ship-to or attention.
-      const copied = yield* rpc.duplicateQuote({ quoteNo: sent.quoteNo, customerCode: otherCode });
+      // A copy for another customer carries nothing that is this one's.
+      yield* rpc.saveQuote({
+        quoteNo: v2.quoteNo,
+        customerNotes: "ZZ as agreed with your buyer",
+        internalNotes: "ZZ they pay late",
+        ownTerms: "ZZ net 90 for them alone",
+        ordering: { minQty: 700, reorderFrequency: "ZZ monthly", leadTimeDays: 9 },
+        copy: { yourRef: "ZZ-THEIR-REF", palletPrice: 99, palletSize: "ZZ 48 × 48" },
+      });
+      const ours = yield* rpc.duplicateQuote({ quoteNo: v2.quoteNo });
+      expect(ours).toMatchObject({
+        customerNotes: "ZZ as agreed with your buyer",
+        internalNotes: "ZZ they pay late",
+        ownTerms: "ZZ net 90 for them alone",
+        copy: { yourRef: "ZZ-THEIR-REF", ourRef: "ZZ200200.001", palletPrice: 99 },
+      });
+      const copied = yield* rpc.duplicateQuote({ quoteNo: v2.quoteNo, customerCode: otherCode });
+      expect(copied).toMatchObject({
+        customerNotes: "",
+        internalNotes: "",
+        ownTerms: null,
+        ordering: { minQty: null, reorderFrequency: "", leadTimeDays: null },
+      });
       expect(copied.copy).toMatchObject({
-        ourRef: "ZZ200200.001",
+        ourRef: "",
+        yourRef: "",
         shipToAddressId: null,
         attention: "",
+        note: "",
+        specialInstructions: "",
+        approvedBy: "",
+        // How the box is made and shown stays.
+        join: ours.copy.join,
+        printed: ours.copy.printed,
       });
+      expect(copied.copy.palletPrice).not.toBe(99);
+      expect(copied.copy.palletSize).not.toBe("ZZ 48 × 48");
+
+      // Giving the quote itself to another customer takes their name for it and their terms off.
       const moved = yield* rpc.saveQuote({ quoteNo: v2.quoteNo, customerCode: otherCode });
+      expect(moved).toMatchObject({ ownTerms: null, copy: { yourRef: "", attention: "" } });
+      const renamed = yield* rpc.saveQuote({
+        quoteNo: ours.quoteNo,
+        customerCode: otherCode,
+        ownTerms: "ZZ net 30",
+        copy: { yourRef: "ZZ-NEW-REF" },
+      });
+      expect(renamed).toMatchObject({ ownTerms: "ZZ net 30", copy: { yourRef: "ZZ-NEW-REF" } });
       expect(moved.copy.shipToAddressId).toBeNull();
     }).pipe(withSettings(APPROVAL_OFF)),
   );

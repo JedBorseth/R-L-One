@@ -5,6 +5,7 @@ import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { useSavingDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
@@ -175,6 +176,7 @@ function DocumentForm({
   const [onAck, setOnAck] = useState(document?.remindOnAcknowledgement ?? false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  useSavingDialog(saving);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();

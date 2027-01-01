@@ -13,6 +13,7 @@ import {
   newLine,
   parsePrice,
   priceNote,
+  savedPriceText,
 } from "../src/components/orders/entry/line-draft.ts";
 import { sharedDueDate } from "../src/components/orders/entry/shared-due-date.ts";
 
@@ -20,6 +21,14 @@ it("rounds a price to the 3 decimals it is kept at", () => {
   expect(parsePrice("0.123456")).toBe(0.123);
   expect(parsePrice("0")).toBe(0);
   expect(parsePrice("")).toBeNull();
+});
+
+it("shows a price left in its box as the line will save it", () => {
+  expect(savedPriceText("6.2156")).toBe("6.216");
+  expect(savedPriceText("$1,234.50")).toBe("$1,234.50");
+  expect(savedPriceText("1.50")).toBe("1.50");
+  expect(savedPriceText("")).toBe("");
+  expect(savedPriceText("abc")).toBe("abc");
 });
 
 it("refuses a call-off of part of a box", () => {

@@ -7,6 +7,7 @@ import { Loader2Icon, PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { useSavingDialog } from "@/components/confirm";
 import {
   defaultAccountOf,
   IncomeAccountSelect,
@@ -170,6 +171,7 @@ function NewDeposit({
   const [value, setValue] = useState("");
   const [account, setAccount] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useSavingDialog(busy);
   const [error, setError] = useState<string | null>(null);
   const inCurrency = (amount: number | null) => formatMoneyIn(amount, order);
 
@@ -300,6 +302,7 @@ function MoveDeposit({
   const move = useAtomSet(moveDepositMutation, { mode: "promiseExit" });
   const [number, setNumber] = useState("");
   const [busy, setBusy] = useState(false);
+  useSavingDialog(busy);
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
     if (!/^\d+$/.test(number.trim())) {

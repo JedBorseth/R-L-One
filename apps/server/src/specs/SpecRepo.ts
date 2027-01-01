@@ -2,6 +2,7 @@ import {
   type AiConversionInput,
   type CurrentUser,
   cleanCombination,
+  defaultPalletPrice,
   InvalidState,
   type IsoDate,
   ItemNo,
@@ -39,6 +40,7 @@ import {
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
+import { withToolingUnpaid } from "@rl-one/domain/quoting";
 import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -57,6 +59,7 @@ import { RouteOps } from "../estimating/RouteOps.ts";
 import { decodeRows, pageOf, round, selectList, toColumns } from "../estimating/sqlSupport.ts";
 import { MADE_QTY } from "../production/rows.ts";
 import { NEXT_PLACE } from "../production/stepSql.ts";
+import { settingsFrom } from "../quoting/QuotingSetupRepo.ts";
 import { lastOrderOf } from "../sales/lastOrder.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
 import { requirePieceUnit } from "../sales/priceUnits.ts";
@@ -1735,6 +1738,44 @@ export class SpecRepo extends Context.Service<
         return yield* detail(versionId);
       });
 
+      /**
+       * Takes off a copy everything that is the first customer's rather than the box's: their
+       * references (printed as "Your ref" on every document), address, contact, artwork and
+       * plates, what they asked for, notes written for or about them, the pallet they fixed and
+       * the prices agreed with them. What the box is and how it is made stays.
+       */
+      const leaveCustomerBehind = Effect.fn("SpecRepo.leaveCustomerBehind")(function* (
+        versionId: number,
+      ) {
+        const [settings] = yield* sql<{ value: unknown }>`
+          SELECT value FROM quoting_settings WHERE id = 1
+        `.pipe(Effect.orDie);
+        const palletPrice = defaultPalletPrice((yield* settingsFrom(settings?.value)).palletPrices);
+        yield* sql`
+          UPDATE spec_versions
+          SET customer_ref = '', alt_ref = '', delivery_address_id = NULL, contact_id = NULL,
+              print_ref = '', special_requirements = '', internal_notes = '', external_notes = '',
+              pallet_qty_fixed = false, labels_per_pallet = 0, max_pallet_height_16ths = 0,
+              pallet_price = CASE WHEN pallet_price IS NULL THEN NULL
+                                  ELSE ${palletPrice}::numeric END
+          WHERE id = ${versionId}
+        `.pipe(Effect.orDie);
+        yield* sql`
+          UPDATE spec_qty_breaks SET price_fixed = false, min_order_value = NULL
+          WHERE spec_version_id = ${versionId}
+        `.pipe(Effect.orDie);
+        // Another customer's order did not pay for their die and plates.
+        const costings = yield* sql<{ inputs: unknown }>`
+          SELECT inputs FROM spec_costings WHERE spec_version_id = ${versionId}
+        `.pipe(Effect.orDie);
+        for (const { inputs } of costings) {
+          yield* sql`
+            UPDATE spec_costings SET inputs = ${JSON.stringify(withToolingUnpaid(inputs))}::jsonb
+            WHERE spec_version_id = ${versionId}
+          `.pipe(Effect.orDie);
+        }
+      });
+
       const clone = Effect.fn("SpecRepo.clone")(function* (
         ref: SpecRef & { readonly customerCode?: string },
       ) {
@@ -1764,13 +1805,8 @@ export class SpecRepo extends Context.Service<
               RETURNING id
             `);
             const versionId = version!.id;
-            if (customerCode !== source.customerCode) {
-              yield* sql`
-                UPDATE spec_versions SET delivery_address_id = NULL, contact_id = NULL
-                WHERE id = ${versionId}
-              `.pipe(Effect.orDie);
-            }
             yield* copyChildren(source.versionId, versionId);
+            if (customerCode !== source.customerCode) yield* leaveCustomerBehind(versionId);
             if (customerCode === source.customerCode) {
               // One already in effect is simply the price a new item starts at.
               yield* copyIncreases(source.versionId, versionId, true);

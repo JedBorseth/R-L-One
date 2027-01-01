@@ -44,7 +44,7 @@ Buttons, each only when it applies and your role allows it:
 | The status (**Draft ▾**, **Approved ▾**, **Sent ▾**…) | Every change the quote can take: convert, approve, sent, won, lost, or undo one ([Change a quote's status](change-a-quotes-status.md)). |
 | **Requote** | New version of a sent, won or lost quote ([Requote](requote.md)). |
 | **Print** | The [customer's copy](quote-customers-copy.md). Needs `prices.view`. |
-| **⋯** More actions | **Duplicate** (a copy as a new quote and number, at the quoting settings' exchange rates; its prices are worked out afresh, so typed prices stay on the original; **Duplicate at this quote's exchange rates** keeps the quote's own, offered when they differ; the files come with it; **Duplicate for quote request 12**, on a quote that answers a [quote request](../sales/quote-requests.md), makes the copy another answer to it), **Change quote type** (a Custom draft: [below](#change-a-custom-quote-to-its-right-type)), **Log another send** (sent quotes), **Submit for approval** (a draft that needs no approval, such as an approver's own: [holds it until it is approved](approve-a-quote.md#submit-a-quote-that-needs-no-approval)), **Ask a supplier for prices** ([Supplier quote requests](../purchasing-stock/supplier-quote-requests.md)), **Delete draft** (a draft never sent or converted; can't be undone). |
+| **⋯** More actions | **Duplicate** (a copy as a new quote and number, at the quoting settings' exchange rates; its prices are worked out afresh, so typed prices stay on the original; **Duplicate at this quote's exchange rates** keeps the quote's own, offered when they differ; the files come with it; **Duplicate for another customer** asks which, and leaves behind what is the first customer's: our ref and their name for it, contact, ship-to, attention, note, special instructions, approver, notes, requirements, own terms, ordering, pallet price and files; **Duplicate for quote request 12**, on a quote that answers a [quote request](../sales/quote-requests.md), makes the copy another answer to it), **Change quote type** (a Custom draft: [below](#change-a-custom-quote-to-its-right-type)), **Log another send** (sent quotes), **Submit for approval** (a draft that needs no approval, such as an approver's own: [holds it until it is approved](approve-a-quote.md#submit-a-quote-that-needs-no-approval)), **Ask a supplier for prices** ([Supplier quote requests](../purchasing-stock/supplier-quote-requests.md)), **Delete draft** (a draft never sent or converted; can't be undone). |
 
 Send, Convert to order and Print are greyed with a tooltip while the quote needs approval
 ("Needs approval first") or was converted by AI and not checked.
@@ -539,7 +539,10 @@ kept their rates follows the quoting settings until you type one.
   ([what it asks about](../sales/enter-a-sales-order.md#is-that-right)). A quantity over 10,000,000, a
   price over $1,000,000 or overs over 100% are refused at the box. On a partition quote the overs are
   called spoilage, as its box is.
-- Leaving with unsaved changes asks whether to save first.
+- Leaving with unsaved changes asks whether to save first. **New quote** asks too, once you have
+  typed a title or a customer's name for it, or picked a customer.
+- Giving a draft to another customer clears the old one's contact, **Customer's name for it**,
+  attention, ship-to and own terms. The notes stay: read them before you send it.
 - Turn on **Compact view** (click your name) to see a whole box quote without scrolling.
 - The address keeps the open tab, so a link or a reload comes back to it.
 

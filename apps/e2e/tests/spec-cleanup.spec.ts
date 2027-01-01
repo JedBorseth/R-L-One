@@ -63,7 +63,7 @@ test("copies an item to another customer and opens the copy", async ({ page, req
   const dialog = page.getByRole("dialog", { name: `Copy item ${specNo}` });
   await expect(dialog.getByRole("combobox", { name: "Customer" })).toContainText(owner.code);
   await pickCustomer(page, dialog, "Customer", other.code);
-  await expect(dialog.getByText("the delivery address and contact are left blank")).toBeVisible();
+  await expect(dialog.getByText(/what is this customer's is left blank/)).toBeVisible();
   await dialog.getByRole("button", { name: "Copy item" }).click();
 
   await expect(page).not.toHaveURL(new RegExp(`/specs/${specNo}$`));

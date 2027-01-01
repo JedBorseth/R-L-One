@@ -765,8 +765,11 @@ the same information as rl-erp's form. It fits its pages by the customer-documen
 They are stored on the quote (`Quote.copy`, `QuoteCopy`; `quotes.our_ref`, `your_ref`,
 `join_type`, `printed`, `price_unit`, `ship_to_address_id`, `copy_*`), edited in the Quote
 tab's "Customer's copy" and Job sections and saved with `saveQuote` (`copy`, a patch). Once sent they are kept as
-sent like the rest of the quote; a requote carries them, and a copy for another customer drops
-the ship-to and attention. When several quotes print together, the note, attention, special
+sent like the rest of the quote; a requote carries them. A copy for another customer
+keeps how the box is made and shown (join, printed, price unit, the quantities left off) and drops
+the rest (`NOBODYS` in `QuoteRepo.ts`), the notes and the customer requirements, and takes the
+default pallet price. A draft given to another customer loses the old one's `yourRef`, attention,
+ship-to and own terms, unless the same save says what they are now. When several quotes print together, the note, attention, special
 instructions, signer and ship-to come from the first quote that sets each. Several quotes reach
 one copy from the quotes list (tick them, **Print together**), the customer record's Quotes tab
 (its open quotes start ticked) or a quote's copy (**Add more quotes from this customer**). The

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatCadIn, formatMoneyIn, formatTotals } from "../src/lib/format.ts";
+import {
+  formatCadIn,
+  formatMoneyIn,
+  formatTotals,
+  linePrice,
+  price,
+  priceEach,
+} from "../src/lib/format.ts";
 import { cadTwin, convertedPrice, foreignTwin, twinRateText } from "../src/lib/price-twin.ts";
 
 const usd = { currencyCode: "USD", exchangeRate: 1.25 };
@@ -52,6 +59,18 @@ describe("a figure in both currencies", () => {
     expect(formatCadIn(5, usd)).toBe("$5.00 ($4.00 USD)");
     expect(formatCadIn(5, cad)).toBe("$5.00");
     expect(formatMoneyIn(null, usd)).toBe("—");
+  });
+
+  it("shows a price's Canadian figure to 3 decimals at most, whatever the price has", () => {
+    const at = { currencyCode: "USD", exchangeRate: 1.3201 };
+    const inCad = (show: (v: number) => string, value = 6.2155) =>
+      formatMoneyIn(value, at, show).match(/\((.*) CAD\)/)?.[1];
+    expect(inCad((v) => linePrice(v, 1))).toBe("8.205");
+    expect(inCad(price)).toBe("8.205");
+    expect(inCad((v) => priceEach(v, 1000), 1.15691)).toBe("1.527");
+    expect(inCad((v) => linePrice(v, 1), 1.5)).toBe("1.980");
+    // The price itself keeps every decimal it is billed at.
+    expect(formatMoneyIn(6.2155, at, (v) => linePrice(v, 1))).toMatch(/^6\.2155 USD/);
   });
 
   it("adds up each document at its own rate, and never guesses for one with none", () => {
