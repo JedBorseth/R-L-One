@@ -80,7 +80,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { keepDriverPage } from "@/lib/driver-page";
 import { describeCause, describeExit, wasAnswered } from "@/lib/errors";
-import { dateTime, formatDate, formatNumber, formatPlace, todayIso } from "@/lib/format";
+import { dateTime, formatDate, formatNumber, formatPlace } from "@/lib/format";
+import { useToday } from "@/lib/today";
 import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { collectionKeys } from "@/rpc/collection-trips";
@@ -227,7 +228,9 @@ export function DriverScreen({
     measureClock(live);
     cacheDay(account, cacheKey, live);
   }, [live, account, cacheKey]);
-  const date = dateParam ?? live?.date ?? todayIso();
+  // A new day by the phone's clock fetches the stops again; the day shown is still RL One's.
+  const today = useToday();
+  const date = dateParam ?? live?.date ?? today;
   useCatchUp(atom, { tellOffline: true });
   const slow = useSlow(AsyncResult.isInitial(result));
   // The server said no: another driver's day, or no such driver. The connection is fine.
@@ -639,7 +642,11 @@ function TripStops({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">
           <span className="font-mono">{tripLabel(trip.tripNo)}</span> · {trip.truckName}
-          <FromDay tripDate={trip.tripDate} day={day} />
+          <FromDay
+            tripDate={trip.tripDate}
+            day={day}
+            started={trip.status !== "planned" || left < total}
+          />
         </h2>
         <span className="text-muted-foreground text-sm">
           {total === 0
@@ -942,10 +949,24 @@ function StopLines({ lines = [] }: { readonly lines?: TripStopOnTrip["lines"] })
   );
 }
 
-/** " · from Thu 12/31/26" beside a trip that is not of the day on screen. */
-function FromDay({ tripDate, day }: { readonly tripDate: string; readonly day: string }) {
+/** " · from 12/31/26" beside a trip that is not of the day on screen, and whether it ever left. */
+function FromDay({
+  tripDate,
+  day,
+  started,
+}: {
+  readonly tripDate: string;
+  readonly day: string;
+  readonly started: boolean;
+}) {
   if (tripDate === day) return null;
-  return <span className="text-muted-foreground font-normal"> · from {formatDate(tripDate)}</span>;
+  return (
+    <span className="text-muted-foreground font-normal">
+      {" "}
+      · from {formatDate(tripDate)}
+      {!started && ": not started"}
+    </span>
+  );
 }
 
 /** What became of a stop: as the office has it, or as this phone will send it. */
@@ -1013,7 +1034,7 @@ function CollectionStops({
         <h2 className="font-semibold">
           <span className="font-mono">{tripLabel(trip.tripNo)}</span> · Collections ·{" "}
           {trip.truckName}
-          <FromDay tripDate={trip.tripDate} day={day} />
+          <FromDay tripDate={trip.tripDate} day={day} started={trip.status !== "planned"} />
         </h2>
         <span className="text-muted-foreground text-sm">
           {left === 0 ? "All collected" : `${left} of ${trip.collections.length} to collect`}

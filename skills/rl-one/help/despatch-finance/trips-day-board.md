@@ -34,8 +34,9 @@ at the top switch between **Day board**, **All trips**, **Delivery schedule**, *
   RT-…". Each trip in these menus says how many pallet spaces it has free. A BOL the supplier
   delivers straight to the customer (a drop-ship) never waits here.
 - **Left from earlier days**, on today's board, only when there is something: a line for each day
-  ("From 12/31/26: 3 loads not on a trip, 2 trips still out"). Click the day to open it: put each load
-  on a trip with **Add to trip**, or press **Truck is back** on a trip that is. Loads are counted for
+  ("From 12/31/26: 3 loads not on a trip, 2 trips still out, 1 trip not started"). Click the day to open it: put each load
+  on a trip with **Add to trip**, press **Truck is back** on a trip that is, and **Move** the stops of a trip that never
+  left to another trip, then **Delete** it: until then it stays on its driver's phone. Loads are counted for
   14 days; a trip until it is back.
 - **Trips**: a card per trip. Buttons **Plan the day** and **New trip** at the top. A trip
   number clicked elsewhere (an order, a BOL, the delivery schedule) opens the board on its day

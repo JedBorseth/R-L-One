@@ -800,7 +800,7 @@ List rows carry `flagIds`, read with the SQL function `item_flag_ids(spec_id, it
 
 | RPC | What it does |
 | --- | --- |
-| `getTripBoard` | One day: its trips, with load, estimated times and the trips that want the same driver or truck at the same time, and the own-truck despatches waiting for one (never a BOL the supplier delivers). Today's also counts what each earlier day left behind: loads never on a trip, and trips still out. |
+| `getTripBoard` | One day: its trips, with load, estimated times and the trips that want the same driver or truck at the same time, and the own-truck despatches waiting for one (never a BOL the supplier delivers). Today's also counts what each earlier day left behind: loads never on a trip, trips still out and trips that never left. |
 | `getTrip` | One trip with its stops in order. |
 | `createTrip` | A trip on a truck, with the truck's usual driver unless another is given, and stops if given. |
 | `updateTrip` | Change a planned trip's truck, driver, departure time or notes. |
@@ -872,7 +872,7 @@ reaches any driver's.
 
 | RPC | What it does |
 | --- | --- |
-| `getDriverDay` | A driver's trips for a day with their stops, and their collection trips with what to pick up; the signed-in driver's own unless despatch staff name another. Today has the trips of earlier days still out as well. |
+| `getDriverDay` | A driver's trips for a day with their stops, and their collection trips with what to pick up; the signed-in driver's own unless despatch staff name another. Today has the trips of earlier days not finished as well. |
 | `recordDelivery` | Who signed (nobody need be named when it was refused), how it went (all good, short, damaged, refused), a note, how many of each line arrived when short, the empty pallets collected (which go into stock), where the phone was, and the receipt image, which becomes the proof of delivery unless one was uploaded by hand, plus the customer's copy (the signature without the photo, the location or the note). Once saved, an all-good delivery to a customer switched on to Email proof of delivery emails them that copy. Retries with the same key record it once, and email nothing more. Stamped by RL One's clock, less the time it waited on the phone. |
 | `recordNotDelivered` | A stop's load came back, with the reason: the stop counts as done on its trip and the BOL may go on another. For the trip's driver, or `despatch.edit`. Retries with the same key record it once. |
 | `changeDelivery` | Change what was recorded for a BOL (outcome, who received it, note, counts), keeping the record as it was. The driver who recorded it for 30 minutes; `despatch.edit` at any time. Emails nobody. |

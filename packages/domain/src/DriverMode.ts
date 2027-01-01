@@ -31,7 +31,7 @@ import { MoveRestOfTripPayload, Trip, TripNo } from "./Trip.ts";
 /**
  * One driver's day: the delivery trips they drive on it, each with its stops in order, and
  * the collection trips (PCKm031), each with what to pick up from suppliers in order. Today also
- * has the trips of earlier days still out, first, and those done in the last
+ * has the trips of earlier days not finished, and those done in the last
  * `DRIVER_CHANGE_MINUTES`.
  */
 export const DriverDay = Schema.Struct({

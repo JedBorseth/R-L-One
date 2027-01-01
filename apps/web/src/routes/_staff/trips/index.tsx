@@ -40,10 +40,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { addDays, formatDate, todayIso } from "@/lib/format";
+import { addDays, formatDate } from "@/lib/format";
 import { useRestorePlanningScroll } from "@/lib/planning-back";
 import { useSaveInTurn } from "@/lib/save-in-turn";
 import { number, searchParams, string } from "@/lib/search-params";
+import { useToday } from "@/lib/today";
 import { transportSettingsAtom } from "@/rpc/transport";
 import { addTripStopsMutation, deliveryRecordKeys, tripAtom, tripBoardAtom } from "@/rpc/trips";
 
@@ -82,13 +83,15 @@ function TripsPage() {
 function TripDay() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const date = search.date ?? todayIso();
+  const today = useToday();
+  const date = search.date ?? today;
   const { canCall } = useAccess();
   const canEdit = canCall("setTripStops");
   const [target, setTarget] = useState<TripTarget | null>(null);
-  const [planning, setPlanning] = useState(false);
+  // The day being planned: it stays that day though midnight passes with the plan open.
+  const [planning, setPlanning] = useState<string | null>(null);
   const board = useAtomValue(tripBoardAtom(date));
-  const stops = AsyncResult.match(board, {
+  const stops = AsyncResult.match(useAtomValue(tripBoardAtom(planning ?? date)), {
     onInitial: () => [],
     onFailure: () => [],
     onSuccess: ({ value }) => [...value.waiting, ...value.trips.flatMap((t) => t.stops)],
@@ -100,7 +103,7 @@ function TripDay() {
     navigate({
       search: (prev) => ({
         ...prev,
-        date: next === todayIso() ? undefined : next,
+        date: next === today ? undefined : next,
         trip: undefined,
       }),
     });
@@ -114,7 +117,7 @@ function TripDay() {
           <TripsNav current="day" />
           {canEdit && (
             <>
-              <Button size="sm" variant="outline" onClick={() => setPlanning(true)}>
+              <Button size="sm" variant="outline" onClick={() => setPlanning(date)}>
                 <SparklesIcon />
                 Plan the day
               </Button>
@@ -128,7 +131,12 @@ function TripDay() {
       }
     >
       <TripDialog target={target} onOpenChange={(open) => !open && setTarget(null)} />
-      <PlanDialog date={date} open={planning} onOpenChange={setPlanning} stops={stops} />
+      <PlanDialog
+        date={planning ?? date}
+        open={planning !== null}
+        onOpenChange={(open) => setPlanning(open ? date : null)}
+        stops={stops}
+      />
       <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="outline"
@@ -154,8 +162,8 @@ function TripDay() {
         >
           <ChevronRightIcon />
         </Button>
-        {date !== todayIso() && (
-          <Button variant="ghost" size="sm" onClick={() => goTo(todayIso())}>
+        {date !== today && (
+          <Button variant="ghost" size="sm" onClick={() => goTo(today)}>
             Today
           </Button>
         )}
