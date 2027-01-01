@@ -18,6 +18,7 @@ import { kindLabel, RequestStatusBadge } from "@/components/customer-requests/mo
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, OrderLink, QuoteLink, SpecLink } from "@/components/links";
 import {
+  ClosedDayHint,
   DuplicatePoWarning,
   PastDueWarning,
   PoWarning,
@@ -401,6 +402,7 @@ function AcceptOrderDialog({
             </div>
           </div>
           <PastDueWarning dueOn={dueOn} />
+          <ClosedDayHint dueOn={dueOn} />
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-po`}>Customer PO</Label>
             <Input

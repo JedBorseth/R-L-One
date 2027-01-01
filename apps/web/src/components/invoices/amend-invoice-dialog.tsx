@@ -8,7 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
-import { ClosedDateNote, ClosedDocumentNote } from "@/components/finance/closed-date";
+import { ClosedDateNote, ClosedDocumentNote, NoPeriodNote } from "@/components/finance/closed-date";
 import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -358,6 +358,7 @@ function AmendForm({
             onChange={(e) => setInvoiceDate(e.target.value)}
           />
           {invoiceDate !== invoice.invoiceDate && <ClosedDateNote date={invoiceDate} />}
+          {invoiceDate !== invoice.invoiceDate && <NoPeriodNote dates={[invoiceDate]} />}
         </div>
         <div className="grid gap-2">
           <Label htmlFor="amend-notes">Notes</Label>

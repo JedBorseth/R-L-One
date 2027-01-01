@@ -350,6 +350,40 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))(
       ),
     );
 
+    it.effect("takes a holiday put on every machine as the plant's", () =>
+      rolledBack(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const client = yield* RpcTest.makeClient(ReferenceRpcs);
+          const proposed = (from: string, days: number) =>
+            client.proposedDueDate({ from: day(from), days }).pipe(Effect.map((p) => p.dueOn));
+          const boardBy = (due: string) =>
+            sql<{ day: string }>`
+              SELECT plant_working_days_before(${due}::date, 1)::text AS day
+            `.pipe(Effect.map(([row]) => row!.day));
+          // Wednesday 2040-04-04, as the import brings a holiday over: machine by machine.
+          yield* fixtures.machine();
+          expect(yield* proposed("2040-04-04", 0)).toBe("2040-04-04");
+          expect(yield* boardBy("2040-04-05")).toBe("2040-04-04");
+          yield* sql`
+            INSERT INTO calendar_days (machine_code, day, hours, day_class)
+            SELECT code, '2040-04-04', 0, 'holiday' FROM machines WHERE active
+          `;
+          expect(yield* proposed("2040-04-04", 0)).toBe("2040-04-05");
+          // Nor is it counted in a lead time.
+          expect(yield* proposed("2040-04-03", 1)).toBe("2040-04-05");
+          expect(yield* boardBy("2040-04-05")).toBe("2040-04-03");
+          // A machine added since has no holiday of its own, and the plant is still shut.
+          yield* fixtures.machine();
+          expect(yield* proposed("2040-04-04", 0)).toBe("2040-04-05");
+          // The plant's own row says otherwise.
+          yield* sql`INSERT INTO calendar_days (machine_code, day, hours)
+                     VALUES (NULL, '2040-04-04', 8)`;
+          expect(yield* proposed("2040-04-04", 0)).toBe("2040-04-04");
+        }),
+      ),
+    );
+
     it.effect("plans several accepted suggestions in one call", () =>
       Effect.gen(function* () {
         const client = yield* RpcTest.makeClient(ProductionRpcs);

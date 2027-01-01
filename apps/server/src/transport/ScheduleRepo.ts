@@ -212,7 +212,8 @@ export class ScheduleRepo extends Context.Service<
         const { from } = input;
         const calendar = yield* sql`
           SELECT g.day::date::text AS day,
-                 coalesce(cd.hours, ww.hours, 0) > 0 AS working
+                 CASE WHEN cd.hours IS NULL AND plant_machines_shut(g.day::date) THEN false
+                      ELSE coalesce(cd.hours, ww.hours, 0) > 0 END AS working
           FROM generate_series(${from}::date, ${from}::date + 40, interval '1 day') AS g(day)
           LEFT JOIN calendar_days cd ON cd.machine_code IS NULL AND cd.day = g.day::date
           LEFT JOIN working_week_days ww

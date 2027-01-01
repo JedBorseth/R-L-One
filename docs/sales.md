@@ -310,7 +310,8 @@ leads to it.
   the line. It starts at the order date plus the sales lead time and follows the order date until
   staff pick a date. A line added to a saved order is due when its open lines are, if they share a
   date that hasn't passed (`shared-due-date.ts`), else today plus the lead time, and takes the
-  order's customer PO.
+  order's customer PO. A date the plant is shut on gets a hint, "The plant is closed that day", and
+  saves all the same (`ClosedDayHint`).
 - **New item.** "New item" in the lines makes a pending spec for the customer without leaving
   the order, and opens it in a panel to set up and approve (`entry/new-items.tsx`). The order waits
   for it, or for a pending spec picked in the item box, and takes it as a line once it is approved,

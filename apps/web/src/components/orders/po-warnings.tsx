@@ -1,12 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { CustomerCode } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { TriangleAlertIcon } from "lucide-react";
+import { CalendarOffIcon, TriangleAlertIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { OrderLink } from "@/components/links";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { formatDate, todayIso } from "@/lib/format";
+import { useProposedDueDate } from "@/lib/proposed-due-date";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { ordersWithPoQuery } from "@/rpc/orders";
@@ -63,6 +64,58 @@ export function PastDueWarning({
     <PoWarning {...(className === undefined ? {} : { className })}>
       {what} {formatDate(dueOn)} has already passed. Check the year and the month.
     </PoWarning>
+  );
+}
+
+/**
+ * Says so when the plant is shut on the day goods are due: a weekend, a holiday or a closure in
+ * the production calendar. Only a hint: a customer may want that day, and it is saved as typed.
+ */
+export function ClosedDayHint({
+  dueOn,
+  what,
+  className,
+}: {
+  readonly dueOn: string;
+  /** Named where several dates share the screen: "Line 2's due date". */
+  readonly what?: string;
+  readonly className?: string;
+}) {
+  const day = useSettled(dueOn);
+  if (day !== dueOn || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day < todayIso()) return null;
+  return (
+    <ClosedDay
+      day={day}
+      {...(what === undefined ? {} : { what })}
+      {...(className === undefined ? {} : { className })}
+    />
+  );
+}
+
+function ClosedDay({
+  day,
+  what,
+  className,
+}: {
+  readonly day: string;
+  readonly what?: string;
+  readonly className?: string;
+}) {
+  // No days on from a day the plant is open is that day.
+  const opens = useProposedDueDate(day, 0);
+  if (opens === null || opens === day) return null;
+  return (
+    <p
+      role="note"
+      aria-label="Closed day"
+      className={cn("text-muted-foreground flex gap-1.5 text-xs", className)}
+    >
+      <CalendarOffIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+      <span>
+        {what ? `${what}, ${formatDate(day)}: the` : "The"} plant is closed that day. It opens next
+        on {formatDate(opens)}.
+      </span>
+    </p>
   );
 }
 

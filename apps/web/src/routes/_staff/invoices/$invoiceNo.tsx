@@ -442,7 +442,9 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                             "Accounting period",
                             inv.periodYearNo !== null && inv.periodNo !== null
                               ? periodLabel(inv.periodYearNo, inv.periodNo)
-                              : "—",
+                              : inv.issuedAt === null
+                                ? "—"
+                                : "None yet",
                           ],
                           ["Posting reference", text(inv.postingRef)],
                           ["Narrative", text(inv.narrative)],
