@@ -56,6 +56,8 @@ export type LateOrder = typeof LateOrder.Type;
 export const OrderBookSummary = Schema.Struct({
   /** Oldest month first, ending with the month of `asOf`. */
   months: Schema.Array(OrderMonth),
+  /** Orders of last month up to the same day of the month as `asOf`, counted as `months` are. */
+  lastMonthToDate: Schema.optionalKey(Schema.Int),
   open: Schema.Struct({
     count: Schema.Int,
     /** Value still to despatch on open lines. */
@@ -248,7 +250,9 @@ export const OnTimeShipping = Schema.Struct({
   onTime: Schema.Int,
   /** Late now with some still to ship. */
   overdue: Schema.Int,
-  /** On time / (delivered + overdue); null with nothing to judge, or before it starts (`onTimeStarted`). */
+  /** Those of `overdue` that were due before the period (`carriedOver`). */
+  carriedOver: Schema.optionalKey(Schema.Int),
+  /** On time / (delivered + overdue), by `onTimeRate`: null when there is none to show. */
   rate: Schema.NullOr(Schema.Number),
 });
 export type OnTimeShipping = typeof OnTimeShipping.Type;
@@ -260,6 +264,26 @@ export type OnTimeShipping = typeof OnTimeShipping.Type;
  */
 export const onTimeStarted = (from: string | undefined, today: string = businessDate()) =>
   from === undefined || from <= today;
+
+/** Whether a delivery was late before the days from `from` began, and still has some to ship. */
+export const carriedOver = (
+  delivery: { readonly result: OnTimeResult; readonly dueOn: string },
+  from: string,
+) => delivery.result === "not_shipped" && delivery.dueOn < from;
+
+/**
+ * The share on time of the days from `from`, or null when they have none to show: not started, or
+ * nothing of their own counted yet. Lines carried over from before count against them, as they are
+ * late today, but alone they say nothing of these days: a new month would open at 0%.
+ */
+export const onTimeRate = (
+  from: string | undefined,
+  figure: { readonly onTime: number; readonly counted: number; readonly carriedOver: number },
+  today: string = businessDate(),
+) =>
+  onTimeStarted(from, today) && figure.counted > figure.carriedOver
+    ? figure.onTime / figure.counted
+    : null;
 
 /**
  * The deliveries `OnTimeShipping` counts for these days, both included, up to today at most. Of days

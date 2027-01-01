@@ -47,6 +47,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
 import { JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { PeriodFilter } from "@/components/period-filter";
 import { PriceInput } from "@/components/price-input";
 import {
   BoardDecisionStatusBadge,
@@ -226,6 +227,12 @@ function DueRangeFilter() {
         onChange={(from) => setSearch({ from })}
       />
       <DateFilter label="Jobs due to" value={search.to} onChange={(to) => setSearch({ to })} />
+      <PeriodFilter
+        from={search.from}
+        to={search.to}
+        onChange={setSearch}
+        onClear={() => setSearch({ from: undefined, to: undefined })}
+      />
     </FilterBar>
   );
 }

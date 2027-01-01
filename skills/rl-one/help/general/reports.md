@@ -15,7 +15,9 @@ reports** (click one to open it).
 ## How every report works
 
 1. Set the filters at the top (dates, customer or supplier range, sort). The report updates as you
-   change them, and the filters are kept in the address, so you can bookmark a report.
+   change them, and the filters are kept in the address, so you can bookmark a report. Most open on
+   this month so far: in the first days of a month, pick **Last month** under **Period** for the month
+   just ended.
 2. **Print** opens the report as a PDF, landscape on Letter, with the filters you chose listed
    under the title and the date printed; **Print** or **Download PDF** from there. A long report
    runs onto as many pages as it needs, each with the column headings and "Page n of m", at a

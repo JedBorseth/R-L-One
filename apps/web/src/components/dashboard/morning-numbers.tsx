@@ -13,6 +13,7 @@ import {
   WalletIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { carriedOverText } from "@/components/despatch/on-time-share";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatInteger, formatMoney, formatMoneyCompact, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -66,6 +67,9 @@ export function MorningNumbersSection({
 
 function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly today: string }) {
   const { onTime, downtime, quotesWon, efficiency, revenuePerLabourHour: rph, redos } = numbers;
+  const carried = onTime?.week.carriedOver ?? 0;
+  const ownLate = (onTime?.week.overdue ?? 0) - carried;
+  const carriedIn = onTime?.month.carriedOver ?? 0;
   return (
     <>
       {onTime && (
@@ -78,13 +82,12 @@ function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly 
           warn={onTime.week.rate !== null && onTime.week.rate < WARN_BELOW}
         >
           <p>
-            {onTime.week.delivered + onTime.week.overdue === 0
-              ? "Nothing shipped yet"
+            {onTime.week.rate === null
+              ? "Nothing of this week's to count yet"
               : `${formatInteger(onTime.week.onTime)} of ${formatInteger(onTime.week.delivered + onTime.week.overdue)} on or before due`}
           </p>
-          {onTime.week.overdue > 0 && (
-            <p>{formatInteger(onTime.week.overdue)} late and not all shipped, counted as late</p>
-          )}
+          {ownLate > 0 && <p>{formatInteger(ownLate)} late and not all shipped, counted as late</p>}
+          {carried > 0 && <p>{carriedOverText(carried, onTime.week.from)}</p>}
           <p>
             This month{" "}
             {onTime.month.rate === null ? (
@@ -94,8 +97,9 @@ function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly 
                 {formatPercent(onTime.month.rate)}
               </span>
             )}{" "}
-            ({formatInteger(onTime.month.onTime)}/
-            {formatInteger(onTime.month.delivered + onTime.month.overdue)})
+            {onTime.month.rate !== null &&
+              `(${formatInteger(onTime.month.onTime)}/${formatInteger(onTime.month.delivered + onTime.month.overdue)})`}
+            {carriedIn > 0 && ` · ${carriedOverText(carriedIn, onTime.month.from)}`}
           </p>
         </Tile>
       )}

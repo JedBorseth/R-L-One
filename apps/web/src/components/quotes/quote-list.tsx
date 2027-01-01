@@ -44,6 +44,7 @@ import { DateInput } from "@/components/date-input";
 import { quoteCsvColumns, withRepNames } from "@/components/exports/list-columns";
 import { ItemFlags } from "@/components/item-flags";
 import { OneLine } from "@/components/one-line";
+import { PeriodFilter } from "@/components/period-filter";
 import { NameAndCode } from "@/components/purchasing/cells";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -752,6 +753,14 @@ function QuoteDates({
         min={from}
         value={to}
         onChange={(day) => set({ from, to: day })}
+      />
+      <PeriodFilter
+        compact
+        label="Dated in"
+        from={from}
+        to={to}
+        onChange={onChange}
+        onClear={() => onChange({})}
       />
       {(from || to) && (
         <Button

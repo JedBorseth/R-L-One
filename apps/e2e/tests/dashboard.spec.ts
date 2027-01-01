@@ -130,20 +130,30 @@ test("the on-time figure opens the deliveries it counts, late ones not shipped i
   await page.getByRole("link", { name: /^On-time shipping, this week/ }).click();
   await expect(page).toHaveURL(/\/reports\/on-time-shipping\?from=.*to=/);
   await expect(page.getByRole("heading", { level: 1, name: "On-time shipping" })).toBeVisible();
-  await expect(page.getByTestId("on-time-share")).toContainText(/\d+ of \d+ on or before due/, {
+  const share = page.getByTestId("on-time-share");
+  await expect(share).toContainText(/\d+ of \d+ on or before due|carried over from/, {
     timeout: 30_000,
   });
 
   // One line, due and never shipped: on no BOL, and late all the same, once.
   const url = new URL(page.url());
   url.searchParams.set("customer", code);
+  url.searchParams.set("from", businessDaysFromToday(-10));
   await page.goto(url.pathname + url.search);
-  await expect(page.getByTestId("on-time-share")).toHaveText("0% · 0 of 1 on or before due", {
-    timeout: 30_000,
-  });
+  await expect(share).toHaveText("0% · 0 of 1 on or before due", { timeout: 30_000 });
   const row = page.getByRole("row").filter({ hasText: `${orderNo}/1` });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Late, not all shipped");
+
+  // From today on it is carried over, not today's 0%: here and over the shipped lines alike.
+  const carried =
+    /^No on-time figure: nothing from these dates to count yet\. 1 carried over from .+, still not all shipped\.$/;
+  url.searchParams.set("from", url.searchParams.get("to")!);
+  await page.goto(url.pathname + url.search);
+  await expect(share).toHaveText(carried, { timeout: 30_000 });
+  await expect(row).toHaveCount(1);
+  await page.goto(`/despatches${url.search}&view=lines`);
+  await expect(share).toHaveText(carried, { timeout: 30_000 });
 });
 
 test("the At risk panel lists the jobs and orders that are late", async ({ page, request }) => {

@@ -222,6 +222,9 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   "open in new tab" work, and a click anywhere else on the row follows it. A sheet whose state
   is in the URL (`?invoice=`, `?spec=`, `?quote=`) is a link too. Use `onRowClick` only for a sheet held in
   component state; those rows are focusable and open with Enter or Space.
+- **A From and a To get a `PeriodFilter` beside them** (`components/period-filter.tsx`): this week, this or
+  last month, this or last year, the same on every report and list. A list that can show every date gives
+  it `onClear`, which adds All dates; with two pairs of dates, each has its own `label`.
 - **Stars and reps.** A list of orders, jobs or deliveries starts its rows with a `StarButton` and
   highlights the starred ones with `starredRowProps` (`rowProps` on either `DataTable`), both from
   `components/watching/stars.tsx`. Its **Rep** and **Starred only** filters come from

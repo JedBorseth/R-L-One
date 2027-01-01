@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { SupplierFilter } from "@/components/account-filter";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
+import { PeriodFilter } from "@/components/period-filter";
 import { returnKind } from "@/components/purchasing/supplier-returns";
 import { codeOf, OrderReportPage, rangeText } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
@@ -115,6 +116,7 @@ function SupplierReturnsReportPage() {
             onChange={(next) => setSearch({ from: next })}
           />
           <DateFilter label="Returned to" value={to} onChange={(next) => setSearch({ to: next })} />
+          <PeriodFilter from={from} to={to} onChange={setSearch} />
           <SupplierFilter
             value={search.supplier}
             onChange={(supplier) => setSearch({ supplier })}

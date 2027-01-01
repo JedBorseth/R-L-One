@@ -2,6 +2,7 @@ import type { IsoDate, OutstandingOrderLine } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { CustomerRangeFilter } from "@/components/account-filter";
 import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { PeriodFilter } from "@/components/period-filter";
 import {
   outstandingColumns as c,
   codeOf,
@@ -103,6 +104,12 @@ function OutstandingOrdersPage() {
             label="Due to"
             value={search.dueTo}
             onChange={(dueTo) => setSearch({ dueTo })}
+          />
+          <PeriodFilter
+            from={search.dueFrom}
+            to={search.dueTo}
+            onChange={({ from, to }) => setSearch({ dueFrom: from, dueTo: to })}
+            onClear={() => setSearch({ dueFrom: undefined, dueTo: undefined })}
           />
           <CustomerRangeFilter value={search} onChange={setSearch} />
           <SelectFilter

@@ -28,6 +28,7 @@ import {
 } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
+import { PeriodFilter } from "@/components/period-filter";
 import { SupplierCell } from "@/components/purchasing/cells";
 import { AcknowledgedToggle, ExpectedValueInput } from "@/components/purchasing/order-book";
 import { OrderBookTabs } from "@/components/purchasing/order-book-tabs";
@@ -492,6 +493,13 @@ function PoLinesPage() {
               value={search.orderedTo}
               onChange={(orderedTo) => setSearch({ orderedTo })}
             />
+            <PeriodFilter
+              from={search.orderedFrom}
+              to={search.orderedTo}
+              onChange={({ from, to }) => setSearch({ orderedFrom: from, orderedTo: to })}
+              onClear={() => setSearch({ orderedFrom: undefined, orderedTo: undefined })}
+              label="Ordered period"
+            />
             <DateFilter
               label="Due from"
               value={search.dueFrom}
@@ -501,6 +509,13 @@ function PoLinesPage() {
               label="Due to"
               value={search.dueTo}
               onChange={(dueTo) => setSearch({ dueTo })}
+            />
+            <PeriodFilter
+              from={search.dueFrom}
+              to={search.dueTo}
+              onChange={({ from, to }) => setSearch({ dueFrom: from, dueTo: to })}
+              onClear={() => setSearch({ dueFrom: undefined, dueTo: undefined })}
+              label="Due period"
             />
             <SearchFilter
               label="Job no."

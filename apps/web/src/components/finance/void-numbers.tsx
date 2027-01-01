@@ -4,6 +4,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { signedValue, typeMeta } from "@/components/invoices/invoice-meta";
 import { CustomerLink, InvoiceLink } from "@/components/links";
 import { Section } from "@/components/page";
+import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -103,6 +104,16 @@ export function VoidNumbers() {
           <Label htmlFor="void-to">Void numbers to</Label>
           <Input id="void-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
         </div>
+        <PeriodFilter
+          label="Void numbers period"
+          from={from}
+          to={to}
+          week={false}
+          onChange={(days) => {
+            setFrom(days.from);
+            setTo(days.to);
+          }}
+        />
       </div>
       {ISO_DATE.test(from) && ISO_DATE.test(to) ? (
         <QueryView atom={voidInvoicesAtom({ from: from as IsoDate, to: to as IsoDate })}>

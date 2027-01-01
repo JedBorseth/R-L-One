@@ -32,6 +32,10 @@ Sales orders and Purchase orders still shows its own. The main figures are on th
 - **Reset** clears the search and every filter at once.
 - Some screens have their own extra filters above the list (a date range, a customer). They work
   the same way.
+- **Period**, beside a From and a To date, sets both at once: **This week** (Monday to Sunday), **This
+  month**, **Last month**, **This year** or **Last year**. It shows the period the two dates are, or
+  **Other dates**. On a list, **All dates** takes the dates off again. Invoices and Quotes have it beside
+  their dates too.
 
 ## Sort
 

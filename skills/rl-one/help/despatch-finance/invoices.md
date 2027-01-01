@@ -21,7 +21,7 @@ Delivery and invoicing → **Invoices**. Needs `invoicing.view`. Money shows onl
   that are still empty, each with a link to where it is set
   ([Company details](../general/company-details.md#when-something-is-missing)).
 - Figures: **To issue**, **Awaiting QuickBooks posting**, **Net invoiced** this month (against
-  the same point last month, with a 12-month sparkline) and **Credit notes** this month. Net invoiced,
+  the same days of last month, with a 12-month sparkline) and **Credit notes** this month. Net invoiced,
   the credit notes, the chart and the month's table count issued and posted documents only, as the
   finance reports do: one still **To issue** is in its own figure until it is issued.
 - **Invoiced by month**: goods invoiced and credited, last 12 months.
