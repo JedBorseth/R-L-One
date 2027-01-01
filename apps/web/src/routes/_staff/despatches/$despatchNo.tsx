@@ -31,6 +31,7 @@ import { ReadyForPickup } from "@/components/despatch/ready-for-pickup";
 import { DetailList } from "@/components/detail-list";
 import { DespatchFreightDialog } from "@/components/freight/despatch-freight";
 import { ItemFlags } from "@/components/item-flags";
+import { KeepOpen } from "@/components/keep-open";
 import {
   CustomerLink,
   InvoiceLink,
@@ -279,34 +280,34 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
               </div>
             }
           >
-            {mayCorrect && d.status === "confirmed" && (
+            <KeepOpen when={mayCorrect && d.status === "confirmed"} open={correcting}>
               <CorrectDespatchDialog despatch={d} open={correcting} onOpenChange={setCorrecting} />
-            )}
-            {mayChangeDelivery && (
+            </KeepOpen>
+            <KeepOpen when={mayChangeDelivery} open={changingDelivery}>
               <DespatchDeliveryDialog
                 despatch={d}
                 open={changingDelivery}
                 onOpenChange={setChangingDelivery}
               />
-            )}
-            {freightEditable && (
+            </KeepOpen>
+            <KeepOpen when={freightEditable} open={changingFreight}>
               <DespatchFreightDialog
                 despatch={d}
                 open={changingFreight}
                 onOpenChange={setChangingFreight}
               />
-            )}
-            {mayReturn && d.status === "confirmed" && (
+            </KeepOpen>
+            <KeepOpen when={mayReturn && d.status === "confirmed"} open={returning}>
               <RecordReturnDialog
                 despatch={d}
                 returns={returns}
                 open={returning}
                 onOpenChange={setReturning}
               />
-            )}
-            {mayCancel && (
+            </KeepOpen>
+            <KeepOpen when={mayCancel} open={cancelling}>
               <CancelDespatchDialog despatch={d} open={cancelling} onOpenChange={setCancelling} />
-            )}
+            </KeepOpen>
             <BolJobsLeftOpen despatch={d} />
             <DeliveryProblemPanel despatch={d} />
             <ReadyForPickup despatch={d} />

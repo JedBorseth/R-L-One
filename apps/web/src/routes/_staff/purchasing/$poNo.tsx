@@ -40,6 +40,7 @@ import { RecordTabs } from "@/components/app/record-tabs";
 import { AskStaff } from "@/components/asks/ask-staff";
 import { type Column, DataTable } from "@/components/data-table";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
+import { KeepOpen } from "@/components/keep-open";
 import { CustomerLink, JobLink, OrderLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
@@ -513,16 +514,24 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
         }
         onClose={() => setSending(null)}
       />
-      {canReceive && (
+      <KeepOpen when={canReceive} open={receiving}>
         <ReceiveGoodsDialog order={order} open={receiving} onOpenChange={setReceiving} />
-      )}
-      {canAddLine && <AddPoLineDialog order={order} open={adding} onOpenChange={setAdding} />}
-      {canEdit && <EditPoHeaderDialog order={order} open={editing} onOpenChange={setEditing} />}
-      {canMarkSent && (
+      </KeepOpen>
+      <KeepOpen when={canAddLine} open={adding}>
+        <AddPoLineDialog order={order} open={adding} onOpenChange={setAdding} />
+      </KeepOpen>
+      <KeepOpen when={canEdit} open={editing}>
+        <EditPoHeaderDialog order={order} open={editing} onOpenChange={setEditing} />
+      </KeepOpen>
+      <KeepOpen when={canMarkSent} open={markingSent}>
         <MarkSentDialog order={order} open={markingSent} onOpenChange={setMarkingSent} />
-      )}
-      {canCancel && <CancelPoDialog order={order} open={cancelling} onOpenChange={setCancelling} />}
-      {canUnlock && <UnlockPoDialog order={order} open={unlocking} onOpenChange={setUnlocking} />}
+      </KeepOpen>
+      <KeepOpen when={canCancel} open={cancelling}>
+        <CancelPoDialog order={order} open={cancelling} onOpenChange={setCancelling} />
+      </KeepOpen>
+      <KeepOpen when={canUnlock} open={unlocking}>
+        <UnlockPoDialog order={order} open={unlocking} onOpenChange={setUnlocking} />
+      </KeepOpen>
     </Page>
   );
 }

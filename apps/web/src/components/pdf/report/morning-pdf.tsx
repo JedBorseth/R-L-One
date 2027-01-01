@@ -108,7 +108,8 @@ function Gradient({
     <Svg
       width={px(width)}
       height={s(3)}
-      style={{ marginTop: s(4) }}
+      // On a sheet still too full, react-pdf would squeeze it to no height and fail on that.
+      style={{ marginTop: s(4), flexShrink: 0 }}
       viewBox={`0 0 ${width} 3`}
       preserveAspectRatio="none"
     >
@@ -146,7 +147,7 @@ function SectionTitle({
 /** The ✓ over the tick column (not in the Latin cut of Inter: drawn). */
 function TickGlyph({ size }: { readonly size: number }) {
   return (
-    <Svg viewBox="0 0 16 16" style={{ width: size, height: size }}>
+    <Svg viewBox="0 0 16 16" style={{ width: size, height: size, flexShrink: 0 }}>
       <Path d="M2.5 8.5 L6 12 L13.5 3.5" stroke={COLORS.muted} strokeWidth={2} fill="none" />
     </Svg>
   );

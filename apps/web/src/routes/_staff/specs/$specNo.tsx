@@ -18,6 +18,7 @@ import {
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
+import { KeepOpen } from "@/components/keep-open";
 import { SpecKitPanel } from "@/components/kits/spec-kit-panel";
 import { CustomerLink, OrderRef } from "@/components/links";
 import { OutdatedLinesPanel } from "@/components/orders/item-version-notices";
@@ -312,9 +313,9 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
                 onEditPalletPrice={canSetPalletPrice ? () => setPalletPrice(true) : undefined}
               />
             </div>
-            {canSetPalletPrice && (
+            <KeepOpen when={canSetPalletPrice} open={palletPrice}>
               <PalletPriceDialog spec={spec} open={palletPrice} onOpenChange={setPalletPrice} />
-            )}
+            </KeepOpen>
           </Panel>
           <Panel
             title={can("prices.view") ? "Price breaks" : "Quantity breaks"}
@@ -340,12 +341,12 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             {spec.lastOrder && (
               <LastOrderNote lastOrder={spec.lastOrder} link className="mt-4 border-t pt-3" />
             )}
-            {canEditBreaks && (
+            <KeepOpen when={canEditBreaks} open={editing === "breaks"}>
               <QtyBreaksDialog spec={spec} open={editing === "breaks"} onOpenChange={closeEditor} />
-            )}
-            {canSetMinimums && (
+            </KeepOpen>
+            <KeepOpen when={canSetMinimums} open={minimums}>
               <MinOrderDialog spec={spec} open={minimums} onOpenChange={setMinimums} />
-            )}
+            </KeepOpen>
           </Panel>
           <PriceHistoryPanel of={spec} />
           <SpecKitPanel spec={spec} />
@@ -372,9 +373,9 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               <OutdatedNotice spec={spec} part="route" />
               <RouteSteps route={spec.route} />
             </div>
-            {canEditRoute && (
+            <KeepOpen when={canEditRoute} open={editing === "route"}>
               <SpecRouteDialog spec={spec} open={editing === "route"} onOpenChange={closeEditor} />
-            )}
+            </KeepOpen>
           </Panel>
           <SpecLamination spec={spec} />
           <SpecCostingPanel spec={spec} />
@@ -399,13 +400,13 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             }
           >
             <SpecCharges charges={spec.charges} customerCode={spec.customerCode} />
-            {canEditCharges && (
+            <KeepOpen when={canEditCharges} open={editing === "charges"}>
               <SpecChargesDialog
                 spec={spec}
                 open={editing === "charges"}
                 onOpenChange={closeEditor}
               />
-            )}
+            </KeepOpen>
           </Panel>
         </div>
       </div>

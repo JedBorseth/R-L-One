@@ -1,6 +1,7 @@
 import { Page, Text, View } from "@react-pdf/renderer";
 import type { ReactNode } from "react";
 import { PdfLogo } from "@/components/pdf/kit/page";
+import { printable } from "@/components/pdf/kit/printable";
 import { COLORS, FONT, LEADING, LETTER, px, textSize } from "@/components/pdf/kit/theme";
 
 /**
@@ -74,7 +75,7 @@ export function ListPage({
           color: COLORS.muted,
         }}
         render={({ subPageNumber, subPageTotalPages }) =>
-          `${label} · Page ${subPageNumber} of ${subPageTotalPages}`
+          `${printable(label)} · Page ${subPageNumber} of ${subPageTotalPages}`
         }
       />
       {children}

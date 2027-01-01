@@ -68,6 +68,7 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { ReturnCredit } from "@/components/despatch/customer-returns";
 import { BilledNotShippedPanel } from "@/components/invoices/billed-not-shipped";
 import { ItemFlags } from "@/components/item-flags";
+import { KeepOpen } from "@/components/keep-open";
 import { KitProgressPanel } from "@/components/kits/kit-progress";
 import {
   CustomerReturnLink,
@@ -648,16 +649,16 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           {order.status !== "cancelled" && <StatusLinksPanel scope={{ orderNo: order.orderNo }} />}
           <ChargesPanel order={order} />
           <DepositsPanel order={order} />
-          {canEdit && (
-            <>
-              <EditPoDialog order={order} open={editingPo} onOpenChange={setEditingPo} />
-              <EditOrderDialog
-                order={order}
-                open={editingDelivery}
-                onOpenChange={setEditingDelivery}
-              />
-            </>
-          )}
+          <KeepOpen when={canEdit} open={editingPo}>
+            <EditPoDialog order={order} open={editingPo} onOpenChange={setEditingPo} />
+          </KeepOpen>
+          <KeepOpen when={canEdit} open={editingDelivery}>
+            <EditOrderDialog
+              order={order}
+              open={editingDelivery}
+              onOpenChange={setEditingDelivery}
+            />
+          </KeepOpen>
         </div>
       </div>
     </>
@@ -1341,9 +1342,9 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {mayCancel && canCancel && (
+      <KeepOpen when={mayCancel && canCancel} open={confirming}>
         <CancelLineDialog line={line} open={confirming} onOpenChange={setConfirming} />
-      )}
+      </KeepOpen>
       {canBuy && (
         <RaiseOutworkDialog
           target={
@@ -1362,28 +1363,28 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
           onClose={() => setBuying(false)}
         />
       )}
-      {canAmend && (
+      <KeepOpen when={canAmend} open={amending}>
         <AmendLineDialog
           line={line}
           priceAwaited={menu.priceAwaited.has(line.id)}
           open={amending}
           onOpenChange={setAmending}
         />
-      )}
-      {canChangeItem && (
+      </KeepOpen>
+      <KeepOpen when={canChangeItem} open={changingItem}>
         <ChangeItemDialog line={line} open={changingItem} onOpenChange={setChangingItem} />
-      )}
-      {mayDescribe && line.status === "open" && (
+      </KeepOpen>
+      <KeepOpen when={mayDescribe && line.status === "open"} open={describing}>
         <LineDetailsDialog
           line={line}
           orderAddressId={menu.orderAddressId}
           open={describing}
           onOpenChange={setDescribing}
         />
-      )}
-      {canRollBack && (
+      </KeepOpen>
+      <KeepOpen when={canRollBack} open={rollingBack}>
         <RollBackDialog lines={[line]} open={rollingBack} onOpenChange={setRollingBack} />
-      )}
+      </KeepOpen>
       {jobs.length > 0 && (
         <OrderJobSheetPanel
           orderNo={line.orderNo}
@@ -1557,14 +1558,16 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
         )
       }
     >
-      {mayEditPallets && (
+      <KeepOpen when={mayEditPallets} open={editingPallets}>
         <OrderPalletPricesDialog
           order={order}
           open={editingPallets}
           onOpenChange={setEditingPallets}
         />
-      )}
-      {mayEdit && <EditChargesDialog order={order} open={editing} onOpenChange={setEditing} />}
+      </KeepOpen>
+      <KeepOpen when={mayEdit} open={editing}>
+        <EditChargesDialog order={order} open={editing} onOpenChange={setEditing} />
+      </KeepOpen>
       {order.charges.length === 0 && pallets.length === 0 ? (
         <p className="text-muted-foreground text-sm">No extra charges.</p>
       ) : (
