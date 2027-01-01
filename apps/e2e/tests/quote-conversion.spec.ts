@@ -617,9 +617,7 @@ test("says when it opens what a quote is missing, asks where it ships, and bills
   });
   await openQuote(page, quote);
   // The freight is said beside the prices it is not in, before it is ever billed.
-  await expect(pricePanel(page)).toContainText(
-    /\$400\.00 at 1,000.*, charged with the order, not in the prices above/,
-  );
+  await expect(pricePanel(page)).toContainText("$400.00 an order, not in the prices above");
   await page.getByRole("button", { name: "Convert to order" }).click();
   await dialog.getByRole("checkbox", { name: "Convert at the typed prices" }).click();
   await dialog.getByRole("combobox", { name: "Board" }).click();

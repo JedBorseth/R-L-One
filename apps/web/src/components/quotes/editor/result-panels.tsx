@@ -9,9 +9,12 @@ import {
   type OrderSheet,
   unitPriceText,
 } from "@rl-one/domain/quoting";
-import { PlusIcon, TriangleAlertIcon } from "lucide-react";
+import { ChevronDownIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { panelWarnings } from "./panel-lines";
 
 /**
  * What the engine says beside the prices: facts, warnings, near breaks, alternatives and the
@@ -44,6 +47,70 @@ export function Warnings({ warnings }: { readonly warnings: ReadonlyArray<string
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * The warnings beside the prices: each on one line, the worst first, and what is the same for
+ * several quantities said once (`panelWarnings`). One alone is shown whole; Board and costing
+ * shows them all whole.
+ */
+export function PanelWarnings({ warnings }: { readonly warnings: ReadonlyArray<string> }) {
+  const said = panelWarnings(warnings);
+  if (said.length < 2) return <Warnings warnings={said} />;
+  return (
+    <ul className="bg-warning-soft text-warning-ink space-y-0.5 rounded-md px-2.5 py-1.5 text-xs">
+      {said.map((w) => (
+        <li key={w} className="flex gap-2">
+          <TriangleAlertIcon className="mt-px size-3.5 shrink-0" aria-hidden />
+          <CutLine text={w} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Text kept to one line: cut short when it is longer, with all of it on hover or a press. */
+export function CutLine({
+  text,
+  className,
+}: {
+  readonly text: string;
+  readonly className?: string;
+}) {
+  const line = useRef<HTMLSpanElement>(null);
+  const [cut, setCut] = useState(false);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const el = line.current;
+    if (!el || open) return;
+    const check = () => setCut(el.scrollWidth > el.clientWidth);
+    check();
+    const watch = new ResizeObserver(check);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [open]);
+  return (
+    <span className={cn("flex min-w-0 flex-1 items-start gap-1", className)}>
+      <span
+        ref={line}
+        title={cut && !open ? text : undefined}
+        className={cn("min-w-0 flex-1", !open && "truncate")}
+      >
+        {text}
+      </span>
+      {(cut || open) && (
+        <button
+          type="button"
+          aria-label={open ? "Show less of this" : "Show all of this"}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="shrink-0 rounded-sm hover:bg-black/5 dark:hover:bg-white/10"
+        >
+          <ChevronDownIcon className={cn("size-4", open && "rotate-180")} aria-hidden />
+        </button>
+      )}
+    </span>
   );
 }
 
