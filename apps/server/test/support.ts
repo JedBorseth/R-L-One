@@ -202,7 +202,9 @@ export const takeNumbers = Effect.gen(function* () {
  * `rolledBack`, seeing the database as it stood at the start and its own changes only. For
  * comparing a count over every record before and after a change: other test files add and change
  * theirs meanwhile. No other file takes a number (`next_number`) until it ends, as one that did
- * would leave this unable to, so keep it short.
+ * would leave this unable to, so keep it short. A customer that gets a quote or an item here needs a
+ * name no other test uses: its letters come from the name, and letters another file took meanwhile
+ * don't show.
  */
 export const inSnapshot = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
@@ -248,15 +250,19 @@ export const zz = (prefix = "") => {
  */
 export const ZZ_GRADE = "ECT9996";
 
-/** An edge crush test no board grade on this database has, for a board nobody lists. */
+/**
+ * An edge crush test no board grade on this database has, for a board nobody lists. Any free one:
+ * two files asking at once would both be given the first.
+ */
 export const freeEct = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<{ grade: string }>`SELECT upper(grade) AS grade FROM materials`;
   const taken = new Set(rows.map((r) => r.grade.replace(/\s/g, "")));
-  for (let ect = 199; ect > 0; ect--) {
-    if (![...taken].some((g) => g.includes(`ECT${ect}`) || g.includes(`${ect}ECT`))) return ect;
-  }
-  return yield* Effect.die("every ECT is taken");
+  const free = Array.from({ length: 100 }, (_, i) => 100 + i).filter(
+    (ect) => ![...taken].some((g) => g.includes(`ECT${ect}`) || g.includes(`${ect}ECT`)),
+  );
+  if (free.length === 0) return yield* Effect.die("every ECT is taken");
+  return free[Math.floor(Math.random() * free.length)]!;
 }).pipe(Effect.orDie);
 
 const decodeId = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));

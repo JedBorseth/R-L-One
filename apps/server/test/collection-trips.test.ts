@@ -140,8 +140,11 @@ layer(
       expect(floor.collections[0]!.collectFrom).toMatchObject({ lines: [], phone: "" });
 
       // The delivery trips leave it alone.
-      expect((yield* delivery.getTripBoard({ date })).trips).toEqual([]);
-      expect(yield* delivery.listTrips({ from: date, to: date })).toEqual([]);
+      // (Another test file may have a delivery trip on the same made-up day.)
+      const boardTrips = (yield* delivery.getTripBoard({ date })).trips;
+      const dayTrips = yield* delivery.listTrips({ from: date, to: date });
+      const numbers = [...boardTrips, ...dayTrips].map((t) => t.tripNo);
+      expect(numbers).not.toContain(trip.tripNo);
       expect((yield* delivery.getTrip({ tripNo: trip.tripNo }).pipe(Effect.flip))._tag).toBe(
         "NotFound",
       );

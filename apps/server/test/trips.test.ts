@@ -39,11 +39,15 @@ const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Sc
  * undelivered in another test file (today, or on a day of its own from 2040) waits on every later
  * day; and after the years whose unbilled loads the accounting period tests count.
  */
+const usedDates = new Set<string>();
 const testDate = (): IsoDate => {
   const year = 2022 + Math.floor(Math.random() * 3);
   const month = String(1 + Math.floor(Math.random() * 12)).padStart(2, "0");
   const day = String(1 + Math.floor(Math.random() * 28)).padStart(2, "0");
-  return `${year}-${month}-${day}` as IsoDate;
+  const date = `${year}-${month}-${day}` as IsoDate;
+  if (usedDates.has(date)) return testDate();
+  usedDates.add(date);
+  return date;
 };
 
 /**
