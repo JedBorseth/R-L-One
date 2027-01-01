@@ -17,7 +17,8 @@ Production → **Bookings**, then the **Batch bookings** button. Needs `producti
 
 1. Under **Add lines**:
    - Type a **Machine** and **Planned through** day, press **Add its jobs**; and/or
-   - type a **Job no.** and press **Add job**.
+   - type or scan a **Job no.** and press **Add job** or Enter. You can scan one sheet after another:
+     each is added in turn, also while a batch is being booked.
 2. Pick the batch's **Operator** (who ran it) and **Made on**: the day the work was done. It is
    today unless you change it. For yesterday's sheets, pick yesterday: every report counts the
    lines on that day. A day in the future is refused, and a day more than a week before a line's
@@ -31,6 +32,8 @@ Production → **Bookings**, then the **Batch bookings** button. Needs `producti
 ## Good to know
 
 - Lines with no figures are not booked.
+- Enter goes on to the next box, and Ctrl+Enter books the lines. While they are being booked the
+  boxes take no typing.
 - Good and scrap are whole numbers ("1,000" is fine). A box that can't be read is marked.
 - A count that looks wrong (the job's own number, or far more than planned) is warned about on its
   line. It can still be booked.

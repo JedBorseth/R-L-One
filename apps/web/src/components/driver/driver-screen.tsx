@@ -83,7 +83,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { keepDriverPage } from "@/lib/driver-page";
 import { describeCause, describeExit, wasAnswered } from "@/lib/errors";
 import { dateTime, formatDate, formatNumber, formatPlace } from "@/lib/format";
+import { useLongForm } from "@/lib/long-form";
 import { useToday } from "@/lib/today";
+import { useTouchScreen } from "@/lib/touch-screen";
 import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { collectionKeys } from "@/rpc/collection-trips";
@@ -222,6 +224,7 @@ export function DriverScreen({
   readonly onDriverChange: (code: string | undefined) => void;
   readonly onSignOut: () => void;
 }) {
+  useTouchScreen();
   // With no day asked for, RL One says which it is: the phone's clock may be wrong, and the
   // screen stays the same one over midnight (docs/transport.md, "Over midnight").
   const payload = {
@@ -1475,6 +1478,7 @@ function DeliveryForm({
   const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const longForm = useLongForm(saving);
   const pad = useRef<SignaturePadHandle>(null);
   const location = useLocation();
   const exception = outcome !== "delivered";
@@ -1551,7 +1555,7 @@ function DeliveryForm({
   };
 
   return (
-    <section aria-label={`Deliver to ${stopName(stop)}`} className="grid gap-4">
+    <section {...longForm} aria-label={`Deliver to ${stopName(stop)}`} className="grid gap-4">
       <div>
         <Button variant="ghost" size="sm" onClick={onCancel}>
           <ArrowLeftIcon />
@@ -1590,6 +1594,7 @@ function DeliveryForm({
             className="h-12 text-base"
             autoComplete="off"
             autoCapitalize="words"
+            enterKeyHint="next"
             placeholder={outcome === "refused" ? "Name, if they gave one" : "Receiver's name"}
             maxLength={RECEIVER_NAME_MAX}
             value={receiver}
@@ -1691,6 +1696,7 @@ function DeliveryForm({
           size="lg"
           className="h-14 text-base"
           disabled={saving || Boolean(wentAgain)}
+          data-save=""
           data-inked={inked}
           onClick={() => void confirm()}
         >

@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeCause } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import { scanTarget } from "@/lib/touch-screen";
 import { sizeInches } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { globalSearchAtom } from "@/rpc/search";
@@ -104,6 +105,7 @@ export function FloorSearch({
           <span className="sr-only">Search jobs, dies and plates</span>
           <SearchIcon className="text-muted-foreground absolute top-1/2 left-4 size-6 -translate-y-1/2" />
           <input
+            {...scanTarget}
             type="search"
             // biome-ignore lint/a11y/noAutofocus: the dialog opens to be typed in.
             autoFocus

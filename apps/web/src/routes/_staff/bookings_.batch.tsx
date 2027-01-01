@@ -46,6 +46,8 @@ import { Table, TableCell, TableHead, TableHeader, TableRow } from "@/components
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { qty, todayIso } from "@/lib/format";
+import { useLongForm } from "@/lib/long-form";
+import { useScans } from "@/lib/use-scans";
 import { cn } from "@/lib/utils";
 import {
   bookProductionBatchAtom,
@@ -145,10 +147,10 @@ function BatchBookingsPage() {
   };
   const [machine, setMachine] = useState("");
   const [through, setThrough] = useState(todayIso());
-  const [jobNo, setJobNo] = useState("");
   const [operator, setOperator] = useState("");
   const [madeOn, setMadeOn] = useState(todayIso());
   const [busy, setBusy] = useState(false);
+  const longForm = useLongForm<HTMLDivElement>(busy);
   const canBook = canCall("bookProductionBatch");
 
   /** Adds lines for operations not already in the batch. */
@@ -198,8 +200,8 @@ function BatchBookingsPage() {
     );
   };
 
-  const addJob = async () => {
-    const woNo = Number(jobNo.trim());
+  const addJob = async (code: string) => {
+    const woNo = Number(code);
     if (!Number.isInteger(woNo) || woNo <= 0) {
       toast.error("Enter a job number");
       return;
@@ -211,26 +213,30 @@ function BatchBookingsPage() {
     }
     const job = exit.value;
     const lastSeq = Math.max(...job.operations.map((o) => o.seq));
-    const added = addLines(
-      job.operations
-        .filter((o) => o.completedAt === null && o.outsideProcessCode === null)
-        .map((o) => ({
-          operationId: o.id,
-          woNo: job.woNo,
-          seq: o.seq,
-          machineCode: o.machineCode,
-          item: [job.partNo, job.customerName].filter(Boolean).join(" · "),
-          remainingQty: Math.max(0, o.plannedQty - o.bookedQty),
-          plannedQty: o.plannedQty,
-          bookedQty: o.bookedQty,
-          raisedOn: job.raisedOn,
-          last: o.seq === lastSeq,
-          warning: bookingWarning(job.jobSheetPrintedAt !== null, o.loadedQty),
-        })),
+    const open = job.operations.filter(
+      (o) => o.completedAt === null && o.outsideProcessCode === null,
     );
-    if (added === 0) toast.info(`Job ${woNo} has no open steps to add`);
-    else setJobNo("");
+    addLines(
+      open.map((o) => ({
+        operationId: o.id,
+        woNo: job.woNo,
+        seq: o.seq,
+        machineCode: o.machineCode,
+        item: [job.partNo, job.customerName].filter(Boolean).join(" · "),
+        remainingQty: Math.max(0, o.plannedQty - o.bookedQty),
+        plannedQty: o.plannedQty,
+        bookedQty: o.bookedQty,
+        raisedOn: job.raisedOn,
+        last: o.seq === lastSeq,
+        warning: bookingWarning(job.jobSheetPrintedAt !== null, o.loadedQty),
+      })),
+    );
+    // Scanned twice, it is in the batch already, which is all that was asked.
+    if (open.length === 0) toast.info(`Job ${woNo} has no open steps to add`);
+    else jobs.clear(code);
   };
+  // A job scanned while the batch saves is added to what is left of it.
+  const jobs = useScans({ take: addJob, busy });
 
   const sure = useSure();
   const change = (operationId: number, patch: Partial<Line>) => {
@@ -321,7 +327,7 @@ function BatchBookingsPage() {
   ));
 
   return (
-    <Page width="full">
+    <Page width="full" {...longForm}>
       <PageHeader
         title="Batch bookings"
         description="Book good, scrap and time on many jobs at once. Each line is booked on its own with the same rules as a single booking."
@@ -348,7 +354,11 @@ function BatchBookingsPage() {
               autoComplete="off"
               value={machine}
               onChange={(e) => setMachine(e.target.value.toUpperCase())}
-              onKeyDown={(e) => e.key === "Enter" && void addMachine()}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
+                e.preventDefault();
+                if (!e.repeat) void addMachine();
+              }}
             />
           </div>
           <div className="grid gap-1.5">
@@ -368,20 +378,22 @@ function BatchBookingsPage() {
           <div className="grid gap-1.5">
             <Label htmlFor="batch-job">Job no.</Label>
             <Input
-              reads="text"
               id="batch-job"
+              {...jobs.boxProps}
               className="w-32"
               inputMode="numeric"
-              autoComplete="off"
-              value={jobNo}
-              onChange={(e) => setJobNo(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && void addJob()}
+              onChange={(e) => jobs.setText(e.target.value)}
             />
           </div>
-          <Button variant="outline" onClick={() => void addJob()}>
+          <Button variant="outline" onClick={() => jobs.scanned(jobs.text)}>
             <PlusIcon />
             Add job
           </Button>
+          {jobs.waiting.length > 0 && (
+            <span role="status" className="text-muted-foreground self-center text-sm">
+              Next: {jobs.waiting.join(", ")}
+            </span>
+          )}
           <div className="ml-auto grid gap-1.5">
             <Label htmlFor="batch-made-on">Made on</Label>
             <Input
@@ -398,7 +410,11 @@ function BatchBookingsPage() {
           <div className="grid gap-1.5">
             <Label htmlFor="batch-operator">Operator</Label>
             <Select value={operator} onValueChange={setOperator}>
-              <SelectTrigger id="batch-operator" className="w-48">
+              <SelectTrigger
+                id="batch-operator"
+                className="w-48"
+                {...(missingOperator && { "data-why-not": "" })}
+              >
                 <SelectValue placeholder="Who ran it" />
               </SelectTrigger>
               <SelectContent>{operatorItems}</SelectContent>
@@ -415,6 +431,7 @@ function BatchBookingsPage() {
         }
         action={
           <Button
+            data-save=""
             disabled={
               !canBook ||
               busy ||

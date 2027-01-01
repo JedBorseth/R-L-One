@@ -1,5 +1,12 @@
 import { AlertCircleIcon, DeleteIcon, LoaderCircleIcon, XIcon } from "lucide-react";
-import type { ComponentProps, ComponentType, PointerEvent, ReactNode } from "react";
+import type {
+  ComponentProps,
+  ComponentType,
+  FocusEvent,
+  PointerEvent,
+  ReactNode,
+  Ref,
+} from "react";
 import { StatusBadge } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
 import {
@@ -139,6 +146,7 @@ export function FloorDialog({
           </div>
           <DialogClose asChild>
             <Button
+              data-corner-close=""
               variant="outline"
               className="size-14 rounded-xl"
               aria-label="Close"
@@ -206,6 +214,7 @@ export function NumberField({
   onChange,
   onFocus,
   autoFocus = false,
+  ref,
   className,
 }: {
   readonly id: string;
@@ -214,8 +223,9 @@ export function NumberField({
   /** The keypad types into this one. */
   readonly active: boolean;
   readonly onChange: (value: string) => void;
-  readonly onFocus?: () => void;
+  readonly onFocus?: (event: FocusEvent<HTMLInputElement>) => void;
   readonly autoFocus?: boolean;
+  readonly ref?: Ref<HTMLInputElement>;
   readonly className?: string;
 }) {
   return (
@@ -230,6 +240,7 @@ export function NumberField({
       <span className="text-muted-foreground block text-base font-medium">{label}</span>
       <Input
         id={id}
+        ref={ref}
         reads="whole"
         autoFocus={autoFocus}
         autoComplete="off"

@@ -4,7 +4,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { ForkliftIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { failureOf } from "@/components/customers/customer-meta";
 import type { Column } from "@/components/data-table";
@@ -21,6 +21,7 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { dateTime, formatInteger, formatNumber } from "@/lib/format";
+import { useScans } from "@/lib/use-scans";
 import { locationCodesAtom, movePalletsAtom, palletAtom, stockKey } from "@/rpc/stock";
 import { stocktakeKey } from "@/rpc/stocktakes";
 import { FormAlert } from "./form-alert";
@@ -210,14 +211,22 @@ function MoveChosen({
 /** One pallet after another, by number: a truckload put away without closing the dialog. */
 function MoveByNumber() {
   const move = useMovePallets();
-  // The number is looked up when Enter ends it: a scanner presses it after the last digit.
-  const [typed, setTyped] = useState("");
   const [asked, setAsked] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Where the last pallet went, offered for the next one. */
   const [last, setLast] = useState<{ readonly palletId: number; readonly to: string } | null>(null);
-  const box = useRef<HTMLInputElement>(null);
+  const scans = useScans({
+    // Looked up when Enter ends it: a scanner presses it after the last digit.
+    take: (code) => {
+      const id = palletNumber(code);
+      setAsked(id);
+      setError(id === null ? "Enter the pallet number from its load tag." : null);
+    },
+    busy: saving,
+    unfinished: asked !== null,
+  });
+  const { waiting } = scans;
 
   const save = async (pallet: StockPallet, to: string, lookAgain: () => void) => {
     setSaving(true);
@@ -235,8 +244,8 @@ function MoveByNumber() {
     }
     setLast({ palletId: pallet.id, to });
     setAsked(null);
-    setTyped("");
-    box.current?.focus();
+    scans.setText((now) => (palletNumber(now) === pallet.id ? "" : now));
+    scans.boxProps.ref.current?.focus();
   };
 
   return (
@@ -258,25 +267,23 @@ function MoveByNumber() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          const id = palletNumber(typed);
-          setAsked(id);
-          setError(id === null ? "Enter the pallet number from its load tag." : null);
+          scans.scanned(scans.text);
         }}
       >
         <Field>
           <FieldLabel htmlFor="move-pallet-no">Pallet number</FieldLabel>
           <div className="flex gap-2">
+            {/* It reads "#274" itself, as the app writes a pallet. */}
             <Input
               id="move-pallet-no"
-              ref={box}
+              {...scans.boxProps}
               inputMode="numeric"
-              // It reads "#274" itself, as the app writes a pallet.
-              reads="text"
-              autoComplete="off"
               autoFocus
-              value={typed}
               onChange={(e) => {
-                setTyped(e.currentTarget.value);
+                scans.setText(e.currentTarget.value);
+                // Another pallet being typed: this one is no longer asked about. Not with others
+                // waiting, which would come up under what is being typed.
+                if (saving || waiting.length > 0) return;
                 setAsked(null);
                 setError(null);
               }}
@@ -287,13 +294,27 @@ function MoveByNumber() {
           </div>
         </Field>
       </form>
+      {waiting.length > 0 && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span>
+            {asked === null ? "Next" : `After #${asked}`}: {waiting.join(", ")}
+          </span>
+          {asked !== null && !saving && (
+            <Button type="button" variant="outline" size="sm" onClick={scans.next}>
+              Leave #{asked} where it is
+            </Button>
+          )}
+        </div>
+      )}
       <Refusal message={error} />
       {asked !== null && (
         <FoundPallet
+          key={asked}
           palletId={asked}
           saving={saving}
           last={last?.to ?? null}
           onPick={(pallet, to, lookAgain) => void save(pallet, to, lookAgain)}
+          onPallet={scans.scanned}
         />
       )}
     </>
@@ -306,11 +327,14 @@ function FoundPallet({
   saving,
   last,
   onPick,
+  onPallet,
 }: {
   readonly palletId: number;
   readonly saving: boolean;
   readonly last: string | null;
   readonly onPick: (pallet: StockPallet, to: string, lookAgain: () => void) => void;
+  /** Another pallet's number, scanned where the location goes. */
+  readonly onPallet: (code: string) => void;
 }) {
   const atom = palletAtom(palletId);
   const result = useAtomValue(atom);
@@ -362,6 +386,7 @@ function FoundPallet({
         disabled={saving}
         at={pallet.locationCode}
         onPick={(to) => onPick(pallet, to, lookAgain)}
+        onPallet={onPallet}
       />
     </>
   );
@@ -372,11 +397,14 @@ function WhereTo({
   at,
   disabled,
   onPick,
+  onPallet,
 }: {
   /** Where the pallets are now, which is no choice; null when they are in several places. */
   readonly at: string | null;
   readonly disabled: boolean;
   readonly onPick: (code: string) => void;
+  /** Given, a pallet's number entered here is the next pallet's. */
+  readonly onPallet?: (code: string) => void;
 }) {
   const [filter, setFilter] = useState("");
   const locations = AsyncResult.getOrElse(useAtomValue(locationCodesAtom), () => []).filter(
@@ -386,6 +414,16 @@ function WhereTo({
   const shown = locations.filter(
     (l) => locationText(l.code).includes(wanted) || locationText(l.description).includes(wanted),
   );
+  /** The location scanned, or the only one that what was typed can be. */
+  const enter = () => {
+    const exact = locations.find((l) => locationText(l.code) === wanted);
+    if (exact === undefined && onPallet !== undefined && palletNumber(filter) !== null) {
+      setFilter("");
+      return onPallet(filter);
+    }
+    const to = exact ?? (wanted !== "" && shown.length === 1 ? shown[0] : undefined);
+    if (to !== undefined && to.code !== at) onPick(to.code);
+  };
   return (
     <Field>
       <FieldLabel htmlFor="move-pallet-filter">Where to</FieldLabel>
@@ -394,7 +432,13 @@ function WhereTo({
         autoComplete="off"
         placeholder="Location code or name"
         value={filter}
+        enterKeyHint="go"
         onChange={(e) => setFilter(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
+          e.preventDefault();
+          if (!e.repeat && !disabled) enter();
+        }}
       />
       <ul
         aria-label="Locations"
