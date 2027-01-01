@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { businessToday } from "./dates.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
 import { testDate } from "./transport-helpers.ts";
 
@@ -148,15 +149,16 @@ test("a load that came back is warned about on its invoice, and its order says i
     "listDespatchableLines",
     { customerCode: code },
   );
-  // A load that came back waits for a trip on every day after it did, so it comes back later than
-  // any day another test plans (`testDate`).
+  // It ships today, as on-time shipping counts nothing later. A load that came back waits for a trip
+  // on every day after it did, so it comes back later than any day another test plans (`testDate`).
+  const today = businessToday();
   const date = testDate().replace(/^\d{4}/, "2096");
   const { despatchNo, invoiceNo } = await rpc<{ despatchNo: number; invoiceNo: number }>(
     request,
     "createDespatch",
     {
       customerCode: code,
-      despatchDate: date,
+      despatchDate: today,
       deliveryMethod: "own_truck",
       lines: [{ salesOrderLineId: line!.salesOrderLineId, quantity: 1000 }],
     },
@@ -234,14 +236,39 @@ test("a load that came back is warned about on its invoice, and its order says i
     const late = page.getByRole("row").filter({ hasText: `${orderNo}/1` });
     await page.goto(`/despatches?view=lines&customer=${code}`);
     await expect(late).toContainText("Late", { timeout: 30_000 });
-    await expect(late).toContainText(why);
-    // For the same dates, the list and the On-time shipping report have the same share.
-    await page.goto(`/despatches?view=lines&customer=${code}&from=${date}&to=${date}`);
+    /** At a laptop's widths, sidebar open: the row says when it was due, how late it is and why. */
+    const reads = async (...headings: ReadonlyArray<string>) => {
+      for (const width of [1280, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const heading of headings) {
+          await expect(
+            page.getByRole("columnheader", { name: heading, exact: true }),
+          ).toBeVisible();
+        }
+        await expect(late.locator('td[data-col="Due"]')).toBeVisible();
+        await expect(late.locator('td[data-col="Off by"]')).toHaveText(/^\d+ days( late)?$/);
+        // Under the result, or in a column of its own: once either way.
+        await expect(late.getByText(why).filter({ visible: true })).toHaveCount(1);
+        const over = await page
+          .locator("[data-table-frame] [data-fit]")
+          .evaluate((box) => box.scrollWidth - box.clientWidth);
+        expect(over).toBeLessThanOrEqual(1);
+      }
+    };
+    await reads("Due", "Off by", "On time");
+    // For the same dates, the list and the On-time shipping report have the same share. A To date
+    // still to come counts up to today, and both say so.
     const share = page.getByTestId("on-time-share");
-    await expect(share).toContainText("0% · 0 of 1 on or before due", { timeout: 30_000 });
-    await page.goto(`/reports/on-time-shipping?customer=${code}&from=${date}&to=${date}`);
-    await expect(share).toHaveText("0% · 0 of 1 on or before due", { timeout: 30_000 });
-    await expect(late).toContainText(why);
+    for (const [to, says] of [
+      [today, "0% · 0 of 1 on or before due"],
+      [date, "0% · 0 of 1 on or before due, up to today"],
+    ] as const) {
+      await page.goto(`/despatches?view=lines&customer=${code}&from=${today}&to=${to}`);
+      await expect(share).toContainText(`${says}, counted as`, { timeout: 30_000 });
+      await page.goto(`/reports/on-time-shipping?customer=${code}&from=${today}&to=${to}`);
+      await expect(share).toHaveText(says, { timeout: 30_000 });
+    }
+    await reads("Due", "Delivered", "Off by", "Result");
     await page.goto(`/orders/${orderNo}`);
 
     await rpc(request, "recordDelivery", {

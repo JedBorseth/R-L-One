@@ -520,6 +520,62 @@ layer(
     ),
   );
 
+  it.effect("counts up to today when asked for days still to come", () =>
+    inSnapshot(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const summaries = yield* RpcTest.makeClient(SummaryRpcs);
+        const despatches = yield* RpcTest.makeClient(DespatchRpcs);
+        const [{ today } = { today: "" }] = yield* sql<{ today: string }>`
+          SELECT current_date::text AS today
+        `.pipe(Effect.orDie);
+        const on = (days: number) => day(addDays(today, days));
+        const customerCode = yield* fixtures.customer();
+        const spec = yield* fixtures.spec(customerCode);
+        const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+        const shipped = (method: "own_truck" | "carrier", shipsOn: string, dueOn: string) =>
+          Effect.gen(function* () {
+            const lineId = yield* orderLine(customerCode, partId, dueOn);
+            const despatchNo = yield* despatch(customerCode, partId, shipsOn, [{ lineId }]);
+            yield* sql`
+              UPDATE despatch_notes SET delivery_method = ${method}
+              WHERE despatch_no = ${despatchNo}
+            `;
+            yield* sql`UPDATE sales_order_lines SET despatched_qty = quantity WHERE id = ${lineId}`;
+            return lineId;
+          }).pipe(Effect.orDie);
+        // Settled by today: one on time, and one due yesterday with nothing shipped.
+        const arrived = yield* shipped("carrier", on(-1), on(-1));
+        const short = yield* orderLine(customerCode, partId, on(-1));
+        // Due within the days asked for, but not by today: on our truck, not shipped, dated ahead.
+        yield* shipped("own_truck", on(0), on(3));
+        yield* orderLine(customerCode, partId, on(3));
+        yield* shipped("carrier", on(5), on(3));
+
+        for (const to of [on(0), on(9)]) {
+          const rows = yield* summaries.onTimeDeliveries({ from: on(-1), to, customerCode });
+          expect(rows.map((r) => [r.salesOrderLineId, r.result, r.daysLate])).toEqual([
+            [arrived, "on_time", 0],
+            [short, "not_shipped", 1],
+          ]);
+          const { share } = yield* despatches.despatchTimingCounts({
+            customerCode,
+            from: on(-1),
+            to,
+          });
+          expect(share).toEqual({ onTime: 1, counted: 2 });
+        }
+
+        // So does the tile: asked ahead, no more is late than today, and the report agrees.
+        const now = (yield* summaries.morningNumbers({ asOf: on(0) })).onTime!;
+        const ahead = (yield* summaries.morningNumbers({ asOf: on(40) })).onTime!;
+        expect(ahead.month).toMatchObject({ delivered: 0, overdue: now.month.overdue });
+        const report = yield* summaries.onTimeDeliveries({ from: ahead.month.from, to: on(40) });
+        expect(report.length).toBe(ahead.month.overdue);
+      }),
+    ),
+  );
+
   it.effect("keeps the revenue target in the company settings, for those who see prices", () =>
     rolledBack(
       Effect.gen(function* () {

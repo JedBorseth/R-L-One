@@ -33,7 +33,6 @@ import {
   formatDate,
   formatInteger,
   formatNumber,
-  formatPercent,
   money,
   qty,
   rowsSoFar,
@@ -46,6 +45,7 @@ import { despatchKey } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
 import { type BolsSearch, type BolsViewProps, CustomerFilter, positive } from "./bols-search";
 import { PrintBolsButton } from "./despatch-notes-print";
+import { OnTimeShare } from "./on-time-share";
 
 const shippedLineKeys = { reactivityKeys: [despatchKey] };
 
@@ -66,14 +66,16 @@ const daysOff = ({ daysLate }: DespatchHistoryLine) => {
 const whyText = ({ why }: DespatchHistoryLine) => (why ? notOnTimeText(why) : "");
 
 /**
- * The list's columns. A column left out to fit the screen still prints (`ReportTable`), so the
- * printed list always carries the due date, the customer's PO and their reference.
+ * The list's columns. Due and Off by always show beside the result; on a tight screen Why goes under
+ * it, then Value, the customer's PO and Code go (weight stays: it was asked for). One left out
+ * still prints (`ReportTable`), so the printed list always carries the customer's PO and their
+ * reference.
  */
 const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<DespatchHistoryLine>> =>
   (
     [
       { header: "Shipped", value: (l) => l.despatchDate, cell: (l) => date(l.despatchDate) },
-      { header: "Due", priority: 2, value: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
+      { header: "Due", value: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
       {
         header: "BOL",
         value: (l) => l.despatchNo,
@@ -81,7 +83,7 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
       },
       {
         header: "Customer PO",
-        priority: 1,
+        priority: 2,
         value: (l) => l.customerPo,
         cell: (l) => (
           <OneLine fill className="min-w-24">
@@ -96,7 +98,7 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
       },
       {
         header: "Code",
-        priority: 3,
+        priority: 1,
         value: (l) => l.customerCode,
         cell: (l) => <CustomerLink code={l.customerCode} />,
       },
@@ -118,6 +120,7 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
       },
       {
         header: "Item",
+        priority: 0,
         value: (l) => l.partNo,
         cell: (l) => (
           <span className="flex items-center gap-1.5">
@@ -145,7 +148,13 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
             value: (l) => l.weight,
             cell: (l) => (l.weight === null ? "—" : formatNumber(l.weight)),
           }
-        : { header: "Value", numeric: true, value: (l) => l.value, cell: (l) => money(l.value) },
+        : {
+            header: "Value",
+            numeric: true,
+            priority: 2,
+            value: (l) => l.value,
+            cell: (l) => money(l.value),
+          },
       {
         header: "On time",
         value: (l) => timingMeta[l.timing].label,
@@ -153,8 +162,8 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
           <StatusBadge tone={timingMeta[l.timing].tone}>{timingMeta[l.timing].label}</StatusBadge>
         ),
       },
-      { header: "Off by", priority: 1, value: daysOff },
-      { header: "Why", value: whyText, className: whyColumn },
+      { header: "Off by", value: daysOff },
+      whyColumn(whyText, "On time"),
     ] satisfies ReadonlyArray<ReportColumn<DespatchHistoryLine>>
   ).map((column: ReportColumn<DespatchHistoryLine>) => ({
     ...column,
@@ -241,15 +250,11 @@ function TimingSummary({ search }: { readonly search: BolsSearch }) {
         {formatInteger(onTime)} on time, {formatInteger(late)} late
         {notDelivered > 0 && `, ${formatInteger(notDelivered)} not delivered`}
       </p>
-      {share && share.counted > 0 && (
-        <p data-testid="on-time-share">
-          <span className="text-foreground font-medium">
-            {formatPercent(share.onTime / share.counted)}
-          </span>{" "}
-          · {formatInteger(share.onTime)} of {formatInteger(share.counted)} on or before due,
-          counted as On-time shipping does: each order line once, late ones not shipped too, and
+      {share && (
+        <OnTimeShare {...share} to={search.to}>
+          , counted as On-time shipping does: each order line once, late ones not shipped too, and
           none that isn't due yet.
-        </p>
+        </OnTimeShare>
       )}
     </div>
   );

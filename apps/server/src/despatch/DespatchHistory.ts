@@ -107,7 +107,7 @@ export class DespatchHistory extends Context.Service<
 
       const timing = (input: ListDespatchHistoryPayload) =>
         sql`
-          WITH ${onTimeDeliveries(sql, input.from ?? FIRST_DAY, input.to ?? sql`current_date`)}
+          WITH ${onTimeDeliveries(sql, input.from ?? FIRST_DAY, input.to)}
           SELECT x.*, s.share
           FROM (
             SELECT count(*) FILTER (WHERE x.timing = 'early')::int AS early,

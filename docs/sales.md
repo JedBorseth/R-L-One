@@ -519,8 +519,9 @@ against what the customer was told and not against the last date we gave ourselv
   `apps/server/src/despatch/onTime.ts`. The morning numbers, and the On-time shipping report behind
   them (`onTimeDeliveries.ts`), count a line or call-off once, at its last shipment, and also one late
   now and not all shipped; one not delivered counts once its promise has passed. The share over the
-  shipped lines comes from that same query, for the list's dates (up to today without a last one),
-  customer, order and items, so the three agree; the counts beside it are of rows, one a BOL. "Late"
+  shipped lines comes from that same query, for the list's dates, customer, order and items, so the
+  three agree; the counts beside it are of rows, one a BOL. All three count up to today at most
+  (`countedTo`): asked for a later last day, or none, they stop at today, and the screens say so. "Late"
   work queues still go by the date now due.
 - **Why** it is late or not delivered is said where the result shows, by the same rule
   (`WHY_NOT_ON_TIME` in `whyNotOnTime.ts`, in words by `notOnTimeText`): "Came back: Customer

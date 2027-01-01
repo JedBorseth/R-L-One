@@ -64,10 +64,25 @@ export interface ReportColumn<T> {
    * shows it again; printing and the CSV keep every column.
    */
   readonly priority?: 0 | 1 | 2 | 3;
+  /**
+   * The heading of the column whose cell says this one's `value` on a line below its own while this
+   * one is left out to fit the screen: a few words some rows have, which then cost no column.
+   * Needs a `priority`.
+   */
+  readonly under?: string;
 }
 
-/** Class of a column of reasons in words: it wraps, so a reason is never cut short. */
-export const whyColumn = "min-w-44 whitespace-normal";
+/**
+ * Why a row reads late or not delivered, in words that wrap, so a reason is never cut short. It is
+ * the first column a tight table gives up, as the result then says it underneath.
+ */
+export const whyColumn = <T,>(value: (row: T) => string, result: string): ReportColumn<T> => ({
+  header: "Why",
+  value,
+  className: "min-w-44 whitespace-normal",
+  priority: 3,
+  under: result,
+});
 
 export interface ReportGrouping<T> {
   /** Rows with the same key form a group; groups sort by key (numbers in keys by value). */
@@ -138,6 +153,35 @@ function TotalsRow<T>({
 }
 
 /**
+ * What a row's cell says below its own words: the column left out to fit that goes `under` it. It is
+ * drawn hidden while that column has its own place, so the row's words don't change as it goes and
+ * the table isn't fitted all over again (`useFitToWidth`).
+ */
+function Below<T>({
+  column,
+  row,
+  shown,
+}: {
+  readonly column: ReportColumn<T> | undefined;
+  readonly row: T;
+  readonly shown: boolean;
+}) {
+  const text = column?.value(row);
+  if (!text) return null;
+  return (
+    <span
+      data-below=""
+      className={cn(
+        "text-muted-foreground mt-0.5 block min-w-36 text-xs leading-4 whitespace-normal print:hidden",
+        !shown && "hidden",
+      )}
+    >
+      {String(text)}
+    </span>
+  );
+}
+
+/**
  * A report's rows, optionally grouped with a subtotal under each group, and a grand total. A long
  * report draws its first rows, and more as the user scrolls; totals are always of every row, and
  * it prints whole.
@@ -185,7 +229,10 @@ export function ReportTable<T>({
     rows.length > 0,
   );
   const hidden = fit.hidden;
-  const leftOut = columns.filter((column) => hidden.has(column.header));
+  const leftOut = columns.filter(
+    (column) => hidden.has(column.header) && column.under === undefined,
+  );
+  const below = new Map(columns.flatMap((c) => (c.under === undefined ? [] : [[c.under, c]])));
   const groups = useMemo(() => {
     if (!groupBy) return [{ key: "", rows }];
     const byKey = new Map<string, Array<T>>();
@@ -278,6 +325,11 @@ export function ReportTable<T>({
                         )}
                       >
                         {column.cell ? column.cell(row) : show(column, column.value(row))}
+                        <Below
+                          column={below.get(column.header)}
+                          row={row}
+                          shown={hidden.has(below.get(column.header)?.header ?? "")}
+                        />
                       </TableCell>
                     ))}
                   </TableRow>
