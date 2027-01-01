@@ -451,14 +451,22 @@ export function RouteSteps({ route }: { readonly route: ReadonlyArray<SpecRouteO
           </span>
           <div className="min-w-0 flex-1 pt-0.5">
             <div className="flex items-center gap-2 text-sm">
-              <Code>{op.machineCode}</Code>
-              {op.operationCode && (
-                <span className="text-muted-foreground text-xs">{op.operationCode}</span>
-              )}
-              {op.outsideProcessCode && (
-                <span className="text-muted-foreground text-xs">
-                  · outside: {op.outsideProcessCode}
-                </span>
+              {op.outsideProcessCode ? (
+                // The machine only holds the step's place until somebody brings it in-house.
+                <>
+                  <span>{op.outsideProcess ?? op.outsideProcessCode}</span>
+                  <span className="text-muted-foreground text-xs">
+                    done by a supplier, in place of{" "}
+                    {[op.machineCode, op.operationCode].filter(Boolean).join(" ")}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Code>{op.machineCode}</Code>
+                  {op.operationCode && (
+                    <span className="text-muted-foreground text-xs">{op.operationCode}</span>
+                  )}
+                </>
               )}
               {op.piece === "inner" && (
                 <span className="text-muted-foreground text-xs">· makes the inner sleeve</span>

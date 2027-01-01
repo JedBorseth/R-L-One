@@ -1,5 +1,6 @@
 import type { RlOneRpcs } from "@rl-one/domain";
 import type { Rpc, RpcGroup } from "effect/rpc";
+import { holdBoxes, savedWith } from "@/lib/long-form";
 import { sayStopped, unreadIn } from "@/lib/unread-number";
 
 /**
@@ -44,9 +45,16 @@ const ASIDE: ReadonlySet<string> = new Set<Tag>([
 export const savesWhatIsTyped = (tag: string): boolean =>
   !ASIDE.has(tag) && (WITH_DATES.has(tag) || !TAKES_AWAY.test(tag));
 
-/** The button pressed last, and the boxes beside it that couldn't be read when it was. */
-let pressed: { readonly button: Element; readonly boxes: ReadonlyArray<HTMLInputElement> } | null =
-  null;
+/**
+ * The button pressed last, the boxes beside it that couldn't be read when it was, and the forms it
+ * saves.
+ */
+interface Press {
+  readonly button: Element;
+  readonly boxes: ReadonlyArray<HTMLInputElement>;
+  readonly forms: ReadonlyArray<HTMLElement>;
+}
+let pressed: Press | null = null;
 /** Whether what is saved now, that button saves: until something else is done, or a moment on. */
 let current = false;
 /** The moment. A screen that saves by itself waits longer than this. */
@@ -70,8 +78,13 @@ const onPress = (event: Event) => {
   const area = dialog ?? button.closest("main");
   const own = area === null ? [] : unreadIn(area, button);
   // A question asked about a save answers for the boxes of the button that asked it.
-  const asked = dialog?.getAttribute("role") === "alertdialog" ? (pressed?.boxes ?? []) : [];
-  pressed = { button, boxes: [...own, ...asked] };
+  const asked = dialog?.getAttribute("role") === "alertdialog" ? pressed : null;
+  const form = savedWith(button);
+  pressed = {
+    button,
+    boxes: [...own, ...(asked?.boxes ?? [])],
+    forms: [...(form === null ? [] : [form]), ...(asked?.forms ?? [])],
+  };
   current = true;
   asking = 0;
   endSoon();
@@ -125,5 +138,50 @@ export const stopSave = (tag: string): BoxUnread | null => {
   return {
     _tag: BOX_UNREAD,
     message: sayStopped(box, box.dataset.unread ?? "", pressed.button),
+  };
+};
+
+/** The saves under way: the press each began with, its calls not answered yet, its forms' release. */
+interface Saving {
+  readonly by: Press;
+  calls: number;
+  letGo: ReadonlyArray<() => void>;
+}
+const saving: Array<Saving> = [];
+/** How long after one answer the next call of the same save may be sent: an order, then its files. */
+const NEXT_CALL_MS = 60;
+
+/** The save a call sent now is part of: the button's just pressed, else the last still under way. */
+const savingNow = (): Saving | undefined => {
+  if (!current || pressed === null || pressed.forms.length === 0) return saving.at(-1);
+  const by = pressed;
+  const begun = saving.find((save) => save.by === by);
+  if (begun !== undefined) return begun;
+  const save: Saving = { by, calls: 0, letGo: [] };
+  saving.push(save);
+  return save;
+};
+
+/**
+ * Told of each save sent: while it is under way, no box of the form whose button sent it takes
+ * typing, which would show and not be saved (`holdBoxes`). So every dialog and form has it without
+ * asking for it. Gives what to call once it is answered.
+ *
+ * The boxes are let go at the answer, before the screen shows it: a refusal is there to be put
+ * right, and what is typed as it appears counts. The next call of the same save holds them again.
+ */
+export const holdForSave = (tag: string): (() => void) => {
+  const save = savesWhatIsTyped(tag) ? savingNow() : undefined;
+  if (save === undefined) return () => {};
+  if (save.calls === 0) save.letGo = save.by.forms.map(holdBoxes);
+  save.calls += 1;
+  return () => {
+    save.calls -= 1;
+    if (save.calls > 0) return;
+    for (const letGo of save.letGo) letGo();
+    setTimeout(() => {
+      const at = saving.indexOf(save);
+      if (save.calls === 0 && at >= 0) saving.splice(at, 1);
+    }, NEXT_CALL_MS);
   };
 };

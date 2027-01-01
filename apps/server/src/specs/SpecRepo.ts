@@ -57,7 +57,7 @@ import {
 } from "../customers/sqlHelpers.ts";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { decodeRows, pageOf, round, selectList, toColumns } from "../estimating/sqlSupport.ts";
-import { MADE_QTY } from "../production/rows.ts";
+import { MADE_QTY, ROUTE_OUTSIDE_WORK } from "../production/rows.ts";
 import { NEXT_PLACE } from "../production/stepSql.ts";
 import { settingsFrom } from "../quoting/QuotingSetupRepo.ts";
 import { lastOrderOf } from "../sales/lastOrder.ts";
@@ -417,7 +417,8 @@ const DETAIL_LISTS = `
   ${jsonRows(
     `SELECT ro.seq, ro.machine_code AS "machineCode", ro.operation_code AS "operationCode",
             ro.setup_minutes AS "setupMinutes", ro.run_speed::float8 AS "runSpeed",
-            ro.operators, ro.outside_process_code AS "outsideProcessCode", ro.piece
+            ro.operators, ro.outside_process_code AS "outsideProcessCode",
+            ${ROUTE_OUTSIDE_WORK} AS "outsideProcess", ro.piece
      FROM spec_route_ops ro WHERE ro.spec_version_id = v.id`,
     "x.seq",
   )} AS route,

@@ -35,6 +35,7 @@ import {
   boardMakeText,
   type CalcColumn,
   type CalcResult,
+  CUSTOMER_BOARD_TEXT,
   chargedTooling,
   closureOfJoin,
   combinationOfMake,
@@ -2019,7 +2020,10 @@ export class ConvertQuote extends Context.Service<
               jobNotes: [
                 ...(p.floorNotes ?? []),
                 ...runsOf(p.route),
-                ...(typedBoard(pieceBoards[i]!, p.board, p.boardLabel ?? p.label, false) ?? []),
+                // Board the customer sends has its own note among the floor's.
+                ...((p.floorNotes ?? []).some((note) => note.includes(CUSTOMER_BOARD_TEXT))
+                  ? []
+                  : (typedBoard(pieceBoards[i]!, p.board, p.boardLabel ?? p.label, false) ?? [])),
                 ...(waiting.length > 0 ? [unroutedNote(waiting)] : []),
               ].join("\n"),
               route: routeOf(p.route, up).map((s, i) => ({ seq: (i + 1) * 10, ...s.op })),

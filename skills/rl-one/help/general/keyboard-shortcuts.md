@@ -18,13 +18,15 @@ On Windows, use Ctrl wherever this page says ⌘.
 | Enter or Space | lists that open a side panel | Open the focused row |
 | ↑ ↓, Enter | pickers (staff, codes, customers) | Move through suggestions, pick one |
 | ⌘S | quote editor | Save the quote |
-| ⌘Enter | dialogs with a form | Save, from any box |
-| Enter | dialogs with a short form | Save |
-| Enter | long forms (6 boxes or more, such as **New customer** and **New order**) | Go on to the next box; from the last box, to the save button, where Enter saves. In a note of several lines, a drop-down or a search box it does what it always does there |
+| ⌘Enter | forms and dialogs | Save, from any box. While a price is still being worked out, it waits a moment for it |
+| Enter | short forms | Save. Where it can't save yet, it goes on to the next box |
+| Enter | long forms (6 boxes or more, such as **New customer** and **New order**), forms with rows of boxes, such as **Price breaks**, and **New purchase order** | Go on to the next box; from the last box, to the save button, where Enter saves. In a note of several lines or a search box it does what it always does there |
+| Enter | drop-downs | Open the list, then pick from it. After a pick, Enter goes on to the next box |
 | Esc | dialogs and side panels | Close (asks first if you've typed something) |
 
 ## Good to know
 
+- While a form saves, its boxes take no typing, so nothing you type then is lost without a word.
 - Ctrl-click or middle-click a list row to open it in a new tab.
 - **Barcode scanners** that type like a keyboard work on the shop-floor tablet and stocktake
   counts: scan with the cursor outside a text box and RL One picks the scan up. The scanner's

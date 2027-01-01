@@ -6,7 +6,12 @@ import {
   type SpecJoint,
 } from "@rl-one/domain";
 import { isKit, productShape } from "@/components/production/docket-facts";
-import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
+import {
+  type PartitionPiece,
+  type PartitionPieces,
+  partitionPieces,
+  spaceMm,
+} from "@/components/production/partition-pieces";
 import { flapsOf, sheetSplit, slottedGeometry } from "@/components/production/slotted-geometry";
 import {
   closureLabel,
@@ -85,7 +90,7 @@ export const specFacts = (
         key: "size",
         label: "Inside size (L × W × H)",
         value: sizeInches(inside),
-        detail: sizeMm(inside),
+        detail: insideMm(sheet, pieces),
       },
       {
         key: "cells",
@@ -246,23 +251,33 @@ const millScoresLabel = (g: ReturnType<typeof slottedGeometry>, asDrawn: boolean
   return g.mill.length === 3 ? `${scores} (flap–depth–flap)` : `${scores} (flap, body, flap)`;
 };
 
+/** A partition's inside size in millimetres, each side as its piece has it. */
+const insideMm = (sheet: JobSheet, { long, short }: PartitionPieces) => {
+  const side = (size: number, piece16ths: number, mm: number) =>
+    size === piece16ths ? mm : toMm(size);
+  return `${[
+    side(sheet.length16ths, long.length16ths, long.lengthMm),
+    side(sheet.width16ths, short.length16ths, short.lengthMm),
+    side(sheet.depth16ths, long.height16ths, long.heightMm),
+  ].join(" × ")} mm`;
+};
+
 /** A partition piece's count and size, and how far apart its slots are. */
 const pieceFacts = (piece: PartitionPiece, cells: number): ReadonlyArray<SpecFact> => {
-  const size = [piece.length16ths, piece.height16ths];
   const every = piece.length16ths / cells;
   const name = piece.kind === "long" ? "Long pieces" : "Short pieces";
   return [
     {
       key: `${piece.kind}-size`,
       label: `${name} (L × H)`,
-      value: `${piece.count} × ${sizeInches(size)}`,
-      detail: sizeMm(size),
+      value: `${piece.count} × ${sizeInches([piece.length16ths, piece.height16ths])}`,
+      detail: `${piece.lengthMm} × ${piece.heightMm} mm`,
     },
     {
       key: `${piece.kind}-slots`,
       label: `${name}: slots from the ${piece.slotFrom}`,
       value: `${cells - 1} slots, every ${inchText(every)}″`,
-      detail: `${toMm(every)} mm apart, cut halfway`,
+      detail: `${spaceMm(piece)} mm apart, cut halfway`,
     },
   ];
 };

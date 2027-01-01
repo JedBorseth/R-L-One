@@ -26,6 +26,18 @@ export const inchText = (sixteenths: number) => inchesText(sixteenths / 16);
 /** Sixteenths of an inch to whole millimetres: 244 → 387. */
 export const toMm = (sixteenths: number) => Math.round((sixteenths / 16) * 25.4);
 
+/**
+ * A size kept finer than the sixteenth, in millimetres as it was given: 11.831″ is 300.5 mm. Only a
+ * size given in millimetres falls between two sixteenths; one on a sixteenth is in whole
+ * millimetres, as `toMm` has it.
+ */
+export const givenMm = (inches: number) => {
+  const sixteenths = inches * 16;
+  const near = Math.round(sixteenths);
+  // Sizes are kept to a thousandth of an inch.
+  return Math.abs(sixteenths - near) < 0.01 ? toMm(near) : Math.round(inches * 254) / 10;
+};
+
 /** "15.25″ (387 mm)". */
 export const inchMm = (sixteenths: number) => `${inchText(sixteenths)}″ (${toMm(sixteenths)} mm)`;
 
