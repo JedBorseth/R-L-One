@@ -235,6 +235,18 @@ function CustomerShipToSelect({
     addresses.find((a) => a.isDefault && a.active) ?? addresses.find((a) => a.isDefault);
   const picked = value === null ? undefined : addresses.find((a) => a.id === value);
   const shown = value === null ? fallback : picked;
+  // With none marked default, the order ships to the only one on file, or to the account's own
+  // address when there is none.
+  const active = addresses.filter((a) => a.active);
+  const noDefault = AsyncResult.isSuccess(result) && fallback === undefined;
+  const defaultName = noDefault ? "No default delivery address" : "Their default delivery address";
+  const withoutDefault = !noDefault
+    ? ""
+    : active.length === 0
+      ? "None on file: ships to the customer's own address"
+      : active.length === 1
+        ? "None is marked default: ships to the only one on file"
+        : "None is marked default: pick where it ships";
   return (
     <Select
       value={value === null ? DEFAULT_ADDRESS : String(value)}
@@ -254,7 +266,8 @@ function CustomerShipToSelect({
               oneLine
             />
           ) : value === null ? (
-            "Their default delivery address"
+            // One line: a second would move the whole form down once the addresses have loaded.
+            defaultName
           ) : AsyncResult.isSuccess(result) ? (
             `Address ${value}`
           ) : (
@@ -265,8 +278,10 @@ function CustomerShipToSelect({
       <SelectContent className="max-w-[min(32rem,calc(100vw-2rem))]">
         <SelectItem value={DEFAULT_ADDRESS}>
           <ShipToOption
-            name="Their default delivery address"
-            where={fallback ? `${shipToName(fallback)}: ${formatAddressLine(fallback)}` : ""}
+            name={defaultName}
+            where={
+              fallback ? `${shipToName(fallback)}: ${formatAddressLine(fallback)}` : withoutDefault
+            }
           />
         </SelectItem>
         {addresses.map((a) => (

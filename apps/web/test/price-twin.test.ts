@@ -38,6 +38,11 @@ describe("two linked price boxes", () => {
     expect(convertedPrice(value, per, decimals)).toBe(text);
   });
 
+  it("shows every decimal a screen asks for", () => {
+    expect(convertedPrice("1.7", 1, 3, 3)).toBe("1.700");
+    expect(convertedPrice("1.7", 0.5, 3, 3)).toBe("0.850");
+  });
+
   it("comes back to what was typed in the second box", () => {
     for (const typed of ["10.00", "0.35", "1.999", "123.45"]) {
       const kept = convertedPrice(typed, 1 / 1.3837, 4);

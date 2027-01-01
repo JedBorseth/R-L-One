@@ -18,7 +18,7 @@ import {
   unitPriceText,
 } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ItemNumberField } from "@/components/kits/item-number-field";
 import { PartPicker } from "@/components/stock/part-picker";
 import { Button } from "@/components/ui/button";
@@ -349,6 +349,8 @@ function KitParts({
   useEffect(() => {
     if (waiting) onChange(filled);
   });
+  /** The line just added: the cursor goes to it, for its name to be typed. */
+  const [added, setAdded] = useState<string | null>(null);
   const update = (id: string, patch: Partial<KittingPart>) =>
     onChange(parts.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   return (
@@ -388,6 +390,7 @@ function KitParts({
           >
             {p.kind === "item" ? (
               <ItemNumberField
+                autoFocus={p.id === added}
                 label={`Kit item ${n}`}
                 value={p.itemNo}
                 customerCode={customerCode}
@@ -395,6 +398,7 @@ function KitParts({
               />
             ) : p.kind === "quote" ? (
               <PartPicker
+                startOpen={p.id === added}
                 id={`kit-quote-${p.id}`}
                 parts={quotes}
                 value={p.quoteNo ?? 0}
@@ -409,6 +413,7 @@ function KitParts({
               />
             ) : (
               <PartPicker
+                startOpen={p.id === added}
                 id={`kit-part-${p.id}`}
                 parts={stocked ?? []}
                 value={p.partId}
@@ -515,7 +520,11 @@ function KitParts({
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => onChange([...parts, newKittingPart(kind, parts)])}
+            onClick={() => {
+              const part = newKittingPart(kind, parts);
+              setAdded(part.id);
+              onChange([...parts, part]);
+            }}
           >
             {kind === "item"
               ? "+ Add item"

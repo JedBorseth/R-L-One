@@ -1308,6 +1308,8 @@ export class QuoteAuthor extends Schema.Class<QuoteAuthor>("QuoteAuthor")({
 
 export class Quote extends Schema.Class<Quote>("Quote")({
   ...QuoteSummaryFields,
+  /** What the customer pays in, so its price boxes are right before the customer has loaded. */
+  customerCurrency: Schema.NullOr(Schema.String),
   /** Who prepared it; null while an imported quote belongs to nobody. */
   author: Schema.NullOr(QuoteAuthor),
   /**

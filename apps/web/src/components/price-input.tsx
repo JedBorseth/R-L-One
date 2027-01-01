@@ -15,13 +15,19 @@ import { cn } from "@/lib/utils";
 export function PriceInput({
   twin,
   decimals = 4,
+  least,
   stacked = false,
+  twinCell,
   className,
   ...props
 }: Omit<ComponentProps<typeof Input>, "ref" | "defaultValue"> & {
   readonly twin: PriceTwin | null;
   /** The decimals the price is kept to. */
   readonly decimals?: number | undefined;
+  /** The decimals the second box always shows; left out, as many as cents need. */
+  readonly least?: number | undefined;
+  /** `data-cell` of the second box, for a table that moves between its boxes by it. */
+  readonly twinCell?: string | undefined;
   /** One box above the other, for a table's column; else they are side by side where they fit. */
   readonly stacked?: boolean;
 }) {
@@ -65,9 +71,10 @@ export function PriceInput({
           aria-invalid={props["aria-invalid"]}
           aria-label={label ? `${label}, in ${other}` : `The same price in ${other}`}
           title={twinRateText(twin)}
+          data-cell={twinCell}
           placeholder={convertedPrice(props.placeholder, twin.per, beside)}
           className={cn(className, "min-w-28 pl-9")}
-          value={draft ?? convertedPrice(props.value, twin.per, beside)}
+          value={draft ?? convertedPrice(props.value, twin.per, beside, least)}
           onFocus={() => tell("focusin")}
           onChange={(e) => {
             const text = e.target.value;

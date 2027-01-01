@@ -235,7 +235,6 @@ test("costs a kit's bought-in part per break from its minimum order and set-up",
   const dialog = page.getByRole("dialog", { name: "Kit components" });
   await dialog.getByRole("button", { name: "Remove component 1" }).click();
   await dialog.getByRole("button", { name: "Add bought-in part" }).click();
-  await dialog.getByRole("combobox").filter({ hasText: "Choose bought-in part 1" }).click();
   await page
     .getByPlaceholder(/Search/)
     .last()

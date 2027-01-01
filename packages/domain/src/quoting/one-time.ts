@@ -107,6 +107,29 @@ export const oneTimeCharge = (
         ? [{ ...charge, amount, ...toolingStatusIf(status) }]
         : [];
 
+const DIE_NOT_SAID = "Die cut, and nothing says what the ";
+
+/**
+ * A die the customer is not charged for, and nobody said is on file, is a cost left out. `piece`
+ * tells two dies apart ("long pieces' "), and `how` is where the quote takes it.
+ */
+export const dieNotSaid = (
+  piece = "",
+  how = "type its cost, tick To be confirmed, or say it is on file",
+): string => `${DIE_NOT_SAID}${piece}die costs: ${how}.`;
+
+/** Whether a quote's warning is `dieNotSaid`'s. */
+export const isDieNotSaid = (warning: string): boolean => warning.startsWith(DIE_NOT_SAID);
+
+/** `warnings` without one `dieNotSaid` for each die in the list of charges, which says it. */
+const withoutDiesListed = (
+  warnings: ReadonlyArray<string>,
+  listed: ReadonlyArray<OneTimeCharge>,
+): ReadonlyArray<string> => {
+  let dies = listed.filter((c) => c.kind === "die").length;
+  return dies === 0 ? warnings : warnings.filter((w) => !isDieNotSaid(w) || dies-- <= 0);
+};
+
 /** Tolerant read of a stored list. */
 const readOneTime = (raw: unknown): ReadonlyArray<OneTimeInput> =>
   Array.isArray(raw)
@@ -177,6 +200,7 @@ export const withOneTimeCharges = <I extends BaseInputs>(
     const extra = asCharges(inputs.oneTimeCharges ?? []);
     return {
       ...result,
+      warnings: withoutDiesListed(result.warnings, extra),
       oneTime: namingOrder([...result.oneTime, ...extra], inputs.toolingPaidOn),
     };
   },

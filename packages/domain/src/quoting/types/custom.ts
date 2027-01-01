@@ -27,6 +27,7 @@ import {
 import { readJobPrint } from "../job-print.ts";
 import { joinOfSteps } from "../join.ts";
 import {
+  dieNotSaid,
   isFreeTooling,
   oneTimeCharge,
   oneTimeKind,
@@ -60,8 +61,9 @@ import {
   readDieSheet,
   specDieSize,
 } from "./boxes/die-sheet.ts";
+import { DIE_CUTTERS } from "./boxes/geometry.ts";
 import { coloursLabel, coloursText } from "./boxes/print.ts";
-import { noCentreRate, withEveryMachine } from "./custom-centres.ts";
+import { BOX_CENTRE, noCentreRate, withEveryMachine } from "./custom-centres.ts";
 
 /**
  * Custom (free-form) quote: rl-erp's round-1 costing engine (`legacy/js/calc.js`) and the custom
@@ -1190,6 +1192,14 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
     if (die.sheetW > 0 && (die.finishedW > die.sheetW || die.finishedL > die.sheetL))
       warnings.push("The die's finished size is bigger than the sheet it is cut from.");
   }
+  if (needsDie(I) && !saysDie(I)) {
+    warnings.push(
+      dieNotSaid(
+        "",
+        "add it under Tooling with its cost, To be confirmed or On file, or type its die number",
+      ),
+    );
+  }
   if (I.blank)
     summary.push({
       label: "Blank",
@@ -1278,6 +1288,22 @@ const describe = (I: CustomInputs, ctx: QuotingContext): QuoteDescription => {
     ...(join === "" ? {} : { join }),
   };
 };
+
+/** A step runs on a die cutter, or the style is die cut and no step cuts it without a die. */
+const needsDie = (I: CustomInputs): boolean => {
+  const runsOn = (centre: string) =>
+    I.ops.some((op) => [`wc_${centre}`, `${BOX_CENTRE}${centre}`].includes(op.workcenterId));
+  return DIE_CUTTERS.some(runsOn) || (I.style === "Die-cut" && I.ops.length > 0 && !runsOn("cnc"));
+};
+
+/** The quote names its die, or has one among its tooling with its cost or how it stands. */
+const saysDie = (I: CustomInputs): boolean =>
+  !!I.dieRef ||
+  I.tooling.some(
+    (t) =>
+      oneTimeKind(t.desc) === "die" &&
+      (t.cost > 0 || t.toConfirm === true || isFreeTooling(t.status)),
+  );
 
 /** A new die is quoted, in the tooling lines or billed once: the number is then that die's. */
 const chargesDie = (I: CustomInputs): boolean =>

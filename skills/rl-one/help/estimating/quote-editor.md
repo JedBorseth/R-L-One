@@ -64,7 +64,7 @@ much. Moving between tabs keeps your unsaved changes; **Save** works on any of t
 On the left, in labelled rows. A "?" beside a row's name explains it.
 
 - **Job**: Customer, Contact (picked for you when the customer has only one), **Customer's name for it**, Title and **Ship to** (one of the
-  customer's delivery addresses, each listed with its street and town, which the field shows too once chosen; needs `contacts.view`). **Customer's name for it** is what the
+  customer's delivery addresses, each listed with its street and town, which the field shows too once chosen; **No default delivery address** when the customer has none marked; needs `contacts.view`). **Customer's name for it** is what the
   customer calls the item, their part number or name (BOX32). It prints as "Your ref" on their
   copy, shows as "Customer ref" in the quotes list, finds the quote in search, and becomes the
   item's customer ref when the quote is converted.
@@ -390,13 +390,14 @@ On the right, always in view. One row per quantity:
     if you look at another tab and come back; **Discard** puts the number back.
   - The margin shown is always the real one. When something is added after the gross profit
     (printing adds a share of the material, for one), what you set shows under it: "set at 30%".
-  - Enter goes to the next row down.
+  - Enter goes to the next row down, Tab along the row. Escape puts back the price the box had when
+    you clicked into it.
   - Prices and costs each are always to 3 decimals ($1.379, $13.120); totals are to the cent. When a
     minimum order sets the total, click into the price to see its fourth decimal.
 - **$/h** under a cost is what that quantity earns an hour: the price less board and what is bought
   in, over the labour hours, set-up included. It needs `costs.view`.
-- For a customer in US dollars, **Price each** has a box in each currency and the totals are under
-  them. The US$ total is the US$ price, to 3 decimals, times the quantity, as on the customer's copy
+- For a customer in US dollars, **Price each** has a box in each currency, CA$ first and US$ beside
+  it. Type in either one and the other follows; both are to 3 decimals. The totals are under them. The US$ total is the US$ price, to 3 decimals, times the quantity, as on the customer's copy
   and the order.
 - **Board price** under the rows is the board's price per MSF. When the quantities buy at different
   prices it is **Board $/MSF**, a line for each supplier's price list, with the quantities each
@@ -422,6 +423,10 @@ On the right, always in view. One row per quantity:
     `prices.view`.
 - **US$ buying rate** and **US$ selling divisor**: the quote's own exchange rates (see
   [Exchange rates](#exchange-rates)). Need `prices.view`.
+- **Die cut, and nothing says what the die costs**: the quote is die cut on a die, and no cost, die
+  number or answer says who pays for it. Type the die's cost, tick **To be confirmed**, or say it is
+  on file. On a custom quote, add the die under Tooling or type its number. Every type that uses a
+  die says this, and **Convert to order** says it again.
 - **No board price** under a quantity: no price book prices the board there, so its cost leaves the
   board out. It can't be sent, marked won or converted until you type **Your $/MSF** (or pick a
   board a book sells). A chipboard partition with no chipboard price, and a sheeter quote or a pad on
