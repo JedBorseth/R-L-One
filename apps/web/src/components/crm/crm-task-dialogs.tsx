@@ -17,8 +17,14 @@ import { ConfirmDialog, useSavingDialog } from "@/components/confirm";
 import { NO_CODE, namedOptions, useListed } from "@/components/customers/code-choices";
 import { sayCustomerError } from "@/components/customers/customer-meta";
 import { CustomerPicker } from "@/components/customers/customer-picker";
-import { FormDialog, openButton, RowMenu } from "@/components/customers/record-dialogs";
-import { boxesFor, RecordForm, useForm, useValue } from "@/components/customers/record-form";
+import { FormDialog, openButton, RowMenu, useDialogs } from "@/components/customers/record-dialogs";
+import {
+  boxesFor,
+  dayText,
+  RecordForm,
+  useForm,
+  useValue,
+} from "@/components/customers/record-form";
 import { DialogButtons, submits } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { useFieldContext } from "@/components/form";
@@ -45,10 +51,8 @@ import { lostReasonsAtom } from "@/rpc/quote-workflow";
 import { quoteKeys } from "@/rpc/quotes";
 import { specsKey } from "@/rpc/specs";
 
-/** New tasks and follow-ups fall due this many days ahead unless changed. */
 const DEFAULT_TASK_DAYS = 5;
 
-/** Chance of winning a spec task, in percent. */
 const RATINGS = [0, 10, 20, 25, 33, 50, 66, 75, 80, 90, 100];
 
 const ratingOptions = [
@@ -63,12 +67,10 @@ const staffEmailMessage = `Enter an @${STAFF_EMAIL_DOMAIN} email, or leave it bl
 const isAssignee = (value: string) => staffEmailPattern.test(value.trim());
 const useTaskTypes = () => useListed(crmTaskTypesAtom);
 
-/** The signed-in member of staff's email: who new tasks go to unless changed. */
 const useMyEmail = () => useRouteContext({ from: "/_staff" }).user.email.toLowerCase();
 
 const refreshKeys = (customerCode: string) => [crmTasksKey, customerKeys(customerCode).tasks];
 
-/** The next task to raise, as the follow-up fields draft it. */
 export interface FollowUpDraft {
   readonly enabled: boolean;
   readonly taskTypeCode: string;
@@ -86,7 +88,6 @@ export const emptyFollowUp = (patch: Partial<FollowUpDraft> = {}): FollowUpDraft
   ...patch,
 });
 
-/** Why the follow-up can't be raised as drafted, or null. */
 export const followUpProblem = (f: FollowUpDraft): string | null => {
   if (!f.enabled) return null;
   if (!f.taskTypeCode) return "Choose a type for the follow-up task";
@@ -96,9 +97,8 @@ export const followUpProblem = (f: FollowUpDraft): string | null => {
 };
 
 /**
- * The `followUp` payload for a drafted follow-up (decoded by the caller's input schema). With no
- * notes of its own it takes `said`, what the call or the last task came to, so whoever picks it
- * up knows what it is about.
+ * With no notes of its own it takes `said`, what the call or the last task came to, so whoever
+ * picks it up knows what it is about.
  */
 export const followUpPayload = (f: FollowUpDraft, said: string) =>
   f.enabled
@@ -112,7 +112,6 @@ export const followUpPayload = (f: FollowUpDraft, said: string) =>
       }
     : {};
 
-/** "Raise a follow-up task" and, once ticked, its type, due date, assignee and notes. */
 export function FollowUpFields({
   value,
   onChange,
@@ -184,7 +183,7 @@ const TaskForm = Schema.Struct({
   customerCode: Schema.String.check(Schema.isNonEmpty({ message: "Choose a customer" })),
   specNo: Schema.String,
   taskTypeCode: Schema.String.check(Schema.isNonEmpty({ message: "Choose a task type" })),
-  dueOn: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Enter a date" })),
+  dueOn: dayText("Enter a date"),
   assignedTo: Schema.String.check(
     Schema.isPattern(staffEmailPattern, { message: staffEmailMessage }),
   ),
@@ -203,12 +202,10 @@ interface TaskCustomer {
   readonly name: string;
 }
 
-/** "New task" and the dialog it opens: on the CRM screen, or on an account with it fixed. */
 export function NewCrmTaskButton({ customer }: { readonly customer?: TaskCustomer | undefined }) {
   return <NewCrmTaskDialog customer={customer} trigger={openButton(PlusIcon, "New task")} />;
 }
 
-/** Raises a follow-up on `customer`, or without one on a customer to pick. */
 export function NewCrmTaskDialog({
   open,
   onOpenChange,
@@ -218,7 +215,6 @@ export function NewCrmTaskDialog({
   readonly open?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
   readonly customer?: TaskCustomer | undefined;
-  /** The button that opens it, which takes the focus back when it closes. */
   readonly trigger?: ReactNode;
 }) {
   return (
@@ -239,24 +235,21 @@ export function NewCrmTaskDialog({
   );
 }
 
-/** What a task is about besides its account, and its customer's name. */
 const taskOn = (task: CrmTask) =>
   `${task.customerName}${task.specNo ? ` · item ${task.specNo}` : ""}${
     task.quoteReference ? ` · quote ${task.quoteReference}` : ""
   }`;
 
-/** What both add and change send. */
 const taskFields = (value: TaskFormValues) => ({
   taskTypeCode: value.taskTypeCode,
   dueOn: value.dueOn,
   assignedTo: value.assignedTo.trim() || null,
   notes: value.notes.trim(),
-  ...(value.specNo !== NO_CODE
-    ? { ratingPct: value.rating === NO_CODE ? null : Number(value.rating) }
-    : {}),
+  ...(value.specNo !== NO_CODE && {
+    ratingPct: value.rating === NO_CODE ? null : Number(value.rating),
+  }),
 });
 
-/** Whose task it is; another customer's has none of this one's items. */
 function CustomerField({ onPick }: { readonly onPick: (code: string) => void }) {
   const form = useForm();
   const field = useFieldContext<string>();
@@ -292,7 +285,6 @@ const specBox = (specs: ReadonlyArray<{ readonly value: string; readonly label: 
   />
 );
 
-/** The item a task is on, of those of the account chosen; none until one is. */
 function SpecBox({ customerCode }: { readonly customerCode: string }) {
   const { canCall } = useAccess();
   return customerCode && canCall("listSpecs") ? (
@@ -326,7 +318,6 @@ function RatingBox() {
   );
 }
 
-/** A new task, or an open one: its account and spec stay as they are. */
 function TaskFields({
   customer,
   task,
@@ -364,15 +355,12 @@ function TaskFields({
           : create.run(
               decodeCreate({
                 customerCode: value.customerCode,
-                ...(value.specNo !== NO_CODE ? { specNo: value.specNo } : {}),
+                ...(value.specNo !== NO_CODE && { specNo: value.specNo }),
                 ...taskFields(value),
               }),
             )
       }
-      onSaved={() => {
-        toast.success(task ? "Task saved" : "Task added");
-        onDone();
-      }}
+      said={() => (task ? "Task saved" : "Task added")}
       error={create.error ?? update.error}
       onCancel={onDone}
       save={task ? "Save task" : "Add task"}
@@ -406,11 +394,7 @@ function TaskFields({
   );
 }
 
-/**
- * What else completing a task does. On an item (OrderlineBOX's completion actions): set the
- * item live or dead, or go on to enter an order for it. On a quote's follow-up: mark the quote
- * lost, or go on to requote it, convert it, or mark it won for whoever converts it.
- */
+/** An item's are OrderlineBOX's completion actions; the rest are for a quote's follow-up. */
 type ThenAction = "none" | "live" | "dead" | "order" | "lost" | "requote" | "won" | "convert";
 
 const thenLabels: Record<ThenAction, string> = {
@@ -425,7 +409,6 @@ const thenLabels: Record<ThenAction, string> = {
 };
 const STILL_OPEN = "Still open: leave the quote as it is";
 
-/** An open task's closing note and, optionally, the next task to raise. */
 function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onDone: () => void }) {
   const navigate = useNavigate();
   const { canCall } = useAccess();
@@ -475,9 +458,9 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
         id: task.id,
         completionNote: note.trim(),
         ...followUpPayload(followUp, note),
-        ...(specStatus ? { specStatus } : {}),
-        ...(then === "lost" ? { quoteStatus: "lost" } : {}),
-        ...(reasonNeeded ? { lostReasonCode: lostReason } : {}),
+        ...(specStatus && { specStatus }),
+        ...(then === "lost" && { quoteStatus: "lost" }),
+        ...(reasonNeeded && { lostReasonCode: lostReason }),
       }),
     );
     if (!saved) return;
@@ -554,18 +537,11 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
   );
 }
 
-/**
- * Edit, Complete and Delete for an open task, each when the user may make that call; nothing
- * for a completed one. A quote's follow-up is not deleted: it closes with its quote.
- */
+/** A quote's follow-up is not deleted: it closes with its quote. */
 export function CrmTaskActions({ task }: { readonly task: CrmTask }) {
-  const [dialog, setDialog] = useState<"edit" | "complete" | "delete" | null>(null);
+  const { show, opens } = useDialogs<"edit" | "complete" | "delete">();
   const { canCall } = useAccess();
   const remove = useAtomSet(deleteCrmTaskMutation, { mode: "promiseExit" });
-  const opens = (which: "edit" | "complete" | "delete") => ({
-    open: dialog === which,
-    onOpenChange: (open: boolean) => setDialog(open ? which : null),
-  });
   const canEdit = canCall("updateCrmTask");
   const canComplete = canCall("completeCrmTask");
   const canDelete = canCall("deleteCrmTask") && task.quoteNo === null;
@@ -577,9 +553,9 @@ export function CrmTaskActions({ task }: { readonly task: CrmTask }) {
         title="Task actions"
         className="w-40"
         rows={[
-          canEdit && [PencilIcon, "Edit", () => setDialog("edit")],
-          canComplete && [CheckIcon, "Complete", () => setDialog("complete")],
-          canDelete && [Trash2Icon, "Delete", () => setDialog("delete"), "destructive"],
+          canEdit && [PencilIcon, "Edit", () => show("edit")],
+          canComplete && [CheckIcon, "Complete", () => show("complete")],
+          canDelete && [Trash2Icon, "Delete", () => show("delete"), "destructive"],
         ]}
       />
       <FormDialog

@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { PurchaseOrderBookLine, PurchaseOrderSummary, Supplier } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CircleAlertIcon, ClipboardListIcon, PlusIcon, TruckIcon, WalletIcon } from "lucide-react";
+import { ClipboardListIcon, PlusIcon, TruckIcon, WalletIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   Code,
@@ -15,6 +15,7 @@ import {
 } from "@/components/app/page";
 import { PageFigures } from "@/components/app/page-figures";
 import { PhoneNumber } from "@/components/app/phone";
+import { notLoaded } from "@/components/customers/not-loaded";
 import { Dash, titled } from "@/components/customers/record-table";
 import {
   DataTable,
@@ -31,7 +32,6 @@ import { SupplierMark } from "@/components/suppliers/supplier-mark";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { describeCause } from "@/lib/errors";
 import { formatInteger, formatMoney, formatMoneyCompact } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
@@ -47,13 +47,12 @@ export const Route = createFileRoute("/_staff/suppliers/")({
   component: SuppliersPage,
 });
 
-/** One row of the supplier list: the account plus what is on order with it. */
 interface SupplierRow
   extends Pick<Supplier, "code" | "name" | "phone" | "email" | "currencyCode" | "postcode"> {
   readonly kind: "Supplier" | "Outworker";
   readonly status: "Active" | "Inactive";
   readonly openPos: number;
-  /** In Canadian dollars, whatever the supplier's currency; `null` when the user can't see costs. */
+  /** In Canadian dollars; null when the user can't see costs. */
   readonly onOrder: number | null;
 }
 
@@ -162,7 +161,6 @@ const columns = columnHelper.columns([
   }),
 ]);
 
-/** Columns for staff who can't see costs. */
 const columnsWithoutCosts = columns.filter((c) => c.id !== "onOrder");
 
 function SuppliersPage() {
@@ -219,15 +217,7 @@ function SuppliersContent({ onCreate }: { readonly onCreate: (() => void) | unde
 
   return AsyncResult.builder(AsyncResult.all([suppliers, orders, lines]))
     .onInitial(() => <LoadingState />)
-    .onFailure((cause) => (
-      <Panel>
-        <EmptyMessage
-          icon={CircleAlertIcon}
-          title="Couldn't load suppliers"
-          description={describeCause(cause)}
-        />
-      </Panel>
-    ))
+    .onFailure(notLoaded("suppliers"))
     .onSuccess(([s, o, l]) => (
       <SuppliersLoaded suppliers={s} orders={o} lines={l} onCreate={onCreate} />
     ))
@@ -270,10 +260,7 @@ function SuppliersLoaded({
             icon={TruckIcon}
             value={formatInteger(active.length)}
             footer={
-              <span>
-                {formatInteger(outworkers)} outwork{" "}
-                {outworkers === 1 ? "contractor" : "contractors"}
-              </span>
+              <span>{`${formatInteger(outworkers)} outwork ${outworkers === 1 ? "contractor" : "contractors"}`}</span>
             }
           />
           <StatCard
@@ -281,9 +268,7 @@ function SuppliersLoaded({
             icon={ClipboardListIcon}
             value={formatInteger(openPos)}
             footer={
-              <span>
-                with {formatInteger(withOpen)} {withOpen === 1 ? "supplier" : "suppliers"}
-              </span>
+              <span>{`with ${formatInteger(withOpen)} ${withOpen === 1 ? "supplier" : "suppliers"}`}</span>
             }
           />
           {showCosts && (

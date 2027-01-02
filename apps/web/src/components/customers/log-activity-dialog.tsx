@@ -24,12 +24,10 @@ import {
 import { NO_CODE, namedOptions, useListed } from "./code-choices";
 import { sayCustomerError } from "./customer-meta";
 import { FormDialog, openButton } from "./record-dialogs";
-import { boxesFor, DialogForm } from "./record-form";
+import { boxesFor, DialogForm, dayText } from "./record-form";
 
 const ActivityForm = Schema.Struct({
-  occurredOn: Schema.String.check(
-    Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Enter the date of the contact" }),
-  ),
+  occurredOn: dayText("Enter the date of the contact"),
   contactId: Schema.String,
   outcomeCode: Schema.String,
   notes: Schema.String,
@@ -38,7 +36,6 @@ const { Text, Area, Select } = boxesFor<typeof ActivityForm.Type>();
 
 const decodeInput = Schema.decodeUnknownSync(LogCustomerActivityInput);
 
-/** "Log activity" on a customer's record: a call, visit, email or meeting with the account. */
 export function LogActivityDialog({
   customerCode,
   customerName,
@@ -87,8 +84,8 @@ function ActivityFields({
         decodeInput({
           customerCode,
           occurredOn: value.occurredOn,
-          ...(value.contactId !== NO_CODE ? { contactId: Number(value.contactId) } : {}),
-          ...(value.outcomeCode !== NO_CODE ? { outcomeCode: value.outcomeCode } : {}),
+          ...(value.contactId !== NO_CODE && { contactId: Number(value.contactId) }),
+          ...(value.outcomeCode !== NO_CODE && { outcomeCode: value.outcomeCode }),
           notes: value.notes.trim(),
           ...followUpPayload(followUp, value.notes),
         }),

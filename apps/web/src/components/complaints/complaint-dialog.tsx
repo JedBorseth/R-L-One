@@ -32,12 +32,21 @@ import {
   updateComplaintAtom,
 } from "@/rpc/complaints";
 
-/** A typed BOL or record number: null when blank, undefined when it isn't one. */
+/** Null when blank, undefined when it isn't a number. */
 const numberOf = (typed: string): number | null | undefined => {
   if (typed.trim() === "") return null;
   const no = Number(typed);
   return Number.isInteger(no) && no > 0 ? no : undefined;
 };
+
+/** A save under way keeps its dialog open; a refusal is gone when it opens again. */
+const unlessBusy =
+  ({ busy, refuse }: Pick<Save<never, unknown>, "busy" | "refuse">, set: (open: boolean) => void) =>
+  (open: boolean) => {
+    if (busy) return;
+    refuse(null);
+    set(open);
+  };
 
 interface Draft {
   readonly customerCode: string | null;
@@ -57,7 +66,6 @@ const draftOf = (about: ComplaintAbout | undefined, complaint: Complaint | undef
   notes: complaint?.notes ?? about?.notes ?? "",
 });
 
-/** What a change to a complaint sends, its notes trimmed. */
 const sentOf = (draft: Draft) => ({
   orderNo: draft.orderNo,
   despatchNo: numberOf(draft.despatchNo) ?? null,
@@ -69,10 +77,6 @@ const sentOf = (draft: Draft) => ({
 /** Stands for the record while the form raises one: nobody else can have it open. */
 const NEW_COMPLAINT = {} as Complaint;
 
-/**
- * Raise a complaint, about the record it is opened from (`about`) or any customer, or change
- * what one says (`complaint`). A new one opens its page, where what was done is linked.
- */
 export function ComplaintDialog({
   about,
   complaint,
@@ -163,14 +167,7 @@ export function ComplaintDialog({
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (busy) return;
-        refuse(null);
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={unlessBusy({ busy, refuse }, onOpenChange)}>
       <DialogContent className="sm:max-w-lg" dirty={shared.dirty}>
         <DialogHead
           title={complaint ? `Edit complaint ${complaint.complaintNo}` : "Raise a complaint"}
@@ -191,7 +188,7 @@ export function ComplaintDialog({
                 onChange={(customerCode) =>
                   set({
                     customerCode,
-                    ...(customerCode === draft.customerCode ? {} : { orderNo: null }),
+                    ...(customerCode !== draft.customerCode && { orderNo: null }),
                   })
                 }
                 placeholder="Pick a customer"
@@ -272,7 +269,6 @@ interface Opened {
   readonly onOpenChange: (open: boolean) => void;
 }
 
-/** A small dialog on a complaint that saves one thing: `onSave` answers once it is saved. */
 function SmallDialog({
   title,
   description,
@@ -291,14 +287,7 @@ function SmallDialog({
   readonly children: ReactNode;
 }) {
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (busy) return;
-        refuse(null);
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={unlessBusy({ busy, refuse }, onOpenChange)}>
       <DialogContent className="sm:max-w-md">
         <DialogHead title={title}>{description}</DialogHead>
         <div className="grid gap-4">{children}</div>
@@ -316,7 +305,6 @@ function SmallDialog({
   );
 }
 
-/** Link the return, redo order or job, or credit note that answers a complaint, by its number. */
 export function LinkComplaintDialog({ complaint, ...dialog }: Opened) {
   const id = useId();
   const save = useSave(linkComplaintAtom, [complaintsKey]);
@@ -362,7 +350,6 @@ export function LinkComplaintDialog({ complaint, ...dialog }: Opened) {
   );
 }
 
-/** Close a complaint, saying what was done about it. */
 export function CloseComplaintDialog({ complaint, ...dialog }: Opened) {
   const id = useId();
   const save = useSave(updateComplaintAtom, [complaintsKey]);

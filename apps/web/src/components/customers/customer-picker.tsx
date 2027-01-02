@@ -21,10 +21,8 @@ import { customerListAtom, customerSearchAtom } from "@/rpc/customers";
 const noCustomersAtom = Atom.make(AsyncResult.success<ReadonlyArray<CustomerSummary>>([]));
 
 /**
- * A searchable customer chooser over the account list. With `allowNone` (the default) it
- * offers "No customer yet"; without it a customer must be picked. `customersOnly` leaves
- * prospects out (for invoicing). `buyersOnly` leaves the house account out: it holds stock
- * items and never orders or is invoiced.
+ * `customersOnly` leaves prospects out (for invoicing). `buyersOnly` leaves the house account out:
+ * it holds stock items and never orders or is invoiced.
  */
 export function CustomerPicker({
   value,
@@ -52,7 +50,6 @@ export function CustomerPicker({
   readonly invalid?: boolean | undefined;
   readonly customersOnly?: boolean | undefined;
   readonly buyersOnly?: boolean | undefined;
-  /** The label of the empty choice, when `allowNone`. */
   readonly noneLabel?: string | undefined;
   /** As the list closes: prevent the event to put the cursor somewhere other than the button. */
   readonly onClosed?: ((event: Event) => void) | undefined;
@@ -122,7 +119,7 @@ export function CustomerPicker({
       <PopoverContent
         className="w-(--radix-popover-trigger-width) min-w-72 p-0"
         align="start"
-        {...(onClosed ? { onCloseAutoFocus: onClosed } : {})}
+        {...(onClosed && { onCloseAutoFocus: onClosed })}
       >
         <Command picked={selected && `${selected.code} ${selected.name}`}>
           <CommandInput

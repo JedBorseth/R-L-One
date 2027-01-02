@@ -124,10 +124,7 @@ const priceColumns = (
   }),
 ];
 
-/**
- * What a supplier charges for each bought-in product. A stocked-product PO line takes its
- * price, unit, pack size and supplier ref from here.
- */
+/** A stocked-product PO line takes its price, unit, pack size and supplier ref from here. */
 export function SupplierPartPrices({
   supplierCode,
   currency,
@@ -239,9 +236,9 @@ function PriceForm({
     setPart(p);
     set({
       unitCode: p.supplierUnitCode ?? p.unitCode,
-      ...(p.supplierPrice === null ? {} : { amount: String(p.supplierPrice) }),
-      ...(p.packSize === null ? {} : { packSize: String(p.packSize) }),
-      ...(p.supplierRef ? { supplierRef: p.supplierRef } : {}),
+      ...(p.supplierPrice !== null && { amount: String(p.supplierPrice) }),
+      ...(p.packSize !== null && { packSize: String(p.packSize) }),
+      ...(p.supplierRef && { supplierRef: p.supplierRef }),
     });
   };
 

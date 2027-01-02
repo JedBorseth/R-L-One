@@ -68,23 +68,19 @@ const OptionalEmail = text(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Enter a valid email
 
 const DECIMAL = /^\s*\d+(\.\d+)?\s*$/;
 const OPTIONAL_DECIMAL = /^\s*(\d+(\.\d+)?)?\s*$/;
-/** Says a figure is too much, rather than saving another one in its place. */
 const atMost = (most: number, unit: string) =>
   Schema.makeFilter((figure: string) => !(Number(figure) > most), {
     message: `At most ${most}${unit}`,
   });
 const Weeks = text(OPTIONAL_DECIMAL, "A number of weeks, or blank").check(atMost(104, " weeks"));
 
-/**
- * Why a province or state cannot go with the country typed, when that country is Canada or
- * the US. A supplier abroad keeps its region as typed: we keep no list of other countries'.
- */
+/** A supplier abroad keeps its region as typed: we keep no list of other countries'. */
 export const COUNTRY_CHECK = countryCheck((region, country) =>
   knowsRegionsOf(country) ? regionCountryMismatch(region, country) : null,
 );
 export const CountryCode = text(/^[A-Za-z]{2}$/, "Two letters, like CA or US");
 
-/** What the supplier form edits; strings throughout so every input stays controlled. */
+/** Strings throughout so every input stays controlled. */
 const SupplierFormValues = Schema.Struct({
   code: text(/^[A-Z0-9]{1,10}$/, "1–10 capital letters or digits"),
   name: text(/\S/, "Enter the supplier's name").check(
@@ -191,7 +187,6 @@ const HELP_BOARD: FormHelp = [
   ["Price breaks count", "whether a price break goes by each line's area or by the whole order's."],
 ];
 
-/** The form that adds a supplier, or changes `supplier`. */
 function SupplierForm({
   supplier,
   onSaved,
@@ -435,19 +430,20 @@ interface DialogProps {
   readonly onOpenChange: (open: boolean) => void;
 }
 
-export function NewSupplierDialog({
-  onCreated,
+function SupplierDialog({
+  supplier,
+  onSaved,
   ...dialog
-}: DialogProps & { readonly onCreated?: (supplier: Supplier) => void }) {
+}: DialogProps & { readonly supplier?: Supplier; readonly onSaved: (saved: Supplier) => void }) {
   return (
     <Dialog {...dialog}>
       <WideFormContent>
         {dialog.open && (
           <SupplierForm
-            onSaved={(supplier) => {
+            {...(supplier && { supplier })}
+            onSaved={(saved) => {
               dialog.onOpenChange(false);
-              toast.success(`Supplier ${supplier.code} created`, { description: supplier.name });
-              onCreated?.(supplier);
+              onSaved(saved);
             }}
           />
         )}
@@ -456,23 +452,19 @@ export function NewSupplierDialog({
   );
 }
 
-export function EditSupplierDialog({
-  supplier,
+export const NewSupplierDialog = ({
+  onCreated,
   ...dialog
-}: DialogProps & { readonly supplier: Supplier }) {
-  return (
-    <Dialog {...dialog}>
-      <WideFormContent>
-        {dialog.open && (
-          <SupplierForm
-            supplier={supplier}
-            onSaved={() => {
-              dialog.onOpenChange(false);
-              toast.success(`Supplier ${supplier.code} saved`);
-            }}
-          />
-        )}
-      </WideFormContent>
-    </Dialog>
-  );
-}
+}: DialogProps & { readonly onCreated?: (supplier: Supplier) => void }) => (
+  <SupplierDialog
+    {...dialog}
+    onSaved={(supplier) => {
+      toast.success(`Supplier ${supplier.code} created`, { description: supplier.name });
+      onCreated?.(supplier);
+    }}
+  />
+);
+
+export const EditSupplierDialog = (props: DialogProps & { readonly supplier: Supplier }) => (
+  <SupplierDialog {...props} onSaved={({ code }) => toast.success(`Supplier ${code} saved`)} />
+);

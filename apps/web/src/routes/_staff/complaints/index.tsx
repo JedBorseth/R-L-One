@@ -17,14 +17,12 @@ import { complaintReasonsAtom, complaintsList } from "@/rpc/complaints";
 
 const complaintsSearch = searchParams({
   customer: string,
-  /** Open complaints unless it says otherwise. */
   status: literal(["closed", "all"] as const),
   reason: code,
   from: day,
   to: day,
 });
 
-/** What customers complained about, newest first, with what was done about each. */
 export const Route = createFileRoute("/_staff/complaints/")({
   validateSearch: complaintsSearch,
   component: ComplaintsPage,

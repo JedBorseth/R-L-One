@@ -108,7 +108,6 @@ import {
   STANDING_INSTRUCTIONS_PLACEHOLDER,
 } from "./standing-instructions";
 
-/** What the form checks before it calls `updateCustomer` (the server checks again). */
 const EditCustomerForm = Schema.Struct({
   name: Schema.String.check(
     Schema.makeFilter((s: string) => s.trim() !== "", { message: "Enter a name" }),
@@ -178,7 +177,6 @@ const EditCustomerForm = Schema.Struct({
 type EditCustomerForm = typeof EditCustomerForm.Type;
 const { Text, Area, Select, Tick, Amount, Box } = boxesFor<EditCustomerForm>();
 
-/** What each group's fields do, for the "?" by its title. */
 const HELP = {
   account: [
     ["Status", "an inactive account is greyed out in the list. Nothing is deleted."],
@@ -255,21 +253,16 @@ const HELP = {
   ],
 } as const;
 
-/** Shown to those who may set it. */
 const HELP_HOUSE = [
   "House account",
   "holds RL's own generic items (stock items): any customer can order them, and their stock is Finish stock. Only one account can be the house account, and it never orders.",
 ] as const;
 
-/** Shown to those who may not set them. */
 const HELP_CREDIT = ["Credit status, credit limit and payment terms", "set by Accounts."] as const;
 
 const decodeInput = Schema.decodeUnknownSync(UpdateCustomerInput);
 
-/**
- * "Edit" on a customer's record: the whole account at once, its groups side by side in three
- * columns (two on a tablet, one on a phone). In compact view it fits a laptop's screen.
- */
+/** In compact view it fits a laptop's screen. */
 export function EditCustomerDialog({ customer }: { readonly customer: Customer }) {
   const [open, setOpen] = useState(false);
   return (
@@ -285,11 +278,9 @@ export function EditCustomerDialog({ customer }: { readonly customer: Customer }
   );
 }
 
-/** An account with where it stands in sales, which is a record of its own within it. */
 const withSales = (customer: Customer) => ({ ...customer, ...customer.sales });
 type Account = ReturnType<typeof withSales>;
 
-/** The account as the form holds it. */
 const valuesOf = (account: Account): EditCustomerForm =>
   valuesFrom(EditCustomerForm, account, {
     address: account.addressLines.join("\n"),
@@ -300,9 +291,33 @@ const valuesOf = (account: Account): EditCustomerForm =>
     location: locationText(account.location),
   });
 
-/** What a query has answered, for who may ask it; null until then, and for anyone else. */
+/** Null until it has answered, and for anyone who may not ask. */
 const useIf = <A, E>(allowed: boolean, query: () => Atom.Atom<AsyncResult.AsyncResult<A, E>>) =>
   AsyncResult.getOrElse(useAtomValue(queryIf(allowed, query)), () => null);
+
+const salesCodes = [
+  ["lapsedReasonCode", "lapsed_reason", "Lapsed reason", "Not lapsed"],
+  ["classificationCode", "classification", "Classification", "No classification"],
+  ["areaCode", "area", "Area", "No area"],
+  ["marketCode", "market", "Market", "No market"],
+  ["sectorCode", "sector", "Sector", "No sector"],
+  ["enquirySourceCode", "enquiry_source", "Enquiry source", "No enquiry source"],
+] as const;
+type SalesCodes = (typeof salesCodes)[number];
+
+/** Shown where the table has codes to choose from, or the account carries one. */
+function SalesCode({
+  name,
+  code,
+  table: [table, label, none],
+}: {
+  readonly name: SalesCodes[0];
+  readonly code: string | null;
+  readonly table: readonly [SalesCodes[1], label: string, none: string];
+}) {
+  const { offered, options } = useAccountCodeOptions(table, code, none);
+  return offered && <Select name={name} label={label} options={options} />;
+}
 
 function EditCustomerFields({
   customer,
@@ -315,7 +330,6 @@ function EditCustomerFields({
   const { can, canCall } = useAccess();
   /** Which account is the house account changes how its items sell: setup only. */
   const canSetHouse = can("setup.edit");
-  /** Credit status, credit limit and payment terms are accounting's to set. */
   const canSetCredit = can("credit.edit");
   const suggestion = useIf(canCall("suggestItemPrefix"), () =>
     itemPrefixSuggestionAtom(customer.code),
@@ -324,27 +338,6 @@ function EditCustomerFields({
   const suggestTax = useTaxSuggestion(taxCodes.options);
   const currencies = useCurrencyOptions(customer.currencyCode);
   const deliveryCodes = useDeliveryCodeOptions(customer.deliveryCode);
-  /** Shown where the table has codes to choose from, or the account carries one. */
-  const salesCodes = [
-    [
-      "lapsedReasonCode",
-      "Lapsed reason",
-      useAccountCodeOptions("lapsed_reason", customer.sales.lapsedReasonCode, "Not lapsed"),
-    ],
-    [
-      "classificationCode",
-      "Classification",
-      useAccountCodeOptions("classification", customer.classificationCode, "No classification"),
-    ],
-    ["areaCode", "Area", useAccountCodeOptions("area", customer.areaCode, "No area")],
-    ["marketCode", "Market", useAccountCodeOptions("market", customer.marketCode, "No market")],
-    ["sectorCode", "Sector", useAccountCodeOptions("sector", customer.sectorCode, "No sector")],
-    [
-      "enquirySourceCode",
-      "Enquiry source",
-      useAccountCodeOptions("enquiry_source", customer.enquirySourceCode, "No enquiry source"),
-    ],
-  ] as const;
   const zones = useAccountCodeOptions("zone", customer.zoneCode, "No zone");
   /** The first orders an account put on pro forma prepays; undefined until the setting is read. */
   const prepayDefault = useIf(
@@ -423,7 +416,6 @@ function EditCustomerFields({
     },
   });
   const values = useStore(form.store, (s) => s.values);
-  /** The open follow-ups that would go to the rep chosen. */
   const moving = followUpsToMove({
     tasks: tasks ?? [],
     staff: staff ?? [],
@@ -621,10 +613,9 @@ function EditCustomerFields({
                   label="Stage"
                   options={[{ value: NO_CODE, label: "None" }, ...pipelineStageOptions]}
                 />
-                {salesCodes.map(
-                  ([name, label, { offered, options }]) =>
-                    offered && <Select key={name} name={name} label={label} options={options} />,
-                )}
+                {salesCodes.map(([name, ...rest]) => (
+                  <SalesCode key={name} name={name} code={record[name]} table={rest} />
+                ))}
                 <div className="col-span-2 self-end">
                   <Tick name="noFurtherContact" label="No further contact" className="pb-1.5" />
                 </div>

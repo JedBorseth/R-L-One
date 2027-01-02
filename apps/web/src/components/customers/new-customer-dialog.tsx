@@ -52,7 +52,6 @@ import {
 } from "./record-form";
 import { useMyRepCode } from "./rep-label";
 
-/** What the dialog checks before it calls `createCustomer` (the server checks again). */
 const NewCustomerForm = Schema.Struct({
   code: Schema.String.check(
     Schema.isPattern(/^[A-Z0-9]{1,10}$/, { message: "Use 1–10 letters or digits" }),
@@ -63,7 +62,6 @@ const NewCustomerForm = Schema.Struct({
   ),
   accountType: Schema.Literals(["customer", "prospect"]),
   repCode: Schema.String,
-  /** Where a prospect starts in the sales pipeline; a customer has none. */
   pipelineStage: Schema.String,
   phone: Schema.String,
   email: OptionalEmail,
@@ -75,7 +73,6 @@ const NewCustomerForm = Schema.Struct({
   region: Schema.String,
   country: Schema.String,
   postcode: Schema.String,
-  /** Goods go to the billing address; unticked, the ship-to fields make a delivery address. */
   shipsToBilling: Schema.Boolean,
   shipName: Schema.String,
   shipAddress: AddressText,
@@ -90,7 +87,6 @@ type NewCustomer = typeof NewCustomerForm.Type;
 
 const { Text, Area, Select, Tick, Box } = boxesFor<NewCustomer>({ autoComplete: "off" });
 
-/** Only the parts of an address that were filled in. */
 const addressPayload = (a: Pick<NewCustomer, "address" | "city" | "region" | "postcode">) => {
   const addressLines = linesOf(a.address);
   return {
@@ -107,7 +103,6 @@ const addressPayload = (a: Pick<NewCustomer, "address" | "city" | "region" | "po
 
 const decodeInput = Schema.decodeUnknownSync(CreateCustomerInput);
 
-/** "New customer" in the page header, and the dialog it opens. */
 export function NewCustomerButton({
   onCreated,
 }: {
@@ -126,7 +121,6 @@ export function NewCustomerButton({
   );
 }
 
-/** Creates an account or a prospect. */
 export function NewCustomerDialog({
   open,
   onOpenChange,
@@ -136,7 +130,6 @@ export function NewCustomerDialog({
   readonly open?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
   readonly onCreated: (customer: Customer) => void;
-  /** The button that opens it, which takes the focus back when it closes. */
   readonly trigger?: ReactNode;
 }) {
   return (
@@ -174,7 +167,7 @@ function NewCustomerFields({
   const myRep = useMyRepCode();
   const taxCodes = useTaxCodeOptions();
   const suggestTax = useTaxSuggestion(taxCodes.options);
-  /** The tax code last filled in from the address; "" while none has been. */
+  /** "" while none has been filled in. */
   const suggested = useRef("");
   const currencies = useCurrencyOptions("CAD");
   /** A customer account needs its tax code before its first invoice; a prospect can wait. */
@@ -256,16 +249,14 @@ function NewCustomerFields({
     },
   });
 
-  /** The code Setup > Tax by province has for the billing address as it stands; "" for none. */
   const suggestedNow = useStore(
     form.store,
     ({ values }) => suggestTax({ region: values.region, country: values.country })?.code ?? "",
   );
   /**
-   * The tax code follows the billing address (Setup > Tax by province) until somebody picks one.
-   * The hint under it says so when another one is picked. It follows what is suggested, not the
-   * typing: the tax codes and the province table load after the form opens, and a province typed
-   * before they arrive takes its code when they do.
+   * The tax code follows the billing address until somebody picks one. It follows what is
+   * suggested, not the typing: the tax codes and the province table load after the form opens, and
+   * a province typed before they arrive takes its code when they do.
    */
   useEffect(() => {
     const picked = form.getFieldValue("taxCode");

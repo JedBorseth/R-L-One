@@ -23,11 +23,11 @@ import { unapprovedSpecsCreatedByQuery } from "@/rpc/specs";
 
 const crmSearch = searchParams({
   status: literal(crmTaskStatuses),
-  /** Whose tasks, by staff email; omitted, the viewer's own unless `whose` says everyone. */
+  /** The viewer's own when left out, unless `whose` says everyone. */
   assignedTo: string,
   whose: literal(["everyone"]),
   dueTo: day,
-  /** Only this task, whatever its status: what a notification about a comment on it opens. */
+  /** Whatever its status: what a notification about a comment on it opens. */
   task: number,
 });
 
@@ -38,7 +38,7 @@ export const Route = createFileRoute("/_staff/crm")({
 
 const customerColumn = (
   className: string,
-): Column<Pick<CrmTask, "customerCode" | "customerName">> => ({
+): Column<{ readonly customerCode: string; readonly customerName: string }> => ({
   header: "Customer",
   cell: (r) => (
     <OneLine className={className} text={`${r.customerName} (${r.customerCode})`}>
@@ -52,7 +52,6 @@ const customerColumn = (
   ],
 });
 
-/** A selling value: blank from the server, and left out, without `prices.view`. */
 const potentialColumn: Column<Pick<CrmTask, "potentialValue">> = {
   header: "Potential / yr",
   cell: (r) => money(r.potentialValue),
@@ -117,7 +116,6 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
   },
 ];
 
-/** When a completed task was done and how it went, on a list that has any. */
 const completedColumns: ReadonlyArray<Column<CrmTask>> = [
   {
     header: "Completed",
@@ -154,10 +152,7 @@ const specColumns: ReadonlyArray<Column<SpecSummary>> = [
   potentialColumn,
 ];
 
-/**
- * "My unapproved specs" (OrderlineBOX's My CRM): the unapproved items the person whose tasks
- * are shown created, so they can chase them to approval.
- */
+/** OrderlineBOX's My CRM: items to chase to approval. */
 function UnapprovedSpecs({ email, showMoney }: { email: string; showMoney: boolean }) {
   return (
     <Section
@@ -179,7 +174,6 @@ function UnapprovedSpecs({ email, showMoney }: { email: string; showMoney: boole
   );
 }
 
-/** The tasks, each with its comments, files and history, and Edit and Complete for who may. */
 function TaskTable({
   rows,
   columns,
@@ -229,7 +223,6 @@ function CrmPage() {
     ...(showMoney ? columns : withoutPotential(columns)),
     ...(search.status === "completed" || search.status === "all" ? completedColumns : []),
   ];
-  // The unapproved items sit under the tasks, for staff who may see items.
   const seeItems = canCall("pageSpecs");
   const setSearch = (patch: Partial<typeof search>) =>
     // Changing a filter goes back to the list from the one task a link opened.

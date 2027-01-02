@@ -6,7 +6,7 @@ import { contactsAtom } from "@/rpc/customers";
 
 const NO_CONTACT = "none";
 
-/** One of the customer's contacts, or none. Needs `contacts.view`. */
+/** Needs `contacts.view`. */
 export function CustomerContactSelect({
   customerCode,
   value,
@@ -20,7 +20,6 @@ export function CustomerContactSelect({
   readonly onChange: (contactId: number | null) => void;
   readonly disabled?: boolean | undefined;
   readonly id?: string | undefined;
-  /** What it is called, to a screen reader. */
   readonly label?: string | undefined;
 }) {
   const result = useAtomValue(contactsAtom(customerCode));

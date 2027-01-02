@@ -31,10 +31,6 @@ export const STANDING_INSTRUCTIONS_HINT =
 export const STANDING_INSTRUCTIONS_PLACEHOLDER =
   "e.g. Call 30 minutes before arriving. Dock open 7 to 11 only. Shrink-wrap every pallet.";
 
-/**
- * The customer record's "Standing instructions" panel: its `deliveryInstructions`, editable in
- * place with `sales.edit`.
- */
 export function StandingInstructionsPanel({
   customer,
   canEdit,
@@ -65,10 +61,7 @@ export function StandingInstructionsPanel({
   );
 }
 
-/**
- * The customer's standing instructions as a note on an order, or nothing when there are none.
- * `compact` puts them on one line with a short label (order entry).
- */
+/** `compact` puts them on one line with a short label (order entry). */
 export function StandingInstructionsNote({
   text,
   compact = false,
@@ -104,12 +97,11 @@ export function StandingInstructionsNote({
   );
 }
 
-/** `StandingInstructionsNote` for an account by code, for staff who may read the account. */
+/** For staff who may read the account. */
 export function CustomerStandingInstructions({ code }: { readonly code: string }) {
   return <StandingInstructionsNote text={useStandingInstructions(code)} />;
 }
 
-/** An account's standing instructions; "" while loading, and for staff who may not read it. */
 export function useStandingInstructions(code: string): string {
   const allowed = useAccess().canCall("getCustomer");
   const result = useAtomValue(queryIf(allowed, () => customerAtom(code as CustomerCode)));

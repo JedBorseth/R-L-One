@@ -32,7 +32,6 @@ import {
 import { describeCustomerError, sayCustomerError } from "./customer-meta";
 import { FormDialog, openButton } from "./record-dialogs";
 
-/** What each kind of record is called, one and many. */
 const recordNames: Readonly<
   Record<(typeof customerMergeRecords)[number], readonly [one: string, many: string]>
 > = {
@@ -54,11 +53,7 @@ const recordNames: Readonly<
 
 const decodeMerge = Schema.decodeUnknownSync(MergeCustomersInput);
 
-/**
- * "Merge into…" on a customer entered twice: everything on this account moves to the one that
- * stays. This one is kept, inactive, pointing at it (docs/departures.md, "Duplicate customers
- * are merged").
- */
+/** See docs/departures.md, "Duplicate customers are merged". */
 export function MergeCustomerDialog({ customer }: { readonly customer: Customer }) {
   return (
     <FormDialog
@@ -221,7 +216,6 @@ function MergePreview({
     .render();
 }
 
-/** Under the heading: where a merged account's records went, or which accounts came into this. */
 export function MergedNotice({ customer }: { readonly customer: Customer }) {
   if (customer.mergedInto !== null) {
     return (

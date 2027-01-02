@@ -20,7 +20,6 @@ import { queryIf } from "@/rpc/allowed";
 import { customerAtom, shipToTaxAtom } from "@/rpc/customers";
 import { type CodeOption, useTaxCodeOptions } from "./code-choices";
 
-/** The box every tax warning is shown in. */
 export function TaxNote({
   children,
   className,
@@ -44,11 +43,8 @@ export function TaxNote({
 }
 
 /**
- * For an address in another province, or country, than the customer is billed in, with no tax
- * code of its own: the code its goods will take, from Setup > Tax by province. Warns when Setup
- * has none for the place, so they are taxed at the customer's. For an address with its own code,
- * warns when that is retired or has no rate. Shows nothing while its province or the customer's
- * is blank.
+ * For an address with no tax code of its own, outside the province the customer is billed in: the
+ * code its goods will take. Shows nothing while its province or the customer's is blank.
  */
 export function AddressTaxNote({
   customerCode,
@@ -108,10 +104,7 @@ export function AddressTaxNote({
   );
 }
 
-/**
- * A problem with a tax code at a place (`taxProblems`), in words. `names` puts a code's
- * description beside it.
- */
+/** `names` puts a code's description beside it. */
 export function taxProblemText(
   found: {
     readonly problem: TaxProblem;
@@ -146,8 +139,7 @@ export function taxProblemText(
 }
 
 /**
- * What goods for a customer are taxed at: delivered to `address`, or to the account's own when it
- * is null. Null while it loads, and without the right to see customers.
+ * `address` null: the account's own. Null while it loads, and without the right to see customers.
  */
 export function useShipToTax(
   customerCode: string,
@@ -178,9 +170,8 @@ export function useShipToTax(
 }
 
 /**
- * Warns that goods for a customer would be taxed at a code that does not fit where they go, has
- * no rate, or is missing. Shows nothing when there is nothing to check. A PST-exempt customer's
- * code is a note on its own page (`on="customer"`), not a warning on everything it orders.
+ * A PST-exempt customer's code is a note on its own page (`on="customer"`), not a warning on
+ * everything it orders.
  */
 export function TaxProblemNote({
   customerCode,
@@ -189,7 +180,6 @@ export function TaxProblemNote({
   className,
 }: {
   readonly customerCode: string;
-  /** Null: the account's own address. */
   readonly address: (TaxPlace & { readonly taxCode: string | null }) | null;
   readonly on: "customer" | "order" | "invoice";
   readonly className?: string | undefined;
@@ -222,7 +212,6 @@ export function TaxProblemNote({
   );
 }
 
-/** What is wrong with the codes on a pending invoice's lines (`taxProblem`), and what to do. */
 export const invoiceProblemText = (found: InvoiceTaxProblem): string =>
   found.problem === "no_code" || found.problem === "no_rate"
     ? taxProblemText(found)
@@ -232,7 +221,6 @@ export const invoiceProblemText = (found: InvoiceTaxProblem): string =>
           : "the customer's"
       }.`;
 
-/** Why a pending invoice's tax needs a look (`invoiceTaxWarning`), and what to do about it. */
 export function invoiceTaxText(
   check: InvoiceTaxCheck,
   warning: NonNullable<ReturnType<typeof invoiceTaxWarning>>,

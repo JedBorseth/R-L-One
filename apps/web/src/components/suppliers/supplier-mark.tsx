@@ -1,7 +1,6 @@
 import { FactoryIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/** A small lettered tile (a factory for outworkers) so a long list scans by shape. */
 export function SupplierMark({
   name,
   outworker,

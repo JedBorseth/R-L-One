@@ -17,7 +17,6 @@ import {
 import { describeExit } from "@/lib/errors";
 import { useSave } from "@/lib/use-save";
 
-/** The small button that opens a dialog from a page's or panel's head. */
 export const openButton = (Icon: LucideIcon, text: string) => (
   <Button variant="outline" size="sm" className="h-8">
     <Icon />
@@ -26,9 +25,8 @@ export const openButton = (Icon: LucideIcon, text: string) => (
 );
 
 /**
- * A dialog and the button that opens it, which takes the focus back when it closes. What is in it
- * is made new each time it opens; the head stays as it fades out. It opens itself unless it is
- * given `open`.
+ * What is in it is made new each time it opens; the head stays as it fades out. It opens itself
+ * unless it is given `open`.
  */
 export function FormDialog({
   trigger,
@@ -60,10 +58,8 @@ export function FormDialog({
   );
 }
 
-/** One row of a menu: its picture, its words, what it does and, for a deletion, that it is one. */
 export type MenuRow = readonly [LucideIcon, string, () => unknown, "destructive"?];
 
-/** The "…" on a row or card, and what can be done to it. */
 export function RowMenu({
   label,
   title,
@@ -100,7 +96,7 @@ export function RowMenu({
   );
 }
 
-/** A change made straight from a menu or button, whose answer is a message: `done`, or why not. */
+/** The answer is a message: `done`, or why not. */
 export function useChange<Payload, A, E>(
   atom: Parameters<typeof useSave<Payload, A, E>>[0],
   keys: ReadonlyArray<unknown>,
@@ -117,17 +113,24 @@ export function useChange<Payload, A, E>(
   };
 }
 
+/** Several dialogs of which one is open at a time. */
+export function useDialogs<Name extends string>() {
+  const [shown, show] = useState<Name | null>(null);
+  const opens = (name: Name) => ({
+    open: shown === name,
+    onOpenChange: (open: boolean) => show(open ? name : null),
+  });
+  return { show, opens };
+}
+
 interface Deletion {
-  /** What the question names. */
   readonly name: string;
   readonly hint: string;
-  /** What the message says went. */
   readonly done: string;
   readonly id: number;
   readonly save: Parameters<typeof useSave<{ readonly id: number }, unknown, unknown>>;
 }
 
-/** Edit and Delete on a row, with `more` between them, and the dialog each opens. */
 export function EditOrDelete({
   edit,
   more = false,
@@ -138,22 +141,17 @@ export function EditOrDelete({
   readonly edit: { readonly title: string; readonly hint: string; readonly className: string };
   readonly more?: MenuRow | false;
   readonly remove: Deletion;
-  /** The form "Edit" opens. */
   readonly children: (close: () => void) => ReactNode;
 } & Omit<ComponentProps<typeof RowMenu>, "rows">) {
-  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
-  const opens = (which: "edit" | "delete") => ({
-    open: dialog === which,
-    onOpenChange: (open: boolean) => setDialog(open ? which : null),
-  });
+  const { show, opens } = useDialogs<"edit" | "delete">();
   return (
     <>
       <RowMenu
         {...menu}
         rows={[
-          [PencilIcon, "Edit", () => setDialog("edit")],
+          [PencilIcon, "Edit", () => show("edit")],
           more,
-          [Trash2Icon, "Delete", () => setDialog("delete"), "destructive"],
+          [Trash2Icon, "Delete", () => show("delete"), "destructive"],
         ]}
       />
       <FormDialog {...edit} {...opens("edit")}>

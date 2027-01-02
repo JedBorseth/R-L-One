@@ -17,7 +17,6 @@ import {
   StarIcon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { toast } from "sonner";
 import {
   LocationField,
   LocationText,
@@ -54,12 +53,10 @@ import { AddressTaxNote } from "./tax-warning";
 
 export { restrictionLabels } from "./delivery-restrictions";
 
-/** The tax code select's value for an address with no code of its own. */
 const BY_PROVINCE = "__province";
 
 export const restrictions = Object.keys(restrictionLabels) as Array<DeliveryRestriction>;
 
-/** The restrictions as a form holds them: a tick each. */
 export const RestrictionTicks = {
   trailer_40ft: Schema.Boolean,
   short_vehicle: Schema.Boolean,
@@ -125,7 +122,6 @@ const valuesOf = (a: DeliveryAddress | undefined): AddressForm =>
 
 const taxCodeOf = (chosen: string) => (chosen === BY_PROVINCE ? null : chosen);
 
-/** The fields both create and update send. */
 const fieldsOf = (value: AddressForm) => ({
   ...picked(Struct.omit(value, ["address", ...restrictions])),
   addressLines: linesOf(value.address),
@@ -136,11 +132,6 @@ const fieldsOf = (value: AddressForm) => ({
   deliveryRestrictions: restrictions.filter((r) => value[r]),
 });
 
-/**
- * Add a delivery address to a customer, or (with `address`) change one. Used on the
- * customer's record, and from order entry and the manual invoice, which pick the new address
- * once it is saved.
- */
 export function DeliveryAddressDialog({
   customerCode,
   address,
@@ -184,7 +175,6 @@ export function DeliveryAddressDialog({
   );
 }
 
-/** What goods sent to the address being typed are taxed at. */
 function TaxNote({ customerCode }: { readonly customerCode: CustomerCode }) {
   const country = useValue("country");
   return (
@@ -234,15 +224,13 @@ function AddressFields({
                 ...changes(fieldsOf),
                 ...movedPin(value, base),
                 // One kept as Canadian whatever its state is put right (`valuesOf`).
-                ...(value.country === address.country ? {} : { country: value.country }),
+                ...(value.country !== address.country && { country: value.country }),
               }),
             )
           : create.run(decodeCreate({ customerCode, ...fieldsOf(value) }))
       }
-      onSaved={(saved) => {
-        toast.success(`Address ${saved.number} ${address ? "saved" : "added"}`);
-        onSaved(saved);
-      }}
+      said={(saved) => `Address ${saved.number} ${address ? "saved" : "added"}`}
+      onSaved={onSaved}
       error={create.error ?? update.error}
       onCancel={onDone}
       save={address ? "Save" : "Add address"}
@@ -376,7 +364,6 @@ function AddressFields({
   );
 }
 
-/** Edit, make default, and deactivate or reactivate, on an address card. */
 export function DeliveryAddressActions({
   customerCode,
   address,

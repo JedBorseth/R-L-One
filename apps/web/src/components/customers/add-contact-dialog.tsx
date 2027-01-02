@@ -7,7 +7,6 @@ import {
 import * as Schema from "effect/Schema";
 import { UserPlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { toast } from "sonner";
 import { endOn } from "@/lib/sentence";
 import { useSave } from "@/lib/use-save";
 import {
@@ -45,7 +44,6 @@ const decodeUpdate = Schema.decodeUnknownSync(UpdateContactInput);
 const fullName = (c: { readonly forename: string; readonly surname: string }) =>
   [c.forename, c.surname].join(" ").trim();
 
-/** "Add contact" on a customer's record. */
 export function AddContactDialog({
   customerCode,
   customerName,
@@ -67,7 +65,6 @@ export function AddContactDialog({
   );
 }
 
-/** Edit and delete on a row of the customer's contacts. */
 export function ContactActions({ contact }: { readonly contact: Contact }) {
   const { customerCode } = contact;
   const name = fullName(contact);
@@ -117,10 +114,7 @@ function ContactFields({
           ? update.run(decodeUpdate({ id: contact.id, ...changes(trimmed) }))
           : create.run(decodeCreate({ ...filled(trimmed(value)), customerCode }))
       }
-      onSaved={(saved) => {
-        toast.success(`${fullName(saved)} ${contact ? "saved" : "added"}`);
-        onDone();
-      }}
+      said={(saved) => `${fullName(saved)} ${contact ? "saved" : "added"}`}
       error={create.error ?? update.error}
       onCancel={onDone}
       save={contact ? "Save" : "Add contact"}

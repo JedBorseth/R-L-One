@@ -24,6 +24,7 @@ import {
   taxProblemOptions,
 } from "@/components/customers/customer-meta";
 import { NewCustomerButton } from "@/components/customers/new-customer-dialog";
+import { notLoaded } from "@/components/customers/not-loaded";
 import { titled } from "@/components/customers/record-table";
 import { RepLabel, useRepNames } from "@/components/customers/rep-label";
 import {
@@ -40,7 +41,6 @@ import { type TableSearch, tableSearch } from "@/components/data-table/url-state
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
-import { describeCause } from "@/lib/errors";
 import {
   formatAddressLine,
   formatDate,
@@ -65,9 +65,8 @@ export const Route = createFileRoute("/_staff/customers/")({
   component: CustomersPage,
 });
 
-/** The columns it sorts by: the server also has "Added", which is the order it starts in. */
+/** The server also has "Added", which is the order it starts in. */
 const serverSorts: ReadonlyArray<string> = customerSorts.filter((sort) => sort !== "createdAt");
-/** Those, and the columns sorted here once every row has come. */
 const listSorts: ReadonlySet<string> = new Set([
   ...serverSorts,
   "taxCode",
@@ -189,9 +188,10 @@ function CustomerStats() {
   );
 }
 
+const dash = <span className="text-muted-foreground">—</span>;
+
 const columnHelper = createDataTableColumns<CustomerSummary>();
 
-/** The analysis codes an account is filed under, each a filter with no column of its own. */
 const analysisFilters = [
   { id: "area", label: "Area", field: "areaCode" },
   { id: "classification", label: "Classification", field: "classificationCode" },
@@ -200,7 +200,6 @@ const analysisFilters = [
 ] as const;
 type AnalysisFilter = (typeof analysisFilters)[number]["id"];
 
-/** The choices of one analysis filter: the live codes of its table, then "None". */
 function useAnalysisOptions(kind: AnalysisFilter): ReadonlyArray<FacetOption> {
   const result = useAtomValue(accountCodesAtom(kind));
   const codes = AsyncResult.isSuccess(result) ? result.value : undefined;
@@ -216,7 +215,6 @@ function useAnalysisOptions(kind: AnalysisFilter): ReadonlyArray<FacetOption> {
   );
 }
 
-/** A column that is only its filter. */
 const filterOnly = (label: string, options: ReadonlyArray<FacetOption>) =>
   ({
     header: label,
@@ -225,10 +223,6 @@ const filterOnly = (label: string, options: ReadonlyArray<FacetOption>) =>
     enableHiding: false,
   }) as const;
 
-/**
- * The list's columns; the rep and analysis filters offer the codes in their code tables. On a
- * narrow screen Type is left out first and Address never is (`priority`).
- */
 const makeColumns = (
   reps: ReadonlyArray<FacetOption>,
   analysis: Readonly<Record<AnalysisFilter, ReadonlyArray<FacetOption>>>,
@@ -281,11 +275,7 @@ const makeColumns = (
       }),
       cell: (info) => {
         const stage = info.getValue();
-        return stage ? (
-          <PipelineStageBadge stage={stage} />
-        ) : (
-          <span className="text-muted-foreground">—</span>
-        );
+        return stage ? <PipelineStageBadge stage={stage} /> : dash;
       },
       filterFn: "oneOf",
     }),
@@ -327,7 +317,7 @@ const makeColumns = (
     }),
     columnHelper.accessor("paymentTerms", {
       ...titled("Terms", { priority: 2 }),
-      cell: (info) => info.getValue() || <span className="text-muted-foreground">—</span>,
+      cell: (info) => info.getValue() || dash,
     }),
     columnHelper.accessor("creditLimit", {
       ...titled("Credit limit", { priority: 2 }),
@@ -335,7 +325,7 @@ const makeColumns = (
         info.getValue() > 0 ? (
           <span className="tabular">{formatMoney(info.getValue())}</span>
         ) : (
-          <span className="text-muted-foreground">—</span>
+          dash
         ),
     }),
     // Never shown: each gives the toolbar a filter.
@@ -388,9 +378,8 @@ const makeColumns = (
     }),
   ]);
 
-/** A date of the list, or a dash; with `due`, one already past stands out. */
 function DateOrDash({ on, due = false }: { readonly on: string; readonly due?: boolean }) {
-  if (on === "") return <span className="text-muted-foreground">—</span>;
+  if (on === "") return dash;
   const late = due && on < todayIso();
   return (
     <span
@@ -407,7 +396,6 @@ function DateOrDash({ on, due = false }: { readonly on: string; readonly due?: b
 
 const accountTabs = { all: "Everyone", customer: "Customers", prospect: "Prospects" };
 
-/** Customers, prospects or both: the Type filter, one press away. */
 function AccountTabs({ table }: { readonly table: DataTableInstance<CustomerSummary> }) {
   const type = table.getColumn("accountType");
   const picked = (type?.getFilterValue() as ReadonlyArray<string> | undefined) ?? [];
@@ -498,15 +486,7 @@ function CustomerTable() {
         <DataTableSkeleton columns={6} />
       </Panel>
     ))
-    .onFailure((cause) => (
-      <Panel>
-        <EmptyMessage
-          icon={CircleAlertIcon}
-          title="Couldn't load customers"
-          description={describeCause(cause)}
-        />
-      </Panel>
-    ))
+    .onFailure(notLoaded("customers"))
     .onSuccess(({ rows }) =>
       rows.length === 0 && !filtered ? (
         <Panel>

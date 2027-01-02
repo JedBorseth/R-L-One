@@ -34,13 +34,9 @@ import {
 } from "./code-choices";
 import { onboardingCheckLabels, sayCustomerError } from "./customer-meta";
 import { FormDialog, useChange } from "./record-dialogs";
-import { boxesFor, DialogForm, upperCase } from "./record-form";
+import { boxesFor, DialogForm, dayText, upperCase } from "./record-form";
 
-/**
- * The paperwork before a prospect's first order (go-live questionnaire S3, 2026-12-14): staff
- * record when the new customer form and credit application came in, then convert the
- * prospect when its first purchase order arrives.
- */
+/** What a prospect's first order waits for (go-live questionnaire S3, 2026-12-14). */
 const checks: ReadonlyArray<OnboardingCheck> = ["new_customer_form", "credit_application"];
 
 const receiptOf = (customer: Customer, check: OnboardingCheck) =>
@@ -56,13 +52,11 @@ const ReceiptIcon = ({ received, className }: { received: boolean; className?: s
   return <Icon className={cn(tone, className)} aria-hidden />;
 };
 
-/** Shown for prospects, and for customers once a check or a conversion is on record. */
 export const showOnboarding = (customer: Customer) =>
   customer.accountType === "prospect" ||
   customer.onboarding.convertedAt !== null ||
   missingChecks(customer).length < checks.length;
 
-/** On the Details tab: each check, received or not, and how the account was converted. */
 export function OnboardingPanel({ customer }: { readonly customer: Customer }) {
   const { onboarding } = customer;
   return (
@@ -98,13 +92,12 @@ export function OnboardingPanel({ customer }: { readonly customer: Customer }) {
   );
 }
 
-function CheckRow({
-  customer,
-  check,
-}: {
+interface CheckProps {
   readonly customer: Customer;
   readonly check: OnboardingCheck;
-}) {
+}
+
+function CheckRow({ customer, check }: CheckProps) {
   const receipt = receiptOf(customer, check);
   const record = useChange(
     recordOnboardingCheckMutation,
@@ -140,23 +133,13 @@ function CheckRow({
   );
 }
 
-const CheckForm = Schema.Struct({
-  receivedOn: Schema.String.check(
-    Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Enter the date it came in" }),
-  ),
-});
+const CheckForm = Schema.Struct({ receivedOn: dayText("Enter the date it came in") });
 
 const { Text: CheckText } = boxesFor<typeof CheckForm.Type>();
 
 const decodeCheck = Schema.decodeUnknownSync(RecordOnboardingCheckInput);
 
-function RecordCheckDialog({
-  customer,
-  check,
-}: {
-  readonly customer: Customer;
-  readonly check: OnboardingCheck;
-}) {
+function RecordCheckDialog({ customer, check }: CheckProps) {
   return (
     <FormDialog
       trigger={
@@ -177,11 +160,7 @@ function RecordCheckFields({
   customer,
   check,
   onDone,
-}: {
-  readonly customer: Customer;
-  readonly check: OnboardingCheck;
-  readonly onDone: () => void;
-}) {
+}: CheckProps & { readonly onDone: () => void }) {
   const record = useSave(
     recordOnboardingCheckMutation,
     [customerKeys(customer.code).record],
@@ -216,7 +195,6 @@ const { Text, Select, Tick } = boxesFor<typeof ConvertForm.Type>();
 
 const decodeConvert = Schema.decodeUnknownSync(ConvertProspectInput);
 
-/** "Convert to customer" on a prospect's record, for when its first purchase order arrives. */
 export function ConvertProspectDialog({
   customer,
   onConverted,
@@ -278,12 +256,10 @@ function ConvertFields({
       const newCode = value.newCode.trim();
       const payload = decodeConvert({
         code: customer.code,
-        ...(newCode !== "" && newCode !== customer.code ? { newCode } : {}),
-        ...(value.override ? { overrideMissingChecks: true } : {}),
-        ...(value.taxCode && value.taxCode !== customer.taxCode ? { taxCode: value.taxCode } : {}),
-        ...(value.currencyCode !== customer.currencyCode
-          ? { currencyCode: value.currencyCode }
-          : {}),
+        ...(newCode !== "" && newCode !== customer.code && { newCode }),
+        ...(value.override && { overrideMissingChecks: true }),
+        ...(value.taxCode && value.taxCode !== customer.taxCode && { taxCode: value.taxCode }),
+        ...(value.currencyCode !== customer.currencyCode && { currencyCode: value.currencyCode }),
       });
       const saved = await convert.run(payload);
       if (!saved) return;
@@ -296,7 +272,6 @@ function ConvertFields({
     },
   });
 
-  /** The code Setup > Tax by province has for the billing address, as a new customer starts with. */
   const suggestedNow = suggestTax(customer)?.code ?? "";
   // Only where the account has none: a code somebody chose is kept, and the hint says if it differs.
   useEffect(() => {

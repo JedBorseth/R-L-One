@@ -10,7 +10,7 @@ import {
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { ArrowLeftIcon, CircleAlertIcon, SearchXIcon, ShoppingCartIcon } from "lucide-react";
+import { ArrowLeftIcon, SearchXIcon, ShoppingCartIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, EmptyMessage, Page, Panel, StatusBadge } from "@/components/app/page";
 import { RecordNav } from "@/components/app/record-nav";
@@ -45,6 +45,7 @@ import { DeliveryAddressDialog } from "@/components/customers/delivery-address-d
 import { EditCustomerDialog } from "@/components/customers/edit-customer-dialog";
 import { LogActivityDialog } from "@/components/customers/log-activity-dialog";
 import { MergeCustomerDialog, MergedNotice } from "@/components/customers/merge-customer-dialog";
+import { notLoaded } from "@/components/customers/not-loaded";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { shownIf } from "@/components/customers/shown-if";
 import { StandingInstructionsPanel } from "@/components/customers/standing-instructions";
@@ -55,7 +56,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAccess } from "@/lib/access";
-import { describeCause } from "@/lib/errors";
 import {
   formatDate,
   formatInteger,
@@ -140,15 +140,7 @@ function CustomerRecord({ code }: { readonly code: CustomerCode }) {
   return AsyncResult.builder(result)
     .onInitial(() => <RecordSkeleton />)
     .onErrorTag("CustomerNotFound", () => <NotFound code={code} />)
-    .onFailure((cause) => (
-      <Panel>
-        <EmptyMessage
-          icon={CircleAlertIcon}
-          title="Couldn't load this customer"
-          description={describeCause(cause)}
-        />
-      </Panel>
-    ))
+    .onFailure(notLoaded("this customer"))
     .onSuccess((customer) => <CustomerView customer={customer} />)
     .render();
 }
@@ -209,8 +201,6 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
     content: ReactNode,
     held?: number,
   ): ReadonlyArray<RecordTab> => shownIf(shown, { value, label, content, count: held });
-  // Orders, invoices, specs and prices belong to other areas: their tabs show only to
-  // users who may read them.
   const [firstList, ...otherLists] = [
     ...tab(seeOrders, "orders", "Orders", <OrdersTab result={orders} />, count(orders)),
     ...tab(seeInvoices, "invoices", "Invoices", <InvoicesTab result={invoices} />, count(invoices)),
@@ -364,8 +354,8 @@ function RecordHeader({
 }
 
 /**
- * Order and invoice figures; a list is `null` when the user may not read it, and money shows
- * only with `prices.view`. Without it, the tiles count orders and invoices instead.
+ * A list is null when the user may not read it. Without `prices.view` the tiles count orders and
+ * invoices instead.
  */
 function Highlights({
   orders,
@@ -390,7 +380,6 @@ function Highlights({
   );
   const total = <T,>(rows: ReadonlyArray<T>, worth: (row: T) => number) =>
     rows.reduce((sum, row) => sum + worth(row), 0);
-  /** What the rows come to, or how many there are for someone who may not see money. */
   const figure = <T,>(
     rows: ReadonlyArray<T> | undefined,
     worth: (rows: ReadonlyArray<T>) => number,
@@ -479,9 +468,8 @@ function NotesPanel({ customer: c }: { readonly customer: Customer }) {
 }
 
 /**
- * Bill-to and default ship-to side by side. Goods go to the default delivery address when
- * there is one (what order entry, quote printouts and conversion pick), else to the billing
- * address.
+ * Goods go to the default delivery address when there is one, as order entry, quote printouts and
+ * conversion pick it, else to the billing address.
  */
 function AddressesPanel({
   customer: c,

@@ -2,6 +2,7 @@ import { regionCountryMismatch } from "@rl-one/domain";
 import { useStore } from "@tanstack/react-form";
 import * as Schema from "effect/Schema";
 import { type ComponentProps, type ComponentType, type ReactNode, useState } from "react";
+import { toast } from "sonner";
 import { DialogButtons } from "@/components/dialog-parts";
 import { useAppForm, useFormContext } from "@/components/form";
 import { Refusal } from "@/components/refusal";
@@ -14,7 +15,6 @@ import { NO_CODE } from "./code-choices";
 type AppForm = ReturnType<typeof useAppForm>;
 type Kit = Parameters<Parameters<AppForm["AppField"]>[0]["children"]>[0];
 
-/** The names of a form's fields that hold a `T`. */
 type Named<V, T> = { [K in keyof V]-?: V[K] extends T ? K : never }[keyof V] & string;
 
 export interface Checked<V> {
@@ -46,10 +46,8 @@ interface LooseForm {
   readonly AppField: ComponentType<FieldProps & { readonly children: (field: Kit) => ReactNode }>;
 }
 
-/** The form being drawn, its fields' names and values unchecked. */
 export const useForm = () => useFormContext() as unknown as LooseForm;
 
-/** What a text field of the form being drawn holds. */
 export const useValue = (name: string): string =>
   useStore(useForm().store, (s) => (s.values as Record<string, string>)[name] ?? "");
 
@@ -73,8 +71,8 @@ const boxOf = (kind: BoxKind) =>
     return (
       <AppField
         name={name}
-        {...(validators === undefined ? {} : { validators })}
-        {...(listeners === undefined ? {} : { listeners })}
+        {...(validators !== undefined && { validators })}
+        {...(listeners !== undefined && { listeners })}
       >
         {(field) => {
           const Field = field[kind] as ComponentType<{ readonly label: ReactNode }>;
@@ -99,7 +97,6 @@ const boxes = {
 
 type BoxProps<V, T, F extends BoxKind> = {
   readonly name: Named<V, T>;
-  /** The line under it, when that depends on what it holds. */
   readonly hint?: (value: string) => ReactNode;
 } & FieldRules<V> &
   Parameters<Kit[F]>[0];
@@ -126,7 +123,6 @@ export const boxesFor = <V,>(texts?: { readonly autoComplete: "off" }) =>
     ) => ReactNode;
   };
 
-/** An address's province or state, which sets the form's country and is doubted by its postcode. */
 export function RegionBox({ label }: { readonly label?: string }) {
   const form = useForm();
   const country = useValue("country");
@@ -134,7 +130,7 @@ export function RegionBox({ label }: { readonly label?: string }) {
   return (
     <boxes.Box name="region" validators={regionCheck("country")}>
       <RegionField
-        {...(label === undefined ? {} : { label })}
+        {...(label !== undefined && { label })}
         country={country}
         onCountry={(next) => form.setFieldValue("country", next)}
         postcode={postcode}
@@ -143,7 +139,7 @@ export function RegionBox({ label }: { readonly label?: string }) {
   );
 }
 
-/** A country field's check against the form's province, which is run again as that changes. */
+/** Run again as the form's province changes. */
 export const countryCheck = (
   mismatch: (region: string, country: string) => string | null = regionCountryMismatch,
 ) => {
@@ -152,16 +148,17 @@ export const countryCheck = (
   return { onChangeListenTo: ["region"] as const, onChange: check, onSubmit: check };
 };
 
+export const dayText = (message: string) =>
+  Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message }));
+
 export const OptionalEmail = Schema.String.check(
   Schema.isPattern(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, { message: "Enter a valid email" }),
 );
 
-/** Street lines, one per row. */
 export const AddressText = Schema.String.check(
   Schema.makeFilter((text: string) => linesOf(text).length <= 4, { message: "At most 4 lines" }),
 );
 
-/** The lines of a box with one thing per row. */
 export const linesOf = (text: string) =>
   text
     .split("\n")
@@ -170,17 +167,14 @@ export const linesOf = (text: string) =>
 
 export const upperCase = (text: string) => text.toUpperCase();
 
-/** A drop-down's choices, each value with its label. */
 export const choicesOf = (labels: Readonly<Record<string, string>>) =>
   Object.entries(labels).map(([value, label]) => ({ value, label }));
 
-/** A form's values with no spaces round its texts. */
 export const trimmed = <V extends object>(values: V) =>
   Object.fromEntries(
     Object.entries(values).map(([key, v]) => [key, typeof v === "string" ? v.trim() : v]),
   ) as V;
 
-/** A field holding a code picked from a drop-down, or `NO_CODE`. */
 export const CodeChoice = Schema.String.annotate({ description: "A code, or none" });
 
 /** `trimmed`, a code not picked as null. */
@@ -189,7 +183,6 @@ export const picked = <V extends object>(values: V) =>
     Object.entries(trimmed(values)).map(([key, v]) => [key, v === NO_CODE ? null : v]),
   ) as { [K in keyof V]: V[K] extends string ? V[K] | null : V[K] };
 
-/** What was filled in, or ticked. */
 export const filled = <V extends object>(values: V) =>
   Object.fromEntries(Object.entries(values).filter(([, value]) => value)) as Partial<V>;
 
@@ -224,7 +217,6 @@ export const valuesFrom = <F extends Schema.Struct.Fields, R extends object>(
     ...made,
   }) as Schema.Struct<F>["Type"];
 
-/** A dialog's form: its fields, why its save was refused, and its buttons. */
 export function DialogForm({
   form,
   notice,
@@ -238,7 +230,6 @@ export function DialogForm({
   readonly form: Pick<AppForm, "AppForm" | "SubmitButton"> & { handleSubmit: () => unknown };
   readonly notice?: ReactNode;
   readonly error: string | null;
-  /** Said just above the buttons. */
   readonly foot?: ReactNode;
   readonly onCancel: () => void;
   readonly save: ReactNode;
@@ -279,6 +270,7 @@ export function RecordForm<R extends object, V extends object>({
   schema,
   names,
   onSave,
+  said,
   onSaved,
   ...shell
 }: {
@@ -290,7 +282,9 @@ export function RecordForm<R extends object, V extends object>({
     value: V,
     shared: Pick<ReturnType<typeof useSharedForm<R, V>>, "changes" | "base">,
   ) => Promise<{ readonly value: R } | undefined>;
-  readonly onSaved: (record: R) => void;
+  readonly said: (record: R) => string;
+  /** Closes the form as `onCancel` does when left out. */
+  readonly onSaved?: (record: R) => void;
 } & Omit<ComponentProps<typeof DialogForm>, "form" | "notice">) {
   const [defaultValues] = useState(() => valuesOf(record));
   const form = useAppForm({
@@ -298,8 +292,9 @@ export function RecordForm<R extends object, V extends object>({
     validators: { onChange: Schema.toStandardSchemaV1(schema) },
     onSubmit: async ({ value }) => {
       const saved = await onSave(value, shared);
-      if (saved) onSaved(saved.value);
-      else shared.refused();
+      if (!saved) return shared.refused();
+      toast.success(said(saved.value));
+      (onSaved ?? shell.onCancel)(saved.value);
     },
   });
   const shared = useSharedForm<R, V>(form, { record, valuesOf, ...(names && { names }) });

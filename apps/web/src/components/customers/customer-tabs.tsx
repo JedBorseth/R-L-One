@@ -12,7 +12,6 @@ import type {
 import type { RowData } from "@tanstack/react-table";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
-  CircleAlertIcon,
   ClipboardListIcon,
   MailIcon,
   MapPinIcon,
@@ -35,6 +34,7 @@ import {
   DeliveryAddressActions,
   restrictionLabels,
 } from "@/components/customers/delivery-address-dialog";
+import { notLoaded } from "@/components/customers/not-loaded";
 import { Dash, head, RECORD_ROWS, RecordTable, titled } from "@/components/customers/record-table";
 import { AddressTaxNote } from "@/components/customers/tax-warning";
 import { cellWithNote } from "@/components/data-table/condensed";
@@ -49,7 +49,6 @@ import { OrderStatusBadge } from "@/components/orders/order-status";
 import { AddressPricesButton } from "@/components/prices/address-prices-dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAccess } from "@/lib/access";
-import { describeCause } from "@/lib/errors";
 import {
   formatDate,
   formatDue,
@@ -65,7 +64,6 @@ import {
 import { cn } from "@/lib/utils";
 import { outcomeCodesAtom } from "@/rpc/customers";
 
-/** Render one tab's list result: skeleton, failure message, or the rows. */
 function TabResult<A>({
   result,
   what,
@@ -85,15 +83,7 @@ function TabResult<A>({
     );
   }
   if (AsyncResult.isSuccess(result)) return children(result.value);
-  return (
-    <Panel>
-      <EmptyMessage
-        icon={CircleAlertIcon}
-        title={`Couldn't load ${what}`}
-        description={describeCause(result.cause)}
-      />
-    </Panel>
-  );
+  return notLoaded(what)(result.cause);
 }
 
 type Table<T extends RowData> = Parameters<typeof useDataTable<T>>[0];
@@ -102,7 +92,6 @@ interface ListProps<T extends RowData> {
   readonly title: string;
   readonly describe: (rows: ReadonlyArray<T>) => string;
   readonly action?: ReactNode;
-  /** What the rows are, plural. */
   readonly noun: string;
   readonly columns: Table<T>["columns"];
   readonly rowId: (row: T) => number;
@@ -139,13 +128,10 @@ function ListPanel<T extends RowData>({
 }
 
 interface TabProps<T> {
-  /** Null for someone who may not see them. */
   readonly result: AsyncResult.AsyncResult<ReadonlyArray<T> | null, unknown>;
-  /** The button that adds one. */
   readonly action?: ReactNode;
 }
 
-/** A tab listing what an account has of one thing, or what will show there once it has some. */
 function ListTab<T extends RowData>({
   result,
   what,
@@ -155,9 +141,7 @@ function ListTab<T extends RowData>({
   ...list
 }: {
   readonly what: string;
-  /** The columns shown while it loads. */
   readonly skeleton?: number;
-  /** What its message says while there are none. */
   readonly empty: Omit<ComponentProps<typeof EmptyMessage>, "action">;
   /** Draws more with the panel. */
   readonly around?: (rows: ReadonlyArray<T>, panel: ReactNode) => ReactNode;
@@ -247,10 +231,9 @@ const orderColumns = orderColumnHelper.columns([
   }),
 ]);
 
-/** Order columns hidden from users without `prices.view` (the server sends them null). */
 const orderMoneyHidden = { outstandingValue: false, orderValue: false };
 
-/** Order value in C$ per calendar month over the last 12 months (cancelled orders excluded). */
+/** In C$; cancelled orders left out. */
 export const orderValueByMonth = (orders: ReadonlyArray<SalesOrderSummary>) => {
   const today = todayIso();
   const months = Array.from({ length: 12 }, (_, i) => monthKey(today, i - 11));
@@ -383,13 +366,12 @@ const invoiceColumns = invoiceColumnHelper.columns([
   invoiceColumnHelper.accessor((row) => signedValue(row, row.total), {
     id: "total",
     header: head("Total"),
-    cell: totalCell,
+    cell: (info) => totalCell(info),
     meta: { align: "right" },
     sortFn: "basic",
   }),
 ]);
 
-/** Invoice columns hidden from users without `prices.view` (the server sends them null). */
 const invoiceMoneyHidden = { goodsTotal: false, total: false };
 
 export function InvoicesTab({ result }: TabProps<InvoiceSummary>) {
@@ -481,7 +463,6 @@ const contactColumns = contactColumnHelper.columns([
   contactActions,
 ]);
 
-/** What the contact is sent. */
 const ContactGets = ({ contact: c }: { readonly contact: Contact }) =>
   [
     c.getsInvoices && "Invoices",
@@ -498,10 +479,7 @@ const ContactGets = ({ contact: c }: { readonly contact: Contact }) =>
       ),
   );
 
-/**
- * On a phone, each person's numbers and email one under the other: side by side they are
- * squeezed to a few letters a line.
- */
+/** Side by side on a phone, the numbers and email are squeezed to a few letters a line. */
 const phoneContactColumns = contactColumnHelper.columns([
   contactColumnHelper.accessor((c) => `${c.surname} ${c.forename}`, {
     id: "name",
@@ -607,13 +585,11 @@ const activityColumns = activityColumnHelper.columns([
   }),
 ]);
 
-/** What came of a call, in the words Setup gives its code. */
 function OutcomeName({ code }: { readonly code: string }) {
   const outcomes = useListed(outcomeCodesAtom);
   return <>{outcomes.find((o) => o.code === code)?.description || code}</>;
 }
 
-/** Calls, visits and emails with the account, newest first. */
 export function ContactLogTab({ result, action }: TabProps<CustomerActivity>) {
   return (
     <ListTab
@@ -636,11 +612,6 @@ export function ContactLogTab({ result, action }: TabProps<CustomerActivity>) {
   );
 }
 
-/**
- * The account's delivery addresses, deactivated ones last and greyed. `addAddress` is the
- * "Add address" button, absent for staff who may not add one; `canEdit` shows each card's
- * actions.
- */
 export function AddressesTab({
   result,
   customerCode,
@@ -703,7 +674,6 @@ interface Tag {
   readonly warns?: boolean;
 }
 
-/** What is set on the address itself, in the order its card shows it. */
 const addressTags = (a: DeliveryAddress) => {
   const tags: ReadonlyArray<Tag | "" | false | null> = [
     a.taxCode && { text: `Tax ${a.taxCode}` },

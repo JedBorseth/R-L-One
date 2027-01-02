@@ -21,7 +21,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { ComplaintDialog, LinkedNo, LinkedStatus } from "@/components/complaints/complaints";
-import { useChange } from "@/components/customers/record-dialogs";
+import { useChange, useDialogs } from "@/components/customers/record-dialogs";
 import { shownIf } from "@/components/customers/shown-if";
 import { type Column, DataTable } from "@/components/data-table";
 import { StartReturnButton } from "@/components/despatch/start-return";
@@ -87,11 +87,8 @@ function ComplaintView({ complaint: c }: { readonly complaint: Complaint }) {
   const { canCall } = useAccess();
   const mayEdit = canCall("updateComplaint");
   const update = useChange(updateComplaintAtom, [complaintsKey]);
-  const [dialog, setDialog] = useState<"edit" | "close" | null>(null);
-  const dialogProps = (name: "edit" | "close") => ({
-    open: dialog === name,
-    onOpenChange: (open: boolean) => setDialog(open ? name : null),
-  });
+  const { show, opens } = useDialogs<"edit" | "close">();
+  const closing = opens("close");
   const reopen = () =>
     update(
       { complaintNo: c.complaintNo, status: "open" },
@@ -109,12 +106,12 @@ function ComplaintView({ complaint: c }: { readonly complaint: Complaint }) {
       actions={
         mayEdit && (
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setDialog("edit")}>
+            <Button variant="outline" onClick={() => show("edit")}>
               <PencilIcon />
               Edit
             </Button>
             {c.status === "open" ? (
-              <Button onClick={() => setDialog("close")}>
+              <Button onClick={() => show("close")}>
                 <CheckIcon />
                 Close complaint
               </Button>
@@ -128,10 +125,8 @@ function ComplaintView({ complaint: c }: { readonly complaint: Complaint }) {
         )
       }
     >
-      {mayEdit && <ComplaintDialog complaint={c} {...dialogProps("edit")} />}
-      {mayEdit && dialog === "close" && (
-        <CloseComplaintDialog complaint={c} {...dialogProps("close")} />
-      )}
+      {mayEdit && <ComplaintDialog complaint={c} {...opens("edit")} />}
+      {mayEdit && closing.open && <CloseComplaintDialog complaint={c} {...closing} />}
       <RecordTabs
         kind="complaint"
         recordKey={c.complaintNo}
@@ -176,7 +171,6 @@ function ComplaintView({ complaint: c }: { readonly complaint: Complaint }) {
   );
 }
 
-/** The return, redo and credit note that answered the complaint. */
 function LinkedRecords({ complaint: c }: { readonly complaint: Complaint }) {
   const { can, canCall } = useAccess();
   const mayLink = canCall("linkComplaint");
@@ -262,10 +256,7 @@ function LinkedRecords({ complaint: c }: { readonly complaint: Complaint }) {
   );
 }
 
-/**
- * Returns recorded on the complaint's BOL (or its order) that nobody has linked: most often the
- * goods complained about, so they are offered instead of looked up.
- */
+/** Most often the goods complained about, so they are offered instead of looked up. */
 function ReturnsToLink({
   complaint: c,
   onLink,
@@ -307,10 +298,7 @@ function ReturnsToLink({
   );
 }
 
-/**
- * Starts the order that makes it again: the lines of the order complained about (or the one its
- * BOL shipped), linked to the complaint when it is entered.
- */
+/** The lines of the order complained about, or of the one its BOL shipped. */
 function RedoOrderButton({ complaint: c }: { readonly complaint: Complaint }) {
   const { canCall } = useAccess();
   const allowed = canCall("enterSalesOrder");

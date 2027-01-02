@@ -19,11 +19,9 @@ const SupplierPriceDialog = openedLater(() =>
   import("@/components/estimating/supplier-price-dialog").then((m) => m.SupplierPriceDialog),
 );
 
-/** An area band, as a heading: "0–1,000 ft²". */
 const bandLabel = (b: { readonly fromFt2: number; readonly toFt2: number }) =>
   `${qty(b.fromFt2)}–${qty(b.toFt2)} ft²`;
 
-/** Every area band the grades are priced in, smallest first: a column each. */
 const bandsOf = (rows: ReadonlyArray<SupplierMaterial>) => {
   const bands = new Map(rows.flatMap((m) => m.bands).map((b) => [bandLabel(b), b]));
   return [...bands].sort(([, a], [, b]) => a.fromFt2 - b.fromFt2 || a.toFt2 - b.toFt2);
@@ -71,7 +69,6 @@ const priceColumns = (
   }),
 ];
 
-/** Board grades this supplier sells, with their area price bands. */
 export function BoardPrices({ code }: { readonly code: string }) {
   const atom = supplierMaterialsAtom({ supplierCode: code, includeInactive: true });
   // undefined: closed; null: adding a grade; a row: editing it.

@@ -1,7 +1,6 @@
 import { regionToSave, type SupplierAddress } from "@rl-one/domain";
 import * as Schema from "effect/Schema";
 import { MapPinPlusIcon } from "lucide-react";
-import { toast } from "sonner";
 import { EditOrDelete, FormDialog, openButton } from "@/components/customers/record-dialogs";
 import {
   boxesFor,
@@ -47,7 +46,6 @@ const { Text, Area, Tick, Box } = boxesFor<AddressForm>({ autoComplete: "off" })
 
 const addressLabel = (a: SupplierAddress) => `${a.number} · ${a.name || "Unnamed"}`;
 
-/** "Add address" on a supplier's page: a numbered order or collection address. */
 export function AddSupplierAddressDialog({
   supplierCode,
   supplierName,
@@ -55,7 +53,7 @@ export function AddSupplierAddressDialog({
 }: {
   readonly supplierCode: string;
   readonly supplierName: string;
-  /** The supplier's own country: a new address starts in it. */
+  /** A new address starts in it. */
   readonly supplierCountry: string;
 }) {
   return (
@@ -76,7 +74,6 @@ export function AddSupplierAddressDialog({
   );
 }
 
-/** Edit and delete on one of the supplier's addresses. */
 export function SupplierAddressActions({ address }: { readonly address: SupplierAddress }) {
   const { supplierCode, number } = address;
   const label = addressLabel(address);
@@ -143,10 +140,7 @@ function AddressFields({
             })
           : create.run({ supplierCode, ...fieldsOf(value) })
       }
-      onSaved={(saved) => {
-        toast.success(`Address ${saved.number} ${address ? "saved" : "added"}`);
-        onDone();
-      }}
+      said={(saved) => `Address ${saved.number} ${address ? "saved" : "added"}`}
       error={create.error ?? update.error}
       onCancel={onDone}
       save={address ? "Save" : "Add address"}

@@ -12,7 +12,6 @@ import { sayCustomerError } from "./customer-meta";
 import { FormDialog } from "./record-dialogs";
 import { boxesFor, DialogForm } from "./record-form";
 
-/** What the dialog checks before it calls `renameCustomer` (the server checks again). */
 const ChangeCodeForm = Schema.Struct({
   newCode: Schema.String.check(
     Schema.isPattern(/^[A-Z0-9]{1,10}$/, { message: "Use 1–10 letters or digits" }),
@@ -22,9 +21,8 @@ const ChangeCodeForm = Schema.Struct({
 const decodeRename = Schema.decodeUnknownSync(RenameCustomerInput);
 
 /**
- * "Change code" beside the code on a customer's record: for a code keyed wrong. The old system
- * deletes the account and keys it again; here the account keeps everything and takes the new
- * code (docs/departures.md, "Account codes can change").
+ * For a code keyed wrong. The old system deletes the account and keys it again; here it keeps
+ * everything (docs/departures.md, "Account codes can change").
  */
 export function ChangeCodeDialog({ customer }: { readonly customer: Customer }) {
   return (

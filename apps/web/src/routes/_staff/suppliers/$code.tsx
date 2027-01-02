@@ -149,7 +149,6 @@ function SupplierContent({ code }: { readonly code: string }) {
 function SupplierView({ supplier }: { readonly supplier: Supplier }) {
   const { can, canCall } = useAccess();
   const { buying } = useCadRates();
-  // Board and product prices are supplier prices: costs.
   const showPrices = canCall("listSupplierMaterials") && can("costs.view");
   const showPartPrices = canCall("listSupplierPartPrices") && can("costs.view");
   const [editing, setEditing] = useState(false);
@@ -377,7 +376,6 @@ function Metric({
   );
 }
 
-/** Purchase orders shown at a time. */
 const ORDER_ROWS = 10;
 
 function OrdersTable({
@@ -477,6 +475,27 @@ function ContactsPanel({
   );
 }
 
+const reachColumn = <T,>(
+  header: string,
+  kind: "tel" | "mailto",
+  read: (row: T) => string | null | undefined,
+  more?: Pick<Column<T>, "priority">,
+): Column<T> => ({
+  header,
+  cell: (row) => {
+    const value = read(row);
+    if (!value) return <OneLine />;
+    if (kind === "tel") return <PhoneNumber value={value} />;
+    return (
+      <a href={`${kind}:${value}`} className="tabular underline-offset-4 hover:underline">
+        {value}
+      </a>
+    );
+  },
+  sort: read,
+  ...more,
+});
+
 const contactColumns = (
   contacts: ReadonlyArray<SupplierContact>,
   canEdit: boolean,
@@ -512,48 +531,18 @@ const contactColumns = (
       </span>
     ),
   },
-  {
-    header: "Phone",
-    cell: (c) => <ContactLink kind="tel" value={c.phone} />,
-    sort: (c) => c.phone,
-  },
-  {
-    header: "Mobile",
-    priority: 1,
-    cell: (c) => <ContactLink kind="tel" value={c.mobile} />,
-    sort: (c) => c.mobile,
-  },
+  reachColumn("Phone", "tel", (c) => c.phone),
+  reachColumn("Mobile", "tel", (c) => c.mobile, { priority: 1 }),
   ...shownIf<Column<SupplierContact>>(
     contacts.some((c) => c.fax),
     { header: "Fax", priority: 3, cell: (c) => <OneLine text={c.fax} />, sort: (c) => c.fax },
   ),
-  {
-    header: "Email",
-    cell: (c) => <ContactLink kind="mailto" value={c.email} />,
-    sort: (c) => c.email,
-  },
+  reachColumn("Email", "mailto", (c) => c.email),
   ...shownIf<Column<SupplierContact>>(canEdit, {
     header: "",
     cell: (c) => <SupplierContactActions contact={c} />,
   }),
 ];
-
-/** A number to call or an address to write to; a dash for none. */
-function ContactLink({
-  kind,
-  value,
-}: {
-  readonly kind: "tel" | "mailto";
-  readonly value: string | null | undefined;
-}) {
-  if (!value) return <OneLine />;
-  if (kind === "tel") return <PhoneNumber value={value} />;
-  return (
-    <a href={`${kind}:${value}`} className="tabular underline-offset-4 hover:underline">
-      {value}
-    </a>
-  );
-}
 
 function AddressesPanel({
   supplier,
@@ -621,12 +610,7 @@ const addressColumns = (canEdit: boolean): ReadonlyArray<Column<SupplierAddress>
     cell: (a) => <address className="not-italic">{addressText(a) || "—"}</address>,
     sort: addressText,
   },
-  {
-    header: "Phone",
-    priority: 1,
-    cell: (a) => <ContactLink kind="tel" value={a.phone} />,
-    sort: (a) => a.phone,
-  },
+  reachColumn("Phone", "tel", (a) => a.phone, { priority: 1 }),
   {
     header: "Status",
     cell: (a) => <ActiveBadge active={a.active} />,
@@ -638,56 +622,56 @@ const addressColumns = (canEdit: boolean): ReadonlyArray<Column<SupplierAddress>
   }),
 ];
 
-function DetailsPanel({ supplier }: { readonly supplier: Supplier }) {
-  const address = [...supplier.addressLines, ...formatPlace(supplier)];
-  const currency = useCadRates().buying(supplier);
+function DetailsPanel({ supplier: s }: { readonly supplier: Supplier }) {
+  const address = [...s.addressLines, ...formatPlace(s)];
+  const currency = useCadRates().buying(s);
+  const code = (value: string | null) => value && <Code>{value}</Code>;
+  const premium =
+    s.boardSmallOrderPremium === null
+      ? ""
+      : ` (${formatMoneyIn(s.boardSmallOrderPremium, currency)} under it)`;
+  const leadTime =
+    s.boardLeadDays === null ? "" : `, ${formatNumber(s.boardLeadDays)} days' lead time`;
+  const details: ReadonlyArray<readonly [label: string, value: ReactNode]> = [
+    ["Phone", s.phone && <PhoneNumber value={s.phone} />],
+    ["Fax", s.fax],
+    [
+      "Email",
+      s.email && (
+        <a href={`mailto:${s.email}`} className="hover:underline">
+          {s.email}
+        </a>
+      ),
+    ],
+    ["PO email", s.poEmail],
+    ["Currency", code(s.currencyCode)],
+    ["Tax code", code(s.taxCode)],
+    ["Buyer", code(s.buyerCode)],
+    ["Home or import", s.homeImport === "import" ? "Import" : "Home"],
+    ["Default nominal", s.defaultNominal],
+    ["Payment terms", s.paymentTerms],
+    ["Main contact", s.mainContactName],
+    [
+      "Board orders",
+      `${formatNumber(s.boardMinMsf)} MSF minimum${premium}, ships ±${formatNumber(s.boardTolerancePct)}%${leadTime}${s.boardBreaksPerOrder ? ", price breaks on the whole order" : ""}`,
+    ],
+    [
+      "Stock sheet cover",
+      `Order ${formatNumber(s.boardCoverWeeks ?? DEFAULT_COVER_WEEKS)} weeks, at most ${formatNumber(s.boardMaxCoverWeeks ?? DEFAULT_MAX_COVER_WEEKS)}`,
+    ],
+    ["Added", formatDate(s.createdAt)],
+  ];
   return (
     <Panel title="Details">
       <dl className="divide-border/70 divide-y text-sm">
-        <Detail label="Phone">
-          {supplier.phone ? <PhoneNumber value={supplier.phone} /> : null}
-        </Detail>
-        <Detail label="Fax">{supplier.fax || null}</Detail>
-        <Detail label="Email">
-          {supplier.email ? (
-            <a href={`mailto:${supplier.email}`} className="hover:underline">
-              {supplier.email}
-            </a>
-          ) : null}
-        </Detail>
-        <Detail label="PO email">{supplier.poEmail || null}</Detail>
-        <Detail label="Currency">
-          <Code>{supplier.currencyCode}</Code>
-        </Detail>
-        <Detail label="Tax code">
-          {supplier.taxCode ? <Code>{supplier.taxCode}</Code> : null}
-        </Detail>
-        <Detail label="Buyer">
-          {supplier.buyerCode ? <Code>{supplier.buyerCode}</Code> : null}
-        </Detail>
-        <Detail label="Home or import">
-          {supplier.homeImport === "import" ? "Import" : "Home"}
-        </Detail>
-        <Detail label="Default nominal">{supplier.defaultNominal || null}</Detail>
-        <Detail label="Payment terms">{supplier.paymentTerms || null}</Detail>
-        <Detail label="Main contact">{supplier.mainContactName}</Detail>
-        <Detail label="Board orders">
-          {`${formatNumber(supplier.boardMinMsf)} MSF minimum${
-            supplier.boardSmallOrderPremium === null
-              ? ""
-              : ` (${formatMoneyIn(supplier.boardSmallOrderPremium, currency)} under it)`
-          }, ships ±${formatNumber(supplier.boardTolerancePct)}%${
-            supplier.boardLeadDays === null
-              ? ""
-              : `, ${formatNumber(supplier.boardLeadDays)} days' lead time`
-          }${supplier.boardBreaksPerOrder ? ", price breaks on the whole order" : ""}`}
-        </Detail>
-        <Detail label="Stock sheet cover">
-          {`Order ${formatNumber(supplier.boardCoverWeeks ?? DEFAULT_COVER_WEEKS)} weeks, at most ${formatNumber(
-            supplier.boardMaxCoverWeeks ?? DEFAULT_MAX_COVER_WEEKS,
-          )}`}
-        </Detail>
-        <Detail label="Added">{formatDate(supplier.createdAt)}</Detail>
+        {details.map(([label, value]) => (
+          <div key={label} className="flex items-center justify-between gap-4 py-2 first:pt-0">
+            <dt className="text-muted-foreground shrink-0">{label}</dt>
+            <dd className="min-w-0 truncate text-right">
+              {value || <span className="text-muted-foreground/60">—</span>}
+            </dd>
+          </div>
+        ))}
       </dl>
       <div className="mt-5">
         <div className="text-muted-foreground mb-1.5 text-xs font-medium">Address</div>
@@ -702,16 +686,5 @@ function DetailsPanel({ supplier }: { readonly supplier: Supplier }) {
         )}
       </div>
     </Panel>
-  );
-}
-
-function Detail({ label, children }: { readonly label: string; readonly children: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-4 py-2 first:pt-0">
-      <dt className="text-muted-foreground shrink-0">{label}</dt>
-      <dd className="min-w-0 truncate text-right">
-        {children ?? <span className="text-muted-foreground/60">—</span>}
-      </dd>
-    </div>
   );
 }

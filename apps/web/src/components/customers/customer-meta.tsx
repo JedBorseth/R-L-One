@@ -22,7 +22,6 @@ interface Hinted extends Look {
   readonly hint: string;
 }
 
-/** The choices of a filter, as they read on screen. */
 const optionsOf = <K extends string>(
   values: ReadonlyArray<K>,
   meta: Readonly<Record<K, Look>>,
@@ -30,7 +29,6 @@ const optionsOf = <K extends string>(
 
 const badge = ({ tone, label }: Look) => <StatusBadge tone={tone}>{label}</StatusBadge>;
 
-/** How each credit status reads on screen. */
 export const creditStatusMeta: Record<CreditStatus, Hinted> = {
   clear: { label: "Clear", tone: "success", hint: "Trading normally" },
   refer: { label: "Refer", tone: "warning", hint: "Check with accounts before accepting orders" },
@@ -44,11 +42,9 @@ export const creditStatusMeta: Record<CreditStatus, Hinted> = {
   on_stop: { label: "On stop", tone: "critical", hint: "Orders and shipping are refused" },
 };
 
-/** "its first 2 orders", or "every order". */
 const prepaidOrders = (n: number | null) =>
   n === null ? "every order" : n === 1 ? "its first order" : `its first ${n} orders`;
 
-/** What an account's credit status means for it: which orders a pro forma account pays for first. */
 export const creditStatusHint = (
   customer: Pick<Customer, "creditStatus" | "prepayOrders" | "prepaysNextOrder">,
 ) =>
@@ -62,7 +58,6 @@ export const creditStatusHint = (
 
 export const creditStatuses = Object.keys(creditStatusMeta) as ReadonlyArray<CreditStatus>;
 
-/** The problems a customer's tax code can have (`CustomerSummary.taxProblem`), as a filter. */
 export const taxProblemOptions: ReadonlyArray<{
   readonly value: TaxProblem;
   readonly label: string;
@@ -84,7 +79,6 @@ export const accountTypeMeta: Record<CustomerAccountType, Look> = {
 
 export const accountTypeOptions = optionsOf(["customer", "prospect"], accountTypeMeta);
 
-/** How each pipeline stage reads on screen, in pipeline order. */
 export const pipelineStageMeta: Record<PipelineStage, Hinted> = {
   lead: { label: "Lead", tone: "neutral", hint: "Worth contacting; not yet talking about work" },
   qualified: { label: "Qualified", tone: "info", hint: "Has work RL could make" },
@@ -105,13 +99,10 @@ export const CreditStatusBadge = ({ status }: { readonly status: CreditStatus })
 export const AccountTypeBadge = ({ type }: { readonly type: CustomerAccountType }) =>
   badge(accountTypeMeta[type]);
 
-/**
- * Marks a cash account wherever staff take or handle its orders. What a cash account
- * changes (pay before despatch?) is still open (go-live questionnaire A14).
- */
+/** What a cash account changes (pay before despatch?) is still open (go-live questionnaire A14). */
 export const CashAccountBadge = () => badge({ tone: "warning", label: "Cash account" });
 
-/** Marks the house account: it holds RL's own generic items, which any customer orders. */
+/** It holds RL's own generic items, which any customer orders. */
 export const HouseAccountBadge = () => badge({ tone: "info", label: "House account" });
 
 export const onboardingCheckLabels: Record<OnboardingCheck, string> = {
@@ -119,11 +110,9 @@ export const onboardingCheckLabels: Record<OnboardingCheck, string> = {
   credit_application: "Credit application",
 };
 
-/** The tagged error a failed mutation carries, if it failed with one. */
 export const failureOf = <A, E>(exit: Exit.Exit<A, E>): E | undefined =>
   Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined;
 
-/** Friendly wording for reference-table fields named in `UnknownReference`. */
 const fieldLabels: Record<string, string> = {
   repCode: "rep",
   areaCode: "area",
@@ -141,7 +130,6 @@ const fieldLabels: Record<string, string> = {
   outcomeCode: "outcome",
 };
 
-/** A sentence for the tagged errors the customer RPCs return. */
 export const describeCustomerError = (error: unknown): string =>
   describeError(error, {
     CustomerCodeTaken: () => "That account code is already taken",
@@ -158,6 +146,5 @@ export const describeCustomerError = (error: unknown): string =>
     NotFound: (e) => `That ${entityName(e.entity)} no longer exists`,
   });
 
-/** A refused save in those words, for `useSave`. */
 export const sayCustomerError = (exit: Exit.Exit<unknown, unknown>) =>
   describeCustomerError(failureOf(exit));

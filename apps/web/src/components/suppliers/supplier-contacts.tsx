@@ -5,7 +5,6 @@ import {
 } from "@rl-one/domain";
 import * as Schema from "effect/Schema";
 import { StarIcon, UserPlusIcon } from "lucide-react";
-import { toast } from "sonner";
 import {
   EditOrDelete,
   FormDialog,
@@ -56,7 +55,6 @@ export const contactName = (c: {
   readonly surname: string;
 }) => [c.salutation, c.forename, c.surname].filter(Boolean).join(" ");
 
-/** "Add contact" on a supplier's page. */
 export function AddSupplierContactDialog({
   supplierCode,
   supplierName,
@@ -64,7 +62,7 @@ export function AddSupplierContactDialog({
 }: {
   readonly supplierCode: string;
   readonly supplierName: string;
-  /** The supplier has no contacts yet: the new one starts as the main contact. */
+  /** The new one starts as the main contact. */
   readonly firstContact: boolean;
 }) {
   return (
@@ -81,7 +79,6 @@ export function AddSupplierContactDialog({
   );
 }
 
-/** Edit, make main and delete on a row of the supplier's contacts. */
 export function SupplierContactActions({ contact }: { readonly contact: SupplierContact }) {
   const { id, supplierCode, isMain } = contact;
   const keys = [supplierKey(supplierCode)];
@@ -140,10 +137,7 @@ function ContactFields({
           ? update.run(decodeUpdate({ id: contact.id, ...changes(trimmed) }))
           : create.run(decodeCreate({ ...filled(trimmed(value)), supplierCode }))
       }
-      onSaved={(saved) => {
-        toast.success(`${contactName(saved)} ${contact ? "saved" : "added"}`);
-        onDone();
-      }}
+      said={(saved) => `${contactName(saved)} ${contact ? "saved" : "added"}`}
       error={create.error ?? update.error}
       onCancel={onDone}
       save={contact ? "Save" : "Add contact"}

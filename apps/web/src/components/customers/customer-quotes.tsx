@@ -2,10 +2,11 @@ import { useAtomValue } from "@effect/atom-react";
 import type { QuoteSummary } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CalculatorIcon, CircleAlertIcon, PlusIcon, PrinterIcon } from "lucide-react";
+import { CalculatorIcon, PlusIcon, PrinterIcon } from "lucide-react";
 import { useContext, useMemo, useState } from "react";
 import { AiUncheckedBadge } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Panel } from "@/components/app/page";
+import { notLoaded } from "@/components/customers/not-loaded";
 import { RECORD_ROWS, RecordTable, titled } from "@/components/customers/record-table";
 import { useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
@@ -37,15 +38,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { describeCause } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { customerQuotesQuery } from "@/rpc/quote-workflow";
 
-/** Open quotes: drafts and quotes sent and not yet won or lost. */
 const isOpen = (q: QuoteSummary) => q.status === "draft" || q.status === "sent";
 
-/** Ticked to start with: the open quotes that can go to the customer. */
 const startPicked = (quotes: ReadonlyArray<QuoteSummary>) =>
   new Set(
     quotes
@@ -65,7 +63,7 @@ const cutShort = (text: string, className: string) =>
     dash
   );
 
-/** `held` with `no` in it, or not; the other way round from now when `on` is left out. */
+/** The other way round from now when `on` is left out. */
 const withNo = (held: ReadonlySet<number>, no: number, on = !held.has(no)) => {
   const next = new Set(held);
   if (on) next.add(no);
@@ -73,7 +71,6 @@ const withNo = (held: ReadonlySet<number>, no: number, on = !held.has(no)) => {
   return next;
 };
 
-/** The title, then what the quote worked out (style, size, board), on one line with it. */
 function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
   const { noun } = useContext(OpenPricesContext);
   const title = q.title || "Untitled";
@@ -216,12 +213,6 @@ const columns = columnHelper.columns([
   }),
 ]);
 
-/**
- * The customer's quotes, newest first, on the customer record: one line each, with the price at
- * its smallest quantity as in the quotes list, and the others under it when it is opened. For
- * staff who print customer copies, each can be ticked (the open ones that can go to the customer start ticked) and
- * **Print together** puts the ticked quotes on one customer's copy (`/quotes/print`).
- */
 export function CustomerQuotes({ code }: { readonly code: string }) {
   const result = useAtomValue(customerQuotesQuery(code));
   return AsyncResult.builder(result)
@@ -230,15 +221,7 @@ export function CustomerQuotes({ code }: { readonly code: string }) {
         <Skeleton className="h-40" />
       </Panel>
     ))
-    .onFailure((cause) => (
-      <Panel>
-        <EmptyMessage
-          icon={CircleAlertIcon}
-          title="Couldn't load the quotes"
-          description={describeCause(cause)}
-        />
-      </Panel>
-    ))
+    .onFailure(notLoaded("the quotes"))
     .onSuccess((quotes) => <QuotesContent code={code} quotes={quotes} />)
     .render();
 }
