@@ -47,6 +47,8 @@ const serverContext = Effect.gen(function* () {
 });
 
 suite("styles, flutes and spec costing", (it) => {
+  const test = it.rolledBack;
+
   it("keeps a flute's board flutes, take-up and end cell difference", function* () {
     const code = code6();
     const typed = {
@@ -61,7 +63,8 @@ suite("styles, flutes and spec costing", (it) => {
     expect(kept).toMatchObject({ boardFlutes: ["B", "C"], takeUp: 1.43, stackHeight: 150 });
   });
 
-  it("stores a style's flags, components and route conditions, and clones it", function* () {
+  // Undone: a live style that says "RSC" is one another file's converted quote would take.
+  test("stores a style's flags, components and route conditions, and clones it", function* () {
     const machine = yield* fixtures.machine();
     const centre = yield* fixtures.referenceCode("cost_centre", "ZZC");
     const glued = {

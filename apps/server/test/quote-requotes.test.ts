@@ -27,11 +27,28 @@ const setApproval = (rules: object = {}) => approvalRules({ minMarginPct: 20, ..
 const oneTime = (quote: Quote) =>
   (quote.results as unknown as CalcResult).oneTime.map((c) => [c.kind, c.amount, c.status]);
 
-/** A free-form quote costed by hand, with a die and plates billed once. */
-const withTooling = (customerCode: CustomerCode) =>
+/** What the die and the plates are each billed at on a quote. */
+const billed = (quote: Quote) => oneTime(quote).map(([, amount]) => amount);
+
+/** The die and plates, once an order has paid for them. */
+const PAID = [
+  ["die", 0, "paid"],
+  ["plates", 0, "paid"],
+];
+
+/** Works out a new version of a quote, at the prices it was sent with. */
+const requoted = (quote: number | Quote) => requoteQuote(quote, "pricing", { prices: "as_sent" });
+
+/**
+ * A free-form quote costed by hand, with a die and plates billed once, that has been sent. Gives
+ * `order`, which orders the 500 it quotes.
+ */
+const sentWithTooling = (customerCode?: CustomerCode) =>
   Effect.gen(function* () {
-    const made = yield* newQuote("custom", { customerCode });
-    return yield* saveQuote(made, {
+    const made = yield* newQuote("custom", {
+      customerCode: customerCode ?? (yield* fixtures.customer()),
+    });
+    const quote = yield* saveQuote(made, {
       title: "ZZ sleeve",
       inputs: {
         ...(made.inputs as object),
@@ -47,109 +64,88 @@ const withTooling = (customerCode: CustomerCode) =>
       },
       priceOverrides: { "500": 3 },
     });
+    yield* markQuote(quote, "sent");
+    const { seq } = quote.breaks.find((b) => b.quantity === 500)!;
+    return { quote, quoteNo: quote.quoteNo, order: { order: { breakSeq: seq } } };
   });
-
-const newCustomer = Effect.suspend(() =>
-  Effect.map(fixtures.customer(), (code) => code as CustomerCode),
-);
 
 suite("requotes and approvals", (it) => {
   const test = it.rolledBack;
 
   test("bills a die and plates once: a requote or copy of an ordered item says so", function* () {
     yield* setApproval();
-    const customerCode = yield* newCustomer;
-    const quote = yield* withTooling(customerCode);
+    const { quote, quoteNo, order } = yield* sentWithTooling();
     expect(oneTime(quote).map(([kind, amount]) => [kind, amount])).toEqual([
       ["die", 400],
       ["plates", 150],
     ]);
-    const { quoteNo } = quote;
-    yield* markQuote(quoteNo, "sent");
     // Nothing is ordered yet, so nobody has paid: a new version charges for them.
     const early = yield* requoteQuote(quoteNo, "pricing", { prices: "today" });
-    expect(oneTime(early).map(([, amount]) => amount)).toEqual([400, 150]);
+    expect(billed(early)).toEqual([400, 150]);
     yield* rpc.deleteQuote({ quoteNo: early.quoteNo });
 
-    const { salesOrderNo: orderNo } = yield* convertQuote(quoteNo, {
-      order: { breakSeq: quote.breaks.find((b) => b.quantity === 500)!.seq },
-    });
-    const paid = [
-      ["die", 0, "paid"],
-      ["plates", 0, "paid"],
-    ];
+    const { salesOrderNo: orderNo } = yield* convertQuote(quoteNo, order);
     const requote = yield* requoteQuote(quoteNo, "pricing", { prices: "today" });
-    expect(oneTime(requote)).toEqual(paid);
+    expect(oneTime(requote)).toEqual(PAID);
     expect(requote.inputs).toMatchObject({ toolingPaidOn: orderNo });
     const copy = yield* duplicateQuote(quoteNo);
-    expect(oneTime(copy)).toEqual(paid);
+    expect(oneTime(copy)).toEqual(PAID);
     // Another customer has paid for nothing.
-    const theirs = yield* duplicateQuote(quoteNo, { customerCode: yield* newCustomer });
-    expect(oneTime(theirs).map(([, amount]) => amount)).toEqual([400, 150]);
+    const theirs = yield* duplicateQuote(quoteNo, { customerCode: yield* fixtures.customer() });
+    expect(billed(theirs)).toEqual([400, 150]);
 
     // A cancelled order paid for nothing either.
     yield* rpc.cancelSalesOrder({ orderNo: orderNo! });
     const after = yield* duplicateQuote(quoteNo);
-    expect(oneTime(after).map(([, amount]) => amount)).toEqual([400, 150]);
+    expect(billed(after)).toEqual([400, 150]);
   });
 
   test("bills a die once when the requote was started before the original was ordered", function* () {
     yield* setApproval();
-    const quote = yield* withTooling(yield* newCustomer);
-    const { quoteNo } = quote;
-    const breakSeq = quote.breaks.find((b) => b.quantity === 500)!.seq;
-    yield* markQuote(quoteNo, "sent");
-    const started = yield* requoteQuote(quoteNo, "pricing", { prices: "as_sent" });
+    const { quoteNo, order } = yield* sentWithTooling();
+    const started = yield* requoted(quoteNo);
     const sameDesign = started.quoteNo;
-    expect(oneTime(started).map(([, amount]) => amount)).toEqual([400, 150]);
-    const charges = (orderNo: number | null) =>
-      rpc
-        .getSalesOrder({ orderNo: orderNo! })
-        .pipe(Effect.map((order) => order.charges.map((c) => c.value)));
 
-    const first = yield* convertQuote(quoteNo, { order: { breakSeq } });
+    expect(billed(started)).toEqual([400, 150]);
+    const charges = (orderNo: number | null) =>
+      Effect.map(rpc.getSalesOrder({ orderNo: orderNo! }), (sold) =>
+        sold.charges.map((c) => c.value),
+      );
+
+    const first = yield* convertQuote(quoteNo, order);
     expect(yield* charges(first.salesOrderNo)).toEqual([400, 150]);
 
     // Opened, it says so already; saved from a screen that has not heard, it still does.
-    const paid = [
-      ["die", 0, "paid"],
-      ["plates", 0, "paid"],
-    ];
+
     const opened = yield* rpc.getQuote({ quoteNo: sameDesign });
-    expect(oneTime(opened)).toEqual(paid);
+    expect(oneTime(opened)).toEqual(PAID);
     expect(opened.inputs).toMatchObject({ toolingPaidOn: first.salesOrderNo });
     const saved = yield* saveQuote(sameDesign, { inputs: started.inputs });
-    expect(oneTime(saved)).toEqual(paid);
+    expect(oneTime(saved)).toEqual(PAID);
     expect(saved.breaks.map((b) => b.unitPrice)).toEqual(started.breaks.map((b) => b.unitPrice));
     expect(saved.events.filter((e) => e.action === "tooling_paid")).toHaveLength(1);
 
     yield* sendQuote(sameDesign, [], { method: "phone" });
-    const second = yield* convertQuote(sameDesign, { order: { breakSeq } });
+    const second = yield* convertQuote(sameDesign, order);
     expect(yield* charges(second.salesOrderNo)).toEqual([]);
   });
 
   test("sends and converts a requote nobody saved since without the paid die", function* () {
     yield* setApproval();
-    const quote = yield* withTooling(yield* newCustomer);
-    const { quoteNo } = quote;
-    const breakSeq = quote.breaks.find((b) => b.quantity === 500)!.seq;
-    yield* markQuote(quoteNo, "sent");
-    const requote = yield* requoteQuote(quoteNo, "pricing", { prices: "as_sent" });
-    yield* convertQuote(quoteNo, { order: { breakSeq } });
-    const { salesOrderNo } = yield* convertQuote(requote, { order: { breakSeq } });
+    const { quoteNo, order } = yield* sentWithTooling();
+    const requote = yield* requoted(quoteNo);
+    yield* convertQuote(quoteNo, order);
+    const { salesOrderNo } = yield* convertQuote(requote, order);
     expect((yield* rpc.getSalesOrder({ orderNo: salesOrderNo! })).charges).toEqual([]);
   });
 
   test("bills the tooling again when the order that was to pay is cancelled", function* () {
     yield* setApproval();
-    const quote = yield* withTooling(yield* newCustomer);
-    const { quoteNo } = quote;
-    const breakSeq = quote.breaks.find((b) => b.quantity === 500)!.seq;
-    yield* markQuote(quoteNo, "sent");
-    const { salesOrderNo } = yield* convertQuote(quoteNo, { order: { breakSeq } });
+    const { quoteNo, order } = yield* sentWithTooling();
+    const { salesOrderNo } = yield* convertQuote(quoteNo, order);
     const orderNo = salesOrderNo!;
-    const requote = yield* requoteQuote(quoteNo, "pricing", { prices: "as_sent" });
-    expect(oneTime(requote).map(([, amount]) => amount)).toEqual([0, 0]);
+    const requote = yield* requoted(quoteNo);
+    expect(billed(requote)).toEqual([0, 0]);
     yield* sendQuote(requote, [], { method: "phone" });
 
     yield* rpc.cancelSalesOrder({ orderNo });
@@ -163,9 +159,9 @@ suite("requotes and approvals", (it) => {
     // Nothing else is on order, so there is nowhere to add it.
     expect((yield* rpc.getSalesOrder({ orderNo })).unbilledTooling).toEqual([]);
 
-    const converted = yield* convertQuote(requote, { order: { breakSeq } });
-    const order = yield* rpc.getSalesOrder({ orderNo: converted.salesOrderNo! });
-    expect(order.charges.map((c) => c.value)).toEqual([400, 150]);
+    const converted = yield* convertQuote(requote, order);
+    const sold = yield* rpc.getSalesOrder({ orderNo: converted.salesOrderNo! });
+    expect(sold.charges.map((c) => c.value)).toEqual([400, 150]);
     const events = converted.quote.events.filter((e) => e.action === "tooling_billed_again");
     expect(events.map((e) => e.note)).toEqual([
       expect.stringContaining(`order ${orderNo} was cancelled, so billed here`),
@@ -176,13 +172,10 @@ suite("requotes and approvals", (it) => {
 
   test("leaves a requote already ordered alone, and the cancelled order says who can bill", function* () {
     yield* setApproval();
-    const quote = yield* withTooling(yield* newCustomer);
-    const { quoteNo } = quote;
-    const breakSeq = quote.breaks.find((b) => b.quantity === 500)!.seq;
-    yield* markQuote(quoteNo, "sent");
-    const first = yield* convertQuote(quoteNo, { order: { breakSeq } });
-    const requote = yield* requoteQuote(quoteNo, "pricing", { prices: "as_sent" });
-    const second = yield* convertQuote(requote, { order: { breakSeq } });
+    const { quoteNo, order } = yield* sentWithTooling();
+    const first = yield* convertQuote(quoteNo, order);
+    const requote = yield* requoted(quoteNo);
+    const second = yield* convertQuote(requote, order);
     const orderNo = first.salesOrderNo!;
     expect((yield* rpc.getSalesOrder({ orderNo })).unbilledTooling).toEqual([]);
 
@@ -196,10 +189,7 @@ suite("requotes and approvals", (it) => {
     ]);
     const sold = yield* rpc.getSalesOrder({ orderNo: second.salesOrderNo! });
     expect(sold.charges).toEqual([]);
-    expect(oneTime(yield* getQuote(requote))).toEqual([
-      ["die", 0, "paid"],
-      ["plates", 0, "paid"],
-    ]);
+    expect(oneTime(yield* getQuote(requote))).toEqual(PAID);
 
     // The order desk adds the die there: the plates are left.
     yield* rpc.setOrderCharges({
@@ -212,13 +202,9 @@ suite("requotes and approvals", (it) => {
 
   test("keeps charging for a die set back to New", function* () {
     yield* setApproval();
-    const quote = yield* withTooling(yield* newCustomer);
-    const { quoteNo } = quote;
-    yield* markQuote(quoteNo, "sent");
-    const requote = yield* requoteQuote(quoteNo, "pricing", { prices: "as_sent" });
-    yield* convertQuote(quoteNo, {
-      order: { breakSeq: quote.breaks.find((b) => b.quantity === 500)!.seq },
-    });
+    const { quoteNo, order } = yield* sentWithTooling();
+    const requote = yield* requoted(quoteNo);
+    yield* convertQuote(quoteNo, order);
     const opened = yield* getQuote(requote);
     const inputs = opened.inputs as { tooling: ReadonlyArray<{ status?: string }> };
     yield* saveQuote(requote, {
@@ -230,14 +216,14 @@ suite("requotes and approvals", (it) => {
       },
     });
     yield* sendQuote(requote, [], { method: "phone" });
-    expect(oneTime(yield* getQuote(requote)).map(([, amount]) => amount)).toEqual([400, 0]);
+    expect(billed(yield* getQuote(requote))).toEqual([400, 0]);
   });
 
   test("never approves a quote with no board price without saying its margin is unknown", function* () {
     const rep = yield* staffNamed("ZZ Rep", ["sales"]);
     const boss = yield* staffNamed("ZZ Boss", ["estimating"]);
     yield* setApproval({ required: "all", approvers: [boss.email] });
-    const customerCode = yield* newCustomer;
+    const customerCode = yield* fixtures.customer();
     const { quoteNo, inputs } = yield* newQuote("slotted", { customerCode }).pipe(as(rep));
     const saved = yield* saveQuote(quoteNo, {
       inputs: {
@@ -266,8 +252,7 @@ suite("requotes and approvals", (it) => {
 
   test("leaves the version the customer holds open until its requote is sent", function* () {
     yield* setApproval();
-    const { quoteNo } = yield* withTooling(yield* newCustomer);
-    yield* markQuote(quoteNo, "sent");
+    const { quoteNo } = yield* sentWithTooling();
     yield* requoteQuote(quoteNo, "pricing", { prices: "today" });
     // They say yes to what they hold.
     expect((yield* markQuote(quoteNo, "won")).replacedBy).toBeNull();
@@ -280,7 +265,7 @@ suite("requotes and approvals", (it) => {
     const pricer = yield* staffNamed("ZZ Pricer", ["estimating"]);
     const boss = yield* staffNamed("ZZ Boss", ["estimating"]);
     yield* setApproval({ required: "all", approvers: [boss.email] });
-    const customerCode = yield* newCustomer;
+    const customerCode = yield* fixtures.customer();
     const { requestNo } = yield* rpc
       .createQuoteRequest({ title: "ZZ shipper", customerCode })
       .pipe(as(rep));

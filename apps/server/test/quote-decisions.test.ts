@@ -26,6 +26,7 @@ import {
   sql,
   staffNamed,
   testLayer,
+  update,
   zz,
 } from "./support.ts";
 
@@ -51,7 +52,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
 
     test("holds a won quote until it is converted, and gives its item the samples", function* () {
       yield* approvalRules();
-      const customerCode = (yield* fixtures.customer()) as CustomerCode;
+      const customerCode = yield* fixtures.customer();
       const { quoteNo } = yield* priced(customerCode, { 500: 2 });
       yield* saveQuote(quoteNo, {
         ordering: { minQty: 250, reorderFrequency: "Monthly", leadTimeDays: 10 },
@@ -80,12 +81,13 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
       yield* approvalRules({ required: "all", approvers: [boss.email] });
       const { quoteNo } = yield* priced(yield* fixtures.customer(), { 500: 2, 1000: 1.8 });
       yield* rpc.submitQuote({ quoteNo }).pipe(as(rep));
-      const decided = yield* decideQuote(quoteNo, "approved", {
+      const decide = decideQuote(quoteNo, "approved", {
         prices: [
           { quantity: 500, approved: true, minUnitPrice: 1.9 },
           { quantity: 1000, approved: false },
         ],
       }).pipe(as(boss));
+      const decided = yield* decide;
       expect(decided.approvalStatus).toBe("approved");
       // The refused quantity comes off the customer's quote, and can't be put back on it.
       expect(decided.copy.hiddenQuantities).toEqual([1000]);
@@ -99,12 +101,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
       expect((yield* at(1.9)).approvalStatus).toBe("approved");
       const back = yield* rpc.takeBackQuoteApproval({ quoteNo }).pipe(as(boss));
       expect(back).toMatchObject({ needsApproval: true, priceApprovals: [] });
-      yield* decideQuote(quoteNo, "approved", {
-        prices: [
-          { quantity: 500, approved: true, minUnitPrice: 1.9 },
-          { quantity: 1000, approved: false },
-        ],
-      }).pipe(as(boss));
+      yield* decide;
       expect((yield* at(1.89)).needsApproval).toBe(true);
     });
 
@@ -120,15 +117,9 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
         includedIn,
       });
       const save = (parts: SaveQuoteSetInput["parts"], id?: number) =>
-        rpc.saveQuoteSet({
-          ...(id === undefined ? {} : { id }),
-          name: "ZZ kit",
-          priceBy: "part",
-          parts,
-        });
-      expect(
-        (yield* save([part(box.quoteNo), part(theirs.quoteNo)]).pipe(Effect.flip)).message,
-      ).toContain("another customer");
+        rpc.saveQuoteSet({ ...(id && { id }), name: "ZZ kit", priceBy: "part", parts });
+      const mixed = yield* save([part(box.quoteNo), part(theirs.quoteNo)]).pipe(Effect.flip);
+      expect(mixed.message).toContain("another customer");
       const { id } = yield* save([part(box.quoteNo), part(lid.quoteNo, 2, 1)]);
       // Two lids for each of 500 boxes: 1,000, which the lid has no price for.
       const send = sendQuote(box, [], { method: "phone" });
@@ -164,11 +155,8 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
       const setup = (terms: string) => approvalRules({}, { terms });
       yield* setup("ZZ first terms");
       const customerCode = yield* fixtures.customer();
-      const quotes = [
-        yield* priced(customerCode, { 500: 2 }),
-        yield* priced(customerCode, { 500: 2 }),
-      ];
-      const [plain, own] = quotes.map((q) => q.quoteNo) as [number, number];
+      const { quoteNo: plain } = yield* priced(customerCode, { 500: 2 });
+      const { quoteNo: own } = yield* priced(customerCode, { 500: 2 });
       yield* saveQuote(own, { ownTerms: "ZZ net 10" });
       const sent = (quoteNo: number) =>
         markQuote(quoteNo, "sent").pipe(Effect.map((q) => q.sentTerms));
@@ -204,13 +192,14 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
       yield* rpc.updateQuotingSettings({
         settings: { startingMargins: [margin(null, 31), margin("slotted", 27)] },
       });
-      const customerCode = (yield* fixtures.customer()) as CustomerCode;
-      const marginOf = (quoteType: "slotted" | "tray", code = customerCode) =>
-        newQuote(quoteType, { customerCode: code }).pipe(
-          Effect.map((q) => (q.inputs as { gpPct?: number }).gpPct),
+      const customerCode = yield* fixtures.customer();
+      const marginOf = (quoteType: "slotted" | "tray") =>
+        Effect.map(
+          newQuote(quoteType, { customerCode }),
+          (q) => (q.inputs as { gpPct?: number }).gpPct,
         );
       const usual = yield* marginOf("slotted");
-      yield* sql`UPDATE customers SET classification_code = ${type} WHERE code = ${customerCode}`;
+      yield* update("customers", { code: customerCode }, { classificationCode: type });
       expect(usual).not.toBe(27);
       expect([yield* marginOf("slotted"), yield* marginOf("tray")]).toEqual([27, 31]);
 

@@ -205,7 +205,7 @@ export const addBook = (
 ) =>
   insert("board_price_books", {
     code,
-    name: `ZZ Board ${code}`,
+    name: `ZZ book ${code}`,
     body: JSON.stringify(body),
     ...more,
   }).pipe(Effect.as(code));
