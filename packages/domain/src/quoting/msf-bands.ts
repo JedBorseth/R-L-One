@@ -1,32 +1,36 @@
-import { ceilInt, clone, columnLabel, intText, normalizeColumns, num } from "./common.ts";
+import {
+  ceilInt,
+  clone,
+  columnLabel,
+  intText,
+  isRecord,
+  listIf,
+  normalizeColumns,
+  num,
+} from "./common.ts";
 import { quoteBoards } from "./quote-boards.ts";
 import { boxesRatesOf } from "./types/boxes.ts";
 import type { BaseInputs, CalcColumn, ColumnsInput, QuoteEngine, QuotingContext } from "./types.ts";
 
 /**
- * Breaks by MSF (docs/quoting.md, "Breaks by MSF"): the bands board is bought in. The box types,
- * partitions and roll stock sheets price them in their engines; `withMsfBands` gives them to the
- * types made of several boards, by the one the job takes most of. A band's quantity is rounded
- * up, so the order reaches the band its price is for.
+ * Breaks by MSF (docs/quoting.md, "Breaks by MSF"), for the types made of several boards: by the
+ * one the job takes most of. A band's quantity is rounded up, so the order reaches the band its
+ * price is for.
  */
 
-/** A new quote's bands, from Setup: the small-run column and each band, in sq ft. */
-export const msfBandColumns = (ctx: QuotingContext): ColumnsInput => ({
+/** In sq ft. */
+const msfBandColumns = (ctx: QuotingContext): ColumnsInput => ({
   mode: "sqft",
   values: [...ctx.settings.msfBands].sort((a, b) => a - b).map((msf) => Math.round(msf * 1000)),
   small: { show: true, qty: SMALL_RUN_QTY },
 });
 
 /** The quantity the small-run column starts at. */
-export const SMALL_RUN_QTY = 20;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
+const SMALL_RUN_QTY = 20;
 
 /** Enough units that whole sheets round to almost nothing. */
 const PROBE_QTY = 100_000;
 
-/** MSF of the board a column takes most of; 0 when it takes none. */
 const mostMsf = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
   inputs: I,
@@ -37,14 +41,13 @@ const mostMsf = <I extends BaseInputs>(
   return Math.max(0, ...priced, ...bought);
 };
 
-export interface MsfBandOptions<I> {
-  /** Sq ft of board in one unit, on a type that buys none itself (a kit). */
+interface MsfBandOptions<I> {
+  /** For a type that buys no board itself (a kit). */
   readonly sqftPerUnit?: (inputs: I) => number;
   /** What to enter when no board says how many units a band takes. */
   readonly missing: string;
 }
 
-/** `engine`, which prices quantities, with breaks by MSF as well. */
 export const withMsfBands = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
   opts: MsfBandOptions<I>,
@@ -91,7 +94,7 @@ export const withMsfBands = <I extends BaseInputs>(
         for (let i = 0; i < 5 && qty > 1 && reaches(qty - 1); i++) qty -= 1;
         return [{ key: `s${sqft}`, label: columnLabel("sqft", sqft), band: sqft, qty }];
       });
-    const plan = [...(small && small.show !== false ? [smallCol] : []), ...bands];
+    const plan = [...listIf(small && small.show !== false, smallCol), ...bands];
     const gpByCol: Record<string, number> = {};
     for (const p of plan) {
       const gp = inputs.gpByCol?.[p.key];
@@ -138,7 +141,6 @@ export const withMsfBands = <I extends BaseInputs>(
   },
 });
 
-/** The columns a type starts at in a mode, for the editor's switch between them. */
 export const startingColumns = (
   mode: ColumnsInput["mode"],
   qtyValues: ReadonlyArray<number>,

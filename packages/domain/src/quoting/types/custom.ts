@@ -505,13 +505,10 @@ export const customOldBlank = (
 };
 
 const OLD_BLANK = "The blank on this quote, ";
-const oldBlankText = ({ held, now }: NonNullable<ReturnType<typeof customOldBlank>>): string => {
-  const size = (b: { readonly w: number; readonly l: number }) =>
-    `${inchesText(b.w)} × ${inchesText(b.l)} in`;
-  return `${OLD_BLANK}${size(held)}, and its sheet are for an earlier size, style or flute. The box now makes a blank of ${size(now)}. Until the quote takes the new one, its item is made with the old one.`;
-};
+const oldBlankText = ({ held, now }: NonNullable<ReturnType<typeof customOldBlank>>): string =>
+  `${OLD_BLANK}${dimsText(held.w, held.l)} in, and its sheet are for an earlier size, style or flute. The box now makes a blank of ${dimsText(now.w, now.l)} in. Until the quote takes the new one, its item is made with the old one.`;
 
-/** Whether a quote's warning is the one about an old blank, which converting asks about too. */
+/** Converting asks about this warning too. */
 export const isOldBlank = (warning: string): boolean => warning.startsWith(OLD_BLANK);
 
 /**
