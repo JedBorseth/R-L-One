@@ -33,6 +33,7 @@ import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { kitsKey, setSpecComponentsAtom, specKitQuery } from "@/rpc/kits";
 import { specsKey } from "@/rpc/specs";
 import { partsOfKindAtom } from "@/rpc/stock";
+import { UnratedMachines } from "./unrated-machines";
 
 /** Components can be changed on the latest version while it is pending or unapproved. */
 const canEditComponents = (spec: SpecDetail) =>
@@ -267,11 +268,7 @@ function KitCosting({ kit }: { readonly kit: SpecKit }) {
         steps on this item's route (set-up and run time, crew and labour rate).
         {uncosted.length > 0 && ` Not costed yet, counted as nothing: ${uncosted.join(", ")}.`}
       </p>
-      {kit.unratedMachines.length > 0 && (
-        <p className="text-warning-ink text-xs">
-          {`No labour rate in Setup › Machines for ${kit.unratedMachines.join(", ")}, so that labour counts as nothing here. An item made from a quote has that quote's labour in its price breaks.`}
-        </p>
-      )}
+      <UnratedMachines machines={kit.unratedMachines} />
     </div>
   );
 }

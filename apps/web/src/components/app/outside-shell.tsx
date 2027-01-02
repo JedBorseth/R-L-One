@@ -9,7 +9,6 @@ import { PreviewBanner } from "./access-gate";
 import { BrandMark } from "./brand";
 import { useBreadcrumbs, useDocumentTitle } from "./breadcrumbs";
 import { NotificationBell } from "./notification-bell";
-import { NotificationSettingsDialog } from "./notification-settings";
 
 /** Whether an address is one somebody from outside the company may open. */
 export const isOutsidePage = (pathname: string): boolean =>
@@ -55,7 +54,6 @@ export function OutsideShell({
             <span className="max-sm:sr-only">Help</span>
           </Button>
           <NotificationBell />
-          <NotificationSettingsDialog />
           <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onSignOut}>
             <LogOutIcon />
             <span className="max-sm:sr-only">Sign out</span>

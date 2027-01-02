@@ -53,7 +53,8 @@ if the later one is not wanted: it is marked dead.
    moved on the item page later.
 9. Read **Old against new**. It shows each thing that changes, and names anything the new version
    would not have. The **Keep …'s** buttons are here too. Tick **Show the … that stay the same** to see everything.
-10. Click **Apply to item …**.
+10. Click **Apply to item …**. If the connection drops before RL One answers, the window says so: it
+    may have gone through. Press the button again; it won't make a second version.
 
 The item has a new version (`ZZ1001` → `ZZ1001.1`). The old version is kept as it was.
 

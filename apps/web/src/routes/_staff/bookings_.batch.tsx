@@ -239,7 +239,14 @@ function BatchBookingsPage() {
   };
   // A job scanned while the batch saves is added to what is left of it.
   const jobs = useScanQueue({ take: addJob, busy });
-  useTakesScans((code, into) => (into === "words" ? null : () => jobs.add(code)));
+  useTakesScans((code, into) => {
+    if (into === "words") return null;
+    return () => {
+      jobs.add(code);
+      const woNo = parseJobNumber(code);
+      return woNo === null ? undefined : `Adding job ${woNo}`;
+    };
+  });
   const [jobNo, setJobNo] = useState("");
   const addTyped = () => {
     setJobNo("");

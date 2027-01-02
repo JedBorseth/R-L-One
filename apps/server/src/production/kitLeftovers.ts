@@ -1,16 +1,12 @@
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
-import { rowsOf } from "../shared/rows.ts";
 import type { StockLedger } from "../shared/StockLedger.ts";
 import { HELD_PALLETS } from "./kitRows.ts";
-
-const readIds = rowsOf({ id: Schema.Int });
+import { readIds } from "./rows.ts";
 
 /**
- * Puts components still held for a finished or cancelled kit job (overs, or parts bought in
- * round quantities) back to free stock. Does nothing for any other job. Runs in the caller's
- * transaction.
+ * Of a finished or cancelled kit job: overs, or parts bought in round quantities. Does nothing for
+ * any other job. Joins the caller's transaction.
  */
 export const freeHeldComponents = Effect.fn("freeHeldComponents")(function* (
   sql: SqlClient.SqlClient,

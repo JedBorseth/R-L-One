@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseJobNumber, type Scan, scanBurst } from "../src/lib/scan.ts";
+import { isScanInBox, parseJobNumber, type Scan, scanBurst } from "../src/lib/scan.ts";
+import { readTyped } from "../src/lib/typed-number.ts";
 
 const press = (
   burst: ReturnType<typeof scanBurst>,
@@ -41,6 +42,22 @@ describe("barcode scans", () => {
     expect([..."12"].map((key, i) => burst.key(key, 1000 + i * 60).began)).toEqual([true, false]);
     // Quick typing in a box comes near it: what hears it asks for less there.
     expect(burst.key("Enter", 1130).scan).toEqual({ code: "12", widest: 70 });
+  });
+
+  it("is never a scan of one or two digits in a box for a number, and always one with a letter", () => {
+    const took = (code: string, widest: number) => isScanInBox({ code, widest }, true);
+    // 14 rolled on the keys is the count, and not pallet 14.
+    expect(took("14", 5)).toBe(false);
+    expect([took("700", 50), took("700", 51)]).toEqual([true, false]);
+    // A load tag from a slow scanner, and a label.
+    expect([took("P700", 5), took("P700", 80), took("WHSE", 70)]).toEqual([true, true, true]);
+    // Typed fast with its unit, a number is a number.
+    expect([took("2.5k", 60), took("12 1/2 in", 60)]).toEqual([false, false]);
+    // Any other box takes words, and short codes.
+    expect(isScanInBox({ code: "A1", widest: 60 }, false)).toBe(false);
+    expect(isScanInBox({ code: "14", widest: 5 }, false)).toBe(true);
+    // Slower than any scan, the box refuses it.
+    expect(readTyped("P700", "whole")?.value).toBeNull();
   });
 
   it("takes a job number however it is written, and nothing else", () => {

@@ -46,7 +46,11 @@ export function ReceivingLocationField({
   // A location's label scanned is where it all goes, whichever box has the cursor.
   useTakesScans((scanned) => {
     const to = locations.find((l) => l.code.toUpperCase() === scanned.toUpperCase());
-    return to === undefined ? null : () => choose(to.code);
+    if (to === undefined) return null;
+    return () => {
+      choose(to.code);
+      return `Going to ${to.code}`;
+    };
   });
   if (locations.length === 0) return null;
   return (

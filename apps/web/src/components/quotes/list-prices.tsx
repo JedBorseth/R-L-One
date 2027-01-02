@@ -1,12 +1,13 @@
+import { useAtomValue } from "@effect/atom-react";
 import { breaksByQuantity, type QuoteSummary } from "@rl-one/domain";
 import { hasNoCost, unitPriceText } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { FlagIcon } from "lucide-react";
 import { formatInteger, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { quotingSetupAtom } from "@/rpc/quoting-setup";
 import { marginText } from "./price-cautions";
 import { marginTone } from "./price-table";
-import { useQuotingSetup } from "./use-quoting";
 
 /**
  * A quote's prices as the quotes list and the customer's Quotes tab show them: the one at the
@@ -89,7 +90,7 @@ export const priceCells = {
 
 /** The margin a price needs a second look under (Setup › Quoting); 0 when none is set. */
 export function useMinMarginPct(): number {
-  const setup = useQuotingSetup();
+  const setup = useAtomValue(quotingSetupAtom);
   return AsyncResult.isSuccess(setup) ? setup.value.settings.approval.minMarginPct : 0;
 }
 

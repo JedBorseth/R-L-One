@@ -37,7 +37,7 @@ const visible = <E, R>(effect: Effect.Effect<SpecKit, E, R>) =>
 
 /** A kit's assembly labour needs `costs.view`; its counts don't. */
 const progressFor = (user: StaffUser, kit: KitProgress): KitProgress =>
-  user.can("costs.view") ? kit : new KitProgress({ ...kit, labourEach: null });
+  user.can("costs.view") ? kit : new KitProgress({ ...kit, labourEach: null, unratedMachines: [] });
 
 /**
  * Components as sent by someone who may not see costs: each bought-in part keeps the cost it

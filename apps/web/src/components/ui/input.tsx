@@ -3,6 +3,8 @@ import { DateBox } from "@/components/ui/date-box";
 import { DateTimeBox } from "@/components/ui/date-time-box";
 import { NumberProblem } from "@/components/ui/number-problem";
 import { answering, PlainInput, type Problems, useProblem } from "@/components/ui/plain-input";
+import { markSoon } from "@/lib/mark-soon";
+import { isTouchScreen } from "@/lib/touch-mark";
 import {
   asTyped,
   limitProblem,
@@ -79,6 +81,9 @@ const isLive = (draft: Draft, value: unknown) =>
  *
  * It only refuses what somebody typed. Words the screen puts in the box ("no cost") are there to
  * be read, and stop nothing.
+ *
+ * On a touch screen the first tap marks the number, whoever put it there, so what is typed replaces
+ * it: 12 over a 9 is 12, never 912. The next tap puts the cursor where it lands (docs/ui.md).
  */
 function TypedNumberInput({
   kind,
@@ -91,6 +96,7 @@ function TypedNumberInput({
   step,
   ref,
   onChange,
+  onClick,
   onBlur,
   onKeyDown,
   onInvalid,
@@ -137,6 +143,8 @@ function TypedNumberInput({
       ? limitProblem(read.value, { min, max, step: kind === "size" ? "any" : step })
       : null;
   const { box, setBox, leave, say } = useProblem({ ref, problem, limit, onProblem });
+  /** Tapped since the cursor came into it. */
+  const tapped = React.useRef(false);
 
   return (
     <>
@@ -168,7 +176,18 @@ function TypedNumberInput({
           setDraft({ typed, given: seen.currentTarget.value, held: NOT_YET });
           onChange?.(seen);
         }}
+        onClick={(event) => {
+          const node = event.currentTarget;
+          if (!tapped.current && isTouchScreen()) {
+            node.select();
+            // Some browsers put the cursor where the finger was once the click is over.
+            markSoon(node);
+          }
+          tapped.current = true;
+          onClick?.(event);
+        }}
         onBlur={(event) => {
+          tapped.current = false;
           const node = event.currentTarget;
           const now = readBox(node.value);
           // The screen is not told, or one that saves on leaving would put its old number back.

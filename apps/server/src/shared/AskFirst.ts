@@ -1,4 +1,5 @@
 import {
+  boardUse,
   CurrentUser,
   doubtfulCharge,
   doubtfulOvers,
@@ -6,14 +7,19 @@ import {
   doubtsAboutBreak,
   type ItemOnSheets,
   itemOverLayout,
+  jobSheetsOf,
+  type MaterialIssue,
   NeedsConfirming,
   onRecord,
   type Quote,
   questionOf,
   SANE,
+  type SheetSize16ths,
   type SpecDetail,
   tooManyOvers,
+  tooManySheets,
   tooMuchForOneLine,
+  type WorksOrder,
 } from "@rl-one/domain";
 import {
   newlyOver,
@@ -285,6 +291,45 @@ export const askAboutItem =
       return saved;
     });
   };
+
+/**
+ * Asks when an issue gives a job far more sheets than it is to be issued, counted in the job's own
+ * sheets as the issue window counts them. Not when what it needs isn't known, nor for ink or rolls.
+ */
+export const askAboutIssue =
+  (sql: SqlClient.SqlClient) =>
+  <E, R, E2, R2>(
+    woNo: number,
+    save: Effect.Effect<ReadonlyArray<MaterialIssue>, E, R>,
+    current: Effect.Effect<WorksOrder, E2, R2>,
+  ) =>
+    Effect.gen(function* () {
+      if ((yield* SaidYes) === null) return yield* save;
+      const [before] = yield* sql<{ readonly last: number }>`
+        SELECT coalesce(max(id), 0)::int AS last FROM material_issues WHERE wo_no = ${woNo}
+      `.pipe(Effect.orDie);
+      const saved = yield* save;
+      // A retry that got back what was issued before adds nothing.
+      if (!saved.some((i) => i.isBoard && i.id > (before?.last ?? 0))) return saved;
+      const job = yield* current;
+      const { boardRequiredQty: needs, boardTargetQty: target, boardLayout: layout } = job;
+      if (!needs || target === null) return saved;
+      const sheets = yield* sql<SheetSize16ths & { readonly id: number; readonly sheets: number }>`
+        SELECT p.id, p.deckle_16ths AS "width16ths", p.chop_16ths AS "length16ths",
+               sum(i.quantity)::float8 AS sheets
+        FROM material_issues i JOIN parts p ON p.id = i.part_id
+        WHERE i.wo_no = ${woNo} AND p.kind = 'board'
+        GROUP BY p.id
+      `.pipe(Effect.orDie);
+      const issued = sheets.reduce((sum, s) => {
+        const use = layout && boardUse(layout, needs, s, s.id === job.boardPartId);
+        return sum + jobSheetsOf(s.sheets, use, needs, job.boardOveragePct);
+      }, 0);
+      const counted = sheets.reduce((sum, s) => sum + s.sheets, 0);
+      const doubt = tooManySheets(woNo, target, issued, Math.abs(issued - counted) > 0.5);
+      yield* askFirst(doubt === null ? [] : [doubt]);
+      return saved;
+    });
 
 /** Asks about the lines and charges of a purchase order a save wrote, by PO number. */
 export const askAboutPurchase = (sql: SqlClient.SqlClient) =>

@@ -133,7 +133,7 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
         RETURNING id
       `.pipe(Effect.orDie);
       const id = pallet!.id;
-      for (const query of [String(id), `#${id}`]) {
+      for (const query of [String(id), `#${id}`, `P${id}`, `p${id}`]) {
         const { hits } = yield* rpc.globalSearch({ query });
         expect(hits.find((h) => h.kind === "pallet")).toMatchObject({
           key: String(id),

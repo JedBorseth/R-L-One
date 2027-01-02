@@ -8,17 +8,20 @@ import { offsetPage } from "../shared/Paging.ts";
 import { invalid } from "../shared/refusals.ts";
 import { rowsAs } from "../shared/rows.ts";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
-import { JOB_ORDER_NO, JOB_SAMPLE_JSON, WORKS_ORDER_FROM } from "./rows.ts";
+import {
+  CUSTOMER_PO,
+  DESCRIPTION,
+  JOB_ORDER_NO,
+  JOB_SAMPLE_JSON,
+  PLANNED_ON,
+  WORKS_ORDER_FROM,
+} from "./rows.ts";
 import { NEXT_PLACE } from "./stepSql.ts";
 
-/**
- * The Production Plan (OrderlineBOX PCKe026): jobs due in a range with their order line,
- * route and board. Filtering on the board is the material availability view.
- */
+/** OrderlineBOX PCKe026. Filtering on the board is the material availability view. */
 
 const readRows = rowsAs(ProductionPlanRow);
 
-/** Rows on one call; the plan is a working list, not a report over years. */
 const MAX_ROWS = 500;
 
 export class ProductionPlanRepo extends Context.Service<ProductionPlanRepo>()(
@@ -62,23 +65,21 @@ export class ProductionPlanRepo extends Context.Service<ProductionPlanRepo>()(
               : sql`(j.board IS NOT NULL AND NOT (j.board ->> 'inStock')::boolean)`;
         // A job's board is slow to work out. Filtering on it, choose the jobs by everything else
         // first (OFFSET 0 keeps Postgres from working it out for every job due, several times);
-        // not filtering on it, only the jobs on the page need it.
+        // else only the page's jobs need it.
         const filtersBoard = board !== "all";
         return yield* sql`
           SELECT j.* FROM (
             SELECT w.wo_no AS "woNo", w.status, l.order_no AS "orderNo", l.line_no AS "lineNo",
-                   coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
+                   ${sql.literal(CUSTOMER_PO)} AS "customerPo",
                    coalesce(v.customer_ref, '') AS "customerRef",
                    c.code AS "customerCode", c.name AS "customerName",
                    ${sql.literal(JOB_SAMPLE_JSON)} AS sample,
                    p.part_no AS "partNo", s.item_no AS "specNo", v.version_no AS "versionNo",
-                   coalesce(nullif(l.description, ''), nullif(p.description, ''),
-                            v.description, '') AS description,
+                   ${sql.literal(DESCRIPTION)} AS description,
                    coalesce(v.printed, false) AS printed,
                    coalesce(v.closure, 'none') AS closure,
                    w.quantity::float8 AS quantity, w.due_on::text AS "dueOn",
-                   (SELECT min(o.planned_on)::text FROM job_operations o
-                    WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL) AS "plannedOn",
+                   ${sql.literal(PLANNED_ON)} AS "plannedOn",
                    ${sql.literal(ROUTE_TEXT)} AS route,
                    ${sql.literal(NEXT_PLACE)} AS "nextMachineCode",
                    ARRAY(SELECT o.machine_code::text FROM job_operations o

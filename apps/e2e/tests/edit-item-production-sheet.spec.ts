@@ -162,4 +162,7 @@ test("counts whole partitions on the sheet of a partition, not its long pieces",
   await expect(plan.getByRole("alert")).toContainText(
     "41 whole partitions a sheet is more than the layout fits, 6",
   );
+  // Laid out, it is the six whole partitions, not the twelve long pieces it would hold.
+  await plan.getByRole("button", { name: "Lay out on this sheet" }).click();
+  await expect(plan.getByTestId("sheet-figures")).toContainText("6 (3 across × 2 along)");
 });
