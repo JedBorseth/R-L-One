@@ -104,8 +104,13 @@ toast.success(`Pallet #${exit.value.id} split`);
 the result is the same, and leave a save alone that does something else in between.
 
 Server (`apps/server/src`): `rowsOf`, `rowsAs`, `atomic` (`shared/rows.ts`); `invalid`, `notFound`,
-`invalidState` (`shared/refusals.ts`). A service states its methods once, in `make`
-(`Context.Service<X>()("id", { make })`).
+`invalidState`, `needs(permission)` (`shared/refusals.ts`); `oneOr(refusal)`, `requireRecord`,
+`requireAccount`, `given(…conditions)` (`shared/sqlParts.ts`); `Payloads<typeof XRpcs>["call"]`
+(`shared/payload.ts`) in place of an input interface that repeats the contract's. A service states its
+methods once, in `make` (`Context.Service<X>()("id", { make })`). `purchasing/SupplierReturns.ts` shows them
+together. What gave most in the server areas done so far: input interfaces, row schemas and field-by-field
+copies that repeat a class of the contract's (read the row as that class, or spread it); one rule or one piece
+of SQL kept in two or three services; a transaction or an error wrapper written out.
 
 If you want a shared part that isn't there, put it in your area and name it in your report.
 
@@ -130,7 +135,7 @@ are free and don't slow anybody down; only quick ones run here. `H` below is `~/
    **`bash H/remote.sh check look '^/(orders|returns)'`** also opens every page whose route matches, with each
    tab, menu, select and dialog, in the code before the trim and in yours, and prints what draws or
    calls differently. Give it only the routes your area draws. Every difference it prints is yours to explain:
-   fix it, or show it is noise. It doesn't type into forms or open what only a save leads to: read those
+   fix it, or show it is noise (it opens what differed a second time, and prints only what differs again). It doesn't type into forms or open what only a save leads to: read those
    paths twice. Run it **in the background** and carry on meanwhile; use it when a good part of your area is done
    and once more at the end, not after every file. Nothing of it enters your branch. A server test that
    counts trips to the database can fail on a busy machine: see whether it fails twice.
