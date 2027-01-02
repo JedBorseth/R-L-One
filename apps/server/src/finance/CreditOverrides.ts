@@ -12,9 +12,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { given, oneOr } from "../shared/sqlParts.ts";
 
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const readIds = rowsOf({ id: Schema.Int });
 const readOverrides = rowsAs(CreditOverride);
 
 /**
@@ -36,7 +37,7 @@ export const claimCreditOverride = (
         SELECT id FROM credit_overrides
         WHERE customer_code = ${customerCode} AND kind = ${kind} AND used_ref = ${orderNo}
           AND cancelled_at IS NULL
-      `.pipe(Effect.flatMap(decodeIds));
+      `.pipe(readIds);
       if (bound.length > 0) return true;
     }
     const usedBy = yield* actorId;
@@ -51,7 +52,7 @@ export const claimCreditOverride = (
         FOR UPDATE
       )
       RETURNING id
-    `.pipe(Effect.flatMap(decodeIds));
+    `.pipe(readIds);
     return claimed.length > 0;
   }).pipe(Effect.orDie, Effect.withSpan("finance.claimCreditOverride"));
 
@@ -100,88 +101,75 @@ export class CreditOverrides extends Context.Service<CreditOverrides>()(
       const one = (id: number) =>
         sql`${sql.literal(SELECT)} WHERE o.id = ${id}`.pipe(
           readOverrides,
-          Effect.map((rows) => rows[0]),
+          oneOr(notFound("CreditOverride", id)),
         );
 
       const list = (input: ListCreditOverridesPayload & PageBounds) =>
         sql`
           ${sql.literal(SELECT)}
-          WHERE ${sql.and([
-            ...(input.customerCode === undefined
-              ? []
-              : [sql`o.customer_code = ${input.customerCode}`]),
-            ...(input.status === "open"
-              ? [sql`o.used_at IS NULL AND o.cancelled_at IS NULL`]
-              : input.status === "used"
-                ? [sql`o.used_at IS NOT NULL AND o.cancelled_at IS NULL`]
-                : input.status === "cancelled"
-                  ? [sql`o.cancelled_at IS NOT NULL`]
-                  : []),
-          ])}
+          WHERE ${sql.and(
+            given(
+              input.customerCode !== undefined && sql`o.customer_code = ${input.customerCode}`,
+              input.status === "open" && sql`o.used_at IS NULL AND o.cancelled_at IS NULL`,
+              input.status === "used" && sql`o.used_at IS NOT NULL AND o.cancelled_at IS NULL`,
+              input.status === "cancelled" && sql`o.cancelled_at IS NOT NULL`,
+            ),
+          )}
           ORDER BY o.created_at DESC, o.id DESC
           LIMIT ${input.limit ?? 500} OFFSET ${input.offset ?? 0}
         `.pipe(readOverrides, Effect.withSpan("CreditOverrides.list"));
 
       const create = Effect.fn("CreditOverrides.create")(
         function* (input: CreateCreditOverridePayload) {
-          const id = yield* sql.withTransaction(
-            Effect.gen(function* () {
-              const customers = yield* sql`
-                SELECT 1 AS id FROM customers WHERE code = ${input.customerCode} FOR UPDATE
-              `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-              if (customers.length === 0) {
-                return yield* notFound("Customer", input.customerCode);
-              }
-              const open = yield* sql`
-                SELECT id FROM credit_overrides
-                WHERE customer_code = ${input.customerCode} AND kind = ${input.kind}
-                  AND used_at IS NULL AND cancelled_at IS NULL
-              `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-              if (open.length > 0) {
-                return yield* invalidState(
-                  "Customer",
-                  input.customerCode,
-                  `${input.customerCode} already has an unused ${input.kind} override`,
-                );
-              }
-              const [row] = yield* sql`
-                INSERT INTO credit_overrides (customer_code, kind, reason, created_by)
-                VALUES (${input.customerCode}, ${input.kind}, ${input.reason}, ${yield* actorId})
-                RETURNING id
-              `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-              return row!.id;
-            }),
+          const { customerCode, kind } = input;
+          yield* sql`SELECT 1 AS id FROM customers WHERE code = ${customerCode} FOR UPDATE`.pipe(
+            readIds,
+            oneOr(notFound("Customer", customerCode)),
           );
-          return (yield* one(id))!;
+          const open = yield* sql`
+            SELECT id FROM credit_overrides
+            WHERE customer_code = ${customerCode} AND kind = ${kind}
+              AND used_at IS NULL AND cancelled_at IS NULL
+          `.pipe(readIds);
+          if (open.length > 0) {
+            return yield* invalidState(
+              "Customer",
+              customerCode,
+              `${customerCode} already has an unused ${kind} override`,
+            );
+          }
+          const [row] = yield* sql`
+            INSERT INTO credit_overrides (customer_code, kind, reason, created_by)
+            VALUES (${customerCode}, ${kind}, ${input.reason}, ${yield* actorId})
+            RETURNING id
+          `.pipe(readIds);
+          return row!.id;
         },
-        Effect.catchTag("SqlError", Effect.die),
+        atomic(sql),
+        Effect.flatMap(one),
       );
 
       const cancel = Effect.fn("CreditOverrides.cancel")(
         function* (id: number) {
-          yield* sql.withTransaction(
-            Effect.gen(function* () {
-              const current = yield* one(id);
-              if (!current) return yield* notFound("CreditOverride", id);
-              if (current.status !== "open") {
-                return yield* invalidState(
-                  "CreditOverride",
-                  id,
-                  current.status === "used"
-                    ? "This override has been used, so it stays on record"
-                    : "This override is already cancelled",
-                );
-              }
-              yield* sql`
-                UPDATE credit_overrides
-                SET cancelled_at = now(), cancelled_by = ${yield* actorId}
-                WHERE id = ${id} AND used_at IS NULL AND cancelled_at IS NULL
-              `.pipe(Effect.orDie);
-            }),
-          );
-          return (yield* one(id))!;
+          const { status } = yield* one(id);
+          if (status !== "open") {
+            return yield* invalidState(
+              "CreditOverride",
+              id,
+              status === "used"
+                ? "This override has been used, so it stays on record"
+                : "This override is already cancelled",
+            );
+          }
+          yield* sql`
+            UPDATE credit_overrides
+            SET cancelled_at = now(), cancelled_by = ${yield* actorId}
+            WHERE id = ${id} AND used_at IS NULL AND cancelled_at IS NULL
+          `;
+          return id;
         },
-        Effect.catchTag("SqlError", Effect.die),
+        atomic(sql),
+        Effect.flatMap(one),
       );
 
       return { list, create, cancel };

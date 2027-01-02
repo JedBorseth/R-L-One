@@ -95,15 +95,10 @@ export const postingTotals = <Line extends PostingLine>(
 
   const documents = new Map<number, { readonly line: Line; net: number; tax: number }>();
   const exceptions: Array<PostingException> = [];
-  const problem = (line: PostingLine, what: PostingException["problem"], detail: string) =>
-    exceptions.push({
-      id: line.id,
-      documentNo: line.documentNo,
-      name: line.name,
-      date: line.date,
-      problem: what,
-      detail,
-    });
+  const problem = (line: PostingLine, what: PostingException["problem"], detail: string) => {
+    const { id, documentNo, name, date } = line;
+    exceptions.push({ id, documentNo, name, date, problem: what, detail });
+  };
 
   for (const line of lines) {
     const net = cents(line.net);
@@ -138,65 +133,44 @@ export const postingTotals = <Line extends PostingLine>(
     }
   }
 
-  const currencies = new Map<
-    string,
-    {
-      invoices: number;
-      creditNotes: number;
-      net: number;
-      tax: number;
-      netCad: number;
-      taxCad: number;
-    }
-  >();
+  const currencies = new Map<string, Sum>();
   for (const { line, net, tax: taxValue } of documents.values()) {
     if (line.rate === null) problem(line, "no_rate", line.currencyCode);
-    const sum = currencies.get(line.currencyCode) ?? {
-      invoices: 0,
-      creditNotes: 0,
-      net: 0,
-      tax: 0,
-      netCad: 0,
-      taxCad: 0,
-    };
-    if (line.isCredit) sum.creditNotes += 1;
-    else sum.invoices += 1;
-    sum.net += net;
-    sum.tax += taxValue;
-    sum.netCad += atRate(net, line.rate);
-    sum.taxCad += atRate(taxValue, line.rate);
-    currencies.set(line.currencyCode, sum);
+    add(currencies, line, "", "", net, taxValue);
   }
 
+  const sorted = (sums: Map<string, Sum>) =>
+    [...sums.values()].sort(
+      (a, b) => order.compare(a.currencyCode, b.currencyCode) || order.compare(a.key, b.key),
+    );
   const rows = (sums: Map<string, Sum>, withTax: boolean) =>
-    [...sums.values()]
-      .sort((a, b) => order.compare(a.currencyCode, b.currencyCode) || order.compare(a.key, b.key))
-      .map(
-        (sum): PostingTotal => ({
-          key: sum.key,
-          name: sum.name,
-          currencyCode: sum.currencyCode,
-          documents: sum.documents.size,
-          net: sum.net / 100,
-          tax: withTax ? sum.tax / 100 : null,
-          netCad: cadOf(sum.netCad),
-          taxCad: withTax ? cadOf(sum.taxCad) : null,
-        }),
-      );
+    sorted(sums).map(
+      (sum): PostingTotal => ({
+        key: sum.key,
+        name: sum.name,
+        currencyCode: sum.currencyCode,
+        documents: sum.documents.size,
+        net: sum.net / 100,
+        tax: withTax ? sum.tax / 100 : null,
+        netCad: cadOf(sum.netCad),
+        taxCad: withTax ? cadOf(sum.taxCad) : null,
+      }),
+    );
   return {
-    currencies: [...currencies]
-      .sort(([a], [b]) => order.compare(a, b))
-      .map(([currencyCode, c]) => ({
-        currencyCode,
-        invoices: c.invoices,
-        creditNotes: c.creditNotes,
+    currencies: sorted(currencies).map((c) => {
+      const creditNotes = [...c.documents].filter((id) => documents.get(id)!.line.isCredit).length;
+      return {
+        currencyCode: c.currencyCode,
+        invoices: c.documents.size - creditNotes,
+        creditNotes,
         net: c.net / 100,
         tax: c.tax / 100,
         total: (c.net + c.tax) / 100,
         netCad: cadOf(c.netCad),
         taxCad: cadOf(c.taxCad),
         totalCad: cadOf(c.netCad + c.taxCad),
-      })),
+      };
+    }),
     byDay: rows(days, true),
     byAccount: rows(accounts, false),
     byTaxCode: rows(taxCodes, true),

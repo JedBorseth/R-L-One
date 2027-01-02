@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { rowsAs } from "../shared/rows.ts";
+import { given } from "../shared/sqlParts.ts";
 
 const readRows = rowsAs(VoidInvoice);
 
@@ -27,11 +28,12 @@ export class VoidInvoices extends Context.Service<VoidInvoices>()("rl-one/financ
           FROM invoices i
           JOIN customers c ON c.code = i.customer_code
           LEFT JOIN auth_user u ON u.id = i.voided_by
-          WHERE ${sql.and([
-            sql`i.status = 'void'`,
-            ...(input.from === undefined ? [] : [sql`i.invoice_date >= ${input.from}::date`]),
-            ...(input.to === undefined ? [] : [sql`i.invoice_date <= ${input.to}::date`]),
-          ])}
+          WHERE i.status = 'void' AND ${sql.and(
+            given(
+              input.from && sql`i.invoice_date >= ${input.from}::date`,
+              input.to && sql`i.invoice_date <= ${input.to}::date`,
+            ),
+          )}
           ORDER BY i.invoice_no
         `.pipe(readRows);
     });

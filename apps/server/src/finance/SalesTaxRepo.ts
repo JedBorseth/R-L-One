@@ -6,12 +6,13 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { taxBreakdown } from "../invoicing/taxBreakdown.ts";
 import { HOME_CURRENCY } from "../sales/currency.ts";
+import { groupBy } from "../shared/groupBy.ts";
 import { invalid } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { rowsOf } from "../shared/rows.ts";
 import { loadTaxCodes } from "./taxCodes.ts";
 
 /** One document's lines at one tax code and rate, in its own currency. */
-const GroupRow = Schema.Struct({
+const readGroups = rowsOf({
   invoiceNo: Schema.Int,
   isCredit: Schema.Boolean,
   /** C$ per one unit of its currency: 1 in C$, null when a foreign one has none. */
@@ -26,26 +27,19 @@ const GroupRow = Schema.Struct({
   ),
 });
 /** One supplier invoice's tax at one code; `taxCode` null for one with no tax recorded. */
-const PaidRow = Schema.Struct({
+const readPaid = rowsOf({
   id: Schema.Int,
   rate: Schema.NullOr(Schema.Number),
   taxCode: Schema.NullOr(Schema.String),
   taxValue: Schema.Number,
 });
-const readPaid = rowsAs(PaidRow);
-const readGroups = rowsAs(GroupRow);
 const readCounts = rowsOf({ count: Schema.Int });
 
 const text = new Intl.Collator("en", { numeric: true });
 
+const cents = (value: number | null) => Math.round((value ?? 0) * 100);
 /** Cents while adding up, so thousands of invoices add without drift. */
-interface Sums {
-  readonly line: Pick<SalesTaxLine, "name" | "ratePct" | "taxCode" | "taxCodeName">;
-  invoicedGoods: number;
-  creditedGoods: number;
-  invoicedTax: number;
-  creditedTax: number;
-}
+const none = () => ({ goods: 0, tax: 0 });
 
 /**
  * What the GST and PST returns need: the tax charged on issued and posted invoices by invoice
@@ -107,24 +101,24 @@ export class SalesTaxRepo extends Context.Service<SalesTaxRepo>()("rl-one/financ
           [{ taxCode: row.taxCode, taxRatePct, goodsValue: 0, taxValue }],
           codes,
         )) {
-          const cents = Math.round((part.taxValue ?? 0) * 100);
-          paidTaxes.set(part.name, (paidTaxes.get(part.name) ?? 0) + cents);
+          paidTaxes.set(part.name, (paidTaxes.get(part.name) ?? 0) + cents(part.taxValue));
         }
       }
 
-      const sums = new Map<string, Sums>();
+      const sums = new Map<
+        string,
+        {
+          readonly line: Pick<SalesTaxLine, "name" | "ratePct" | "taxCode" | "taxCodeName">;
+          readonly invoiced: ReturnType<typeof none>;
+          readonly credited: ReturnType<typeof none>;
+        }
+      >();
       const invoices = new Set<number>();
       const creditNotes = new Set<number>();
       const withoutRate = new Set<number>();
       let sales = 0;
       // A document's codes are split together, so each tax is what the document prints.
-      const documents = new Map<number, Array<(typeof groups)[number]>>();
-      for (const group of groups) {
-        const document = documents.get(group.invoiceNo) ?? [];
-        document.push(group);
-        documents.set(group.invoiceNo, document);
-      }
-      for (const [invoiceNo, document] of documents) {
+      for (const [invoiceNo, document] of groupBy(groups, (group) => group.invoiceNo)) {
         const { rate, isCredit } = document[0]!;
         if (rate === null) {
           withoutRate.add(invoiceNo);
@@ -140,7 +134,7 @@ export class SalesTaxRepo extends Context.Service<SalesTaxRepo>()("rl-one/financ
           taxSplit: group.taxSplit?.map((part) => ({ ...part, value: inHome(part.value) })) ?? null,
         }));
         for (const { goodsValue } of converted) {
-          sales += (isCredit ? -1 : 1) * Math.round(goodsValue * 100);
+          sales += (isCredit ? -1 : 1) * cents(goodsValue);
         }
         for (const tax of taxBreakdown(converted, codes)) {
           const taxCode = tax.taxCode ?? "";
@@ -152,54 +146,46 @@ export class SalesTaxRepo extends Context.Service<SalesTaxRepo>()("rl-one/financ
               taxCode,
               taxCodeName: codes.get(taxCode)?.description ?? "",
             },
-            invoicedGoods: 0,
-            creditedGoods: 0,
-            invoicedTax: 0,
-            creditedTax: 0,
+            invoiced: none(),
+            credited: none(),
           };
-          const goodsCents = Math.round((tax.goodsValue ?? 0) * 100);
-          const taxCents = Math.round((tax.taxValue ?? 0) * 100);
-          if (isCredit) {
-            sum.creditedGoods += goodsCents;
-            sum.creditedTax += taxCents;
-          } else {
-            sum.invoicedGoods += goodsCents;
-            sum.invoicedTax += taxCents;
-          }
+          const side = isCredit ? sum.credited : sum.invoiced;
+          side.goods += cents(tax.goodsValue);
+          side.tax += cents(tax.taxValue);
           sums.set(key, sum);
         }
       }
 
       const lines = [...sums.values()]
         .map(
-          (s): SalesTaxLine => ({
-            ...s.line,
-            invoicedGoods: s.invoicedGoods / 100,
-            creditedGoods: s.creditedGoods / 100,
-            goods: (s.invoicedGoods - s.creditedGoods) / 100,
-            invoicedTax: s.invoicedTax / 100,
-            creditedTax: s.creditedTax / 100,
-            tax: (s.invoicedTax - s.creditedTax) / 100,
+          ({ line, invoiced, credited }): SalesTaxLine => ({
+            ...line,
+            invoicedGoods: invoiced.goods / 100,
+            creditedGoods: credited.goods / 100,
+            goods: (invoiced.goods - credited.goods) / 100,
+            invoicedTax: invoiced.tax / 100,
+            creditedTax: credited.tax / 100,
+            tax: (invoiced.tax - credited.tax) / 100,
           }),
         )
         .sort((a, b) => text.compare(a.name, b.name) || text.compare(a.taxCode, b.taxCode));
-      const taxes = new Map<string, { taxable: number; tax: number }>();
+      const taxes = new Map<string, ReturnType<typeof none>>();
       for (const line of lines) {
         if (line.ratePct === 0) continue;
-        const total = taxes.get(line.name) ?? { taxable: 0, tax: 0 };
-        total.taxable += Math.round(line.goods * 100);
-        total.tax += Math.round(line.tax * 100);
+        const total = taxes.get(line.name) ?? none();
+        total.goods += cents(line.goods);
+        total.tax += cents(line.tax);
         taxes.set(line.name, total);
       }
       return {
         lines,
         taxes: [...taxes].map(
-          ([name, t]): SalesTaxTotal => ({ name, taxable: t.taxable / 100, tax: t.tax / 100 }),
+          ([name, t]): SalesTaxTotal => ({ name, taxable: t.goods / 100, tax: t.tax / 100 }),
         ),
         sales: sales / 100,
         invoiceCount: invoices.size,
         creditNoteCount: creditNotes.size,
-        pendingCount: pending?.count ?? 0,
+        pendingCount: pending!.count,
         withoutRate: [...withoutRate],
         paid: {
           taxes: [...paidTaxes]

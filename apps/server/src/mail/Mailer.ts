@@ -10,6 +10,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import { toBase64 } from "../shared/base64.ts";
 
 /**
  * The one address RL One sends email as (owner's rule: "Everything sends as
@@ -51,15 +52,6 @@ const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4;
 export const attachmentsFit = (attachments: ReadonlyArray<MailAttachment>) =>
   attachments.reduce((sum, a) => sum + base64Length(a.content.byteLength), 0) <=
   MAX_ATTACHMENTS_BYTES;
-
-/** Base64 of `bytes`, in chunks so a large file doesn't overflow the call stack. */
-export const toBase64 = (bytes: Uint8Array): string => {
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(binary);
-};
 
 /** An email to send: plain text, with any files attached. */
 export interface MailMessage {

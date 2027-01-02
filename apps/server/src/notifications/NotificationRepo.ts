@@ -2,11 +2,12 @@ import {
   channelsFor,
   type ListNotificationsInput,
   Notification,
-  NotificationKind,
+  type NotificationKind,
   type NotificationRecordKind,
   NotificationsPage,
   PushSetup,
   READ_NOTIFICATION_DAYS,
+  type StaffUser,
   type SubscribePushInput,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -17,8 +18,9 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { afterCommit } from "../shared/afterCommit.ts";
 import { invalid } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
-import { type PushOutcome, PushSender } from "./PushSender.ts";
+import { rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
+import { PushSender } from "./PushSender.ts";
 import { NotificationSettingsRepo } from "./SettingsRepo.ts";
 import { generateVapidKeys, type PushTarget, pushRequest, type VapidKeys } from "./web-push.ts";
 
@@ -42,6 +44,12 @@ export interface NewNotification {
   readonly crmTaskId?: number | null;
   readonly excerpt: string;
 }
+
+/** `user`, as who did what a notification tells. */
+export const actorOf = (user: StaffUser) => ({
+  actorId: user.id,
+  actorName: user.name || user.email,
+});
 
 /** What the service worker gets (apps/web/public/sw.js): enough to show the notification. */
 export interface PushMessage {
@@ -112,38 +120,18 @@ export type PushSummary = (
   notifications: ReadonlyArray<NewNotification>,
 ) => Omit<PushMessage, "unread">;
 
-const NotificationRow = Schema.Struct({
-  id: Schema.Number,
-  kind: NotificationKind,
-  actorName: Schema.NullOr(Schema.String),
-  recordKind: Schema.String,
-  recordKey: Schema.String,
-  recordLabel: Schema.String,
-  path: Schema.String,
-  excerpt: Schema.String,
-  images: Schema.Array(Schema.Number),
-  createdAt: Schema.Date,
-  readAt: Schema.NullOr(Schema.Date),
-});
-const decodeNotifications = Schema.decodeUnknownEffect(Schema.Array(NotificationRow));
-const decodeUnread = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ unread: Schema.Number })),
-);
-const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Number })));
-
-const SubscriptionRow = Schema.Struct({
+const decodeNotifications = Schema.decodeUnknownEffect(Schema.Array(Notification));
+const readCount = rowsOf({ n: Schema.Number });
+const readSubscriptions = rowsOf({
   userId: Schema.String,
   endpoint: Schema.String,
   p256dh: Schema.String,
   auth: Schema.String,
 });
-const readSubscriptions = rowsAs(SubscriptionRow);
-
-const KeysRow = Schema.Struct({
+const readKeys = rowsOf({
   publicKey: Schema.String,
   privateJwk: Schema.Record(Schema.String, Schema.Unknown),
 });
-const readKeys = rowsAs(KeysRow);
 
 /**
  * Each member of staff's notifications (the bell), the browsers they get them pushed to, and
@@ -161,9 +149,8 @@ export class NotificationRepo extends Context.Service<NotificationRepo>()(
         sql`
           SELECT count(*)::int AS n FROM notifications WHERE user_id = ${userId} AND read_at IS NULL
         `.pipe(
-          Effect.flatMap(decodeCount),
-          Effect.map((rows) => rows[0]?.n ?? 0),
-          Effect.orDie,
+          readCount,
+          Effect.map((rows) => rows[0]!.n),
         );
 
       const list = Effect.fn("NotificationRepo.list")(function* (
@@ -173,7 +160,7 @@ export class NotificationRepo extends Context.Service<NotificationRepo>()(
         const limit = input.limit ?? 20;
         // One statement: the bell on every page reads this. The count is always one row, so it
         // comes back with an empty page too (one row, its notification columns null).
-        const found = yield* sql`
+        const found = yield* sql<{ id: number | null; unread: number }>`
           SELECT p.*, c.unread
           FROM (SELECT count(*)::int AS unread FROM notifications
                 WHERE user_id = ${userId} AND read_at IS NULL) c
@@ -198,18 +185,14 @@ export class NotificationRepo extends Context.Service<NotificationRepo>()(
           ) p ON true
           ORDER BY p.id DESC
         `.pipe(Effect.orDie);
-        const [counted] = yield* decodeUnread(found).pipe(Effect.orDie);
         const rows = yield* decodeNotifications(found.filter((row) => row.id !== null)).pipe(
           Effect.orDie,
         );
         const shown = rows.slice(0, limit);
         return new NotificationsPage({
-          notifications: shown.map(
-            (row) =>
-              new Notification({ ...row, recordKind: row.recordKind as NotificationRecordKind }),
-          ),
-          unread: counted?.unread ?? 0,
-          nextBefore: rows.length > limit ? shown[shown.length - 1]!.id : null,
+          notifications: shown,
+          unread: found[0]!.unread,
+          nextBefore: rows.length > limit ? shown.at(-1)!.id : null,
         });
       });
 
@@ -237,14 +220,16 @@ export class NotificationRepo extends Context.Service<NotificationRepo>()(
         return { unread: yield* unreadCount(userId) };
       });
 
+      const storedKeys = sql`
+        SELECT public_key AS "publicKey", private_jwk AS "privateJwk" FROM push_vapid_keys
+      `.pipe(
+        readKeys,
+        Effect.map(([keys]) => keys as VapidKeys | undefined),
+      );
       /** RL One's VAPID keys, made the first time they are needed. */
       const vapidKeys = Effect.gen(function* () {
-        const existing = yield* sql`
-          SELECT public_key AS "publicKey", private_jwk AS "privateJwk" FROM push_vapid_keys
-        `.pipe(readKeys);
-        if (existing[0] !== undefined) {
-          return existing[0] as unknown as VapidKeys;
-        }
+        const existing = yield* storedKeys;
+        if (existing) return existing;
         const made = yield* Effect.promise(generateVapidKeys);
         // Two first callers at once: one insert wins and both read it back.
         yield* sql`
@@ -252,10 +237,7 @@ export class NotificationRepo extends Context.Service<NotificationRepo>()(
           VALUES (1, ${made.publicKey}, ${JSON.stringify(made.privateJwk)}::jsonb)
           ON CONFLICT (id) DO NOTHING
         `.pipe(Effect.orDie);
-        const stored = yield* sql`
-          SELECT public_key AS "publicKey", private_jwk AS "privateJwk" FROM push_vapid_keys
-        `.pipe(readKeys);
-        return stored[0] as unknown as VapidKeys;
+        return (yield* storedKeys)!;
       });
 
       const pushSetup = vapidKeys.pipe(
@@ -300,7 +282,7 @@ export class NotificationRepo extends Context.Service<NotificationRepo>()(
       ) =>
         Effect.gen(function* () {
           const request = yield* Effect.promise(() => pushRequest(target, message, keys));
-          const outcome: PushOutcome = yield* send(request);
+          const outcome = yield* send(request);
           if (outcome === "gone") {
             yield* sql`DELETE FROM push_subscriptions WHERE endpoint = ${target.endpoint}`;
           } else if (outcome === "delivered") {
@@ -315,14 +297,13 @@ export class NotificationRepo extends Context.Service<NotificationRepo>()(
         userId: string,
         endpoint: string,
       ) {
-        const rows = yield* sql`
+        const target = yield* sql`
           SELECT user_id AS "userId", endpoint, p256dh, auth FROM push_subscriptions
           WHERE endpoint = ${endpoint} AND user_id = ${userId}
-        `.pipe(readSubscriptions);
-        const target = rows[0];
-        if (target === undefined) {
-          return yield* invalid("Notifications aren't on in this browser. Turn them on first.");
-        }
+        `.pipe(
+          readSubscriptions,
+          oneOr(invalid("Notifications aren't on in this browser. Turn them on first.")),
+        );
         const outcome = yield* pushTo(
           yield* sender,
           target,
@@ -357,9 +338,7 @@ export class NotificationRepo extends Context.Service<NotificationRepo>()(
           for (const userId of new Set(subscriptions.map((s) => s.userId))) {
             unread.set(userId, yield* unreadCount(userId));
           }
-          const messages = (
-            mine: ReadonlyArray<NewNotification>,
-          ): Array<Omit<PushMessage, "unread">> =>
+          const messages = (mine: ReadonlyArray<NewNotification>) =>
             summary !== undefined && mine.length > 1
               ? [summary(mine)]
               : mine.map((n) => ({

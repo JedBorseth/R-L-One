@@ -16,8 +16,6 @@ import { SalesByRepRepo } from "./SalesByRepRepo.ts";
 import { SalesTaxRepo } from "./SalesTaxRepo.ts";
 import { VoidInvoices } from "./VoidInvoices.ts";
 
-const PRICE_FIELDS: ReadonlySet<InvoiceAmendment["field"]> = new Set(["price"]);
-
 export const FinanceHandlers = FinanceRpcs.toLayer(
   Effect.gen(function* () {
     const calendar = yield* AccountingCalendarRepo;
@@ -42,20 +40,23 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
         Effect.gen(function* () {
           const rows = yield* exports.rows(input);
           const user = yield* CurrentUser;
-          const prices = user.can("prices.view");
-          const costs = user.can("costs.view");
+          const noPrices = user.can("prices.view")
+            ? {}
+            : {
+                price: null,
+                goodsValue: null,
+                taxValue: null,
+                invoiceGoods: null,
+                invoiceTax: null,
+                invoiceTotal: null,
+              };
           return rows.map((row) => ({
             ...row,
-            price: prices ? row.price : null,
-            goodsValue: prices ? row.goodsValue : null,
-            taxValue: prices ? row.taxValue : null,
-            invoiceGoods: prices ? row.invoiceGoods : null,
-            invoiceTax: prices ? row.invoiceTax : null,
-            invoiceTaxes: prices
+            ...noPrices,
+            invoiceTaxes: user.can("prices.view")
               ? row.invoiceTaxes
               : row.invoiceTaxes.map((t) => ({ ...t, taxValue: null })),
-            invoiceTotal: prices ? row.invoiceTotal : null,
-            costPrice: costs ? row.costPrice : null,
+            costPrice: user.can("costs.view") ? row.costPrice : null,
           }));
         }),
       getPostingTotals: (input) => exports.totals(input),
@@ -89,7 +90,7 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
           const rows = yield* amendments.list(invoiceNo);
           const user = yield* CurrentUser;
           const hidden = (field: InvoiceAmendment["field"]) =>
-            (PRICE_FIELDS.has(field) && !user.can("prices.view")) ||
+            (field === "price" && !user.can("prices.view")) ||
             (field === "costPrice" && !user.can("costs.view"));
           return rows.map((row) =>
             hidden(row.field) ? { ...row, oldValue: "", newValue: "" } : row,

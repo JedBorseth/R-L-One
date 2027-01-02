@@ -2,6 +2,7 @@ import { MAX_PAGE_SIZE, type PageCursor } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { base64url, fromBase64url } from "./base64.ts";
 
 /**
  * Paging for the `page*` RPCs, which list with no cap (`ListPage` in the domain).
@@ -33,24 +34,14 @@ export const pageLimit = (limit: number | undefined) =>
 type Cursor = { readonly k: ReadonlyArray<KeyValue> } | { readonly o: number };
 type KeyValue = string | number | boolean;
 
-const toBase64Url = (text: string) => {
-  let binary = "";
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-};
-
-const fromBase64Url = (text: string) => {
-  const binary = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
-  return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
-};
-
-export const encodeCursor = (cursor: Cursor): PageCursor => toBase64Url(JSON.stringify(cursor));
+export const encodeCursor = (cursor: Cursor): PageCursor =>
+  base64url(new TextEncoder().encode(JSON.stringify(cursor)));
 
 /** The cursor `after` names; undefined for none, or one this server did not write. */
 export const decodeCursor = (after: string | undefined): Cursor | undefined => {
   if (after === undefined || after === "") return undefined;
   try {
-    const value: unknown = JSON.parse(fromBase64Url(after));
+    const value: unknown = JSON.parse(new TextDecoder().decode(fromBase64url(after)));
     if (typeof value !== "object" || value === null) return undefined;
     if ("o" in value && Number.isSafeInteger(value.o) && (value.o as number) >= 0) {
       return { o: value.o as number };

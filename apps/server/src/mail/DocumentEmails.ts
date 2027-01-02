@@ -1,13 +1,12 @@
 import {
   CurrentUser,
   DocumentEmail,
+  type DocumentEmailRpcs,
   EMAILED_DOCUMENT_SIGHT,
   type EmailedDocument,
-  type EmailRecipient,
-  EmailRecipientSource,
+  EmailRecipient,
   emailedAcknowledgementsName,
   emailedPurchaseOrdersName,
-  Forbidden,
   InvoiceStatus,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -23,10 +22,14 @@ import { SupplierRequests } from "../purchasing/SupplierRequests.ts";
 import { AcknowledgementRepo } from "../sales/AcknowledgementRepo.ts";
 import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { CONTACT_NAME } from "../shared/contactName.ts";
-import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import type { Payloads } from "../shared/payload.ts";
+import { invalid, invalidState, needs, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import {
   checkedMessage,
   copyAddressOf,
+  type DocumentToEmail,
   type EmailFile,
   emailAddressOf,
   emailDocument,
@@ -39,104 +42,47 @@ import {
  * who each is offered to, the emails sent of it, and sending one. Nothing here runs unless a member of staff presses send.
  */
 
-interface Typed {
-  readonly recipients: ReadonlyArray<string>;
-  readonly subject: string;
-  readonly body: string;
-}
-/** With a PDF, and where the sender has RL One open, for a link to one too big to attach. */
-interface WithPdf extends Typed {
-  readonly pdf: Uint8Array;
-  readonly site: string;
-}
-interface InvoicesInput extends WithPdf {
-  readonly invoiceNos: ReadonlyArray<number>;
-  readonly withSignedBol: ReadonlyArray<number>;
-  readonly pdfName: string;
-}
-interface PurchaseOrdersInput extends WithPdf {
-  readonly poNos: ReadonlyArray<number>;
-  readonly attachmentIds: ReadonlyArray<number>;
-  readonly note?: string;
-}
-interface SupplierRequestInput extends Typed {
-  readonly requestNo: number;
-  readonly attachmentIds: ReadonlyArray<number>;
-  readonly site: string;
-}
-interface LetterInput extends WithPdf {
-  readonly id: number;
-  readonly customerCode: string;
-}
+type Sent = Payloads<typeof DocumentEmailRpcs>;
 /** Which documents, and whose for one that several accounts get (a price increase). */
-interface Emailed {
-  readonly document: EmailedDocument;
-  readonly numbers: ReadonlyArray<number>;
-  readonly customerCode?: string;
-}
+type Emailed = Sent["getDocumentEmailing"];
 
-const rowsOf = <S extends Schema.Top>(schema: S) =>
-  Schema.decodeUnknownEffect(Schema.Array(schema));
-const decodeEmails = rowsOf(DocumentEmail);
-const decodeCandidates = rowsOf(
-  Schema.Struct({ name: Schema.String, email: Schema.String, source: EmailRecipientSource }),
-);
-const decodeInvoices = rowsOf(
-  Schema.Struct({
-    invoiceNo: Schema.Int,
-    customerCode: Schema.String,
-    status: InvoiceStatus,
-    isCredit: Schema.Boolean,
-    signedBolRequired: Schema.Boolean,
-    signedBolKept: Schema.Boolean,
-  }),
-);
-const decodeOrders = rowsOf(Schema.Struct({ poNo: Schema.Int, supplierCode: Schema.String }));
-const decodeSalesOrders = rowsOf(
-  Schema.Struct({ orderNo: Schema.Int, customerCode: Schema.String }),
-);
-const decodeIncreases = rowsOf(
-  Schema.Struct({
-    status: Schema.String,
-    recordOnly: Schema.Boolean,
-    customerName: Schema.NullOr(Schema.String),
-  }),
-);
-const decodePickups = rowsOf(
-  Schema.Struct({
-    status: Schema.String,
-    deliveryMethod: Schema.String,
-    ready: Schema.Boolean,
-    delivered: Schema.Boolean,
-  }),
-);
-const decodeFiles = rowsOf(
-  Schema.Struct({
-    name: Schema.String,
-    contentType: Schema.String,
-    sizeBytes: Schema.Int,
-    storageKey: Schema.NullOr(Schema.String),
-    content: Schema.NullOr(Schema.Uint8Array),
-  }),
-);
+const readEmails = rowsAs(DocumentEmail);
+const readCandidates = rowsAs(EmailRecipient);
+const readInvoices = rowsOf({
+  number: Schema.Int,
+  account: Schema.String,
+  status: InvoiceStatus,
+  isCredit: Schema.Boolean,
+  signedBolRequired: Schema.Boolean,
+  signedBolKept: Schema.Boolean,
+});
+const readAccounts = rowsOf({ number: Schema.Int, account: Schema.String });
+const readIncreases = rowsOf({
+  status: Schema.String,
+  recordOnly: Schema.Boolean,
+  customerName: Schema.NullOr(Schema.String),
+});
+const readPickups = rowsOf({
+  status: Schema.String,
+  deliveryMethod: Schema.String,
+  ready: Schema.Boolean,
+  delivered: Schema.Boolean,
+});
+const readFiles = rowsOf({
+  name: Schema.String,
+  contentType: Schema.String,
+  sizeBytes: Schema.Int,
+  storageKey: Schema.NullOr(Schema.String),
+  content: Schema.NullOr(Schema.Uint8Array),
+});
 
 /** The table and key of each document, to tell one that doesn't exist. */
-const DOCUMENTS: {
-  readonly [D in EmailedDocument]: {
-    readonly entity: string;
-    readonly table: string;
-    readonly key: string;
-  };
-} = {
+const DOCUMENTS: Record<EmailedDocument, { entity: string; table: string; key: string }> = {
   invoice: { entity: "Invoice", table: "invoices", key: "invoice_no" },
   acknowledgement: { entity: "SalesOrder", table: "sales_orders", key: "order_no" },
   purchase_order: { entity: "PurchaseOrder", table: "purchase_orders", key: "po_no" },
   pickup: { entity: "Despatch", table: "despatch_notes", key: "despatch_no" },
-  supplier_request: {
-    entity: "SupplierRequest",
-    table: "supplier_requests",
-    key: "request_no",
-  },
+  supplier_request: { entity: "SupplierRequest", table: "supplier_requests", key: "request_no" },
   price_increase: { entity: "PriceIncrease", table: "price_increases", key: "id" },
 };
 
@@ -158,8 +104,9 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
                  es.detail, es.sent_at AS "sentAt", eu.name AS "sentByName"
           FROM email_sends es LEFT JOIN auth_user eu ON eu.id = es.sent_by
           WHERE ${where} ORDER BY es.id
-        `.pipe(Effect.flatMap(decodeEmails), Effect.orDie);
+        `.pipe(readEmails);
 
+      const contact = sql`ct.id, ${sql.literal(CONTACT_NAME("ct"))}, ct.email`;
       /** A customer's contacts carrying a mark, for a customer code picked by `customer`. */
       const marked = (mark: string, customer: Statement.Fragment) => sql`
         SELECT 1 AS rank, ct.id, ${sql.literal(CONTACT_NAME("ct"))} AS name, ct.email,
@@ -195,7 +142,7 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
             return sql`
               ${marked("gets_acknowledgements", customer)}
               UNION ALL
-              SELECT 3, ct.id, ${sql.literal(CONTACT_NAME("ct"))}, ct.email, 'order'
+              SELECT 3, ${contact}, 'order'
               FROM sales_orders so JOIN contacts ct ON ct.id = so.contact_id
               WHERE ${sql.in("so.order_no", numbers)}
               UNION ALL ${account(customer)}`;
@@ -226,14 +173,14 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
               FROM despatch_notes d JOIN delivery_addresses da ON da.id = d.delivery_address_id
               WHERE d.despatch_no = ${number}
               UNION ALL
-              SELECT 3, ct.id, ${sql.literal(CONTACT_NAME("ct"))}, ct.email, 'order'
+              SELECT 3, ${contact}, 'order'
               FROM despatch_lines dl
               JOIN sales_order_lines l ON l.id = dl.sales_order_line_id
               JOIN sales_orders so ON so.order_no = l.order_no
               JOIN contacts ct ON ct.id = so.contact_id
               WHERE dl.despatch_no = ${number}
               UNION ALL
-              SELECT 4, ct.id, ${sql.literal(CONTACT_NAME("ct"))}, ct.email, 'item'
+              SELECT 4, ${contact}, 'item'
               FROM despatch_lines dl
               JOIN parts p ON p.id = dl.part_id
               JOIN spec_versions v ON v.id = p.spec_version_id
@@ -249,7 +196,7 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
         const rows = yield* sql`
           SELECT coalesce(x.name, '') AS name, coalesce(x.email, '') AS email, x.source
           FROM (${candidatesOf(input)}) x ORDER BY x.rank, x.id
-        `.pipe(Effect.flatMap(decodeCandidates), Effect.orDie);
+        `.pipe(readCandidates);
         const found: Array<EmailRecipient> = [];
         for (const row of rows) {
           if (found.length > 0 && found[0]!.source !== row.source) break;
@@ -264,12 +211,33 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
         return found;
       });
 
+      const refuse = (document: EmailedDocument, number: number, message: string) =>
+        invalidState(DOCUMENTS[document].entity, number, message);
+
+      /** Refuses the first of `numbers` that isn't among the `rows` found for them. */
+      const allFound = (
+        document: EmailedDocument,
+        numbers: ReadonlyArray<number>,
+        rows: ReadonlyArray<{ readonly number: number }>,
+      ) => {
+        const missing = numbers.find((n) => !rows.some((row) => row.number === n));
+        return missing === undefined
+          ? Effect.void
+          : Effect.fail(notFound(DOCUMENTS[document].entity, missing));
+      };
+
+      /** Refuses documents of several accounts: `what` names them ("customer: these orders"). */
+      const oneAccount = (rows: ReadonlyArray<{ readonly account: string }>, what: string) =>
+        rows.some((row) => row.account !== rows[0]!.account)
+          ? Effect.fail(invalid(`One email goes to one ${what} are for several`))
+          : Effect.void;
+
       /** What decides whether each invoice may be emailed, in the order given. */
       const invoiceFacts = Effect.fn("DocumentEmails.invoiceFacts")(function* (
         invoiceNos: ReadonlyArray<number>,
       ) {
         const rows = yield* sql`
-          SELECT i.invoice_no AS "invoiceNo", i.customer_code AS "customerCode", i.status,
+          SELECT i.invoice_no AS number, i.customer_code AS account, i.status,
                  i.type = 'credit_note' AS "isCredit",
                  c.signed_bol_required AND i.despatch_no IS NOT NULL
                    AND i.type <> 'credit_note' AS "signedBolRequired",
@@ -279,23 +247,19 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
           FROM invoices i JOIN customers c ON c.code = i.customer_code
           WHERE ${sql.in("i.invoice_no", invoiceNos)}
           ORDER BY i.invoice_no
-        `.pipe(Effect.flatMap(decodeInvoices), Effect.orDie);
-        const missing = invoiceNos.find((n) => !rows.some((row) => row.invoiceNo === n));
-        if (missing !== undefined) {
-          return yield* notFound("Invoice", missing);
-        }
+        `.pipe(readInvoices);
+        yield* allFound("invoice", invoiceNos, rows);
         return rows;
       });
 
       const emailing = Effect.fn("DocumentEmails.emailing")(function* (input: Emailed) {
         const user = yield* CurrentUser;
         const { document, numbers, customerCode } = input;
-        const { entity, table, key } = DOCUMENTS[document];
+        const { table, key } = DOCUMENTS[document];
         const found = yield* sql<{ readonly number: number }>`
           SELECT ${sql(key)} AS number FROM ${sql(table)} WHERE ${sql.in(key, numbers)}
         `.pipe(Effect.orDie);
-        const missing = numbers.find((n) => !found.some((row) => row.number === n));
-        if (missing !== undefined) return yield* notFound(entity, missing);
+        yield* allFound(document, numbers, found);
         const contacts = seesContacts(user);
         const emails = yield* emailsWhere(
           sql`es.document_type = ${document} AND ${sql.in("es.document_id", numbers)}
@@ -308,7 +272,7 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
             document === "invoice"
               ? (yield* invoiceFacts(numbers))
                   .filter((i) => i.signedBolRequired)
-                  .map((i) => i.invoiceNo)
+                  .map((i) => i.number)
               : [],
           emails: contacts
             ? emails
@@ -322,23 +286,22 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
         };
       });
 
-      const refuse = (document: EmailedDocument, number: number, message: string) =>
-        invalidState(DOCUMENTS[document].entity, number, message);
-
       /** Refuses a sender who can't see all their own browser puts in the document. */
-      const seesAllOf = Effect.fn("DocumentEmails.seesAllOf")(function* (
-        document: EmailedDocument,
+      const seesAllOf = (document: EmailedDocument) =>
+        Effect.forEach(EMAILED_DOCUMENT_SIGHT[document], needs, { discard: true });
+
+      /** Sends it; the email as recorded, the same for each document that went in it. */
+      const send = <A, E, R>(
+        input: DocumentToEmail<A, E, R> & { readonly documentType: EmailedDocument },
+      ) =>
+        emailDocument(sql, input).pipe(
+          Effect.flatMap(([id]) => emailsWhere(sql`es.id = ${id!}`)),
+          Effect.map(([email]) => email!),
+        );
+
+      const invoices = Effect.fn("DocumentEmails.invoices")(function* (
+        input: Sent["emailInvoices"],
       ) {
-        const user = yield* CurrentUser;
-        const missing = EMAILED_DOCUMENT_SIGHT[document].find((p) => !user.can(p));
-        if (missing !== undefined) return yield* new Forbidden({ permission: missing });
-      });
-
-      /** The email as recorded: the same for each document that went in it. */
-      const kept = (ids: ReadonlyArray<number>) =>
-        emailsWhere(sql`es.id = ${ids[0]!}`).pipe(Effect.map(([email]) => email!));
-
-      const invoices = Effect.fn("DocumentEmails.invoices")(function* (input: InvoicesInput) {
         yield* seesAllOf("invoice");
         const facts = yield* invoiceFacts(inOrder(input.invoiceNos));
         const several = facts.length > 1;
@@ -346,13 +309,11 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
           several ? "the invoices" : facts[0]!.isCredit ? "the credit note" : "the invoice",
           input,
         );
-        if (facts.some((f) => f.customerCode !== facts[0]!.customerCode)) {
-          return yield* invalid("One email goes to one customer: these invoices are for several");
-        }
+        yield* oneAccount(facts, "customer: these invoices");
         for (const f of facts) {
-          const no = (why: string) => refuse("invoice", f.invoiceNo, why);
-          const what = `${f.isCredit ? "Credit note" : "Invoice"} ${f.invoiceNo}`;
-          const goes = input.withSignedBol.includes(f.invoiceNo);
+          const no = (why: string) => refuse("invoice", f.number, why);
+          const what = `${f.isCredit ? "Credit note" : "Invoice"} ${f.number}`;
+          const goes = input.withSignedBol.includes(f.number);
           if (f.status === "void") return yield* no(`${what} is void: there is nothing to send`);
           if (f.status !== "issued" && f.status !== "posted") {
             return yield* no(`${what} isn't issued yet: issue it before you email it`);
@@ -368,12 +329,12 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
             );
           }
         }
-        const numbers = facts.map((f) => f.invoiceNo);
+        const numbers = facts.map((f) => f.number);
         const sender = yield* CurrentUser;
         // `sql.in` of nothing is false.
         const withSignedBol = numbers.filter((n) => input.withSignedBol.includes(n));
-        const ids = yield* emailDocument(sql, {
-          documentType: "invoice" satisfies EmailedDocument,
+        return yield* send({
+          documentType: "invoice",
           documentIds: numbers,
           message,
           record: Effect.void,
@@ -389,11 +350,25 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
           files: () => [pdfFile(input.pdfName, input.pdf)],
           site: input.site,
         });
-        return yield* kept(ids);
+      });
+
+      /** Whose each of several documents is. */
+      const accountsOf = Effect.fn("DocumentEmails.accountsOf")(function* (
+        document: EmailedDocument,
+        account: "customer_code" | "supplier_code",
+        numbers: ReadonlyArray<number>,
+      ) {
+        const { table, key } = DOCUMENTS[document];
+        const rows = yield* sql`
+          SELECT ${sql(key)} AS number, ${sql(account)} AS account FROM ${sql(table)}
+          WHERE ${sql.in(key, numbers)}
+        `.pipe(readAccounts);
+        yield* allFound(document, numbers, rows);
+        return rows;
       });
 
       const acknowledgements = Effect.fn("DocumentEmails.acknowledgements")(function* (
-        input: WithPdf & { readonly orderNos: ReadonlyArray<number> },
+        input: Sent["emailOrderAcknowledgements"],
       ) {
         yield* seesAllOf("acknowledgement");
         const orderNos = inOrder(input.orderNos);
@@ -401,26 +376,18 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
           orderNos.length > 1 ? "the acknowledgements" : "the acknowledgement",
           input,
         );
-        const orders = yield* sql`
-          SELECT order_no AS "orderNo", customer_code AS "customerCode" FROM sales_orders
-          WHERE ${sql.in("order_no", orderNos)}
-        `.pipe(Effect.flatMap(decodeSalesOrders), Effect.orDie);
-        const missing = orderNos.find((n) => !orders.some((o) => o.orderNo === n));
-        if (missing !== undefined) {
-          return yield* notFound("SalesOrder", missing);
-        }
-        if (orders.some((o) => o.customerCode !== orders[0]!.customerCode)) {
-          return yield* invalid("One email goes to one customer: these orders are for several");
-        }
-        const ids = yield* emailDocument(sql, {
-          documentType: "acknowledgement" satisfies EmailedDocument,
+        yield* oneAccount(
+          yield* accountsOf("acknowledgement", "customer_code", orderNos),
+          "customer: these orders",
+        );
+        return yield* send({
+          documentType: "acknowledgement",
           documentIds: orderNos,
           message,
           record: orderAcks.markAllSent(orderNos),
           files: () => [pdfFile(emailedAcknowledgementsName(orderNos), input.pdf)],
           site: input.site,
         });
-        return yield* kept(ids);
       });
 
       /**
@@ -440,7 +407,7 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
           WHERE ${on} AND ${sql.in("a.id", ids)}
             AND ${sql.literal(drawingStatusSql("a"))} IS DISTINCT FROM 'old'
           ORDER BY a.po_no, a.uploaded_at, a.id
-        `.pipe(Effect.flatMap(decodeFiles), Effect.orDie);
+        `.pipe(readFiles);
         if (files.length !== new Set(ids).size) {
           return yield* invalid(
             `One of the files is no longer on ${where}, or is an old revision of a drawing: check them again`,
@@ -448,14 +415,11 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
         }
         return files.map(
           (f): EmailFile => ({
-            name: f.name,
-            contentType: f.contentType,
-            sizeBytes: f.sizeBytes,
+            ...f,
             read: readBytes(f).pipe(
-              Effect.flatMap((content) =>
-                content === undefined
-                  ? Effect.fail(invalid(`The file ${f.name} couldn't be read`))
-                  : Effect.succeed(content),
+              Effect.filterOrFail(
+                (content) => content !== undefined,
+                () => invalid(`The file ${f.name} couldn't be read`),
               ),
             ),
             // Storage keeps a deleted file for 30 days, as long as a link to it works.
@@ -465,27 +429,20 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
       });
 
       const purchaseOrders = Effect.fn("DocumentEmails.purchaseOrders")(function* (
-        input: PurchaseOrdersInput,
+        input: Sent["emailPurchaseOrders"],
       ) {
         yield* seesAllOf("purchase_order");
         const { attachmentIds, note } = input;
         const poNos = inOrder(input.poNos);
         const several = poNos.length > 1;
         const message = yield* checkedMessage(several ? "the POs" : "the PO", input);
-        const orders = yield* sql`
-          SELECT po_no AS "poNo", supplier_code AS "supplierCode" FROM purchase_orders
-          WHERE ${sql.in("po_no", poNos)}
-        `.pipe(Effect.flatMap(decodeOrders), Effect.orDie);
-        const missing = poNos.find((n) => !orders.some((o) => o.poNo === n));
-        if (missing !== undefined) {
-          return yield* notFound("PurchaseOrder", missing);
-        }
-        if (orders.some((o) => o.supplierCode !== orders[0]!.supplierCode)) {
-          return yield* invalid("One email goes to one supplier: these POs are for several");
-        }
+        yield* oneAccount(
+          yield* accountsOf("purchase_order", "supplier_code", poNos),
+          "supplier: these POs",
+        );
         const files = yield* recordFiles(sql.in("a.po_no", poNos), "its PO", attachmentIds);
-        const ids = yield* emailDocument(sql, {
-          documentType: "purchase_order" satisfies EmailedDocument,
+        return yield* send({
+          documentType: "purchase_order",
           documentIds: poNos,
           message,
           record: Effect.forEach(
@@ -503,42 +460,39 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
           files: () => [pdfFile(emailedPurchaseOrdersName(poNos), input.pdf), ...files],
           site: input.site,
         });
-        return yield* kept(ids);
       });
 
       const pickup = Effect.fn("DocumentEmails.pickup")(function* (
-        input: Typed & { readonly despatchNo: number },
+        input: Sent["emailPickupReady"],
       ) {
         yield* seesAllOf("pickup");
         const { despatchNo } = input;
         const message = yield* checkedMessage("the notice", input);
         const no = (why: string) => refuse("pickup", despatchNo, why);
-        const [bol] = yield* sql`
+        const bol = yield* sql`
           SELECT d.status, d.delivery_method AS "deliveryMethod",
                  d.ready_for_pickup_at IS NOT NULL AS ready,
                  EXISTS (SELECT 1 FROM stop_deliveries s WHERE s.despatch_no = d.despatch_no)
                    AS delivered
           FROM despatch_notes d WHERE d.despatch_no = ${despatchNo}
-        `.pipe(Effect.flatMap(decodePickups), Effect.orDie);
-        if (!bol) return yield* notFound("Despatch", despatchNo);
+        `.pipe(readPickups, oneOr(notFound("Despatch", despatchNo)));
         if (bol.status !== "confirmed") return yield* no("The shipment is cancelled");
         if (bol.deliveryMethod !== "pickup") {
           return yield* no(`BOL ${despatchNo} is not a customer pickup`);
         }
         if (bol.delivered) return yield* no(`BOL ${despatchNo} was picked up already`);
         if (!bol.ready) return yield* no("Mark it ready for pickup before you tell the customer");
-        const ids = yield* emailDocument(sql, {
-          documentType: "pickup" satisfies EmailedDocument,
+        return yield* send({
+          documentType: "pickup",
           documentIds: [despatchNo],
           message,
           record: Effect.void,
           files: () => [],
         });
-        return yield* kept(ids);
       });
 
       const supplierRequest = Effect.fn("DocumentEmails.supplierRequest")(function* (
-        input: SupplierRequestInput,
+        input: Sent["emailSupplierRequest"],
       ) {
         yield* seesAllOf("supplier_request");
         const { requestNo } = input;
@@ -548,8 +502,8 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
           "the request",
           input.attachmentIds,
         );
-        const ids = yield* emailDocument(sql, {
-          documentType: "supplier_request" satisfies EmailedDocument,
+        return yield* send({
+          documentType: "supplier_request",
           documentIds: [requestNo],
           message,
           record: supplierRequests.recordSent({
@@ -560,22 +514,22 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
           files: () => files,
           site: input.site,
         });
-        return yield* kept(ids);
       });
 
-      const priceLetter = Effect.fn("DocumentEmails.priceLetter")(function* (input: LetterInput) {
+      const priceLetter = Effect.fn("DocumentEmails.priceLetter")(function* (
+        input: Sent["emailPriceIncreaseLetter"],
+      ) {
         yield* seesAllOf("price_increase");
         const { id, customerCode } = input;
         const message = yield* checkedMessage("the letter", input);
-        const [increase] = yield* sql`
+        const increase = yield* sql`
           SELECT pi.status, pi.record_only AS "recordOnly",
                  (SELECT cu.name FROM price_increase_customers c
                   JOIN customers cu ON cu.code = c.customer_code
                   WHERE c.increase_id = pi.id AND c.customer_code = ${customerCode}
                     AND c.pct <> 0) AS "customerName"
           FROM price_increases pi WHERE pi.id = ${id} AND pi.kind = 'customer'
-        `.pipe(Effect.flatMap(decodeIncreases), Effect.orDie);
-        if (!increase) return yield* notFound("PriceIncrease", id);
+        `.pipe(readIncreases, oneOr(notFound("PriceIncrease", id)));
         const no = (why: string) => refuse("price_increase", id, why);
         if (increase.customerName === null || increase.recordOnly) {
           return yield* no("The increase changes no price of this customer's: there is no letter");
@@ -583,8 +537,8 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
         if (increase.status !== "applied") {
           return yield* no("Approve the increase before you tell customers about it");
         }
-        const ids = yield* emailDocument(sql, {
-          documentType: "price_increase" satisfies EmailedDocument,
+        return yield* send({
+          documentType: "price_increase",
           documentIds: [id],
           customerCode,
           message,
@@ -592,7 +546,6 @@ export class DocumentEmails extends Context.Service<DocumentEmails>()(
           files: () => [pdfFile(`Price letter ${increase.customerName}`, input.pdf)],
           site: input.site,
         });
-        return yield* kept(ids);
       });
 
       return {
