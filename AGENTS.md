@@ -114,6 +114,10 @@ Nothing fails locally when one of these is missed; CI fails, one push at a time.
   APIs were renamed (`Context.Service`, `Schema.TaggedError`, `Config.Redacted`,
   `effect/rpc`, `effect/reactivity`).
 - Use `Effect.gen` inline and `Effect.fn("Name.method")` for reusable functions.
+- A service states its methods once, in what it makes: `Context.Service<X>()("id", { make })`, with no
+  list of their types beside it.
+- In the server, read rows with `rowsOf` / `rowsAs`, save together with `atomic` (`shared/rows.ts`), and
+  refuse with `invalid`, `notFound` and `invalidState` (`shared/refusals.ts`).
 - Model every input and output with `Schema`; never parse by hand.
 - Expected failures are tagged errors in the RPC contract. Unexpected ones (database outages,
   decode bugs) become defects with `Effect.orDie`, so error channels match the contract.
