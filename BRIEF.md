@@ -76,6 +76,11 @@ Web (`apps/web/src`): `useSave` (`lib/use-save.ts`) in place of `useAtomSet` + b
 `DialogHead`, `DialogButtons`, `DialogFor`, `submits` (`components/dialog-parts.tsx`); `Choice`
 (`components/choice.tsx`; `none="Main warehouse"` for one that may stay empty, `data-adds=""` for one that adds what is
 picked, where the `Select` it replaces has them); `Labelled`, `FieldBox`, `InputField` (`components/field-box.tsx`);
+`SaveDialog` (`components/save-dialog.tsx`), a dialog that does one thing;
+`TickBox`, `TickLabel` (`components/tick-box.tsx`); `numberTyped` (`lib/number-typed.ts`), a number box's `onChange`; `given` (`lib/given.ts`),
+a payload without the fields nobody entered; `titled` and `columnIf` (`components/data-table/`), a column's heading and menu name, and
+columns shown only sometimes; `BackLink`, `PlanningBackLink` and `NoDocument` (`components/print/`) for print pages; `ReportPage` and its
+neighbours (`components/report/`) for a report with filters, a table, a PDF and a CSV file.
 `<Button>` is `type="button"` unless it says otherwise. Already there: `components/form.tsx`,
 `confirm.tsx`, `filters.tsx`, `query-view.tsx`, `data-table.tsx`, `refusal.tsx`, `lib/errors.ts`,
 `lib/format.ts`. `components/stock/split-pallet-dialog.tsx` shows them together. docs/ui.md describes
