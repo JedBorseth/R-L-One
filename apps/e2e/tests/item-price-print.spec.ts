@@ -111,7 +111,11 @@ test("prints several items ticked on the customer's Items tab as one PDF", async
   expect(pdf.pages).toHaveLength(2);
   expect(pdf.pages[0]).toContain("ZZ first item");
   expect(pdf.pages[1]).toContain("ZZ second item");
-  expect(squashed(pdf.text)).toContain(squashed(`Items ${first}, ${second}`));
+  const [one = "", two = ""] = pdf.pages.map(squashed);
+  expect(one).toContain(squashed(`Item # ${first}`));
+  expect(one).not.toContain(second);
+  expect(two).toContain(squashed(`Item # ${second}`));
+  expect(two).not.toContain(first);
 });
 
 test("a rebuild quote shows the item's approved prices and takes them over", async ({
