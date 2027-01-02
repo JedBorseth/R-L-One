@@ -75,6 +75,8 @@ export interface LinesLook {
   readonly headRule: number;
   /** The colour of the rule under each line. */
   readonly rule: string;
+  /** How a line's cells stand beside each other: at its top when left out. */
+  readonly rowsAlign?: "stretch";
   /** The line height of a piece that isn't 12 px. */
   readonly leading: number;
   /** Padding at both sides of every cell, in CSS px; else 8 px right of every column but the last. */
@@ -254,7 +256,7 @@ export function LinesTable<L>({
         <View
           style={{
             flexDirection: "row",
-            alignItems: "flex-start",
+            ...(look.rowsAlign === "stretch" ? {} : { alignItems: "flex-start" }),
             borderBottomWidth: u(1),
             borderBottomColor: look.rule,
           }}

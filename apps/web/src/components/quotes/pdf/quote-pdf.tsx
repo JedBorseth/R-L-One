@@ -487,39 +487,42 @@ function Closing({
   const y = gaps(tight);
   return (
     <View style={textSize(pt(BASE), leading(tight))}>
-      {approval !== null && (
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "flex-end",
-            alignItems: "flex-end",
-            marginTop: y(24),
-            borderTopWidth: u(1),
-            borderTopColor: COLORS.border,
-            paddingTop: y(16),
-            ...TEXT,
-          }}
-        >
-          <Text style={{ ...SEMIBOLD, marginRight: u(12) }}>Approved by:</Text>
-          <Text
+      {/* One block: react-pdf parts a closing that runs over a page by its blocks. */}
+      <View>
+        {approval !== null && (
+          <View
             style={{
-              minWidth: u(192),
-              borderBottomWidth: u(1),
-              borderBottomColor: COLORS.foreground,
-              paddingHorizontal: u(4),
-              paddingBottom: u(2),
+              flexDirection: "row",
+              justifyContent: "flex-end",
+              alignItems: "flex-end",
+              marginTop: y(24),
+              borderTopWidth: u(1),
+              borderTopColor: COLORS.border,
+              paddingTop: y(16),
+              ...TEXT,
             }}
           >
-            {approval.name}
-          </Text>
-        </View>
-      )}
-      {special !== "" && (
-        <View style={{ marginTop: y(approval === null ? 24 : 16) }}>
-          <Heading below={y(4)}>Special instructions</Heading>
-          <Text>{special}</Text>
-        </View>
-      )}
+            <Text style={{ ...SEMIBOLD, marginRight: u(12) }}>Approved by:</Text>
+            <Text
+              style={{
+                minWidth: u(192),
+                borderBottomWidth: u(1),
+                borderBottomColor: COLORS.foreground,
+                paddingHorizontal: u(4),
+                paddingBottom: u(2),
+              }}
+            >
+              {approval.name}
+            </Text>
+          </View>
+        )}
+        {special !== "" && (
+          <View style={{ marginTop: y(approval === null ? 24 : 16) }}>
+            <Heading below={y(4)}>Special instructions</Heading>
+            <Text>{special}</Text>
+          </View>
+        )}
+      </View>
       {closing.length > 0 && (
         <PrintedText
           paragraphs={closing}

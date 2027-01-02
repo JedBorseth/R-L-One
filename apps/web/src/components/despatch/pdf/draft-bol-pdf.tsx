@@ -8,6 +8,7 @@ import type { OnLayout } from "@/components/pdf/kit/layout";
 import {
   figure,
   type LinesColumn,
+  type LinesLook,
   LinesTable,
   type Piece,
   PLAIN_LOOK,
@@ -28,7 +29,12 @@ import { LEADING, LETTER, u } from "@/components/pdf/kit/theme";
 import { formatDate, qty } from "@/lib/format";
 import { bolGaps, Section } from "./bol-pdf";
 
-const LOOK = { ...PLAIN_LOOK, headFont: { ...PLAIN_LOOK.headFont, tnum: false }, inset: 4 };
+const LOOK: LinesLook = {
+  ...PLAIN_LOOK,
+  headFont: { ...PLAIN_LOOK.headFont, tnum: false },
+  rowsAlign: "stretch",
+  inset: 4,
+};
 
 /**
  * The draft BOL (OrderlineBOX PCKt027) as a PDF: what the warehouse picks and loads before the

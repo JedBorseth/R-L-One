@@ -26,6 +26,9 @@ import {
   quantityText,
 } from "@/components/quotes/increases/letter-wording";
 
+/** Headings of one line stand at the foot of those of two. */
+const LOOK = { ...PLAIN_LOOK, head: { ...PLAIN_LOOK.head, alignItems: "flex-end" } } as const;
+
 interface Sender {
   /** Who signs: the user printing. */
   readonly signedBy: string;
@@ -120,7 +123,7 @@ function LetterPage({
         <LinesTable
           columns={priceColumns(letter)}
           lines={letter.items}
-          look={PLAIN_LOOK}
+          look={LOOK}
           fit={fit}
           headPad={g(4)}
           rowPad={g(4)}
