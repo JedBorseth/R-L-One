@@ -14,6 +14,7 @@ import {
 } from "@rl-one/domain";
 import * as Config from "effect/Config";
 import * as Data from "effect/Data";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -22,7 +23,6 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { Connection, Row } from "effect/sql/SqlConnection";
-import type { Primitive } from "effect/sql/Statement";
 import * as Tracer from "effect/Tracer";
 import { AuthenticationLive, asActor } from "../src/Authentication.ts";
 import { HYPERDRIVE_CLIENT } from "../src/databaseClient.ts";
@@ -505,22 +505,20 @@ export const sql = <A extends object = Row>(
   text: TemplateStringsArray,
   ...values: ReadonlyArray<unknown>
 ): Effect.Effect<ReadonlyArray<A>, never, SqlClient.SqlClient> =>
-  Effect.flatMap(SqlClient.SqlClient, (client) =>
-    client<A>(text, ...(values as ReadonlyArray<Primitive>)),
-  ).pipe(Effect.orDie);
+  Effect.flatMap(SqlClient.SqlClient, (client) => client<A>(text, ...values)).pipe(Effect.orDie);
+
+type Call = (payload: unknown, options: unknown) => Effect.Effect<unknown, unknown, Scope.Scope>;
 
 /**
  * Every RPC. Each call goes through a client made for it, so its handler runs in the transaction of
  * whoever calls. One the test's layer has no handler for dies with "Service not found".
  */
-export const rpc = new Proxy({} as Record<string, unknown>, {
-  get: (made, tag: string) => {
-    made[tag] ??= (payload: never, options: never) =>
+export const rpc = new Proxy({} as Record<string, Call>, {
+  get: (made, tag: string) =>
+    (made[tag] ??= (payload, options) =>
       Effect.flatMap(RpcTest.makeClient(RpcGroup.make(RlOneRpcs.requests.get(tag)!)), (client) =>
-        client[tag as RpcName](payload, options),
-      );
-    return made[tag];
-  },
+        (client as unknown as Record<string, Call>)[tag]!(payload, options),
+      )),
 }) as unknown as RpcClient.FromGroup<typeof RlOneRpcs>;
 
 /**
@@ -541,6 +539,8 @@ export const refusedAs =
       return refusal as Extract<E, { readonly _tag: Tag }>;
     });
 
+type Test = Effect.Effect<unknown, unknown, any>;
+
 /** Declares a test by its generator: `it("does this", function* () { … })`. */
 type Declare<R> = <Needs extends Effect.Effect<unknown, unknown, R | Scope.Scope>, A>(
   name: string,
@@ -554,7 +554,7 @@ type Declare<R> = <Needs extends Effect.Effect<unknown, unknown, R | Scope.Scope
  * One that needs no effect is a plain function, as in any test.
  */
 export const layer =
-  <R, E>(live: Layer.Layer<R, E>, options?: { readonly timeout?: number }) =>
+  <R, E>(live: Layer.Layer<R, E>, options?: { readonly timeout?: Duration.Input }) =>
   (
     name: string,
     define: (
@@ -572,9 +572,9 @@ export const layer =
   ) =>
     withLayer(live, options)(name, (it) => {
       const within =
-        (around: (test: Effect.Effect<unknown>) => Effect.Effect<unknown>): Declare<never> =>
+        (around: (test: Test) => Test): Declare<never> =>
         (test, body, timeout) =>
-          it.effect(test, () => around(Effect.gen(body) as Effect.Effect<unknown>), timeout);
+          it.effect(test, () => around(Effect.gen(body)) as Effect.Effect<unknown>, timeout);
       const inEffect = within((test) => test);
       const declare = (
         test: string,
@@ -586,7 +586,7 @@ export const layer =
           : it(test, body as () => void, timeout);
       const more = {
         effect: it.effect,
-        each: it.each,
+        each: it.each.bind(it),
         prop: it.prop,
         rolledBack: within(rolledBack),
         within,
@@ -595,4 +595,4 @@ export const layer =
     });
 
 /** A file's tests, with the handlers of every RPC, signed in as `testUser`. */
-export const suite = layer(testLayer(RpcHandlers), { timeout: 60_000 });
+export const suite = layer(testLayer(RpcHandlers), { timeout: "60 seconds" });
