@@ -1,4 +1,4 @@
-import { inchesText, intText, num } from "../../common.ts";
+import { dimsText, intText, num } from "../../common.ts";
 import {
   bundlesIn,
   type PalletFacts,
@@ -50,13 +50,11 @@ export const shippedPiece = (inp: BoxesInputs, blank: Blank, R: BoxesRates): Shi
  * box, or flat). 0 = not bundled.
  */
 export const bundleQtyOf = (inp: BoxesInputs, folded: boolean, R: BoxesRates): number => {
-  const typed = inp.freight.bundleQty;
-  const qty =
-    typed !== null && typed !== undefined
-      ? num(typed)
-      : num(folded ? R.bundleQtyFolded : R.bundleQtyFlat);
-  return Math.max(0, Math.floor(qty));
+  const qty = inp.freight.bundleQty ?? (folded ? R.bundleQtyFolded : R.bundleQtyFlat);
+  return Math.max(0, Math.floor(num(qty)));
 };
+
+const typedOr = (typed: number | null, rate: number) => (num(typed) > 0 ? num(typed) : num(rate));
 
 /**
  * The pallet and truck for a box quote. The worked-out quantity per pallet rounds down to whole
@@ -74,16 +72,15 @@ export const boxPallet = (
   // The pieces' positions stay out of the result (`PalletFacts.load`).
   const { rects: _rects, ...load } = palletLoad(piece, {
     thickness: piece.thickness,
-    maxHeight: num(fr.loadHeight) > 0 ? num(fr.loadHeight) : num(R.palletLoadHeightIn),
+    maxHeight: typedOr(fr.loadHeight, R.palletLoadHeightIn),
     pallet: {
-      w: num(fr.palletW) > 0 ? num(fr.palletW) : num(R.palletWidthIn),
-      l: num(fr.palletL) > 0 ? num(fr.palletL) : num(R.palletLengthIn),
+      w: typedOr(fr.palletW, R.palletWidthIn),
+      l: typedOr(fr.palletL, R.palletLengthIn),
     },
     overhang: num(R.palletOverhangIn),
   });
-  // RL One departs from rl-erp here: rl-erp's pallets per truck is ⌊636 ÷ blank width⌋ × 2
-  // (its jumbo.xlsm D7), which reads the blank as if it were the pallet. RL One lays the
-  // loaded pallets (pallet plus overhang) on the trailer floor instead.
+  // A departure: rl-erp's pallets per truck is ⌊636 ÷ blank width⌋ × 2 (its jumbo.xlsm D7), which
+  // reads the blank as if it were the pallet.
   const truck = truckLoad(load.footprint, {
     trailer: { w: num(R.truckWidthIn), l: num(R.truckLengthIn) },
     high: num(R.palletsHigh),
@@ -107,32 +104,34 @@ export const boxPallet = (
   };
 };
 
+const bundlesOf = (bundles: number, bundleQty: number) =>
+  `${intText(bundles)} ${bundles === 1 ? "bundle" : "bundles"} of ${intText(bundleQty)}`;
+
 /** "19 bundles of 25", or nothing when not bundled or not whole bundles. */
 export const bundlesText = (p: PalletFacts): string | null =>
-  p.bundles !== null && p.bundleQty > 0
-    ? `${intText(p.bundles)} ${p.bundles === 1 ? "bundle" : "bundles"} of ${intText(p.bundleQty)}`
-    : null;
+  p.bundles !== null && p.bundleQty > 0 ? bundlesOf(p.bundles, p.bundleQty) : null;
 
 /**
  * "360 (4 a layer, 2 × 2, × 90 layers)", "350 in 14 bundles of 25 (4 a layer, 2 × 2, × 90
  * layers = 360)" or "300 (typed; worked out 360)".
  */
-export const perPalletText = (p: PalletFacts): string => {
-  const L = p.load;
-  const pattern = `${intText(L.perLayer)} a layer, ${L.text}, × ${intText(L.layers)} layers`;
-  const rounded = p.worked !== L.perPallet;
-  const bundles = p.bundleQty > 0 ? bundlesIn(p.worked, p.bundleQty) : null;
+const perPalletText = (p: PalletFacts): string => {
+  const { perLayer, text, layers, perPallet } = p.load;
+  const bundles = bundlesIn(p.worked, p.bundleQty);
+  const pattern = `${intText(perLayer)} a layer, ${text}, × ${intText(layers)} layers`;
   const worked =
-    L.perPallet > 0
-      ? `${intText(p.worked)}${bundles !== null ? ` in ${intText(bundles)} ${bundles === 1 ? "bundle" : "bundles"} of ${intText(p.bundleQty)}` : ""} (${pattern}${rounded ? ` = ${intText(L.perPallet)}` : ""})`
+    perPallet > 0
+      ? `${intText(p.worked)}${bundles === null ? "" : ` in ${bundlesOf(bundles, p.bundleQty)}`} (${pattern}${p.worked === perPallet ? "" : ` = ${intText(perPallet)}`})`
       : "—";
   return p.typed ? `${intText(p.perPallet)} (typed; worked out ${worked})` : worked;
 };
 
-/** "44 × 42 × 28.125 in on a 40 × 48 pallet". */
-export const loadText = (p: PalletFacts): string =>
-  `${inchesText(p.load.load.w)} × ${inchesText(p.load.load.l)} × ${inchesText(p.load.loadHeight)} in on a ${inchesText(p.load.pallet.w)} × ${inchesText(p.load.pallet.l)} pallet`;
-
-/** How it ships: "knocked down 22 × 21" or "flat 11 × 11". */
-export const shipsText = (p: PalletFacts): string =>
-  `${p.folded ? "knocked down" : "flat"} ${inchesText(p.piece.w)} × ${inchesText(p.piece.l)} in`;
+/** What is on a pallet, how it ships ("knocked down 22 × 21 in") and the load's size. */
+export const palletText = (p: PalletFacts): string => {
+  const { load, pallet, loadHeight } = p.load;
+  return [
+    perPalletText(p),
+    `${p.folded ? "knocked down" : "flat"} ${dimsText(p.piece.w, p.piece.l)} in`,
+    `load ${dimsText(load.w, load.l, loadHeight)} in on a ${dimsText(pallet.w, pallet.l)} pallet`,
+  ].join(" · ");
+};

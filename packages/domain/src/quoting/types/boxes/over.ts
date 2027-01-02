@@ -1,13 +1,12 @@
 import { num } from "../../common.ts";
 import { fitsInRows, overLayout } from "../../over-layout.ts";
 import type { OverLayout, QuotingContext } from "../../types.ts";
-import { partitionRates } from "../partition/rates.ts";
 import { boxGeometry } from "./calc.ts";
 import { dieGoesOn } from "./die-sheet.ts";
 import { blankInUse } from "./geometry.ts";
 import type { BoxesInputs } from "./inputs.ts";
 import { BOXES_RATES_KEY, type BoxesRates, boxesRates } from "./rates.ts";
-import { rollPadLayout } from "./roll-pad.ts";
+import { padRollWidths, rollPadLayout } from "./roll-pad.ts";
 
 /** Pads off a roll: the number out typed on the die, against the most any roll width gives. */
 const onRoll = (
@@ -18,8 +17,7 @@ const onRoll = (
   const stock = inputs.rollStock;
   if (stock?.cut !== "die" || stock.numberOut === null) return [];
   if (!(num(inputs.W) > 0 && num(inputs.L) > 0)) return [];
-  const widths = stock.rollW === null ? partitionRates(ctx).rollWidths : [stock.rollW];
-  const most = widths.map(
+  const most = padRollWidths(stock, ctx).map(
     (rollW) =>
       rollPadLayout({ ...inputs, rollStock: { ...stock, rollW, numberOut: null } }, R, ctx)?.out ??
       0,

@@ -326,6 +326,18 @@ export const strippedByHand = (cutter: DieCutter): boolean =>
 export const pricesPrint = (inp: Pick<BoxesInputs, "style" | "pricedPrint">): boolean =>
   BOX_STYLES[inp.style].print || (inp.style === "specialty" && inp.pricedPrint === true);
 
+/** It is printed: a die cut on its cutter, anything else on the Jumbo. */
+export const isPrinted = (
+  inp: Pick<BoxesInputs, "style" | "dcPrinted" | "dcMachine" | "machines">,
+): boolean =>
+  BOX_STYLES[inp.style].dieCut
+    ? inp.dcPrinted && !strippedByHand(inp.dcMachine)
+    : inp.machines.jumboprint === true;
+
+/** Pads alone are counted and banded. */
+export const isBanded = (inp: Pick<BoxesInputs, "style" | "band">): boolean =>
+  inp.style === "pad" && inp.band;
+
 /**
  * A box too big for one sheet, joined from two equal pieces: a slotted or specialty box, or a
  * laminated product's flat piece (a pad on a sheet set by hand). Pads, trays, wraps and die

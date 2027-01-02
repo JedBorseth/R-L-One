@@ -336,7 +336,7 @@ export const priceSlottedPiece = (
 const pricedPiece = (inputs: BoxesInputs, ctx: QuotingContext): PricedPiece => {
   const R = boxesRatesOf(ctx);
   // A piece of a laminated product is not what ships: no worked-out pallet for it.
-  const built = calcBoxes(inputs, R, ctx, { near: false, alt: false, pallet: false });
+  const built = calcBoxes(inputs, R, ctx, { plain: true, part: true });
   return {
     inputs,
     result: built.result,
