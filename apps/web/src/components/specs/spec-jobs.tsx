@@ -12,7 +12,6 @@ import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger } from "@/lib/format";
 import { worksOrdersQuery } from "@/rpc/production";
 
-/** Jobs the tab lists, newest due first. */
 const SPEC_JOBS = 100;
 
 /**

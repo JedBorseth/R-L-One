@@ -15,7 +15,6 @@ export const pailsText = (qty: number, pailSize: number): string | null => {
   return pails === null ? null : formatNumber(pails);
 };
 
-/** "1 pail", "2.5 pails". */
 export const pailsLabel = (pails: string) => `${pails} ${pails === "1" ? "pail" : "pails"}`;
 
 export const inkTypeLabels: Record<InkType, string> = {

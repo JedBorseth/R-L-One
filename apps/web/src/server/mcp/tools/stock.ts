@@ -1,6 +1,5 @@
-import { CONFIRM, type McpTool, PAGE, readTool, writeTool } from "../tool.ts";
+import { type McpTool, readTool, writeTool } from "../tool.ts";
 
-/** Stock: parts and their figures, pallets, movements, minimums and stock sheets to re-order. */
 export const STOCK_TOOLS: ReadonlyArray<McpTool> = [
   readTool("pageParts", {
     title: "Find stock parts",
@@ -13,7 +12,6 @@ export const STOCK_TOOLS: ReadonlyArray<McpTool> = [
       "customerCode one customer's boxes. Board sizes are in sixteenths of an inch (deckle is " +
       "width, chop is length). The id is the partId other stock tools take. next is the cursor " +
       "to pass as after for more; null means that was all.",
-    defaults: { limit: PAGE },
   }),
   readTool("listPallets", {
     title: "List pallets",
@@ -23,7 +21,6 @@ export const STOCK_TOOLS: ReadonlyArray<McpTool> = [
       "locationCode, stockClass (finished or material), or freeOnly. boardToIssue keeps board " +
       "that has arrived for a job with no board issued yet: board in and waiting to go to the " +
       "machine. includeClosed adds emptied pallets.",
-    defaults: { limit: PAGE },
   }),
   readTool("locationStock", {
     title: "Find where stock is",
@@ -32,7 +29,6 @@ export const STOCK_TOOLS: ReadonlyArray<McpTool> = [
       "it for where a part is (search takes part of its number or description) or what is in one " +
       "place (locationCode). Also filters by partId, customerCode and stockClass (finished or " +
       "material). For each pallet on its own, use listPallets.",
-    defaults: { limit: PAGE },
   }),
   readTool("listStockMovements", {
     title: "List stock movements",
@@ -43,7 +39,6 @@ export const STOCK_TOOLS: ReadonlyArray<McpTool> = [
       "and to (days, both included), or type: goods_receipt, production_receipt, despatch_issue, " +
       "material_issue, material_return, adjustment, transfer_out, transfer_in, stocktake, " +
       "customer_return and others.",
-    defaults: { limit: PAGE },
   }),
   readTool("minimumStockList", {
     title: "List parts below minimum stock",
@@ -89,10 +84,7 @@ export const STOCK_TOOLS: ReadonlyArray<McpTool> = [
       "order (coverWeeks) and maximum weeks of cover (maxCoverWeeks), null for the supplier's, " +
       "and sheets per bundle or pallet (orderMultiple), null for none. A field left out stays " +
       "as it is. listStockBoard's suggestedMinStock and suggestedReorderLevel are levels " +
-      "worked out from usage. Orders nothing." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "worked out from usage. Orders nothing.",
   }),
   readTool("customerStockStatus", {
     title: "Customer stock against orders",
@@ -118,11 +110,8 @@ export const STOCK_TOOLS: ReadonlyArray<McpTool> = [
       "Sets a stock part's minimum stock and re-order level: send id (from pageParts), minStock " +
       "and reorderLevel, in the part's own unit; one left out stays as it is, and 0 turns it off. " +
       "A finished part can also have a maximum, maxStock (null turns it off). " +
-      "It does not change how much is in stock, and orders nothing." +
-      CONFIRM,
+      "It does not change how much is in stock, and orders nothing.",
     only: ["id", "minStock", "reorderLevel", "maxStock"],
-    destructive: true,
-    idempotent: true,
   }),
   readTool("getPart", {
     title: "Get a stock part",

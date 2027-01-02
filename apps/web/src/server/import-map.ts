@@ -9,11 +9,10 @@ const concat = (a: Uint8Array, b: Uint8Array) => {
 };
 
 /**
- * Puts the import map (`deploy-cache.ts`) into a page as it streams out, just before the
- * first script or script preload. Browsers before Chrome 133 and Safari 18.4 ignore a map that
- * comes any later, and then no script on the page loads. React can't place it: it moves preload
- * links ahead of whatever else a page puts in its `<head>`. The stylesheet and font stay ahead of
- * the map, so it doesn't hold up the first paint.
+ * Puts the import map (`deploy-cache.ts`) into a page as it streams out, just before the first
+ * script or script preload: browsers before Chrome 133 and Safari 18.4 ignore a map that comes any
+ * later, and then no script loads. React can't place it: it moves preload links ahead of whatever
+ * else is in `<head>`. The stylesheet and font stay ahead, so it doesn't hold up the first paint.
  */
 export function addImportMap(page: ReadableStream<Uint8Array>, map: string) {
   const tag = new TextEncoder().encode(`<script type="importmap">${map}</script>`);

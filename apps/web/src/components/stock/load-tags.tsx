@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
 import { useMemo, useState } from "react";
-import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/kit/print-view";
+import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/pdf-view";
 import {
   DocumentSkeleton,
   PrintButton,
@@ -83,6 +83,11 @@ const tagsOf = (rows: ReadonlyArray<LoadTag>, barcode: boolean): ReadonlyArray<T
   });
 };
 
+interface Barcodes {
+  readonly barcode: boolean;
+  readonly onBarcodeChange: (barcode: boolean) => void;
+}
+
 /**
  * Load tags for any pallets, whatever they came from: bought in, counted, adjusted or split
  * (a job's own pallets have their labels on the job), or typed by hand for a pallet that is not
@@ -90,18 +95,15 @@ const tagsOf = (rows: ReadonlyArray<LoadTag>, barcode: boolean): ReadonlyArray<T
  */
 export function LoadTagsPrint({
   palletIds,
-  barcode,
-  onBarcodeChange,
-}: {
+  ...barcodes
+}: Barcodes & {
   /** The pallets to tag; null to type a tag. */
   readonly palletIds: ReadonlyArray<number> | null;
-  readonly barcode: boolean;
-  readonly onBarcodeChange: (barcode: boolean) => void;
 }) {
   return palletIds === null ? (
-    <TypedTags barcode={barcode} onBarcodeChange={onBarcodeChange} />
+    <TypedTags {...barcodes} />
   ) : (
-    <PalletTags palletIds={palletIds} barcode={barcode} onBarcodeChange={onBarcodeChange} />
+    <PalletTags palletIds={palletIds} {...barcodes} />
   );
 }
 
@@ -119,13 +121,8 @@ function BackToPallets() {
 
 function PalletTags({
   palletIds,
-  barcode,
-  onBarcodeChange,
-}: {
-  readonly palletIds: ReadonlyArray<number>;
-  readonly barcode: boolean;
-  readonly onBarcodeChange: (barcode: boolean) => void;
-}) {
+  ...barcodes
+}: Barcodes & { readonly palletIds: ReadonlyArray<number> }) {
   const key = palletIds.join(",");
   const result = useAtomValue(useMemo(() => loadTagsAtom(palletIds), [key]));
   const [skipped, setSkipped] = useState<ReadonlySet<number>>(new Set());
@@ -142,12 +139,11 @@ function PalletTags({
   }
   const onHand = result.value.filter((t) => t.quantity > 0);
   const empty = palletIds.filter((id) => !onHand.some((t) => t.palletId === id));
-  const tags = tagsOf(onHand, barcode).filter((t) => !skipped.has(t.pallet.palletId!));
+  const tags = tagsOf(onHand, barcodes.barcode).filter((t) => !skipped.has(t.pallet.palletId!));
   return (
     <TagRun
+      {...barcodes}
       tags={tags}
-      barcode={barcode}
-      onBarcodeChange={onBarcodeChange}
       nothing={
         onHand.length === 0 ? "These pallets have nothing left on them." : "Tick a pallet to tag."
       }
@@ -209,13 +205,8 @@ const NO_TAG = {
   last: "",
 };
 
-function TypedTags({
-  barcode,
-  onBarcodeChange,
-}: {
-  readonly barcode: boolean;
-  readonly onBarcodeChange: (barcode: boolean) => void;
-}) {
+function TypedTags(barcodes: Barcodes) {
+  const { barcode } = barcodes;
   const [typed, setTyped] = useState(NO_TAG);
   const item = typed.item.trim();
   const count = wholeOrNull(typed.count, MAX_AHEAD_LABELS);
@@ -264,31 +255,28 @@ function TypedTags({
     name: keyof typeof NO_TAG,
     text: string,
     className: string,
-    placeholder?: string,
+    more?: { readonly inputMode: "numeric"; readonly placeholder?: string },
   ) => (
     <Label className={`grid gap-1.5 text-sm font-normal ${className}`}>
       {text}
       <Input
         value={typed[name]}
-        placeholder={placeholder}
-        {...(name === "count" || name === "quantity" || name === "last"
-          ? { inputMode: "numeric" as const }
-          : {})}
+        {...more}
         onChange={(e) => setTyped({ ...typed, [name]: e.target.value })}
       />
     </Label>
   );
   return (
-    <TagRun tags={tags} barcode={barcode} onBarcodeChange={onBarcodeChange} nothing={problem ?? ""}>
+    <TagRun {...barcodes} tags={tags} nothing={problem ?? ""}>
       <fieldset className="bg-card shadow-card flex flex-wrap items-end gap-4 rounded-xl p-4 print:hidden">
         <legend className="sr-only">What the tag says</legend>
         {box("customer", "Customer", "w-full sm:w-64")}
         {box("customerPo", "Customer PO", "w-full sm:w-40")}
         {box("item", "Item", "w-full sm:w-40")}
         {box("description", "Description", "w-full sm:w-72")}
-        {box("quantity", "Quantity on each pallet", "w-40")}
-        {box("count", "Pallets", "w-24")}
-        {box("last", "Last pallet", "w-28", "Full")}
+        {box("quantity", "Quantity on each pallet", "w-40", { inputMode: "numeric" })}
+        {box("count", "Pallets", "w-24", { inputMode: "numeric" })}
+        {box("last", "Last pallet", "w-28", { inputMode: "numeric", placeholder: "Full" })}
       </fieldset>
       <p className="text-muted-foreground text-center text-sm print:hidden">
         Typing a tag moves no stock. For a pallet already in stock, press Load tag beside it on
@@ -305,10 +293,8 @@ function TagRun({
   onBarcodeChange,
   nothing,
   children,
-}: {
+}: Barcodes & {
   readonly tags: ReadonlyArray<Tag>;
-  readonly barcode: boolean;
-  readonly onBarcodeChange: (barcode: boolean) => void;
   /** Why there is nothing to print. */
   readonly nothing: string;
   readonly children: React.ReactNode;

@@ -31,28 +31,23 @@ export interface Readiness {
   readonly why: string;
 }
 
+interface Priced {
+  readonly priceEach?: number | null;
+  readonly totalCostPer1000?: number | null;
+}
+
 /**
  * The breaks that sell for less than they cost, of those with both on file (`costs.view` and
  * `prices.view`). Compared per 1,000, to the cent.
  */
-export const breaksBelowCost = <
-  B extends { readonly priceEach?: number | null; readonly totalCostPer1000?: number | null },
->(
-  breaks: ReadonlyArray<B>,
-): ReadonlyArray<B> =>
+export const breaksBelowCost = <B extends Priced>(breaks: ReadonlyArray<B>): ReadonlyArray<B> =>
   breaks.filter(
     ({ priceEach: price, totalCostPer1000: cost }) =>
       price != null && cost != null && Math.round(price * 100_000) < Math.round(cost * 100),
   );
 
 /** "500 sells at $2.250 and costs $3.100", for each break below its cost. */
-export const belowCostText = (
-  breaks: ReadonlyArray<{
-    readonly quantity: number;
-    readonly priceEach?: number | null;
-    readonly totalCostPer1000?: number | null;
-  }>,
-) =>
+export const belowCostText = (breaks: ReadonlyArray<Priced & { readonly quantity: number }>) =>
   `${breaks
     .map(
       (b) =>
@@ -67,89 +62,79 @@ export const specReadiness = (
   // Without `prices.view` the server blanks the prices: only the breaks themselves show.
   const priced =
     spec.qtyBreaks.length > 0 && (!seesPrices || spec.qtyBreaks.every((b) => b.priceEach !== null));
-  const checks: Array<Readiness> = [];
-  // An item AI read from a file is approved once someone has checked it against the file.
-  if (spec.aiConversion !== null) {
-    checks.push({
+  const belowCost = breaksBelowCost(spec.qtyBreaks);
+  const flutes = spec.boughtIn ? null : fluteMismatch(spec.flutes);
+  const checks: ReadonlyArray<Readiness | false> = [
+    // An item AI read from a file is approved once someone has checked it against the file.
+    spec.aiConversion !== null && {
       key: "ai",
       label: "Checked after AI conversion",
       ok: spec.aiConversion.reviewedAt !== null,
       blocks: true,
       why: "AI read this item from a file. Check it against the file and mark it checked.",
-    });
-  }
-  checks.push({
-    key: "description",
-    label: "Description",
-    ok: spec.description.trim() !== "",
-    blocks: false,
-    why: "No description: orders, the job sheet and the invoice name the item without one.",
-  });
-  checks.push({
-    key: "price",
-    label: "A price at every quantity break",
-    ok: priced,
-    blocks: true,
-    why:
-      spec.qtyBreaks.length === 0
-        ? "No price breaks yet. An item is approved at its prices."
-        : "A break has no price. An item is approved at its prices.",
-  });
-  const belowCost = breaksBelowCost(spec.qtyBreaks);
-  if (belowCost.length > 0) {
-    checks.push({
+    },
+    {
+      key: "description",
+      label: "Description",
+      ok: spec.description.trim() !== "",
+      blocks: false,
+      why: "No description: orders, the job sheet and the invoice name the item without one.",
+    },
+    {
+      key: "price",
+      label: "A price at every quantity break",
+      ok: priced,
+      blocks: true,
+      why: `${
+        spec.qtyBreaks.length === 0 ? "No price breaks yet." : "A break has no price."
+      } An item is approved at its prices.`,
+    },
+    belowCost.length > 0 && {
       key: "cost",
       label: "A price below its cost",
       ok: false,
       blocks: false,
       why: belowCostText(belowCost),
-    });
-  }
-  const flutes = spec.boughtIn ? null : fluteMismatch(spec.flutes);
-  if (flutes !== null) {
-    checks.push({
+    },
+    flutes !== null && {
       key: "flute",
       label: "Style and board of one flute",
       ok: false,
       blocks: false,
       why: `${flutes} The blank and its scores are worked out for the style's: change the style or the board.`,
-    });
-  }
-  if (!spec.boughtIn) {
-    checks.push(
-      {
-        key: "size",
-        label: "Size",
-        // A flat piece has no depth.
-        ok: spec.length16ths > 0 && spec.width16ths > 0,
-        blocks: false,
-        why: "No length or width: the job sheet has no box size to make it to.",
-      },
-      {
-        key: "board",
-        label: "Board",
-        ok: spec.supplierMaterialId !== null || spec.stockBoardPartId !== null,
-        blocks: false,
-        why: "No board: its jobs never show on Board to order.",
-      },
-      {
-        key: "route",
-        label: "Route",
-        // A piece bought cut to size has none on purpose.
-        ok: spec.route.length > 0 || spec.jobNotes.includes(BOUGHT_TO_SIZE),
-        blocks: false,
-        why: "No route: its jobs have no steps, so Planning never sees them.",
-      },
-    );
-  }
-  checks.push({
-    key: "pallet",
-    label: "Pallet quantity",
-    ok: spec.palletQty > 0,
-    blocks: false,
-    why: "No pallet quantity: stock and labels cannot be split into pallets.",
-  });
-  return checks;
+    },
+    !spec.boughtIn && {
+      key: "size",
+      label: "Size",
+      // A flat piece has no depth.
+      ok: spec.length16ths > 0 && spec.width16ths > 0,
+      blocks: false,
+      why: "No length or width: the job sheet has no box size to make it to.",
+    },
+    !spec.boughtIn && {
+      key: "board",
+      label: "Board",
+      ok: spec.supplierMaterialId !== null || spec.stockBoardPartId !== null,
+      blocks: false,
+      why: "No board: its jobs never show on Board to order.",
+    },
+    !spec.boughtIn && {
+      key: "route",
+      label: "Route",
+      // A piece bought cut to size has none on purpose.
+      ok: spec.route.length > 0 || spec.jobNotes.includes(BOUGHT_TO_SIZE),
+      blocks: false,
+      why: "No route: its jobs have no steps, so Planning never sees them.",
+    },
+    {
+      key: "pallet",
+      label: "Pallet quantity",
+      ok: spec.palletQty > 0,
+      blocks: false,
+      why: "No pallet quantity: stock and labels cannot be split into pallets.",
+    },
+  ];
+  return checks.filter((check) => check !== false);
 };
 
 /** The latest version of a current spec, pending or unapproved: its design can change. */
@@ -158,7 +143,6 @@ export const isSpecEditable = (spec: SpecDetail) =>
   spec.versionNo === spec.latestVersion &&
   (spec.status === "pending" || spec.status === "unapproved");
 
-/** The checklist on the spec page while the spec waits for approval. */
 export function SpecReadinessPanel({ checks }: { readonly checks: ReadonlyArray<Readiness> }) {
   const missing = checks.filter((c) => !c.ok);
   return (

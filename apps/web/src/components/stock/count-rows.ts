@@ -8,7 +8,6 @@ import { qty } from "@/lib/format";
  * in `skipped` with the reason, so no count is dropped without saying so.
  */
 
-/** A row to import, with where it came from. */
 export interface CountRow {
   /** The row's number in the file, as a spreadsheet numbers it: the headings are a row too. */
   readonly row: number;
@@ -17,7 +16,6 @@ export interface CountRow {
   readonly values: StocktakeImportRow;
 }
 
-/** A row that can't be imported, and why. */
 export interface SkippedRow {
   readonly row: number;
   readonly text: string;
@@ -26,7 +24,7 @@ export interface SkippedRow {
   readonly reason: string;
 }
 
-export interface CountFile {
+interface CountFile {
   readonly rows: ReadonlyArray<CountRow>;
   readonly skipped: ReadonlyArray<SkippedRow>;
   /** Rows in the file, without its headings and empty rows. */

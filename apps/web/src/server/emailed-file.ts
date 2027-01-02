@@ -2,9 +2,9 @@ import type { BackendFetch } from "./mcp/backend.ts";
 import { PRIVATE_HEADERS } from "./private-headers.ts";
 
 /**
- * The answer to `/s/file/<token>`: a file an email linked to because it was too big to attach
- * (docs/email.md, "Too big to attach"), or one neutral "not available" whatever the reason. The
- * backend is asked as nobody, and only a token's own shape is passed on.
+ * The answer to `/s/file/<token>`: a file too big to attach to an email (docs/email.md), or one
+ * neutral "not available" whatever the reason. The backend is asked as nobody, and only a token's
+ * own shape is passed on.
  */
 export const emailedFile = async (backend: BackendFetch, token: string): Promise<Response> => {
   const found = /^[A-Za-z0-9_-]{43}$/.test(token)

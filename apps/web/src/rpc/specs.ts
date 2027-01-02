@@ -1,21 +1,13 @@
-import type {
-  CustomerCode,
-  SpecSampleMaking,
-  SpecSampleStatus,
-  SpecStatus,
-  SpecSummary,
-} from "@rl-one/domain";
+import type { CustomerCode, SpecStatus, SpecSummary } from "@rl-one/domain";
 import { pagedQuery, wholeListAtom } from "@/lib/paged-list";
-import { RlOneClient } from "@/rpc-client";
+import { codesQuery, filled, type Payload, queriesOf, RlOneClient } from "@/rpc-client";
 import { customerPricesKey } from "./customer-prices";
 import { salesOrdersKey } from "./orders";
 import { productionKey } from "./production";
 import { quotingSetupKey } from "./quoting-setup";
 
-/** Mutations that change specs pass this key so every spec query refetches. */
 export const specsKey = "specs";
 
-/** How the catalogue pages (`useInfiniteList("pageSpecs", …)`). */
 export const specCataloguePaging = {
   reactivityKeys: [specsKey],
   rowKey: (spec: SpecSummary) => spec.specNo,
@@ -23,14 +15,13 @@ export const specCataloguePaging = {
 
 /** Its US$ prices follow the customer's price list and the selling divisor. */
 export const specQuery = (specNo: string, versionNo?: number) =>
-  RlOneClient.query("getSpec", versionNo === undefined ? { specNo } : { specNo, versionNo }, {
-    reactivityKeys: [specsKey, customerPricesKey, quotingSetupKey],
-  });
+  queriesOf(
+    specsKey,
+    customerPricesKey,
+    quotingSetupKey,
+  )("getSpec", versionNo === undefined ? { specNo } : { specNo, versionNo });
 
-/**
- * Every order line of a spec, all versions: its order history. Fetched page by page, however
- * many there are: `listOrderLines` stops at 500 and hands back the earliest due.
- */
+/** Every version's order lines, page by page: `listOrderLines` stops at 500, earliest due first. */
 export const specOrderLinesQuery = (specNo: string) =>
   wholeListAtom(
     "pageOrderLines",
@@ -38,36 +29,23 @@ export const specOrderLinesQuery = (specNo: string) =>
     { reactivityKeys: [specsKey, salesOrdersKey], rowKey: (line) => line.id },
   );
 
+const query = queriesOf(specsKey);
+
 /** The catalogue row of one spec, for the names the detail only has ids for. */
 export const specSummaryQuery = (specNo: string, archived: boolean) =>
-  RlOneClient.query(
-    "listSpecs",
-    { search: String(specNo), archived, limit: 20 },
-    { reactivityKeys: [specsKey] },
-  );
+  query("listSpecs", { search: String(specNo), archived, limit: 20 });
 
 /** Items whose number, customer ref, alternate ref or description holds `search`. */
 export const itemSearchQuery = (search: string, customerCode: CustomerCode | null) =>
-  RlOneClient.query(
-    "listSpecs",
-    { search, limit: 20, ...(customerCode === null ? {} : { customerCode }) },
-    { reactivityKeys: [specsKey] },
-  );
+  query("listSpecs", { search, limit: 20, ...(customerCode === null ? {} : { customerCode }) });
 
 /** The unapproved items a member of staff created: "My unapproved specs" on My CRM. */
 export const unapprovedSpecsCreatedByQuery = (email: string) =>
   pagedQuery("pageSpecs", { createdBy: email, statuses: ["unapproved"] }, specCataloguePaging);
 
-/** Sample lists refetch on this key after a request is made or answered. */
 export const specSamplesKey = "spec-samples";
 
-export interface SpecSamplesFilter {
-  readonly quoteNo?: number;
-  readonly specNo?: string;
-  readonly customerCode?: string;
-  readonly status?: SpecSampleStatus;
-  readonly making?: SpecSampleMaking;
-}
+export type SpecSamplesFilter = Payload<"listSpecSamples">;
 
 /** Refetches with production too: each sample shows how far its job has got. */
 const specSampleKeys = { reactivityKeys: [specSamplesKey, productionKey] };
@@ -75,29 +53,15 @@ const specSampleKeys = { reactivityKeys: [specSamplesKey, productionKey] };
 export const specSamplesQuery = (filter: SpecSamplesFilter) =>
   RlOneClient.query("listSpecSamples", filter, specSampleKeys);
 
-/** The same samples a page at a time, for the Samples screen. */
 export const specSamplesList = (filter: SpecSamplesFilter) =>
   pagedQuery("pageSpecSamples", filter, { ...specSampleKeys, rowKey: (sample) => sample.id });
 
-/**
- * Specs whose number, references, description or customer contain `search`, for pickers. With
- * `statuses`, only specs in one of them.
- */
+/** Specs for pickers. With `statuses`, only specs in one of them. */
 export const specSearchQuery = (
   search: string,
   statuses?: ReadonlyArray<SpecStatus>,
   customerCode?: CustomerCode,
-) =>
-  RlOneClient.query(
-    "pageSpecs",
-    {
-      ...(search ? { search } : {}),
-      ...(statuses ? { statuses } : {}),
-      ...(customerCode ? { customerCode } : {}),
-      limit: 20,
-    },
-    { reactivityKeys: [specsKey] },
-  );
+) => query("pageSpecs", { ...filled({ search, statuses, customerCode }), limit: 20 });
 
 export const createSpecSampleMutation = RlOneClient.mutation("createSpecSample");
 export const updateSpecSampleMutation = RlOneClient.mutation("updateSpecSample");
@@ -105,13 +69,10 @@ export const makeSpecSampleMutation = RlOneClient.mutation("makeSpecSample");
 export const replySpecSampleMutation = RlOneClient.mutation("replySpecSample");
 export const sendSpecSampleMutation = RlOneClient.mutation("sendSpecSample");
 
-/** A sent sample's packing slip. */
 export const samplePackingSlipQuery = (id: number) =>
-  RlOneClient.query("getSamplePackingSlip", { id }, { reactivityKeys: [specSamplesKey] });
+  queriesOf(specSamplesKey)("getSamplePackingSlip", { id });
 
-/** A spec's history: copies, moves, archiving and restoring. */
-export const specEventsQuery = (specNo: string) =>
-  RlOneClient.query("listSpecEvents", { specNo }, { reactivityKeys: [specsKey] });
+export const specEventsQuery = (specNo: string) => query("listSpecEvents", { specNo });
 
 export const cloneSpecMutation = RlOneClient.mutation("cloneSpec");
 export const moveSpecMutation = RlOneClient.mutation("moveSpec");
@@ -128,12 +89,12 @@ export const setSpecMinOrderValuesMutation = RlOneClient.mutation("setSpecMinOrd
 export const setSpecPalletPriceMutation = RlOneClient.mutation("setSpecPalletPrice");
 
 /**
- * Existing items by their pallet charge against the default pallet price (Setup › Quoting rates
- * › Pallet prices › Apply to items).
+ * Items by their pallet charge against the default price (Setup › Quoting rates › Pallet prices).
  */
-export const itemPalletChargeCountsAtom = RlOneClient.query("countItemPalletCharges", undefined, {
-  reactivityKeys: [specsKey, quotingSetupKey],
-});
+export const itemPalletChargeCountsAtom = queriesOf(
+  specsKey,
+  quotingSetupKey,
+)("countItemPalletCharges");
 
 /** Gives existing items the default pallet price: only those with none, or all of them. */
 export const applyItemPalletChargeMutation = RlOneClient.mutation("applyItemPalletCharge");
@@ -146,7 +107,6 @@ export const setSpecOrderingMutation = RlOneClient.mutation("setSpecOrdering");
 /** Record where a die or plate is kept; pass `[specsKey, productionKey]` so job sheets refetch. */
 export const setToolLocationMutation = RlOneClient.mutation("setToolLocation");
 
-/* The spec editor: design, status, versions, route, price breaks and charges. */
 export const createSpecMutation = RlOneClient.mutation("createSpec");
 export const updateSpecVersionMutation = RlOneClient.mutation("updateSpecVersion");
 export const setSpecStatusMutation = RlOneClient.mutation("setSpecStatus");
@@ -158,34 +118,24 @@ export const setSpecRouteMutation = RlOneClient.mutation("setSpecRoute");
 export const setSpecQtyBreaksMutation = RlOneClient.mutation("setSpecQtyBreaks");
 export const setSpecChargesMutation = RlOneClient.mutation("setSpecCharges");
 
-/** Pallet types, for a spec's packing. */
-export const palletTypesAtom = RlOneClient.query("listReferenceCodes", { kind: "pallet_type" });
+export const palletTypesAtom = codesQuery("pallet_type");
 
 /** A spec version's costing inputs (saved, or worked out from its design when `fresh`). */
 export const specCostingQuery = (specNo: string, versionNo: number, fresh = false) =>
-  RlOneClient.query(
-    "getSpecCosting",
-    { specNo, versionNo, ...(fresh ? { fresh } : {}) },
-    { reactivityKeys: [specsKey] },
-  );
+  query("getSpecCosting", { specNo, versionNo, ...(fresh ? { fresh } : {}) });
 export const costSpecMutation = RlOneClient.mutation("costSpec");
 
-/** Classifications (Setup > Codes), for a spec's classification. */
-export const classificationsAtom = RlOneClient.query("listReferenceCodes", {
-  kind: "classification",
-});
+export const classificationsAtom = codesQuery("classification");
 
-/** A spec's document list refetches on this key after one is added, changed or removed. */
 export const specDocumentsKey = "spec-documents";
 
 export const specDocumentsQuery = (specNo: string) =>
-  RlOneClient.query("listSpecDocuments", { specNo }, { reactivityKeys: [specDocumentsKey] });
+  queriesOf(specDocumentsKey)("listSpecDocuments", { specNo });
 
 export const addSpecDocumentMutation = RlOneClient.mutation("addSpecDocument");
 export const updateSpecDocumentMutation = RlOneClient.mutation("updateSpecDocument");
 export const removeSpecDocumentMutation = RlOneClient.mutation("removeSpecDocument");
 
-/** Marks an item converted by AI as checked. */
 export const markSpecAiReviewedMutation = RlOneClient.mutation("markSpecAiReviewed");
 
 /** Items of exactly this size, any customer's: the hint in the quote editor. */
@@ -193,9 +143,4 @@ export const sameSizeItemsAtom = (size: {
   readonly length16ths: number;
   readonly width16ths: number;
   readonly depth16ths: number;
-}) =>
-  RlOneClient.query(
-    "searchSpecsBySize",
-    { ...size, tolerance16ths: 0, limit: 50 },
-    { reactivityKeys: [specsKey] },
-  );
+}) => query("searchSpecsBySize", { ...size, tolerance16ths: 0, limit: 50 });

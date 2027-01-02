@@ -1,36 +1,23 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { WorksOrderSummary } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { useListed } from "@/components/customers/code-choices";
+import { dialogAbout } from "@/components/dialog-parts";
 import { FieldBox } from "@/components/field-box";
-import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FieldDescription } from "@/components/ui/field";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { useLoaded } from "@/lib/use-loaded";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import { productionKey } from "@/rpc/production";
 import { allocatableJobsAtom, allocatePalletAtom, partPalletsAtom, stockKey } from "@/rpc/stock";
-import { mutationErrorMessage } from "./rpc-errors";
+import { PickList } from "./pick-list";
+import { stockErrors } from "./rpc-errors";
+import { StockForm } from "./stock-form";
 
-/** The part whose pallet is being allocated or freed. */
-export interface AllocateTarget {
+interface AllocateTarget {
   readonly id: number;
   readonly partNo: string;
 }
@@ -39,22 +26,11 @@ export interface AllocateTarget {
  * Reserves one of a part's pallets for a job, so it no longer counts as free stock, or frees
  * an allocated pallet again.
  */
-export function AllocatePalletDialog({
-  part,
-  onOpenChange,
-}: {
-  /** The part to allocate stock of; `null` closes the dialog. */
-  readonly part: AllocateTarget | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={part !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 p-0 sm:max-w-[480px]">
-        {part && <AllocateFormBody part={part} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const AllocatePalletDialog = dialogAbout(
+  "part",
+  "gap-0 p-0 sm:max-w-[480px]",
+  AllocateFormBody,
+);
 
 function AllocateFormBody({
   part,
@@ -63,18 +39,12 @@ function AllocateFormBody({
   readonly part: AllocateTarget;
   readonly onDone: () => void;
 }) {
-  const allocate = useAtomSet(allocatePalletAtom, { mode: "promiseExit" });
-  const pallets = AsyncResult.getOrElse(useAtomValue(partPalletsAtom(part.id)), () => []);
+  const save = useSave(allocatePalletAtom, [stockKey, productionKey], stockErrors);
+  const pallets = useListed(partPalletsAtom(part.id));
   const canListJobs = useAccess().canCall("listWorksOrders");
-  const jobs =
-    AsyncResult.getOrElse(
-      useAtomValue(queryIf(canListJobs, () => allocatableJobsAtom)),
-      () => null,
-    ) ?? [];
+  const jobs = useLoaded(queryIf(canListJobs, () => allocatableJobsAtom)) ?? [];
   const [palletId, setPalletId] = useState("");
   const [woNo, setWoNo] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
 
   // This part's own jobs first, then the rest, newest first.
   const sortedJobs = useMemo(
@@ -93,167 +63,106 @@ function AllocateFormBody({
   const pallet = pallets.find((p) => String(p.id) === palletId);
   const freeing = pallet?.worksOrderNo != null;
 
-  const submit = async () => {
-    if (!pallet) {
-      setError("Choose a pallet.");
-      return;
-    }
+  const allocate = async () => {
+    if (!pallet) return save.refuse("Choose a pallet.");
     if (!freeing && woNo <= 0) {
-      setError("Choose the job to allocate the pallet to.");
-      return;
+      return save.refuse("Choose the job to allocate the pallet to.");
     }
-    setError(null);
-    setSaving(true);
-    const exit = await allocate({
-      payload: { palletId: pallet.id, worksOrderNo: freeing ? null : woNo },
-      reactivityKeys: [stockKey, productionKey],
-    });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        freeing
-          ? `Pallet #${pallet.id} is free stock again`
-          : `Pallet #${pallet.id} allocated to job ${woNo}`,
-        { description: `${formatNumber(pallet.quantity)} × ${part.partNo}` },
-      );
-      onDone();
-    } else {
-      setError(mutationErrorMessage(exit.cause));
-    }
+    const saved = await save.run({ palletId: pallet.id, worksOrderNo: freeing ? null : woNo });
+    if (!saved) return;
+    toast.success(
+      freeing
+        ? `Pallet #${pallet.id} is free stock again`
+        : `Pallet #${pallet.id} allocated to job ${woNo}`,
+      { description: `${formatNumber(pallet.quantity)} × ${part.partNo}` },
+    );
+    onDone();
   };
 
   return (
-    <form onSubmit={submits(submit)}>
-      <DialogHead framed title="Allocate pallet">
-        Reserves a pallet of <span className="font-mono">{part.partNo}</span> for a job, so it no
-        longer counts as free stock.
-      </DialogHead>
-
-      <div className="grid gap-5 px-6 py-5">
-        <FieldBox id="allocate-pallet" label="Pallet">
-          <Choice
-            value={palletId}
-            onChange={(v) => {
-              setPalletId(v);
-              setError(null);
-            }}
-            options={pallets.map((p) => [
-              String(p.id),
-              <>
-                #{p.id} · {formatNumber(p.quantity)} ·{" "}
-                {p.worksOrderNo === null ? "Free" : `Job ${p.worksOrderNo}`}
-              </>,
-            ])}
-            placeholder={pallets.length === 0 ? "No pallets on hand" : "Choose a pallet"}
-            id="allocate-pallet"
-            className="w-full"
-          />
-          {pallets.length === 0 && (
-            <FieldDescription>This part has no stock to allocate.</FieldDescription>
-          )}
-        </FieldBox>
-
-        {freeing ? (
-          <p className="bg-muted/50 rounded-lg px-3 py-2.5 text-sm">
-            Pallet #{pallet?.id} is allocated to job {pallet?.worksOrderNo}. Free it to return its{" "}
-            {formatNumber(pallet?.quantity ?? 0)} to free stock, or to allocate it to another job.
-          </p>
-        ) : (
-          <FieldBox id="allocate-job" label="Job">
-            <JobPicker
-              jobs={sortedJobs}
-              value={woNo}
-              onChange={(n) => {
-                setWoNo(n);
-                setError(null);
-              }}
-            />
-            {jobs.length === 0 && <FieldDescription>There are no open jobs.</FieldDescription>}
-          </FieldBox>
+    <StockForm
+      title="Allocate pallet"
+      hint={
+        <>
+          Reserves a pallet of <span className="font-mono">{part.partNo}</span> for a job, so it no
+          longer counts as free stock.
+        </>
+      }
+      error={save.error}
+      onSave={allocate}
+      onCancel={onDone}
+      save={freeing ? "Free pallet" : "Allocate"}
+      disabled={save.busy || !pallet}
+    >
+      <FieldBox id="allocate-pallet" label="Pallet">
+        <Choice
+          value={palletId}
+          onChange={(v) => {
+            setPalletId(v);
+            save.refuse(null);
+          }}
+          options={pallets.map((p) => [
+            String(p.id),
+            <>
+              #{p.id} · {formatNumber(p.quantity)} ·{" "}
+              {p.worksOrderNo === null ? "Free" : `Job ${p.worksOrderNo}`}
+            </>,
+          ])}
+          placeholder={pallets.length === 0 ? "No pallets on hand" : "Choose a pallet"}
+          id="allocate-pallet"
+          className="w-full"
+        />
+        {pallets.length === 0 && (
+          <FieldDescription>This part has no stock to allocate.</FieldDescription>
         )}
+      </FieldBox>
 
-        <Refusal message={error} />
-      </div>
-
-      <DialogButtons
-        framed
-        onCancel={onDone}
-        save={freeing ? "Free pallet" : "Allocate"}
-        disabled={saving || !pallet}
-      />
-    </form>
-  );
-}
-
-/** What typing in the list of jobs looks through. */
-const jobSearchText = (j: WorksOrderSummary) =>
-  [j.woNo, j.partNo, j.customerName, j.customerCode].filter(Boolean).join(" ");
-
-function JobPicker({
-  jobs,
-  value,
-  onChange,
-}: {
-  readonly jobs: ReadonlyArray<WorksOrderSummary>;
-  readonly value: number;
-  readonly onChange: (woNo: number) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const selected = jobs.find((j) => j.woNo === value);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          id="allocate-job"
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          className="h-auto min-h-9 w-full justify-between px-3 py-1.5 font-normal"
-        >
-          {selected ? (
-            <span className="flex min-w-0 items-baseline gap-2">
-              <span className="font-mono text-[12.5px] font-medium">{selected.woNo}</span>
-              <span className="text-muted-foreground truncate text-sm">
-                {selected.partNo} · {selected.customerName ?? selected.customerCode ?? "Stock"}
+      {freeing ? (
+        <p className="bg-muted/50 rounded-lg px-3 py-2.5 text-sm">
+          Pallet #{pallet?.id} is allocated to job {pallet?.worksOrderNo}. Free it to return its{" "}
+          {formatNumber(pallet?.quantity ?? 0)} to free stock, or to allocate it to another job.
+        </p>
+      ) : (
+        <FieldBox id="allocate-job" label="Job">
+          <PickList
+            id="allocate-job"
+            className="h-auto min-h-9 py-1.5"
+            rows={sortedJobs}
+            picked={jobs.find((j) => j.woNo === woNo)}
+            keyOf={(j) => j.woNo}
+            searchText={(j) =>
+              [j.woNo, j.partNo, j.customerName, j.customerCode].filter(Boolean).join(" ")
+            }
+            onPick={(j) => {
+              setWoNo(j.woNo);
+              save.refuse(null);
+            }}
+            chosen={(j) => (
+              <span className="flex min-w-0 items-baseline gap-2">
+                <span className="font-mono text-[12.5px] font-medium">{j.woNo}</span>
+                <span className="text-muted-foreground truncate text-sm">{jobFor(j)}</span>
               </span>
-            </span>
-          ) : (
-            <span className="text-muted-foreground">Choose a job…</span>
-          )}
-          <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) min-w-80 p-0" align="start">
-        <Command picked={selected && jobSearchText(selected)}>
-          <CommandInput placeholder="Search job no., part or customer…" />
-          <CommandList>
-            <CommandEmpty>No jobs match.</CommandEmpty>
-            <CommandGroup>
-              {jobs.map((j) => (
-                <CommandItem
-                  key={j.woNo}
-                  value={jobSearchText(j)}
-                  onSelect={() => {
-                    if (j.woNo !== value) onChange(j.woNo);
-                    setOpen(false);
-                  }}
-                >
-                  <CheckIcon
-                    className={cn("size-4", j.woNo === value ? "opacity-100" : "opacity-0")}
-                  />
-                  <span className="font-mono text-[12.5px] font-medium">{j.woNo}</span>
-                  <span className="text-muted-foreground truncate">
-                    {j.partNo} · {j.customerName ?? j.customerCode ?? "Stock"}
-                  </span>
-                  <span className="text-muted-foreground ml-auto text-xs whitespace-nowrap">
-                    Due {formatDate(j.dueOn)}
-                  </span>
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+            )}
+            placeholder="Choose a job…"
+            searchPlaceholder="Search job no., part or customer…"
+            none="No jobs match."
+          >
+            {(j) => (
+              <>
+                <span className="font-mono text-[12.5px] font-medium">{j.woNo}</span>
+                <span className="text-muted-foreground truncate">{jobFor(j)}</span>
+                <span className="text-muted-foreground ml-auto text-xs whitespace-nowrap">
+                  Due {formatDate(j.dueOn)}
+                </span>
+              </>
+            )}
+          </PickList>
+          {jobs.length === 0 && <FieldDescription>There are no open jobs.</FieldDescription>}
+        </FieldBox>
+      )}
+    </StockForm>
   );
 }
+
+const jobFor = (j: WorksOrderSummary) =>
+  `${j.partNo} · ${j.customerName ?? j.customerCode ?? "Stock"}`;

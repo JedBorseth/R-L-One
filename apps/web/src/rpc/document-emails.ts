@@ -1,14 +1,13 @@
 import type { EmailedDocument } from "@rl-one/domain";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 import { despatchKey } from "./despatch";
 import { invoicesKey } from "./invoices";
 import { salesOrdersKey } from "./orders";
 import { purchasingKey, supplierRequestsKey } from "./purchasing";
 
 /**
- * Emailing invoices, acknowledgements, purchase orders, pickup notices, supplier quote requests
- * and price increase letters from orders@ (docs/email.md, "Documents staff email"), and the
- * record of each email.
+ * Emailing documents from orders@, and the record of each email (docs/email.md, "Documents staff
+ * email").
  */
 
 /** What an email of each document changes besides its own record. */
@@ -32,19 +31,19 @@ export const documentEmailKeys = (document: EmailedDocument, numbers: ReadonlyAr
 };
 
 /**
- * Who a document is offered to, and the emails of it so far. Several `numbers` go in one email
- * to one account; `customerCode` says whose letter, for a price increase.
+ * Who a document is offered to, and its emails so far. `customerCode` says whose price increase
+ * letter.
  */
 export const documentEmailingAtom = (
   document: EmailedDocument,
   numbers: ReadonlyArray<number>,
   customerCode?: string,
 ) =>
-  RlOneClient.query(
-    "getDocumentEmailing",
-    { document, numbers, ...(customerCode === undefined ? {} : { customerCode }) },
-    { reactivityKeys: numbers.map((n) => emailsKey(document, n)) },
-  );
+  queriesOf(...numbers.map((n) => emailsKey(document, n)))("getDocumentEmailing", {
+    document,
+    numbers,
+    ...(customerCode === undefined ? {} : { customerCode }),
+  });
 
 export const emailInvoicesMutation = RlOneClient.mutation("emailInvoices");
 export const emailAcknowledgementsMutation = RlOneClient.mutation("emailOrderAcknowledgements");

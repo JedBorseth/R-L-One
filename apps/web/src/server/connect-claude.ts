@@ -6,15 +6,14 @@ import { mcpResource, withAuth } from "./auth.ts";
 import { WRITE_SCOPE } from "./auth-options.ts";
 
 /**
- * The Connect Claude page: the URL to add as a custom connector, and whether to offer it.
- * Staging doesn't, so nobody connects Claude to it by mistake; production and local dev do.
+ * The URL to add as a custom connector, and whether to offer it: staging doesn't, so nobody
+ * connects Claude to it by mistake.
  */
 export const getConnectClaude = createServerFn({ method: "GET" }).handler(async () => ({
   available: env.STAGE !== "staging",
   connectorUrl: mcpResource(getRequest()),
 }));
 
-/** What the consent page shows about the app asking to connect. */
 export type ConsentRequest =
   | {
       readonly ok: true;
@@ -40,9 +39,9 @@ const hostOf = (uri: string | null) => {
 };
 
 /**
- * Checks the signed query Better Auth sent to `/oauth/consent` and looks up the app it is
- * for. The consent page passes `window.location.search` as it is: the signature covers the
- * exact parameters, so it must not go through the router's search parsing.
+ * Checks the signed query Better Auth sent to `/oauth/consent` and looks up its app. The page
+ * passes `window.location.search` as it is: the signature covers the exact parameters, so it must
+ * not go through the router's search parsing.
  */
 export const getConsentRequest = createServerFn({ method: "GET" })
   .validator((query: string): string => (typeof query === "string" ? query : ""))

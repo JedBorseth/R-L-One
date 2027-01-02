@@ -15,7 +15,7 @@ import { useMayEmail } from "@/components/email/email-access";
 import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/email-steps";
 import { PickedBar, PickedNotice } from "@/components/email/picked";
 import { Labelled } from "@/components/field-box";
-import { useMadePdf } from "@/components/pdf/kit/pdf-frame";
+import { useMadePdf } from "@/components/pdf/pdf-view";
 import { TickBox } from "@/components/tick-box";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

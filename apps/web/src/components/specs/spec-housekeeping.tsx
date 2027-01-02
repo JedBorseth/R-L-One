@@ -25,15 +25,16 @@ import {
   SparklesIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useState } from "react";
+import { type ComponentProps, type ComponentType, useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
 import { CustomerPicker } from "@/components/customers/customer-picker";
+import { FormDialog, useDialogs } from "@/components/customers/record-dialogs";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
+import { SaveForm } from "@/components/save-form";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -45,8 +46,9 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { describeCause, describeExit } from "@/lib/errors";
+import { describeCause } from "@/lib/errors";
 import { date, dateTime, formatInteger, todayIso } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import {
   deleteSpecsMutation,
   previewSpecDeletionLookup,
@@ -63,147 +65,91 @@ import {
   specEventsQuery,
   specsKey,
 } from "@/rpc/specs";
+import { type SpecFormProps, specDialog } from "./spec-dialog";
 import { SpecStatusBadge } from "./spec-format";
 
-/** The message of a failed call's expected error, or a fallback. */
-const failure = (exit: Exit.Exit<unknown, unknown>, fallback?: string) => {
+/** The message of a failed call's expected error, as the server gives it. */
+const failure = (exit: Exit.Exit<unknown, unknown>) => {
   if (Exit.isSuccess(exit)) return null;
   const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as
     | { readonly _tag?: string; readonly message?: string; readonly entity?: string }
     | undefined;
   if (error?._tag === "NotFound") return `${error.entity ?? "Record"} not found.`;
   if (error?.message) return error.message.endsWith(".") ? error.message : `${error.message}.`;
-  return fallback ?? describeCause(exit.cause);
+  return describeCause(exit.cause);
 };
 
-/* ------------------------------------------------------------------------------------------ */
-/* Header actions on the spec page                                                            */
-/* ------------------------------------------------------------------------------------------ */
+const items = (n: number) => `${formatInteger(n)} item${n === 1 ? "" : "s"}`;
 
-type Open = "copy" | "move" | "renumber" | "archive" | null;
+/** What an item's page is opened with after a change to its number. */
+const itemPage = (specNo: string) =>
+  ({ to: "/specs/$specNo", params: { specNo }, search: {} }) as const;
 
-/**
- * Copy, move to another customer, renumber, archive or restore: the spec page's header
- * actions.
- */
+/** Copy, renumber, move to another customer, archive or restore, in the item page's header. */
 export function SpecHousekeepingActions({ spec }: { readonly spec: SpecDetail }) {
   const { canCall } = useAccess();
-  const [open, setOpen] = useState<Open>(null);
-  const archive = useAtomSet(archiveSpecMutation, { mode: "promiseExit" });
-  const [restoring, setRestoring] = useState(false);
-  const close = (next: boolean) => {
-    if (!next) setOpen(null);
-  };
-
-  const restore = async () => {
-    setRestoring(true);
-    const exit = await archive({
-      payload: { specNo: spec.specNo, archived: false },
-      reactivityKeys: [specsKey],
-    });
-    setRestoring(false);
-    if (Exit.isSuccess(exit)) toast.success(`Item ${spec.specNo} restored`);
-    else toast.error("Couldn't restore the item", { description: failure(exit) });
-  };
-
+  const { show, opens } = useDialogs<"copy" | "renumber" | "move" | "archive">();
+  const canArchive = canCall("archiveSpec") && !spec.archived;
+  const actions = [
+    ["copy", CopyIcon, "Copy", canCall("cloneSpec")],
+    ["renumber", HashIcon, "Renumber", canCall("renumberSpec")],
+    ["move", ArrowRightLeftIcon, "Move", canArchive && canCall("moveSpec")],
+    ["archive", ArchiveIcon, "Archive", canArchive],
+  ] as const;
   return (
     <>
-      {canCall("cloneSpec") && (
-        <Button variant="outline" size="sm" onClick={() => setOpen("copy")}>
-          <CopyIcon />
-          Copy
-        </Button>
-      )}
-      {canCall("renumberSpec") && (
-        <Button variant="outline" size="sm" onClick={() => setOpen("renumber")}>
-          <HashIcon />
-          Renumber
-        </Button>
-      )}
-      {!canCall("archiveSpec") ? null : spec.archived ? (
-        <Button variant="outline" size="sm" onClick={restore} disabled={restoring}>
-          <ArchiveRestoreIcon />
-          {restoring ? "Restoring…" : "Restore"}
-        </Button>
-      ) : (
-        <>
-          {canCall("moveSpec") && (
-            <Button variant="outline" size="sm" onClick={() => setOpen("move")}>
-              <ArrowRightLeftIcon />
-              Move
+      {actions.map(
+        ([name, Icon, label, may]) =>
+          may && (
+            <Button key={name} variant="outline" size="sm" onClick={() => show(name)}>
+              <Icon />
+              {label}
             </Button>
-          )}
-          <Button variant="outline" size="sm" onClick={() => setOpen("archive")}>
-            <ArchiveIcon />
-            Archive
-          </Button>
-        </>
+          ),
       )}
-      <Dialog open={open === "copy"} onOpenChange={close}>
-        <DialogContent className="sm:max-w-md">
-          {open === "copy" && <CopyForm spec={spec} onDone={() => setOpen(null)} />}
-        </DialogContent>
-      </Dialog>
-      <Dialog open={open === "move"} onOpenChange={close}>
-        <DialogContent className="sm:max-w-md">
-          {open === "move" && <MoveForm spec={spec} onDone={() => setOpen(null)} />}
-        </DialogContent>
-      </Dialog>
-      <Dialog open={open === "renumber"} onOpenChange={close}>
-        <DialogContent className="sm:max-w-md">
-          {open === "renumber" && <RenumberForm spec={spec} onDone={() => setOpen(null)} />}
-        </DialogContent>
-      </Dialog>
-      <Dialog open={open === "archive"} onOpenChange={close}>
-        <DialogContent className="sm:max-w-md">
-          {open === "archive" && <ArchiveForm spec={spec} onDone={() => setOpen(null)} />}
-        </DialogContent>
-      </Dialog>
+      {spec.archived && <RestoreSpecButton specNo={spec.specNo} size="sm" />}
+      <CopyDialog spec={spec} {...opens("copy")} />
+      <MoveDialog spec={spec} {...opens("move")} />
+      <RenumberDialog spec={spec} {...opens("renumber")} />
+      <ArchiveDialog spec={spec} {...opens("archive")} />
     </>
   );
 }
 
-function CopyForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone: () => void }) {
+const CopyDialog = specDialog(CopyForm, { className: "sm:max-w-md" });
+const MoveDialog = specDialog(MoveForm, { className: "sm:max-w-md" });
+const RenumberDialog = specDialog(RenumberForm, { className: "sm:max-w-md" });
+const ArchiveDialog = specDialog(ArchiveForm, { className: "sm:max-w-md" });
+
+function CopyForm({ spec, onDone }: SpecFormProps) {
   const navigate = useNavigate();
-  const clone = useAtomSet(cloneSpecMutation, { mode: "promiseExit" });
+  const clone = useSave(cloneSpecMutation, [specsKey], failure);
   const [customerCode, setCustomerCode] = useState<string>(spec.customerCode);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const other = customerCode !== spec.customerCode;
 
   const submit = async () => {
-    setPending(true);
-    setError(null);
-    const exit = await clone({
-      payload: {
-        specNo: spec.specNo,
-        versionNo: spec.versionNo,
-        ...(other ? { customerCode: customerCode as CustomerCode } : {}),
-      },
-      reactivityKeys: [specsKey],
+    const copied = await clone.run({
+      specNo: spec.specNo,
+      versionNo: spec.versionNo,
+      ...(other ? { customerCode: customerCode as CustomerCode } : {}),
     });
-    setPending(false);
-    if (Exit.isFailure(exit)) {
-      setError(failure(exit));
-      return;
-    }
-    toast.success(`Copied to item ${exit.value.specNo}`, {
-      description: `${exit.value.customerName} · pending`,
-    });
+    if (!copied) return;
+    const { specNo, customerName } = copied.value;
+    toast.success(`Copied to item ${specNo}`, { description: `${customerName} · pending` });
     onDone();
-    void navigate({
-      to: "/specs/$specNo",
-      params: { specNo: String(exit.value.specNo) },
-      search: {},
-    });
+    void navigate(itemPage(specNo));
   };
 
   return (
-    <form noValidate className="grid gap-5" onSubmit={submits(submit)}>
-      <DialogHead title={<>Copy item {itemNumber(spec.specNo, spec.versionNo)}</>}>
-        The copy gets a new item number and starts pending, with this version's design, route, price
-        breaks and charges. Customer prices, stock and orders stay with this item.
-      </DialogHead>
+    <SaveForm
+      title={<>Copy item {itemNumber(spec.specNo, spec.versionNo)}</>}
+      hint="The copy gets a new item number and starts pending, with this version's design, route, price breaks and charges. Customer prices, stock and orders stay with this item."
+      state={clone}
+      onSave={submit}
+      onCancel={onDone}
+      save="Copy item"
+      saving="Copying…"
+    >
       <Labelled id="copy-spec-customer" label="Customer">
         <CustomerPicker
           id="copy-spec-customer"
@@ -212,7 +158,7 @@ function CopyForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
           allowNone={false}
           onChange={(code) => {
             setCustomerCode(code ?? spec.customerCode);
-            setError(null);
+            clone.refuse(null);
           }}
         />
         <p className="text-muted-foreground text-xs">
@@ -221,201 +167,137 @@ function CopyForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
             : "Same customer: a variant of this design under a new number."}
         </p>
       </Labelled>
-      <Refusal message={error} />
-      <DialogButtons
-        onCancel={onDone}
-        locked={pending}
-        save={pending ? "Copying…" : "Copy item"}
-        disabled={pending}
-      />
-    </form>
+    </SaveForm>
   );
 }
 
-function MoveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone: () => void }) {
-  const move = useAtomSet(moveSpecMutation, { mode: "promiseExit" });
+function ReasonBox({
+  id,
+  ...input
+}: { readonly id: string } & Pick<ComponentProps<typeof Input>, "value" | "onChange">) {
+  return (
+    <Labelled id={id} label="Reason">
+      <Input
+        id={id}
+        placeholder="Optional; kept in the item's history"
+        autoComplete="off"
+        maxLength={200}
+        {...input}
+      />
+    </Labelled>
+  );
+}
+
+function MoveForm({ spec, onDone }: SpecFormProps) {
+  const move = useSave(moveSpecMutation, [specsKey], failure);
   const [customerCode, setCustomerCode] = useState<string | null>(null);
   const [reason, setReason] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
-    if (customerCode === null) {
-      setError("Choose the customer to move it to.");
-      return;
-    }
-    setPending(true);
-    setError(null);
-    const exit = await move({
-      payload: {
-        specNo: spec.specNo,
-        customerCode: customerCode as CustomerCode,
-        ...(reason.trim() ? { reason: reason.trim() } : {}),
-      },
-      reactivityKeys: [specsKey],
+    if (customerCode === null) return move.refuse("Choose the customer to move it to.");
+    const moved = await move.run({
+      specNo: spec.specNo,
+      customerCode: customerCode as CustomerCode,
+      ...(reason.trim() ? { reason: reason.trim() } : {}),
     });
-    setPending(false);
-    if (Exit.isFailure(exit)) {
-      setError(failure(exit));
-      return;
-    }
-    toast.success(`Item ${spec.specNo} moved to ${exit.value.customerName}`);
+    if (!moved) return;
+    toast.success(`Item ${spec.specNo} moved to ${moved.value.customerName}`);
     onDone();
   };
 
   return (
-    <form noValidate className="grid gap-5" onSubmit={submits(submit)}>
-      <DialogHead title={<>Move item {spec.specNo} to another customer</>}>
-        Every version moves, keeping its number. Past orders stay with {spec.customerName};{" "}
-        {spec.customerName}'s prices for it stop being used, and the delivery address and contact
-        are cleared. An item with open orders, open jobs or stock can't be moved.
-      </DialogHead>
+    <SaveForm
+      title={<>Move item {spec.specNo} to another customer</>}
+      hint={`Every version moves, keeping its number. Past orders stay with ${spec.customerName}; ${spec.customerName}'s prices for it stop being used, and the delivery address and contact are cleared. An item with open orders, open jobs or stock can't be moved.`}
+      state={move}
+      onSave={submit}
+      onCancel={onDone}
+      save="Move item"
+      saving="Moving…"
+    >
       <Labelled id="move-spec-customer" label="New customer">
         <CustomerPicker
           id="move-spec-customer"
           value={customerCode}
           allowNone={false}
           placeholder="Choose a customer"
-          invalid={error !== null && customerCode === null}
+          invalid={move.error !== null && customerCode === null}
           onChange={(code) => {
             setCustomerCode(code);
-            setError(null);
+            move.refuse(null);
           }}
         />
       </Labelled>
-      <Labelled id="move-spec-reason" label="Reason">
-        <Input
-          id="move-spec-reason"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          placeholder="Optional; kept in the item's history"
-          autoComplete="off"
-          maxLength={200}
-        />
-      </Labelled>
-      <Refusal message={error} />
-      <DialogButtons
-        onCancel={onDone}
-        locked={pending}
-        save={pending ? "Moving…" : "Move item"}
-        disabled={pending}
-      />
-    </form>
+      <ReasonBox id="move-spec-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+    </SaveForm>
   );
 }
 
-function RenumberForm({
-  spec,
-  onDone,
-}: {
-  readonly spec: SpecDetail;
-  readonly onDone: () => void;
-}) {
+function RenumberForm({ spec, onDone }: SpecFormProps) {
   const navigate = useNavigate();
-  const renumber = useAtomSet(renumberSpecMutation, { mode: "promiseExit" });
+  const renumber = useSave(renumberSpecMutation, [specsKey]);
   const [newNo, setNewNo] = useState<string>(spec.specNo);
   const [reason, setReason] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const typed = newNo.trim().toUpperCase();
 
   const submit = async () => {
     if (!/^[A-Z0-9][A-Z0-9.-]{0,23}$/.test(typed)) {
-      setError("Type the new item number: letters and digits, like ABC1000.");
-      return;
+      return renumber.refuse("Type the new item number: letters and digits, like ABC1000.");
     }
     if (typed === spec.specNo) {
-      setError(`Item ${spec.specNo} already has that number.`);
-      return;
+      return renumber.refuse(`Item ${spec.specNo} already has that number.`);
     }
-    setPending(true);
-    setError(null);
-    const exit = await renumber({
-      payload: {
-        specNo: spec.specNo,
-        newSpecNo: typed,
-        ...(reason.trim() ? { reason: reason.trim() } : {}),
-      },
-      reactivityKeys: [specsKey],
+    const saved = await renumber.run({
+      specNo: spec.specNo,
+      newSpecNo: typed,
+      ...(reason.trim() ? { reason: reason.trim() } : {}),
     });
-    setPending(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeExit(exit));
-      return;
-    }
-    toast.success(`Item ${spec.specNo} is now ${exit.value.specNo}`);
+    if (!saved) return;
+    toast.success(`Item ${spec.specNo} is now ${saved.value.specNo}`);
     onDone();
-    void navigate({
-      to: "/specs/$specNo",
-      params: { specNo: exit.value.specNo },
-      search: {},
-      replace: true,
-    });
+    void navigate({ ...itemPage(saved.value.specNo), replace: true });
   };
 
   return (
-    <form noValidate className="grid gap-5" onSubmit={submits(submit)}>
-      <DialogHead title={<>Renumber item {spec.specNo}</>}>
-        Every version takes the new number, and so do its stock, quotes, orders, jobs, purchase
-        orders, shipments and invoices. Search still finds it by {spec.specNo}, and its history
-        keeps the change. Labels and paperwork already printed keep the old number.
-      </DialogHead>
+    <SaveForm
+      title={<>Renumber item {spec.specNo}</>}
+      hint={`Every version takes the new number, and so do its stock, quotes, orders, jobs, purchase orders, shipments and invoices. Search still finds it by ${spec.specNo}, and its history keeps the change. Labels and paperwork already printed keep the old number.`}
+      state={renumber}
+      onSave={submit}
+      onCancel={onDone}
+      save="Renumber item"
+      saving="Renumbering…"
+    >
       <Labelled id="renumber-spec-no" label="New item number">
         <Input
           id="renumber-spec-no"
           value={newNo}
           onChange={(e) => {
             setNewNo(e.target.value.toUpperCase());
-            setError(null);
+            renumber.refuse(null);
           }}
           className="font-mono"
           autoComplete="off"
           maxLength={24}
-          aria-invalid={error !== null}
+          aria-invalid={renumber.error !== null}
         />
       </Labelled>
-      <Labelled id="renumber-spec-reason" label="Reason">
-        <Input
-          id="renumber-spec-reason"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          placeholder="Optional; kept in the item's history"
-          autoComplete="off"
-          maxLength={200}
-        />
-      </Labelled>
-      <Refusal message={error} />
-      <DialogButtons
-        onCancel={onDone}
-        locked={pending}
-        save={pending ? "Renumbering…" : "Renumber item"}
-        disabled={pending}
+      <ReasonBox
+        id="renumber-spec-reason"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
       />
-    </form>
+    </SaveForm>
   );
 }
 
-function ArchiveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone: () => void }) {
-  const archive = useAtomSet(archiveSpecMutation, { mode: "promiseExit" });
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
+function ArchiveForm({ spec, onDone }: SpecFormProps) {
+  const { run, busy, error } = useSave(archiveSpecMutation, [specsKey], failure);
   const submit = async () => {
-    setPending(true);
-    setError(null);
-    const exit = await archive({
-      payload: { specNo: spec.specNo, archived: true },
-      reactivityKeys: [specsKey],
-    });
-    setPending(false);
-    if (Exit.isFailure(exit)) {
-      setError(failure(exit));
-      return;
-    }
+    if (!(await run({ specNo: spec.specNo, archived: true }))) return;
     toast.success(`Item ${spec.specNo} archived`);
     onDone();
   };
-
   return (
     <div className="grid gap-5">
       <DialogHead title={<>Archive item {spec.specNo}?</>}>
@@ -425,17 +307,22 @@ function ArchiveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
       <Refusal message={error} />
       <DialogButtons
         onCancel={onDone}
-        locked={pending}
-        save={pending ? "Archiving…" : "Archive item"}
-        disabled={pending}
+        locked={busy}
+        save={busy ? "Archiving…" : "Archive item"}
+        disabled={busy}
         onSave={submit}
       />
     </div>
   );
 }
 
-/** Restore an archived spec from the quick-look sheet. */
-export function RestoreSpecButton({ specNo }: { readonly specNo: string }) {
+export function RestoreSpecButton({
+  specNo,
+  size = "default",
+}: {
+  readonly specNo: string;
+  readonly size?: "default" | "sm";
+}) {
   const archive = useAtomSet(archiveSpecMutation, { mode: "promiseExit" });
   const canRestore = useAccess().canCall("archiveSpec");
   const [pending, setPending] = useState(false);
@@ -451,16 +338,12 @@ export function RestoreSpecButton({ specNo }: { readonly specNo: string }) {
   };
   if (!canRestore) return null;
   return (
-    <Button variant="outline" onClick={restore} disabled={pending}>
+    <Button variant="outline" size={size} onClick={restore} disabled={pending}>
       <ArchiveRestoreIcon />
       {pending ? "Restoring…" : "Restore"}
     </Button>
   );
 }
-
-/* ------------------------------------------------------------------------------------------ */
-/* History                                                                                    */
-/* ------------------------------------------------------------------------------------------ */
 
 const eventIcon: Record<SpecEvent["kind"], LucideIcon> = {
   copied_from: CopyIcon,
@@ -490,15 +373,11 @@ function SpecLink({ specNo }: { readonly specNo: string | null }) {
 function EventText({ event }: { readonly event: SpecEvent }) {
   switch (event.kind) {
     case "copied_from":
-      return (
-        <>
-          Copied from item <SpecLink specNo={event.otherSpecNo} />
-        </>
-      );
     case "copied_to":
       return (
         <>
-          Copied to item <SpecLink specNo={event.otherSpecNo} />
+          Copied {event.kind === "copied_from" ? "from" : "to"} item{" "}
+          <SpecLink specNo={event.otherSpecNo} />
         </>
       );
     case "moved":
@@ -514,21 +393,17 @@ function EventText({ event }: { readonly event: SpecEvent }) {
         </>
       );
     case "archived":
-      return <>Archived</>;
+      return "Archived";
     case "restored":
-      return <>Restored</>;
+      return "Restored";
     case "ai_reviewed":
-      return <>AI conversion checked</>;
+      return "AI conversion checked";
     case "design_changed":
-      return <>Changed after it was ordered</>;
+      return "Changed after it was ordered";
   }
 }
 
-/**
- * Copies, moves, renumbering, archiving and restoring, an AI conversion checked, and why an
- * ordered version was changed, newest
- * first.
- */
+/** What happened to an item, newest first, with why where a reason was given. */
 export function SpecHistory({ specNo }: { readonly specNo: string }) {
   const result = useAtomValue(specEventsQuery(specNo));
   const events = AsyncResult.isSuccess(result) ? result.value : undefined;
@@ -569,102 +444,138 @@ export function SpecHistory({ specNo }: { readonly specNo: string }) {
   );
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Bulk archive                                                                               */
-/* ------------------------------------------------------------------------------------------ */
-
-/** The same day two years ago. */
 const twoYearsAgo = () => {
   const today = todayIso();
   return `${Number(today.slice(0, 4)) - 2}${today.slice(4)}`;
 };
 
-/** "Archive old specs": pick a cut-off (and a customer), preview the specs, then archive. */
-export function ArchiveOldSpecsButton() {
+/** One of the item list's clean-ups, in a dialog its button opens. */
+function CleanUpButton({
+  rpc,
+  Icon,
+  label,
+  Form,
+}: {
+  readonly rpc: "archiveOldSpecs" | "deleteSpecs";
+  readonly Icon: LucideIcon;
+  readonly label: string;
+  readonly Form: ComponentType<{ readonly onDone: () => void }>;
+}) {
   const [open, setOpen] = useState(false);
-  if (!useAccess().canCall("archiveOldSpecs")) return null;
+  if (!useAccess().canCall(rpc)) return null;
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <ArchiveIcon />
-        Archive old items
+        <Icon />
+        {label}
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          {open && <ArchiveOldSpecsForm onDone={() => setOpen(false)} />}
-        </DialogContent>
-      </Dialog>
+      <FormDialog open={open} onOpenChange={setOpen} className="sm:max-w-2xl">
+        {(close) => <Form onDone={close} />}
+      </FormDialog>
     </>
   );
 }
 
+/** Pick a cut-off (and a customer), preview the items, then archive them. */
+export const ArchiveOldSpecsButton = () => (
+  <CleanUpButton
+    rpc="archiveOldSpecs"
+    Icon={ArchiveIcon}
+    label="Archive old items"
+    Form={ArchiveOldSpecsForm}
+  />
+);
+
+/** Check item numbers, then delete the unused ones for good (PCKs004). */
+export const DeleteSpecsButton = () => (
+  <CleanUpButton rpc="deleteSpecs" Icon={Trash2Icon} label="Delete items" Form={DeleteSpecsForm} />
+);
+
+/** A clean-up's buttons: first `check`, then `act` on the `found` it may. */
+function CheckThenAct({
+  onCancel,
+  pending,
+  found,
+  check,
+  act,
+  acting,
+}: {
+  readonly onCancel: () => void;
+  readonly pending: boolean;
+  /** Null until it has been checked. */
+  readonly found: number | null;
+  readonly check: string;
+  readonly act: string;
+  readonly acting: string;
+}) {
+  return (
+    <DialogButtons onCancel={onCancel} locked={pending}>
+      {found === null ? (
+        <Button type="submit" disabled={pending}>
+          {pending ? "Checking…" : check}
+        </Button>
+      ) : (
+        <Button type="submit" variant="destructive" disabled={pending || found === 0}>
+          {pending ? acting : `${act} ${items(found)}`}
+        </Button>
+      )}
+    </DialogButtons>
+  );
+}
+
+const heads = (...names: ReadonlyArray<string>) => (
+  <TableHeader>
+    <TableRow>
+      {names.map((name) => (
+        <TableHead key={name}>{name}</TableHead>
+      ))}
+    </TableRow>
+  </TableHeader>
+);
+
 function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
-  const previewCall = useAtomSet(previewSpecArchiveMutation, { mode: "promiseExit" });
-  const archiveCall = useAtomSet(archiveOldSpecsMutation, { mode: "promiseExit" });
+  const check = useSave(previewSpecArchiveMutation, [], failure);
+  const archive = useSave(archiveOldSpecsMutation, [specsKey], failure);
+  const pending = check.busy || archive.busy;
   const [since, setSince] = useState(twoYearsAgo);
   const [customerCode, setCustomerCode] = useState<string | null>(null);
   const [preview, setPreview] = useState<SpecArchivePreview | null>(null);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const cutOff = () => ({
-    notOrderedSince: since as IsoDate,
-    ...(customerCode === null ? {} : { customerCode: customerCode as CustomerCode }),
-  });
+  const count = preview?.candidates.length ?? 0;
 
   const changed = () => {
     setPreview(null);
-    setError(null);
+    check.refuse(null);
+    archive.refuse(null);
   };
 
-  const runPreview = async () => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) {
-      setError("Enter the date.");
+  const submit = async () => {
+    const cutOff = {
+      notOrderedSince: since as IsoDate,
+      ...(customerCode === null ? {} : { customerCode: customerCode as CustomerCode }),
+    };
+    if (preview === null) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) return check.refuse("Enter the date.");
+      const found = await check.run(cutOff);
+      if (found) setPreview(found.value);
       return;
     }
-    setPending(true);
-    setError(null);
-    const exit = await previewCall({ payload: cutOff() });
-    setPending(false);
-    if (Exit.isFailure(exit)) {
-      setError(failure(exit));
-      return;
-    }
-    setPreview(exit.value);
-  };
-
-  const runArchive = async () => {
-    if (!preview) return;
-    const specNos = preview.candidates.map((c) => c.specNo);
-    setPending(true);
-    setError(null);
-    const exit = await archiveCall({
-      payload: { ...cutOff(), specNos },
-      reactivityKeys: [specsKey],
+    const archived = await archive.run({
+      ...cutOff,
+      specNos: preview.candidates.map((c) => c.specNo),
     });
-    setPending(false);
-    if (Exit.isFailure(exit)) {
-      setError(failure(exit));
-      return;
-    }
-    const done = exit.value.length;
-    const kept = specNos.length - done;
-    toast.success(`Archived ${formatInteger(done)} item${done === 1 ? "" : "s"}`, {
-      ...(kept > 0
+    if (!archived) return;
+    const kept = count - archived.value.length;
+    toast.success(
+      `Archived ${items(archived.value.length)}`,
+      kept > 0
         ? { description: `${formatInteger(kept)} changed since the preview and stayed current.` }
-        : {}),
-    });
+        : {},
+    );
     onDone();
   };
 
-  const count = preview?.candidates.length ?? 0;
-
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={submits(() => (preview ? runArchive() : runPreview()))}
-    >
+    <form noValidate className="grid gap-5" onSubmit={submits(submit)}>
       <DialogHead title="Archive old items">
         Archives items created before the date that haven't been ordered since. Items with open
         orders, open jobs or stock stay current. Archived items stay on file under Archived and can
@@ -700,9 +611,7 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
         <div className="grid gap-3">
           <p className="text-sm" aria-live="polite">
             <span className="font-medium">
-              {count === 0
-                ? "No items to archive."
-                : `${formatInteger(count)} item${count === 1 ? "" : "s"} will be archived.`}
+              {count === 0 ? "No items to archive." : `${items(count)} will be archived.`}
             </span>
             {preview.held > 0 && (
               <span className="text-muted-foreground">
@@ -715,16 +624,7 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
           {count > 0 && (
             <div className="max-h-72 overflow-y-auto rounded-md border">
               <Table aria-label="Items to archive">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Item</TableHead>
-                    <TableHead>Customer</TableHead>
-                    <TableHead>Description</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Created</TableHead>
-                    <TableHead>Last ordered</TableHead>
-                  </TableRow>
-                </TableHeader>
+                {heads("Item", "Customer", "Description", "Status", "Created", "Last ordered")}
                 <TableBody>
                   {preview.candidates.map((c) => (
                     <TableRow key={c.specNo}>
@@ -756,104 +656,51 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
         </div>
       )}
 
-      <Refusal message={error} />
-      <DialogButtons onCancel={onDone} locked={pending}>
-        {preview ? (
-          <Button type="submit" variant="destructive" disabled={pending || count === 0}>
-            {pending
-              ? "Archiving…"
-              : `Archive ${formatInteger(count)} item${count === 1 ? "" : "s"}`}
-          </Button>
-        ) : (
-          <Button type="submit" disabled={pending}>
-            {pending ? "Checking…" : "Preview"}
-          </Button>
-        )}
-      </DialogButtons>
+      <Refusal message={check.error ?? archive.error} />
+      <CheckThenAct
+        onCancel={onDone}
+        pending={pending}
+        found={preview && count}
+        check="Preview"
+        act="Archive"
+        acting="Archiving…"
+      />
     </form>
   );
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Delete for good                                                                            */
-/* ------------------------------------------------------------------------------------------ */
-
-/** "Delete items": check item numbers, then delete the unused ones for good (PCKs004). */
-export function DeleteSpecsButton() {
-  const [open, setOpen] = useState(false);
-  if (!useAccess().canCall("deleteSpecs")) return null;
-  return (
-    <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <Trash2Icon />
-        Delete items
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          {open && <DeleteSpecsForm onDone={() => setOpen(false)} />}
-        </DialogContent>
-      </Dialog>
-    </>
-  );
-}
-
 function DeleteSpecsForm({ onDone }: { readonly onDone: () => void }) {
-  const checkCall = useAtomSet(previewSpecDeletionLookup, { mode: "promiseExit" });
-  const deleteCall = useAtomSet(deleteSpecsMutation, { mode: "promiseExit" });
+  const check = useSave(previewSpecDeletionLookup, [], failure);
+  const remove = useSave(deleteSpecsMutation, specDeletionKeys, failure);
+  const pending = check.busy || remove.busy;
   const [numbers, setNumbers] = useState("");
   const [reason, setReason] = useState("");
   const [checks, setChecks] = useState<ReadonlyArray<SpecDeletionCheck> | null>(null);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const specNos = numbers
-    .split(/[\s,;]+/)
-    .map((n) => n.trim().toUpperCase())
-    .filter((n) => n !== "");
   const deletable = checks?.filter((c) => c.deletable) ?? [];
 
-  const runCheck = async () => {
-    if (specNos.length === 0) {
-      setError("Enter the item numbers to delete.");
+  const submit = async () => {
+    if (checks === null) {
+      const specNos = numbers
+        .toUpperCase()
+        .split(/[\s,;]+/)
+        .filter(Boolean);
+      if (specNos.length === 0) return check.refuse("Enter the item numbers to delete.");
+      const found = await check.run({ specNos });
+      if (found) setChecks(found.value);
       return;
     }
-    setPending(true);
-    setError(null);
-    const exit = await checkCall({ payload: { specNos } });
-    setPending(false);
-    if (Exit.isFailure(exit)) {
-      setError(failure(exit));
-      return;
-    }
-    setChecks(exit.value);
-  };
-
-  const runDelete = async () => {
-    if (reason.trim() === "") {
-      setError("Give the reason for deleting them.");
-      return;
-    }
-    setPending(true);
-    setError(null);
-    const exit = await deleteCall({
-      payload: { specNos: deletable.map((c) => c.specNo), reason: reason.trim() },
-      reactivityKeys: specDeletionKeys,
+    if (reason.trim() === "") return remove.refuse("Give the reason for deleting them.");
+    const deleted = await remove.run({
+      specNos: deletable.map((c) => c.specNo),
+      reason: reason.trim(),
     });
-    setPending(false);
-    if (Exit.isFailure(exit)) {
-      setError(failure(exit));
-      return;
-    }
-    const done = exit.value.length;
-    toast.success(`Deleted ${formatInteger(done)} item${done === 1 ? "" : "s"}`);
+    if (!deleted) return;
+    toast.success(`Deleted ${items(deleted.value.length)}`);
     onDone();
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={submits(() => (checks ? runDelete() : runCheck()))}
-    >
+    <form noValidate className="grid gap-5" onSubmit={submits(submit)}>
       <DialogHead title="Delete items">
         Deletes items for good, with every version. An item that has been ordered, made, bought or
         stocked, has a price list, came from a quote, is part of a kit or had a price increase is
@@ -868,21 +715,15 @@ function DeleteSpecsForm({ onDone }: { readonly onDone: () => void }) {
           onChange={(e) => {
             setNumbers(e.target.value);
             setChecks(null);
-            setError(null);
+            check.refuse(null);
+            remove.refuse(null);
           }}
         />
       </Labelled>
       {checks && (
         <div className="max-h-64 overflow-y-auto rounded-md border">
           <Table aria-label="Items to delete">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Item</TableHead>
-                <TableHead>Customer</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead>Delete?</TableHead>
-              </TableRow>
-            </TableHeader>
+            {heads("Item", "Customer", "Description", "Delete?")}
             <TableBody>
               {checks.map((c) => (
                 <TableRow key={c.specNo}>
@@ -904,7 +745,7 @@ function DeleteSpecsForm({ onDone }: { readonly onDone: () => void }) {
           </Table>
         </div>
       )}
-      {checks && deletable.length > 0 && (
+      {deletable.length > 0 && (
         <Labelled id="delete-spec-reason" label="Reason">
           <Input
             id="delete-spec-reason"
@@ -915,26 +756,20 @@ function DeleteSpecsForm({ onDone }: { readonly onDone: () => void }) {
           />
         </Labelled>
       )}
-      <Refusal message={error} />
+      <Refusal message={check.error ?? remove.error} />
       <RecentDeletions />
-      <DialogButtons onCancel={onDone} locked={pending}>
-        {checks ? (
-          <Button type="submit" variant="destructive" disabled={pending || deletable.length === 0}>
-            {pending
-              ? "Deleting…"
-              : `Delete ${formatInteger(deletable.length)} item${deletable.length === 1 ? "" : "s"}`}
-          </Button>
-        ) : (
-          <Button type="submit" disabled={pending}>
-            {pending ? "Checking…" : "Check"}
-          </Button>
-        )}
-      </DialogButtons>
+      <CheckThenAct
+        onCancel={onDone}
+        pending={pending}
+        found={checks && deletable.length}
+        check="Check"
+        act="Delete"
+        acting="Deleting…"
+      />
     </form>
   );
 }
 
-/** The deletion log: what was deleted, by whom, when and why. */
 function RecentDeletions() {
   const result = useAtomValue(specDeletionsAtom);
   const rows = AsyncResult.isSuccess(result) ? result.value.slice(0, 20) : [];

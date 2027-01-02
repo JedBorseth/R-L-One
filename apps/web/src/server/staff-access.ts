@@ -10,9 +10,8 @@ import {
 import type { Pool } from "pg";
 
 /*
- * What a signed-in member of staff may do, without the Worker's `env`: `access.ts` passes in
- * `ADMIN_EMAILS` for the session path, and the OAuth bearer path (`bearer.ts`) does the same.
- * Kept free of `cloudflare:workers` so tests in Node can use it.
+ * What a signed-in member of staff may do. Kept free of `cloudflare:workers` so tests in Node can
+ * use it: `access.ts` has `ADMIN_EMAILS`.
  */
 
 export interface SessionUser {
@@ -20,9 +19,7 @@ export interface SessionUser {
   readonly email: string;
   readonly name: string;
   readonly status: AccessStatus;
-  /** The roles they hold (their own, even while previewing). */
   readonly roles: ReadonlyArray<Role>;
-  /** What they may do now: their roles' permissions, or the previewed role's. */
   readonly permissions: ReadonlyArray<Permission>;
   /** Set while an admin previews RL One as this role. */
   readonly previewRole?: Role;
@@ -31,8 +28,8 @@ export interface SessionUser {
 }
 
 /**
- * The JSON the backend reads from `x-rl-one-user` (`STAFF_USER_HEADER`): who is calling and
- * what they may do. The backend trusts it, so only the website's own proxies set it.
+ * The JSON the backend reads from `x-rl-one-user`. It trusts it, so only the website's own proxies
+ * set it.
  */
 export const staffUserHeaderValue = (user: SessionUser): string => {
   const { id, email, name, roles, permissions, previewRole } = user;
@@ -50,17 +47,16 @@ export const previewRoleFrom = (headers: Headers): string | undefined => {
 };
 
 /**
- * Looks up a signed-in user's roles, disabled flag and access hours and works out what they
- * may do. Outside their access hours (Setup › Users and roles) they may do nothing.
- * Runs on every `/rpc` call, every `/mcp` call and every server-side staff page load, so role
- * changes and disables take effect at once (not after the session cookie cache expires).
+ * Works out what a signed-in user may do from their roles, disabled flag and access hours, outside
+ * which they may do nothing. Runs on every `/rpc` call, `/mcp` call and server-side staff page
+ * load, so changes take effect at once.
  *
  * A user with no role gets the ones an admin set for their email before they first signed in
  * (`expected_staff_roles`), logged as that admin's grant. They are used up, so taking the roles
  * away later sticks.
  *
- * A user listed in `admins` (`ADMIN_EMAILS`) who isn't disabled is given the admin role the
- * first time they are seen without it, logged with no actor, so a deploy always has an admin.
+ * A user listed in `admins` (`ADMIN_EMAILS`) who isn't disabled is given the admin role the first
+ * time they are seen without it, logged with no actor, so a deploy always has an admin.
  */
 export async function lookUpStaffAccess(
   pool: Pool,
@@ -129,3 +125,22 @@ export async function lookUpStaffAccess(
     outsideHours: hours !== null && !withinAccessHours(hours, new Date()) ? hours : undefined,
   });
 }
+
+/** The member of staff `id`, with what they may do now as themselves, never as a previewed role. */
+export const staffById = async (
+  pool: Pool,
+  id: string,
+  admins: ReadonlyArray<string>,
+): Promise<SessionUser | undefined> => {
+  const { rows } = await pool.query<{ id: string; email: string; name: string }>(
+    "SELECT id, email, name FROM auth_user WHERE id = $1",
+    [id],
+  );
+  const user = rows[0];
+  return (
+    user && {
+      ...user,
+      ...(await lookUpStaffAccess(pool, user, { previewRole: undefined, admins })),
+    }
+  );
+};

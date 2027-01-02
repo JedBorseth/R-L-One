@@ -5,7 +5,7 @@ import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
 import { useMemo } from "react";
-import { PdfView, usePdf } from "@/components/pdf/document-view";
+import { PdfView, useMadePdf } from "@/components/pdf/pdf-view";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { makePackingSlipPdf, packingSlipTitle } from "@/components/specs/pdf/make-packing-slip-pdf";
 import { describeCause } from "@/lib/errors";
@@ -72,7 +72,7 @@ function SlipLoaded({ slip }: { readonly slip: SamplePackingSlip }) {
   const loading = AsyncResult.isInitial(settings);
   const company = AsyncResult.isSuccess(settings) ? settings.value : null;
   const input = useMemo(() => (loading ? null : { slip, company }), [slip, company, loading]);
-  const pdf = usePdf(input, makePackingSlipPdf);
+  const pdf = useMadePdf(input, makePackingSlipPdf);
   const title = packingSlipTitle(slip);
   return (
     <PdfView pdf={pdf} fileName={title} title={title} frameTitle="Packing slip PDF" back={back}>

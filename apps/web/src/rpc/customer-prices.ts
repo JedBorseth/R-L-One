@@ -1,10 +1,8 @@
 import { pagedQuery, wholeListAtom } from "@/lib/paged-list";
-import { RlOneClient } from "@/rpc-client";
+import { codesQuery, filled, RlOneClient } from "@/rpc-client";
 
 /**
- * Customer price lists (Customer prices, and the Prices tab of a customer). Every query passes
- * `customerPricesKey`, so saving a list's bands (or a customer price increase) refetches the
- * lists and their history.
+ * Customer price lists. Saving bands, or a customer price increase, refetches lists and history.
  */
 export const customerPricesKey = "customerPrices";
 
@@ -18,17 +16,12 @@ interface CustomerPricesFilter {
   readonly includeInactive?: boolean;
   readonly search?: string;
 }
-const payloadOf = (input: CustomerPricesFilter) => ({
-  ...(input.customerCode ? { customerCode: input.customerCode } : {}),
-  ...(input.deliveryAddressId === undefined ? {} : { deliveryAddressId: input.deliveryAddressId }),
-  ...(input.includeInactive ? { includeInactive: true } : {}),
-  ...(input.search ? { search: input.search } : {}),
+const payloadOf = ({ deliveryAddressId, ...input }: CustomerPricesFilter) => ({
+  ...filled({ ...input, includeInactive: input.includeInactive || undefined }),
+  ...(deliveryAddressId === undefined ? {} : { deliveryAddressId }),
 });
 
-/**
- * Price lists, optionally for one customer (or one delivery address's deliver-to prices) and
- * including those that are no longer live, a page at a time.
- */
+/** Price lists: one customer's, one delivery address's, or with those no longer live. */
 export const customerPricesList = (input: CustomerPricesFilter) =>
   pagedQuery("pageCustomerPrices", payloadOf(input), paging);
 
@@ -36,13 +29,11 @@ export const customerPricesList = (input: CustomerPricesFilter) =>
 export const customerPricesAtom = (input: CustomerPricesFilter) =>
   wholeListAtom("pageCustomerPrices", payloadOf(input), paging);
 
-/** Band changes, newest first, optionally for one customer or what was typed. */
 export const customerPriceHistoryList = (
   input: Pick<CustomerPricesFilter, "customerCode" | "search">,
 ) => pagedQuery("pageCustomerPriceHistory", payloadOf(input), paging);
 
-/** Currency codes a price list can be in. */
-export const priceCurrenciesAtom = RlOneClient.query("listReferenceCodes", { kind: "currency" });
+export const priceCurrenciesAtom = codesQuery("currency");
 
 export const setCustomerPriceBandsAtom = RlOneClient.mutation("setCustomerPriceBands");
 
