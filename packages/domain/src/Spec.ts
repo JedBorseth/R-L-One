@@ -56,7 +56,7 @@ export { SPEC_SIZE_TOLERANCE_16THS } from "./literals.ts";
  * go back to unapproved to be reworked.
  */
 
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
+const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 export const SpecStatus = Schema.Literals(["pending", "unapproved", "approved", "live", "dead"]);
 export type SpecStatus = typeof SpecStatus.Type;
@@ -83,7 +83,6 @@ export const SpecBoughtInType = Schema.Literals(["receive_to_stock", "supplier_d
 
 /** Which piece a route step makes: the outer box, or a laminated box's inner sleeve. */
 export const SpecRoutePiece = Schema.Literals(["outer", "inner"]);
-export type SpecRoutePiece = typeof SpecRoutePiece.Type;
 export type SpecBoughtInType = typeof SpecBoughtInType.Type;
 
 /** Press sheets across or along one order sheet (Trello card 101). */
@@ -101,16 +100,16 @@ export const SpecShroud = Schema.Literals(["none", "base", "top", "both"]);
 export type SpecShroud = typeof SpecShroud.Type;
 
 /** As many as a quote can print (`MAX_PRINT_COLOURS`) and a plate can hold. */
-const Colours = Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(6)));
+const Colours = Schema.Array(Schema.String).check(Schema.isMaxLength(6));
 
 /** Score parts in order, each in sixteenths of an inch; they add up to the blank. */
-const Scores = Schema.Array(Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)))).pipe(
-  Schema.check(Schema.isMaxLength(12)),
+const Scores = Schema.Array(Schema.Int.check(Schema.isGreaterThan(0))).check(
+  Schema.isMaxLength(12),
 );
 
 /** Score lines in ascending order, each counted from 1; a blank has at most 11 lines. */
-const ReverseScoreLines = Schema.Array(Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)))).pipe(
-  Schema.check(Schema.isMaxLength(11)),
+const ReverseScoreLines = Schema.Array(Schema.Int.check(Schema.isGreaterThan(0))).check(
+  Schema.isMaxLength(11),
 );
 
 /** The design fields of a spec version, as stored and returned. */
@@ -453,7 +452,7 @@ export const SpecChargeInput = Schema.Struct({
         quantity: PositiveInt.check(atMost("quantity")),
         amount: NonNegative.check(atMost("amount")),
       }),
-    ).pipe(Schema.check(Schema.isMaxLength(10))),
+    ).check(Schema.isMaxLength(10)),
   ),
 });
 export type SpecChargeInput = typeof SpecChargeInput.Type;
@@ -530,10 +529,7 @@ const SpecVersionFields = {
 export const ToolKind = Schema.Literals(["die", "plate"]);
 export type ToolKind = typeof ToolKind.Type;
 
-const ToolRef = Schema.String.pipe(
-  Schema.check(Schema.isMinLength(1)),
-  Schema.check(Schema.isMaxLength(30)),
-);
+const ToolRef = Schema.String.check(Schema.isMinLength(1)).check(Schema.isMaxLength(30));
 
 /** Where a die or plate is kept (rack, shelf, bin); null when nobody has recorded it. */
 export class ToolLocation extends Schema.Class<ToolLocation>("ToolLocation")({
@@ -552,7 +548,6 @@ export const SpecRevisions = Schema.Struct({
   route: Schema.String,
   charges: Schema.String,
 });
-export type SpecRevisions = typeof SpecRevisions.Type;
 
 /**
  * What a US dollar order of exactly each break's quantity is priced at today, worked out as
@@ -587,7 +582,6 @@ export const SpecInUse = Schema.Struct({
   /** Purchase orders with board still to come for `jobsToStart`. */
   boardPoNos: Schema.Array(Schema.Int),
 });
-export type SpecInUse = typeof SpecInUse.Type;
 
 /**
  * What changed on the version ("size", "board") since its costing and its route were last
@@ -597,7 +591,6 @@ export const SpecOutdated = Schema.Struct({
   costing: Schema.Array(Schema.String),
   route: Schema.Array(Schema.String),
 });
-export type SpecOutdated = typeof SpecOutdated.Type;
 
 /** One spec version with its breaks, route, charges and the list of all versions. */
 export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
@@ -807,11 +800,8 @@ export class SpecDocument extends Schema.Class<SpecDocument>("SpecDocument")({
 }) {}
 
 const SpecDocumentFields = {
-  reference: Schema.String.pipe(
-    Schema.check(Schema.isNonEmpty()),
-    Schema.check(Schema.isMaxLength(60)),
-  ),
-  url: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(500)))),
+  reference: Schema.String.check(Schema.isNonEmpty()).check(Schema.isMaxLength(60)),
+  url: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
   notes: Schema.optionalKey(Schema.String),
   remindOnJobSheet: Schema.optionalKey(Schema.Boolean),
   remindOnAcknowledgement: Schema.optionalKey(Schema.Boolean),
@@ -1022,7 +1012,7 @@ const SpecRef = {
 const Seen = { seen: Schema.optionalKey(Schema.String) };
 
 /** Why an ordered version is changed in place. */
-const ChangeReason = Schema.String.pipe(Schema.check(Schema.isMaxLength(500)));
+const ChangeReason = Schema.String.check(Schema.isMaxLength(500));
 
 const SpecWriteError = Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]);
 
@@ -1201,7 +1191,7 @@ export class SpecRpcs extends RpcGroup.make(
       specNo: ItemNo,
       newSpecNo: ItemNo,
       /** Why; kept in the item's history. */
-      reason: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(200)))),
+      reason: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
     },
     success: SpecDetail,
     error: Schema.Union([NotFound, ValidationFailed, ItemPrefixTaken]),
@@ -1216,7 +1206,7 @@ export class SpecRpcs extends RpcGroup.make(
     payload: {
       ...SpecRef,
       ...Seen,
-      breaks: Schema.Array(SpecQtyBreakInput).pipe(Schema.check(Schema.isMaxLength(10))),
+      breaks: Schema.Array(SpecQtyBreakInput).check(Schema.isMaxLength(10)),
     },
     success: SpecDetail,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
@@ -1234,7 +1224,7 @@ export class SpecRpcs extends RpcGroup.make(
           quantity: PositiveInt.check(atMost("quantity")),
           minOrderValue: Schema.NullOr(NonNegative.check(atMost("amount"))),
         }),
-      ).pipe(Schema.check(Schema.isMaxLength(10))),
+      ).check(Schema.isMaxLength(10)),
     },
     success: SpecDetail,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
@@ -1334,7 +1324,7 @@ export class SpecRpcs extends RpcGroup.make(
     payload: {
       kind: ToolKind,
       ref: ToolRef,
-      location: Schema.String.pipe(Schema.check(Schema.isMaxLength(30))),
+      location: Schema.String.check(Schema.isMaxLength(30)),
     },
     success: ToolLocation,
   }),
@@ -1359,7 +1349,7 @@ export class SpecRpcs extends RpcGroup.make(
   Rpc.make("archiveOldSpecs", {
     payload: {
       ...ArchiveCutOff,
-      specNos: Schema.Array(ItemNo).pipe(Schema.check(Schema.isMaxLength(10000))),
+      specNos: Schema.Array(ItemNo).check(Schema.isMaxLength(10000)),
     },
     success: Schema.Array(ItemNo),
   }),
@@ -1458,9 +1448,9 @@ export class SpecRpcs extends RpcGroup.make(
       id: RowId,
       sentOn: Schema.NullOr(IsoDate),
       /** Left out, these three stay as they are. */
-      sentVia: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(60)))),
-      sentReference: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(60)))),
-      sentTo: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(500)))),
+      sentVia: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
+      sentReference: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
+      sentTo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
     },
     success: SpecSample,
     error: Schema.Union([NotFound, InvalidState]),
@@ -1512,7 +1502,7 @@ export class SpecRpcs extends RpcGroup.make(
           fromQty: NonNegativeInt.check(atMost("quantity")),
           priceEach: NonNegative.check(atMost("price")),
         }),
-      ).pipe(Schema.check(Schema.isMaxLength(10))),
+      ).check(Schema.isMaxLength(10)),
       /** Why the prices changed; written to the history. */
       reason: Schema.NonEmptyString,
     },

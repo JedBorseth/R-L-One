@@ -33,8 +33,8 @@ import { NeedsConfirming } from "./Surprising.ts";
 /** The most pallets one count, reuse or take-off may name. */
 export const MAX_PALLET_COUNT = 100_000;
 
-const PalletCount = NonNegativeInt.pipe(Schema.check(Schema.isLessThanOrEqualTo(MAX_PALLET_COUNT)));
-const PalletQuantity = PositiveInt.pipe(Schema.check(Schema.isLessThanOrEqualTo(MAX_PALLET_COUNT)));
+const PalletCount = NonNegativeInt.check(Schema.isLessThanOrEqualTo(MAX_PALLET_COUNT));
+const PalletQuantity = PositiveInt.check(Schema.isLessThanOrEqualTo(MAX_PALLET_COUNT));
 
 /** A size's description, e.g. "40 x 48". */
 export const PalletSizeDescription = Schema.Trimmed.check(
@@ -210,7 +210,7 @@ export const RaisePalletOrderInput = Schema.Struct({
       /** Defaults to the supplier's price on file. */
       price: Schema.optionalKey(NonNegative.check(atMost("price"))),
     }),
-  ).pipe(Schema.check(Schema.isMinLength(1))),
+  ).check(Schema.isMinLength(1)),
   dueOn: Schema.optionalKey(IsoDate),
   notes: Schema.optionalKey(Schema.String),
 });

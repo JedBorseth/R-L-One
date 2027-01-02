@@ -319,12 +319,12 @@ export const ToolingLineInput = Schema.Struct({
    * A new tool's number; blank while the maker has not given one. Ignored with `toolingId`. A die
    * added with none for a need takes the number its item has, when no die in use has it.
    */
-  number: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(30)))),
+  number: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(30))),
   dieType: Schema.optionalKey(Schema.NullOr(DieType)),
   colours: Schema.optionalKey(ToolingColours),
-  specNos: Schema.optionalKey(Schema.Array(ItemNo).pipe(Schema.check(Schema.isMaxLength(50)))),
+  specNos: Schema.optionalKey(Schema.Array(ItemNo).check(Schema.isMaxLength(50))),
   /** Tooling-to-order proposals the line fills (`listToolingNeeds`). */
-  needIds: Schema.optionalKey(Schema.Array(RowId).pipe(Schema.check(Schema.isMaxLength(50)))),
+  needIds: Schema.optionalKey(Schema.Array(RowId).check(Schema.isMaxLength(50))),
   /**
    * What the maker needs to know (Trello card 114). Left out when a line is added, each is
    * filled in from its first item where the item has it (dies only); left out when a line is
@@ -335,7 +335,7 @@ export const ToolingLineInput = Schema.Struct({
   length16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
   sheetWidth16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
   sheetLength16ths: Schema.optionalKey(Sixteenths.check(atMost("sixteenths"))),
-  board: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(60)))),
+  board: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
 });
 export type ToolingLineInput = typeof ToolingLineInput.Type;
 
@@ -349,11 +349,11 @@ export const ToolingReceiptInput = Schema.Struct({
   /** The die or plate number as marked on it; replaces the line's when given. */
   number: Schema.optionalKey(ToolingNumber),
   /** The shelf it goes on, e.g. "Shelf 12 B". Required unless the line is a repair. */
-  location: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(60)))),
+  location: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
   /** Matches the CAD (die) or artwork (plates). */
   matches: Schema.Boolean,
   /** What does not match, or anything else to keep with it. */
-  note: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(500)))),
+  note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
   /** Defaults to good. */
   condition: Schema.optionalKey(InUseCondition),
 });
@@ -825,7 +825,6 @@ export const PurchaseOrderCharge = Schema.Struct({
   invoiceId: Schema.NullOr(RowId),
   invoiceNo: Schema.NullOr(Schema.String),
 });
-export type PurchaseOrderCharge = typeof PurchaseOrderCharge.Type;
 
 export const PurchaseOrderChargeInput = Schema.Struct({
   /** A charge the PO has already; left out for a new one. */
@@ -1371,7 +1370,6 @@ export const BackToBackLineInput = Schema.Struct({
   customerPo: Schema.optionalKey(Schema.String),
   description: Schema.optionalKey(Schema.String),
 });
-export type BackToBackLineInput = typeof BackToBackLineInput.Type;
 
 /**
  * A back-to-back order (OrderlineBOX `PCKt018`): a sales order for the customer and the
@@ -1390,7 +1388,7 @@ export const EnterBackToBackOrderInput = Schema.Struct({
    */
   deliverTo: Schema.optionalKey(PurchaseDeliverTo),
   notes: Schema.optionalKey(Schema.String),
-  lines: Schema.NonEmptyArray(BackToBackLineInput).pipe(Schema.check(Schema.isMaxLength(99))),
+  lines: Schema.NonEmptyArray(BackToBackLineInput).check(Schema.isMaxLength(99)),
 });
 export type EnterBackToBackOrderInput = typeof EnterBackToBackOrderInput.Type;
 
@@ -1862,9 +1860,7 @@ export class PurchasingRpcs extends RpcGroup.make(
   Rpc.make("listPurchaseOrdersToPrint", {
     payload: {
       /** These orders (a selection); the filters below are then ignored. */
-      poNos: Schema.optionalKey(
-        Schema.Array(PositiveInt).pipe(Schema.check(Schema.isMaxLength(100))),
-      ),
+      poNos: Schema.optionalKey(Schema.Array(PositiveInt).check(Schema.isMaxLength(100))),
       type: Schema.optionalKey(PurchaseOrderType),
       supplierCode: Schema.optionalKey(AccountCode),
       orderedFrom: Schema.optionalKey(IsoDate),
@@ -1895,10 +1891,7 @@ export class PurchasingRpcs extends RpcGroup.make(
    */
   Rpc.make("markPurchaseOrdersPrinted", {
     payload: {
-      poNos: Schema.Array(PositiveInt).pipe(
-        Schema.check(Schema.isMinLength(1)),
-        Schema.check(Schema.isMaxLength(100)),
-      ),
+      poNos: Schema.Array(PositiveInt).check(Schema.isMinLength(1)).check(Schema.isMaxLength(100)),
     },
     success: Schema.Struct({ marked: Schema.Int }),
     error: NotFound,
@@ -1934,10 +1927,7 @@ export class PurchasingRpcs extends RpcGroup.make(
    */
   Rpc.make("cancelPurchaseOrderLines", {
     payload: {
-      ids: Schema.Array(RowId).pipe(
-        Schema.check(Schema.isMinLength(1)),
-        Schema.check(Schema.isMaxLength(500)),
-      ),
+      ids: Schema.Array(RowId).check(Schema.isMinLength(1)).check(Schema.isMaxLength(500)),
     },
     success: Schema.Struct({ cancelled: Schema.Int }),
     error: Schema.Union([NotFound, InvalidState]),
@@ -1954,7 +1944,7 @@ export class PurchasingRpcs extends RpcGroup.make(
        * a PO that delivers to us, and with pallets.
        */
       directToCustomer: Schema.optionalKey(Schema.Boolean),
-      lines: Schema.Array(GoodsReceiptLineInput).pipe(Schema.check(Schema.isMinLength(1))),
+      lines: Schema.Array(GoodsReceiptLineInput).check(Schema.isMinLength(1)),
     },
     success: GoodsReceipt,
     error: Schema.Union([
@@ -1978,7 +1968,7 @@ export class PurchasingRpcs extends RpcGroup.make(
       receivedOn: Schema.optionalKey(IsoDate),
       /** A retried request with the same key returns the GRNs it already made. */
       idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
-      lines: Schema.Array(GoodsReceiptLineInput).pipe(Schema.check(Schema.isMinLength(1))),
+      lines: Schema.Array(GoodsReceiptLineInput).check(Schema.isMinLength(1)),
     },
     success: Schema.Array(GoodsReceipt),
     error: Schema.Union([
@@ -2166,7 +2156,7 @@ export class PurchasingRpcs extends RpcGroup.make(
    */
   Rpc.make("raiseJobBoardPurchaseOrders", {
     payload: {
-      lines: Schema.Array(ConfirmedBoardLine).pipe(Schema.check(Schema.isMinLength(1))),
+      lines: Schema.Array(ConfirmedBoardLine).check(Schema.isMinLength(1)),
       notes: Schema.optionalKey(Schema.String),
     },
     success: Schema.Array(PurchaseOrder),
@@ -2204,7 +2194,7 @@ export class PurchasingRpcs extends RpcGroup.make(
    */
   Rpc.make("raiseKitPartPurchaseOrders", {
     payload: {
-      lines: Schema.Array(ConfirmedKitPartLine).pipe(Schema.check(Schema.isMinLength(1))),
+      lines: Schema.Array(ConfirmedKitPartLine).check(Schema.isMinLength(1)),
       notes: Schema.optionalKey(Schema.String),
     },
     success: Schema.Array(PurchaseOrder),

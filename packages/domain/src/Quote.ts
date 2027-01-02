@@ -65,10 +65,9 @@ export const Json = Schema.Unknown;
 // Board price books
 
 /** Price book code, e.g. "ZZBOARD". Upper-case letters and digits, 1-10 chars. */
-export const PriceBookCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z0-9]{1,10}$/)));
+export const PriceBookCode = Schema.String.check(Schema.isPattern(/^[A-Z0-9]{1,10}$/));
 
 export const Currency = Schema.Literals(["CAD", "USD"]);
-export type Currency = typeof Currency.Type;
 
 export const Wall = Schema.Literals(["SW", "DW"]);
 export type Wall = typeof Wall.Type;
@@ -195,7 +194,6 @@ export const PriceSurcharge = Schema.Struct({
   flutes: Schema.optionalKey(Schema.Array(Schema.String)),
   liners: Schema.optionalKey(Schema.Array(Schema.String)),
 });
-export type PriceSurcharge = typeof PriceSurcharge.Type;
 
 /** A small-sheet adder per MSF, applied when the sheet is under a size. */
 export const PriceSizeAdder = Schema.Struct({
@@ -206,7 +204,6 @@ export const PriceSizeAdder = Schema.Struct({
   SW: Schema.Number,
   DW: Schema.Number,
 });
-export type PriceSizeAdder = typeof PriceSizeAdder.Type;
 
 /** A set-up charge per order, book currency. */
 export const PriceSetup = Schema.Struct({
@@ -215,7 +212,6 @@ export const PriceSetup = Schema.Struct({
   wall: Schema.optionalKey(Wall),
   tiers: Schema.optionalKey(Schema.Array(Schema.String)),
 });
-export type PriceSetup = typeof PriceSetup.Type;
 
 /** The supplier's list, kept as printed: base grid + adders, never pre-multiplied combos. */
 export const PriceBookBody = Schema.Struct({
@@ -394,7 +390,7 @@ export type UpsertPriceBookInput = typeof UpsertPriceBookInput.Type;
  */
 export const CustomBoard = Schema.Struct({
   /** Per MSF, more than 0, in `currency`. */
-  perMSF: Schema.Number.pipe(Schema.check(Schema.isGreaterThan(0))),
+  perMSF: Schema.Number.check(Schema.isGreaterThan(0)),
   /** Absent: CAD. */
   currency: Schema.optionalKey(Currency),
   /** Absent: the supplier is not on file, only named. */
@@ -456,10 +452,10 @@ export const AddBoardInput = Schema.Struct({
   /** Edge crush test, lb/in. */
   ect: EctValue,
   wall: Wall,
-  flute: Schema.NonEmptyString.pipe(Schema.check(Schema.isMaxLength(4))),
+  flute: Schema.NonEmptyString.check(Schema.isMaxLength(4)),
   liner: Schema.Literals(["kraft", "white", "coated"]),
   supplierCode: AccountCode,
-  perMSF: Schema.Number.check(within("price")).pipe(Schema.check(Schema.isGreaterThan(0))),
+  perMSF: Schema.Number.check(within("price")).check(Schema.isGreaterThan(0)),
   /** Defaults to CAD. Must be the currency of the supplier's price book, when it has one. */
   currency: Schema.optionalKey(Currency),
   goodUntil: Schema.optionalKey(IsoDate),
@@ -499,8 +495,8 @@ export const Benefits = Schema.Struct({
 export type Benefits = typeof Benefits.Type;
 
 /** The cushion on the Bank of Canada's rate, 0 to 20%. */
-export const FxBufferPct = Schema.Number.pipe(
-  Schema.check(Schema.isBetween({ minimum: 0, maximum: MAX_FX_BUFFER_PCT })),
+export const FxBufferPct = Schema.Number.check(
+  Schema.isBetween({ minimum: 0, maximum: MAX_FX_BUFFER_PCT }),
 );
 
 export const ApprovalSettings = Schema.Struct({
@@ -516,7 +512,6 @@ export const ApprovalSettings = Schema.Struct({
   /** A quote with any price's margin below this % needs approval at any size; 0 = no minimum. */
   minMarginPct: NonNegative,
 });
-export type ApprovalSettings = typeof ApprovalSettings.Type;
 
 /**
  * The margin a new quote starts at for one type of customer (their classification, Setup >
@@ -541,7 +536,7 @@ export const StartingMargin = Schema.Struct({
       "custom",
     ]),
   ),
-  marginPct: Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 95 }))),
+  marginPct: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 95 })),
 });
 export type StartingMargin = typeof StartingMargin.Type;
 
@@ -1277,7 +1272,7 @@ export const QuoteTooling = Schema.Struct({
   newDie: Schema.Boolean,
   newPlates: Schema.Boolean,
   /** The plates' ink colours, at most six. */
-  plateColours: Schema.Array(Schema.NonEmptyString).pipe(Schema.check(Schema.isMaxLength(6))),
+  plateColours: Schema.Array(Schema.NonEmptyString).check(Schema.isMaxLength(6)),
 });
 export type QuoteTooling = typeof QuoteTooling.Type;
 
@@ -1534,7 +1529,6 @@ export class QuoteFilterOptions extends Schema.Class<QuoteFilterOptions>("QuoteF
 
 /** Which follow-up of a sent quote: the first (`followUpDays`) or the second. */
 export const QuoteFollowUpRound = Schema.Literals([1, 2]);
-export type QuoteFollowUpRound = typeof QuoteFollowUpRound.Type;
 
 /** An open follow-up CRM task of a sent quote that has fallen due. */
 export class QuoteFollowUpDue extends Schema.Class<QuoteFollowUpDue>("QuoteFollowUpDue")({
@@ -1694,7 +1688,7 @@ export const SaveQuoteInput = Schema.Struct({
   copy: Schema.optionalKey(QuoteCopyPatch),
   /** Terms for this quote alone; null goes back to Setup's. */
   ownTerms: Schema.optionalKey(
-    Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isMaxLength(QUOTE_TERMS_MAX)))),
+    Schema.NullOr(Schema.String.check(Schema.isMaxLength(QUOTE_TERMS_MAX))),
   ),
   /** Replaces all three. */
   ordering: Schema.optionalKey(limited(ItemOrdering, "quantity")),
@@ -1743,9 +1737,7 @@ export const ConvertQuoteInput = Schema.Struct({
    * Machines for the steps whose rate names none, so they go on the route, or to use in place of
    * the rate's. Each is put on its rate too, unless that names one, so the next quote does not ask.
    */
-  machines: Schema.optionalKey(
-    Schema.Array(StepMachineChoice).pipe(Schema.check(Schema.isMaxLength(50))),
-  ),
+  machines: Schema.optionalKey(Schema.Array(StepMachineChoice).check(Schema.isMaxLength(50))),
   /** Pieces per pallet; omit for what the quote holds. */
   palletQty: Schema.optionalKey(NonNegativeInt.check(atMost("quantity"))),
   /**
@@ -1779,9 +1771,7 @@ export const ConvertQuoteInput = Schema.Struct({
    * bought-in parts, each with how many go in one kit. The item becomes a kit of them. Required
    * with `order` (a kit is ordered with its components); refused on other quote types.
    */
-  components: Schema.optionalKey(
-    Schema.Array(SpecComponentInput).pipe(Schema.check(Schema.isMaxLength(20))),
-  ),
+  components: Schema.optionalKey(Schema.Array(SpecComponentInput).check(Schema.isMaxLength(20))),
   /**
    * The board for each piece in `previewQuoteConversion`'s `pieces`, in the same order; omit a
    * piece's (or the whole list) for the board picked above, else the piece's suggestion.
@@ -1923,7 +1913,6 @@ export const ConversionStyle = Schema.Struct({
   fluteCode: FluteCode,
   description: Schema.String,
 });
-export type ConversionStyle = typeof ConversionStyle.Type;
 
 /** A job of an item with steps left off its route, and whether they can go on it. */
 export const MissingStepsJob = Schema.Struct({
@@ -1954,9 +1943,7 @@ export const AddMissingRouteStepsInput = Schema.Struct({
    * Machines for the steps whose rate still names none (one left out stays in the notes), or to
    * use in place of the one a rate names, on this item only.
    */
-  machines: Schema.optionalKey(
-    Schema.Array(StepMachineChoice).pipe(Schema.check(Schema.isMaxLength(50))),
-  ),
+  machines: Schema.optionalKey(Schema.Array(StepMachineChoice).check(Schema.isMaxLength(50))),
   /** Add nothing: the steps are on the route already, or not needed. Only the note goes. */
   noteOnly: Schema.optionalKey(Schema.Boolean),
 });
@@ -2035,7 +2022,6 @@ export const ConversionRollGrade = Schema.Struct({
    */
   adds: Schema.Boolean,
 });
-export type ConversionRollGrade = typeof ConversionRollGrade.Type;
 
 /** What converting a quote will write, and what the convert dialog must ask for. */
 export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>(
@@ -2628,8 +2614,9 @@ export class QuoteRpcs extends RpcGroup.make(
    */
   Rpc.make("previewQuoteTypeChange", {
     payload: {
-      quoteNos: Schema.Array(QuoteNo).pipe(
-        Schema.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_QUOTE_TYPE_CHANGES)),
+      quoteNos: Schema.Array(QuoteNo).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(MAX_QUOTE_TYPE_CHANGES),
       ),
       to: Schema.optionalKey(QuoteMoveType),
     },
@@ -2834,11 +2821,9 @@ export class QuoteRpcs extends RpcGroup.make(
    */
   Rpc.make("getKitPartCosts", {
     payload: {
-      itemNos: Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(100))),
-      partIds: Schema.Array(RowId).pipe(Schema.check(Schema.isMaxLength(100))),
-      quoteNos: Schema.optionalKey(
-        Schema.Array(QuoteNo).pipe(Schema.check(Schema.isMaxLength(100))),
-      ),
+      itemNos: Schema.Array(Schema.String).check(Schema.isMaxLength(100)),
+      partIds: Schema.Array(RowId).check(Schema.isMaxLength(100)),
+      quoteNos: Schema.optionalKey(Schema.Array(QuoteNo).check(Schema.isMaxLength(100))),
     },
     success: Schema.Array(KitPartCost),
   }),

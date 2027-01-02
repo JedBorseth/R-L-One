@@ -53,8 +53,8 @@ import { JobSample, SpecRouteOpInput, SpecRoutePiece } from "./Spec.ts";
  * (10001, 10002, ...). Jobs brought over from OrderlineBOX keep theirs (300052, 30005202).
  */
 
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
-const JobMachineCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z0-9]{1,6}$/)));
+const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const JobMachineCode = Schema.String.check(Schema.isPattern(/^[A-Z0-9]{1,6}$/));
 
 /**
  * A job's current machine, to filter on: a machine code, or "outwork" for a job whose current
@@ -78,7 +78,6 @@ export type WorksOrderStatus = typeof WorksOrderStatus.Type;
  * - `done`: ticked complete, or its planned quantity all booked, scrap included.
  */
 export const JobStepState = Schema.Literals(["current", "started", "later", "done"]);
-export type JobStepState = typeof JobStepState.Type;
 
 export class JobStep extends Schema.Class<JobStep>("JobStep")({
   /** Its place in the job's route, from 1, steps done and steps done outside included. */
@@ -718,7 +717,6 @@ export const JobSheetOrderSheet = Schema.Struct({
   /** Order sheets the quantity needs, no overs: press sheets over across × along. */
   sheets: NonNegativeInt,
 });
-export type JobSheetOrderSheet = typeof JobSheetOrderSheet.Type;
 
 /** The board the job runs on and how much of it the quantity needs. */
 export class JobSheetBoard extends Schema.Class<JobSheetBoard>("JobSheetBoard")({
@@ -1102,16 +1100,6 @@ export class OrderLineJob extends Schema.Class<OrderLineJob>("OrderLineJob")({
   orderShipped: Schema.optionalKey(Schema.Boolean),
 }) {}
 
-export const MarkJobSheetsPrintedInput = Schema.Struct({
-  woNos: Schema.Array(PositiveInt).pipe(
-    Schema.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
-  ),
-});
-export type MarkJobSheetsPrintedInput = typeof MarkJobSheetsPrintedInput.Type;
-
-export const OrderJobSheetInput = Schema.Struct({ orderNo: PositiveInt, woNo: PositiveInt });
-export type OrderJobSheetInput = typeof OrderJobSheetInput.Type;
-
 /**
  * What the board shows of the job besides its order: whether it makes a sample, the
  * operation's place in its route, and the job's previous operation still to do, which
@@ -1305,7 +1293,6 @@ export const DailyTempLabour = Schema.Struct({
   people: SheetText,
   note: SheetText,
 });
-export type DailyTempLabour = typeof DailyTempLabour.Type;
 
 export const DailyListItem = Schema.Struct({ id: SheetId, text: SheetText });
 export type DailyListItem = typeof DailyListItem.Type;
@@ -1377,10 +1364,8 @@ export class MachineDayLoad extends Schema.Class<MachineDayLoad>("MachineDayLoad
 // Working week, planning settings and suggested dates
 
 /** ISO weekday: 1 = Monday ... 7 = Sunday. */
-export const IsoWeekday = Schema.Int.pipe(
-  Schema.check(Schema.isBetween({ minimum: 1, maximum: 7 })),
-);
-const DayHours = Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 24 })));
+export const IsoWeekday = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 7 }));
+const DayHours = Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 24 }));
 
 /**
  * A weekday's working hours: the company's (`machineCode` null) or one machine's, which
@@ -1422,7 +1407,7 @@ export class PlanningSettings extends Schema.Class<PlanningSettings>("PlanningSe
   boardLeadDays: Schema.Int,
 }) {}
 
-const SettingDays = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 30 })));
+const SettingDays = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 30 }));
 
 /** What to change; a setting left out stays as it is. */
 export const UpdatePlanningSettingsInput = Schema.Struct({
@@ -1639,8 +1624,8 @@ export type AddJobOperationInput = typeof AddJobOperationInput.Type;
  * their suggested days straight away as a new job's steps are.
  */
 export const SetJobStepsInput = Schema.Struct({
-  woNos: Schema.NonEmptyArray(PositiveInt).pipe(Schema.check(Schema.isMaxLength(100))),
-  steps: Schema.NonEmptyArray(SpecRouteOpInput).pipe(Schema.check(Schema.isMaxLength(50))),
+  woNos: Schema.NonEmptyArray(PositiveInt).check(Schema.isMaxLength(100)),
+  steps: Schema.NonEmptyArray(SpecRouteOpInput).check(Schema.isMaxLength(50)),
   /** Also the item's route, so its next jobs have them. */
   saveToItem: Schema.Boolean,
 });
@@ -1813,7 +1798,6 @@ export const BookingPalletInput = Schema.Struct({
   quantity: PieceCount.check(Schema.isGreaterThan(0)),
   palletTypeCode: Schema.optionalKey(Code),
 });
-export type BookingPalletInput = typeof BookingPalletInput.Type;
 
 export const BookProductionInput = Schema.Struct({
   operationId: RowId,
@@ -1936,9 +1920,7 @@ export const MAX_BATCH_BOOKINGS = 100;
 
 export const BookProductionBatchInput = Schema.Struct({
   /** Booked in order, each with the rules `bookProduction` applies to one. */
-  bookings: Schema.NonEmptyArray(BookProductionInput).pipe(
-    Schema.check(Schema.isMaxLength(MAX_BATCH_BOOKINGS)),
-  ),
+  bookings: Schema.NonEmptyArray(BookProductionInput).check(Schema.isMaxLength(MAX_BATCH_BOOKINGS)),
 });
 export type BookProductionBatchInput = typeof BookProductionBatchInput.Type;
 
@@ -1985,12 +1967,12 @@ export const PlanWhatIfInput = Schema.Struct({
   /** As `MachineScheduleInput.doneFrom`. */
   doneFrom: Schema.optionalKey(IsoDate),
   /** Applied in order, each as the board would save it, then all thrown away. */
-  moves: Schema.Array(PlanMove).pipe(Schema.check(Schema.isMaxLength(MAX_PLAN_MOVES))),
+  moves: Schema.Array(PlanMove).check(Schema.isMaxLength(MAX_PLAN_MOVES)),
 });
 export type PlanWhatIfInput = typeof PlanWhatIfInput.Type;
 
 export const ApplyPlanMovesInput = Schema.Struct({
-  moves: Schema.NonEmptyArray(PlanMove).pipe(Schema.check(Schema.isMaxLength(MAX_PLAN_MOVES))),
+  moves: Schema.NonEmptyArray(PlanMove).check(Schema.isMaxLength(MAX_PLAN_MOVES)),
 });
 export type ApplyPlanMovesInput = typeof ApplyPlanMovesInput.Type;
 
@@ -2011,22 +1993,13 @@ export const PlanUndoStep = Schema.Struct({
 });
 export type PlanUndoStep = typeof PlanUndoStep.Type;
 
-/** What `applyPlanMoves` did, and what to give `undoPlanMoves` to put it all back. */
-export const PlanMoved = Schema.Struct({
-  /** How many of the moves asked for were made. */
-  moved: Schema.Int,
-  /** Every step changed, the later steps that followed included. */
-  undo: Schema.Array(PlanUndoStep),
-});
-export type PlanMoved = typeof PlanMoved.Type;
-
 export const UndoPlanMovesInput = Schema.Struct({
-  steps: Schema.NonEmptyArray(PlanUndoStep).pipe(Schema.check(Schema.isMaxLength(5000))),
+  steps: Schema.NonEmptyArray(PlanUndoStep).check(Schema.isMaxLength(5000)),
 });
 export type UndoPlanMovesInput = typeof UndoPlanMovesInput.Type;
 
 export const PreviewPlanMovesInput = Schema.Struct({
-  moves: Schema.NonEmptyArray(PlanMove).pipe(Schema.check(Schema.isMaxLength(MAX_PLAN_MOVES))),
+  moves: Schema.NonEmptyArray(PlanMove).check(Schema.isMaxLength(MAX_PLAN_MOVES)),
 });
 export type PreviewPlanMovesInput = typeof PreviewPlanMovesInput.Type;
 
@@ -2222,9 +2195,6 @@ export const CompleteWorksOrderInput = Schema.Struct({
 });
 export type CompleteWorksOrderInput = typeof CompleteWorksOrderInput.Type;
 
-export const ReopenWorksOrderInput = Schema.Struct({ woNo: PositiveInt });
-export type ReopenWorksOrderInput = typeof ReopenWorksOrderInput.Type;
-
 export const PlanSuggestionsInput = Schema.Struct({
   /** One job; omit for every job with unplanned operations. */
   woNo: Schema.optionalKey(PositiveInt),
@@ -2289,7 +2259,7 @@ export class ProductionRpcs extends RpcGroup.make(
    * for a job made for one of the order's lines. Reading it records nothing.
    */
   Rpc.make("getOrderJobSheet", {
-    payload: OrderJobSheetInput,
+    payload: { orderNo: PositiveInt, woNo: PositiveInt },
     success: JobSheet,
     error: NotFound,
   }),
@@ -2304,7 +2274,9 @@ export class ProductionRpcs extends RpcGroup.make(
    * named in `refused`.
    */
   Rpc.make("markJobSheetsPrinted", {
-    payload: MarkJobSheetsPrintedInput,
+    payload: {
+      woNos: Schema.Array(PositiveInt).check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+    },
     success: Schema.Struct({
       refused: Schema.Array(Schema.Struct({ woNo: Schema.Int, message: Schema.String })),
     }),
@@ -2411,7 +2383,13 @@ export class ProductionRpcs extends RpcGroup.make(
   /** Save a what-if's moves, or any bulk move, all or none. */
   Rpc.make("applyPlanMoves", {
     payload: ApplyPlanMovesInput,
-    success: PlanMoved,
+    /** What `applyPlanMoves` did, and what to give `undoPlanMoves` to put it all back. */
+    success: Schema.Struct({
+      /** How many of the moves asked for were made. */
+      moved: Schema.Int,
+      /** Every step changed, the later steps that followed included. */
+      undo: Schema.Array(PlanUndoStep),
+    }),
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**
@@ -2641,7 +2619,7 @@ export class ProductionRpcs extends RpcGroup.make(
    * are. Refused on a job that is not complete.
    */
   Rpc.make("reopenWorksOrder", {
-    payload: ReopenWorksOrderInput,
+    payload: { woNo: PositiveInt },
     success: WorksOrder,
     error: Schema.Union([NotFound, InvalidState]),
   }),

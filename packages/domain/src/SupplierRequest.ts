@@ -67,7 +67,6 @@ export const SupplierRequestItemDetails = Schema.Struct({
   printed: Schema.Boolean,
   colours: Schema.Array(Schema.String),
 });
-export type SupplierRequestItemDetails = typeof SupplierRequestItemDetails.Type;
 
 /** Board to be priced: its grade and the sheet, sixteenths of an inch. */
 export const SupplierRequestBoard = Schema.Struct({
@@ -76,7 +75,6 @@ export const SupplierRequestBoard = Schema.Struct({
   width16ths: PositiveInt,
   length16ths: PositiveInt,
 });
-export type SupplierRequestBoard = typeof SupplierRequestBoard.Type;
 
 /** One line of a request's kit list: what the supplier is to price. */
 export class SupplierRequestItem extends Schema.Class<SupplierRequestItem>("SupplierRequestItem")({
@@ -141,10 +139,9 @@ export const SupplierRequestBreakInput = Schema.Struct({
 });
 export type SupplierRequestBreakInput = typeof SupplierRequestBreakInput.Type;
 
-const Breaks = Schema.Array(SupplierRequestBreakInput).pipe(
-  Schema.check(Schema.isMinLength(1)),
-  Schema.check(Schema.isMaxLength(8)),
-);
+const Breaks = Schema.Array(SupplierRequestBreakInput)
+  .check(Schema.isMinLength(1))
+  .check(Schema.isMaxLength(8));
 
 /**
  * One item to price: an item number, a description, or both, or board sheets of a grade and
@@ -169,18 +166,16 @@ export type SupplierRequestItemInput = typeof SupplierRequestItemInput.Type;
 /** The most items one request asks for. */
 export const MAX_SUPPLIER_REQUEST_ITEMS = 20;
 
-const Items = Schema.Array(SupplierRequestItemInput).pipe(
-  Schema.check(Schema.isMinLength(1)),
-  Schema.check(Schema.isMaxLength(MAX_SUPPLIER_REQUEST_ITEMS)),
-);
+const Items = Schema.Array(SupplierRequestItemInput)
+  .check(Schema.isMinLength(1))
+  .check(Schema.isMaxLength(MAX_SUPPLIER_REQUEST_ITEMS));
 
 /** The most suppliers asked for the same prices at once. */
 export const MAX_REQUEST_SUPPLIERS = 8;
 
-const OtherSuppliers = Schema.Array(AccountCode).pipe(
-  Schema.check(Schema.isMinLength(1)),
-  Schema.check(Schema.isMaxLength(MAX_REQUEST_SUPPLIERS - 1)),
-);
+const OtherSuppliers = Schema.Array(AccountCode)
+  .check(Schema.isMinLength(1))
+  .check(Schema.isMaxLength(MAX_REQUEST_SUPPLIERS - 1));
 
 /** What a price on a reply becomes, on a purchase order: board, a bought-in product, or words. */
 export const RequestOrderType = Schema.Literals(["board", "stocked_product", "sundry"]);

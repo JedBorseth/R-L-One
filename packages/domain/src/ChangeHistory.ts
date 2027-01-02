@@ -215,7 +215,6 @@ export const HISTORY_AREA_TABLES: {
 };
 
 export const ChangeAction = Schema.Literals(["insert", "update", "delete"]);
-export type ChangeAction = typeof ChangeAction.Type;
 
 /** One field of a change, its values written out for reading. */
 export class FieldChange extends Schema.Class<FieldChange>("FieldChange")({
@@ -267,9 +266,7 @@ export const ListRecordHistoryInput = Schema.Struct({
   key: Schema.NonEmptyString,
   /** An entry id from `nextBefore`: entries older than it. */
   before: Schema.optionalKey(Schema.Int),
-  limit: Schema.optionalKey(
-    Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
-  ),
+  limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
 });
 export type ListRecordHistoryInput = typeof ListRecordHistoryInput.Type;
 

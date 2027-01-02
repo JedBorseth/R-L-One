@@ -286,7 +286,7 @@ export class KitRpcs extends RpcGroup.make(
   Rpc.make("setSpecComponents", {
     payload: {
       ...SpecRef,
-      components: Schema.Array(SpecComponentInput).pipe(Schema.check(Schema.isMaxLength(20))),
+      components: Schema.Array(SpecComponentInput).check(Schema.isMaxLength(20)),
     },
     success: SpecKit,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),

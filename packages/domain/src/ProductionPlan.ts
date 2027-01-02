@@ -26,7 +26,6 @@ import { JobSample } from "./Spec.ts";
 
 /** `in_stock`: the board each job still needs is here; `short`: it is not. */
 export const ProductionPlanBoardFilter = Schema.Literals(["all", "in_stock", "short"]);
-export type ProductionPlanBoardFilter = typeof ProductionPlanBoardFilter.Type;
 
 export const ProductionPlanInput = Schema.Struct({
   /** Jobs due on or after this day; omit for every outstanding job due by `dueTo`. */

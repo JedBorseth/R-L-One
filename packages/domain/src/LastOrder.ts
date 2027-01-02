@@ -12,7 +12,6 @@ export const IncreaseSince = Schema.Struct({
   effectiveDate: IsoDate,
   pct: Schema.Number,
 });
-export type IncreaseSince = typeof IncreaseSince.Type;
 
 /**
  * The last time the customer ordered an item (any version of the spec), what it cost them,

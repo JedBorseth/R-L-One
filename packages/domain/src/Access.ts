@@ -45,7 +45,6 @@ export class ExpectedStaff extends Schema.Class<ExpectedStaff>("ExpectedStaff")(
 }) {}
 
 export const AccessAuditAction = Schema.Literals(["grant", "revoke", "disable", "enable"]);
-export type AccessAuditAction = typeof AccessAuditAction.Type;
 
 /** One change to someone's access: who did it, to whom, and when. */
 export class AccessAuditEntry extends Schema.Class<AccessAuditEntry>("AccessAuditEntry")({
@@ -261,9 +260,7 @@ export class AccessRpcs extends RpcGroup.make(
   Rpc.make("listAccessAudit", {
     payload: {
       userId: Schema.optional(Schema.NonEmptyString),
-      limit: Schema.optional(
-        Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 500 }))),
-      ),
+      limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 }))),
     },
     success: Schema.Array(AccessAuditEntry),
   }),

@@ -17,7 +17,6 @@ export const TaxRegistration = Schema.Struct({
   name: Schema.NonEmptyString,
   number: Schema.NonEmptyString,
 });
-export type TaxRegistration = typeof TaxRegistration.Type;
 
 const companyFields = {
   name: Schema.NonEmptyString,

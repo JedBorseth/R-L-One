@@ -205,7 +205,6 @@ export const PurchaseInvoiceTax = Schema.Struct({
   taxCodeName: Schema.String,
   value: Schema.Number,
 });
-export type PurchaseInvoiceTax = typeof PurchaseInvoiceTax.Type;
 
 const invoiceFields = {
   id: RowId,
@@ -526,7 +525,6 @@ export const PurchaseInvoiceTotals = Schema.Struct({
   /** With `dueBy`: invoices the other filters match that have no due date, so are not counted. */
   undated: Schema.Int,
 });
-export type PurchaseInvoiceTotals = typeof PurchaseInvoiceTotals.Type;
 
 /** A correction to an entered invoice; omitted fields stay as they are. */
 export const UpdatePurchaseInvoicePayload = Schema.Struct({

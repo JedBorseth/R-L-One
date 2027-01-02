@@ -27,12 +27,9 @@ export class AiConversion extends Schema.Class<AiConversion>("AiConversion")({
 
 /** Marks a new item or quote as converted by AI (`createSpec`, `createQuote`). */
 export const AiConversionInput = Schema.Struct({
-  sourceFile: Schema.String.pipe(
-    Schema.check(Schema.isMinLength(1)),
-    Schema.check(Schema.isMaxLength(500)),
-  ),
+  sourceFile: Schema.String.check(Schema.isMinLength(1)).check(Schema.isMaxLength(500)),
   confidence: AiConfidence,
-  notes: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(4000)))),
+  notes: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4000))),
 });
 export type AiConversionInput = typeof AiConversionInput.Type;
 

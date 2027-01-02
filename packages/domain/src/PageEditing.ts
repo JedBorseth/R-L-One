@@ -9,7 +9,7 @@ import { Authentication } from "./Auth.ts";
  */
 
 const text = (max: number) =>
-  Schema.String.pipe(Schema.check(Schema.isMinLength(1)), Schema.check(Schema.isMaxLength(max)));
+  Schema.String.check(Schema.isMinLength(1)).check(Schema.isMaxLength(max));
 
 /** A page by its address, without what follows the record: "/orders/1234". */
 export const EditedPage = text(300);

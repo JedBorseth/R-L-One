@@ -178,32 +178,35 @@ const MAX_INT = 2_147_483_647;
 const MAX_AMOUNT = 999_999_999_999;
 
 /** Integer sixteenths of an inch. */
-export const Sixteenths = Schema.Int.pipe(
-  Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(MAX_INT)),
+export const Sixteenths = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(0),
+  Schema.isLessThanOrEqualTo(MAX_INT),
 );
 
-export const NonNegative = Schema.Number.pipe(
-  Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(MAX_AMOUNT)),
+export const NonNegative = Schema.Number.check(
+  Schema.isGreaterThanOrEqualTo(0),
+  Schema.isLessThanOrEqualTo(MAX_AMOUNT),
 );
-export const Positive = Schema.Number.pipe(
-  Schema.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(MAX_AMOUNT)),
+export const Positive = Schema.Number.check(
+  Schema.isGreaterThan(0),
+  Schema.isLessThanOrEqualTo(MAX_AMOUNT),
 );
-export const PositiveInt = Schema.Int.pipe(
-  Schema.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(MAX_INT)),
+export const PositiveInt = Schema.Int.check(
+  Schema.isGreaterThan(0),
+  Schema.isLessThanOrEqualTo(MAX_INT),
 );
 
-export const NonNegativeInt = Schema.Int.pipe(
-  Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(MAX_INT)),
+export const NonNegativeInt = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(0),
+  Schema.isLessThanOrEqualTo(MAX_INT),
 );
 /** A whole number that may be a minus, as an `integer` column keeps it (a sort order). */
-export const WholeNumber = Schema.Int.pipe(
-  Schema.check(Schema.isBetween({ minimum: -MAX_INT, maximum: MAX_INT })),
+export const WholeNumber = Schema.Int.check(
+  Schema.isBetween({ minimum: -MAX_INT, maximum: MAX_INT }),
 );
 /** `NonNegative` for a column that holds less: `numeric(12, 2)` takes up to 9,999,999,999. */
 export const NonNegativeUpTo = (max: number) =>
-  Schema.Number.pipe(
-    Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(max)),
-  );
+  Schema.Number.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(max));
 
 /**
  * The most a box on a screen takes, by what it holds: past it the number can't be real (a
@@ -327,23 +330,22 @@ export const RowId = PositiveInt;
  * `listItemFlags`. Read in SQL with `item_flag_ids(spec_id, item_type)`.
  */
 export const FlagIds = Schema.Array(RowId);
-export type FlagIds = typeof FlagIds.Type;
 
 /** Account code for customers and suppliers: upper-case letters and digits, 1-10 chars. */
-export const AccountCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z0-9]{1,10}$/)));
+export const AccountCode = Schema.String.check(Schema.isPattern(/^[A-Z0-9]{1,10}$/));
 
 /** A code in one of the reference tables (rep, unit, tax code, ...). */
-export const Code = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Za-z0-9 _./-]{1,20}$/)));
+export const Code = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9 _./-]{1,20}$/));
 
 /** Up to `max` street lines; the city, region and country have fields of their own. */
 export const AddressLines = (max: number) =>
-  Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(max)));
+  Schema.Array(Schema.String).check(Schema.isMaxLength(max));
 
 /** Province or state, two upper-case letters ("AB", "WA"); "" when not known. */
-export const Region = Schema.String.pipe(Schema.check(Schema.isPattern(/^([A-Z]{2})?$/)));
+export const Region = Schema.String.check(Schema.isPattern(/^([A-Z]{2})?$/));
 
 /** ISO 3166-1 alpha-2 country code ("CA", "US"). */
-export const Country = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z]{2}$/)));
+export const Country = Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/));
 
 /** City, region and country of an address (outputs). */
 export const AddressPlace = {
@@ -362,22 +364,21 @@ export const AddressPlaceInput = {
 const staffEmailPattern = new RegExp(`^[a-z0-9._%+'-]+@${STAFF_EMAIL_DOMAIN.replace(".", "\\.")}$`);
 
 /** A member of staff by their work email (lower case). They need not have signed in yet. */
-export const StaffEmail = Schema.String.pipe(Schema.check(Schema.isPattern(staffEmailPattern)));
+export const StaffEmail = Schema.String.check(Schema.isPattern(staffEmailPattern));
 
 /**
  * The address someone signs in with (lower case): a member of staff's work email, or the
  * address of someone outside the company an admin lets in (docs/auth.md, "People outside the
  * company").
  */
-export const SignInEmail = Schema.String.pipe(
-  Schema.check(Schema.isPattern(/^[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/)),
-  Schema.check(Schema.isMaxLength(254)),
-);
+export const SignInEmail = Schema.String.check(
+  Schema.isPattern(/^[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/),
+).check(Schema.isMaxLength(254));
 
 /** Options for list endpoints. `limit` defaults to 100 and is capped at 500 by the server. */
 export const Paging = {
   limit: Schema.optionalKey(PositiveInt),
-  offset: Schema.optionalKey(Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)))),
+  offset: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
 };
 
 /**
@@ -401,7 +402,7 @@ export const FollowFilters = {
  * server picks keyset (the last row's sort keys) where the list's order allows, else an
  * offset; callers only hand it back.
  */
-export const PageCursor = Schema.String.pipe(Schema.check(Schema.isMaxLength(2000)));
+export const PageCursor = Schema.String.check(Schema.isMaxLength(2000));
 export type PageCursor = typeof PageCursor.Type;
 
 /** The most rows one page of a paged list (`page*` RPCs) holds. */
@@ -414,9 +415,7 @@ export const MAX_PAGE_SIZE = 500;
  */
 export const PageRequest = {
   after: Schema.optionalKey(PageCursor),
-  limit: Schema.optionalKey(
-    PositiveInt.pipe(Schema.check(Schema.isLessThanOrEqualTo(MAX_PAGE_SIZE))),
-  ),
+  limit: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(MAX_PAGE_SIZE))),
 };
 
 /** One page of a list: its rows, and the cursor of the next page (null on the last). */

@@ -72,7 +72,6 @@ export const CallOffInput = Schema.Struct({
   quantity: PositiveInt.check(atMost("quantity")),
   reference: Schema.optionalKey(Schema.String),
 });
-export type CallOffInput = typeof CallOffInput.Type;
 
 export const SetCallOffsInput = Schema.Struct({
   lineId: RowId,

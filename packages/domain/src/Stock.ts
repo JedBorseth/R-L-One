@@ -467,7 +467,7 @@ export type PalletQuantityChange = typeof PalletQuantityChange.Type;
 
 /** New pallets to add: `pallets` of `quantity` each. */
 export const NewPalletsInput = Schema.Struct({
-  pallets: PositiveInt.pipe(Schema.check(Schema.isLessThanOrEqualTo(100))),
+  pallets: PositiveInt.check(Schema.isLessThanOrEqualTo(100)),
   quantity: Positive.check(atMost("quantity")),
   /** Cost per unit; defaults to a finished part's item cost, else the part's sheet cost. */
   unitCost: Schema.optionalKey(NonNegative.check(atMost("price"))),
@@ -570,7 +570,6 @@ const locatedStockFilters = {
 
 /** Pallets with stock on them, and how many of those are allocated to a job. */
 export const OpenPalletCounts = Schema.Struct({ open: Schema.Int, allocated: Schema.Int });
-export type OpenPalletCounts = typeof OpenPalletCounts.Type;
 
 /** What `listPallets` and `pagePallets` filter by. */
 const listPalletsFilters = {

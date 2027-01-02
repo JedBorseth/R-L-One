@@ -18,7 +18,7 @@ import { Role } from "./Permissions.ts";
  * Docs: docs/floor-problems.md. Help: skills/rl-one/help/production/floor-problems.md.
  */
 
-const MachineCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z0-9]{1,6}$/)));
+const MachineCode = Schema.String.check(Schema.isPattern(/^[A-Z0-9]{1,6}$/));
 
 /** What kind of problem it is. Each kind alerts its own people (Setup › Machines). */
 export const FLOOR_PROBLEM_TYPES = [
@@ -169,13 +169,11 @@ export const ReportFloorProblemInput = Schema.Struct({
   operationId: RowId,
   type: FloorProblemType,
   stopped: Schema.Boolean,
-  note: Schema.optionalKey(
-    Schema.String.pipe(Schema.check(Schema.isMaxLength(FLOOR_PROBLEM_NOTE_MAX))),
-  ),
+  note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(FLOOR_PROBLEM_NOTE_MAX))),
   /** The photo, already uploaded to the job's Documents. */
   attachmentId: Schema.optionalKey(RowId),
   /** The operator picked on the tablet. */
-  operatorCode: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(20)))),
+  operatorCode: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(20))),
 });
 export type ReportFloorProblemInput = typeof ReportFloorProblemInput.Type;
 
@@ -192,9 +190,7 @@ export const AnswerFloorProblemInput = Schema.Struct({
   /** Seen (someone has it) or Fixed. */
   status: Schema.Literals(["seen", "fixed"]),
   /** A short reply shown on the tablet ("OK to run"). */
-  reply: Schema.optionalKey(
-    Schema.String.pipe(Schema.check(Schema.isMaxLength(FLOOR_PROBLEM_REPLY_MAX))),
-  ),
+  reply: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(FLOOR_PROBLEM_REPLY_MAX))),
 });
 export type AnswerFloorProblemInput = typeof AnswerFloorProblemInput.Type;
 

@@ -30,7 +30,6 @@ export const PalletSettlement = Schema.Struct({
   at: Schema.Date,
   by: Schema.NullOr(Schema.String),
 });
-export type PalletSettlement = typeof PalletSettlement.Type;
 
 /** Pallets of a collection to credit from one invoice, at the price it billed them at. */
 export const PalletCreditDue = Schema.Struct({

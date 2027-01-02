@@ -100,20 +100,13 @@ export class CommentPosted extends Schema.Class<CommentPosted>("CommentPosted")(
 
 export const CommentRecord = Schema.Struct({
   kind: CommentKind,
-  key: Schema.String.pipe(
-    Schema.check(Schema.isMinLength(1)),
-    Schema.check(Schema.isMaxLength(40)),
-  ),
+  key: Schema.String.check(Schema.isMinLength(1)).check(Schema.isMaxLength(40)),
 });
-export type CommentRecord = typeof CommentRecord.Type;
 
-const CommentBody = Schema.String.pipe(
-  Schema.check(Schema.isMinLength(1)),
-  Schema.check(Schema.isMaxLength(COMMENT_MAX_LENGTH)),
+const CommentBody = Schema.String.check(Schema.isMinLength(1)).check(
+  Schema.isMaxLength(COMMENT_MAX_LENGTH),
 );
-const Mentions = Schema.Array(StaffEmail).pipe(
-  Schema.check(Schema.isMaxLength(COMMENT_MAX_MENTIONS)),
-);
+const Mentions = Schema.Array(StaffEmail).check(Schema.isMaxLength(COMMENT_MAX_MENTIONS));
 
 export const AddCommentInput = Schema.Struct({
   ...CommentRecord.fields,
@@ -137,12 +130,11 @@ export type EditCommentInput = typeof EditCommentInput.Type;
 
 export const CountCommentsInput = Schema.Struct({
   kind: CommentKind,
-  keys: Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(1000))),
+  keys: Schema.Array(Schema.String).check(Schema.isMaxLength(1000)),
 });
 export type CountCommentsInput = typeof CountCommentsInput.Type;
 
 export const CommentCount = Schema.Struct({ key: Schema.String, count: Schema.Int });
-export type CommentCount = typeof CommentCount.Type;
 
 export class CommentRpcs extends RpcGroup.make(
   /** A record's comments, oldest first. Needs the permission that opens the record. */

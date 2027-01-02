@@ -73,7 +73,6 @@ export const canSendForBoardDecision = (permissions: ReadonlyArray<Permission>):
 
 /** `stock`: cut from stock sheets on hand; `order`: board ordered from a supplier. */
 export const BoardDecisionChoice = Schema.Literals(["stock", "order"]);
-export type BoardDecisionChoice = typeof BoardDecisionChoice.Type;
 
 export const BoardDecisionAction = Schema.Literals([
   "sent",
@@ -83,7 +82,6 @@ export const BoardDecisionAction = Schema.Literals([
   "processed",
   "cancelled",
 ]);
-export type BoardDecisionAction = typeof BoardDecisionAction.Type;
 
 /** One step in a decision's history: who did what and when. */
 export class BoardDecisionEvent extends Schema.Class<BoardDecisionEvent>("BoardDecisionEvent")({
@@ -339,7 +337,7 @@ export const UseStockBoardInput = Schema.Struct({
   stockPartId: RowId,
   /** Sheets the job takes from stock, with no overs (issuing adds any overage). */
   sheets: PositiveInt.check(atMost("quantity")),
-  note: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(1000)))),
+  note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1000))),
 });
 export type UseStockBoardInput = typeof UseStockBoardInput.Type;
 
@@ -359,7 +357,7 @@ export const DecideBoardSourcingInput = Schema.Struct({
   withMillScores: Schema.optionalKey(Schema.Boolean),
   /** Also order what the job's other components are short of when it is processed. */
   withOtherComponents: Schema.optionalKey(Schema.Boolean),
-  note: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(1000)))),
+  note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1000))),
   /**
    * The decision's `decidedAt` when the decider opened it, null if it had none: refused if
    * somebody has decided it since.
@@ -387,7 +385,7 @@ export const IssueDecidedBoardInput = Schema.Struct({
 });
 export type IssueDecidedBoardInput = typeof IssueDecidedBoardInput.Type;
 
-const Note = Schema.String.pipe(Schema.check(Schema.isMaxLength(1000)));
+const Note = Schema.String.check(Schema.isMaxLength(1000));
 
 export class BoardDecisionRpcs extends RpcGroup.make(
   /**
@@ -446,7 +444,7 @@ export class BoardDecisionRpcs extends RpcGroup.make(
   }),
   /** Sends a decision back to the office with a question or a reason. */
   Rpc.make("returnBoardDecision", {
-    payload: { id: RowId, note: Note.pipe(Schema.check(Schema.isMinLength(1))) },
+    payload: { id: RowId, note: Note.check(Schema.isMinLength(1)) },
     success: BoardDecision,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),

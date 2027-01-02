@@ -67,7 +67,6 @@ export const ItemTypeFlags = Schema.Struct({
   itemType: QuoteTypeId,
   flagIds: Schema.Array(RowId),
 });
-export type ItemTypeFlags = typeof ItemTypeFlags.Type;
 
 /** Every flag and what each item type is flagged with. */
 export const ItemFlagSetup = Schema.Struct({
@@ -95,7 +94,6 @@ export const SpecFlags = Schema.Struct({
   /** Flags given to this item beyond its type's. */
   extraFlagIds: FlagIds,
 });
-export type SpecFlags = typeof SpecFlags.Type;
 
 export class ItemFlagRpcs extends RpcGroup.make(
   Rpc.make("listItemFlags", {

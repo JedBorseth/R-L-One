@@ -34,7 +34,6 @@ export type ToolingKind = typeof ToolingKind.Type;
  * "flatbed" or "rotary". The code never changes; the type's name ("66\" Rotary") can.
  */
 export const DieType = Schema.String.check(Schema.isPattern(/^[a-z0-9_]{1,30}$/));
-export type DieType = typeof DieType.Type;
 
 /** A die type's name as staff see it: 1-40 characters, trimmed. */
 export const DieTypeName = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(40));
@@ -62,12 +61,10 @@ export const InUseCondition = Schema.Literals(["good", "worn", "damaged"]);
 export type InUseCondition = typeof InUseCondition.Type;
 
 /** A die or plate number as marked on the tool, e.g. "RL-0310-0". 1-30 characters, trimmed. */
-export const ToolingNumber = Schema.String.pipe(Schema.check(Schema.isPattern(/^\S(.{0,28}\S)?$/)));
+export const ToolingNumber = Schema.String.check(Schema.isPattern(/^\S(.{0,28}\S)?$/));
 
 /** A plate set's ink colours: at most six. */
-export const ToolingColours = Schema.Array(Schema.NonEmptyString).pipe(
-  Schema.check(Schema.isMaxLength(6)),
-);
+export const ToolingColours = Schema.Array(Schema.NonEmptyString).check(Schema.isMaxLength(6));
 const Colours = ToolingColours;
 
 /** A spec whose current version names a tool, with what OrderlineBOX's lists show of it. */
@@ -435,7 +432,7 @@ export class ToolingRpcs extends RpcGroup.make(
     payload: {
       id: RowId,
       /** How it was put right. */
-      note: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(500)))),
+      note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
     },
     success: Tooling,
     error: Schema.Union([NotFound, InvalidState]),

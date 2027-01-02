@@ -306,13 +306,6 @@ export const MachineOee = Schema.Struct({
 });
 export type MachineOee = typeof MachineOee.Type;
 
-export const ProductionOee = Schema.Struct({
-  machines: Schema.Array(MachineOee),
-  /** The machines' OEE weighted by planned hours; null when no machine has one. */
-  plantOee: Schema.NullOr(Schema.Number),
-});
-export type ProductionOee = typeof ProductionOee.Type;
-
 /**
  * Gross profit by job (docs/departures.md, "Job margin and gross profit by job"): the jobs
  * completed in the range that were sold on an order.
@@ -366,7 +359,6 @@ export type JobProfitLine = typeof JobProfitLine.Type;
 
 /** Why a job is a redo: a return whose goods were scrapped, or a complaint that links it. */
 export const RedoSource = Schema.Literals(["return", "complaint"]);
-export type RedoSource = typeof RedoSource.Type;
 
 export const RedoCostsInput = Schema.Struct({
   from: IsoDate,
@@ -443,7 +435,11 @@ export class ProductionReportRpcs extends RpcGroup.make(
   }),
   Rpc.make("productionOee", {
     payload: ProductionReportInput,
-    success: ProductionOee,
+    success: Schema.Struct({
+      machines: Schema.Array(MachineOee),
+      /** The machines' OEE weighted by planned hours; null when no machine has one. */
+      plantOee: Schema.NullOr(Schema.Number),
+    }),
     error: ValidationFailed,
   }),
 ).middleware(Authentication) {}

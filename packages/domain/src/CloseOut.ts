@@ -451,7 +451,6 @@ export const CloseOutTrimInput = Schema.Struct({
   poRef: Schema.NullOr(Schema.String.check(Schema.isMaxLength(40))),
   acceptBelowCutOff: Schema.optionalKey(Schema.Boolean),
 });
-export type CloseOutTrimInput = typeof CloseOutTrimInput.Type;
 
 export const CloseOutJobInput = Schema.Struct({
   woNo: PositiveInt,

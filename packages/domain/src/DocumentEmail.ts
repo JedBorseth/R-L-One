@@ -146,10 +146,9 @@ export const emailedPurchaseOrdersName = (poNos: ReadonlyArray<number>): string 
 export const emailedAcknowledgementsName = (orderNos: ReadonlyArray<number>): string =>
   together("Order acknowledgement", "Order acknowledgements", orderNos);
 
-const numbers = Schema.Array(PositiveInt).pipe(
-  Schema.check(Schema.isMinLength(1)),
-  Schema.check(Schema.isMaxLength(MAX_EMAILED_TOGETHER)),
-);
+const numbers = Schema.Array(PositiveInt)
+  .check(Schema.isMinLength(1))
+  .check(Schema.isMaxLength(MAX_EMAILED_TOGETHER));
 
 /** An email of a document, or an attempt that did not go out. */
 export const DocumentEmail = Schema.Struct({
@@ -218,7 +217,7 @@ const message = {
   body: Schema.String,
 };
 /** Where the sender's browser has RL One open: a file too big to attach is linked there. */
-const site = Schema.String.pipe(Schema.check(Schema.isPattern(/^https?:\/\/[a-z0-9.:-]+$/i)));
+const site = Schema.String.check(Schema.isPattern(/^https?:\/\/[a-z0-9.:-]+$/i));
 const errors = Schema.Union([NotFound, InvalidState, ValidationFailed, Forbidden]);
 
 export const DocumentEmailRpcs = RpcGroup.make(

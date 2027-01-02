@@ -349,7 +349,7 @@ export const RaiseInkOrderInput = Schema.Struct({
       /** Defaults to the supplier's price on file. */
       price: Schema.optionalKey(NonNegative.check(atMost("price"))),
     }),
-  ).pipe(Schema.check(Schema.isMinLength(1))),
+  ).check(Schema.isMinLength(1)),
   dueOn: Schema.optionalKey(IsoDate),
   notes: Schema.optionalKey(Schema.String),
 });

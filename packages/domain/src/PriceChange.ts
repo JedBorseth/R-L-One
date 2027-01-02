@@ -203,7 +203,7 @@ export class SupplierPriceHistoryEntry extends Schema.Class<SupplierPriceHistory
   changedBy: Schema.NullOr(Schema.String),
 }) {}
 
-const Reason = Schema.String.pipe(Schema.check(Schema.isMinLength(1), Schema.isMaxLength(500)));
+const Reason = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500));
 
 export class PriceChangeRpcs extends RpcGroup.make(
   /**
@@ -226,7 +226,7 @@ export class PriceChangeRpcs extends RpcGroup.make(
   Rpc.make("applySpecRecost", {
     payload: {
       ...SpecRecostScope,
-      specNos: Schema.Array(ItemNo).pipe(Schema.check(Schema.isMaxLength(5000))),
+      specNos: Schema.Array(ItemNo).check(Schema.isMaxLength(5000)),
       reason: Reason,
     },
     success: SpecRecost,
@@ -318,8 +318,9 @@ export class SpecDeletion extends Schema.Class<SpecDeletion>("SpecDeletion")({
   deletedBy: Schema.NullOr(Schema.String),
 }) {}
 
-const SpecNos = Schema.Array(Schema.String.pipe(Schema.check(Schema.isMaxLength(20)))).pipe(
-  Schema.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+const SpecNos = Schema.Array(Schema.String.check(Schema.isMaxLength(20))).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(500),
 );
 
 export class SpecDeletionRpcs extends RpcGroup.make(

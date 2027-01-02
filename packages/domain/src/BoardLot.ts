@@ -95,11 +95,9 @@ export const trimBelowCutOff = (
 
 /** Where moved trim came from: a job's leftover sheets, or stock board taken out, written off. */
 export const TrimSource = Schema.Literals(["job", "stock"]);
-export type TrimSource = typeof TrimSource.Type;
 
 /** A move's source, or `added`: put in by hand (`addTrimLot`), from no job or stock board. */
 export const TrimMoveSource = Schema.Literals(["job", "stock", "added"]);
-export type TrimMoveSource = typeof TrimMoveSource.Type;
 
 /** Sheets put into trim: one Move to trim, or a lot added by hand. */
 export class TrimMove extends Schema.Class<TrimMove>("TrimMove")({
@@ -151,7 +149,6 @@ export class JobTrim extends Schema.Class<JobTrim>("JobTrim")({
 
 /** How a board PO reached a job: as sheets, as rolls, as tracked trim, or as rack trim. */
 export const TraceUse = Schema.Literals(["sheets", "rolls", "trim", "rack_trim"]);
-export type TraceUse = typeof TraceUse.Type;
 
 /** A job (and its customer order) that used board from a PO. */
 export class BoardTraceJob extends Schema.Class<BoardTraceJob>("BoardTraceJob")({
@@ -204,8 +201,8 @@ export const MoveToTrimInput = Schema.Struct({
   fromQuantity: Schema.optionalKey(Positive.check(atMost("quantity"))),
   /** The trimmed sheet's grade (board material) and size. */
   materialId: RowId,
-  width16ths: Sixteenths.check(atMost("sixteenths")).pipe(Schema.check(Schema.isGreaterThan(0))),
-  length16ths: Sixteenths.check(atMost("sixteenths")).pipe(Schema.check(Schema.isGreaterThan(0))),
+  width16ths: Sixteenths.check(atMost("sixteenths")).check(Schema.isGreaterThan(0)),
+  length16ths: Sixteenths.check(atMost("sixteenths")).check(Schema.isGreaterThan(0)),
   quantity: PositiveInt.check(atMost("quantity")),
   /**
    * The PO the sheets were first bought on, from the load tag; null or "unknown" = not known.
@@ -222,8 +219,8 @@ export type MoveToTrimInput = typeof MoveToTrimInput.Type;
 export const AddTrimLotInput = Schema.Struct({
   /** The sheet's grade (board material) and size. */
   materialId: RowId,
-  width16ths: Sixteenths.check(atMost("sixteenths")).pipe(Schema.check(Schema.isGreaterThan(0))),
-  length16ths: Sixteenths.check(atMost("sixteenths")).pipe(Schema.check(Schema.isGreaterThan(0))),
+  width16ths: Sixteenths.check(atMost("sixteenths")).check(Schema.isGreaterThan(0)),
+  length16ths: Sixteenths.check(atMost("sixteenths")).check(Schema.isGreaterThan(0)),
   quantity: PositiveInt.check(atMost("quantity")),
   /** The PO on the load tag; null or "unknown" = not known. */
   poRef: Schema.NullOr(Schema.String.check(Schema.isMaxLength(40))),

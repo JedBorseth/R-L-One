@@ -28,10 +28,9 @@ export const SupplierCode = AccountCode;
 
 /** OrderlineBOX `homeimp`: a home supplier, or an import one (foreign currency and country). */
 export const SupplierHomeImport = Schema.Literals(["home", "import"]);
-export type SupplierHomeImport = typeof SupplierHomeImport.Type;
 
 /** A supplier contact's code: up to 6 characters, blank for none. */
-export const SupplierContactCode = Schema.String.pipe(Schema.check(Schema.isMaxLength(6)));
+export const SupplierContactCode = Schema.String.check(Schema.isMaxLength(6));
 
 /** A supplier account. */
 export class Supplier extends Schema.Class<Supplier>("Supplier")({
@@ -95,22 +94,17 @@ const SupplierFields = {
   isOutworker: Schema.optionalKey(Schema.Boolean),
   boardMinMsf: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
   boardSmallOrderPremium: Schema.optionalKey(Schema.NullOr(NonNegative.check(atMost("price")))),
-  boardTolerancePct: Schema.optionalKey(
-    NonNegative.pipe(Schema.check(Schema.isLessThanOrEqualTo(100))),
-  ),
+  boardTolerancePct: Schema.optionalKey(NonNegative.check(Schema.isLessThanOrEqualTo(100))),
   boardLeadDays: Schema.optionalKey(
     Schema.NullOr(
-      Schema.Int.pipe(
-        Schema.check(Schema.isGreaterThanOrEqualTo(0)),
-        Schema.check(Schema.isLessThanOrEqualTo(365)),
-      ),
+      Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).check(Schema.isLessThanOrEqualTo(365)),
     ),
   ),
   boardCoverWeeks: Schema.optionalKey(
-    Schema.NullOr(NonNegative.pipe(Schema.check(Schema.isLessThanOrEqualTo(104)))),
+    Schema.NullOr(NonNegative.check(Schema.isLessThanOrEqualTo(104))),
   ),
   boardMaxCoverWeeks: Schema.optionalKey(
-    Schema.NullOr(NonNegative.pipe(Schema.check(Schema.isLessThanOrEqualTo(104)))),
+    Schema.NullOr(NonNegative.check(Schema.isLessThanOrEqualTo(104))),
   ),
   boardBreaksPerOrder: Schema.optionalKey(Schema.Boolean),
   /** Must be an active `buyer` code; null clears it. */

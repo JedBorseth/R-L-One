@@ -168,7 +168,6 @@ export class RollStock extends Schema.Class<RollStock>("RollStock")({
 
 /** Why a job's roll demand could not be worked out. */
 export const RollDemandProblem = Schema.Literals(["no_sheet_size", "no_widths", "does_not_fit"]);
-export type RollDemandProblem = typeof RollDemandProblem.Type;
 
 /** An open job sheeted off a roll grade: the width that fits it best and what it takes. */
 export class RollJobDemand extends Schema.Class<RollJobDemand>("RollJobDemand")({
@@ -369,7 +368,7 @@ export const RaiseRollStockOrderInput = Schema.Struct({
       /** Pounds to order; default rolls x the width's full-roll weight. */
       lbs: Schema.optionalKey(Positive.check(atMost("quantity"))),
     }),
-  ).pipe(Schema.check(Schema.isMinLength(1))),
+  ).check(Schema.isMinLength(1)),
   /** In the supplier's currency; defaults to the last price paid for each roll, else 0. */
   pricePerTon: Schema.optionalKey(NonNegative.check(atMost("price"))),
   dueOn: Schema.optionalKey(IsoDate),

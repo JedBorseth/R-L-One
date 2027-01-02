@@ -222,7 +222,6 @@ export const EarlierCount = Schema.Struct({
   countedBy: Schema.NullOr(Schema.String),
   countedAt: Schema.Date,
 });
-export type EarlierCount = typeof EarlierCount.Type;
 
 /**
  * What is being counted has a count on this stocktake: the same pallet, or the same part at the
@@ -263,7 +262,6 @@ export const OpenStocktake = Schema.Struct({
   description: Schema.String,
   lines: Schema.Int,
 });
-export type OpenStocktake = typeof OpenStocktake.Type;
 
 /**
  * Some of the stock to freeze is on other stocktakes still being counted. Nothing is frozen;
@@ -356,9 +354,7 @@ export class StocktakeRpcs extends RpcGroup.make(
        * location starts a new sheet), to hand a sheet to each counter. Omit for one sheet per
        * location.
        */
-      linesPerSheet: Schema.optionalKey(
-        PositiveInt.pipe(Schema.check(Schema.isLessThanOrEqualTo(500))),
-      ),
+      linesPerSheet: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(500))),
       /** Leave out the lines another open stocktake is counting, instead of refusing. */
       leaveOutCounting: Schema.optionalKey(Schema.Boolean),
     },

@@ -11,7 +11,7 @@ import { Country, RowId } from "./Common.ts";
 export const isCrossBorder = (country: string): boolean => country !== "" && country !== "CA";
 
 /** An item's tariff (HS) code: digits and dots, up to 14 characters; "" when not known. */
-export const HsCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[0-9.]{0,14}$/)));
+export const HsCode = Schema.String.check(Schema.isPattern(/^[0-9.]{0,14}$/));
 
 /** What customs asks of an item, kept on the item so every version has it. */
 export const SpecCustomsFields = {

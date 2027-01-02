@@ -101,7 +101,6 @@ export const StockBoardUsage = Schema.Struct({
   /** Weeks `available` lasts at `weeklySheets`; null when nothing is used. */
   weeksOfCover: Schema.NullOr(Schema.Number),
 });
-export type StockBoardUsage = typeof StockBoardUsage.Type;
 
 /** A board part (a grade at one sheet size) with its stock and what re-ordering it would take. */
 export class StockBoardLine extends Schema.Class<StockBoardLine>("StockBoardLine")({
@@ -201,15 +200,13 @@ export const StockBoardReviewLine = Schema.Struct({
   partId: RowId,
   supplierCode: AccountCode,
   /** Sheets; 0 while the buyer has not entered any. */
-  quantity: Schema.Int.check(within("quantity")).pipe(
-    Schema.check(Schema.isGreaterThanOrEqualTo(0)),
-  ),
+  quantity: Schema.Int.check(within("quantity")).check(Schema.isGreaterThanOrEqualTo(0)),
   /** Typed over the supplier's price per MSF. */
   pricePerMsf: Schema.optionalKey(NonNegative.check(atMost("price"))),
 });
 export type StockBoardReviewLine = typeof StockBoardReviewLine.Type;
 
-const CoverWeeks = Schema.NullOr(NonNegative.pipe(Schema.check(Schema.isLessThanOrEqualTo(104))));
+const CoverWeeks = Schema.NullOr(NonNegative.check(Schema.isLessThanOrEqualTo(104)));
 
 /** A size a buyer ticked to re-order, as reviewed. */
 export const StockBoardReorderLine = Schema.Struct({
@@ -243,7 +240,7 @@ export class StockBoardRpcs extends RpcGroup.make(
    */
   Rpc.make("raiseStockBoardPurchaseOrders", {
     payload: {
-      lines: Schema.Array(StockBoardReorderLine).pipe(Schema.check(Schema.isMinLength(1))),
+      lines: Schema.Array(StockBoardReorderLine).check(Schema.isMinLength(1)),
       notes: Schema.optionalKey(Schema.String),
     },
     success: Schema.Array(PurchaseOrder),

@@ -35,7 +35,6 @@ import { NeedsConfirming } from "./Surprising.ts";
  */
 
 export const OutworkKind = Schema.Literals(["step", "whole_item"]);
-export type OutworkKind = typeof OutworkKind.Type;
 
 /**
  * - `to_order`: a supplier does the step and no purchase order is open for it.

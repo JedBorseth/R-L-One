@@ -14,17 +14,15 @@ export { isItemNo, itemNumber } from "./literals.ts";
  */
 
 /** An item's number without its version: CPP1001, or an older one like CPP252B. */
-export const ItemNo = Schema.String.pipe(
-  Schema.check(Schema.isPattern(itemNoPattern, { message: "An item number, like CPP1001" })),
+export const ItemNo = Schema.String.check(
+  Schema.isPattern(itemNoPattern, { message: "An item number, like CPP1001" }),
 );
-export type ItemNo = typeof ItemNo.Type;
 
 /** The letters on a quote with no customer. */
 export const NO_CUSTOMER_PREFIX = "XXX";
 
 /** The letters a customer's item numbers start with: two to five capitals. */
-export const ItemPrefix = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z]{2,5}$/)));
-export type ItemPrefix = typeof ItemPrefix.Type;
+export const ItemPrefix = Schema.String.check(Schema.isPattern(/^[A-Z]{2,5}$/));
 
 /** Letters a customer can own: two to five capitals, not XXX. */
 export const isCustomerItemPrefix = (prefix: string): boolean =>

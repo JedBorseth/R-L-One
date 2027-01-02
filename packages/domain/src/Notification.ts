@@ -193,9 +193,7 @@ export class NotificationsPage extends Schema.Class<NotificationsPage>("Notifica
 
 export const ListNotificationsInput = Schema.Struct({
   before: Schema.optionalKey(RowId),
-  limit: Schema.optionalKey(
-    Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 50 }))),
-  ),
+  limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 }))),
 });
 export type ListNotificationsInput = typeof ListNotificationsInput.Type;
 
@@ -223,14 +221,11 @@ export const isPushEndpoint = (endpoint: string): boolean => {
   );
 };
 
-const PushEndpoint = Schema.String.pipe(
-  Schema.check(Schema.isMaxLength(1000)),
-  Schema.check(
-    Schema.makeFilter((s: string) => isPushEndpoint(s) || "a browser push service address"),
-  ),
+const PushEndpoint = Schema.String.check(Schema.isMaxLength(1000)).check(
+  Schema.makeFilter((s: string) => isPushEndpoint(s) || "a browser push service address"),
 );
 /** A browser's key or secret, base64url. */
-const PushKey = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Za-z0-9_-]{16,200}={0,2}$/)));
+const PushKey = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{16,200}={0,2}$/));
 
 export const SubscribePushInput = Schema.Struct({
   endpoint: PushEndpoint,
@@ -239,7 +234,7 @@ export const SubscribePushInput = Schema.Struct({
   /** The browser's auth secret. */
   auth: PushKey,
   /** What the device is, for the list of devices ("Chrome on Windows"). */
-  device: Schema.String.pipe(Schema.check(Schema.isMaxLength(100))),
+  device: Schema.String.check(Schema.isMaxLength(100)),
 });
 export type SubscribePushInput = typeof SubscribePushInput.Type;
 
@@ -306,7 +301,6 @@ export const StaffAlertImageUpload = Schema.Struct({
   /** The picture's bytes (base64 on the wire). */
   data: Schema.Uint8ArrayFromBase64,
 });
-export type StaffAlertImageUpload = typeof StaffAlertImageUpload.Type;
 
 /** Where the pictures of alerts are read from: `GET /files/alerts/<id>`. */
 export const STAFF_ALERT_IMAGES_PATH = "/files/alerts";
@@ -332,7 +326,6 @@ export const StaffAlertRecipient = Schema.Struct({
   /** Whether it has left their unread notifications. */
   read: Schema.Boolean,
 });
-export type StaffAlertRecipient = typeof StaffAlertRecipient.Type;
 
 /** An alert an admin sent. */
 export class StaffAlert extends Schema.Class<StaffAlert>("StaffAlert")({
@@ -391,11 +384,11 @@ export class NotificationRpcs extends RpcGroup.make(
   }),
   /** Stops sending notifications to this browser. */
   Rpc.make("unsubscribePush", {
-    payload: { endpoint: Schema.String.pipe(Schema.check(Schema.isMaxLength(1000))) },
+    payload: { endpoint: Schema.String.check(Schema.isMaxLength(1000)) },
   }),
   /** Sends a test notification to this browser; false if the push service refused it. */
   Rpc.make("sendTestPush", {
-    payload: { endpoint: Schema.String.pipe(Schema.check(Schema.isMaxLength(1000))) },
+    payload: { endpoint: Schema.String.check(Schema.isMaxLength(1000)) },
     success: Schema.Struct({ delivered: Schema.Boolean }),
     error: ValidationFailed,
   }),

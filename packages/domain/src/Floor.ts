@@ -42,7 +42,7 @@ import { JobSample } from "./Spec.ts";
  * account with no link says who is running the machine each time.
  */
 
-const FloorMachineCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z0-9]{1,6}$/)));
+const FloorMachineCode = Schema.String.check(Schema.isPattern(/^[A-Z0-9]{1,6}$/));
 
 export const TimerKind = Schema.Literals(["setup", "run", "down"]);
 export type TimerKind = typeof TimerKind.Type;
@@ -53,7 +53,6 @@ export type PauseReason = typeof PauseReason.Type;
 
 /** Somebody working a run beside its operator. */
 export const TimerHelper = Schema.Struct({ code: Schema.String, name: Schema.String });
-export type TimerHelper = typeof TimerHelper.Type;
 
 /** The most people who can be put on a run beside its operator. */
 export const MAX_TIMER_HELPERS = 6;
@@ -286,7 +285,6 @@ export const FloorOutput = Schema.Struct({
   /** Steps finished. */
   finished: Schema.Int,
 });
-export type FloorOutput = typeof FloorOutput.Type;
 
 /**
  * What a machine's tablet shows. A tablet looks after a planning line: the machine the

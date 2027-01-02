@@ -37,7 +37,6 @@ export const QuickBooksTaxCode = Schema.Struct({
   description: Schema.String,
   active: Schema.Boolean,
 });
-export type QuickBooksTaxCode = typeof QuickBooksTaxCode.Type;
 
 export const QuickBooksStatus = Schema.Struct({
   /** False until the app's keys are set on this deploy (docs/quickbooks.md, "Keys"). */
@@ -74,20 +73,17 @@ export const QuickBooksCheck = Schema.Struct({
 });
 export type QuickBooksCheck = typeof QuickBooksCheck.Type;
 
-export const StartQuickBooksConnectionPayload = Schema.Struct({
-  /**
-   * The site's own origin ("https://rl-one.example"), as the browser sees it. Intuit only
-   * sends people back to an address registered on the app, so a wrong one fails there.
-   */
-  origin: Schema.String.check(Schema.isPattern(/^https?:\/\/[^/?#]+$/)),
-});
-export type StartQuickBooksConnectionPayload = typeof StartQuickBooksConnectionPayload.Type;
-
 export class QuickBooksRpcs extends RpcGroup.make(
   Rpc.make("getQuickBooksStatus", { success: QuickBooksStatus }),
   /** The address of Intuit's approval page, for the browser to go to. */
   Rpc.make("startQuickBooksConnection", {
-    payload: StartQuickBooksConnectionPayload,
+    payload: {
+      /**
+       * The site's own origin ("https://rl-one.example"), as the browser sees it. Intuit only
+       * sends people back to an address registered on the app, so a wrong one fails there.
+       */
+      origin: Schema.String.check(Schema.isPattern(/^https?:\/\/[^/?#]+$/)),
+    },
     success: Schema.Struct({ url: Schema.String }),
     error: ValidationFailed,
   }),

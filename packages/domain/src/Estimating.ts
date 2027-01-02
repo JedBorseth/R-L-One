@@ -35,17 +35,17 @@ import { boardTypes, machineCapabilities } from "./literals.ts";
 const Rate = NonNegativeUpTo(9_999_999);
 const Area = NonNegativeUpTo(9_999_999_999);
 const Percent = NonNegativeUpTo(9_999);
-const PositiveQty = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 99 })));
-const PositiveSixteenths = Sixteenths.pipe(Schema.check(Schema.isGreaterThan(0)));
+const PositiveQty = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99 }));
+const PositiveSixteenths = Sixteenths.check(Schema.isGreaterThan(0));
 
 /** Flute code, e.g. "B", "BC". Upper-case letters and digits, 1-6 chars. */
-export const FluteCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z0-9]{1,6}$/)));
+export const FluteCode = Schema.String.check(Schema.isPattern(/^[A-Z0-9]{1,6}$/));
 
 /** Machine code, e.g. "JSP", "GL1". Upper-case letters and digits, 1-6 chars. */
-export const MachineCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z0-9]{1,6}$/)));
+export const MachineCode = Schema.String.check(Schema.isPattern(/^[A-Z0-9]{1,6}$/));
 
 /** Style number, e.g. "201". Upper-case letters and digits, 1-10 chars. */
-export const StyleNo = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z0-9]{1,10}$/)));
+export const StyleNo = Schema.String.check(Schema.isPattern(/^[A-Z0-9]{1,10}$/));
 
 // ---------------------------------------------------------------------------------------
 // Flutes
@@ -67,7 +67,7 @@ export class Flute extends Schema.Class<Flute>("Flute")({
   cellDiffTo16ths: Sixteenths,
 }) {}
 
-const BoardFlutes = Schema.Array(FluteCode).pipe(Schema.check(Schema.isMaxLength(3)));
+const BoardFlutes = Schema.Array(FluteCode).check(Schema.isMaxLength(3));
 
 // ---------------------------------------------------------------------------------------
 // Styles
@@ -112,8 +112,8 @@ export const RouteJoinCondition = Schema.Literals([
 ]);
 export type RouteJoinCondition = typeof RouteJoinCondition.Type;
 
-const ComponentNo = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 5 })));
-const PrintColours = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 5 })));
+const ComponentNo = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5 }));
+const PrintColours = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 5 }));
 
 /** The conditions of a style route row (OrderlineBOX PCKm003da). */
 const RouteConditionFields = {
@@ -299,9 +299,7 @@ const StylePatchFields = {
   reverseSlits: Schema.optionalKey(Schema.Boolean),
   stackFactorPct: Schema.optionalKey(Percent),
   /** Replaces the components, numbered 1-5 in order; empty for a one-piece style. */
-  components: Schema.optionalKey(
-    Schema.Array(StyleComponentInput).pipe(Schema.check(Schema.isMaxLength(5))),
-  ),
+  components: Schema.optionalKey(Schema.Array(StyleComponentInput).check(Schema.isMaxLength(5))),
 };
 
 export const CreateStyleInput = Schema.Struct({
@@ -348,13 +346,9 @@ export class Material extends Schema.Class<Material>("Material")({
 }) {}
 
 /** An edge crush test value, lb/in. */
-export const EctValue = Schema.Int.pipe(
-  Schema.check(Schema.isBetween({ minimum: 1, maximum: 200 })),
-);
+export const EctValue = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }));
 /** A Mullen burst test value, lb/in². */
-export const BurstValue = Schema.Int.pipe(
-  Schema.check(Schema.isBetween({ minimum: 1, maximum: 2000 })),
-);
+export const BurstValue = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2000 }));
 
 const MaterialPatchFields = {
   fluteCode: Schema.optionalKey(Schema.NullOr(FluteCode)),
@@ -378,7 +372,7 @@ const MaterialPatchFields = {
  */
 export const AddStandardMaterialsInput = Schema.Struct({
   fluteCode: FluteCode,
-  keys: Schema.Array(Schema.String).pipe(Schema.check(Schema.isMinLength(1))),
+  keys: Schema.Array(Schema.String).check(Schema.isMinLength(1)),
 });
 export type AddStandardMaterialsInput = typeof AddStandardMaterialsInput.Type;
 
@@ -438,11 +432,11 @@ export const UpsertSupplierMaterialInput = Schema.Struct({
   contractPrices: Schema.optionalKey(Schema.Boolean),
   active: Schema.optionalKey(Schema.Boolean),
   /** Kept with the old and new bands in the price history when the bands change. */
-  reason: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(500)))),
+  reason: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
   /** Replaces every band when given: ascending, not overlapping, at most 10. */
   bands: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ fromFt2: Area, toFt2: Area, pricePerMsf: Rate })).pipe(
-      Schema.check(Schema.isMaxLength(10)),
+    Schema.Array(Schema.Struct({ fromFt2: Area, toFt2: Area, pricePerMsf: Rate })).check(
+      Schema.isMaxLength(10),
     ),
   ),
 });
@@ -520,9 +514,7 @@ const MachineSettingFields = {
   extraOperatorsWidth16ths: Schema.NullOr(PositiveSixteenths),
   extraOperatorsLength16ths: Schema.NullOr(PositiveSixteenths),
   /** When the machine's day starts, "HH:MM"; null when not set. */
-  dayStart: Schema.NullOr(
-    Schema.String.pipe(Schema.check(Schema.isPattern(/^([01][0-9]|2[0-3]):[0-5][0-9]$/))),
-  ),
+  dayStart: Schema.NullOr(Schema.String.check(Schema.isPattern(/^([01][0-9]|2[0-3]):[0-5][0-9]$/))),
   /** Dies, knives and reverse tools it carries at once; null = no limit. */
   maxTools: Schema.NullOr(NonNegativeInt),
   maxKnives: Schema.NullOr(NonNegativeInt),
@@ -535,9 +527,7 @@ const MachineSettingFields = {
    * Machines kept as its alternates, in order (WIPm002a): offered first, beside the ones worked
    * out, when a job's sheet width is within the alternate's range. Saving replaces the list.
    */
-  alternates: Schema.Array(MachineAlternate).pipe(
-    Schema.check(Schema.isMaxLength(MAX_MACHINE_ALTERNATES)),
-  ),
+  alternates: Schema.Array(MachineAlternate).check(Schema.isMaxLength(MAX_MACHINE_ALTERNATES)),
 };
 
 /** A machine. Its rates and minimum order charge are costs: null without `costs.view`. */
@@ -900,7 +890,7 @@ export class CalendarDay extends Schema.Class<CalendarDay>("CalendarDay")({
   note: Schema.String,
 }) {}
 
-const Hours = Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 24 })));
+const Hours = Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 24 }));
 
 export const SetCalendarDaysInput = Schema.Struct({
   /** Omit for the plant calendar. */
@@ -910,7 +900,7 @@ export const SetCalendarDaysInput = Schema.Struct({
   to: IsoDate,
   /** ISO weekdays to set (1 = Monday ... 7 = Sunday); every day when omitted. */
   weekdays: Schema.optionalKey(
-    Schema.Array(Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 7 })))),
+    Schema.Array(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 7 }))),
   ),
   hours: Hours,
   /** Defaults from the hours: 0 is closed, otherwise normal (catch-up with `catchUp`). */

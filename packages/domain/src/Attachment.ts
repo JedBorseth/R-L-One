@@ -287,7 +287,6 @@ export type AttachmentDrawing = typeof AttachmentDrawing.Type;
  * it was approved; `not_approved` waits for someone to approve it.
  */
 export const DrawingStatus = Schema.Literals(["current", "old", "not_approved"]);
-export type DrawingStatus = typeof DrawingStatus.Type;
 
 /**
  * The records whose files can be marked as CAD or artwork: where a die's or plate's drawings

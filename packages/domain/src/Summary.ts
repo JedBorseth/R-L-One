@@ -16,10 +16,10 @@ import { SupplierCode } from "./Supplier.ts";
  */
 
 /** A calendar month, "YYYY-MM". */
-export const MonthKey = Schema.String.pipe(Schema.check(Schema.isPattern(/^\d{4}-\d{2}$/)));
+export const MonthKey = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}$/));
 
 /** How many calendar months a summary covers, ending with the month of `asOf`. */
-const SummaryMonths = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 24 })));
+const SummaryMonths = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 24 }));
 
 export const SummaryInput = Schema.Struct({
   /** "Today" for the figures (the caller's business date). */
@@ -51,7 +51,6 @@ export const LateOrder = Schema.Struct({
   nextDueOn: IsoDate,
   outstandingValue: Schema.Number,
 });
-export type LateOrder = typeof LateOrder.Type;
 
 export const OrderBookSummary = Schema.Struct({
   /** Oldest month first, ending with the month of `asOf`. */
@@ -90,7 +89,6 @@ export const LateJob = Schema.Struct({
   /** Item flags (Setup > Item flags). */
   flagIds: Schema.optionalKey(FlagIds),
 });
-export type LateJob = typeof LateJob.Type;
 
 /** An open order line with quantity left to despatch, past its due date. */
 export const LateOrderLine = Schema.Struct({
@@ -109,7 +107,6 @@ export const LateOrderLine = Schema.Struct({
   /** Item flags (Setup > Item flags). */
   flagIds: Schema.optionalKey(FlagIds),
 });
-export type LateOrderLine = typeof LateOrderLine.Type;
 
 /** Orders dated in a period, cancelled ones left out, and their value. */
 export const OrdersTaken = Schema.Struct({
@@ -118,7 +115,6 @@ export const OrdersTaken = Schema.Struct({
   count: Schema.Int,
   value: Schema.Number,
 });
-export type OrdersTaken = typeof OrdersTaken.Type;
 
 export const DashboardSummaryInput = Schema.Struct({
   /** "Today" for the figures (the caller's business date). */
@@ -187,7 +183,6 @@ export const InvoiceQueue = Schema.Struct({
   /** Days since the oldest one's invoice date; null when there are none. */
   oldestDays: Schema.NullOr(Schema.Int),
 });
-export type InvoiceQueue = typeof InvoiceQueue.Type;
 
 export const InvoiceTypeMonth = Schema.Struct({
   type: InvoiceType,
@@ -195,7 +190,6 @@ export const InvoiceTypeMonth = Schema.Struct({
   goods: Schema.Number,
   tax: Schema.Number,
 });
-export type InvoiceTypeMonth = typeof InvoiceTypeMonth.Type;
 
 export const CustomerSales = Schema.Struct({
   customerCode: AccountCode,
@@ -203,12 +197,11 @@ export const CustomerSales = Schema.Struct({
   /** Invoiced goods less credit notes over the summary's months. */
   netGoods: Schema.Number,
 });
-export type CustomerSales = typeof CustomerSales.Type;
 
 export const InvoiceSummaryInput = Schema.Struct({
   ...SummaryInput.fields,
   /** How many customers `topCustomers` lists (0 for none). */
-  topCustomers: Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 50 }))),
+  topCustomers: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 50 })),
 });
 export type InvoiceSummaryInput = typeof InvoiceSummaryInput.Type;
 
@@ -255,7 +248,6 @@ export const OnTimeShipping = Schema.Struct({
   /** On time / (delivered + overdue), by `onTimeRate`: null when there is none to show. */
   rate: Schema.NullOr(Schema.Number),
 });
-export type OnTimeShipping = typeof OnTimeShipping.Type;
 
 /**
  * Whether on-time shipping has a share for the days from `from`: not while the first of them is
@@ -344,7 +336,6 @@ export const DowntimeShare = Schema.Struct({
   description: Schema.String,
   hours: Schema.Number,
 });
-export type DowntimeShare = typeof DowntimeShare.Type;
 
 /** Down hours booked from the Monday of `asOf`'s week to `asOf`. */
 export const WeekDowntime = Schema.Struct({
@@ -365,7 +356,6 @@ export const QuotesWon = Schema.Struct({
   /** Each quote's largest quantity break, as the quote pipeline values it. */
   value: Schema.Number,
 });
-export type QuotesWon = typeof QuotesWon.Type;
 
 /**
  * Standard hours against hours booked in the last seven days: the Production efficiency
@@ -382,7 +372,6 @@ export const PlantEfficiency = Schema.Struct({
   /** Standard / actual; null without hours. */
   rate: Schema.NullOr(Schema.Number),
 });
-export type PlantEfficiency = typeof PlantEfficiency.Type;
 
 /**
  * Invoiced goods (issued and posted invoices less credit notes) from the first of `asOf`'s
@@ -397,7 +386,6 @@ export const RevenuePerLabourHour = Schema.Struct({
   /** Setup > Company; null until an admin sets one. */
   target: Schema.NullOr(Schema.Number),
 });
-export type RevenuePerLabourHour = typeof RevenuePerLabourHour.Type;
 
 /** Jobs making goods again since `from` (`redoCosts`): how many, and the material issued to them. */
 export const RedoTotals = Schema.Struct({
@@ -405,7 +393,6 @@ export const RedoTotals = Schema.Struct({
   jobs: Schema.Int,
   material: Schema.Number,
 });
-export type RedoTotals = typeof RedoTotals.Type;
 
 /**
  * The owner's morning numbers (rl-erp's home screen): on-time shipping, downtime, quotes
@@ -472,7 +459,6 @@ export const SupplierDeliveryRecord = Schema.Struct({
   isOutworker: Schema.Boolean,
   ...supplierDeliveryFields,
 });
-export type SupplierDeliveryRecord = typeof SupplierDeliveryRecord.Type;
 
 export const SupplierOnTimeInput = Schema.Struct({
   /** "Today" for the figures (the caller's business date). */
@@ -614,18 +600,10 @@ export const ListFollowedLinesInput = Schema.Struct({
    */
   show: Schema.Literals(["starred", "my_customers"]),
   limit: Schema.optionalKey(
-    Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_FOLLOWED_LINES }))),
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_FOLLOWED_LINES })),
   ),
 });
 export type ListFollowedLinesInput = typeof ListFollowedLinesInput.Type;
-
-export const FollowedLines = Schema.Struct({
-  /** Still to ship first, the earliest due first; then the latest shipped. */
-  lines: Schema.Array(FollowedLine),
-  /** How many there are in all. */
-  total: Schema.Int,
-});
-export type FollowedLines = typeof FollowedLines.Type;
 
 export class SummaryRpcs extends RpcGroup.make(
   /** The dashboard's daily figures in one call. */
@@ -659,7 +637,12 @@ export class SummaryRpcs extends RpcGroup.make(
    */
   Rpc.make("listFollowedLines", {
     payload: ListFollowedLinesInput,
-    success: FollowedLines,
+    success: Schema.Struct({
+      /** Still to ship first, the earliest due first; then the latest shipped. */
+      lines: Schema.Array(FollowedLine),
+      /** How many there are in all. */
+      total: Schema.Int,
+    }),
   }),
   /** Order intake by month and the state of the open order book. */
   Rpc.make("orderBookSummary", {

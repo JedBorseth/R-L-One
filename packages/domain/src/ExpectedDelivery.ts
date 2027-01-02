@@ -59,7 +59,7 @@ export const UnloadSpot = Schema.Literals(["staging", "machine"]);
 export type UnloadSpot = typeof UnloadSpot.Type;
 
 /** A short note on a change of ETA. */
-export const EtaNote = Schema.String.pipe(Schema.check(Schema.isMaxLength(200)));
+export const EtaNote = Schema.String.check(Schema.isMaxLength(200));
 
 export const ExpectedDelivery = Schema.Struct({
   poLineId: RowId,
@@ -142,7 +142,6 @@ export const ExpectedDeliveryChange = Schema.Struct({
   changedAt: Schema.Date,
   changedByName: Schema.NullOr(Schema.String),
 });
-export type ExpectedDeliveryChange = typeof ExpectedDeliveryChange.Type;
 
 /** At most this many lines come back. */
 export const EXPECTED_DELIVERIES_LIMIT = 2000;
@@ -159,10 +158,7 @@ export const ListExpectedDeliveriesPayload = Schema.Struct({
 });
 export type ListExpectedDeliveriesPayload = typeof ListExpectedDeliveriesPayload.Type;
 
-const LineIds = Schema.Array(RowId).pipe(
-  Schema.check(Schema.isMinLength(1)),
-  Schema.check(Schema.isMaxLength(200)),
-);
+const LineIds = Schema.Array(RowId).check(Schema.isMinLength(1)).check(Schema.isMaxLength(200));
 
 export class ExpectedDeliveryRpcs extends RpcGroup.make(
   Rpc.make("listExpectedDeliveries", {
@@ -195,9 +191,7 @@ export class ExpectedDeliveryRpcs extends RpcGroup.make(
       unloadSpot: Schema.optionalKey(Schema.NullOr(UnloadSpot)),
       unloadMachineCode: Schema.optionalKey(Schema.NullOr(Schema.String)),
       pallets: Schema.optionalKey(
-        Schema.NullOr(
-          Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 999 }))),
-        ),
+        Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 999 }))),
       ),
     },
     success: ExpectedDelivery,

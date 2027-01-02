@@ -32,7 +32,7 @@ export const OperationsBriefInput = Schema.Struct({
   /** "Today" (the caller's business date). */
   asOf: IsoDate,
   /** Rows in each list, at most and by default `BRIEF_ROWS`. */
-  limit: Schema.optionalKey(PositiveInt.pipe(Schema.check(Schema.isLessThanOrEqualTo(BRIEF_ROWS)))),
+  limit: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(BRIEF_ROWS))),
 });
 export type OperationsBriefInput = typeof OperationsBriefInput.Type;
 
@@ -61,7 +61,6 @@ export const BriefTask = Schema.Struct({
   completedAt: Schema.NullOr(Schema.Date),
   completionNote: Schema.String,
 });
-export type BriefTask = typeof BriefTask.Type;
 
 /** CRM tasks assigned to the signed-in user. */
 export const BriefTasks = Schema.Struct({
@@ -72,7 +71,6 @@ export const BriefTasks = Schema.Struct({
   /** Completed on one of the `BRIEF_COMPLETED_DAYS` days before `asOf` or on it, newest first. */
   recentlyCompleted: BriefList(BriefTask),
 });
-export type BriefTasks = typeof BriefTasks.Type;
 
 // ---------------------------------------------------------------------------
 // Jobs
@@ -216,7 +214,6 @@ export const BriefPlanFlags = Schema.Struct({
   /** The `BRIEF_PLAN_DAYS` days from `asOf`, soonest first. */
   overloadedDays: BriefList(BriefOverloadedDay),
 });
-export type BriefPlanFlags = typeof BriefPlanFlags.Type;
 
 /**
  * A job that runs by the next working day without its board: not issued, nor enough held for it
@@ -230,7 +227,6 @@ export const BriefBoardShortage = Schema.Struct({
   /** Where the board is: its state, supplier, PO, when it is due, and the sheets needed and held. */
   board: JobBoard,
 });
-export type BriefBoardShortage = typeof BriefBoardShortage.Type;
 
 /**
  * A job planned to run before what it needs is in: its board, or work a supplier has. The rule is
@@ -261,7 +257,6 @@ export const BriefJobSheet = Schema.Struct({
   /** Due before `asOf`. */
   overdue: Schema.Boolean,
 });
-export type BriefJobSheet = typeof BriefJobSheet.Type;
 
 // ---------------------------------------------------------------------------
 // Deliveries
@@ -272,7 +267,6 @@ export type BriefJobSheet = typeof BriefJobSheet.Type;
  * - `no_trip`: it goes on our truck and is planned on no trip.
  */
 export const BriefDeliveryProblem = Schema.Literals(["short_of_stock", "no_trip"]);
-export type BriefDeliveryProblem = typeof BriefDeliveryProblem.Type;
 
 /** A delivery still owed (an order line, or one instalment of a call-off) that may not go out. */
 export const BriefDeliveryAtRisk = Schema.Struct({
@@ -328,7 +322,6 @@ export const BriefOverduePurchaseOrder = Schema.Struct({
   woNo: Schema.NullOr(Schema.Int),
   orderNo: Schema.NullOr(Schema.Int),
 });
-export type BriefOverduePurchaseOrder = typeof BriefOverduePurchaseOrder.Type;
 
 // ---------------------------------------------------------------------------
 // The brief

@@ -41,7 +41,7 @@ export const QUOTE_REQUEST_STATUS_LABELS: Record<QuoteRequestStatus, string> = {
 
 /** The longest details. */
 export const QUOTE_REQUEST_DETAILS_MAX = 8000;
-const Text = (max: number) => Schema.String.pipe(Schema.check(Schema.isMaxLength(max)));
+const Text = (max: number) => Schema.String.check(Schema.isMaxLength(max));
 
 /** A quote started from a request. */
 export const QuoteRequestQuote = Schema.Struct({
@@ -49,7 +49,6 @@ export const QuoteRequestQuote = Schema.Struct({
   reference: Schema.String,
   status: QuoteStatus,
 });
-export type QuoteRequestQuote = typeof QuoteRequestQuote.Type;
 
 export const QuoteRequest = Schema.Struct({
   requestNo: RowId,
@@ -100,7 +99,7 @@ const QuoteRequestFields = {
 };
 
 export const CreateQuoteRequestInput = Schema.Struct({
-  title: Text(200).pipe(Schema.check(Schema.isMinLength(1))),
+  title: Text(200).check(Schema.isMinLength(1)),
   ...QuoteRequestFields,
 });
 export type CreateQuoteRequestInput = typeof CreateQuoteRequestInput.Type;
@@ -108,7 +107,7 @@ export type CreateQuoteRequestInput = typeof CreateQuoteRequestInput.Type;
 /** What to change; anything left out stays as it is. */
 export const UpdateQuoteRequestInput = Schema.Struct({
   requestNo: RowId,
-  title: Schema.optionalKey(Text(200).pipe(Schema.check(Schema.isMinLength(1)))),
+  title: Schema.optionalKey(Text(200).check(Schema.isMinLength(1))),
   ...QuoteRequestFields,
   /** Closes the request, or opens it again. */
   closed: Schema.optionalKey(Schema.Boolean),

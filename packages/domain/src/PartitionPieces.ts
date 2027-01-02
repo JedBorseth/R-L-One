@@ -26,7 +26,6 @@ export const SpecPartitionPiece = Schema.Struct({
   /** Slots cut in it. */
   slots: Schema.Number,
 });
-export type SpecPartitionPiece = typeof SpecPartitionPiece.Type;
 
 /** A sheet the pieces are cut from. */
 export const SpecPartitionSheet = Schema.Struct({

@@ -19,7 +19,7 @@ import { JobBoard } from "./JobBoard.ts";
  * Docs: docs/sheet-requests.md. Help: skills/rl-one/help/production/forklift.md.
  */
 
-const MachineCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z0-9]{1,6}$/)));
+const MachineCode = Schema.String.check(Schema.isPattern(/^[A-Z0-9]{1,6}$/));
 
 /**
  * What a request is for: `sheets` (board for a job's first step), `work` (what the machine
@@ -130,7 +130,6 @@ export const BoardEta = Schema.Struct({
   confirmed: Schema.Boolean,
   poNo: RowId,
 });
-export type BoardEta = typeof BoardEta.Type;
 
 /** A job step as the forklift driver sees it: no prices. */
 export class ForkliftJob extends Schema.Class<ForkliftJob>("ForkliftJob")({

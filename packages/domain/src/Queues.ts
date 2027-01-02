@@ -25,21 +25,6 @@ import { PurchaseOrder, PurchaseOrderType } from "./Purchasing.ts";
 import { NeedsConfirming } from "./Surprising.ts";
 
 /**
- * Whose turn it is (docs/quote-to-invoice-gaps.md, "Across every step"): how many things wait
- * at each hand-off from quote to invoice, a job's board, the jobs Planning cannot see, and the
- * bought-in order lines the buyer still has to order.
- */
-
-// ---------------------------------------------------------------------------
-// Work queues
-
-export const WorkQueuesInput = Schema.Struct({
-  /** "Today" (the caller's business date): what is late is due before it. */
-  asOf: IsoDate,
-});
-export type WorkQueuesInput = typeof WorkQueuesInput.Type;
-
-/**
  * How many things wait at each hand-off. A count is null for staff who do not act on it (they
  * lack the permission of the action that clears it), so the dashboard shows each person only
  * their own queues.
@@ -394,7 +379,6 @@ export const StockOnOrderJob = Schema.Struct({
    */
   runsBeforeStock: Schema.Boolean,
 });
-export type StockOnOrderJob = typeof StockOnOrderJob.Type;
 
 /** A purchase order line for stock that has not all arrived. No prices. */
 export const StockOnOrderLine = Schema.Struct({
@@ -463,7 +447,6 @@ export const BoughtInSupplierPrice = Schema.Struct({
   packSize: Schema.NullOr(Schema.Number),
   supplierRef: Schema.String,
 });
-export type BoughtInSupplierPrice = typeof BoughtInSupplierPrice.Type;
 
 /** An open bought-in order line with something still to order from a supplier. */
 export const BoughtInLineToOrder = Schema.Struct({
@@ -578,7 +561,18 @@ export type PurchaseOrderNotSent = typeof PurchaseOrderNotSent.Type;
 export class QueueRpcs extends RpcGroup.make(
   /** The dashboard's queues: counts only, each null for staff who do not act on it. */
   Rpc.make("workQueues", {
-    payload: WorkQueuesInput,
+    /**
+     * Whose turn it is (docs/quote-to-invoice-gaps.md, "Across every step"): how many things wait
+     * at each hand-off from quote to invoice, a job's board, the jobs Planning cannot see, and the
+     * bought-in order lines the buyer still has to order.
+     */
+
+    // ---------------------------------------------------------------------------
+    // Work queues
+    payload: {
+      /** "Today" (the caller's business date): what is late is due before it. */
+      asOf: IsoDate,
+    },
     success: WorkQueues,
   }),
   /** How many things wait on each "To order" tab: counts only, null for a tab not the user's. */
@@ -621,7 +615,7 @@ export class QueueRpcs extends RpcGroup.make(
    */
   Rpc.make("raiseBoughtInPurchaseOrders", {
     payload: {
-      lines: Schema.Array(ConfirmedBoughtInLine).pipe(Schema.check(Schema.isMinLength(1))),
+      lines: Schema.Array(ConfirmedBoughtInLine).check(Schema.isMinLength(1)),
     },
     success: Schema.Array(PurchaseOrder),
     error: Schema.Union([
