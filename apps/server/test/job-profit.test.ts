@@ -26,8 +26,8 @@ const costedJob = Effect.gen(function* () {
 });
 
 const complete = (woNo: number, on: string) => sql`
-UPDATE works_orders SET status = 'complete', completed_at = ${on}::date + time '10:00'
-WHERE wo_no = ${woNo}
+  UPDATE works_orders SET status = 'complete', completed_at = ${on}::date + time '10:00'
+  WHERE wo_no = ${woNo}
 `;
 
 /** The job completed on `completedOn`, its line closed with `shipped` despatched. */
