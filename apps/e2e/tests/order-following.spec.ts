@@ -5,6 +5,7 @@ import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { addCode, closeWith, orderItem } from "./records.ts";
 import { choose, press, rowWith, says } from "./screen.ts";
+import { shipLine } from "./shipping-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -54,7 +55,7 @@ test("a star on a list follows the order everywhere, and on the dashboard to del
   browser,
   rpc,
 }) => {
-  const { code, orderNo, woNo } = await newJob(rpc);
+  const { code, orderNo, lineId, woNo } = await newJob(rpc);
   const { page, context } = await someone(browser);
   const star = page.getByRole("button", { name: `Star order ${orderNo}`, exact: true });
 
@@ -99,13 +100,9 @@ test("a star on a list follows the order everywhere, and on the dashboard to del
 
   // Made and partly shipped, it moves on.
   await rpc.bookToStock({ woNo, quantity: 1000 });
-  const [ready] = await rpc.listDespatchableLines({ customerCode: code });
   await page.reload();
   await expect(line).toContainText("Ready to ship", { timeout: FIRST_LOAD });
-  await rpc.createDespatch({
-    customerCode: code,
-    lines: [{ salesOrderLineId: ready?.salesOrderLineId, quantity: 400 }],
-  });
+  await shipLine(rpc, code, lineId, 400);
   await page.reload();
   await expect(line).toContainText("Part shipped: 400 of 1,000", { timeout: FIRST_LOAD });
 
@@ -214,8 +211,8 @@ test("a rep narrows production and shipping to their own customers", async ({
   );
   await auto.click();
   await saved;
-  const { order } = await orderItem(rpc, mine.specNo, 1000, { price: 1.5, dueIn: 20 });
+  const { orderNo } = await orderItem(rpc, mine.specNo, 1000, { price: 1.5, dueIn: 20 });
   const stars = await rpcOf(page.request).listStars();
-  expect(stars.orderNos).toContain(order.orderNo);
+  expect(stars.orderNos).toContain(orderNo);
   await context.close();
 });

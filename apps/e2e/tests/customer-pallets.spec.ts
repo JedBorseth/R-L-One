@@ -1,20 +1,16 @@
 import { expect, test } from "./fixtures.ts";
-import { newJob, testCode } from "./print-helpers.ts";
+import { manualInvoice } from "./invoice-helpers.ts";
+import { testCode } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
 import { press, rowWith, says } from "./screen.ts";
+import { readyToShip, shipLine } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
 /** Empty pallets a driver collected wait for accounts (docs/empty-pallets.md). */
 test("accounts deals with the empty pallets collected on a BOL", async ({ page, rpc }) => {
-  const { code, woNo } = await newJob(rpc);
-  await rpc.bookToStock({ woNo, quantity: 250 });
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
-  const { despatchNo } = await rpc.createDespatch({
-    customerCode: code,
-    deliveryMethod: "carrier",
-    lines: [{ salesOrderLineId: line!.salesOrderLineId, quantity: 250 }],
-  });
+  const { code, lineId } = await readyToShip(rpc, 250);
+  const { despatchNo } = await shipLine(rpc, code, lineId, 250, { deliveryMethod: "carrier" });
   const size = `${testCode()} x 48`;
   await addCode(rpc, "pallet_type", size, size);
   await rpc.recordDeliveryWithoutTrip({
@@ -31,11 +27,8 @@ test("accounts deals with the empty pallets collected on a BOL", async ({ page, 
   const row = rowWith(page, String(despatchNo));
   await expect(row).toContainText(`4 × ${size}`);
   // Billed for three, by hand: three of the four earn a credit.
-  const { invoiceNo } = await rpc.createManualInvoice({
-    customerCode: code,
-    narrative: "ZZ pallets",
-    lines: [{ description: "Pallets", quantity: 3, price: 12.5 }],
-  });
+  const pallets = [{ description: "Pallets", quantity: 3, price: 12.5 }];
+  const { invoiceNo } = await manualInvoice(rpc, code, pallets, { narrative: "ZZ pallets" });
   await page.reload();
   await expect(row).toContainText(`3 at $12.50 from invoice ${invoiceNo}`);
   await press(row, `Deal with pallets on BOL ${despatchNo}`);

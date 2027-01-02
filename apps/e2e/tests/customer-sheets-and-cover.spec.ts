@@ -1,7 +1,6 @@
-import { expect, type Rpc, test } from "./fixtures.ts";
-import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { expect, test } from "./fixtures.ts";
+import { closeWith, orderedItem } from "./records.ts";
 import { isRefused, openDialog, press, rowWith } from "./screen.ts";
-import { testCode } from "./test-codes.ts";
 
 /**
  * The customer's own sheets received on a labour-only job, and the finished stock cover review
@@ -12,20 +11,9 @@ import { testCode } from "./test-codes.ts";
 test.use({ viewport: { width: 1920, height: 1080 } });
 test.describe.configure({ timeout: 120_000 });
 
-/** An order for 100 of a new item that names no board, its job and its finished part. */
-async function orderedItem(rpc: Rpc) {
-  const customerCode = testCode("C");
-  await rpc.createCustomer({ code: customerCode, name: `ZZ Cover ${customerCode}` });
-  const spec = await rpc.createSpec({ customerCode, description: "ZZ hand work only", ...CARTON });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 100, { price: 1.5, dueIn: 10 });
-  const [part] = await rpc.listParts({ customerCode, kind: "finished" });
-  if (part === undefined) throw new Error("the order made no finished part");
-  return { customerCode, woNo, part };
-}
-
 test("receives the customer's own sheets on a labour-only job", async ({ page, rpc }) => {
-  const { woNo } = await orderedItem(rpc);
+  // An item that names no board.
+  const { woNo } = await orderedItem(rpc, "ZZ Cover", { quantity: 100 });
   await page.goto(`/production/${woNo}`);
   await press(page, "Receive sheets", { timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: "Receive the customer's sheets" });
@@ -42,11 +30,11 @@ test("receives the customer's own sheets on a labour-only job", async ({ page, r
 });
 
 test("reviews finished stock against its levels and raises a stock job", async ({ page, rpc }) => {
-  const { customerCode, part } = await orderedItem(rpc);
-  await rpc.updatePart({ id: part.id, minStock: 200 });
+  const { code, partId, partNo } = await orderedItem(rpc, "ZZ Cover", { quantity: 100 });
+  await rpc.updatePart({ id: partId, minStock: 200 });
 
   // The maximum is set on the part, and can't be under the minimum.
-  await page.goto(`/stock/${part.id}`);
+  await page.goto(`/stock/${partId}`);
   const edit = await openDialog(page, "Edit part", undefined, { timeout: 30_000 });
   await edit.getByLabel("Maximum stock").fill("100");
   await press(edit, "Save part");
@@ -54,17 +42,17 @@ test("reviews finished stock against its levels and raises a stock job", async (
   await edit.getByLabel("Maximum stock").fill("500");
   await closeWith(edit, "Save part");
 
-  await page.goto(`/reports/finished-stock-cover?customer=${customerCode}`);
-  const row = rowWith(page, part.partNo);
+  await page.goto(`/reports/finished-stock-cover?customer=${code}`);
+  const row = rowWith(page, partNo);
   await expect(row).toContainText("Below minimum");
-  const job = await openDialog(row, `Raise a stock job for ${part.partNo}`, "New stock job");
+  const job = await openDialog(row, `Raise a stock job for ${partNo}`, "New stock job");
   await expect(job.getByLabel("Quantity")).toHaveValue("500");
   await press(job, "Raise job");
   await expect(page).toHaveURL(/\/production\/\d+/);
 
   // The stock job covers it: it leaves the review, and shows among every stocked item.
-  await page.goto(`/reports/finished-stock-cover?customer=${customerCode}`);
+  await page.goto(`/reports/finished-stock-cover?customer=${code}`);
   await expect(page.getByText("Every item with levels is inside them.")).toBeVisible();
-  await page.goto(`/reports/finished-stock-cover?customer=${customerCode}&show=all`);
+  await page.goto(`/reports/finished-stock-cover?customer=${code}&show=all`);
   await expect(row).toContainText("500");
 });

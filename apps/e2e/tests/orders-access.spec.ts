@@ -1,5 +1,6 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { manualInvoice } from "./invoice-helpers.ts";
+import { customerNamed, orderedItem } from "./records.ts";
 import { openPage, press, rowWith } from "./screen.ts";
 
 // The invoice register loads a year of invoices on a shared dev stack.
@@ -7,21 +8,13 @@ test.setTimeout(60_000);
 
 /** An admin's ZZ order: 1,000 cartons at 1.50 ($1,500.00) with a $75.00 tooling charge. */
 async function newOrder(rpc: Rpc) {
-  const code = await customerNamed(rpc, "ZZ Access");
-  const spec = await rpc.createSpec({
-    customerCode: code,
+  const order = await orderedItem(rpc, "ZZ Access", {
     description: "ZZ access carton",
-    ...CARTON,
+    customerPo: "ZZPO-ACCESS",
   });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const created = await orderItem(rpc, spec.specNo, 1000, {
-    price: 1.5,
-    customerPo: `ZZPO-${code}`,
-    dueIn: 10,
-  });
-  const { orderNo } = created.order;
-  await rpc.setOrderCharges({ orderNo, charges: [{ description: "ZZ tooling", value: 75 }] });
-  return { code, orderNo };
+  const charges = [{ description: "ZZ tooling", value: 75 }];
+  await rpc.setOrderCharges({ orderNo: order.orderNo, charges });
+  return order;
 }
 
 test("read-only staff see an order without prices or edit controls", async ({ rpc, pageAs }) => {
@@ -84,10 +77,9 @@ test("read-only staff see invoices without amounts or accounting actions", async
   pageAs,
 }) => {
   const code = await customerNamed(rpc, "ZZ Access");
-  const invoice = await rpc.createManualInvoice({
-    customerCode: code,
-    lines: [{ description: "ZZ access sundry", quantity: 1000, price: 0.55 }],
-  });
+  const invoice = await manualInvoice(rpc, code, [
+    { description: "ZZ access sundry", quantity: 1000, price: 0.55 },
+  ]);
   const page = await pageAs(["readonly"]);
   await openPage(page, "/invoices", "Invoices");
   await expect(page.getByRole("table")).toBeVisible();

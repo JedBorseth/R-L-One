@@ -2,39 +2,31 @@ import type { Page } from "@playwright/test";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import { CARTON, customerNamed, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
+import { approvedItem, customerNamed, orderItem, taxedCustomer } from "./records.ts";
 import {
   choose,
   fillIn,
   openDialog,
   openPage,
+  panelNamed,
   pickAction,
   press,
   rowWith,
   says,
 } from "./screen.ts";
-import { restFollows } from "./shipping-helpers.ts";
-import { testCode } from "./test-codes.ts";
+import { restFollows, shipLine, toShipOf } from "./shipping-helpers.ts";
 
 // Several RPCs and two despatches; a busy dev server can take a while.
 test.describe.configure({ timeout: 180_000 });
 
-/** An approved spec of the customer quoted at 2.00 for 500 and 1.50 for 1,000. */
-async function approvedSpec(rpc: Rpc, customerCode: string, name: string) {
-  const spec = await rpc.createSpec({ customerCode, description: name, ...CARTON });
-  await priceAndApprove(rpc, spec.specNo, [
-    { quantity: 500, priceEach: 2 },
-    { quantity: 1000, priceEach: 1.5 },
-  ]);
-  return spec.specNo;
-}
-
-async function openDespatch(page: Page, orderNo: number) {
-  await openPage(page, "/despatch", "Shipping");
-  const search = page.getByPlaceholder("Search lines…");
-  await expect(search).toBeVisible();
-  await search.fill(String(orderNo));
-}
+/** An approved item of the customer, quoted at 2.00 for 500 and 1.50 for 1,000. */
+const approvedSpec = (rpc: Rpc, customerCode: string, name: string) =>
+  approvedItem(rpc, customerCode, name, {
+    breaks: [
+      { quantity: 500, priceEach: 2 },
+      { quantity: 1000, priceEach: 1.5 },
+    ],
+  });
 
 /** Ships the given quantities of the order's lines on one despatch note dated `date`. */
 async function despatch(
@@ -43,15 +35,14 @@ async function despatch(
   date: string,
   lines: ReadonlyArray<{ lineNo: number; quantity: number; short?: boolean }>,
 ) {
-  await openDespatch(page, orderNo);
+  await openPage(page, "/despatch", "Shipping");
+  await page.getByPlaceholder("Search lines…").fill(String(orderNo));
   for (const line of lines) {
     await page.getByRole("checkbox", { name: `Select line ${orderNo}/${line.lineNo}` }).check();
   }
   const dialog = await openDialog(page, "Create shipment…", "Create BOL");
   for (const line of lines) {
-    await dialog
-      .getByRole("spinbutton", { name: `Quantity to ship for line ${orderNo}/${line.lineNo}` })
-      .fill(String(line.quantity));
+    await toShipOf(dialog, `${orderNo}/${line.lineNo}`).fill(String(line.quantity));
     if (line.short) await restFollows(dialog, `${orderNo}/${line.lineNo}`);
   }
   await dialog.getByLabel("Ship date").fill(date);
@@ -70,24 +61,12 @@ test("one order's lines are made, shipped and invoiced separately, on different 
   const code = await customerNamed(rpc, "ZZ Lines");
   const firstSpec = await approvedSpec(rpc, code, "ZZ outer carton");
   const secondSpec = await approvedSpec(rpc, code, "ZZ inner tray");
-  const firstDue = businessDaysFromToday(-3);
-  const secondDue = businessDaysFromToday(4);
-  const created = await rpc.createOrderFromSpec({
-    specNo: firstSpec,
-    quantity: 1000,
-    dueOn: firstDue,
-  });
-  const orderNo = created.order.orderNo;
-  const added = await rpc.createOrderFromSpec({
-    specNo: secondSpec,
-    orderNo,
-    quantity: 500,
-    dueOn: secondDue,
-  });
+  const first = await orderItem(rpc, firstSpec, 1000, { dueIn: -3 });
+  const { orderNo } = first;
+  const second = await orderItem(rpc, secondSpec, 500, { orderNo, dueIn: 4 });
   // Each line has its own job: book both to stock so they can ship.
-  const [line1, line2] = added.order.lines;
-  await rpc.bookToStock({ woNo: line1!.worksOrderNo, quantity: 1000 });
-  await rpc.bookToStock({ woNo: line2!.worksOrderNo, quantity: 500 });
+  await rpc.bookToStock({ woNo: first.woNo, quantity: 1000 });
+  await rpc.bookToStock({ woNo: second.woNo, quantity: 500 });
 
   const dayOne = businessDaysFromToday(-2);
   const dayTwo = businessDaysFromToday(0);
@@ -131,11 +110,8 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
 }) => {
   const code = await customerNamed(rpc, "ZZ Amend");
   const specNo = await approvedSpec(rpc, code, "ZZ amended carton");
-  const due = businessDaysFromToday(10);
   const newDue = businessDaysFromToday(17);
-  const created = await rpc.createOrderFromSpec({ specNo, quantity: 1000, dueOn: due });
-  const orderNo = created.order.orderNo;
-  const woNo = created.line.worksOrderNo;
+  const { orderNo, woNo } = await orderItem(rpc, specNo, 1000);
   await rpc.markJobSheetPrinted({ woNo });
   const machineCode = await createTestMachine(rpc, { description: "ZZ late press" });
   const step = await rpc.addJobOperation({ woNo, seq: 10, machineCode });
@@ -176,9 +152,7 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   await says(history, "Qty 1,000 → 500", "(re-priced)", `Job ${woNo} qty 1,000 → 500`);
   await expect(history).toContainText("ZZ customer cut the run");
 
-  const job = await rpc.getWorksOrder({ woNo });
-  expect(job.quantity).toBe(500);
-  expect(job.dueOn).toBe(newDue);
+  expect(await rpc.getWorksOrder({ woNo })).toMatchObject({ quantity: 500, dueOn: newDue });
 
   // The sheet on the floor still says 1,000.
   await page.goto(`/production/${woNo}`);
@@ -186,19 +160,13 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
 });
 
 test("closes the job of a line cut to what has shipped", async ({ page, rpc }) => {
-  const code = testCode();
-  const tax = await newTaxCode(rpc, 0);
-  await rpc.createCustomer({ code, name: `ZZ Cut ${code}`, taxCode: tax.code });
+  const { code } = await taxedCustomer(rpc, "ZZ Cut");
   const specNo = await approvedSpec(rpc, code, "ZZ cut carton");
-  const { order, line } = await orderItem(rpc, specNo, 1000, { dueIn: 10 });
-  const woNo = line.worksOrderNo;
+  const { orderNo, lineId, woNo } = await orderItem(rpc, specNo, 1000);
   await rpc.bookToStock({ woNo, quantity: 450 });
-  await rpc.createDespatch({
-    customerCode: code,
-    lines: [{ salesOrderLineId: line.id, quantity: 400 }],
-  });
+  await shipLine(rpc, code, lineId, 400);
 
-  await page.goto(`/orders/${order.orderNo}`);
+  await page.goto(`/orders/${orderNo}`);
   await pickAction(page, "Actions for line 1", "Amend quantity, date or price…");
   const dialog = page.getByRole("dialog", { name: "Amend line 1" });
   await dialog.getByLabel("Quantity", { exact: true }).fill("400");
@@ -208,16 +176,14 @@ test("closes the job of a line cut to what has shipped", async ({ page, rpc }) =
   await dialog.getByRole("radio", { name: "Keep them as free stock" }).check();
   await press(dialog, "Save amendment");
   await expect(page.getByText(`Job ${woNo} was closed with it.`)).toBeVisible();
-  const job = await rpc.getWorksOrder({ woNo });
-  expect(job.status).toBe("complete");
+  expect(await rpc.getWorksOrder({ woNo })).toMatchObject({ status: "complete" });
 });
 
 test("lines for one item share its price break, and re-price together", async ({ page, rpc }) => {
   const code = await customerNamed(rpc, "ZZ Depots");
   const specNo = await approvedSpec(rpc, code, "ZZ depot carton");
   const due = businessDaysFromToday(10);
-  const { order } = await rpc.createOrderFromSpec({ specNo, quantity: 500, dueOn: due });
-  const { orderNo } = order;
+  const { orderNo } = await orderItem(rpc, specNo, 500, { dueOn: due });
   const pricesOf = async () => {
     const saved = await rpc.getSalesOrder({ orderNo });
     return saved.lines.filter((l) => l.status === "open").map((l) => l.price);
@@ -250,14 +216,12 @@ test("lines for one item share its price break, and re-price together", async ({
 test("opening a line's menu leaves the columns as they were", async ({ page, rpc }) => {
   const code = await customerNamed(rpc, "ZZ Columns");
   const specNo = await approvedSpec(rpc, code, "ZZ columns carton");
-  const { order } = await orderItem(rpc, specNo, 1000, { dueIn: 10 });
+  const { orderNo } = await orderItem(rpc, specNo, 1000);
 
   // Too narrow for every column: the least needed are left out until staff ask for them.
   await page.setViewportSize({ width: 1100, height: 800 });
-  await page.goto(`/orders/${order.orderNo}`);
-  const lines = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Lines", exact: true }) });
+  await page.goto(`/orders/${orderNo}`);
+  const lines = panelNamed(page, "Lines", { exact: true });
   const ordered = lines.getByRole("columnheader", { name: "Ordered" });
   await expect(lines.getByText(/Left out to fit the screen:.*Ordered/)).toBeVisible();
   await expect(ordered).toHaveCount(0);

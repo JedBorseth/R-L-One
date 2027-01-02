@@ -2,40 +2,39 @@ import { expect, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 import { contains } from "./screen.ts";
+import { newSite, readyToShip, shipLine, shippedJob } from "./shipping-helpers.ts";
+
+/** The customer's own address, and another its goods go to. */
+const HOME = {
+  addressLines: ["1 ZZ Mill Road"],
+  city: "Testville",
+  region: "BC",
+  postcode: "V0V 0V0",
+};
+const YARD = {
+  addressLines: ["9 ZZ Yard"],
+  city: "Othertown",
+  region: "AB",
+  postcode: "T0T 0T0",
+  contactName: "ZZ Dana Dock",
+  contactEmail: "dana@zz-test.example",
+};
 
 test("prints a BOL with both addresses, the pallets and signatures", async ({ page, rpc }) => {
   // A made-up ZZ customer's job, booked to stock on two pallets and shipped to a site.
-  const { code, woNo } = await newJob(rpc);
+  const { code, lineId, woNo } = await newJob(rpc);
   await rpc.updateCustomer({
     code,
-    addressLines: ["1 ZZ Mill Road"],
-    city: "Testville",
-    region: "BC",
-    postcode: "V0V 0V0",
+    ...HOME,
     deliveryInstructions: "ZZ dock 4, mornings only",
   });
-  const site = await rpc.createDeliveryAddress({
-    customerCode: code,
-    name: "ZZ Site",
-    addressLines: ["9 ZZ Yard"],
-    city: "Othertown",
-    region: "AB",
-    postcode: "T0T 0T0",
-    phone: "555-0142",
-    contactName: "ZZ Dana Dock",
-    contactEmail: "dana@zz-test.example",
-  });
+  const site = await newSite(rpc, code, { ...YARD, phone: "555-0142" });
   await rpc.bookToStock({ woNo, quantity: 400, pallets: [{ quantity: 250 }, { quantity: 150 }] });
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  const despatch = await rpc.createDespatch({
-    customerCode: code,
+  const { despatchNo: no } = await shipLine(rpc, code, lineId, 400, {
     deliveryAddressId: site.id,
     haulier: "ZZ Haulage",
     narrative: "ZZ gate 2",
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 400 }],
   });
-  const no = despatch.despatchNo;
 
   await page.goto(`/despatches/${no}`);
   await page.getByRole("link", { name: "Print BOL" }).click();
@@ -69,14 +68,7 @@ test("prints a BOL with both addresses, the pallets and signatures", async ({ pa
 });
 
 test("a cancelled despatch has no note to print", async ({ page, rpc }) => {
-  const { code, woNo } = await newJob(rpc);
-  await rpc.bookToStock({ woNo, quantity: 100 });
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  const { despatchNo } = await rpc.createDespatch({
-    customerCode: code,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
-  });
+  const { despatchNo } = await shippedJob(rpc, 100);
   await rpc.cancelDespatch({ despatchNo, reason: "ZZ test" });
   await page.goto(`/despatches/${despatchNo}/print`);
   await expect(page.getByText(/is cancelled: nothing was shipped on it/)).toBeVisible();
@@ -86,24 +78,9 @@ test("prints a blind BOL without RL Packaging's details, and keeps it blind", as
   page,
   rpc,
 }) => {
-  const { code, woNo } = await newJob(rpc);
-  await rpc.updateCustomer({
-    code,
-    addressLines: ["1 ZZ Mill Road"],
-    city: "Testville",
-    region: "BC",
-    postcode: "V0V 0V0",
-  });
-  const site = await rpc.createDeliveryAddress({
-    customerCode: code,
-    name: "ZZ End Customer",
-    addressLines: ["9 ZZ Yard"],
-    city: "Othertown",
-    region: "AB",
-    postcode: "T0T 0T0",
-    contactName: "ZZ Dana Dock",
-    contactEmail: "dana@zz-test.example",
-  });
+  const { code, orderNo, lineId } = await readyToShip(rpc, 300);
+  await rpc.updateCustomer({ code, ...HOME });
+  const site = await newSite(rpc, code, { ...YARD, name: "ZZ End Customer" });
   // The customer's own people stay off it.
   await rpc.createContact({
     customerCode: code,
@@ -111,13 +88,8 @@ test("prints a blind BOL without RL Packaging's details, and keeps it blind", as
     surname: "Buyerson",
     jobTitle: "Buyer",
   });
-  await rpc.bookToStock({ woNo, quantity: 300 });
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  const { despatchNo: no } = await rpc.createDespatch({
-    customerCode: code,
+  const { despatchNo: no } = await shipLine(rpc, code, lineId, 300, {
     deliveryAddressId: site.id,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 300 }],
   });
 
   await page.goto(`/despatches/${no}/print`);
@@ -136,7 +108,7 @@ test("prints a blind BOL without RL Packaging's details, and keeps it blind", as
   expect(text).not.toContain("1 ZZ Mill Road");
   expect(text).not.toContain("ZZ Print");
   expect(text).not.toContain("Account");
-  expect(text).not.toContain(`${line.orderNo}/`);
+  expect(text).not.toContain(`${orderNo}/`);
   expect(text).not.toContain("JOB #");
   // The goods, the customer's PO, where they go and the signatures stay.
   contains(text, "9 ZZ Yard", "Contact: ZZ Dana Dock");
@@ -154,14 +126,7 @@ test("prints a blind BOL without RL Packaging's details, and keeps it blind", as
 });
 
 test("never prints blind to the customer's own address", async ({ page, rpc }) => {
-  const { code, woNo } = await newJob(rpc);
-  await rpc.bookToStock({ woNo, quantity: 100 });
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  const { despatchNo: no } = await rpc.createDespatch({
-    customerCode: code,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
-  });
+  const { despatchNo: no } = await shippedJob(rpc, 100);
 
   await page.goto(`/despatches/${no}/print`);
   expect((await downloadPdf(page)).text).toContain(`BOL no. ${no}`);

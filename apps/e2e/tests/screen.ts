@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 /** What staff do on a screen again and again. `scope` is the page, or the part of it to look in. */
@@ -10,6 +11,10 @@ const pageOf = (scope: Scope) => ("page" in scope ? scope.page() : scope);
 /** The table row that says `text`. */
 export const rowWith = (scope: Scope, text: Name) =>
   scope.getByRole("row").filter({ hasText: text });
+
+/** The panel of a page with this heading; `exact` when another heading starts the same. */
+export const panelNamed = (page: Page, heading: Name, { exact = false } = {}) =>
+  page.locator("section").filter({ has: page.getByRole("heading", { name: heading, exact }) });
 
 /** Presses a button. */
 export const press = (
@@ -90,6 +95,16 @@ export async function openPage(page: Page, path: string, title: Name) {
 /** What a PDF, a CSV file or any other text holds: each of these. */
 export function contains(text: string | undefined, ...parts: ReadonlyArray<string>) {
   for (const part of parts) expect(text).toContain(part);
+}
+
+/** Presses `button` (its name, or the button) and reads the file it saves: its name, text and lines. */
+export async function savedFile(page: Page, button: Name | Locator, { exact = false } = {}) {
+  const named = typeof button === "string" || button instanceof RegExp;
+  const saved = page.waitForEvent("download");
+  await (named ? page.getByRole("button", { name: button, exact }) : button).click();
+  const file = await saved;
+  const text = (await readFile(await file.path(), "utf8")).replace(/^\uFEFF/, "");
+  return { name: file.suggestedFilename(), text, lines: text.trimEnd().split(/\r?\n/) };
 }
 
 /** The page is no wider than the screen: nothing of it scrolls sideways. */

@@ -1,6 +1,8 @@
 import { expect, test } from "./fixtures.ts";
-import { newJob, testCode } from "./print-helpers.ts";
+import { millBoard, newJob } from "./print-helpers.ts";
+import { addStock } from "./records.ts";
 import { openDialog, press } from "./screen.ts";
+import { toShipOf } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -12,25 +14,9 @@ test("shipping from stock says the job is still open, and the BOL cancels it", a
   page,
   rpc,
 }) => {
-  const supplierCode = testCode();
-  await rpc.createSupplier({ code: supplierCode, name: `ZZ Mill ${supplierCode}` });
-  const grade = await rpc.createMaterial({
-    grade: `ZZ ${testCode()} C`,
-    description: "ZZ e2e board",
-  });
-  const price = await rpc.upsertSupplierMaterial({
-    materialId: grade.id,
-    supplierCode,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-  });
-  const { orderNo, woNo } = await newJob(rpc, { supplierMaterialId: price.id });
+  const { orderNo, woNo } = await newJob(rpc, { supplierMaterialId: await millBoard(rpc) });
   const { partId } = await rpc.getWorksOrder({ woNo });
-  await rpc.adjustStock({
-    partId,
-    quantityDelta: 1000,
-    reasonText: "ZZ e2e boxes in stock",
-    confirmSharedStock: true,
-  });
+  await addStock(rpc, partId, 1000);
   const stillOpen = page.getByRole("region", { name: `Job ${woNo} still open` });
 
   await page.goto(`/orders/${orderNo}`);
@@ -44,9 +30,7 @@ test("shipping from stock says the job is still open, and the BOL cancels it", a
   const warning = dialog.getByRole("note", { name: "Jobs left open" });
   await expect(warning).toContainText(`Job ${woNo} to make these has not started`);
   await expect(warning).toContainText("its board has not been ordered");
-  const quantity = dialog.getByRole("spinbutton", {
-    name: `Quantity to ship for line ${orderNo}/1`,
-  });
+  const quantity = toShipOf(dialog, `${orderNo}/1`);
   await quantity.fill("400");
   await expect(warning).toHaveCount(0);
   await quantity.fill("1000");

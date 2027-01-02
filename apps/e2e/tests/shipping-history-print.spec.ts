@@ -1,9 +1,9 @@
-import { readFile } from "node:fs/promises";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, stubPrint } from "./print-helpers.ts";
-import { contains, press, rowWith } from "./screen.ts";
+import { stubPrint } from "./print-helpers.ts";
+import { contains, press, rowWith, savedFile } from "./screen.ts";
+import { readyToShip, shipLine } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -17,20 +17,12 @@ test("shipping history exports and prints its lines, and prints their BOLs in on
 }) => {
   // An order line for 1,000 at $1.50, due in 10 working days, shipped in two parts: 400 after
   // it was due and 100 today.
-  const { code, woNo } = await newJob(rpc);
-  await rpc.bookToStock({ woNo, quantity: 1000 });
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  const late = await rpc.createDespatch({
-    customerCode: code,
+  const { code, lineId } = await readyToShip(rpc);
+  const late = await shipLine(rpc, code, lineId, 400, {
     despatchDate: businessDaysFromToday(12),
     netWeight: 400,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 400 }],
   });
-  const early = await rpc.createDespatch({
-    customerCode: code,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
-  });
+  const early = await shipLine(rpc, code, lineId, 100);
   // It goes on our own truck, so it counts as early only once it is known to have arrived.
   await rpc.setProofOnFile({ despatchNos: [early.despatchNo], onFile: true });
   const [first, second] = [late.despatchNo, early.despatchNo].sort((a, b) => a - b);
@@ -41,15 +33,8 @@ test("shipping history exports and prints its lines, and prints their BOLs in on
   await expect(rows).toHaveCount(2);
 
   // Export: every field of both lines, as a file Excel opens.
-  const saved = page.waitForEvent("download");
-  await press(page, "Export CSV");
-  const file = await saved;
-  expect(file.suggestedFilename()).toMatch(/^shipped-lines-\d{4}-\d{2}-\d{2}\.csv$/);
-  const csv = await readFile((await file.path()) ?? "", "utf8");
-  const lines = csv
-    .replace(/^\uFEFF/, "")
-    .trimEnd()
-    .split("\r\n");
+  const { name, lines } = await savedFile(page, "Export CSV");
+  expect(name).toMatch(/^shipped-lines-\d{4}-\d{2}-\d{2}\.csv$/);
   expect(lines).toHaveLength(3);
   expect(lines[0]).toBe(
     "Shipped,Due,BOL,Order,Line,Customer PO,Customer,Customer name,Customer ref,Item,Description,Style,Quantity,Value,Currency,Weight (lb),On time,Days late,Why",

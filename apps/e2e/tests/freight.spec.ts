@@ -3,8 +3,8 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
-import { choose, fillIn, openDialog, press, rowWith, says } from "./screen.ts";
-import { restFollows } from "./shipping-helpers.ts";
+import { choose, fillIn, openDialog, panelNamed, press, rowWith, says } from "./screen.ts";
+import { createShipment, readyToShip, restFollows } from "./shipping-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -24,16 +24,8 @@ test("proposes freight from the delivery code, and the shipper changes or remove
   const postcode = testCode("", 6);
   await addCode(rpc, "delivery_code", deliveryCode, "ZZ freight run", { price: 25 });
   await addCode(rpc, "zone", zone, "ZZ zone", { price: 10 });
-  const { code, woNo } = await newJob(rpc);
-  await rpc.updateCustomer({
-    code,
-    deliveryCode,
-    applyDeliveryCharge: true,
-  });
-  await rpc.bookToStock({ woNo, quantity: 250 });
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  const ref = `${line.orderNo}/${line.lineNo}`;
+  const { code, ref } = await readyToShip(rpc, 250);
+  await rpc.updateCustomer({ code, deliveryCode, applyDeliveryCharge: true });
 
   try {
     // Setup > Freight: pick the method, and map a post code to a zone.
@@ -53,10 +45,7 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     await expect(row).toContainText(zone);
 
     // The despatch dialog proposes the delivery code's price; the shipper changes it.
-    await page.goto("/despatch");
-    await page.getByPlaceholder("Search lines…").fill(code);
-    await page.getByRole("checkbox", { name: `Select line ${ref}` }).check();
-    const create = await openDialog(page, "Create shipment…", "Create BOL");
+    const create = await createShipment(page, code, ref);
     const freight = create.getByTestId("despatch-freight");
     await says(freight, "Freight: ZZ freight run", "25.00", `Delivery code ${deliveryCode}`);
     await press(freight, "Change freight");
@@ -79,14 +68,10 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     await closeWith(edit, "Work out again");
     await expect(page.getByText("Freight: ZZ freight run · $25.00", { exact: true })).toBeVisible();
   } finally {
-    const settings = await rpc.getFreightSettings();
-    await rpc.updateFreightSettings({
-      method: "none",
-      singleWallQty: settings.singleWallQty,
-      doubleWallQty: settings.doubleWallQty,
-      palletLengthIn: settings.palletLengthIn,
-      palletWidthIn: settings.palletWidthIn,
-    });
+    const { singleWallQty, doubleWallQty, palletLengthIn, palletWidthIn } =
+      await rpc.getFreightSettings();
+    const pallets = { singleWallQty, doubleWallQty, palletLengthIn, palletWidthIn };
+    await rpc.updateFreightSettings({ method: "none", ...pallets });
   }
 });
 
@@ -165,9 +150,7 @@ test("proposes freight on a quote and an order from the zone rate card", async (
 
     // The order: the pallets typed, the freight added as a charge that can be changed.
     await page.goto(`/orders/${orderNo}`);
-    const panel = page.locator("section").filter({
-      has: page.getByRole("heading", { name: "Charges", exact: true }),
-    });
+    const panel = panelNamed(page, "Charges", { exact: true });
     await press(panel, "Edit charges", { timeout: 30_000 });
     const charges = page.getByRole("dialog", { name: `Charges on order ${orderNo}` });
     await press(charges, "Work out freight");

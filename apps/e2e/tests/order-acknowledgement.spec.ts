@@ -1,7 +1,6 @@
-import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
-import { customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { customerNamed, orderedItem, orderItem } from "./records.ts";
 import {
   contains,
   fillIn,
@@ -16,26 +15,24 @@ import {
 
 /** A ZZ customer with an address and terms, and an order for 2,000 at 0.75 with no PO. */
 async function newOrder(rpc: Rpc) {
-  const code = await customerNamed(rpc, "ZZ Ack", {
-    email: "zz.office@example.com",
-    addressLines: ["9 ZZ Box Lane"],
-    city: "Testville",
-    region: "BC",
-    postcode: "V0V 0V0",
-    paymentTerms: "Net 30",
-  });
-  const spec = await rpc.createSpec({ customerCode: code, description: "ZZ shipper" });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 2000, priceEach: 0.75 }]);
-  const dueOn = businessDaysFromToday(15);
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
+  const order = await orderedItem(rpc, "ZZ Ack", {
+    description: "ZZ shipper",
     quantity: 2000,
     price: 0.75,
-    dueOn,
+    dueIn: 15,
+    breaks: [{ quantity: 2000, priceEach: 0.75 }],
+    customer: {
+      email: "zz.office@example.com",
+      addressLines: ["9 ZZ Box Lane"],
+      city: "Testville",
+      region: "BC",
+      postcode: "V0V 0V0",
+      paymentTerms: "Net 30",
+    },
   });
-  const orderNo = created.order.orderNo;
-  await rpc.setOrderCharges({ orderNo, charges: [{ description: "ZZ print plates", value: 180 }] });
-  return { code, orderNo, specNo: spec.specNo };
+  const charges = [{ description: "ZZ print plates", value: 180 }];
+  await rpc.setOrderCharges({ orderNo: order.orderNo, charges });
+  return order;
 }
 
 /** The acknowledgement's own line at its foot, naming its order (and no longer number). */
@@ -46,7 +43,7 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
   page,
   rpc,
 }) => {
-  const { code, orderNo } = await newOrder(rpc);
+  const { code, orderNo, lineId } = await newOrder(rpc);
   await openPage(page, `/orders/${orderNo}`, new RegExp(String(orderNo)));
   await expect(page.getByText("Not sent")).toBeVisible();
 
@@ -105,8 +102,7 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
   await expect(page.getByRole("link", { name: "Acknowledgement" })).toBeVisible();
 
   // A price changed since is plain on the order, and the next one says it is revised.
-  const { lines } = await rpc.getSalesOrder({ orderNo });
-  await rpc.updateOrderLine({ lineId: lines[0]?.id, price: 0.8 });
+  await rpc.updateOrderLine({ lineId, price: 0.8 });
   await page.reload();
   const changed = page.getByRole("region", { name: "Changed since the acknowledgement" });
   await expect(changed).toContainText("Line 1 price: 0.800, was 0.750");
@@ -177,8 +173,7 @@ test("emails the orders ticked in the order book, a cancelled one among them", a
   rpc,
 }) => {
   const { code, orderNo, specNo } = await newOrder(rpc);
-  const created = await orderItem(rpc, specNo, 2000, { price: 0.75, dueIn: 15 });
-  const cancelledNo = created.order.orderNo;
+  const { orderNo: cancelledNo } = await orderItem(rpc, specNo, 2000, { price: 0.75, dueIn: 15 });
   await rpc.cancelSalesOrder({ orderNo: cancelledNo });
 
   await page.goto("/orders?view=all&rep=all");

@@ -1,17 +1,8 @@
 import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
-import { customerNamed, orderItem, priceAndApprove } from "./records.ts";
-import { fillIn, openDialog, press, rowWith, says } from "./screen.ts";
-
-/** A ZZ customer with an approved item ordered once before. */
-async function customerWithItem(rpc: Rpc) {
-  const code = await customerNamed(rpc, "ZZ Requests");
-  const spec = await rpc.createSpec({ customerCode: code, description: "ZZ repeat carton" });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 1000, priceEach: 1.25 }]);
-  await orderItem(rpc, spec.specNo, 1000, { price: 1.25, dueIn: 15 });
-  return { code, specNo: spec.specNo };
-}
+import { expect, test } from "./fixtures.ts";
+import { orderedItem } from "./records.ts";
+import { fillIn, openDialog, panelNamed, press, rowWith, says } from "./screen.ts";
 
 /** Opens the customer's page in a context with no session. */
 async function asCustomer(page: Page, url: string) {
@@ -26,13 +17,16 @@ async function asCustomer(page: Page, url: string) {
 }
 
 test("a customer sends quote and order requests that staff decide", async ({ page, rpc }) => {
-  const { code, specNo } = await customerWithItem(rpc);
+  // An item they have ordered once before.
+  const { code, specNo } = await orderedItem(rpc, "ZZ Requests", {
+    description: "ZZ repeat carton",
+    price: 1.25,
+    breaks: [{ quantity: 1000, priceEach: 1.25 }],
+  });
 
   // Staff open a customer link to requests.
   await page.goto(`/customers/${code}?tab=details`);
-  const panel = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
+  const panel = panelNamed(page, "Customer status link");
   const dialog = await openDialog(panel, "New link");
   await dialog.getByRole("checkbox", { name: "Let them send requests" }).check();
   await press(dialog, "Create link");

@@ -80,7 +80,10 @@ export async function approvedItem(
   return specNo;
 }
 
-/** Orders `quantity` of an item for `dueOn`, or `dueIn` days from today. `woNo` is the job its line raised. */
+/**
+ * Orders `quantity` of an item for `dueOn`, or `dueIn` days from today. `lineId` is its line,
+ * `woNo` the job the line raised.
+ */
 export async function orderItem(
   rpc: Rpc,
   specNo: string,
@@ -97,6 +100,8 @@ export async function orderItem(
   const made = await rpc.createOrderFromSpec({ specNo, quantity, dueOn, ...more });
   return {
     ...made,
+    orderNo: made.order.orderNo,
+    lineId: made.line.id,
     get woNo() {
       if (made.line.worksOrderNo === null) throw new Error("the order line raised no works order");
       return made.line.worksOrderNo;
@@ -134,8 +139,8 @@ export async function orderedItem(
   const specNo = await approvedItem(rpc, code, description, item);
   const po = customerPo === undefined ? {} : { customerPo };
   const made = await orderItem(rpc, specNo, quantity, { price, dueOn: due, ...po });
-  const { orderNo } = made.order;
-  const { id: lineId, lineNo, partId, partNo, dueOn } = made.line;
+  const { orderNo, lineId } = made;
+  const { lineNo, partId, partNo, dueOn } = made.line;
   const ref = `${orderNo}/${lineNo}`;
   return { code, specNo, orderNo, lineId, ref, partId, partNo, dueOn, woNo: made.woNo };
 }

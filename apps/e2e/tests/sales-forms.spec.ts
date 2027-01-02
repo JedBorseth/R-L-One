@@ -4,24 +4,19 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { pickCustomer } from "./pickers.ts";
 import { newJob } from "./print-helpers.ts";
 import { newCustomer, newQuote, openQuote, sendButton } from "./quotes-helpers.ts";
-import { closeWith, orderItem, priceAndApprove } from "./records.ts";
-import { fillIn, isRefused, openDialog, openPage, press, says } from "./screen.ts";
+import { approvedItem, closeWith, orderItem } from "./records.ts";
+import { fillIn, isRefused, openDialog, openPage, panelNamed, press, says } from "./screen.ts";
 
 test.setTimeout(120_000);
 
 /** An approved item quoted at 500 for 2.00 and 1,000 for 1.50 each. */
-async function approvedItem(rpc: Rpc, customerCode: string) {
-  const { specNo } = await rpc.createSpec({ customerCode, description: "ZZ sales carton" });
-  await priceAndApprove(rpc, specNo, [
-    { quantity: 500, totalCostPer1000: 1300, priceEach: 2 },
-    { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 },
-  ]);
-  return specNo;
-}
-
-const openCustomer = async (page: Page, code: string, name: string) => {
-  await openPage(page, `/customers/${code}`, name);
-};
+const salesCarton = (rpc: Rpc, customerCode: string) =>
+  approvedItem(rpc, customerCode, "ZZ sales carton", {
+    breaks: [
+      { quantity: 500, totalCostPer1000: 1300, priceEach: 2 },
+      { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 },
+    ],
+  });
 
 test("two people editing a customer and a contact keep each other's changes", async ({
   page,
@@ -31,8 +26,8 @@ test("two people editing a customer and a contact keep each other's changes", as
   const { code, name } = await newCustomer(rpc);
   const contact = await rpc.createContact({ customerCode: code, surname: "Zzshared" });
   const other = await context.newPage();
-  await openCustomer(page, code, name);
-  await openCustomer(other, code, name);
+  await openPage(page, `/customers/${code}`, name);
+  await openPage(other, `/customers/${code}`, name);
 
   // Both open Edit; one puts the account on stop, the other changes the phone number.
   const sheet = page.getByRole("dialog", { name: `Edit ${name}` });
@@ -73,7 +68,7 @@ test("a call-off schedule someone else has saved is not wiped, and ends with its
   context,
   rpc,
 }) => {
-  const { orderNo } = await newJob(rpc);
+  const { orderNo, lineId } = await newJob(rpc);
   const other = await context.newPage();
   const open = async (on: Page) => {
     await on.goto(`/orders/${orderNo}`);
@@ -90,8 +85,7 @@ test("a call-off schedule someone else has saved is not wiped, and ends with its
   await mine.getByLabel("Quantity, call-off 1").fill("300");
   await isRefused(mine, "Save schedule", "changed since you opened them");
 
-  const order = await rpc.getSalesOrder({ orderNo });
-  await rpc.cancelOrderLine({ lineId: order.lines[0]!.id });
+  await rpc.cancelOrderLine({ lineId });
   await page.goto(`/orders/${orderNo}`);
   const schedule = page.getByRole("region", { name: "Call-offs for line 1" });
   await says(schedule, "ZZREL-1", "Remaining0", "Cancelled");
@@ -103,12 +97,10 @@ test("a customer's quantities are read as they wrote them, or not at all", async
   rpc,
 }) => {
   const { code } = await newCustomer(rpc);
-  const specNo = await approvedItem(rpc, code);
+  const specNo = await salesCarton(rpc, code);
   await orderItem(rpc, specNo, 1000, { dueIn: 15 });
   await page.goto(`/customers/${code}?tab=details`);
-  const panel = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
+  const panel = panelNamed(page, "Customer status link");
   const dialog = await openDialog(panel, "New link", undefined, { timeout: 30_000 });
   await dialog.getByRole("checkbox", { name: "Let them send requests" }).check();
   await press(dialog, "Create link");
@@ -146,7 +138,7 @@ test("an order line takes whole quantities, and an emptied price comes back", as
   rpc,
 }) => {
   const { code } = await newCustomer(rpc);
-  const specNo = await approvedItem(rpc, code);
+  const specNo = await salesCarton(rpc, code);
   await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
   const line = page.getByRole("region", { name: "Line 1", exact: true });
   await line.getByLabel("Quantity").fill("1000", { timeout: 30_000 });
@@ -180,14 +172,13 @@ test("lists are narrowed to a customer looked up by name", async ({ page, rpc })
 
 test("a customer's US$ and C$ orders are added up in C$", async ({ page, rpc }) => {
   const { code, name } = await newCustomer(rpc);
-  const first = await approvedItem(rpc, code);
-  const second = await approvedItem(rpc, code);
-  const dueOn = businessDaysFromToday(15);
-  await rpc.createOrderFromSpec({ specNo: first, quantity: 1000, dueOn });
+  const first = await salesCarton(rpc, code);
+  const second = await salesCarton(rpc, code);
+  await orderItem(rpc, first, 1000);
   await rpc.updateCustomer({ code, currencyCode: "USD" });
-  const { order } = await rpc.createOrderFromSpec({ specNo: second, quantity: 1000, dueOn });
+  const { order } = await orderItem(rpc, second, 1000);
   const total = Math.round(1500 + order.lines[0]!.lineValue! * order.exchangeRate!);
-  await openCustomer(page, code, name);
+  await openPage(page, `/customers/${code}`, name);
   await expect(page.getByText(`$${total.toLocaleString("en-CA")}`).first()).toBeVisible();
   await expect(
     page.getByText("US$ orders and invoices at their order's rate").first(),

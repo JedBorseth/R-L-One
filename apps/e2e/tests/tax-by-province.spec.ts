@@ -1,8 +1,9 @@
 import { expect, test } from "./fixtures.ts";
-import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
+import { chooseInvoiceCustomer, manualInvoice, openManualInvoice } from "./invoice-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
-import { addCode, closeWith, customerNamed } from "./records.ts";
+import { addCode, closeWith, customerNamed, newTaxCode } from "./records.ts";
 import { choose, openDialog, openPage, pickAction, rowWith, says } from "./screen.ts";
+import { newSite } from "./shipping-helpers.ts";
 
 // Prince Edward Island starts with no tax code in Setup, and no other test delivers there.
 test.afterEach(async ({ rpc }) => {
@@ -82,10 +83,8 @@ test("the tax code set for a province is the one goods delivered there take", as
   // An invoice for goods sent there is raised at it, with nothing to warn about.
   const [site] = await rpc.listDeliveryAddresses({ customerCode: customer });
   expect([site?.region, site?.country]).toEqual(["PE", "CA"]);
-  const { invoiceNo } = await rpc.createManualInvoice({
-    customerCode: customer,
+  const { invoiceNo } = await manualInvoice(rpc, customer, undefined, {
     deliveryAddressId: site?.id,
-    lines: [{ description: "ZZ boxes", quantity: 1, price: 100 }],
   });
   await page.goto(`/invoices/${invoiceNo}`);
   await expect(page.getByRole("cell", { name: `${island} (15%)` })).toBeVisible();
@@ -102,11 +101,7 @@ test("an invoice says why each tax is charged, and what it will print without", 
     country: "US",
     taxCode: "GE",
   });
-  const site = await rpc.createDeliveryAddress({
-    customerCode: code,
-    name: "ZZ BC Yard",
-    region: "BC",
-  });
+  const site = await newSite(rpc, code, { name: "ZZ BC Yard", region: "BC" });
 
   await page.goto("/invoices");
   await openManualInvoice(page);
@@ -119,10 +114,8 @@ test("an invoice says why each tax is charged, and what it will print without", 
   );
   await expect(dialog.getByRole("note", { name: "Tax warning" })).toContainText("PST is charged");
 
-  const { invoiceNo } = await rpc.createManualInvoice({
-    customerCode: code,
+  const { invoiceNo } = await manualInvoice(rpc, code, undefined, {
     deliveryAddressId: site.id,
-    lines: [{ description: "ZZ boxes", quantity: 1, price: 100 }],
   });
   await page.goto(`/invoices/${invoiceNo}`);
   await says(page.getByRole("note", { name: "Tax warning" }), "Check that PST is due");
@@ -141,17 +134,10 @@ test("a delivery address whose own tax code is retired says so wherever goods go
   rpc,
 }) => {
   test.slow();
-  const code = testCode();
-  const taxCode = testCode();
   // Another tax than British Columbia's, which an address's own code may be.
-  await addCode(rpc, "tax_code", taxCode, "ZZ tax 5%", { ratePct: 5 });
-  await rpc.createCustomer({ code, name: `ZZ Retired tax ${code}`, region: "BC", taxCode: "GP" });
-  const site = await rpc.createDeliveryAddress({
-    customerCode: code,
-    name: "ZZ Old Yard",
-    region: "BC",
-    taxCode,
-  });
+  const { code: taxCode } = await newTaxCode(rpc);
+  const code = await customerNamed(rpc, "ZZ Retired tax", { region: "BC", taxCode: "GP" });
+  const site = await newSite(rpc, code, { name: "ZZ Old Yard", region: "BC", taxCode });
   const warning = page.getByRole("note", { name: "Tax warning" });
   const openCard = async () => {
     await page.goto(`/customers/${code}`);
@@ -184,10 +170,8 @@ test("a delivery address whose own tax code is retired says so wherever goods go
   await page.getByRole("option", { name: /^Account address/ }).click();
   await expect(warning).toHaveCount(0);
 
-  const { invoiceNo } = await rpc.createManualInvoice({
-    customerCode: code,
+  const { invoiceNo } = await manualInvoice(rpc, code, undefined, {
     deliveryAddressId: site.id,
-    lines: [{ description: "ZZ boxes", quantity: 1, price: 100 }],
   });
   await page.goto(`/invoices/${invoiceNo}`);
   await says(warning, retired, "correct the one on delivery address 1 or the customer");
@@ -215,10 +199,7 @@ test("a customer's tax code that isn't its province's warns wherever it would be
   await expect(dialog.getByRole("note", { name: "Tax warning" })).toHaveCount(0);
 
   // On the invoice, until accounting puts the right code on the customer.
-  const { invoiceNo } = await rpc.createManualInvoice({
-    customerCode: code,
-    lines: [{ description: "ZZ boxes", quantity: 1, price: 100 }],
-  });
+  const { invoiceNo } = await manualInvoice(rpc, code);
   await page.goto(`/invoices/${invoiceNo}`);
   await expect(warning).toContainText("This invoice is taxed at G");
   await page.goto(`/customers?q=${code}&f=taxProblem:wrong_tax`);

@@ -1,9 +1,8 @@
-import { readFile } from "node:fs/promises";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
-import { contains, fillIn, linksTo, openDialog, openPage, press, rowWith, says } from "./screen.ts";
+import { contains, fillIn, linksTo, openPage, press, rowWith, savedFile, says } from "./screen.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
 test.use({ viewport: { width: 1920, height: 900 } });
@@ -40,12 +39,11 @@ const priceListRow = (page: Page, code: string) =>
     has: page.getByRole("button", { name: /^Edit prices for / }),
   });
 
-/** Price history rows with this reason. */
-const changes = (page: Page, reason: string) => rowWith(page, reason);
+const openPrices = (page: Page, code: string) =>
+  openPage(page, `/prices?customer=${code}`, "Customer prices");
 
-async function openPrices(page: Page, code: string) {
-  await openPage(page, `/prices?customer=${code}`, "Customer prices");
-}
+/** Opens the dialog that edits the prices of a row's part. */
+const editPrices = (row: Locator, partNo: string) => editPrices(row, partNo);
 
 test("edits a customer's price bands and records why in the history", async ({ page, rpc }) => {
   const { code, partNo } = await newPriceList(rpc);
@@ -53,7 +51,7 @@ test("edits a customer's price bands and records why in the history", async ({ p
 
   const row = priceListRow(page, code);
   await expect(row).toContainText("from 1,000: $1.50");
-  const dialog = await openDialog(row, `Edit prices for ${partNo}`, `Edit prices for ${partNo}`);
+  const dialog = await editPrices(row, partNo);
   await expect(dialog.getByLabel("From quantity, band 2")).toHaveValue("1000");
 
   // A reason is required before the prices can be saved.
@@ -73,11 +71,11 @@ test("edits a customer's price bands and records why in the history", async ({ p
   await says(row, "from 1,000: $1.35", "from 5,000: $1.20");
 
   // Each changed band is in the history with the reason.
-  const changed = changes(page, "ZZ annual review");
+  const changed = rowWith(page, "ZZ annual review");
   await expect(changed).toHaveCount(2);
   await says(changed.filter({ hasText: "1,000" }), "1.50", "1.35");
   await expect(changed.filter({ hasText: "5,000" })).toContainText("1.20");
-  await expect(changes(page, "ZZ first prices")).toHaveCount(2);
+  await expect(rowWith(page, "ZZ first prices")).toHaveCount(2);
 });
 
 test("finds a price list by what the customer calls the part, with the customer's name", async ({
@@ -99,7 +97,7 @@ test("edits prices from the customer's record", async ({ page, rpc }) => {
 
   const row = priceListRow(page, code);
   await expect(row).toContainText("from 0: $2.00");
-  const dialog = await openDialog(row, `Edit prices for ${partNo}`, `Edit prices for ${partNo}`);
+  const dialog = await editPrices(row, partNo);
   await press(dialog, "Remove band 2");
   await dialog.getByLabel("Live").uncheck();
   await dialog.getByLabel("Reason").fill("ZZ single price");
@@ -108,7 +106,7 @@ test("edits prices from the customer's record", async ({ page, rpc }) => {
   // The tab lists inactive lists too.
   await expect(row).not.toContainText("from 1,000");
   await expect(row).toContainText("Inactive");
-  await expect(changes(page, "ZZ single price")).toHaveCount(1);
+  await expect(rowWith(page, "ZZ single price")).toHaveCount(1);
 });
 
 test("on a phone a price list's buttons fit on the screen", async ({ page, rpc }) => {
@@ -139,7 +137,7 @@ test("on a phone the prices fit the screen, and the exported file keeps every co
     await openPrices(page, code);
     const row = priceListRow(page, code);
     await says(row, /from 1,000: \$1\.50+ \(\$1\.650* from 06\/01\/98\)/, `ZZ Prices ${code}`);
-    await expect(changes(page, "ZZ first prices").first()).toBeVisible();
+    await expect(rowWith(page, "ZZ first prices").first()).toBeVisible();
     // Neither list has anything off to the side.
     for (const table of await page.getByRole("table").all()) {
       expect(
@@ -147,10 +145,11 @@ test("on a phone the prices fit the screen, and the exported file keeps every co
       ).toBeLessThanOrEqual(0);
     }
 
-    const saving = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export CSV" }).first().click();
-    const file = await readFile(await (await saving).path(), "utf8");
-    contains(file, "Customer code,Customer,Part,Customer part,Deliver to", partNo);
+    const { text } = await savedFile(
+      page,
+      page.getByRole("button", { name: "Export CSV" }).first(),
+    );
+    contains(text, "Customer code,Customer,Part,Customer part,Deliver to", partNo);
   } finally {
     await rpc.undoPriceIncrease({ id });
   }
@@ -175,13 +174,13 @@ test("shows a lot's price per piece to 5 decimals and keeps it exact when anothe
   await openPrices(page, code);
   const row = priceListRow(page, code);
   await expect(row).toContainText("from 0: $0.13333 ·");
-  const dialog = await openDialog(row, `Edit prices for ${partNo}`, `Edit prices for ${partNo}`);
+  const dialog = await editPrices(row, partNo);
   await expect(dialog.getByLabel("Price each, band 1")).toHaveValue("0.13333");
   await fillIn(dialog, { "Price each, band 2": "0.11", Reason: "ZZ larger lots" });
   await closeWith(dialog, "Save prices");
 
   // Only the band typed over changed.
-  await expect(changes(page, "ZZ larger lots")).toHaveCount(1);
+  await expect(rowWith(page, "ZZ larger lots")).toHaveCount(1);
   const [list] = await rpc.listCustomerPrices({ customerCode: code });
   expect(list?.bands).toMatchObject([
     { fromQty: 0, priceEach: 0.13333333 },

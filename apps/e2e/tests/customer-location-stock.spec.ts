@@ -1,28 +1,10 @@
 import type { Page } from "@playwright/test";
-import { expect, type Rpc, test } from "./fixtures.ts";
-import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { expect, test } from "./fixtures.ts";
+import { addStock, closeWith, orderedItem } from "./records.ts";
 import { fillIn, openPage, press, rowWith } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 test.describe.configure({ timeout: 120_000 });
-
-/** A ZZ customer with one finished part (from an order of an approved spec), 30 in stock. */
-async function customerWithStock(rpc: Rpc) {
-  const code = testCode("CL");
-  await rpc.createCustomer({ code, name: `ZZ Site ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ customer site carton",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const created = await orderItem(rpc, spec.specNo, 500, { price: 1.5, dueIn: 10 });
-  const { partId, partNo } = created.line;
-  for (const quantity of [10, 20]) {
-    await rpc.adjustStock({ partId, quantityDelta: quantity, reasonText: "ZZ e2e opening stock" });
-  }
-  return { code, partId, partNo };
-}
 
 /** Wait for a client-rendered list: nothing is busy any more. */
 async function settled(page: Page) {
@@ -33,7 +15,8 @@ test("sets up a customer site, moves the customer's stock there and lists it by 
   page,
   rpc,
 }) => {
-  const { code, partNo } = await customerWithStock(rpc);
+  const { code, partId, partNo } = await orderedItem(rpc, "ZZ Site");
+  for (const quantity of [10, 20]) await addStock(rpc, partId, quantity);
   const site = testCode("ST", 10);
 
   // Setup: a location at the customer's own site.

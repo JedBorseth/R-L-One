@@ -53,6 +53,7 @@ export async function shippedJob(
     quantity,
     more,
   );
+  if (invoiceNo === null) throw new Error("the shipment raised no invoice");
   return { ...job, despatchNo, invoiceNo, bolLineId: lines[0]!.id };
 }
 

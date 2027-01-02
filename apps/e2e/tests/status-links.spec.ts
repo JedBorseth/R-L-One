@@ -1,27 +1,23 @@
+import type { Page } from "@playwright/test";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { customerNamed, priceAndApprove } from "./records.ts";
-import { openDialog, press, says } from "./screen.ts";
+import { orderedItem } from "./records.ts";
+import { openDialog, panelNamed, press, says } from "./screen.ts";
+import { shipLine } from "./shipping-helpers.ts";
 
 /** A ZZ customer and an order for 1,000 at 1.25 with a PO, due in three weeks. */
-async function newOrder(rpc: Rpc) {
-  const code = await customerNamed(rpc, "ZZ Status");
-  const spec = await rpc.createSpec({
-    customerCode: code,
+const newOrder = (rpc: Rpc) =>
+  orderedItem(rpc, "ZZ Status", {
     description: "ZZ status carton",
     customerRef: "ZZ-PART-77",
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 1000, priceEach: 1.25 }]);
-  const dueOn = businessDaysFromToday(21);
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
     price: 1.25,
-    dueOn,
+    breaks: [{ quantity: 1000, priceEach: 1.25 }],
     customerPo: "ZZ-PO-77",
+    dueIn: 21,
   });
-  return { code, orderNo: created.order.orderNo, dueOn };
-}
+
+/** The panel of a customer or an order that makes its status links. */
+const linksPanel = (page: Page) => panelNamed(page, "Customer status link");
 
 test("staff send a customer a status link, and revoking it closes the page", async ({
   page,
@@ -30,9 +26,7 @@ test("staff send a customer a status link, and revoking it closes the page", asy
 }) => {
   const { orderNo } = await newOrder(rpc);
   await page.goto(`/orders/${orderNo}`);
-  const panel = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
+  const panel = linksPanel(page);
   await expect(panel.getByText("No links yet")).toBeVisible();
 
   const dialog = await openDialog(panel, "New link");
@@ -131,23 +125,17 @@ test("the order is in the page's HTML: it shows without JavaScript, which counts
 });
 
 test("the status page lists a line's call-offs with their dates", async ({ page, rpc }) => {
-  const { orderNo } = await newOrder(rpc);
-  const order = await rpc.getSalesOrder({ orderNo });
-  const line = order.lines[0];
-  if (line === undefined) throw new Error("the order has no line");
+  const { code, orderNo, lineId, woNo } = await newOrder(rpc);
   await rpc.setCallOffs({
-    lineId: line.id,
+    lineId,
     callOffs: [
       { dueOn: businessDaysFromToday(5), quantity: 300, reference: "ZZREL-1" },
       { dueOn: businessDaysFromToday(35), quantity: 300, reference: "ZZREL-2" },
       { dueOn: businessDaysFromToday(65), quantity: 300, reference: "ZZREL-3" },
     ],
   });
-  await rpc.bookToStock({ woNo: line.worksOrderNo, quantity: 600 });
-  await rpc.createDespatch({
-    customerCode: order.customerCode,
-    lines: [{ salesOrderLineId: line.id, quantity: 300 }],
-  });
+  await rpc.bookToStock({ woNo, quantity: 600 });
+  await shipLine(rpc, code, lineId, 300);
   const { token } = await rpc.createStatusLink({ orderNo });
 
   await page.goto(`/s/${token}`);
@@ -164,11 +152,9 @@ test("the status page lists a line's call-offs with their dates", async ({ page,
 });
 
 test("a customer link can be made to never expire", async ({ page, rpc }) => {
-  const first = await newOrder(rpc);
-  await page.goto(`/customers/${first.code}?tab=details`);
-  const panel = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
+  const { code } = await newOrder(rpc);
+  await page.goto(`/customers/${code}?tab=details`);
+  const panel = linksPanel(page);
   const dialog = await openDialog(panel, "New link");
   await expect(dialog).toContainText("this customer's open orders");
   await dialog.getByRole("combobox").click();
@@ -189,9 +175,7 @@ test("a lost link is replaced: the old one stops working and the new one can be 
 
   // A just-made link says this is the one time to copy it.
   await page.goto(`/customers/${code}?tab=details`);
-  const customerPanel = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
+  const customerPanel = linksPanel(page);
   let dialog = await openDialog(customerPanel, "New link");
   await press(dialog, "Create link");
   await says(dialog.getByRole("note"), "This is the only time the full link is shown");
@@ -201,9 +185,7 @@ test("a lost link is replaced: the old one stops working and the new one can be 
 
   // The order's link was made elsewhere and never copied: replace it.
   await page.goto(`/orders/${orderNo}`);
-  const panel = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
+  const panel = linksPanel(page);
   const links = panel.getByRole("list", { name: "Status links" });
   await expect(links.getByRole("listitem")).toHaveCount(1);
   await expect(links).toContainText(`/s/${oldToken.slice(0, 6)}`);

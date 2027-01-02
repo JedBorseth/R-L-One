@@ -1,24 +1,18 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { orderedItem, orderItem } from "./records.ts";
 import { press, rowWith, says } from "./screen.ts";
+import { testCode } from "./test-codes.ts";
 
-/** A customer with one approved spec and one open order line due a week ago. */
-async function lateOrder(rpc: Rpc, customerPo?: string) {
-  const code = await customerNamed(rpc, "ZZ Orders");
-  const spec = await rpc.createSpec({
-    customerCode: code,
+/** A customer with one approved item and one open order line due a week ago. */
+const lateOrder = async (rpc: Rpc, customerPo = testCode("PO", 10)) => ({
+  customerPo,
+  ...(await orderedItem(rpc, "ZZ Orders", {
     description: "ZZ test carton",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const created = await orderItem(rpc, spec.specNo, 1000, {
-    price: 1.5,
-    customerPo: customerPo ?? `ZZPO-${code}`,
     dueIn: -7,
-  });
-  return { code, specNo: spec.specNo, orderNo: created.order.orderNo };
-}
+    customerPo,
+  })),
+});
 
 async function openOrderBook(page: Page) {
   await page.goto("/orders");
@@ -27,18 +21,18 @@ async function openOrderBook(page: Page) {
 }
 
 test("the order book lists an open order and opens it", async ({ page, rpc }) => {
-  const { code, orderNo } = await lateOrder(rpc);
+  const { code, orderNo, customerPo } = await lateOrder(rpc);
   await openOrderBook(page);
 
   await page.getByRole("textbox", { name: "Search" }).fill(code);
   const row = rowWith(page, String(orderNo));
   await expect(row).toBeVisible();
-  await says(row, `ZZPO-${code}`, "Late", "7 days late", "$1,500.00");
+  await says(row, customerPo, "Late", "7 days late", "$1,500.00");
 
   await row.click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
   await expect(page.getByRole("heading", { level: 1 })).toContainText(String(orderNo));
-  await expect(page.getByText(`PO ZZPO-${code}`)).toBeVisible();
+  await expect(page.getByText(`PO ${customerPo}`)).toBeVisible();
   const line = rowWith(page, "ZZ test carton");
   await says(line, "1,000", "Late");
   await expect(page.getByText("Nothing has shipped on this order yet.")).toBeVisible();
@@ -95,7 +89,7 @@ test("Orders this month opens the orders it counts, cancelled ones left out", as
 }) => {
   const { code, specNo, orderNo } = await lateOrder(rpc);
   const cancelled = await orderItem(rpc, specNo, 100, { price: 1.5, dueIn: 5 });
-  await rpc.cancelSalesOrder({ orderNo: cancelled.order.orderNo });
+  await rpc.cancelSalesOrder({ orderNo: cancelled.orderNo });
   const row = (no: number) => rowWith(page, String(no));
 
   await openOrderBook(page);
@@ -109,12 +103,12 @@ test("Orders this month opens the orders it counts, cancelled ones left out", as
   const search = page.getByRole("textbox", { name: "Search" });
   await search.fill(code);
   await expect(row(orderNo)).toBeVisible();
-  await expect(row(cancelled.order.orderNo)).toHaveCount(0);
+  await expect(row(cancelled.orderNo)).toHaveCount(0);
   await expect(page.getByTestId("list-count")).toHaveText("1 order");
 
   // The cancelled one is a tab away.
   await page.getByRole("tab", { name: "All orders" }).click();
-  await expect(row(cancelled.order.orderNo)).toContainText("Cancelled");
+  await expect(row(cancelled.orderNo)).toContainText("Cancelled");
   await expect(row(orderNo)).toBeVisible();
 });
 
@@ -145,10 +139,8 @@ test("an order steps to the next and previous one in the list as it was searched
   rpc,
 }) => {
   const { code, specNo, orderNo } = await lateOrder(rpc);
-  const again = async () =>
-    (await orderItem(rpc, specNo, 1000, { price: 1.5, dueIn: 5 })).order.orderNo;
-  const second = await again();
-  const third = await again();
+  const { orderNo: second } = await orderItem(rpc, specNo, 1000);
+  const { orderNo: third } = await orderItem(rpc, specNo, 1000);
 
   await page.goto(`/orders?q=${code}&sort=orderNo`);
   await rowWith(page, String(second)).click();

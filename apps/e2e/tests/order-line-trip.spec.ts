@@ -1,6 +1,6 @@
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
-import { newJob, testCode } from "./print-helpers.ts";
+import { newJob } from "./print-helpers.ts";
 import { choose, pickAction, press, rowWith, says, shows } from "./screen.ts";
 
 // Wide enough for the line's Trip column: a narrower screen leaves it out.
@@ -10,31 +10,20 @@ test.describe.configure({ timeout: 180_000 });
 test("an order line shows its planned trip, and a new due date takes it off", async ({
   page,
   rpc,
+  newTruck,
 }) => {
-  const job = await newJob(rpc);
+  const { orderNo, lineId } = await newJob(rpc);
   const due = businessDaysFromToday(10);
   const newDue = businessDaysFromToday(17);
-  const truckCode = testCode().slice(0, 8);
-  await rpc.saveTruck({
-    code: truckCode,
-    name: `ZZ Truck ${truckCode}`,
-    floorSpots: 10,
-    maxWeightLb: 10_000,
-  });
-  const trip = await rpc.createTrip({
-    tripDate: due,
-    truckCode,
-  });
-  const label = `RT-${trip.tripNo}`;
+  const { truckCode } = await newTruck();
+  const { tripNo } = await rpc.createTrip({ tripDate: due, truckCode });
+  const label = `RT-${tripNo}`;
 
   try {
-    const order = await rpc.getSalesOrder({ orderNo: job.orderNo });
-    const lineId = order.lines[0]?.id;
-    if (lineId === undefined) throw new Error("the order has no line");
-    await rpc.planOrderLines({ tripNo: trip.tripNo, salesOrderLineIds: [lineId] });
+    await rpc.planOrderLines({ tripNo, salesOrderLineIds: [lineId] });
 
     // The line names its trip and the trip's day, linked to the trips board.
-    await page.goto(`/orders/${job.orderNo}`);
+    await page.goto(`/orders/${orderNo}`);
     const line = rowWith(page, "ZZ printed carton");
     await expect(line).toContainText(`Planned on ${label}, ${shownDate(due)}`);
     await expect(line.getByRole("link", { name: label })).toBeVisible();
@@ -59,7 +48,6 @@ test("an order line shows its planned trip, and a new due date takes it off", as
     await expect(line).not.toContainText("Planned on");
     await says(page.getByRole("list", { name: "Line changes" }), `Taken off ${label}`);
   } finally {
-    await rpc.deleteTrip({ tripNo: trip.tripNo });
-    await rpc.setTruckActive({ code: truckCode, active: false });
+    await rpc.deleteTrip({ tripNo });
   }
 });

@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { manualInvoice } from "./invoice-helpers.ts";
 import { testCode } from "./print-helpers.ts";
 import { customerNamed } from "./records.ts";
 import { rowWith } from "./screen.ts";
@@ -13,17 +14,11 @@ test("a part's Invoices button lists the invoices with a line for it", async ({ 
   const code = await customerNamed(rpc, "ZZ Part Buyer");
   const partNo = `ZZ-${testCode()}`;
   const part = await rpc.createPart({ kind: "other", partNo, description: "ZZ invoiced shipper" });
-  const withPart = await rpc.createManualInvoice({
-    customerCode: code,
+  const withPart = await manualInvoice(rpc, code, [
     // A part with no cost of its own needs one on the line.
-    lines: [
-      { partId: part.id, description: "ZZ invoiced shipper", quantity: 10, price: 3, costPrice: 1 },
-    ],
-  });
-  const without = await rpc.createManualInvoice({
-    customerCode: code,
-    lines: [{ description: "ZZ something else", quantity: 1, price: 5 }],
-  });
+    { partId: part.id, description: "ZZ invoiced shipper", quantity: 10, price: 3, costPrice: 1 },
+  ]);
+  const without = await manualInvoice(rpc, code);
 
   await page.goto(`/stock/${part.id}`);
   // The page's own button, not the sidebar's Invoices.

@@ -1,24 +1,11 @@
-import { readFile } from "node:fs/promises";
-import type { Page } from "@playwright/test";
 import { addDays, businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, testCode } from "./print-helpers.ts";
-import { contains, openPage, press, rowWith, says } from "./screen.ts";
+import { contains, openPage, press, rowWith, savedFile, says } from "./screen.ts";
 
 // Several RPCs and five screens; a cold dev server compiles each on its first visit.
 test.describe.configure({ timeout: 180_000 });
-
-/** Presses Download CSV and returns the file's name and text. */
-async function downloadCsv(page: Page) {
-  const download = page.waitForEvent("download");
-  await press(page, "Download CSV");
-  const file = await download;
-  return {
-    name: file.suggestedFilename(),
-    text: await readFile((await file.path()) ?? "", "utf8"),
-  };
-}
 
 test("outstanding order reports print and export, with routing and customer totals", async ({
   page,
@@ -26,10 +13,11 @@ test("outstanding order reports print and export, with routing and customer tota
 }) => {
   const job = await newJob(rpc);
 
-  await page.goto(
+  await openPage(
+    page,
     `/reports/outstanding-orders?customerFrom=${job.code}&customerTo=${job.code}&routing=true`,
+    "Outstanding orders",
   );
-  await expect(page.getByRole("heading", { name: "Outstanding orders", level: 1 })).toBeVisible();
   const row = rowWith(page, `PO-${job.code}`);
   await expect(row).toBeVisible();
   await says(row, `ZZ Print ${job.code}`, "1,000", `10 ${job.machineCode}`);
@@ -39,7 +27,7 @@ test("outstanding order reports print and export, with routing and customer tota
   expect(pdf.fileName).toMatch(/^outstanding-orders-\d{4}-\d{2}-\d{2}\.pdf$/);
   contains(pdf.text, "Outstanding orders", `PO-${job.code}`, `${job.orderNo}/1`, "1,000");
   await page.keyboard.press("Escape");
-  const csv = await downloadCsv(page);
+  const csv = await savedFile(page, "Download CSV");
   expect(csv.name).toMatch(/^outstanding-orders-\d{4}-\d{2}-\d{2}\.csv$/);
   expect(csv.text).toContain("Due,Ordered,Customer PO,Order,Customer,Customer name,Item");
   expect(csv.text).toContain(`,PO-${job.code},${job.orderNo}/1,${job.code},ZZ Print ${job.code},`);
@@ -96,12 +84,13 @@ test("the PO order book takes acknowledgements and expected values; PO reports e
   await expect(page.getByRole("checkbox", { name: `Acknowledged ${line}` })).toBeChecked();
   await expect(page.getByRole("textbox", { name: `Expected value ${line}` })).toHaveValue("180");
 
-  await page.goto(`/reports/outstanding-purchase-orders?supplier=${supplier}`);
-  await expect(
-    page.getByRole("heading", { name: "Outstanding purchase orders", level: 1 }),
-  ).toBeVisible();
+  await openPage(
+    page,
+    `/reports/outstanding-purchase-orders?supplier=${supplier}`,
+    "Outstanding purchase orders",
+  );
   await expect(rowWith(page, line)).toContainText("ZZ corner boards");
-  const csv = await downloadCsv(page);
+  const csv = await savedFile(page, "Download CSV");
   expect(csv.name).toMatch(/^outstanding-purchase-orders-\d{4}-\d{2}-\d{2}\.csv$/);
   expect(csv.text).toContain(`${line},${supplier},ZZ Order Book ${supplier}`);
 
@@ -139,7 +128,7 @@ test("orders due analysis sums what is due by machine and lists the deliveries b
   await expect(
     page.getByRole("heading", { name: new RegExp(`Deliveries due · ${job.code}`) }),
   ).toBeVisible();
-  const csv = await downloadCsv(page);
+  const csv = await savedFile(page, "Download CSV");
   expect(csv.name).toMatch(/^orders-due-\d{4}-\d{2}-\d{2}\.csv$/);
   expect(csv.text).toContain(`,${job.orderNo}/1,${job.code},ZZ Print ${job.code},PO-${job.code},`);
 });

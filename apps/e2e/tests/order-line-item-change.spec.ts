@@ -1,20 +1,10 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { CARTON, orderedItem } from "./records.ts";
 import { openDialog, pickAction, press, rowWith } from "./screen.ts";
 
 /** A customer's approved box, ordered with a job: the box was drawn 18 5/16" long. */
-async function orderedBox(rpc: Rpc) {
-  const code = await customerNamed(rpc, "ZZ Item change");
-  const spec = await rpc.createSpec({ customerCode: code, description: "ZZ test RSC", ...CARTON });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const created = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
-  return {
-    code,
-    specNo: spec.specNo,
-    orderNo: created.order.orderNo,
-    woNo: created.line.worksOrderNo!,
-  };
-}
+const orderedBox = (rpc: Rpc) =>
+  orderedItem(rpc, "ZZ Item change", { description: "ZZ test RSC", ...CARTON });
 
 test("puts a line on the corrected version, and offers its job sheet", async ({ page, rpc }) => {
   const { specNo, orderNo, woNo } = await orderedBox(rpc);

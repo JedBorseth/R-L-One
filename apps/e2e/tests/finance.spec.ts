@@ -1,4 +1,3 @@
-import * as NodeFs from "node:fs/promises";
 import { addDays, businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { issue, manualInvoice } from "./invoice-helpers.ts";
@@ -13,6 +12,7 @@ import {
   openPage,
   press,
   rowWith,
+  savedFile,
   says,
 } from "./screen.ts";
 
@@ -64,13 +64,10 @@ test("downloads the invoice lines as a CSV file", async ({ page, rpc }) => {
   await expect(page.getByRole("heading", { name: "Invoice export" })).toBeVisible();
   // Enabled once the page has hydrated: the file is made in the browser.
   await expect(page.getByRole("button", { name: "Download CSV" })).toBeEnabled();
-  const downloading = page.waitForEvent("download");
-  await press(page, "Download CSV");
-  const download = await downloading;
-  expect(download.suggestedFilename()).toMatch(/^invoice-lines-.*\.csv$/);
-  const csv = await NodeFs.readFile(await download.path(), "utf8");
-  expect(csv).toContain("Invoice No,Type,Status,Invoice Date");
-  const row = csv.split("\r\n").find((line) => line.startsWith(`${invoiceNo},`));
+  const { name, text, lines } = await savedFile(page, "Download CSV");
+  expect(name).toMatch(/^invoice-lines-.*\.csv$/);
+  expect(text).toContain("Invoice No,Type,Status,Invoice Date");
+  const row = lines.find((line) => line.startsWith(`${invoiceNo},`));
   contains(row, code, "ZZ finance boxes", "ZZ-PO-OLD");
 });
 

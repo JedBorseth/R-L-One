@@ -1,9 +1,9 @@
-import { readFile } from "node:fs/promises";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, testCode } from "./print-helpers.ts";
-import { contains, press, rowWith, says } from "./screen.ts";
+import { orderItem } from "./records.ts";
+import { contains, press, rowWith, savedFile, says } from "./screen.ts";
 
 // Wide enough for every column: a narrower screen leaves Customer ref out first.
 test.use({ viewport: { width: 1920, height: 1080 } });
@@ -32,10 +32,7 @@ test("the delivery schedule shows what the customer calls the item, on screen, p
   await expect(cell).toBeVisible();
 
   // The CSV keeps every column, whatever the screen had room for.
-  const saved = page.waitForEvent("download");
-  await press(page, "Download CSV");
-  const csv = (await readFile((await (await saved).path()) ?? "", "utf8")).replace(/^\uFEFF/, "");
-  const lines = csv.trimEnd().split(/\r?\n/);
+  const { lines } = await savedFile(page, "Download CSV");
   expect(lines[0]).toContain(",Customer PO,Customer ref,Item,");
   expect(lines.filter((line) => line.includes(`,PO-${code},${customerRef},`))).toHaveLength(1);
 
@@ -52,23 +49,17 @@ test("the delivery schedule and By day open with overdue orders first, marked an
 }) => {
   const { specNo } = await newJob(rpc);
   const due = businessDaysFromToday(-60);
-  const { order } = await rpc.createOrderFromSpec({
-    specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: due,
-    customerPo: `LATE-${specNo}`,
-  });
+  const { orderNo } = await orderItem(rpc, specNo, 1000, { dueOn: due });
 
   await page.goto("/trips/schedule");
-  const row = rowWith(page.getByRole("table", { name: "Delivery schedule" }), `${order.orderNo}/1`);
+  const row = rowWith(page.getByRole("table", { name: "Delivery schedule" }), `${orderNo}/1`);
   await says(row, shownDate(due), "Overdue", "ZZ printed carton");
   await page.getByRole("checkbox", { name: "Overdue too" }).click();
   await expect(row).toHaveCount(0);
 
   await page.goto("/trips/by-day");
   const table = page.getByRole("table", { name: "Delivery schedule by day" });
-  const late = rowWith(table, `${order.orderNo}/1`);
+  const late = rowWith(table, `${orderNo}/1`);
   await says(late, "ZZ printed carton", "Overdue");
   await expect(table.getByText(/^Overdue: due before/)).toBeVisible();
 });

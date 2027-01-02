@@ -4,7 +4,17 @@ import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob, stubPrint } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
-import { choose, contains, fillIn, isRefused, openDialog, press, rowWith, says } from "./screen.ts";
+import {
+  choose,
+  contains,
+  fillIn,
+  isRefused,
+  openDialog,
+  panelNamed,
+  press,
+  rowWith,
+  says,
+} from "./screen.ts";
 import { linesToShip, readyToShip, shipLine, shippedJob, zeroRate } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -65,9 +75,8 @@ test("adds and corrects an order's charges without adding a line", async ({ page
   await addCode(rpc, "charge_type", item, `ZZ die ${item}`, { price: 85 });
   await page.goto(`/orders/${orderNo}`);
   // A cold dev server compiles the order page on first load.
-  const heading = page.getByRole("heading", { name: "Charges", exact: true });
-  await expect(heading).toBeVisible();
-  const panel = page.locator("section").filter({ has: heading });
+  const panel = panelNamed(page, "Charges", { exact: true });
+  await expect(panel).toBeVisible();
   await expect(panel).toContainText("No extra charges.");
 
   let dialog = await openDialog(panel, "Edit charges", `Charges on order ${orderNo}`);
