@@ -5,29 +5,23 @@ import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
 import { EmailLinks } from "../src/mail/EmailLinks.ts";
-import {
-  loggingMailer,
-  Mailer,
-  type MailerService,
-  type MailMessage,
-  NOT_SET_UP,
-} from "../src/mail/Mailer.ts";
-import { Sequences, StockLedger } from "../src/shared/index.ts";
+import { type MailMessage, NOT_SET_UP } from "../src/mail/Mailer.ts";
+import { attach, standInMailer } from "./office-records.ts";
+import { intoStock, issuedInvoice, newItem, salesOrder, shipLines } from "./records.ts";
 import {
   asRoles,
-  decodeIds,
   fixtures,
   insert,
   layer,
   orderEntry,
   refusedAs,
   rpc,
-  sql,
   testLayer,
   testUser,
   update,
   zz,
 } from "./support.ts";
+import { handedOver } from "./transport-records.ts";
 
 /**
  * Documents emailed by staff (docs/email.md, "Documents staff email"): who each is offered to,
@@ -35,29 +29,7 @@ import {
  * that stands in for a file too big to attach.
  */
 
-// A stand-in mailer: each test sets what it does (no network).
-let mailer: MailerService = loggingMailer;
-const TestMailer = Layer.succeed(Mailer, {
-  send: (message: MailMessage) => Effect.suspend(() => mailer.send(message)),
-});
-
-/** A mailer that takes every message and keeps it in `sent`. */
-const capturing = () => {
-  const sent: Array<MailMessage> = [];
-  mailer = {
-    send: (message) =>
-      Effect.sync(() => {
-        sent.push(message);
-        return { outcome: "sent", sentTo: [...message.to], withheld: [], detail: "" } as const;
-      }),
-  };
-  return sent;
-};
-const reset = Effect.ensuring(
-  Effect.sync(() => {
-    mailer = loggingMailer;
-  }),
-);
+const { layer: TestMailer, capturing, reset } = standInMailer();
 
 const PDF = new TextEncoder().encode("%PDF-1.7 ZZ");
 const SITE = "https://zz.example.com";
@@ -69,50 +41,23 @@ const message = {
 
 /** An order for 10 by ZZ Olga at a ZZ customer, shipped as a pickup; its invoice is pending. */
 const shipped = Effect.gen(function* () {
-  const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
-  const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
-  yield* sql`
-    UPDATE customers SET email = 'zz.office@example.com; zz.ap@example.com'
-    WHERE code = ${customerCode}
-  `;
-  const contacts = yield* sql`
-    INSERT INTO contacts (customer_code, forename, surname, email)
-    VALUES (${customerCode}, 'ZZ Olga', 'Orders', 'zz.olga@example.com'),
-           (${customerCode}, 'ZZ Ann', 'Accounts', 'zz.ann@example.com')
-    RETURNING id
-  `.pipe(Effect.flatMap(decodeIds));
-  const { specVersionId } = yield* fixtures.spec(customerCode);
-  const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-  const orderNo = yield* (yield* Sequences).next("sales_order");
-  yield* sql`
-    INSERT INTO sales_orders (order_no, customer_code, contact_id, created_by)
-    VALUES (${orderNo}, ${customerCode}, ${contacts[0]!.id}, ${yield* orderEntry})
-  `;
-  const [line] = yield* sql`
-    INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
-    VALUES (${orderNo}, 1, ${partId}, 'sales_only', 10, 2, '2026-12-01')
-    RETURNING id
-  `.pipe(Effect.flatMap(decodeIds));
-  yield* (yield* StockLedger).receive({
-    type: "production_receipt",
-    partId,
-    quantity: 10,
-    unitCost: 1,
-    reference: "ZZ test stock",
+  const { customerCode, partId } = yield* newItem({
+    customer: { email: "zz.office@example.com; zz.ap@example.com" },
   });
-  const bol = yield* rpc.createDespatch({
-    customerCode: customerCode as CustomerCode,
-    deliveryMethod: "pickup",
-    lines: [{ salesOrderLineId: line!.id, quantity: 10 }],
-  });
-  return {
-    customerCode: customerCode as CustomerCode,
-    orderNo,
-    despatchNo: bol.despatchNo,
-    invoiceNo: bol.invoiceNo!,
-    accountsContactId: contacts[1]!.id,
-  };
-}).pipe(Effect.orDie);
+  const olga = { forename: "ZZ Olga", surname: "Orders", email: "zz.olga@example.com" };
+  const contactId = yield* insert("contacts", { customerCode, ...olga });
+  const ann = { forename: "ZZ Ann", surname: "Accounts", email: "zz.ann@example.com" };
+  const accountsContactId = yield* insert("contacts", { customerCode, ...ann });
+  const { orderNo, lineId } = yield* salesOrder(
+    customerCode,
+    [{ partId, quantity: 10, price: 2, orderType: "sales_only" }],
+    { contactId, createdBy: yield* orderEntry },
+  );
+  yield* intoStock(partId, 10);
+  const bol = yield* shipLines(customerCode, [[lineId, 10]], { deliveryMethod: "pickup" });
+  const { despatchNo } = bol;
+  return { customerCode, orderNo, despatchNo, invoiceNo: bol.invoiceNo!, accountsContactId };
+});
 
 layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { timeout: 60_000 })(
   "documents staff email",
@@ -162,25 +107,23 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
             withSignedBol: withSignedBol ? [invoiceNo] : [],
             site: SITE,
           });
-        const refused = (withSignedBol: boolean) =>
-          email(withSignedBol).pipe(
-            Effect.flip,
-            Effect.map((e) => e._tag),
-          );
+        const refused = refusedAs("InvalidState");
 
-        expect(yield* refused(false), "a draft").toBe("InvalidState");
+        // A draft; then issued, with no signed BOL to go with it.
+        yield* email(false).pipe(refused);
         yield* rpc.issueInvoices({ invoiceNos: [invoiceNo] });
-        expect(yield* refused(true), "no signed BOL to go with it").toBe("InvalidState");
+        yield* email(true).pipe(refused);
 
+        // The customer wants the signed BOL: not before it is there, and not without it after.
         yield* update("customers", { code: customerCode }, { signedBolRequired: true });
-        expect(yield* refused(false), "the customer wants the signed BOL").toBe("InvalidState");
+        yield* email(false).pipe(refused);
         yield* rpc.uploadProofOfDelivery({
           despatchNo,
           fileName: "zz-signed.pdf",
           contentType: "application/pdf",
           data: PDF,
         });
-        expect(yield* refused(false), "still without it").toBe("InvalidState");
+        yield* email(false).pipe(refused);
         expect(sent).toEqual([]);
 
         yield* email(true);
@@ -192,26 +135,20 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
             subject: "ZZ subject",
             text: "ZZ words",
             attachments: [
-              {
-                name: "PO-ZZ - Invoice.pdf",
-                contentType: "application/pdf",
-                content: PDF,
-              },
+              { name: "PO-ZZ - Invoice.pdf", contentType: "application/pdf", content: PDF },
             ],
           },
         ]);
-        const { emails } = yield* rpc.getDocumentEmailing({
-          document: "invoice",
-          numbers: [invoiceNo],
-        });
-        expect(emails).toHaveLength(1);
-        expect(emails[0]).toMatchObject({
-          outcome: "sent",
-          recipients: ["zz.buyer@example.com"],
-          cc: [testUser.email],
-          attachments: ["PO-ZZ - Invoice.pdf"],
-          sentByName: testUser.name,
-        });
+        const invoice = { document: "invoice", numbers: [invoiceNo] } as const;
+        expect((yield* rpc.getDocumentEmailing(invoice)).emails).toMatchObject([
+          {
+            outcome: "sent",
+            recipients: ["zz.buyer@example.com"],
+            cc: [testUser.email],
+            attachments: ["PO-ZZ - Invoice.pdf"],
+            sentByName: testUser.name,
+          },
+        ]);
         // It counts as sent, without anybody marking it.
         expect(yield* rpc.getInvoice({ invoiceNo })).toMatchObject({
           notSent: false,
@@ -246,15 +183,10 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
       function* () {
         const { customerCode, orderNo } = yield* shipped;
         const theirs = yield* shipped;
-        const [pat] = yield* sql`
-          INSERT INTO contacts (customer_code, surname, email)
-          VALUES (${customerCode}, 'ZZ Pat', 'zz.pat@example.com') RETURNING id
-        `.pipe(Effect.flatMap(decodeIds));
-        const cancelledNo = yield* (yield* Sequences).next("sales_order");
-        yield* sql`
-          INSERT INTO sales_orders (order_no, customer_code, contact_id, status, created_by)
-          VALUES (${cancelledNo}, ${customerCode}, ${pat!.id}, 'cancelled', ${yield* orderEntry})
-        `;
+        const pat = { customerCode, surname: "ZZ Pat", email: "zz.pat@example.com" };
+        const contactId = yield* insert("contacts", pat);
+        const cancelled = { contactId, status: "cancelled", createdBy: yield* orderEntry };
+        const { orderNo: cancelledNo } = yield* salesOrder(customerCode, [], cancelled);
         const orderNos = [cancelledNo, orderNo];
         // Nobody is marked for them: whoever placed any of the orders.
         const { recipients } = yield* rpc.getDocumentEmailing({
@@ -287,10 +219,8 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
       "emails a PO with the files picked, records the send and locks the PO",
       function* () {
         const supplierCode = yield* fixtures.supplier();
-        yield* sql`
-          UPDATE suppliers SET email = 'zz.info@example.com', po_email = 'zz.pos@example.com'
-          WHERE code = ${supplierCode}
-        `;
+        const emails = { email: "zz.info@example.com", poEmail: "zz.pos@example.com" };
+        yield* update("suppliers", { code: supplierCode }, emails);
         const { poNo } = yield* rpc.createPurchaseOrder({
           type: "sundry",
           supplierCode,
@@ -309,18 +239,16 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
         expect(yield* offered).toEqual(["zz.desk@example.com"]);
 
         // Two approved revisions of one drawing (the first is old), and a file of our own.
-        const files = yield* sql`
-          INSERT INTO attachments (po_no, file_name, content_type, size_bytes, content, drawing,
-                                   revision, uploaded_at, approved_at, approved_by)
-          VALUES (${poNo}, 'zz-rev1.dxf', 'image/vnd.dxf', 4, ${new Uint8Array([1, 1, 1, 1])},
-                  'cad', '1', now() - interval '3 days', now() - interval '3 days', ${testUser.id}),
-                 (${poNo}, 'zz-rev2.dxf', 'image/vnd.dxf', 4, ${new Uint8Array([2, 2, 2, 2])},
-                  'cad', '2', now() - interval '2 days', now() - interval '2 days', ${testUser.id}),
-                 (${poNo}, 'zz-ours.txt', 'text/plain', 4, ${new Uint8Array([3, 3, 3, 3])},
-                  NULL, '', now(), NULL, NULL)
-          RETURNING id
-        `.pipe(Effect.flatMap(decodeIds));
-        const [old, current] = files.map((f) => f.id);
+        const drawing = (revision: string, daysAgo: number) => {
+          const at = new Date(Date.now() - daysAgo * 86_400_000);
+          const approved = { uploadedAt: at, approvedAt: at, approvedBy: testUser.id };
+          const contentType = "image/vnd.dxf";
+          const content = new Uint8Array([2, 2, 2, 2]);
+          return { drawing: "cad", revision, contentType, content, ...approved };
+        };
+        const old = yield* attach({ poNo }, "zz-rev1.dxf", drawing("1", 3));
+        const current = yield* attach({ poNo }, "zz-rev2.dxf", drawing("2", 2));
+        yield* attach({ poNo }, "zz-ours.txt");
         const sent = capturing();
         const email = (attachmentIds: ReadonlyArray<number>) =>
           rpc.emailPurchaseOrders({
@@ -332,11 +260,11 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
             site: SITE,
           });
 
-        yield* email([old!, current!]).pipe(refusedAs("ValidationFailed"));
+        yield* email([old, current]).pipe(refusedAs("ValidationFailed"));
         expect((yield* rpc.getPurchaseOrder({ poNo })).printedAt).toBeNull();
         expect(sent).toEqual([]);
 
-        yield* email([current!]);
+        yield* email([current]);
         expect(sent[0]!.attachments).toEqual([
           { name: `Purchase order ${poNo}.pdf`, contentType: "application/pdf", content: PDF },
           {
@@ -347,30 +275,23 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
         ]);
         const order = yield* rpc.getPurchaseOrder({ poNo });
         expect(order.printedAt).not.toBeNull();
-        expect(order.sends).toHaveLength(1);
-        expect(order.sends[0]).toMatchObject({
-          method: "email",
-          sentTo: "zz.buyer@example.com",
-          note: "ZZ rush",
-        });
-        expect(order.sends[0]!.files.map((f) => f.fileName)).toEqual(["zz-rev2.dxf"]);
+        expect(order.sends).toMatchObject([
+          {
+            method: "email",
+            sentTo: "zz.buyer@example.com",
+            note: "ZZ rush",
+            files: [{ fileName: "zz-rev2.dxf" }],
+          },
+        ]);
       },
     );
 
     it.within(reset)("emails one customer several invoices, and records it on each", function* () {
-      const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 0 });
       const invoiced = Effect.gen(function* () {
-        const code = (yield* fixtures.customer(zz("C"), { taxCode })) as CustomerCode;
-        const nos = yield* Effect.forEach([1, 2], (price) =>
-          rpc
-            .createManualInvoice({
-              customerCode: code,
-              lines: [{ description: "ZZ cartons", quantity: 1, price }],
-            })
-            .pipe(Effect.map((i) => i.invoiceNo)),
-        );
-        yield* rpc.issueInvoices({ invoiceNos: nos });
-        return nos as [number, number];
+        const customerCode = yield* fixtures.customer(zz("C"), { taxPct: 0 });
+        const one = yield* issuedInvoice(customerCode);
+        const two = yield* issuedInvoice(customerCode);
+        return [one.invoiceNo, two.invoiceNo] as const;
       });
       const [first, second] = yield* invoiced;
       const [theirs] = yield* invoiced;
@@ -409,19 +330,14 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
           })
           .pipe(Effect.map((po) => po.poNo)),
       );
-      const [file] = yield* sql`
-        INSERT INTO attachments (po_no, file_name, content_type, size_bytes, content, uploaded_at)
-        VALUES (${poNos[1]!}, 'zz-ours.txt', 'text/plain', 4, ${new Uint8Array([3, 3, 3, 3])},
-                now())
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds));
+      const ours = yield* attach({ poNo: poNos[1]! }, "zz-ours.txt");
       const big = new Uint8Array(EMAIL_ATTACHED_MAX_BYTES + 1);
       big.set(PDF);
       const email = rpc.emailPurchaseOrders({
         poNos,
         ...message,
         pdf: big,
-        attachmentIds: [file!.id],
+        attachmentIds: [ours],
         site: SITE,
       });
       const links = sql<{ readonly n: number }>`
@@ -456,13 +372,12 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
       expect(kept!.body).not.toContain(token);
 
       // Each PO's send names its own files.
-      const sends = yield* Effect.forEach(poNos, (poNo) =>
-        rpc.getPurchaseOrder({ poNo }).pipe(Effect.map((po) => po.sends)),
-      );
-      expect(sends.map((s) => s.map((x) => x.files.map((f) => f.fileName)))).toEqual([
-        [[]],
-        [["zz-ours.txt"]],
-      ]);
+      const filesOf = (poNo: number) =>
+        Effect.map(rpc.getPurchaseOrder({ poNo }), (po) =>
+          po.sends.map((send) => send.files.map((f) => f.fileName)),
+        );
+      expect(yield* filesOf(poNos[0]!)).toEqual([[]]);
+      expect(yield* filesOf(poNos[1]!)).toEqual([["zz-ours.txt"]]);
 
       yield* sql`
         UPDATE email_links SET expires_at = now() - interval '1 second'
@@ -475,16 +390,16 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
       "emails a supplier quote request and marks it sent once it has gone",
       function* () {
         const supplierCode = yield* fixtures.supplier();
-        const { requestNo } = yield* rpc.createSupplierRequest({
-          supplierCode,
-          description: "ZZ odd board",
-          breaks: [{ quantity: 20, unitCode: "MSF" }],
-        });
-        const other = yield* rpc.createSupplierRequest({
-          supplierCode,
-          description: "ZZ other board",
-          breaks: [{ quantity: 20, unitCode: "MSF" }],
-        });
+        const request = (description: string) =>
+          rpc
+            .createSupplierRequest({
+              supplierCode,
+              description,
+              breaks: [{ quantity: 20, unitCode: "MSF" }],
+            })
+            .pipe(Effect.map((made) => made.requestNo));
+        const requestNo = yield* request("ZZ odd board");
+        const otherNo = yield* request("ZZ other board");
         yield* rpc.createSupplierContact({
           supplierCode,
           surname: "ZZ Quotes",
@@ -498,22 +413,13 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
         expect(recipients.map((r) => [r.email, r.source])).toEqual([
           ["zz.quotes@example.com", "marked"],
         ]);
-        const [drawing, stray] = yield* sql`
-          INSERT INTO attachments (supplier_request_no, file_name, content_type, size_bytes,
-                                   content, uploaded_at)
-          VALUES (${requestNo}, 'zz-insert.txt', 'text/plain', 4, ${new Uint8Array([3, 3, 3, 3])},
-                  now()),
-                 (${other.requestNo}, 'zz-other.txt', 'text/plain', 4,
-                  ${new Uint8Array([4, 4, 4, 4])}, now())
-          RETURNING id
-        `.pipe(Effect.flatMap(decodeIds));
+        const drawing = yield* attach({ supplierRequestNo: requestNo }, "zz-insert.txt");
+        const stray = yield* attach({ supplierRequestNo: otherNo }, "zz-other.txt");
         const emailWith = (attachmentIds: ReadonlyArray<number>) =>
           rpc.emailSupplierRequest({ requestNo, ...message, attachmentIds, site: SITE });
-        const email = emailWith([drawing!.id]);
+        const email = emailWith([drawing]);
         // A file of another request is refused.
-        expect((yield* Effect.flip(emailWith([drawing!.id, stray!.id])))._tag).toBe(
-          "ValidationFailed",
-        );
+        yield* emailWith([drawing, stray]).pipe(refusedAs("ValidationFailed"));
         const status = rpc
           .getSupplierRequest({ requestNo })
           .pipe(Effect.map((r) => [r.status, r.sentMethod, r.sentTo]));
@@ -533,11 +439,13 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
         const [customerCode, other, uncovered] = (yield* Effect.forEach(["A", "B", "D"], (c) =>
           fixtures.customer(zz(c)),
         )) as [CustomerCode, CustomerCode, CustomerCode];
-        const [increase] = yield* sql`
-          INSERT INTO price_increases (kind, name, status, effective_date, default_pct)
-          VALUES ('customer', 'ZZ spring', 'draft', '2040-03-01', 5) RETURNING id
-        `.pipe(Effect.flatMap(decodeIds));
-        const { id } = increase!;
+        const id = yield* insert("price_increases", {
+          kind: "customer",
+          name: "ZZ spring",
+          status: "draft",
+          effectiveDate: "2040-03-01",
+          defaultPct: 5,
+        });
         for (const code of [customerCode, other]) {
           yield* insert("price_increase_customers", { increaseId: id, customerCode: code, pct: 5 });
         }
@@ -550,14 +458,10 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
             pdf: PDF,
             site: SITE,
           });
-        const refused = (code: CustomerCode) =>
-          email(code).pipe(
-            Effect.flip,
-            Effect.map((e) => e._tag),
-          );
-        expect(yield* refused(customerCode), "a draft").toBe("InvalidState");
+        // A draft; then approved, for a customer it does not cover.
+        yield* email(customerCode).pipe(refusedAs("InvalidState"));
         yield* update("price_increases", { id }, { status: "applied" });
-        expect(yield* refused(uncovered), "not in the increase").toBe("InvalidState");
+        yield* email(uncovered).pipe(refusedAs("InvalidState"));
         expect(sent).toEqual([]);
 
         yield* email(customerCode);
@@ -583,14 +487,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
         yield* email;
         expect(sent).toHaveLength(1);
 
-        yield* rpc.recordDeliveryWithoutTrip({
-          despatchNo,
-          outcome: "delivered",
-          receiverName: "ZZ Receiver",
-          note: "",
-          capturedAt: new Date(),
-          idempotencyKey: `zz-pickup-${despatchNo}`,
-        });
+        yield* rpc.recordDeliveryWithoutTrip(handedOver(despatchNo));
         yield* email.pipe(refusedAs("InvalidState"));
         expect(sent).toHaveLength(1);
       },

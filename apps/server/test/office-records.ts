@@ -1,3 +1,4 @@
+import type { CustomerCode } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import {
@@ -7,6 +8,8 @@ import {
   MailFailed,
   type MailMessage,
 } from "../src/mail/Mailer.ts";
+import { deliveryAddress, newItem, purchaseOrder, salesOrder } from "./records.ts";
+import { type Columns, fixtures, insert } from "./support.ts";
 
 /** What tests of invoices, emails and the office's lists need first, as `records.ts` is for the rest. */
 
@@ -40,3 +43,57 @@ export const standInMailer = () => {
     ),
   };
 };
+
+/** A small text file kept with a record, such as `attach({ poNo }, "zz.txt")`; gives its id. */
+export const attach = (to: Columns, fileName: string, columns: Columns = {}) =>
+  insert("attachments", {
+    fileName,
+    contentType: "text/plain",
+    sizeBytes: 4,
+    content: new Uint8Array([3, 3, 3, 3]),
+    uploadedAt: new Date(),
+    ...to,
+    ...columns,
+  });
+
+/** A new customer's order of one line (as `salesOrder` has it), which goes to a place of theirs. */
+export const orderToSite = (
+  line: Columns & { readonly quantity?: number; readonly dueOn: string },
+  { address, ...item }: Parameters<typeof newItem>[0] & { readonly address?: Columns } = {},
+) =>
+  Effect.gen(function* () {
+    const { customerCode, ...made } = yield* newItem(item);
+    const addressId = yield* deliveryAddress(customerCode, 1, address);
+    const order = { deliveryAddressId: addressId };
+    const { orderNo, lineId } = yield* salesOrder(
+      customerCode,
+      [{ partId: made.partId, ...line }],
+      order,
+    );
+    const { quantity = 100, dueOn } = line;
+    const code = customerCode as CustomerCode;
+    return { ...made, customerCode: code, orderNo, lineId, addressId, quantity, dueOn };
+  });
+type OrderToSite = Effect.Success<ReturnType<typeof orderToSite>>;
+
+/** The PO that buys all of an order line, from a new supplier, who delivers it to them or to us. */
+export const boughtFor = (
+  { orderNo, addressId, ...line }: OrderToSite,
+  deliverTo: "customer" | "company" = "customer",
+  dueOn = line.dueOn,
+) =>
+  Effect.gen(function* () {
+    const supplierCode = yield* fixtures.supplier();
+    const { poNo, lineId } = yield* purchaseOrder(
+      supplierCode,
+      [{ partId: line.partId, quantity: line.quantity, salesOrderLineId: line.lineId, dueOn }],
+      {
+        type: "back_to_back",
+        category: "bought_in",
+        deliverTo,
+        customerDeliveryAddressId: deliverTo === "customer" ? addressId : null,
+        salesOrderNo: orderNo,
+      },
+    );
+    return { poNo, poLineId: lineId, supplierCode };
+  });

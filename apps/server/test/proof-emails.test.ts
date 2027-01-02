@@ -1,5 +1,5 @@
 import { expect } from "@effect/vitest";
-import { PROOF_EMAIL_NO_ADDRESS } from "@rl-one/domain";
+import { type CustomerCode, PROOF_EMAIL_NO_ADDRESS } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { CustomerHandlers } from "../src/customers/handlers.ts";

@@ -1,8 +1,19 @@
 import { expect } from "@effect/vitest";
 import type { FreightMethod, IsoDate, UpdateFreightSettingsPayload } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, decodeIds, fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
+import { deliveryAddress, intoStock, newItem, salesOrder } from "./records.ts";
+import {
+  asRoles,
+  type Columns,
+  fixtures,
+  insert,
+  refusedAs,
+  rpc,
+  sql,
+  suite,
+  update,
+  zz,
+} from "./support.ts";
 
 /**
  * Freight on a despatch (docs/transport.md, "Freight"). The method is one company-wide
@@ -24,83 +35,53 @@ const useMethod = (method: FreightMethod, costs: Partial<UpdateFreightSettingsPa
   rpc.updateFreightSettings({ ...SETTINGS, ...costs, method });
 
 /**
- * A customer that ticks Apply Delivery Charge (unless told not to), with a 5% tax code, a
- * finished part on a 1,000-off order line at 2.00 each and 1,000 in stock.
+ * A customer that ticks Apply Delivery Charge, with any other columns of theirs, whose order of
+ * 1,000 at 2.00 each (5% tax) is in stock; it goes to `address` if they have one. Freight is
+ * proposed for, and the BOL made of, all of it unless told otherwise.
  */
-const shipment = (
-  options: {
-    applyDeliveryCharge?: boolean;
-    deliveryCode?: string;
-    zoneCode?: string;
-    postcode?: string;
-    address?: { postcode: string; zoneCode?: string };
-    doubleWall?: boolean;
-  } = {},
-) =>
+const shipment = (customer: Columns = {}, address?: Columns, version: Columns = {}) =>
   Effect.gen(function* () {
-    const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
-    const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
-    yield* sql`
-      UPDATE customers
-      SET apply_delivery_charge = ${options.applyDeliveryCharge ?? true},
-          delivery_code = ${options.deliveryCode ?? null}, zone_code = ${options.zoneCode ?? null},
-          postcode = ${options.postcode ?? ""}
-      WHERE code = ${customerCode}
-    `;
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    if (options.doubleWall) {
-      const supplierCode = yield* fixtures.supplier();
-      const [material] = yield* sql`
-        INSERT INTO materials (grade, description, board_type)
-        VALUES (${zz("G")}, 'Test double wall', 'double') RETURNING id
-      `.pipe(Effect.flatMap(decodeIds));
-      const supplierMaterialId = yield* fixtures.supplies(supplierCode, material!.id);
-      yield* update("spec_versions", { id: specVersionId }, { supplierMaterialId });
-    }
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    let addressId: number | null = null;
-    if (options.address) {
-      const [row] = yield* sql`
-        INSERT INTO delivery_addresses (customer_code, number, name, address_lines, city,
-                                        region, postcode, zone_code)
-        VALUES (${customerCode}, 1, 'ZZ Depot', ${["1 ZZ Road"]}, 'Testville', 'BC',
-                ${options.address.postcode}, ${options.address.zoneCode ?? null})
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds));
-      addressId = row!.id;
-    }
-    const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po, delivery_address_id)
-      VALUES (${orderNo}, ${customerCode}, 'PO-ZZ1', ${addressId})
-    `;
-    const [line] = yield* sql`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                     price_unit_code, cost_price, due_on)
-      VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', 1000, 2, 'EAC', 0.5, '2026-12-01')
-      RETURNING id
-    `.pipe(Effect.flatMap(decodeIds));
-    yield* (yield* StockLedger).receive({
-      type: "production_receipt",
-      partId,
-      quantity: 1000,
-      unitCost: 0.4,
-      reference: "test stock",
-      worksOrderNo: null,
+    const { customerCode, partId } = yield* newItem({
+      customer: { applyDeliveryCharge: true, ...customer },
+      version,
     });
-    return { customerCode, lineId: line!.id, addressId };
-  }).pipe(Effect.orDie);
+    const deliveryAddressId = address && (yield* deliveryAddress(customerCode, 1, address));
+    const to = { customerCode, ...(deliveryAddressId && { deliveryAddressId }) };
+    const { orderNo, lineId } = yield* salesOrder(
+      customerCode,
+      [{ partId, quantity: 1000, price: 2 }],
+      { deliveryAddressId },
+    );
+    yield* intoStock(partId, 1000);
+    const all = { salesOrderLineId: lineId, quantity: 1000 };
+    const propose = (
+      line: { readonly quantity?: number; readonly palletCount?: number } = {},
+      more: Partial<Parameters<typeof rpc.proposeDespatchFreight>[0]> = {},
+    ) => rpc.proposeDespatchFreight({ ...to, lines: [{ ...all, ...line }], ...more });
+    const ship = (
+      line: { readonly quantity?: number; readonly palletCount?: number } = {},
+      more: Partial<Parameters<typeof rpc.createDespatch>[0]> = {},
+    ) => rpc.createDespatch({ customerCode, lines: [{ ...all, ...line }], ...more });
+    return { to, customerCode, partId, orderNo, lineId, propose, ship };
+  });
 
 /** A unit priced per pallet, and a lot unit (one price whatever the quantity). */
-const units = Effect.gen(function* () {
-  return {
-    pallet: yield* fixtures.referenceCode("unit", zz("UP"), { unitType: "pallet", perValue: 1 }),
-    lot: yield* fixtures.referenceCode("unit", zz("UL"), { unitType: "quantity", perValue: 0 }),
-  };
-});
+const perPallet = Effect.suspend(() =>
+  fixtures.referenceCode("unit", zz("UP"), { unitType: "pallet", perValue: 1 }),
+);
+const perLot = Effect.suspend(() =>
+  fixtures.referenceCode("unit", zz("UL"), { unitType: "quantity", perValue: 0 }),
+);
 
 const priced = (kind: "delivery_code" | "zone", price: number, priceUnit: string) =>
   fixtures.referenceCode(kind, zz(kind === "zone" ? "Z" : "D"), { price, priceUnit });
+
+/** An invoice's charges, and what its goods come to with them. */
+const billed = (invoiceNo: number | null) =>
+  Effect.map(rpc.getInvoice({ invoiceNo: invoiceNo! }), (invoice) => ({
+    charges: invoice.lines.filter((l) => l.isCharge).map((l) => l.goodsValue),
+    goodsTotal: invoice.goodsTotal,
+  }));
 
 suite("freight", (it) => {
   it.rolledBack(
@@ -136,24 +117,16 @@ suite("freight", (it) => {
   it.rolledBack(
     "adds no freight while the method is No automatic freight, the default",
     function* () {
-      const { lot } = yield* units;
-      const deliveryCode = yield* priced("delivery_code", 40, lot);
+      const deliveryCode = yield* priced("delivery_code", 40, yield* perLot);
       const s = yield* shipment({ deliveryCode });
-      const proposed = yield* rpc.proposeDespatchFreight({
-        customerCode: s.customerCode,
-        lines: [{ salesOrderLineId: s.lineId, quantity: 1000 }],
+      expect(yield* s.propose()).toMatchObject({
+        proposal: null,
+        reason: expect.stringContaining("No automatic freight"),
       });
-      expect(proposed.proposal).toBeNull();
-      expect(proposed.reason).toContain("No automatic freight");
 
-      const note = yield* rpc.createDespatch({
-        customerCode: s.customerCode,
-        lines: [{ salesOrderLineId: s.lineId, quantity: 1000 }],
-      });
+      const note = yield* s.ship();
       expect(note.freight).toBeNull();
-      const invoice = yield* rpc.getInvoice({ invoiceNo: note.invoiceNo! });
-      expect(invoice.lines.filter((l) => l.isCharge)).toEqual([]);
-      expect(invoice.goodsTotal).toBe(2000);
+      expect(yield* billed(note.invoiceNo)).toEqual({ charges: [], goodsTotal: 2000 });
     },
   );
 
@@ -161,47 +134,38 @@ suite("freight", (it) => {
     "charges the delivery code's price for an account that ticks Apply Delivery Charge",
     function* () {
       yield* useMethod("delivery_code");
-      const { lot } = yield* units;
-      const deliveryCode = yield* priced("delivery_code", 40, lot);
+      const deliveryCode = yield* priced("delivery_code", 40, yield* perLot);
 
       const s = yield* shipment({ deliveryCode });
-      const proposed = yield* rpc.proposeDespatchFreight({
-        customerCode: s.customerCode,
-        lines: [{ salesOrderLineId: s.lineId, quantity: 1000 }],
+      expect((yield* s.propose()).proposal).toMatchObject({
+        method: "delivery_code",
+        amount: 40,
+        basis: expect.stringContaining(`Delivery code ${deliveryCode}`),
       });
-      expect(proposed.proposal).toMatchObject({ method: "delivery_code", amount: 40 });
-      expect(proposed.proposal?.basis).toContain(`Delivery code ${deliveryCode}`);
 
-      const note = yield* rpc.createDespatch({
-        customerCode: s.customerCode,
-        lines: [{ salesOrderLineId: s.lineId, quantity: 1000 }],
-      });
+      const note = yield* s.ship();
       expect(note.freight).toMatchObject({ method: "delivery_code", amount: 40 });
       const invoice = yield* rpc.getInvoice({ invoiceNo: note.invoiceNo! });
-      const charge = invoice.lines.find((l) => l.isCharge);
-      expect(charge).toMatchObject({ goodsValue: 40, taxValue: 2, quantity: 1 });
-      expect(charge?.description).toContain("Freight");
+      expect(invoice.lines.find((l) => l.isCharge)).toMatchObject({
+        goodsValue: 40,
+        taxValue: 2,
+        quantity: 1,
+        description: expect.stringContaining("Freight"),
+      });
       expect(invoice).toMatchObject({ goodsTotal: 2040, chargesTotal: 40 });
 
       // Without the tick there is no freight, whatever the method.
       const untick = yield* shipment({ deliveryCode, applyDeliveryCharge: false });
-      const none = yield* rpc.createDespatch({
-        customerCode: untick.customerCode,
-        lines: [{ salesOrderLineId: untick.lineId, quantity: 1000 }],
-      });
-      expect(none.freight).toBeNull();
-      const noCode = yield* rpc.proposeDespatchFreight({
-        customerCode: (yield* shipment()).customerCode,
-        lines: [{ salesOrderLineId: untick.lineId, quantity: 1 }],
-      });
+      expect((yield* untick.ship()).freight).toBeNull();
+      const noCode = yield* (yield* shipment()).propose();
       expect(noCode.reason).toContain("delivery code");
     },
   );
 
   it.rolledBack("charges the zone of the delivery post code, per pallet", function* () {
     yield* useMethod("zone");
-    const { pallet, lot } = yield* units;
-    const zone = yield* priced("zone", 12.5, pallet);
+    const lot = yield* perLot;
+    const zone = yield* priced("zone", 12.5, yield* perPallet);
     const otherZone = yield* priced("zone", 99, lot);
     // A prefix covering every code that starts with it, and one exact code with its
     // own price. Both are made up and removed by the roll back.
@@ -214,50 +178,29 @@ suite("freight", (it) => {
       priceUnit: lot,
     });
 
-    const s = yield* shipment({ address: { postcode: `${prefix} 1A1` } });
-    const proposed = yield* rpc.proposeDespatchFreight({
-      customerCode: s.customerCode,
-      deliveryAddressId: s.addressId,
-      lines: [{ salesOrderLineId: s.lineId, quantity: 1000 }],
-      palletCount: 3,
+    const s = yield* shipment({}, { postcode: `${prefix} 1A1` });
+    expect((yield* s.propose({}, { palletCount: 3 })).proposal).toMatchObject({
+      method: "zone",
+      amount: 37.5,
+      basis: expect.stringContaining(`Zone ${zone} from post code ${prefix}`),
     });
-    expect(proposed.proposal).toMatchObject({ method: "zone", amount: 37.5 });
-    expect(proposed.proposal?.basis).toContain(`Zone ${zone} from post code ${prefix}`);
 
     // Per pallet needs the pallets.
-    const noPallets = yield* rpc.proposeDespatchFreight({
-      customerCode: s.customerCode,
-      deliveryAddressId: s.addressId,
-      lines: [{ salesOrderLineId: s.lineId, quantity: 1000 }],
+    expect(yield* s.propose()).toMatchObject({
+      proposal: null,
+      reason: expect.stringContaining("pallets"),
     });
-    expect(noPallets.proposal).toBeNull();
-    expect(noPallets.reason).toContain("pallets");
 
-    const note = yield* rpc.createDespatch({
-      customerCode: s.customerCode,
-      lines: [{ salesOrderLineId: s.lineId, quantity: 400, palletCount: 2 }],
-    });
+    const note = yield* s.ship({ quantity: 400, palletCount: 2 });
     expect(note.freight).toMatchObject({ method: "zone", amount: 25 });
 
     // The exact post code's own price comes before the zone's.
-    const exact = yield* shipment({ address: { postcode: `${prefix}9z9` } });
-    const own = yield* rpc.proposeDespatchFreight({
-      customerCode: exact.customerCode,
-      deliveryAddressId: exact.addressId,
-      lines: [{ salesOrderLineId: exact.lineId, quantity: 1000 }],
-    });
-    expect(own.proposal).toMatchObject({ amount: 30 });
+    const exact = yield* shipment({}, { postcode: `${prefix}9z9` });
+    expect((yield* exact.propose()).proposal).toMatchObject({ amount: 30 });
 
     // A post code in no zone falls back to the address's own zone.
-    const unmapped = yield* shipment({
-      address: { postcode: "ZZ0 0ZZ", zoneCode: otherZone },
-    });
-    const fallback = yield* rpc.proposeDespatchFreight({
-      customerCode: unmapped.customerCode,
-      deliveryAddressId: unmapped.addressId,
-      lines: [{ salesOrderLineId: unmapped.lineId, quantity: 1000 }],
-    });
-    expect(fallback.proposal).toMatchObject({ amount: 99 });
+    const unmapped = yield* shipment({}, { postcode: "ZZ0 0ZZ", zoneCode: otherZone });
+    expect((yield* unmapped.propose()).proposal).toMatchObject({ amount: 99 });
   });
 
   it.rolledBack("works a delivery out from the zone rate card", function* () {
@@ -285,83 +228,55 @@ suite("freight", (it) => {
     };
     yield* rpc.saveFreightZone(farZone);
     // A city is in one zone, and a zone's rates start at different pallets.
-    expect(
-      yield* Effect.flip(rpc.saveFreightZone({ ...farZone, cities: ["testville"] })),
-    ).toMatchObject({ _tag: "ValidationFailed", message: `Test-Ville is already in zone ${zone}` });
-    expect(
-      yield* Effect.flip(
-        rpc.saveFreightZone({ ...farZone, rates: [farZone.rates[0]!, farZone.rates[0]!] }),
-      ),
-    ).toMatchObject({ _tag: "ValidationFailed" });
+    yield* rpc
+      .saveFreightZone({ ...farZone, cities: ["testville"] })
+      .pipe(refusedAs("ValidationFailed", { message: `Test-Ville is already in zone ${zone}` }));
+    yield* rpc
+      .saveFreightZone({ ...farZone, rates: [farZone.rates[0]!, farZone.rates[0]!] })
+      .pipe(refusedAs("ValidationFailed"));
 
     // By city; the post code comes first; the account's zone comes last.
-    const s = yield* shipment({ address: { postcode: "" } });
-    const to = { customerCode: s.customerCode, deliveryAddressId: s.addressId };
-    expect(yield* rpc.proposeFreight({ ...to, pallets: 3 })).toMatchObject({
+    const s = yield* shipment({}, { postcode: "" });
+    expect(yield* rpc.proposeFreight({ ...s.to, pallets: 3 })).toMatchObject({
       zoneCode: zone,
       amount: 120,
       reason: "",
     });
-    expect(yield* rpc.proposeFreight({ ...to, pallets: 1 })).toMatchObject({ amount: 70 });
-    expect(yield* rpc.proposeFreight({ ...to, pallets: 2, service: "rush" })).toMatchObject({
-      amount: 120,
-    });
-    const coded = yield* shipment({ address: { postcode: `${prefix} 1A1` } });
-    expect(
-      yield* rpc.proposeFreight({
-        customerCode: coded.customerCode,
-        deliveryAddressId: coded.addressId,
-      }),
-    ).toMatchObject({ zoneCode: far, amount: 500 });
+    expect((yield* rpc.proposeFreight({ ...s.to, pallets: 1 })).amount).toBe(70);
+    expect((yield* rpc.proposeFreight({ ...s.to, pallets: 2, service: "rush" })).amount).toBe(120);
+    const coded = yield* shipment({}, { postcode: `${prefix} 1A1` });
+    expect(yield* rpc.proposeFreight(coded.to)).toMatchObject({ zoneCode: far, amount: 500 });
     const account = yield* shipment({ zoneCode: far });
-    expect(yield* rpc.proposeFreight({ customerCode: account.customerCode })).toMatchObject({
-      zoneCode: far,
-      amount: 500,
-    });
-    const nowhere = yield* rpc.proposeFreight({ customerCode: (yield* shipment()).customerCode });
+    expect(yield* rpc.proposeFreight(account.to)).toMatchObject({ zoneCode: far, amount: 500 });
+    const nowhere = yield* rpc.proposeFreight((yield* shipment()).to);
     expect(nowhere).toMatchObject({ zoneCode: null, amount: null });
 
     // As the freight method, with fuel, on a shipment; the bracket is the shipment's.
     yield* useMethod("rate_card", { fuelPct: 10 });
-    const note = yield* rpc.createDespatch({
-      customerCode: s.customerCode,
-      lines: [{ salesOrderLineId: s.lineId, quantity: 400, palletCount: 4 }],
-    });
+    const note = yield* s.ship({ quantity: 400, palletCount: 4 });
     expect(note.freight).toMatchObject({ method: "rate_card", amount: 132 });
 
     // An order that already bills freight as a charge is not charged twice.
-    yield* sql`
-      INSERT INTO sales_order_charges (order_no, description, value)
-      SELECT order_no, 'Freight: ZZ', 50 FROM sales_order_lines WHERE id = ${s.lineId}
-    `;
-    const again = yield* rpc.proposeDespatchFreight({
-      customerCode: s.customerCode,
-      deliveryAddressId: s.addressId,
-      lines: [{ salesOrderLineId: s.lineId, quantity: 100, palletCount: 1 }],
-    });
-    expect(again.proposal).toBeNull();
-    expect(again.reason).toContain("already bills freight");
+    const { orderNo } = s;
+    yield* insert("sales_order_charges", { orderNo, description: "Freight: ZZ", value: 50 });
+    const alreadyBilled = {
+      proposal: null,
+      reason: expect.stringContaining("already bills freight"),
+    };
+    expect(yield* s.propose({ quantity: 100, palletCount: 1 })).toMatchObject(alreadyBilled);
     // Nor one billed as the freight charge item, whatever it is called.
-    const item = yield* fixtures.referenceCode("charge_type", zz("CH"), {
+    const chargeType = yield* fixtures.referenceCode("charge_type", zz("CH"), {
       quoteCharges: ["freight"],
     });
-    yield* sql`
-      UPDATE sales_order_charges SET description = 'ZZ delivered', charge_type = ${item}
-      WHERE order_no = (SELECT order_no FROM sales_order_lines WHERE id = ${s.lineId})
-    `;
-    expect(
-      (yield* rpc.proposeDespatchFreight({
-        customerCode: s.customerCode,
-        deliveryAddressId: s.addressId,
-        lines: [{ salesOrderLineId: s.lineId, quantity: 100, palletCount: 1 }],
-      })).reason,
-    ).toContain("already bills freight");
+    const item = { description: "ZZ delivered", chargeType };
+    yield* update("sales_order_charges", { orderNo }, item);
+    expect(yield* s.propose({ quantity: 100, palletCount: 1 })).toMatchObject(alreadyBilled);
 
     // The rates are prices: hidden from, and not changed by, someone who can't see them.
     yield* asRoles(["purchasing"])(
       Effect.gen(function* () {
         expect((yield* rpc.getFreightRateCard()).zones).toEqual([]);
-        expect(yield* rpc.proposeFreight({ ...to, pallets: 3 })).toMatchObject({
+        expect(yield* rpc.proposeFreight({ ...s.to, pallets: 3 })).toMatchObject({
           amount: null,
           basis: "",
         });
@@ -385,17 +300,10 @@ suite("freight", (it) => {
       // The old system's table has a tonne as 1,000 (kg); the price is for one.
       ["TNE", 100, 45.36, "0.45 tonnes"],
     ] as const) {
-      const s = yield* shipment({
-        deliveryCode: yield* priced("delivery_code", price, unit),
-      });
-      const { proposal } = yield* rpc.proposeDespatchFreight({
-        customerCode: s.customerCode,
-        lines: [{ salesOrderLineId: s.lineId, quantity: 1000 }],
-        grossWeight: 1000,
-        volume: 100,
-      });
-      expect(proposal).toMatchObject({ amount });
-      expect(proposal?.basis).toContain(basis);
+      const deliveryCode = yield* priced("delivery_code", price, unit);
+      const s = yield* shipment({ deliveryCode });
+      const { proposal } = yield* s.propose({}, { grossWeight: 1000, volume: 100 });
+      expect(proposal).toMatchObject({ amount, basis: expect.stringContaining(basis) });
     }
   });
 
@@ -410,43 +318,35 @@ suite("freight", (it) => {
       });
       expect(settings).toMatchObject({ singleWallCost: 20, doubleWallQty: 160 });
 
-      const single = yield* shipment();
-      const note = yield* rpc.createDespatch({
-        customerCode: single.customerCode,
-        palletCount: 2,
-        lines: [{ salesOrderLineId: single.lineId, quantity: 1000 }],
-      });
+      const note = yield* (yield* shipment()).ship({}, { palletCount: 2 });
       expect(note.freight).toMatchObject({ method: "default_cost", amount: 40 });
 
-      const double = yield* shipment({ doubleWall: true });
-      const proposed = yield* rpc.proposeDespatchFreight({
-        customerCode: double.customerCode,
-        lines: [{ salesOrderLineId: double.lineId, quantity: 1000, palletCount: 2 }],
+      const grade = { grade: zz("G"), description: "Test double wall", boardType: "double" };
+      const materialId = yield* insert("materials", grade);
+      const supplierMaterialId = yield* fixtures.supplies(yield* fixtures.supplier(), materialId);
+      const double = yield* shipment({}, undefined, { supplierMaterialId });
+      expect((yield* double.propose({ palletCount: 2 })).proposal).toMatchObject({
+        amount: 70,
+        basis: expect.stringContaining("double wall"),
       });
-      expect(proposed.proposal).toMatchObject({ amount: 70 });
-      expect(proposed.proposal?.basis).toContain("double wall");
 
       // Pallets typed on one line of two are not the shipment's: no freight is shown until
       // the rest are known, and the BOL's counts the other line's stock pallet.
-      const partly = yield* shipment();
-      const [other] = yield* sql`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                       price_unit_code, cost_price, due_on)
-        SELECT order_no, 2, part_id, order_type, 500, price, price_unit_code, cost_price, due_on
-        FROM sales_order_lines WHERE id = ${partly.lineId}
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds));
+      const { customerCode, partId } = yield* newItem({ customer: { applyDeliveryCharge: true } });
+      yield* intoStock(partId, 1000);
+      const order = yield* salesOrder(customerCode, [
+        { partId, quantity: 1000, price: 2 },
+        { partId, quantity: 500, price: 2 },
+      ]);
       const lines = [
-        { salesOrderLineId: partly.lineId, quantity: 500, palletCount: 3 },
-        { salesOrderLineId: other!.id, quantity: 500 },
+        { salesOrderLineId: order.lines[0]!.lineId, quantity: 500, palletCount: 3 },
+        { salesOrderLineId: order.lines[1]!.lineId, quantity: 500 },
       ];
-      const unknown = yield* rpc.proposeDespatchFreight({
-        customerCode: partly.customerCode,
-        lines,
+      expect(yield* rpc.proposeDespatchFreight({ customerCode, lines })).toMatchObject({
+        proposal: null,
+        reason: expect.stringContaining("every line"),
       });
-      expect(unknown.proposal).toBeNull();
-      expect(unknown.reason).toContain("every line");
-      const shipped = yield* rpc.createDespatch({ customerCode: partly.customerCode, lines });
+      const shipped = yield* rpc.createDespatch({ customerCode, lines });
       expect(shipped.freight).toMatchObject({ amount: 80 });
     },
   );
@@ -455,51 +355,33 @@ suite("freight", (it) => {
     "lets staff change or remove the freight while the invoice is pending",
     function* () {
       yield* useMethod("delivery_code");
-      const { lot } = yield* units;
-      const deliveryCode = yield* priced("delivery_code", 40, lot);
+      const deliveryCode = yield* priced("delivery_code", 40, yield* perLot);
 
       // Typed on the despatch dialog: that line instead of the proposal.
-      const typed = yield* shipment({ deliveryCode });
-      const manual = yield* rpc.createDespatch({
-        customerCode: typed.customerCode,
-        freight: { description: "Freight to ZZ", amount: 55 },
-        lines: [{ salesOrderLineId: typed.lineId, quantity: 1000 }],
-      });
-      expect(manual.freight).toEqual({
-        method: "manual",
-        description: "Freight to ZZ",
-        amount: 55,
-      });
+      const typed = { description: "Freight to ZZ", amount: 55 };
+      const manual = yield* (yield* shipment({ deliveryCode })).ship({}, { freight: typed });
+      expect(manual.freight).toEqual({ method: "manual", ...typed });
 
       // Removed on the dialog: none, even though the method gives one.
-      const removed = yield* shipment({ deliveryCode });
-      const none = yield* rpc.createDespatch({
-        customerCode: removed.customerCode,
-        freight: null,
-        lines: [{ salesOrderLineId: removed.lineId, quantity: 1000 }],
-      });
+      const none = yield* (yield* shipment({ deliveryCode })).ship({}, { freight: null });
       expect(none.freight).toBeNull();
 
       // Changed, removed and worked out again from the despatch page.
+      const { despatchNo, invoiceNo } = none;
       const changed = yield* rpc.setDespatchFreight({
-        despatchNo: none.despatchNo,
+        despatchNo,
         freight: { description: "Freight (agreed)", amount: 25 },
       });
       expect(changed.freight).toMatchObject({ method: "manual", amount: 25 });
-      let invoice = yield* rpc.getInvoice({ invoiceNo: none.invoiceNo! });
-      expect(invoice.lines.filter((l) => l.isCharge).map((l) => l.goodsValue)).toEqual([25]);
-      expect(invoice.goodsTotal).toBe(2025);
+      expect(yield* billed(invoiceNo)).toEqual({ charges: [25], goodsTotal: 2025 });
 
-      const again = yield* rpc.setDespatchFreight({ despatchNo: none.despatchNo });
+      const again = yield* rpc.setDespatchFreight({ despatchNo });
       expect(again.freight).toMatchObject({ method: "delivery_code", amount: 40 });
-      invoice = yield* rpc.getInvoice({ invoiceNo: none.invoiceNo! });
-      expect(invoice.lines.filter((l) => l.isCharge).map((l) => l.goodsValue)).toEqual([40]);
+      expect((yield* billed(invoiceNo)).charges).toEqual([40]);
 
-      const gone = yield* rpc.setDespatchFreight({ despatchNo: none.despatchNo, freight: null });
+      const gone = yield* rpc.setDespatchFreight({ despatchNo, freight: null });
       expect(gone.freight).toBeNull();
-      invoice = yield* rpc.getInvoice({ invoiceNo: none.invoiceNo! });
-      expect(invoice.lines.filter((l) => l.isCharge)).toEqual([]);
-      expect(invoice.goodsTotal).toBe(2000);
+      expect(yield* billed(invoiceNo)).toEqual({ charges: [], goodsTotal: 2000 });
 
       // Once the invoice is issued the freight can't change here.
       yield* update("invoices", { invoiceNo: manual.invoiceNo }, { status: "issued" });
@@ -516,8 +398,7 @@ suite("freight", (it) => {
   );
 
   it.rolledBack("keeps post codes mapped to zones, upper case without spaces", function* () {
-    const { pallet } = yield* units;
-    const zone = yield* priced("zone", 10, pallet);
+    const zone = yield* priced("zone", 10, yield* perPallet);
     const code = `Z${zz("").slice(2, 7)}`;
     const saved = yield* rpc.saveDeliveryPostCode({
       postcode: `${code.slice(0, 3).toLowerCase()} ${code.slice(3)}`,

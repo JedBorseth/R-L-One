@@ -1,27 +1,17 @@
 import { expect } from "@effect/vitest";
-import { dateText, type IsoDate, notOnTimeText } from "@rl-one/domain";
+import { type CustomerCode, dateText, type IsoDate, notOnTimeText } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { ORDER_IMPORT_USER_ID } from "../src/orderline-import/importUser.ts";
-import { Sequences, StockLedger } from "../src/shared/index.ts";
-import {
-  fixtures,
-  insert,
-  refusedAs,
-  rpc,
-  sql,
-  suite,
-  takeNumbers,
-  update,
-  zz,
-} from "./support.ts";
+import { boughtFor, orderToSite } from "./office-records.ts";
+import { intoStock, shipLines } from "./records.ts";
+import { refusedAs, rpc, sql, suite, takeNumbers, update } from "./support.ts";
+import { handedOver, newTrip, newTruck } from "./transport-records.ts";
 
 /**
  * What a load is billed for, and what its papers say (docs/transport.md, "Shipped direct" and
  * "Not delivered yet"): drop-ships by what the supplier delivered, freight somebody else pays, an
  * address changed since, and "on time" by the day the goods were accepted.
  */
-
-type Client = typeof rpc;
 
 /** Today in the plant's time zone, moved by `days`. */
 const day = (days = 0) => {
@@ -33,65 +23,33 @@ const day = (days = 0) => {
 
 /** An order line of 1,000 at 2.00, delivered to a named address and taxed at 10%. */
 const order = (dueOn: IsoDate = day(), quantity = 1000) =>
-  Effect.gen(function* () {
-    const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 10 });
-    const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    const [address] = yield* sql<{ id: number }>`
-      INSERT INTO delivery_addresses (customer_code, number, name, address_lines, city, region)
-      VALUES (${customerCode}, 1, 'ZZ Dock', ${["1 ZZ Road"]}, 'ZZ Town', 'BC') RETURNING id
-    `;
-    const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* insert("sales_orders", { orderNo, customerCode, deliveryAddressId: address!.id });
-    const [line] = yield* sql<{ id: number }>`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
-      VALUES (${orderNo}, 1, ${partId}, 'bought_in', ${quantity}, 2, ${dueOn}::date) RETURNING id
-    `;
-    return { customerCode, partId, orderNo, lineId: line!.id, addressId: address!.id };
-  }).pipe(Effect.orDie);
+  orderToSite(
+    { orderType: "bought_in", quantity, price: 2, dueOn },
+    { taxPct: 10, address: { name: "ZZ Dock", city: "ZZ Town" } },
+  );
 type Order = Effect.Success<ReturnType<typeof order>>;
 
-/** The PO whose supplier delivers the whole order line straight to the customer. */
-const supplierPo = (line: Order, sent = true) =>
-  Effect.gen(function* () {
-    const supplierCode = yield* fixtures.supplier(zz("S"));
-    const poNo = yield* (yield* Sequences).next("purchase");
-    yield* sql`
-      INSERT INTO purchase_orders (po_no, type, category, supplier_code, deliver_to,
-                                   customer_delivery_address_id, sales_order_no)
-      VALUES (${poNo}, 'back_to_back', 'bought_in', ${supplierCode}, 'customer',
-              ${line.addressId}, ${line.orderNo})
-    `;
-    const [po] = yield* sql<{ id: number }>`
-      INSERT INTO purchase_order_lines (po_no, line_no, part_id, quantity, sales_order_line_id,
-                                        due_on)
-      SELECT ${poNo}, 1, part_id, quantity, id, due_on FROM sales_order_lines
-      WHERE id = ${line.lineId} RETURNING id
-    `;
-    if (sent) yield* rpc.recordPurchaseOrderSent({ poNo, method: "phone" });
-    return { poNo, poLineId: po!.id };
-  }).pipe(Effect.orDie);
+/** The PO whose supplier delivers the whole order line straight to the customer, and has it. */
+const supplierPo = (line: Order) =>
+  boughtFor(line).pipe(
+    Effect.tap(({ poNo }) => rpc.recordPurchaseOrderSent({ poNo, method: "phone" })),
+  );
+
+type Despatch = Parameters<typeof shipLines>[2];
 
 const shipDirect = (
   line: Order,
   quantity: number,
-  more: { readonly supplierHasOrder?: boolean; readonly completeLine?: boolean } = {},
+  more: Despatch & { completeLine?: true } = {},
 ) => {
-  const { completeLine, ...answers } = more;
-  return rpc.createDespatch({
-    customerCode: line.customerCode as never,
-    ...answers,
-    lines: [
-      {
-        salesOrderLineId: line.lineId,
-        quantity,
-        dropShip: true,
-        ...(completeLine ? { completeLine } : {}),
-      },
-    ],
-  });
+  const { completeLine, ...bol } = more;
+  const direct = { dropShip: true, ...(completeLine && { completeLine }) };
+  return shipLines(line.customerCode, [[line.lineId, quantity, direct]], bol);
 };
+
+/** The invoice of a BOL, as it reads now. */
+const invoiceOf = (bol: { readonly invoiceNo: number | null }) =>
+  rpc.getInvoice({ invoiceNo: bol.invoiceNo! });
 
 const received = (po: { poNo: number; poLineId: number }, quantity: number, markComplete = false) =>
   rpc.receiveGoods({
@@ -105,7 +63,7 @@ suite("what a load is billed for", (it) => {
     const line = yield* order();
     const po = yield* supplierPo(line);
     const bol = yield* shipDirect(line, 1000);
-    const invoice = rpc.getInvoice({ invoiceNo: bol.invoiceNo! });
+    const invoice = invoiceOf(bol);
     expect(yield* invoice).toMatchObject({
       goodsTotal: 2000,
       notDelivered: { kind: "supplier_waiting", poNo: po.poNo },
@@ -129,15 +87,15 @@ suite("what a load is billed for", (it) => {
       total: 1760,
       notDelivered: null,
       deliveryProblem: null,
+      lines: [{ quantity: 800, raisedQuantity: 1000 }],
     });
-    expect((yield* invoice).lines[0]).toMatchObject({ quantity: 800, raisedQuantity: 1000 });
-    expect((yield* rpc.getDespatch({ despatchNo: bol.despatchNo })).deliveryProblem).toEqual(
-      expect.objectContaining({
+    expect(yield* rpc.getDespatch({ despatchNo: bol.despatchNo })).toMatchObject({
+      deliveryProblem: {
         outcome: "short",
         note: `Supplier sent 800 of 1000 on PO ${po.poNo}`,
         handled: "invoice",
-      }),
-    );
+      },
+    });
     const [why] = yield* rpc.listInvoiceAmendments({ invoiceNo: bol.invoiceNo! });
     expect(why).toMatchObject({
       field: "quantity",
@@ -157,7 +115,7 @@ suite("what a load is billed for", (it) => {
     const line = yield* order();
     const po = yield* supplierPo(line);
     const bol = yield* shipDirect(line, 1000);
-    const invoice = rpc.getInvoice({ invoiceNo: bol.invoiceNo! });
+    const invoice = invoiceOf(bol);
     yield* received(po, 800);
     // Lowered by hand while the PO was open, below what came.
     yield* rpc.updatePendingInvoice({
@@ -168,18 +126,15 @@ suite("what a load is billed for", (it) => {
     yield* rpc.completePurchaseOrderLine({ id: po.poLineId });
     expect(yield* invoice).toMatchObject({ goodsTotal: 1400, deliveryProblem: null });
     // The supplier is asked for the 200 that never came.
-    const { rows } = yield* rpc.pageDespatches({
-      customerCode: line.customerCode as never,
-      openProblem: true,
-    });
-    expect(rows).toEqual([]);
+    const { customerCode } = line;
+    expect((yield* rpc.pageDespatches({ customerCode, openProblem: true })).rows).toEqual([]);
 
     // Nobody booked a receipt: closing the PO says nothing of what arrived.
     const unbooked = yield* order();
     const quiet = yield* supplierPo(unbooked);
     const sent = yield* shipDirect(unbooked, 1000);
     yield* rpc.completePurchaseOrderLine({ id: quiet.poLineId });
-    expect(yield* rpc.getInvoice({ invoiceNo: sent.invoiceNo! })).toMatchObject({
+    expect(yield* invoiceOf(sent)).toMatchObject({
       goodsTotal: 2000,
       notDelivered: { kind: "supplier_unrecorded" },
     });
@@ -193,11 +148,8 @@ suite("what a load is billed for", (it) => {
     yield* rpc.issueInvoices({ invoiceNos: [second.invoiceNo!] });
     yield* received(po, 700, true);
     // The first load is whole; the second is short by 300 and was issued already.
-    expect(yield* rpc.getInvoice({ invoiceNo: first.invoiceNo! })).toMatchObject({
-      goodsTotal: 800,
-      deliveryProblem: null,
-    });
-    expect(yield* rpc.getInvoice({ invoiceNo: second.invoiceNo! })).toMatchObject({
+    expect(yield* invoiceOf(first)).toMatchObject({ goodsTotal: 800, deliveryProblem: null });
+    expect(yield* invoiceOf(second)).toMatchObject({
       goodsTotal: 1200,
       deliveryProblem: {
         outcome: "short",
@@ -205,8 +157,8 @@ suite("what a load is billed for", (it) => {
       },
     });
     const { undelivered } = yield* rpc.getSalesOrder({ orderNo: line.orderNo });
-    expect(undelivered).toEqual([
-      expect.objectContaining({ despatchNo: second.despatchNo, shipped: 600, missing: 300 }),
+    expect(undelivered).toMatchObject([
+      { despatchNo: second.despatchNo, shipped: 600, missing: 300 },
     ]);
   });
 
@@ -214,11 +166,11 @@ suite("what a load is billed for", (it) => {
     const line = yield* order();
     const po = yield* supplierPo(line);
     yield* received(po, 800, true);
-    const [ready] = yield* rpc.listDespatchableLines({ customerCode: line.customerCode as never });
+    const [ready] = yield* rpc.listDespatchableLines({ customerCode: line.customerCode });
     expect(ready!.dropShipSupply).toMatchObject({ poNo: po.poNo, notSent: false, delivered: 800 });
     yield* shipDirect(line, 1000).pipe(refusedAs("ValidationFailed"));
     const bol = yield* shipDirect(line, 800, { completeLine: true });
-    expect(yield* rpc.getInvoice({ invoiceNo: bol.invoiceNo! })).toMatchObject({
+    expect(yield* invoiceOf(bol)).toMatchObject({
       goodsTotal: 1600,
       deliveryProblem: null,
       notDelivered: null,
@@ -227,15 +179,15 @@ suite("what a load is billed for", (it) => {
 
   it("won't ship direct from a supplier who was not sent the PO, unless told they have", function* () {
     const line = yield* order();
-    const po = yield* supplierPo(line, false);
-    const [ready] = yield* rpc.listDespatchableLines({ customerCode: line.customerCode as never });
+    const po = yield* boughtFor(line);
+    const [ready] = yield* rpc.listDespatchableLines({ customerCode: line.customerCode });
     expect(ready!.dropShipSupply).toMatchObject({ notSent: true, delivered: null });
     yield* shipDirect(line, 1000).pipe(
       refusedAs("ValidationFailed", `PO ${po.poNo} has not been sent to`),
     );
     const bol = yield* shipDirect(line, 1000, { supplierHasOrder: true });
     expect(bol.supplierDelivers).toBe(true);
-    expect((yield* rpc.getInvoice({ invoiceNo: bol.invoiceNo! })).notDelivered).toMatchObject({
+    expect((yield* invoiceOf(bol)).notDelivered).toMatchObject({
       kind: "supplier_not_sent",
       poNo: po.poNo,
     });
@@ -243,88 +195,50 @@ suite("what a load is billed for", (it) => {
     const board = yield* rpc.getTripBoard({ date: bol.despatchDate });
     expect(board.waiting.map((s) => s.despatchNo)).not.toContain(bol.despatchNo);
     // The customer rings to say it came: recorded without a trip, though we'd use our truck.
-    yield* rpc.recordDeliveryWithoutTrip({
-      despatchNo: bol.despatchNo,
-      outcome: "delivered",
-      receiverName: "ZZ Receiver",
-      note: "",
-      capturedAt: new Date(),
-      idempotencyKey: `zz-direct-${bol.despatchNo}`,
-    });
-    expect((yield* rpc.getInvoice({ invoiceNo: bol.invoiceNo! })).notDelivered).toBeNull();
+    yield* rpc.recordDeliveryWithoutTrip(handedOver(bol.despatchNo));
+    expect((yield* invoiceOf(bol)).notDelivered).toBeNull();
   });
 });
 
 /** A BOL of the whole line out of stock. */
-const shipStock = (line: Order, more: Partial<Parameters<Client["createDespatch"]>[0]> = {}) =>
-  Effect.gen(function* () {
-    yield* (yield* StockLedger).receive({
-      type: "production_receipt",
-      partId: line.partId,
-      quantity: 1000,
-      unitCost: 1,
-      reference: "ZZ stock",
-    });
-    return yield* rpc.createDespatch({
-      customerCode: line.customerCode as never,
-      ...more,
-      lines: [{ salesOrderLineId: line.lineId, quantity: 1000 }],
-    });
-  });
+const shipStock = ({ customerCode, partId, lineId }: Order, more: Despatch = {}) =>
+  intoStock(partId, 1000).pipe(Effect.andThen(shipLines(customerCode, [[lineId, 1000]], more)));
 
-const recordedAs = (
-  despatchNo: number,
-  outcome: "delivered" | "refused" | "not_delivered",
-  capturedAt = new Date(),
-) =>
-  rpc.recordDeliveryWithoutTrip({
-    despatchNo,
-    outcome,
-    receiverName: outcome === "delivered" ? "ZZ Receiver" : "",
-    note: outcome === "delivered" ? "" : "ZZ wrong dock",
-    capturedAt,
-    idempotencyKey: `zz-${outcome}-${despatchNo}`,
-  });
+const recordedAs = (despatchNo: number, outcome: "delivered" | "refused" | "not_delivered") =>
+  rpc.recordDeliveryWithoutTrip(
+    handedOver(
+      despatchNo,
+      outcome === "delivered" ? {} : { outcome, receiverName: "", note: "ZZ wrong dock" },
+    ),
+  );
 
 suite("what a load's papers say", (it) => {
   it("says on a pending invoice where goods not delivered are", function* () {
-    const kindOf = (invoiceNo: number | null) =>
-      rpc
-        .getInvoice({ invoiceNo: invoiceNo! })
-        .pipe(Effect.map((invoice) => invoice.notDelivered?.kind ?? null));
+    const kindOf = (bol: { readonly invoiceNo: number | null }) =>
+      Effect.map(invoiceOf(bol), (invoice) => invoice.notDelivered?.kind ?? null);
 
     const pickup = yield* shipStock(yield* order(), { deliveryMethod: "pickup" });
-    expect(yield* kindOf(pickup.invoiceNo)).toBe("pickup");
+    expect(yield* kindOf(pickup)).toBe("pickup");
     yield* recordedAs(pickup.despatchNo, "delivered");
-    expect(yield* kindOf(pickup.invoiceNo)).toBeNull();
+    expect(yield* kindOf(pickup)).toBeNull();
 
     const carrier = yield* shipStock(yield* order(), { deliveryMethod: "carrier" });
-    expect(yield* kindOf(carrier.invoiceNo)).toBe("carrier");
+    expect(yield* kindOf(carrier)).toBe("carrier");
     yield* rpc.setProofOnFile({ despatchNos: [carrier.despatchNo], onFile: true });
-    expect(yield* kindOf(carrier.invoiceNo)).toBeNull();
+    expect(yield* kindOf(carrier)).toBeNull();
 
     const truck = yield* shipStock(yield* order(), { deliveryMethod: "own_truck" });
-    expect(yield* kindOf(truck.invoiceNo)).toBe("no_trip");
-    const { code: truckCode } = yield* rpc.saveTruck({
-      code: zz("T"),
-      name: "ZZ Truck",
-      floorSpots: 10,
-      maxWeightLb: 10_000,
-    });
-    const { code: driverCode } = yield* rpc.saveDriver({ code: zz("D"), name: "ZZ Driver" });
-    const { tripNo } = yield* rpc.createTrip({ tripDate: day(), truckCode, driverCode });
+    expect(yield* kindOf(truck)).toBe("no_trip");
+    const { tripNo } = yield* newTrip(day(), yield* newTruck());
     yield* rpc.setTripStops({ tripNo, stops: [{ despatchNo: truck.despatchNo }] });
-    expect((yield* rpc.getInvoice({ invoiceNo: truck.invoiceNo! })).notDelivered).toMatchObject({
-      kind: "trip_planned",
-      tripNo,
-    });
+    expect((yield* invoiceOf(truck)).notDelivered).toMatchObject({ kind: "trip_planned", tripNo });
     yield* rpc.setTripStatus({ tripNo, status: "dispatched" });
-    expect(yield* kindOf(truck.invoiceNo)).toBe("trip_out");
+    expect(yield* kindOf(truck)).toBe("trip_out");
     yield* rpc.setTripStatus({ tripNo, status: "done" });
-    expect(yield* kindOf(truck.invoiceNo)).toBe("trip_unrecorded");
+    expect(yield* kindOf(truck)).toBe("trip_unrecorded");
     // Issued, it is too late to say.
     yield* rpc.issueInvoices({ invoiceNos: [truck.invoiceNo!] });
-    expect(yield* kindOf(truck.invoiceNo)).toBeNull();
+    expect(yield* kindOf(truck)).toBeNull();
   });
 
   it("wants a reason to bill freight somebody else pays", function* () {
@@ -333,21 +247,20 @@ suite("what a load's papers say", (it) => {
     yield* shipStock(line, { deliveryMethod: "carrier", freightTerms: "collect", freight }).pipe(
       refusedAs("ValidationFailed", "the customer pays the carrier"),
     );
-    const bol = yield* shipStock(line, { deliveryMethod: "carrier", freightTerms: "collect" });
-    const set = (freightReason?: string) =>
-      rpc.setDespatchFreight({
-        despatchNo: bol.despatchNo,
-        freight,
-        ...(freightReason === undefined ? {} : { freightReason }),
-      });
+    const { despatchNo } = yield* shipStock(line, {
+      deliveryMethod: "carrier",
+      freightTerms: "collect",
+    });
+    const set = (reason?: { readonly freightReason: string }) =>
+      rpc.setDespatchFreight({ despatchNo, freight, ...reason });
     yield* set().pipe(refusedAs("ValidationFailed"));
-    yield* set("  ").pipe(refusedAs("ValidationFailed"));
-    expect(yield* set("ZZ they asked us to arrange it")).toMatchObject({
+    yield* set({ freightReason: "  " }).pipe(refusedAs("ValidationFailed"));
+    expect(yield* set({ freightReason: "ZZ they asked us to arrange it" })).toMatchObject({
       freight: { amount: 95 },
       freightReason: "ZZ they asked us to arrange it",
     });
     // Taken off, its reason goes too.
-    const off = yield* rpc.setDespatchFreight({ despatchNo: bol.despatchNo, freight: null });
+    const off = yield* rpc.setDespatchFreight({ despatchNo, freight: null });
     expect(off).toMatchObject({ freight: null, freightReason: "" });
 
     // Billed as Prepaid, then the terms change: the same question.
@@ -363,7 +276,7 @@ suite("what a load's papers say", (it) => {
     );
 
     // Whoever issues the invoice is told, and why it is billed.
-    const invoice = rpc.getInvoice({ invoiceNo: prepaid.invoiceNo! });
+    const invoice = invoiceOf(prepaid);
     const said = { despatchNo: prepaid.despatchNo, freightTerms: "third_party" };
     expect((yield* invoice).freightOthersPay).toEqual({ ...said, reason: "ZZ agreed" });
     // Billed before anyone was asked why: told all the same, until the freight comes off.
@@ -378,30 +291,27 @@ suite("what a load's papers say", (it) => {
     const gone = yield* shipStock(line, { deliveryMethod: "carrier" });
     const here = yield* shipStock(line, { deliveryMethod: "carrier" });
     yield* recordedAs(gone.despatchNo, "delivered");
-    yield* sql`
-      UPDATE delivery_addresses SET address_lines = ${["2 ZZ New Road"]}, city = 'ZZ City'
-      WHERE id = ${line.addressId}
-    `;
+    const moved = { addressLines: ["2 ZZ New Road"], city: "ZZ City" };
+    yield* update("delivery_addresses", { id: line.addressId }, moved);
     expect(yield* rpc.getDespatch({ despatchNo: gone.despatchNo })).toMatchObject({
       deliveryAddress: { name: "ZZ Dock", addressLines: ["1 ZZ Road"], city: "ZZ Town" },
       addressChangedSince: true,
     });
     // The one still to go goes to the new address.
     expect(yield* rpc.getDespatch({ despatchNo: here.despatchNo })).toMatchObject({
-      deliveryAddress: { addressLines: ["2 ZZ New Road"], city: "ZZ City" },
+      deliveryAddress: moved,
       addressChangedSince: false,
     });
     // Its invoice names where the goods went too, before it is issued and after.
-    const invoice = rpc.getInvoice({ invoiceNo: gone.invoiceNo! });
+    const invoice = invoiceOf(gone);
     const went = { deliveryAddress: { lines: ["1 ZZ Road"], city: "ZZ Town" } };
     expect(yield* invoice).toMatchObject(went);
     yield* rpc.issueInvoices({ invoiceNos: [gone.invoiceNo!] });
     expect(yield* invoice).toMatchObject(went);
     // Changed again, it keeps the first.
     yield* update("delivery_addresses", { id: line.addressId }, { city: "ZZ Third" });
-    expect((yield* rpc.getDespatch({ despatchNo: gone.despatchNo })).deliveryAddress).toEqual(
-      expect.objectContaining({ city: "ZZ Town" }),
-    );
+    const kept = (yield* rpc.getDespatch({ despatchNo: gone.despatchNo })).deliveryAddress;
+    expect(kept).toMatchObject({ city: "ZZ Town" });
   });
 
   // Rolled back: a load nobody took tells staff, whom other tests count the notifications of.
@@ -425,64 +335,61 @@ suite("what a load's papers say", (it) => {
 
   it.rolledBack("judges on time by the day the goods were accepted", function* () {
     yield* takeNumbers;
-    const timingOf = (despatchNo: number) =>
-      rpc
-        .listDespatchHistory({ despatchNo })
-        .pipe(Effect.map(([row]) => [row!.timing, row!.daysLate]));
-    /** What its row says of why, in words. */
-    const whyOf = (despatchNo: number) =>
-      rpc
-        .listDespatchHistory({ despatchNo })
-        .pipe(Effect.map(([row]) => (row!.why ? notOnTimeText(row!.why) : null)));
+    /** How a BOL's row was judged, and what it says of why, in words. */
+    const judged = ({ despatchNo }: { readonly despatchNo: number }) =>
+      Effect.map(rpc.listDespatchHistory({ despatchNo }), ([row]) => ({
+        timing: row!.timing,
+        daysLate: row!.daysLate,
+        why: row!.why ? notOnTimeText(row!.why) : null,
+      }));
     const ship = (
       dueOn: IsoDate,
       despatchDate: IsoDate,
       deliveryMethod: "carrier" | "pickup" | "own_truck" = "carrier",
-    ) =>
-      Effect.gen(function* () {
-        const line = yield* order(dueOn);
-        return yield* shipStock(line, { deliveryMethod, despatchDate });
-      });
+    ) => Effect.flatMap(order(dueOn), (line) => shipStock(line, { deliveryMethod, despatchDate }));
+    const onTime = { timing: "on_time", daysLate: 0 };
+    const notDelivered = { timing: "not_delivered", daysLate: null };
 
     // A carrier took it, and never tells us when it arrives: by the day it left.
     const carried = yield* ship(day(-2), day(-2));
-    expect(yield* timingOf(carried.despatchNo)).toEqual(["on_time", 0]);
-    expect(yield* whyOf(carried.despatchNo)).toBeNull();
-    expect(yield* whyOf((yield* ship(day(-2), day(-1))).despatchNo)).toBe(
-      "Shipped after it was due",
-    );
-    expect(yield* timingOf((yield* ship(day(3), day())).despatchNo)).toEqual(["early", -3]);
+    expect(yield* judged(carried)).toEqual({ ...onTime, why: null });
+    const dayAfter = yield* ship(day(-2), day(-1));
+    expect((yield* judged(dayAfter)).why).toBe("Shipped after it was due");
+    const ahead = yield* ship(day(3), day());
+    expect(yield* judged(ahead)).toMatchObject({ timing: "early", daysLate: -3 });
     // A pickup or our own truck, and nobody said they have it: late once its day has passed.
     const driven = yield* ship(day(-2), day(-2), "own_truck");
-    expect(yield* timingOf(driven.despatchNo)).toEqual(["late", 2]);
-    expect(yield* whyOf(driven.despatchNo)).toBe("On no trip yet");
+    const twoLate = { timing: "late", daysLate: 2 };
+    expect(yield* judged(driven)).toEqual({ ...twoLate, why: "On no trip yet" });
     const quiet = yield* ship(day(-2), day(-2), "pickup");
-    expect(yield* timingOf(quiet.despatchNo)).toEqual(["late", 2]);
-    expect(yield* whyOf(quiet.despatchNo)).toBe("Not collected yet");
+    expect(yield* judged(quiet)).toEqual({ ...twoLate, why: "Not collected yet" });
     // Its signed copy is on file: it arrived, and the day it left is the best we know.
     yield* rpc.setProofOnFile({ despatchNos: [quiet.despatchNo], onFile: true });
-    expect(yield* timingOf(quiet.despatchNo)).toEqual(["on_time", 0]);
+    expect(yield* judged(quiet)).toMatchObject(onTime);
     // Recorded all the same, a carrier's delivery takes over: today, two days late.
     const late = yield* ship(day(-2), day(-2));
     yield* recordedAs(late.despatchNo, "delivered");
-    expect(yield* timingOf(late.despatchNo)).toEqual(["late", 2]);
-    expect(yield* whyOf(late.despatchNo)).toBe(`Arrived ${dateText(day())}`);
+    expect(yield* judged(late)).toEqual({ ...twoLate, why: `Arrived ${dateText(day())}` });
     const refused = yield* ship(day(-2), day(-2));
     yield* recordedAs(refused.despatchNo, "refused");
-    expect(yield* timingOf(refused.despatchNo)).toEqual(["not_delivered", null]);
-    expect(yield* whyOf(refused.despatchNo)).toMatch(/^Refused: ZZ/);
+    expect(yield* judged(refused)).toEqual({
+      ...notDelivered,
+      why: expect.stringMatching(/^Refused: ZZ/),
+    });
     // Brought back: not delivered while its day is to come, late once it has passed.
     const back = yield* ship(day(), day());
     yield* recordedAs(back.despatchNo, "not_delivered");
-    expect(yield* timingOf(back.despatchNo)).toEqual(["not_delivered", null]);
-    expect(yield* whyOf(back.despatchNo)).toMatch(/^Came back: ZZ[^.]*$/);
+    expect(yield* judged(back)).toEqual({
+      ...notDelivered,
+      why: expect.stringMatching(/^Came back: ZZ[^.]*$/),
+    });
     const overdue = yield* ship(day(-3), day(-3));
     yield* recordedAs(overdue.despatchNo, "not_delivered");
-    expect(yield* timingOf(overdue.despatchNo)).toEqual(["late", 3]);
+    expect(yield* judged(overdue)).toMatchObject({ timing: "late", daysLate: 3 });
 
-    const { customerCode } = overdue;
-    const counts = (code: string) => rpc.despatchTimingCounts({ customerCode: code as never });
-    expect(yield* counts(customerCode)).toEqual({
+    const counts = ({ customerCode }: { readonly customerCode: string }) =>
+      rpc.despatchTimingCounts({ customerCode: customerCode as CustomerCode });
+    expect(yield* counts(overdue)).toEqual({
       early: 0,
       onTime: 0,
       late: 1,
@@ -498,9 +405,9 @@ suite("what a load's papers say", (it) => {
     ] as const) {
       const line = yield* order(day(8));
       const here = yield* shipStock(line, { deliveryMethod, despatchDate: leaves });
-      expect(yield* timingOf(here.despatchNo)).toEqual(["not_delivered", null]);
+      expect(yield* judged(here)).toMatchObject(notDelivered);
       // Not due yet, so it is left out of the share.
-      expect(yield* counts(line.customerCode)).toMatchObject({
+      expect(yield* counts(line)).toMatchObject({
         early: 0,
         notDelivered: 1,
         share: { onTime: 0, counted: 0, carriedOver: 0, started: true },
@@ -508,7 +415,7 @@ suite("what a load's papers say", (it) => {
       if (deliveryMethod === "own_truck") continue;
       // Collected, or delivered, today: early by the day it was, not by its ship date.
       yield* recordedAs(here.despatchNo, "delivered");
-      expect(yield* timingOf(here.despatchNo)).toEqual(["early", -8]);
+      expect(yield* judged(here)).toMatchObject({ timing: "early", daysLate: -8 });
     }
     // A cancelled BOL never goes, so it is never late.
     const dropped = yield* ship(day(-2), day(-2));
@@ -526,39 +433,42 @@ suite("what a load's papers say", (it) => {
       VALUES (${ORDER_IMPORT_USER_ID}, 'ZZ Import', 'zz-import@rlpackaging.ca', true)
       ON CONFLICT (id) DO NOTHING
     `;
-    yield* sql`
-      UPDATE despatch_notes SET created_by = ${ORDER_IMPORT_USER_ID}
-      WHERE despatch_no = ${old.despatchNo}
-    `;
-    expect(yield* timingOf(old.despatchNo)).toEqual(["early", -1]);
+    const imported = { createdBy: ORDER_IMPORT_USER_ID };
+    yield* update("despatch_notes", { despatchNo: old.despatchNo }, imported);
+    expect(yield* judged(old)).toMatchObject({ timing: "early", daysLate: -1 });
 
     // Shipped direct: the day the customer had it, whatever day the BOL was made.
     const line = yield* order(day(-1));
     const po = yield* supplierPo(line);
     const direct = yield* shipDirect(line, 1000);
-    expect(yield* timingOf(direct.despatchNo)).toEqual(["late", 1]);
-    expect(yield* whyOf(direct.despatchNo)).toBe(`Nothing received on PO ${po.poNo}`);
+    expect(yield* judged(direct)).toEqual({
+      timing: "late",
+      daysLate: 1,
+      why: `Nothing received on PO ${po.poNo}`,
+    });
     yield* rpc.receiveGoods({
       poNo: po.poNo,
       directToCustomer: true,
       receivedOn: day(-1),
       lines: [{ poLineId: po.poLineId, quantity: 1000 }],
     });
-    expect(yield* timingOf(direct.despatchNo)).toEqual(["on_time", 0]);
+    expect(yield* judged(direct)).toMatchObject(onTime);
 
     // Due later, it is not early until the supplier's delivery is booked, all that is to come.
-    const ahead = yield* order(day(4));
-    const aheadPo = yield* supplierPo(ahead);
-    const early = yield* shipDirect(ahead, 1000);
-    expect(yield* timingOf(early.despatchNo)).toEqual(["not_delivered", null]);
-    yield* received(aheadPo, 500);
-    expect(yield* timingOf(early.despatchNo)).toEqual(["not_delivered", null]);
-    expect(yield* whyOf(early.despatchNo)).toBe(`Only part received on PO ${aheadPo.poNo}`);
+    const later = yield* order(day(4));
+    const laterPo = yield* supplierPo(later);
+    const early = yield* shipDirect(later, 1000);
+    expect(yield* judged(early)).toMatchObject(notDelivered);
+    yield* received(laterPo, 500);
+    expect(yield* judged(early)).toEqual({
+      ...notDelivered,
+      why: `Only part received on PO ${laterPo.poNo}`,
+    });
     expect((yield* rpc.getDespatch({ despatchNo: early.despatchNo })).lines[0]).toMatchObject({
-      openSupplierPoNo: aheadPo.poNo,
+      openSupplierPoNo: laterPo.poNo,
       supplierArrived: 500,
     });
-    yield* received(aheadPo, 300, true);
-    expect(yield* timingOf(early.despatchNo)).toEqual(["early", -4]);
+    yield* received(laterPo, 300, true);
+    expect(yield* judged(early)).toMatchObject({ timing: "early", daysLate: -4 });
   });
 });
