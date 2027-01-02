@@ -269,6 +269,7 @@ const boardColumns: ReadonlyArray<BoardColumn> = [
     header: "Standard order",
     value: (l) => standardOrderOf(l)?.sheets ?? null,
     numeric: true,
+    look: "tabular",
     show: (l, showMoney) => {
       const standard = standardOrderOf(l);
       if (!standard) return <span className={muted}>—</span>;

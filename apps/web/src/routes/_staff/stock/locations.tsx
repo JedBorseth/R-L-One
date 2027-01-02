@@ -255,7 +255,7 @@ const criteriaOf = (view: View, search: Search): ReadonlyArray<string> => {
     search.location && `Location ${search.location}`,
     customerCode && `Customer ${customerCode}`,
     search.q && `Part "${search.q}"`,
-  ].filter((words) => typeof words === "string");
+  ].filter((words): words is string => !!words);
 };
 
 function ByPart({ search }: { readonly search: Search }) {
