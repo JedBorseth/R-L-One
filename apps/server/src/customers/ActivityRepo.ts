@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { checkedBy } from "../shared/atOnce.ts";
 import { References } from "../shared/index.ts";
 import { invalid } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
@@ -45,14 +46,13 @@ export class ActivityRepo extends Context.Service<ActivityRepo>()("rl-one/Activi
       `;
 
     const list = Effect.fn("ActivityRepo.list")(function* (input: ListCustomerActivitiesInput) {
-      yield* customers.ensureExists(input.customerCode);
       const { limit, offset } = pageOf(input);
       return yield* sql`
           ${select}
           WHERE a.customer_code = ${input.customerCode}
           ORDER BY a.occurred_on DESC, a.id DESC
           LIMIT ${limit} OFFSET ${offset}
-        `.pipe(readActivities);
+        `.pipe(readActivities, checkedBy(customers.ensureExists(input.customerCode)));
     });
 
     const log = Effect.fn("ActivityRepo.log")(

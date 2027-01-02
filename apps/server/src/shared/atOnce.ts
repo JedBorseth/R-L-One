@@ -12,3 +12,9 @@ export const atOnce = <
 >(
   reads: Reads,
 ) => Effect.all(reads, { concurrency: "unbounded" });
+
+/** A read refused when `check` refuses, asked for with it: neither waits for the other. */
+export const checkedBy =
+  <E2, R2>(check: Effect.Effect<unknown, E2, R2>) =>
+  <A, E, R>(read: Effect.Effect<A, E, R>) =>
+    Effect.map(atOnce([check, read]), ([, rows]) => rows);

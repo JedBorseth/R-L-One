@@ -902,12 +902,15 @@ export class ConvertQuote extends Context.Service<ConvertQuote>()("rl-one/quotin
       const old = saved.rebuild
         ? yield* specs.getWithoutHistory(saved.rebuild).pipe(Effect.orDie)
         : null;
-      const { boards, suggested, list, rollGrade } = yield* boardsFor(a.draft, priced, old);
+      const [{ boards, suggested, list, rollGrade }, style, palletTypes] = yield* atOnce([
+        boardsFor(a.draft, priced, old),
+        styleFor(quoteType, a.draft, old),
+        activeCodes("pallet_type"),
+      ]);
       const columns = storedResult(quote.results).columns;
       const perBreak = quote.breaks.flatMap(({ seq }) =>
         columns[seq - 1] === undefined ? [] : [{ seq, priced: pricedAt(ctx, columns[seq - 1]) }],
       );
-      const style = yield* styleFor(quoteType, a.draft, old);
       const palletSize = palletSizeOf(a.run, quote.copy.palletSize);
       const pieces: Array<ConversionPiece> = [];
       for (const p of piecesOf(a.draft)) {
@@ -967,7 +970,7 @@ export class ConvertQuote extends Context.Service<ConvertQuote>()("rl-one/quotin
               },
         palletQty: Math.max(0, Math.round(a.draft?.palletQty ?? 0)),
         palletSize,
-        suggestedPalletType: palletTypeOfSize(palletSize, yield* activeCodes("pallet_type")),
+        suggestedPalletType: palletTypeOfSize(palletSize, palletTypes),
         chargedTooling: chargedTooling(
           quoteType,
           a.run.inputs,

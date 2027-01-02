@@ -21,6 +21,7 @@ import {
   PRESS_PER_ORDER_SHEET,
   WORKS_ORDER_JOINS,
 } from "../production/rows.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { oneOr } from "../shared/sqlParts.ts";
@@ -264,9 +265,8 @@ export const loadJobRolls = Effect.fn("jobRolls.load")(function* (
   sql: SqlClient.SqlClient,
   woNo: number,
 ) {
-  const [facts] = yield* jobFacts(sql, [woNo]);
+  const [[facts], all] = yield* atOnce([jobFacts(sql, [woNo]), planRows(sql, woNo)]);
   if (!facts) return yield* notFound("WorksOrder", woNo);
-  const all = yield* planRows(sql, woNo);
   const others = yield* holdsOf(
     sql,
     all.filter((p) => p.woNo !== woNo && p.usedOn === null && OPEN.includes(p.jobStatus)),
