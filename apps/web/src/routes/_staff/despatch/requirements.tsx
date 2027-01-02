@@ -31,6 +31,7 @@ import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
 import { MoveReasonFields, NO_ANSWER } from "@/components/orders/new-date";
 import { Page, Section } from "@/components/page";
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { QueryView } from "@/components/query-view";
 import type { ReportColumn } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
@@ -53,16 +54,11 @@ import { date, dateTime, formatDate, qty, todayIso } from "@/lib/format";
 import { given } from "@/lib/given";
 import { inToast } from "@/lib/in-toast";
 import { everyRow, wholeListAtom } from "@/lib/paged-list";
-import { openedLater } from "@/lib/preloadable";
 import { boolean, day, followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { despatchKey, rescheduleDeliveriesAtom } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
-
-const PrintPdfDialog = openedLater(() =>
-  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
-);
 
 const reportOptions = [
   ["not_printed", "BOL not printed"],

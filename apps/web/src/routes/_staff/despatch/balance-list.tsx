@@ -19,6 +19,7 @@ import { DateFilter, FilterBar } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { BackLink } from "@/components/print/back-link";
 import { PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,16 +29,11 @@ import { useAccess } from "@/lib/access";
 import { formatDate, qty, todayIso } from "@/lib/format";
 import { numberTyped } from "@/lib/number-typed";
 import { wholeListAtom } from "@/lib/paged-list";
-import { openedLater } from "@/lib/preloadable";
 import { day, searchParams, string } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { despatchAddressesAtom, despatchKey } from "@/rpc/despatch";
-
-const PrintPdfDialog = openedLater(() =>
-  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
-);
 
 /**
  * The old system's balance list (PCKt031): a customer's open lines due by a date for one address,
