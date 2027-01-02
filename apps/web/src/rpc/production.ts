@@ -9,14 +9,9 @@ import { calendarKey, machinesKey, planningSettingsKey } from "@/rpc/setup";
 import { stockKey } from "@/rpc/stock";
 import { editedCodesQuery, type Payload, queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Production atoms: works orders (jobs), the machine schedule and production bookings.
- * Every mutation here passes `productionKey`, so the job list, the open job and the
- * schedule all refetch after a booking or a change to a job.
- */
+/** Every mutation here passes `productionKey`, so the job list, open job and schedule refetch. */
 export const productionKey = "production";
 
-/** How the Production list pages (`useInfiniteList("pageWorksOrders", …)`). */
 export const jobListPaging = {
   pageSize: 50,
   reactivityKeys: [productionKey],
@@ -25,7 +20,6 @@ export const jobListPaging = {
 
 const query = queriesOf(productionKey);
 
-/** Jobs matching a filter, up to its `limit`. */
 export const worksOrdersQuery = (payload: ListWorksOrdersInput) =>
   query("listWorksOrders", payload);
 
@@ -49,8 +43,8 @@ export const worksOrderQuery = (woNo: number) => query("getWorksOrder", { woNo }
 const scheduleQuery = queriesOf(productionKey, calendarKey, machinesKey);
 
 /**
- * Planned operations and machine-day loads between two dates (at most 92 days); with `doneFrom`,
- * the steps finished that were planned from that day on too.
+ * Planned operations and machine-day loads (at most 92 days); `doneFrom` adds the steps finished
+ * that were planned from then on.
  */
 export const machineScheduleQuery = (from: IsoDate, to: IsoDate, doneFrom?: IsoDate) =>
   scheduleQuery("machineSchedule", { from, to, ...(doneFrom === undefined ? {} : { doneFrom }) });
@@ -62,7 +56,6 @@ export const machineDaysQuery = (machineCode: string, from: IsoDate, to: IsoDate
 /** Active machines, for names and board order on the schedule and for a job's route. */
 export const machinesAtom = queriesOf(machinesKey)("listMachines", {});
 
-/** Operations nobody has planned yet: the planning board's drawer. */
 export const unplannedOperationsAtom = query("unplannedOperations");
 
 /** Planning-board moves: machine, day and run order; or back to the drawer. */
@@ -73,7 +66,6 @@ export const planOperationAtom = RlOneClient.mutation("planOperation");
 /** Mutations of the weekly crew pass this key, so every week's roster refetches. */
 export const crewKey = "crew";
 
-/** Who runs which machine in the week that starts on Monday `weekOf`. */
 export const weekCrewQuery = (weekOf: IsoDate) => queriesOf(crewKey)("weekCrew", { weekOf });
 
 export const setMachineCrewAtom = RlOneClient.mutation("setMachineCrew");
@@ -95,20 +87,16 @@ export const saveDailyTasksAtom = RlOneClient.mutation("saveDailyTasks");
 export const clearDailyTasksAtom = RlOneClient.mutation("clearDailyTasks");
 export const copyWeekCrewAtom = RlOneClient.mutation("copyWeekCrew");
 
-/** Active operators, for the crew pickers. */
 export const operatorsAtom = editedCodesQuery("operator");
 
-/** Why a machine stood: optional on a booking. */
 export const downtimeReasonsAtom = editedCodesQuery("downtime_reason");
 
-/** Why sheets were scrapped: optional on a booking. */
 export const wasteReasonsAtom = editedCodesQuery("waste_reason");
 
 /** Open pallets allocated to a job (board bought for it, and its finished stock). */
 export const jobPalletsQuery = (woNo: number) =>
   query("listPallets", { worksOrderNo: woNo, limit: 100 });
 
-/** What has been booked on one operation of a job. */
 export const operationBookingsQuery = (operationId: number) =>
   query("listBookings", { operationId, limit: 100 });
 
@@ -121,7 +109,6 @@ export const correctBookingAtom = RlOneClient.mutation("correctBooking");
 export const reverseMaterialIssueAtom = RlOneClient.mutation("reverseMaterialIssue");
 export const completeOperationAtom = RlOneClient.mutation("completeOperation");
 export const bookProductionAtom = RlOneClient.mutation("bookProduction");
-/** Batch bookings (PCKt033): many lines at once, each booked on its own. */
 export const bookProductionBatchAtom = RlOneClient.mutation("bookProductionBatch");
 /** One machine's outstanding jobs planned on or before `through`, late ones included. */
 export const machineJobsQuery = (machineCode: string, through: IsoDate) =>
@@ -132,7 +119,6 @@ export const fetchWorksOrderAtom = RlOneClient.lookup("getWorksOrder");
 export const amendJobReceiptAtom = RlOneClient.mutation("amendJobReceipt");
 /** The planning board's what-if: the plan after unsaved moves. */
 export const planWhatIfQuery = (payload: Payload<"planWhatIf">) => query("planWhatIf", payload);
-/** The steps whose day some moves would change, later steps that follow included. */
 export const planMovesPreviewQuery = (moves: readonly [PlanMove, ...ReadonlyArray<PlanMove>]) =>
   query("previewPlanMoves", { moves });
 /** The same, asked once as a card is dropped. */
@@ -143,7 +129,6 @@ export const replanPreviewQuery = (payload: ReplanWorksOrderInput) =>
 export const applyPlanMovesAtom = RlOneClient.mutation("applyPlanMoves");
 /** Puts a bulk move back: each step on the day, place and machine it had. */
 export const undoPlanMovesAtom = RlOneClient.mutation("undoPlanMoves");
-/** Hours planned against hours booked, by planning line and day. */
 export const planHoursQuery = (from: IsoDate, to: IsoDate) =>
   scheduleQuery("planHours", { from, to });
 /** Operations still to do planned before `before` (PCKt020c). */
@@ -170,20 +155,15 @@ export const mergeableJobsQuery = (woNo: number) => query("mergeableJobs", { woN
 /** A job on hold can't be started on the tablets until it is released. */
 export const holdWorksOrderAtom = RlOneClient.mutation("holdWorksOrder");
 export const releaseWorksOrderAtom = RlOneClient.mutation("releaseWorksOrder");
-/** Marks a job's CAD ready, or not; it stops nothing. */
 export const setJobCadReadyAtom = RlOneClient.mutation("setJobCadReady");
 
 /** Jobs that are late, or will be as planned (the At risk panel). */
 export const jobsAtRiskQuery = (today: string) =>
   query("jobsAtRisk", { asOf: today as IsoDate }, { staleTime: "15 seconds" });
 
-/** What the job sheet prints for one job. */
 export const jobSheetQuery = (woNo: number) => query("getJobSheet", { woNo });
 
-/**
- * The jobs made for an order's lines, with where each has got, its board and its sheet: the
- * order page's Lines panel. Anyone who can see the order may read it.
- */
+/** An order's jobs, with their board and sheet. Anyone who can see the order may read it. */
 export const orderLineJobsQuery = (orderNo: number, today: string) =>
   query("listOrderLineJobs", { orderNo, asOf: today as IsoDate });
 
@@ -201,7 +181,6 @@ export const planSuggestionsQuery = (woNo?: number) =>
   )("planSuggestions", woNo === undefined ? {} : { woNo });
 export const acceptPlanSuggestionsAtom = RlOneClient.mutation("acceptPlanSuggestions");
 
-/** A labour-only job's receipts of the customer's own sheets. */
 export const jobCustomerSheetsAtom = (woNo: number) => query("jobCustomerSheets", { woNo });
 export const receiveCustomerSheetsAtom = RlOneClient.mutation("receiveCustomerSheets");
 export const removeCustomerSheetsAtom = RlOneClient.mutation("removeCustomerSheets");

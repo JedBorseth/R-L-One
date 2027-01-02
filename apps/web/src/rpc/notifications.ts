@@ -12,7 +12,6 @@ export const subscribePushMutation = RlOneClient.mutation("subscribePush");
 export const unsubscribePushMutation = RlOneClient.mutation("unsubscribePush");
 export const sendTestPushMutation = RlOneClient.mutation("sendTestPush");
 
-/** Alerts admins sent (Setup > Staff alerts). */
 export const staffAlertsKey = "staffAlerts";
 export const staffAlertsQuery = queriesOf(staffAlertsKey, notificationsKey)("listStaffAlerts");
 export const sendStaffAlertMutation = RlOneClient.mutation("sendStaffAlert");

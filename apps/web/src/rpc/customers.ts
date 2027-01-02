@@ -4,19 +4,10 @@ import { orderBookPaging } from "@/rpc/orders";
 import { provinceTaxKey } from "@/rpc/setup";
 import { codesQuery, type Payload, queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Atoms for the customer screens. Mutations pass the matching reactivity keys so the
- * lists and the record page refetch: `customers` for the list, and the per-account keys
- * for one customer's record, contacts and so on.
- */
-
-/** The account list refetches on this key (shared with the original `customersKey`). */
 export const customersListKey = "customers";
 
-/** Every CRM task list (the CRM screen) refetches on this key. */
 export const crmTasksKey = "crm-tasks";
 
-/** Keys of one account's record page. */
 export const customerKeys = (code: string) => ({
   record: `customer:${code}`,
   contacts: `customer:${code}:contacts`,
@@ -32,19 +23,15 @@ export const customerListAtom = wholeListAtom(
   { reactivityKeys: [customersListKey], rowKey: (c) => c.code },
 );
 
-/** How the customer list pages (`useInfiniteList("pageCustomers", …)`). */
 export const customerListPaging = {
   reactivityKeys: [customersListKey],
   rowKey: (customer: CustomerSummary) => customer.code,
 };
 
-/** The customer list's first page, for a hover prefetch. */
 export const customerListFirstPage = firstPageAtom("pageCustomers", {}, customerListPaging);
 
-/** The customer list's headline numbers, over every account. */
 export const customerListSummaryAtom = queriesOf(customersListKey)("customerListSummary", {});
 
-/** Accounts whose name or code contains `search`, for lists longer than one page. */
 export const customerSearchAtom = (search: string) =>
   queriesOf(customersListKey)("listCustomers", { search, limit: 50 }, { timeToLive: "1 minute" });
 
@@ -70,10 +57,8 @@ export const allDeliveryAddressesAtom = (code: CustomerCode) =>
     limit: 500,
   });
 
-/** Tax codes (Setup > Codes) a customer or delivery address can be given. */
 /**
- * What a customer's goods are taxed at when delivered to a place (Setup > Tax by province), and
- * whether that fits it. `taxCode`: the delivery address's own.
+ * What goods delivered to a place are taxed at, and whether it fits. `taxCode`: the address's own.
  */
 export const shipToTaxAtom = (
   customerCode: string,
@@ -90,11 +75,6 @@ export const shipToTaxAtom = (
 
 export const taxCodeChoicesAtom = codesQuery("tax_code");
 
-/**
- * A code table an account or delivery address takes a code from (Setup > Codes): its
- * classification, area, market, sector and enquiry source, why it lapsed, and the delivery code
- * and zone that price its freight.
- */
 export const accountCodesAtom = (
   kind:
     | "classification"
@@ -107,14 +87,12 @@ export const accountCodesAtom = (
     | "zone",
 ) => codesQuery(kind);
 
-/** Currencies a customer can trade in. */
 export const currencyChoicesAtom = codesQuery("currency");
 
 /** Every order of the account, page by page: its figures add them up. */
 export const customerOrdersAtom = (code: CustomerCode) =>
   wholeListAtom("pageSalesOrders", { customerCode: code }, orderBookPaging);
 
-/** Every invoice and credit note of the account, page by page. */
 export const customerInvoicesAtom = (code: CustomerCode) =>
   wholeListAtom("pageInvoices", { customerCode: code }, { rowKey: (invoice) => invoice.invoiceNo });
 
@@ -125,7 +103,6 @@ export const customerTasksAtom = (code: CustomerCode) =>
     { reactivityKeys: [customerKeys(code).tasks, crmTasksKey], rowKey: (task) => task.id },
   );
 
-/** The account's contact log, newest first. */
 export const customerActivitiesAtom = (code: CustomerCode) =>
   queriesOf(customerKeys(code).activities)("listCustomerActivities", {
     customerCode: code,
@@ -140,7 +117,6 @@ export const crmTaskTypesAtom = codesQuery("crm_task_type");
 
 export const outcomeCodesAtom = codesQuery("outcome");
 
-/** The account's specs, for raising a task against one. */
 export const customerSpecsAtom = (code: CustomerCode) =>
   wholeListAtom("pageSpecs", { customerCode: code }, { rowKey: (spec) => spec.specNo });
 

@@ -4,7 +4,6 @@ import { queriesOf, RlOneClient } from "@/rpc-client";
 /** Comments on records (docs/notifications.md). Every mutation refreshes the lists and counts. */
 export const commentsKey = "comments";
 
-/** A record's comments, oldest first. Live updates bring in everyone else's. */
 export const commentsQuery = (kind: CommentKind, key: string) =>
   queriesOf(commentsKey)("listComments", { kind, key });
 

@@ -11,7 +11,6 @@ const nextWeek = ({ today }: ToolCaller) => ({
 /** The most BOLs waiting for a trip `getTripBoard` gives: busy days have over a thousand. */
 const WAITING_MOST = 50;
 
-/** The trip board with its first BOLs waiting, and how many more there are. */
 export const trimTripBoard = (board: typeof TripBoard.Encoded) => {
   const more = board.waiting.length - WAITING_MOST;
   return more <= 0
@@ -27,7 +26,6 @@ export const trimTripBoard = (board: typeof TripBoard.Encoded) => {
       };
 };
 
-/** What is due out, delivery and collection trips, despatch notes and customer returns. */
 export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
   readTool("deliverySchedule", {
     title: "Deliveries due, and at risk",

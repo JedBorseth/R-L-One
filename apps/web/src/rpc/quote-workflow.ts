@@ -4,16 +4,11 @@ import { quoteKey, quoteKeys, quotesKey } from "@/rpc/quotes";
 import { specsKey } from "@/rpc/specs";
 import { codesQuery, queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Atoms for the quote workflow (docs/quoting.md: approval, lost, convert, the customer's
- * copy). Mutations pass `quoteWorkflowKeys(quoteNo)`, the same keys as `rpc/quotes.ts`, so
- * the quotes list and the quote's editor refetch after a decision.
- */
+/** The quote workflow (docs/quoting.md): approval, lost, convert, the customer's copy. */
 
 export { quoteQuery } from "@/rpc/quotes";
 export { quotingSetupAtom } from "@/rpc/quoting-setup";
 
-/** The keys a workflow mutation on one quote invalidates: the lists and its record. */
 export const quoteWorkflowKeys = quoteKeys;
 
 /** A conversion also refreshes the specs and orders lists. */
@@ -23,7 +18,6 @@ export const convertQuoteKeys = (quoteNo: number) => [
   salesOrdersKey,
 ];
 
-/** What converting a quote will carry to the spec, and what the convert dialog must ask. */
 export const conversionPreviewQuery = (quoteNo: number, otherPrice = false) =>
   queriesOf(quoteKey(quoteNo), estimatingKey)("previewQuoteConversion", { quoteNo, otherPrice });
 
@@ -38,7 +32,6 @@ export const kitPartCostsQuery = (
 export const specSourceQuoteQuery = (specNo: string) =>
   queriesOf(quotesKey)("listQuotes", { specNo });
 
-/** A customer's quotes, for adding more items to a combined customer copy. */
 export const customerQuotesQuery = (customerCode: string) =>
   queriesOf(quotesKey)("listQuotes", { customerCode });
 
@@ -51,12 +44,10 @@ export const stockInksAtom = codesQuery("ink");
 export const submitQuoteAtom = RlOneClient.mutation("submitQuote");
 export const withdrawQuoteAtom = RlOneClient.mutation("withdrawQuote");
 export const decideQuoteAtom = RlOneClient.mutation("decideQuote");
-/** An approver puts an approved quote back to waiting for approval. */
 export const takeBackQuoteApprovalAtom = RlOneClient.mutation("takeBackQuoteApproval");
 /** Multi-part quotes: quotes put together as parts, and taken apart. */
 export const saveQuoteSetAtom = RlOneClient.mutation("saveQuoteSet");
 export const deleteQuoteSetAtom = RlOneClient.mutation("deleteQuoteSet");
 export const setQuoteStatusAtom = RlOneClient.mutation("setQuoteStatus");
 export const convertQuoteAtom = RlOneClient.mutation("convertQuote");
-/** Marks a quote converted by AI as checked. */
 export const markQuoteAiReviewedAtom = RlOneClient.mutation("markQuoteAiReviewed");

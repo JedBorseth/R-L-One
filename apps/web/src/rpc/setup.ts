@@ -1,11 +1,6 @@
 import type { ProposedDueDateInput } from "@rl-one/domain";
 import { codesQuery, queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Queries and mutations behind the Setup screens for machines, flutes, the production
- * calendar and document numbers. Every query here registers its key and every mutation
- * passes it, so a saved change refreshes the list it belongs to.
- */
 export const machinesKey = "machines";
 export const flutesKey = "flutes";
 export const calendarKey = "calendar";
@@ -23,7 +18,6 @@ export const allMachinesAtom = queriesOf(machinesKey)("listMachines", { includeI
 export const operationCodesAtom = codesQuery("operation_code");
 export const costCentreCodesAtom = codesQuery("cost_centre");
 
-/** Every flute, retired ones too. */
 export const flutesAtom = queriesOf(flutesKey)("listFlutes", { includeInactive: true });
 export const upsertFluteMutation = RlOneClient.mutation("upsertFlute");
 

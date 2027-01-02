@@ -1,6 +1,5 @@
 import { addTool, type McpTool, readTool, writeTool } from "../tool.ts";
 
-/** Box styles, board grades, specs, samples and quotes. */
 export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
   readTool("listStyles", {
     title: "List box styles",

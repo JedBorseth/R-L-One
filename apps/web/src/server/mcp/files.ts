@@ -30,12 +30,10 @@ import {
 import { type CustomTool, customTool } from "./tool.ts";
 
 /*
- * Files on records (docs/mcp.md, "Files"). Their content travels over plain HTTP rather than
- * RPC (docs/attachments.md), so these tools are written out: the backend's file routes check
- * the same permissions as the Files panel.
+ * Files on records (docs/mcp.md, "Files"). Content travels over plain HTTP rather than RPC
+ * (docs/attachments.md): the backend's file routes check the same permissions as the Files panel.
  */
 
-/** The largest picture shown to Claude: its API takes 5 MB, and base64 adds a third. */
 const PICTURE_MAX_BYTES = 3_500_000;
 /** The largest text file read: a letter in UTF-8 takes up to four bytes. */
 const TEXT_MAX_BYTES = 4 * MAX_RESULT_CHARS;
@@ -63,13 +61,11 @@ const addsFiles = (permissions: ReadonlyArray<Permission>) =>
 const decodeRefusal = Schema.decodeUnknownOption(AttachmentUploadErrorJson);
 const decodeSaved = Schema.decodeUnknownOption(AttachmentJson);
 
-/** Why the backend's file route said no. */
 const refusal = (response: Response) =>
   Effect.promise(() => response.json().catch(() => undefined)).pipe(
     Effect.map((body) => refused(Option.getOrUndefined(decodeRefusal(body)))),
   );
 
-/** A picture for Claude to look at, with what it is. */
 const picture = (bytes: Uint8Array, mimeType: string, caption: string): CallToolResult => ({
   content: [
     { type: "text", text: caption },
@@ -169,7 +165,6 @@ const createUploadLink = customTool({
 
 const ReadFileInput = Schema.Struct({ id: RowId });
 
-/** The name in a `Content-Disposition` header. */
 const nameFrom = (disposition: string | null): string => {
   const encoded = /filename\*=UTF-8''([^;]+)/.exec(disposition ?? "")?.[1];
   return encoded === undefined ? "file" : decodeURIComponent(encoded);

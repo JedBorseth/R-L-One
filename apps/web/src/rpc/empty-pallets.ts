@@ -3,14 +3,9 @@ import { purchasingKey } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
 import { queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Empty pallets (docs/empty-pallets.md): the pallet sizes and their stock, a size's history and
- * the pallets to order. Every query refetches on `emptyPalletKeys`, so a count, a PO, goods in
- * or a booking onto pallets refetches them.
- */
+/** Empty pallets (docs/empty-pallets.md). Every query refetches on `emptyPalletKeys`. */
 export const emptyPalletKey = "empty-pallets";
 
-/** What a change to pallet sizes, their stock or their orders refetches. */
 export const emptyPalletKeys = [emptyPalletKey, stockKey, purchasingKey, productionKey];
 
 const query = queriesOf(...emptyPalletKeys);

@@ -28,7 +28,6 @@ export const tripBoardAtom = (date: string) => query("getTripBoard", { date: dat
 
 export const tripAtom = (tripNo: number) => query("getTrip", { tripNo });
 
-/** Addresses with deliveries of ours to come that are not on the map. */
 export const unmappedPlacesAtom = queriesOf(tripsKey, customersListKey)("listUnmappedPlaces");
 
 export const createTripMutation = RlOneClient.mutation("createTrip");

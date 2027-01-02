@@ -6,15 +6,13 @@ import { staffById, staffUserHeaderValue } from "../staff-access.ts";
 import { BACKEND, type BackendFetch, claudeRequest } from "./backend.ts";
 
 /*
- * Short-lived addresses for one file (docs/mcp.md, "Files"). A tool call is text, so a file of
- * any size can't travel in one: Claude asks for a link and sends or fetches the bytes itself,
- * outside the conversation. Kept free of `cloudflare:workers` so tests in Node can drive it.
+ * Short-lived addresses for one file (docs/mcp.md, "Files"). A tool call is text, so a file of any
+ * size can't travel in one: Claude sends or fetches the bytes itself. Kept free of
+ * `cloudflare:workers` so tests in Node can drive it.
  */
 
-/** Where the links are served (`routes/files/link.$token.ts`). */
 export const FILE_LINK_PATH = "/files/link";
 
-/** How long a link works. */
 export const FILE_LINK_MINUTES = 15;
 
 /** The one thing a link allows: adding this file to this record, or downloading this file. */
@@ -65,8 +63,8 @@ const fromBase64url = (value: string) =>
 const utf8 = new TextEncoder();
 
 /**
- * The key links are signed with: derived from the site's auth secret, for this use only, so a
- * link's signature can never pass for a session's or the other way round.
+ * Derived from the site's auth secret for this use only, so a link's signature can never pass for a
+ * session's or the other way round.
  */
 const linkKey = async (secret: string): Promise<CryptoKey> => {
   const root = await crypto.subtle.importKey("raw", utf8.encode(secret), "HKDF", false, [
@@ -86,7 +84,6 @@ const linkKey = async (secret: string): Promise<CryptoKey> => {
   );
 };
 
-/** A token letting its holder do `claims` as `user` for `FILE_LINK_MINUTES`. */
 export const signFileLink = async (
   secret: string,
   user: string,
@@ -127,9 +124,8 @@ const refuse = (status: number, message: string) =>
 
 /**
  * Answers a file link: `POST` the bytes to an upload link, `GET` a download link. The person's
- * roles are looked up afresh, so a link made before they were disabled or lost a role does
- * nothing, and the backend checks the record's own permissions as for the screens. The file is
- * streamed, never held here.
+ * roles are looked up afresh, so a link made before they were disabled or lost a role does nothing,
+ * and the backend checks the record's own permissions. The file is streamed, never held here.
  */
 export const answerFileLink = async (
   request: Request,

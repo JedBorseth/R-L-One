@@ -19,11 +19,7 @@ import { toolingKey } from "@/rpc/tooling";
 import { tripsKey } from "@/rpc/trips";
 import { queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Whose turn it is: the dashboard's queue counts, a job's board, the jobs Planning cannot
- * see and the bought-in order lines still to order. Each refetches when anything that moves
- * it changes.
- */
+/** Whose turn it is. Each refetches when anything that moves it changes. */
 
 export const workQueuesQuery = (today: string) =>
   queriesOf(
@@ -46,11 +42,9 @@ export const workQueuesQuery = (today: string) =>
 
 const query = queriesOf(productionKey, purchasingKey, stockKey);
 
-/** Where the board is for every outstanding job (planning, the tablet). */
 export const boardStatusesQuery = (today: string) =>
   query("jobBoardStatus", { asOf: today as IsoDate }, { staleTime: "15 seconds" });
 
-/** Where the board is for one job, whatever its status. */
 export const jobBoardStatusQuery = (today: string, woNo: number) =>
   query("jobBoardStatus", { asOf: today as IsoDate, woNo });
 
@@ -79,5 +73,4 @@ export const toOrderCountsAtom = queriesOf(
   emptyPalletKey,
 )("toOrderCounts", {});
 
-/** Open POs of every type not yet printed or marked as sent. */
 export const purchaseOrdersNotSentAtom = queriesOf(purchasingKey)("listPurchaseOrdersNotSent", {});

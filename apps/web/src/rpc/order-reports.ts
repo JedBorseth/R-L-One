@@ -7,10 +7,7 @@ import { salesOrdersKey } from "@/rpc/orders";
 import { purchasingKey } from "@/rpc/purchasing";
 import { queriesOf } from "@/rpc-client";
 
-/**
- * The order book reports: outstanding sales order lines (Outstanding Orders, by Customer)
- * and purchase order lines (Outstanding P/Orders, P/Orders by Supplier).
- */
+/** The order book reports: outstanding sales order lines and purchase order lines. */
 export const outstandingOrdersQuery = (input: OutstandingOrdersInput) =>
   queriesOf(salesOrdersKey)("outstandingOrdersReport", input);
 

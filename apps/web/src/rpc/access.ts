@@ -1,13 +1,12 @@
 import { queriesOf, RlOneClient } from "@/rpc-client";
 
-/** Queries and mutations behind Setup > Users and roles. Every mutation refreshes both lists. */
+/** Setup > Users and roles. Every mutation refreshes both lists. */
 export const staffKey = "staffMembers";
 
 const query = queriesOf(staffKey);
 
 export const staffMembersAtom = query("listStaffMembers");
 
-/** People given roles before their first sign-in. */
 export const expectedStaffAtom = query("listExpectedStaff");
 
 /** Everyone's name and work email, which any staff may read: what `StaffInput` suggests. */
@@ -15,7 +14,6 @@ export const staffDirectoryAtom = query("listStaffDirectory");
 
 export const accessAuditAtom = query("listAccessAudit", { limit: 200 });
 
-/** The signed-in user's own preferences (print at once, default location, ...). */
 export const myPreferencesAtom = query("getMyPreferences");
 
 export const staffPreferencesAtom = (userId: string) => query("getStaffPreferences", { userId });

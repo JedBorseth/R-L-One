@@ -5,14 +5,9 @@ import { stockKey } from "@/rpc/stock";
 import { toolingKey } from "@/rpc/tooling";
 import { queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Ink (docs/ink.md): the inks and their stock, the plate colours linked to them, a job's inks
- * and the inks to order. Every query refetches on `inkKeys`, so a change to an ink, its stock,
- * a PO, a plate or a job's bookings refetches them.
- */
+/** Ink (docs/ink.md). Every query refetches on `inkKeys`. */
 export const inkKey = "ink";
 
-/** What a change to ink, its stock or its orders refetches. */
 export const inkKeys = [inkKey, stockKey, purchasingKey, productionKey, toolingKey];
 
 const query = queriesOf(...inkKeys);

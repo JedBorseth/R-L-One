@@ -5,7 +5,6 @@ import { addTool, type McpTool, readTool, type ToolCaller, writeTool } from "../
 /** The last seven days: what a report covers when no range is given. */
 const lastWeek = ({ today }: ToolCaller) => ({ from: addDays(today, -6), to: today });
 
-/** Jobs, the plan, machines and crew, production reports, dies and plates. */
 export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
   readTool("listWorksOrders", {
     title: "Find jobs",

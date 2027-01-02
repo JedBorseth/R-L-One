@@ -4,10 +4,7 @@ import { invoicesKey } from "@/rpc/invoices";
 import { purchasingKey } from "@/rpc/purchasing";
 import { keys, queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Atoms for the finance routines: the accounting calendar and period end, credit-check
- * overrides, amending issued invoices and the invoice export (docs/finance.md).
- */
+/** Finance routines (docs/finance.md). */
 
 export const calendarKey = "accountingCalendar";
 export const creditOverridesKey = "creditOverrides";
@@ -39,7 +36,6 @@ export const accountingExportsAtom = queriesOf(invoicesKey, purchasingKey)(
   { limit: 100 },
 );
 
-/** GST, PST and the other taxes charged on invoices dated in a filing period. */
 export const salesTaxAtom = (from: IsoDate, to: IsoDate) =>
   queriesOf(invoicesKey, purchasingKey)("getSalesTaxSummary", { from, to });
 
@@ -56,7 +52,6 @@ export const itemAccountsAtom = queriesOf(
   keys.referenceCodes,
 )("listItemAccounts");
 export const setItemAccountsAtom = RlOneClient.mutation("setItemAccounts");
-/** Void invoice and credit note numbers dated from/to, with why. */
 export const voidInvoicesAtom = (range: { readonly from?: IsoDate; readonly to?: IsoDate }) =>
   queriesOf(invoicesKey)("listVoidInvoices", range);
 
@@ -77,7 +72,6 @@ export const creditOverridesAtom = (customerCode?: string) =>
     rowKey: (override) => override.id,
   });
 
-/** The customer's unused overrides, for order entry and despatch. */
 export const openCreditOverridesAtom = (customerCode: string) =>
   queriesOf(creditOverridesKey)("listCreditOverrides", { customerCode, status: "open" });
 

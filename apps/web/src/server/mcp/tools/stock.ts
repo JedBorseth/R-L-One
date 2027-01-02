@@ -1,6 +1,5 @@
 import { type McpTool, readTool, writeTool } from "../tool.ts";
 
-/** Stock: parts and their figures, pallets, movements, minimums and stock sheets to re-order. */
 export const STOCK_TOOLS: ReadonlyArray<McpTool> = [
   readTool("pageParts", {
     title: "Find stock parts",

@@ -10,7 +10,6 @@ const query = queriesOf(watchesKey);
 export const recordWatchQuery = (kind: CommentKind, key: string) =>
   query("getRecordWatch", { kind, key });
 
-/** Everything the signed-in user watches. */
 export const watchedRecordsQuery = query("listWatchedRecords");
 
 export const setRecordWatchMutation = RlOneClient.mutation("setRecordWatch");

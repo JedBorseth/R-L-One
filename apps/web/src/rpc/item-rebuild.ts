@@ -10,10 +10,7 @@ import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /** "Rebuild from quote" (docs/quoting.md, "Rebuild an item from a quote"). */
 
-/**
- * What a rebuild would start from, and one already begun: the version named, else the one orders
- * use.
- */
+/** What a rebuild would start from: the version named, else the one orders use. */
 export const itemRebuildQuery = (specNo: string, versionNo?: number) =>
   queriesOf(specsKey, quotesKey)("getItemRebuild", {
     specNo,

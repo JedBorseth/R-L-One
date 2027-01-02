@@ -11,13 +11,7 @@ import { stockKey } from "@/rpc/stock";
 import { watchesKey } from "@/rpc/watching";
 import { queriesOf } from "@/rpc-client";
 
-/**
- * Queries behind the dashboard that only it uses. The daily figures (late jobs and order
- * lines, orders taken, the open book, jobs in production) come in one `dashboardSummary`
- * call; the charts from the summaries the order book and the invoice register share
- * (`orderBookSummaryQuery`, `invoiceSummaryAtom`), and the on-stop customers from the
- * customer list, narrowed by the server (`onStopCustomersAtom`).
- */
+/** What only the dashboard asks; it shares the order book's and invoice register's summaries. */
 
 /** Active customers on stop, newest account first: every page, so the count is right. */
 export const onStopCustomersAtom = wholeListAtom(
@@ -40,8 +34,7 @@ export const recentOrdersAtom = (today: string) =>
 export const dashboardMinimumStockAtom = queriesOf(stockKey)("minimumStockList", {});
 
 /**
- * The owner's morning numbers: despatches, bookings, quotes and invoices move them. They cover
- * days and weeks, so other people's changes refetch them at most every 30 seconds
+ * It covers days and weeks, so others' changes refetch it at most every 30 seconds
  * (docs/live-updates.md).
  */
 export const morningNumbersQuery = (today: string) =>

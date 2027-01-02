@@ -8,7 +8,6 @@ const MENTIONS =
   "To tell a colleague, write @ and their name in body and put their email in mentions, both " +
   "from listStaffDirectory; otherwise mentions is an empty list.";
 
-/** What hangs on any record: its files, its comments, and who hears about it. */
 export const RECORD_TOOLS: ReadonlyArray<McpTool> = [
   readTool("listAttachments", {
     title: "List a record's files",

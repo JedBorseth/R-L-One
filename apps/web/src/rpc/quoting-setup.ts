@@ -3,12 +3,8 @@ import { queriesOf, RlOneClient } from "@/rpc-client";
 import { machinesKey } from "./setup";
 
 /**
- * Quoting settings, rate tables and price books: everything the quoting engine reads, in one
- * call (docs/quoting.md). Read it through `useQuotingContext()` in
- * `components/quotes/use-quoting.ts` rather than this atom directly.
- *
- * Every mutation that changes what `getQuotingSetup` returns (settings, rates, price books)
- * passes `quotingSetupKey` so the editor's context refreshes.
+ * Everything the quoting engine reads, in one call (docs/quoting.md). Read it through
+ * `useQuotingContext()` (`components/quotes/use-quoting.ts`), not this atom.
  */
 export const quotingSetupKey = "quotingSetup";
 
@@ -21,10 +17,7 @@ export const quotingSetupAtom = queriesOf(quotingSetupKey, machinesKey)(
 /** `{ settings }`: top-level keys replace, omitted keys keep their value. */
 export const updateQuotingSettingsMutation = RlOneClient.mutation("updateQuotingSettings");
 
-/**
- * `{ ratesKey, value }`: replaces one rate table (stored raw, merged over the defaults). With an
- * `effectiveDate` to come, what changes waits for that day.
- */
+/** Replaces one rate table. With an `effectiveDate` to come, what changes waits for that day. */
 export const setQuotingRatesMutation = RlOneClient.mutation("setQuotingRates");
 
 const query = queriesOf(quotingSetupKey);
@@ -40,9 +33,8 @@ export const quotingRatesImpactAtom = (input: QuotingRatesImpactInput) =>
   query("quotingRatesImpact", input);
 
 /**
- * The latest Bank of Canada USD/CAD rate RL One has saved (null before the first fetch). The
- * quoting settings read it from `getQuotingSetup`; a new US$ purchase order fills its
- * exchange rate from this, which every signed-in user may read.
+ * The latest USD/CAD rate saved, which every signed-in user may read: a new US$ PO fills its rate
+ * from it.
  */
 export const latestFxRateAtom = query("latestFxRate");
 

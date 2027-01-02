@@ -5,8 +5,8 @@ import { addTool, type McpTool, readTool, type ToolCaller, writeTool } from "../
 const yesterday = ({ today }: ToolCaller) => addDays(today, -1);
 
 /**
- * Sales orders, their lines and call-offs, and invoices. Left out on purpose: entering and
- * cancelling orders, order charges, and anything that changes an invoice.
+ * Left out on purpose: entering and cancelling orders, order charges, and anything that changes an
+ * invoice.
  */
 export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
   readTool("pageSalesOrders", {

@@ -7,36 +7,22 @@ import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey } from "@/rpc/orders";
 import { codesQuery, editedCodesQuery, queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Atoms for the invoicing screens. Every mutation here passes `invoicesKey`, so the
- * register and an open invoice refetch after issuing or posting invoices.
- */
-
 export const invoicesKey = "invoices";
 export const invoiceKey = (invoiceNo: number) => `invoice:${invoiceNo}`;
 
 /** The register covers this many calendar months, the current one included. */
 export const HISTORY_MONTHS = 12;
 
-/** First day of the oldest month in the register window. */
 export const historyStart = (today = todayIso()) => `${monthKey(today, -(HISTORY_MONTHS - 1))}-01`;
 
 /** A despatch raises an invoice, so the register refetches on `despatchKey` too. */
 const registerQuery = queriesOf(invoicesKey, despatchKey);
 
-/**
- * The invoice register: every invoice and credit note dated in the last twelve months,
- * plus anything older that accounting still has open (to issue or post), newest first,
- * in one call.
- */
+/** The last twelve months' invoices and credit notes, and older ones accounting still has open. */
 export const invoiceRegisterAtom = (today: string) =>
   registerQuery("invoiceRegister", { from: historyStart(today) as IsoDate });
 
-/**
- * The register's headline figures (invoiced by month, the issue and posting queues, this
- * month by type, the top seven customers), worked out by the server over the same window.
- * The invoices screen and the dashboard share it.
- */
+/** The register's headline figures, over the same window. The dashboard shares it. */
 export const invoiceSummaryAtom = (today: string) =>
   registerQuery("invoiceSummary", {
     asOf: today as IsoDate,
@@ -62,31 +48,22 @@ export const issueInvoicesMutation = RlOneClient.mutation("issueInvoices");
 export const markInvoicesPostedMutation = RlOneClient.mutation("markInvoicesPosted");
 export const createManualInvoiceMutation = RlOneClient.mutation("createManualInvoice");
 export const createCreditNoteMutation = RlOneClient.mutation("createCreditNote");
-/** A credit note for a customer, against no invoice in RL One. */
 export const createCreditOnAccountMutation = RlOneClient.mutation("createCreditOnAccount");
 /** A deposit on an open order, and what is left of one carried to another order. */
 export const createDepositMutation = RlOneClient.mutation("createDeposit");
 export const moveDepositMutation = RlOneClient.mutation("moveDeposit");
-/** Records that invoices went to their customers. */
 export const markInvoicesSentMutation = RlOneClient.mutation("markInvoicesSent");
-/** Names the invoice raised in place of the one a credit note credits. */
 export const setCreditReplacementMutation = RlOneClient.mutation("setCreditReplacement");
-/** Posted invoices back to awaiting posting, with a reason. */
 export const undoInvoicesPostedMutation = RlOneClient.mutation("undoInvoicesPosted");
 /** Accounting has these as they are now: an export file, or corrected in QuickBooks. */
 export const markInvoicesExportedMutation = RlOneClient.mutation("markInvoicesExported");
 export const voidInvoiceMutation = RlOneClient.mutation("voidInvoice");
-/** Puts a pending invoice on hold for a price dispute, or clears it. */
 export const setInvoicePriceHoldMutation = RlOneClient.mutation("setInvoicePriceHold");
-/** Correct a pending invoice (prices, tax codes, POs, notes) before it is issued. */
 export const updatePendingInvoiceMutation = RlOneClient.mutation("updatePendingInvoice");
 /** What a manual invoice line for a part starts from (price, unit, cost); read on demand. */
 export const lineDefaultsMutation = RlOneClient.lookup("manualInvoiceLineDefaults");
 
-/**
- * The customer's open orders with something left to invoice ("Our order no." on a manual
- * invoice): lines billed ahead of despatch, one-off charges.
- */
+/** The customer's open orders with something left to invoice: billed ahead, one-off charges. */
 export const invoiceableOrdersAtom = (customerCode: string) =>
   registerQuery("invoiceableOrders", { customerCode: customerCode as CustomerCode });
 
@@ -94,7 +71,6 @@ export const invoiceableOrdersAtom = (customerCode: string) =>
 export const orderDepositsAtom = (salesOrderNo: number) =>
   queriesOf(invoicesKey, despatchKey, salesOrdersKey)("orderDeposits", { salesOrderNo });
 
-/** Goods and deposits billed for orders that will not ship them. */
 export const billedNotShippedAtom = queriesOf(
   invoicesKey,
   despatchKey,
@@ -110,13 +86,12 @@ export const customerPartsAtom = (customerCode: string) =>
   );
 
 export const companyKey = "company";
-/** RL Packaging's own details, for the letterhead and footer of printed invoices. */
 export const companySettingsAtom = queriesOf(companyKey)("getCompanySettings");
 export const updateCompanySettingsMutation = RlOneClient.mutation("updateCompanySettings");
 
 /**
- * Invoices and credit notes in a number range, a date range and/or one customer's, lowest
- * number first: one more than a print run takes, so the print page can tell there are more.
+ * Invoices in a range, lowest number first: one more than a print run takes, so the print page can
+ * tell there are more.
  */
 export const invoiceRangeAtom = (range: {
   readonly fromInvoiceNo?: number;
@@ -126,10 +101,7 @@ export const invoiceRangeAtom = (range: {
   readonly customerCode?: CustomerCode;
 }) => queriesOf(invoicesKey)("listInvoices", { ...range, order: "invoiceNo", limit: 101 });
 
-/**
- * Every invoice and credit note with a line for one part, newest first (OrderlineBOX's invoice
- * lookup by part), page by page.
- */
+/** Every invoice and credit note with a line for one part. */
 export const partInvoicesQuery = (partId: number) =>
   wholeListAtom(
     "pageInvoices",
@@ -137,32 +109,22 @@ export const partInvoicesQuery = (partId: number) =>
     { reactivityKeys: [invoicesKey], rowKey: (invoice) => invoice.invoiceNo },
   );
 
-/** Price units for manual invoice lines (EAC, THO, LOT, ...). */
 export const priceUnitsAtom = codesQuery("unit");
 
-/**
- * Tax codes with their rates, for invoice lines and the totals preview: retired ones too, so a
- * line under a retired code still reads by name. Offer only the active ones.
- */
+/** Retired codes too, so a line under one still reads by name. Offer only the active ones. */
 export const invoiceTaxCodesAtom = RlOneClient.query("listReferenceCodes", {
   kind: "tax_code",
   includeInactive: true,
 });
 
-/**
- * The income accounts lines are charged to (Setup > Codes), the default one marked
- * `isDefault`. Refetched when codes change, so an account added in Setup shows at once.
- */
+/** The income accounts lines are charged to, the default one marked `isDefault`. */
 export const incomeAccountsAtom = editedCodesQuery("income_account");
 
-/** The charge items (charge type codes) a manual invoice line can bill. */
 export const chargeItemsAtom = editedCodesQuery("charge_type");
 
 /**
- * What of each line of an invoice its live (not void) credit notes already credit, keyed by
- * invoice line id: the quantity, the goods and tax (a price credit takes only these), and the tax
- * by tax. What invoices took off a deposit counts as credited too. The credit note form starts
- * from what is left.
+ * What of each invoice line, by its id, live credit notes already credit. What invoices took off a
+ * deposit counts too. The credit note form starts from what is left.
  */
 export const creditedQuantitiesAtom = Atom.family((invoiceNo: number) =>
   RlOneClient.runtime.factory

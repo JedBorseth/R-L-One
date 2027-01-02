@@ -4,7 +4,6 @@ import { type McpTool, readTool, writeTool } from "../tool.ts";
 /** Fewer than `PAGE`: a PO line is over 1,200 characters, with all the order book shows. */
 const PO_LINES = 30;
 
-/** Suppliers and their prices, purchase orders, board to order, and goods in (stock: stock.ts). */
 export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
   readTool("listSuppliers", {
     title: "Find suppliers",

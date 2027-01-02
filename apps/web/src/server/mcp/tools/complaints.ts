@@ -1,6 +1,5 @@
 import { addTool, type McpTool, readTool, writeTool } from "../tool.ts";
 
-/** What customers were unhappy with, and what was done about it. */
 export const COMPLAINT_TOOLS: ReadonlyArray<McpTool> = [
   readTool("pageComplaints", {
     name: "listComplaints",

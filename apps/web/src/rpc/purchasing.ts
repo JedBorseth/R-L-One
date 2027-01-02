@@ -2,16 +2,13 @@ import type { IsoDate, PurchaseOrderSummary } from "@rl-one/domain";
 import { type PagedPayload, pagedQuery, wholeListAtom } from "@/lib/paged-list";
 import { codesQuery, type Payload, queriesOf, RlOneClient } from "@/rpc-client";
 
-/** Mutations that pass this key refetch every purchasing query. */
 export const purchasingKey = "purchasing";
 
-/** How the purchase order list pages (`useInfiniteList("pagePurchaseOrders", …)`). */
 export const purchaseOrderListPaging = {
   reactivityKeys: [purchasingKey],
   rowKey: (po: PurchaseOrderSummary) => po.poNo,
 };
 
-/** Every purchase order with an open or part-received line, page by page. */
 export const outstandingPurchaseOrdersAtom = wholeListAtom(
   "pagePurchaseOrders",
   { outstandingOnly: true },
@@ -31,8 +28,8 @@ export const supplierPurchaseOrdersAtom = (supplierCode: string) =>
   query("listPurchaseOrders", { supplierCode, limit: 500 });
 
 /**
- * Deliveries against their due dates this month and last: every supplier's, or one's. Other
- * people's changes refetch it at most every 30 seconds (docs/live-updates.md).
+ * Deliveries against due dates, this month and last. Others' changes refetch it at most every 30
+ * seconds (docs/live-updates.md).
  */
 export const supplierOnTimeQuery = (today: string, supplierCode?: string) =>
   query(
@@ -47,7 +44,6 @@ export const goodsReceiptsAtom = (poNo: number) => query("listGoodsReceipts", { 
 
 export const goodsReceiptAtom = (grnNo: number) => query("getGoodsReceipt", { grnNo });
 
-/** What the load tags of a receipt's pallets say. */
 export const goodsReceiptTagsAtom = (grnNo: number) => query("goodsReceiptTags", { grnNo });
 
 export const receiveGoodsAtom = RlOneClient.mutation("receiveGoods");
@@ -112,7 +108,6 @@ export const purchasablePartsAtom = (supplierCode: string, search: string) =>
     limit: 30,
   });
 
-/** What a supplier charges for each bought-in product. */
 export const supplierPartPricesAtom = (supplierCode: string) =>
   query("listSupplierPartPrices", { supplierCode, limit: 500 });
 
@@ -129,7 +124,6 @@ export const setPurchaseOrderLineExpectedValueAtom = RlOneClient.mutation(
 
 /** The buyer's part of a job: cancel a PO, record that it was sent, cancel a receipt. */
 export const cancelPurchaseOrderAtom = RlOneClient.mutation("cancelPurchaseOrder");
-/** The supplier's own order number, off their confirmation. */
 export const setPurchaseOrderSupplierNoAtom = RlOneClient.mutation("setPurchaseOrderSupplierNo");
 export const recordPurchaseOrderSentAtom = RlOneClient.mutation("recordPurchaseOrderSent");
 export const cancelGoodsReceiptAtom = RlOneClient.mutation("cancelGoodsReceipt");
@@ -182,11 +176,9 @@ export const standardPoNotesAtom = codesQuery("standard_po_note");
 export const orderPurchaseLinesAtom = (salesOrderNo: number) =>
   query("listPurchaseOrderLines", { salesOrderNo, sortBy: "ordered", limit: 100 });
 
-/** A supplier's PO lines with goods still to come. */
 export const supplierLinesToComeAtom = (supplierCode: string) =>
   query("listPurchaseOrderLines", { supplierCode, outstandingOnly: true, limit: 500 });
 
-/** The board on order for a sales order's jobs. */
 export const boardLinesForOrderAtom = (salesOrderNo: number) =>
   query("listPurchaseOrderLines", { salesOrderNo, type: "board", limit: 500 });
 

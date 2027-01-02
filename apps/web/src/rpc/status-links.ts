@@ -1,7 +1,6 @@
 import type { StatusLinkScope } from "@rl-one/domain";
 import { queriesOf, RlOneClient } from "@/rpc-client";
 
-/** Creating, replacing or revoking a link passes this key so the link lists refetch. */
 export const statusLinksKey = "statusLinks";
 
 /** An order's links, or a customer's links for all their open orders. */

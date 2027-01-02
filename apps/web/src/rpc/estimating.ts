@@ -1,11 +1,6 @@
 import { codesQuery, type Payload, queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Estimating master data: board grades with their supplier prices, and styles with their
- * standard route. Every query here registers `estimatingKey` and every mutation passes it, so
- * the grade list, the supplier prices (also on the supplier record) and the open style refresh
- * after a save.
- */
+/** Board grades, their supplier prices, and styles. Every mutation passes this key. */
 export const estimatingKey = "estimating";
 
 const query = queriesOf(estimatingKey);
@@ -26,7 +21,6 @@ export const styleAtom = (id: number) => query("getStyle", { id });
 
 export const flutesAtom = RlOneClient.query("listFlutes", {});
 
-/** Operation codes a route step can carry. */
 export const operationCodesAtom = codesQuery("operation_code");
 
 export const createMaterialAtom = RlOneClient.mutation("createMaterial");

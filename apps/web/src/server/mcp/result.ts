@@ -18,7 +18,6 @@ export const text = (value: string, isError = false): CallToolResult => ({
   ...(isError ? { isError: true as const } : {}),
 });
 
-/** `value` as JSON, or an error asking for less when it is more than Claude can take. */
 export const jsonResult = (value: unknown): CallToolResult => {
   // A change that returns nothing still has to say it was made.
   const body = value === undefined ? JSON.stringify({ ok: true }) : JSON.stringify(value);
@@ -53,7 +52,6 @@ const describeFailure = (error: unknown): string => {
   return "RL One could not answer this call.";
 };
 
-/** What a tool answers when it couldn't do its work. */
 export const refused = (error?: unknown): CallToolResult => text(describeFailure(error), true);
 
 /** The same for a call to the backend that failed. */

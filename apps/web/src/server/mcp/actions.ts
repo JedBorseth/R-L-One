@@ -23,9 +23,9 @@ import {
 } from "./tool.ts";
 
 /*
- * Everything RL One can do that has no tool of its own (docs/mcp.md, "The rest of RL One").
- * A tool for each of its 700-odd RPCs would bury the ones used every day, so Claude looks the
- * rest up here and runs them by name. The backend checks each call as it does any other.
+ * Everything RL One can do that has no tool of its own (docs/mcp.md, "The rest of RL One"): a tool
+ * for each of its 700-odd RPCs would bury the ones used every day, so Claude looks the rest up here
+ * and runs them by name. The backend checks each call as it does any other.
  */
 
 /** Why a change is made on screen and not through Claude. */
@@ -39,9 +39,9 @@ const EVERYONE = "It reaches everyone at once and can't be taken back.";
 const DEVICE = "It belongs to the browser or device in use.";
 
 /**
- * What Claude may not run, with why. Claude also reads emails and files written by people
- * outside RL, who could try to talk it into something, so what can't be put right afterwards
- * stays with a person at a screen. An RPC named `delete…` is always left out (`whyNot`).
+ * What Claude may not run, with why. It also reads emails and files from outside RL, whose writers
+ * could try to talk it into something, so what can't be put right afterwards stays with a person at
+ * a screen. An RPC named `delete…` is always left out (`whyNot`).
  */
 const ON_SCREEN_ONLY: { readonly [Name in RpcName]?: string } = {
   mergeCustomers: DELETES,
@@ -145,8 +145,8 @@ const plain = (markdown: string) =>
   markdown.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`/g, "");
 
 /**
- * Every staff RPC with what docs/api-phase-1.md says of it: its tables name each one, which a
- * server test checks, so an RPC added there is in the catalogue without anything more.
+ * Every staff RPC with what docs/api-phase-1.md says of it. A server test checks that its tables
+ * name each one.
  */
 const readReference = (markdown: string): ReadonlyMap<RpcName, Action> => {
   const actions = new Map<RpcName, Action>();
@@ -190,7 +190,6 @@ const SAME: Readonly<Record<string, ReadonlyArray<string>>> = {
   inventory: ["stock"],
 };
 
-/** "createCustomerReturn" as "create customer return". */
 const spaced = (name: string) => name.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
 
 /** The actions that best match the words of `search`, best first. */
@@ -224,17 +223,12 @@ const rank = (found: ReadonlyArray<Action>, search: string): ReadonlyArray<Actio
     .map(({ action }) => action);
 };
 
-/** How many actions a search answers with. */
 const FOUND = 25;
 /** The most actions given in full in one answer: a schema can be long. */
 const IN_FULL = 5;
-/** How much of what an action does a list shows. */
 const GIST = 240;
 
-/**
- * `name` as a tool, for its schema and to run it. A list gets a page's limit, and a day it
- * must be told is today, as the tools of their own have.
- */
+/** `name` as a tool, for its schema and to run it. A day it must be told is today. */
 const asTool = (name: RpcName): RpcTool => {
   const payload = rpcFor(name)!.payloadSchema as { readonly fields?: Record<string, unknown> };
   return make(name, {

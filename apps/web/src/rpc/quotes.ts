@@ -4,21 +4,15 @@ import { crmTasksKey } from "@/rpc/customers";
 import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
- * Atoms for the quote screens (docs/quoting.md). Every mutation that changes a quote passes
- * `quoteKeys(quoteNo)` so the lists and that quote's editor refetch; a mutation that only
+ * Quotes (docs/quoting.md). A mutation that changes one passes `quoteKeys(quoteNo)`; one that only
  * adds a quote (create, duplicate) passes `[quotesKey]`.
  */
 
-/** Every quote list refetches on this key. */
 export const quotesKey = "quotes";
 
-/** One quote's record. */
 export const quoteKey = (quoteNo: number) => `quote:${quoteNo}`;
 
-/**
- * The keys to pass when a quote changes: the lists, its record, and the CRM task list (a
- * send raises a follow-up; won or lost closes it).
- */
+/** A send raises a CRM follow-up; won or lost closes it. */
 export const quoteKeys = (quoteNo: number) => [quotesKey, quoteKey(quoteNo), crmTasksKey];
 
 /** How the quotes list pages (`useInfiniteList("pageQuotes", …)`). */
@@ -27,23 +21,20 @@ export const quoteListPaging = {
   rowKey: (quote: QuoteSummary) => quote.quoteNo,
 };
 
-/** The quotes list's first page, as the screen first asks for it (to prefetch). */
 export const quoteListFirstPage = firstPageAtom("pageQuotes", {}, quoteListPaging);
 
 const query = queriesOf(quotesKey);
 
-/** The customers and authors of every quote on file: the list's filters. */
 export const quoteFilterOptionsAtom = query("listQuoteFilterOptions");
 
-/** Totals, counts and lost reasons over every quote a filter matches. */
 export const quoteSummaryQuery = (filter: QuoteFilter) => query("summarizeQuotes", filter);
 
 /** The signed-in user's quote follow-ups due by today (CRM tasks a send raised). */
 export const myQuoteFollowUpsAtom = queriesOf(quotesKey, crmTasksKey)("listMyQuoteFollowUps");
 
 /**
- * Drafts that can go to the customer now: priced, and approved or not needing it. `mine`
- * keeps the signed-in user's own (the quotes they started).
+ * Drafts that can go to the customer now: priced, and approved or not needing it. `mine`: the
+ * user's own.
  */
 export const readyToSendQuery = (mine: boolean) =>
   query("listQuotes", mine ? { readyToSend: true, mine: true } : { readyToSend: true });

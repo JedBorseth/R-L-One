@@ -1,10 +1,6 @@
 import { queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Item flags (Setup > Item flags; Trello card 70): the flags, what each quote sheet type is
- * flagged with, and the extra flags on one item. Lists carry only flag ids; `ItemFlags`
- * looks the names and colours up here.
- */
+/** Item flags (Setup > Item flags). Lists carry flag ids only; `ItemFlags` looks them up here. */
 export const itemFlagsKey = "itemFlags";
 
 const query = queriesOf(itemFlagsKey);

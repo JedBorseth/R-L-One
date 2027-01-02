@@ -5,24 +5,20 @@ import { stockKey } from "@/rpc/stock";
 import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
- * Board sourcing decisions (domain BoardDecision.ts): the office sends a job, the decider
- * chooses stock sheets or an order, and the office processes it. A decision moves a job's
- * board, its job sheet and Board to order, so mutations refresh those too.
+ * Board sourcing decisions (domain BoardDecision.ts). One moves a job's board, its job sheet and
+ * Board to order, so mutations refresh those too (`boardDecisionKeys`).
  */
 export const boardDecisionsKey = "board-decisions";
 
-/** What a board decision's mutations refresh. */
 export const boardDecisionKeys = [boardDecisionsKey, purchasingKey, productionKey];
 
 const query = queriesOf(...boardDecisionKeys);
 
-/** The open decisions (waiting, decided, sent back), newest first. */
 export const openBoardDecisionsAtom = query("listBoardDecisions", {});
 
 export const boardDecisionsAtom = (status: BoardDecisionStatus | "recent") =>
   query("listBoardDecisions", status === "recent" ? { includeClosed: true } : { status });
 
-/** Every decision for a job, oldest first: its history. */
 export const jobBoardDecisionsAtom = (woNo: number) => query("listBoardDecisions", { woNo });
 
 export const boardDecisionOptionsAtom = (id: number) => query("getBoardDecisionOptions", { id });
@@ -33,12 +29,8 @@ export const returnBoardDecisionAtom = RlOneClient.mutation("returnBoardDecision
 export const processBoardDecisionAtom = RlOneClient.mutation("processBoardDecision");
 export const cancelBoardDecisionAtom = RlOneClient.mutation("cancelBoardDecision");
 
-/**
- * Every stock board sheet with free stock, of any grade: the stock board picker's list for job
- * `woNo`, whose own promised sheets count as free; null for no job (an item's production sheet).
- */
+/** Stock sheets with free stock, of any grade; those promised to job `woNo` count as free. */
 export const stockBoardSheetsAtom = (woNo: number | null) =>
   queriesOf(...boardDecisionKeys, stockKey)("listStockBoardSheets", woNo === null ? {} : { woNo });
 
-/** Board to order's "Use stock board": decides stock sheets for a job in one step. */
 export const stockBoardForJobAtom = RlOneClient.mutation("useStockBoardForJob");

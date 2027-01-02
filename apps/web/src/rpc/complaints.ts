@@ -21,7 +21,6 @@ export interface ComplaintFilter {
   readonly raisedTo?: IsoDate | undefined;
 }
 
-/** Every complaint that matches, newest first, a page at a time. */
 export const complaintsList = (filter: ComplaintFilter) =>
   pagedQuery("pageComplaints", filled(filter), {
     ...keys,
@@ -31,7 +30,6 @@ export const complaintsList = (filter: ComplaintFilter) =>
 export const complaintAtom = (complaintNo: number) =>
   RlOneClient.query("getComplaint", { complaintNo }, keys);
 
-/** Why customers complain (Setup > Codes, Complaint reasons). */
 export const complaintReasonsAtom = editedCodesQuery("complaint_reason");
 
 export const createComplaintAtom = RlOneClient.mutation("createComplaint");

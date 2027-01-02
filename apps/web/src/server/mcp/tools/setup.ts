@@ -1,7 +1,6 @@
 import { TaxCodeAttributes } from "@rl-one/domain";
 import { type McpTool, readTool, writeTool } from "../tool.ts";
 
-/** Code tables and tax codes. */
 export const SETUP_TOOLS: ReadonlyArray<McpTool> = [
   readTool("listReferenceCodes", {
     title: "List a code table",

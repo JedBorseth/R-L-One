@@ -3,14 +3,9 @@ import { purchasingKey } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
 import { queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Roll stock (Trello card 72): roll grades and truck rules in setup, the rolls in stock, the job
- * demand on them and the truck to order. Every query passes `rollStockKey` and `stockKey`, so a
- * change to setup, stock or a PO refetches them.
- */
+/** Roll stock (Trello card 72). Every query passes `rollStockKey` and `stockKey`. */
 export const rollStockKey = "roll-stock";
 
-/** What a change to roll setup, stock or orders refetches. */
 export const rollStockKeys = [rollStockKey, stockKey, purchasingKey];
 
 const query = queriesOf(...rollStockKeys);

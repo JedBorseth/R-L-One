@@ -3,10 +3,7 @@ import { wholeListAtom } from "@/lib/paged-list";
 import { purchasingKey } from "@/rpc/purchasing";
 import { queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Collection trips and the collection status of PO lines (docs/transport.md, "Collection
- * trips"). A change here also changes the collection schedule, which reads the purchasing key.
- */
+/** Collection trips (docs/transport.md). Their schedule also reads the purchasing key. */
 export const collectionTripsKey = "collection-trips";
 export const collectionKeys = [collectionTripsKey, purchasingKey];
 

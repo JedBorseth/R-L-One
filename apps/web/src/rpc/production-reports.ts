@@ -10,10 +10,7 @@ import { codesQuery, queriesOf } from "@/rpc-client";
 
 const query = queriesOf(productionKey);
 
-/**
- * The production reports (Production Report, Production Efficiency, Production Valuation).
- * Bookings refresh them: every production mutation passes `productionKey`.
- */
+/** The production reports. Bookings refresh them. */
 export const productionReportQuery = (input: ProductionReportInput) =>
   query("productionReport", input);
 

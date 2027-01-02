@@ -11,19 +11,12 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 
-/**
- * The private backend worker, as `fetch`: `env.BACKEND.fetch` on Workers, an in-process
- * `RpcServer` in tests.
- */
+/** The backend worker as `fetch`: `env.BACKEND.fetch`, or an in-process `RpcServer` in tests. */
 export type BackendFetch = (request: Request) => Promise<Response>;
 
 /** The backend has no URL of its own; the service binding ignores the host. */
 export const BACKEND = "https://backend.internal";
 
-/**
- * A request to the backend as the member of staff in `userHeader` (the JSON the `/rpc` proxy
- * sends in `x-rl-one-user`), through Claude.
- */
 export const claudeRequest = (
   userHeader: string,
   input: RequestInfo | URL,
@@ -38,12 +31,9 @@ export const claudeRequest = (
 type AnyCall = (payload: unknown) => Effect.Effect<unknown, unknown>;
 
 /**
- * Calls the RPC `name` on the backend as the member of staff in `userHeader`, the way the
- * browser does: same contract and serialization, so the backend's `Authentication` middleware
- * checks permissions and handlers redact prices, costs and contact details as for the web app.
- *
- * Succeeds with the call's `Exit`: its decoded success, or its failure (a tagged error from
- * the contract, `Forbidden`, or a transport error).
+ * Calls the RPC `name` as the member of staff in `userHeader`, the way the browser does, so the
+ * backend checks permissions and redacts prices, costs and contact details as for the web app.
+ * Succeeds with the call's `Exit`.
  */
 export const callBackend = (
   backend: BackendFetch,

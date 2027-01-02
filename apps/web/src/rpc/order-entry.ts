@@ -13,10 +13,7 @@ import { queriesOf, RlOneClient } from "@/rpc-client";
 export const orderItemsQuery = (payload: ListOrderItemsInput) =>
   queriesOf(specsKey, salesOrdersKey, customerPricesKey, stockKey)("listOrderItems", payload);
 
-/**
- * The customer's items that can't be ordered yet, because no version is approved, found by the
- * same text: "Add line" shows them so nobody hunts for one that is only waiting for approval.
- */
+/** Items no approved version lets them order yet: "Add line" shows them so nobody hunts for one. */
 export const unapprovedItemsQuery = (customerCode: string, search: string) =>
   queriesOf(specsKey)("pageSpecs", {
     customerCode,

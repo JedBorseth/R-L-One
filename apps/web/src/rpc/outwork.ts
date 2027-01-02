@@ -4,16 +4,12 @@ import { salesOrdersKey } from "./orders";
 import { productionKey } from "./production";
 import { purchasingKey } from "./purchasing";
 
-/**
- * Outwork atoms: job steps and whole items with suppliers. Their purchase orders, the jobs
- * and the orders all show them, so every outwork mutation passes `outworkKeys`.
- */
+/** Outwork: job steps and whole items with suppliers. Its POs, jobs and orders all show it. */
 export const outworkKeys = [productionKey, purchasingKey, salesOrdersKey];
 
 export const outworkQuery = (input: ListOutworkInput) =>
   queriesOf(...outworkKeys)("listOutwork", input);
 
-/** What suppliers do for us: printing, gluing, ... */
 export const outsideProcessesAtom = editedCodesQuery("outside_process");
 
 /** Who does each outside process, at what cost (Setup › Code tables › Outside processes). */

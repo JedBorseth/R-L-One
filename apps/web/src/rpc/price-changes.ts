@@ -3,9 +3,8 @@ import { specsKey } from "@/rpc/specs";
 import { type Payload, queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
- * Bulk price changes, recosts and spec deletions (docs/departures.md, "Bulk price
- * changes and recosts"). Previews are lookups that run on demand; applying passes the keys of
- * what it changes, so the specs and supplier prices on screen refresh.
+ * Bulk price changes, recosts and spec deletions (docs/departures.md). Previews are lookups;
+ * applying passes the keys of what it changes.
  */
 
 export const specRecostsKey = "specRecosts";
@@ -32,9 +31,6 @@ export const previewSpecDeletionLookup = RlOneClient.lookup("previewSpecDeletion
 export const deleteSpecsMutation = RlOneClient.mutation("deleteSpecs");
 export const specDeletionsAtom = queriesOf(specDeletionsKey, specsKey)("listSpecDeletions", {});
 
-/** What applying a recost changes. */
 export const recostKeys = [specRecostsKey, specsKey];
-/** What applying a supplier price change changes. */
 export const supplierPriceKeys = [supplierPriceChangesKey, estimatingKey];
-/** What deleting specs changes. */
 export const specDeletionKeys = [specDeletionsKey, specsKey];

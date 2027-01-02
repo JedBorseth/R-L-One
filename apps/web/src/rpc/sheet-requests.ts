@@ -2,9 +2,8 @@ import { floorKey } from "@/rpc/floor";
 import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
- * Sheet requests and the Forklift screen (docs/sheet-requests.md). The tablets and the forklift
- * change each other's requests, so the screens also listen to the floor's key: a timer started
- * or stopped changes what the forklift sees running.
+ * Sheet requests and the Forklift screen (docs/sheet-requests.md). They follow the floor too: a
+ * timer changes what the forklift sees running.
  */
 export const sheetRequestsKey = "sheet-requests";
 export const sheetRequestKeys = [sheetRequestsKey, floorKey];

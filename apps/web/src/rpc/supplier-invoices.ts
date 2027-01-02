@@ -6,9 +6,8 @@ import { purchasingKey } from "./purchasing";
 const query = queriesOf(purchasingKey);
 
 /**
- * Supplier returns (PCKt001err, PCKp062) and supplier invoice matching (PCKt017, PCKp066).
- * Both refetch with every purchasing query: a return changes the PO line, an invoice the
- * order book's invoice columns.
+ * Supplier returns (PCKt001err, PCKp062) and supplier invoice matching (PCKt017, PCKp066). Both
+ * change what purchasing shows.
  */
 
 /** `cancelled: false` leaves out returns cancelled as mistakes. */
@@ -30,7 +29,6 @@ export const receivedNotInvoicedAtom = (filter: Filters<"receivedNotInvoiced">) 
 export const billedNotReceivedAtom = (filter: Filters<"billedNotReceived">) =>
   query("billedNotReceived", filled(filter));
 
-/** What suppliers billed off the PO price, and their extra charges. */
 export const purchaseVariancesAtom = (filter: {
   readonly supplierCode?: string | undefined;
   readonly invoicedFrom?: IsoDate | undefined;
@@ -60,7 +58,6 @@ export const purchaseInvoicesPayload = (filter: PurchaseInvoicesFilter) =>
 export const purchaseInvoicesAtom = (filter: PurchaseInvoicesFilter) =>
   query("listPurchaseInvoices", purchaseInvoicesPayload(filter));
 
-/** Every invoice that matches, a page at a time. */
 export const purchaseInvoicesList = (filter: PurchaseInvoicesFilter) =>
   pagedQuery("pagePurchaseInvoices", purchaseInvoicesPayload(filter), {
     reactivityKeys: [purchasingKey],
@@ -75,7 +72,6 @@ export const purchaseInvoiceTotalsAtom = (filter: PurchaseInvoicesFilter) =>
 export const supplierPostingTotalsAtom = (filter: PurchaseInvoicesFilter) =>
   query("getSupplierPostingTotals", purchaseInvoicesPayload(filter));
 
-/** Charges on purchase orders no supplier invoice bills yet. */
 export const unbilledPurchaseChargesAtom = (filter: Filters<"listUnbilledPurchaseCharges">) =>
   query("listUnbilledPurchaseCharges", filled(filter));
 
