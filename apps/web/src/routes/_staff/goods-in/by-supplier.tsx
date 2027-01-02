@@ -1,14 +1,10 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   IsoDate,
   isBeyondOverReceiptTolerance,
   isOverReceived,
   type PurchaseOrderBookLine,
-  poLineItemCode,
-  supplierPoRef,
 } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
@@ -18,18 +14,24 @@ import { NeedsRole } from "@/components/app/needs-role";
 import { type Column, DataTable } from "@/components/data-table";
 import { submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { DateFilter, FilterBar } from "@/components/filters";
-import { JobLink, OrderLink, PurchaseOrderLink } from "@/components/links";
+import { FilterBar } from "@/components/filters";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
-import { PeriodFilter } from "@/components/period-filter";
 import type { PalletRow } from "@/components/production/pallet-quantities";
+import { DateRangeFilter } from "@/components/purchasing/date-range-filter";
 import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
 import {
   IssueOnReceiptField,
   isBoardLine,
   useIssueOnReceipt,
 } from "@/components/purchasing/issue-on-receipt";
+import {
+  customerPoColumn,
+  jobColumn,
+  poLineColumn,
+  salesOrderColumn,
+  supplierPoColumn,
+} from "@/components/purchasing/po-line-columns";
 import { LinePallets, takesPallets, typedPallets } from "@/components/purchasing/receipt-pallets";
 import {
   ReceivingLocationField,
@@ -44,10 +46,10 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
-import { describeCause } from "@/lib/errors";
 import { date, formatNumber, todayIso } from "@/lib/format";
 import { day, searchParams, string } from "@/lib/search-params";
 import { describePartNo, purchaseUnit } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { outworkKeys } from "@/rpc/outwork";
 import { purchasingKey } from "@/rpc/purchasing";
 import { RlOneClient } from "@/rpc-client";
@@ -58,10 +60,8 @@ import { RlOneClient } from "@/rpc-client";
  * lines of several POs is booked in one go: a GRN per PO, each with the delivery note number.
  */
 
-const receiveSearch = searchParams({ supplier: string, from: day, to: day });
-
 export const Route = createFileRoute("/_staff/goods-in/by-supplier")({
-  validateSearch: receiveSearch,
+  validateSearch: searchParams({ supplier: string, from: day, to: day }),
   component: ReceiveBySupplierPage,
 });
 
@@ -90,18 +90,7 @@ function ReceiveBySupplierPage() {
               value={search.supplier}
               onChange={(supplier) => setSearch({ supplier })}
             />
-            <DateFilter
-              label="Due from"
-              value={search.from}
-              onChange={(from) => setSearch({ from })}
-            />
-            <DateFilter label="Due to" value={search.to} onChange={(to) => setSearch({ to })} />
-            <PeriodFilter
-              from={search.from}
-              to={search.to}
-              onChange={setSearch}
-              onClear={() => setSearch({ from: undefined, to: undefined })}
-            />
+            <DateRangeFilter label="Due" from={search.from} to={search.to} onChange={setSearch} />
           </FilterBar>
           {supplier === "" ? (
             <p className="text-muted-foreground text-sm">
@@ -128,11 +117,7 @@ function SupplierLines({
   // Every line of the supplier's, so narrowing the due dates never drops one typed against.
   const atom = RlOneClient.query(
     "listPurchaseOrderLines",
-    {
-      supplierCode,
-      outstandingOnly: true,
-      limit: 500,
-    },
+    { supplierCode, outstandingOnly: true, limit: 500 },
     { reactivityKeys: [purchasingKey] },
   );
   return (
@@ -159,6 +144,9 @@ type Entry = {
   readonly row: PurchaseOrderBookLine;
 };
 
+/** As refusals name a line. */
+const nameOf = (row: PurchaseOrderBookLine) => `PO ${row.poNo}/${row.lineNo}`;
+
 const isTyped = (entry: Entry | undefined) =>
   entry !== undefined && (entry.quantity.trim() !== "" || entry.close);
 
@@ -175,16 +163,16 @@ function DeliveryForm({
 }) {
   const canReceive = useAccess().can("goods.receive");
   const goodsReceived = useGoodsReceived();
-  const receive = useAtomSet(receiveSupplierDeliveryAtom, { mode: "promiseExit" });
+  const save = useSave(receiveSupplierDeliveryAtom, outworkKeys, {
+    unknown: () => "Something went wrong booking the delivery. Try again.",
+  });
   // Board bought for jobs can go to them in the same press; the choice is kept.
   const issuing = useIssueOnReceipt();
   const putIn = useReceivingLocation();
   const [adviceNo, setAdviceNo] = useState("");
   const [receivedOn, setReceivedOn] = useState(todayIso());
   const [entries, setEntries] = useState<Record<number, Entry>>({});
-  const [error, setError] = useState<string | null>(null);
   const [overs, setOvers] = useState<ReadonlyArray<string> | null>(null);
-  const [busy, setBusy] = useState(false);
   const [idempotencyKey, setKey] = useState(() => crypto.randomUUID());
 
   const live = new Set(outstanding.map((r) => r.id));
@@ -221,7 +209,7 @@ function DeliveryForm({
   };
 
   const set = (row: PurchaseOrderBookLine, patch: Partial<Omit<Entry, "row">>) => {
-    setError(null);
+    save.refuse(null);
     setOvers(null);
     setEntries((prev) => ({
       ...prev,
@@ -230,14 +218,12 @@ function DeliveryForm({
   };
 
   const book = async (confirmedOver: boolean) => {
-    setError(null);
+    save.refuse(null);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(receivedOn)) {
-      setError("Pick the date it arrived.");
-      return;
+      return save.refuse("Pick the date it arrived.");
     }
     if (receivedOn > todayIso()) {
-      setError("Goods can't be received on a date still to come.");
-      return;
+      return save.refuse("Goods can't be received on a date still to come.");
     }
     const lines = [];
     const over: Array<string> = [];
@@ -245,28 +231,24 @@ function DeliveryForm({
       const entry = entries[row.id];
       if (!entry || !isTyped(entry)) continue;
       if (!live.has(row.id)) {
-        setError(
-          `PO ${row.poNo}/${row.lineNo} has been closed by somebody else: clear its quantity to book the rest, or receive against it on the purchase order.`,
+        return save.refuse(
+          `${nameOf(row)} has been closed by somebody else: clear its quantity to book the rest, or receive against it on the purchase order.`,
         );
-        return;
       }
       if (entry.quantity.trim() === "") {
-        setError(
-          `PO ${row.poNo}/${row.lineNo}: nothing is received on it, so this delivery can't close it. Untick “Close” and choose Complete in the line's menu on the purchase order.`,
+        return save.refuse(
+          `${nameOf(row)}: nothing is received on it, so this delivery can't close it. Untick “Close” and choose Complete in the line's menu on the purchase order.`,
         );
-        return;
       }
       const quantity = Number(entry.quantity);
       if (!Number.isFinite(quantity) || quantity <= 0) {
-        setError(`PO ${row.poNo}/${row.lineNo}: enter a quantity above 0.`);
-        return;
+        return save.refuse(`${nameOf(row)}: enter a quantity above 0.`);
       }
       let pallets: ReadonlyArray<{ readonly quantity: number }> | undefined;
       if (entry.pallets !== null && takesPallets(row.poType, row)) {
         const typed = typedPallets(quantity, entry.pallets);
         if ("problem" in typed) {
-          setError(`PO ${row.poNo}/${row.lineNo}: ${typed.problem}`);
-          return;
+          return save.refuse(`${nameOf(row)}: ${typed.problem}`);
         }
         pallets = typed.pallets;
       }
@@ -274,7 +256,7 @@ function DeliveryForm({
       const isOver = isOverReceived(row.quantity, total);
       if (isOver) {
         over.push(
-          `PO ${row.poNo}/${row.lineNo}: ${formatNumber(total - row.quantity)} ${purchaseUnit(row)} over the order` +
+          `${nameOf(row)}: ${formatNumber(total - row.quantity)} ${purchaseUnit(row)} over the order` +
             (isBeyondOverReceiptTolerance(row.quantity, total) ? ", beyond the usual 10%" : ""),
         );
       }
@@ -288,53 +270,41 @@ function DeliveryForm({
       });
     }
     if (lines.length === 0) {
-      setError("Enter the quantity received on at least one line.");
-      return;
+      return save.refuse("Enter the quantity received on at least one line.");
     }
     if (over.length > 0 && !confirmedOver) {
       setOvers(over);
       return;
     }
-    setBusy(true);
-    const exit = await receive({
-      payload: {
-        supplierCode,
-        receivedOn: toIsoDate(receivedOn),
-        idempotencyKey,
-        lines,
-        ...(adviceNo.trim() ? { supplierAdviceNo: adviceNo.trim() } : {}),
-      },
-      reactivityKeys: outworkKeys,
+    const saved = await save.run({
+      supplierCode,
+      receivedOn: toIsoDate(receivedOn),
+      idempotencyKey,
+      lines,
+      ...(adviceNo.trim() ? { supplierAdviceNo: adviceNo.trim() } : {}),
     });
-    setBusy(false);
     setOvers(null);
-    if (Exit.isSuccess(exit)) {
-      goodsReceived(
-        supplierCode,
-        exit.value.map((g) => g.grnNo),
-        `${lines.length} ${lines.length === 1 ? "line" : "lines"} on ${exit.value.length} ${exit.value.length === 1 ? "PO" : "POs"}`,
-      );
-      setEntries({});
-      setAdviceNo("");
-      setKey(crypto.randomUUID());
-      if (!forJobs || !issuing.on) return;
-      const sent = new Map(rows.map((r) => [r.id, r]));
-      await issuing.issue(
-        lines.flatMap(({ poLineId, quantity }) => {
-          const row = sent.get(poLineId)!;
-          return isBoardLine(row.poType, row) && row.worksOrderNo !== null
-            ? [{ poLineId, woNo: row.worksOrderNo, partId: row.partId!, quantity }]
-            : [];
-        }),
-        idempotencyKey,
-      );
-    } else {
-      setError(
-        describeCause(exit.cause, {
-          unknown: () => "Something went wrong booking the delivery. Try again.",
-        }),
-      );
-    }
+    if (!saved) return;
+    const grns = saved.value;
+    goodsReceived(
+      supplierCode,
+      grns.map((g) => g.grnNo),
+      `${lines.length} ${lines.length === 1 ? "line" : "lines"} on ${grns.length} ${grns.length === 1 ? "PO" : "POs"}`,
+    );
+    setEntries({});
+    setAdviceNo("");
+    setKey(crypto.randomUUID());
+    if (!forJobs || !issuing.on) return;
+    const sent = new Map(rows.map((r) => [r.id, r]));
+    await issuing.issue(
+      lines.flatMap(({ poLineId, quantity }) => {
+        const row = sent.get(poLineId)!;
+        return isBoardLine(row.poType, row) && row.worksOrderNo !== null
+          ? [{ poLineId, woNo: row.worksOrderNo, partId: row.partId!, quantity }]
+          : [];
+      }),
+      idempotencyKey,
+    );
   };
 
   const count = rows.filter((r) => (entries[r.id]?.quantity ?? "").trim() !== "").length;
@@ -347,51 +317,20 @@ function DeliveryForm({
     );
   }
 
-  const columns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
-    {
-      header: "PO / line",
-      cell: (row) => (
-        <PurchaseOrderLink poNo={row.poNo}>
-          {row.poNo}/{row.lineNo}
-        </PurchaseOrderLink>
-      ),
-      sort: (row) => `${row.poNo}/${row.lineNo}`,
+  const columns: ReadonlyArray<Column<PurchaseOrderBookLine> | false> = [
+    poLineColumn,
+    supplierPoColumn(rows, 1, "font-mono"),
+    closed.length > 0 && {
+      header: "Status",
+      cell: (row) =>
+        live.has(row.id) ? (
+          ""
+        ) : (
+          <span className="text-critical-ink" data-whole="">
+            Closed by somebody else
+          </span>
+        ),
     },
-    ...(rows.some((row) => poLineItemCode(row) !== null)
-      ? [
-          {
-            header: "Supplier's PO",
-            priority: 1 as const,
-            cell: (row: PurchaseOrderBookLine) =>
-              poLineItemCode(row) === null ? (
-                "—"
-              ) : (
-                <span
-                  className="text-muted-foreground font-mono"
-                  data-whole=""
-                  title="As on the load tag"
-                >
-                  {supplierPoRef(row.poNo, poLineItemCode(row))}
-                </span>
-              ),
-          },
-        ]
-      : []),
-    ...(closed.length > 0
-      ? [
-          {
-            header: "Status",
-            cell: (row: PurchaseOrderBookLine) =>
-              live.has(row.id) ? (
-                ""
-              ) : (
-                <span className="text-critical-ink" data-whole="">
-                  Closed by somebody else
-                </span>
-              ),
-          },
-        ]
-      : []),
     {
       header: "Due",
       // The last to go, where there is no room for the jobs as well.
@@ -412,33 +351,10 @@ function DeliveryForm({
       sort: (row) => row.description,
     },
     { ...customerColumn, priority: 2 },
-    {
-      header: "Sales order",
-      priority: 1,
-      cell: (row) =>
-        row.linkedOrderNo === null ? (
-          "—"
-        ) : (
-          <OrderLink orderNo={row.linkedOrderNo}>
-            {row.linkedOrderNo}
-            {row.linkedOrderLineNo === null ? "" : `/${row.linkedOrderLineNo}`}
-          </OrderLink>
-        ),
-      sort: (row) => row.linkedOrderNo,
-    },
-    {
-      header: "Customer PO",
-      priority: 2,
-      cell: (row) => <OneLine text={row.customerPo} className="max-w-32" />,
-      sort: (row) => row.customerPo,
-    },
-    {
-      header: "Job",
-      // Whoever books board to its jobs sees which, on a tablet too: other columns make room.
-      ...(forJobs ? {} : { priority: 2 as const }),
-      cell: (row) => (row.worksOrderNo === null ? "—" : <JobLink woNo={row.worksOrderNo} />),
-      sort: (row) => row.worksOrderNo,
-    },
+    { ...salesOrderColumn, priority: 1 },
+    { ...customerPoColumn, priority: 2 },
+    // Whoever books board to its jobs sees which, on a tablet too: other columns make room.
+    forJobs ? jobColumn : { ...jobColumn, priority: 2 },
     {
       header: "Ordered",
       cell: (row) => (
@@ -462,57 +378,50 @@ function DeliveryForm({
       numeric: true,
       sort: (row) => row.outstandingQty,
     },
-    ...(canReceive
-      ? [
-          {
-            header: "Receive",
-            numeric: true,
-            cell: (row: PurchaseOrderBookLine) => (
-              <Input
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step="any"
-                aria-label={`Quantity received for PO ${row.poNo} line ${row.lineNo}`}
-                value={entries[row.id]?.quantity ?? ""}
-                onChange={(e) =>
-                  set(row, {
-                    quantity: e.target.value,
-                    ...(e.target.value.trim() === "" ? { pallets: null } : {}),
-                  })
-                }
-                className="ml-auto h-8 w-28 text-right tabular"
-              />
-            ),
-          },
-          ...(rows.some((row) => takesPallets(row.poType, row))
-            ? [
-                {
-                  header: "Pallets",
-                  cell: (row: PurchaseOrderBookLine) => (
-                    <LinePallets
-                      row={row}
-                      quantity={Number(entries[row.id]?.quantity ?? "")}
-                      rows={entries[row.id]?.pallets ?? null}
-                      onChange={(pallets) => set(row, { pallets })}
-                    />
-                  ),
-                },
-              ]
-            : []),
-          {
-            header: "Close",
-            className: "text-center",
-            cell: (row: PurchaseOrderBookLine) => (
-              <Checkbox
-                aria-label={`Close PO ${row.poNo} line ${row.lineNo}`}
-                checked={entries[row.id]?.close ?? false}
-                onCheckedChange={(v) => set(row, { close: v === true })}
-              />
-            ),
-          },
-        ]
-      : []),
+    canReceive && {
+      header: "Receive",
+      numeric: true,
+      cell: (row) => (
+        <Input
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step="any"
+          aria-label={`Quantity received for PO ${row.poNo} line ${row.lineNo}`}
+          value={entries[row.id]?.quantity ?? ""}
+          onChange={(e) =>
+            set(row, {
+              quantity: e.target.value,
+              ...(e.target.value.trim() === "" ? { pallets: null } : {}),
+            })
+          }
+          className="ml-auto h-8 w-28 text-right tabular"
+        />
+      ),
+    },
+    canReceive &&
+      rows.some((row) => takesPallets(row.poType, row)) && {
+        header: "Pallets",
+        cell: (row) => (
+          <LinePallets
+            row={row}
+            quantity={Number(entries[row.id]?.quantity ?? "")}
+            rows={entries[row.id]?.pallets ?? null}
+            onChange={(pallets) => set(row, { pallets })}
+          />
+        ),
+      },
+    canReceive && {
+      header: "Close",
+      className: "text-center",
+      cell: (row) => (
+        <Checkbox
+          aria-label={`Close PO ${row.poNo} line ${row.lineNo}`}
+          checked={entries[row.id]?.close ?? false}
+          onCheckedChange={(v) => set(row, { close: v === true })}
+        />
+      ),
+    },
   ];
 
   return (
@@ -551,7 +460,7 @@ function DeliveryForm({
           <Button
             variant="outline"
             size="sm"
-            disabled={busy || fillable.length === 0}
+            disabled={save.busy || fillable.length === 0}
             title="Fills in what is outstanding on every line shown that is still blank. Rolls are weighed, and dies and plates checked, on their own PO."
             onClick={receiveAll}
           >
@@ -559,7 +468,11 @@ function DeliveryForm({
           </Button>
         </div>
       )}
-      <DataTable rows={rows} columns={columns} rowKey={(row) => row.id} />
+      <DataTable
+        rows={rows}
+        columns={columns.filter((column) => !!column)}
+        rowKey={(row) => row.id}
+      />
 
       {overs && (
         <div
@@ -581,13 +494,13 @@ function DeliveryForm({
             </div>
           </div>
           <div className="flex justify-end">
-            <Button size="sm" disabled={busy} onClick={() => void book(true)}>
+            <Button size="sm" disabled={save.busy} onClick={() => void book(true)}>
               Receive the extra
             </Button>
           </div>
         </div>
       )}
-      <Refusal message={error} />
+      <Refusal message={save.error} />
       {canReceive && (
         <div className="flex items-center justify-between gap-2">
           <span className="text-muted-foreground text-sm">
@@ -595,7 +508,7 @@ function DeliveryForm({
               ? "Nothing to receive yet"
               : `${count} ${count === 1 ? "line" : "lines"} on this delivery`}
           </span>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" disabled={save.busy}>
             Book delivery
           </Button>
         </div>

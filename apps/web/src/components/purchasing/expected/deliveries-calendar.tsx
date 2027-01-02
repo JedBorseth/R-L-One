@@ -33,18 +33,17 @@ type Delivery = {
   readonly lines: ReadonlyArray<ExpectedDelivery>;
 };
 
+const groupBy = <T,>(rows: ReadonlyArray<T>, keyOf: (row: T) => string) => {
+  const groups = new Map<string, Array<T>>();
+  for (const row of rows) groups.set(keyOf(row), [...(groups.get(keyOf(row)) ?? []), row]);
+  return groups;
+};
+
 const deliveriesOf = (
   rows: ReadonlyArray<ExpectedDelivery>,
   dayOf: (d: ExpectedDelivery) => string,
-) => {
-  const map = new Map<string, Array<ExpectedDelivery>>();
-  for (const r of rows) {
-    const key = `${dayOf(r)}|${r.supplierCode}`;
-    const list = map.get(key);
-    if (list) list.push(r);
-    else map.set(key, [r]);
-  }
-  return [...map.entries()].map(
+) =>
+  [...groupBy(rows, (r) => `${dayOf(r)}|${r.supplierCode}`)].map(
     ([key, lines]): Delivery => ({
       key,
       day: key.split("|")[0] ?? "",
@@ -53,7 +52,6 @@ const deliveriesOf = (
       lines,
     }),
   );
-};
 
 /**
  * Expected deliveries on a week or month calendar: per day, each supplier's delivery with its
@@ -73,7 +71,8 @@ export function DeliveriesCalendar({
   readonly canEdit: boolean;
 }) {
   const today = useToday();
-  const [anchor, setAnchor] = useState(() => (view === "week" ? mondayOf(today) : today));
+  const startOf = (shown: CalendarView) => (shown === "week" ? mondayOf(today) : today);
+  const [anchor, setAnchor] = useState(() => startOf(view));
   const [moving, setMoving] = useState<{ lines: ReadonlyArray<ExpectedDelivery>; day?: string }>({
     lines: [],
   });
@@ -84,8 +83,7 @@ export function DeliveriesCalendar({
 
   const days = useMemo(() => {
     if (view === "week") return Array.from({ length: 7 }, (_, i) => addDays(anchor, i));
-    const first = `${anchor.slice(0, 7)}-01`;
-    const start = mondayOf(first);
+    const start = mondayOf(`${anchor.slice(0, 7)}-01`);
     return Array.from({ length: 42 }, (_, i) => addDays(start, i));
   }, [anchor, view]);
   const month = view === "month" ? anchor.slice(0, 7) : null;
@@ -93,15 +91,14 @@ export function DeliveriesCalendar({
   const late = rows.filter((r) => r.etaOn !== null && r.etaOn < today);
   const undated = rows.filter((r) => r.etaOn === null);
   const dated = rows.filter((r) => r.etaOn !== null && r.etaOn >= today);
-  const byDay = useMemo(() => {
-    const map = new Map<string, Array<Delivery>>();
-    for (const d of deliveriesOf(dated, (r) => r.etaOn ?? "")) {
-      const list = map.get(d.day);
-      if (list) list.push(d);
-      else map.set(d.day, [d]);
-    }
-    return map;
-  }, [dated]);
+  const byDay = useMemo(
+    () =>
+      groupBy(
+        deliveriesOf(dated, (r) => r.etaOn ?? ""),
+        (d) => d.day,
+      ),
+    [dated],
+  );
   const waiting = [...deliveriesOf(late, () => "late"), ...deliveriesOf(undated, () => "none")];
 
   const step = (dir: 1 | -1) =>
@@ -139,7 +136,7 @@ export function DeliveriesCalendar({
             value={view}
             onValueChange={(next) => {
               if (!next) return;
-              setAnchor(next === "week" ? mondayOf(today) : today);
+              setAnchor(startOf(next as CalendarView));
               onViewChange(next as CalendarView);
             }}
           >
@@ -149,11 +146,7 @@ export function DeliveriesCalendar({
           <Button variant="outline" size="icon-sm" aria-label="Previous" onClick={() => step(-1)}>
             <ChevronLeftIcon />
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setAnchor(view === "week" ? mondayOf(today) : today)}
-          >
+          <Button variant="outline" size="sm" onClick={() => setAnchor(startOf(view))}>
             Today
           </Button>
           <Button variant="outline" size="icon-sm" aria-label="Next" onClick={() => step(1)}>

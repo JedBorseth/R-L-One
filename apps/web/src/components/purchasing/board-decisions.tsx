@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type BoardDecision,
   type BoardDecisionStatus,
@@ -6,11 +6,11 @@ import {
   HOME_PRICE_CURRENCY,
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ClipboardListIcon,
   Loader2Icon,
+  type LucideIcon,
   MoreHorizontalIcon,
   PrinterIcon,
   SendIcon,
@@ -19,7 +19,7 @@ import {
   UndoIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ComponentProps, type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
@@ -53,6 +53,7 @@ import { date, dateTime, formatMoneyIn, qty } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { openedLater } from "@/lib/preloadable";
 import { sheetSizeText } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import {
   boardDecisionKeys,
@@ -74,20 +75,12 @@ const ProcessDecisionDialog = openedLater(() =>
  * office processes it: raises the board PO, or prints the job sheet with the stock sheet.
  */
 
-const statusText: Record<BoardDecisionStatus, string> = {
-  awaiting_decision: "Waiting for a decision",
-  decided: "Decided, to process",
-  returned: "Sent back to the office",
-  processed: "Processed",
-  cancelled: "Cancelled",
-};
-
-const statusTone: Record<BoardDecisionStatus, Tone> = {
-  awaiting_decision: "warning",
-  decided: "info",
-  returned: "serious",
-  processed: "success",
-  cancelled: "neutral",
+const statuses: Record<BoardDecisionStatus, readonly [text: string, tone: Tone]> = {
+  awaiting_decision: ["Waiting for a decision", "warning"],
+  decided: ["Decided, to process", "info"],
+  returned: ["Sent back to the office", "serious"],
+  processed: ["Processed", "success"],
+  cancelled: ["Cancelled", "neutral"],
 };
 
 export function BoardDecisionStatusBadge({
@@ -97,9 +90,10 @@ export function BoardDecisionStatusBadge({
   readonly status: BoardDecisionStatus;
   readonly wrap?: boolean;
 }) {
+  const [text, tone] = statuses[status];
   return (
-    <StatusBadge tone={statusTone[status]} wrap={wrap}>
-      {statusText[status]}
+    <StatusBadge tone={tone} wrap={wrap}>
+      {text}
     </StatusBadge>
   );
 }
@@ -115,9 +109,7 @@ export const decisionText = (d: BoardDecision, currency = HOME_PRICE_CURRENCY): 
       ? `${sheetSizeText(d.sheetDeckle16ths, d.sheetChop16ths)}${d.numberUp ? `, ${d.numberUp} up` : ""}`
       : null;
   if (d.choice === "stock") {
-    return size
-      ? `Stock sheets: ${qty(d.sheets)} of ${size} (${d.stockPartNo})${others}`
-      : `Stock sheets: ${qty(d.sheets)} of ${d.stockPartNo}${others}`;
+    return `Stock sheets: ${qty(d.sheets)} of ${size ? `${size} (${d.stockPartNo})` : d.stockPartNo}${others}`;
   }
   if (d.choice === "order") {
     return `Order ${qty(d.sheets)} sheets${size ? ` of ${size},` : ""} from ${d.supplierName ?? d.supplierCode}${
@@ -163,9 +155,9 @@ export function BoardDecisionHistory({ decision }: { readonly decision: BoardDec
 /** Sheets covering the job already, in words; empty when none. */
 const coverText = (d: BoardDecision) =>
   [
-    d.boardOnOrder > 0 ? `${qty(d.boardOnOrder)} on order` : "",
-    d.boardHeld > 0 ? `${qty(d.boardHeld)} held` : "",
-    d.boardIssued > 0 ? `${qty(d.boardIssued)} issued` : "",
+    d.boardOnOrder > 0 && `${qty(d.boardOnOrder)} on order`,
+    d.boardHeld > 0 && `${qty(d.boardHeld)} held`,
+    d.boardIssued > 0 && `${qty(d.boardIssued)} issued`,
   ]
     .filter(Boolean)
     .join(", ");
@@ -282,57 +274,33 @@ function useDecisionActions() {
   const office = canSendForBoardDecision(user.permissions);
   return (d: BoardDecision): ReadonlyArray<DecisionAction> => {
     const undecided = d.status === "awaiting_decision" || d.status === "decided";
-    return [
-      ...(canProcess && d.status === "decided" ? ["process" as const] : []),
-      ...(canDecide && undecided ? ["decide" as const, "sendBack" as const] : []),
-      ...(office && d.status === "returned" ? ["sendAgain" as const] : []),
-      ...(d.status === "processed" && d.choice === "stock" && d.jobStatus !== "cancelled"
-        ? ["print" as const]
-        : []),
-      ...(office && (undecided || d.status === "returned") ? ["cancel" as const] : []),
+    const actions: ReadonlyArray<DecisionAction | false> = [
+      canProcess && d.status === "decided" && "process",
+      canDecide && undecided && "decide",
+      canDecide && undecided && "sendBack",
+      office && d.status === "returned" && "sendAgain",
+      d.status === "processed" && d.choice === "stock" && d.jobStatus !== "cancelled" && "print",
+      office && (undecided || d.status === "returned") && "cancel",
     ];
+    return actions.filter((action) => action !== false);
   };
 }
 
-const actionLabel = (action: DecisionAction, d: BoardDecision) => {
-  switch (action) {
-    case "process":
-      return d.choice === "order" ? "Raise board PO" : "Process and print";
-    case "decide":
-      return d.status === "decided" ? "Change decision" : "Decide";
-    case "sendBack":
-      return "Send back";
-    case "sendAgain":
-      return "Send again";
-    case "print":
-      return "Print job sheet";
-    case "cancel":
-      return "Cancel decision";
-  }
+/** What the button or menu item of an action says, and its icon. */
+const faceOf = (action: DecisionAction, d: BoardDecision): readonly [string, LucideIcon] => {
+  const faces: Record<DecisionAction, readonly [string, LucideIcon]> = {
+    process:
+      d.choice === "order"
+        ? ["Raise board PO", ShoppingCartIcon]
+        : ["Process and print", PrinterIcon],
+    decide: [d.status === "decided" ? "Change decision" : "Decide", SplitIcon],
+    sendBack: ["Send back", UndoIcon],
+    sendAgain: ["Send again", SendIcon],
+    print: ["Print job sheet", PrinterIcon],
+    cancel: ["Cancel decision", XIcon],
+  };
+  return faces[action];
 };
-
-function ActionIcon({
-  action,
-  decision: d,
-}: {
-  readonly action: DecisionAction;
-  readonly decision: BoardDecision;
-}) {
-  switch (action) {
-    case "process":
-      return d.choice === "order" ? <ShoppingCartIcon /> : <PrinterIcon />;
-    case "decide":
-      return <SplitIcon />;
-    case "sendBack":
-      return <UndoIcon />;
-    case "sendAgain":
-      return <SendIcon />;
-    case "print":
-      return <PrinterIcon />;
-    case "cancel":
-      return <XIcon />;
-  }
-}
 
 interface DecisionActing {
   /** Opens what the action asks, or does it when it asks nothing. */
@@ -356,8 +324,6 @@ function useDecisionActing(
   const [busyId, setBusyId] = useState<number | null>(null);
   const process = useProcessDecision();
   const asksFirst = useAsksFirst();
-  const returnIt = useAtomSet(returnBoardDecisionAtom, { mode: "promiseExit" });
-  const cancel = useAtomSet(cancelBoardDecisionAtom, { mode: "promiseExit" });
 
   const processNow = async (d: BoardDecision) => {
     setBusyId(d.id);
@@ -401,9 +367,8 @@ function useDecisionActing(
             noteLabel="Question or reason"
             required
             confirmLabel="Send back"
-            onSubmit={(note) =>
-              returnIt({ payload: { id: d.id, note }, reactivityKeys: boardDecisionKeys })
-            }
+            atom={returnBoardDecisionAtom}
+            payload={(note) => ({ id: d.id, note })}
             success={`Job ${d.woNo} sent back to the office`}
           />
         );
@@ -417,12 +382,8 @@ function useDecisionActing(
             noteLabel="Reason"
             confirmLabel="Cancel decision"
             destructive
-            onSubmit={(note) =>
-              cancel({
-                payload: { id: d.id, ...(note ? { reason: note } : {}) },
-                reactivityKeys: boardDecisionKeys,
-              })
-            }
+            atom={cancelBoardDecisionAtom}
+            payload={(note) => ({ id: d.id, ...(note ? { reason: note } : {}) })}
             success={`Board decision for job ${d.woNo} cancelled`}
           />
         );
@@ -443,12 +404,13 @@ function ActionButton({
   /** The main thing to do next. */
   readonly main: boolean;
 }) {
+  const [label, Icon] = faceOf(action, d);
   if (action === "print") {
     return (
       <Button size="sm" variant="outline" asChild>
         <Link to="/production/$woNo/print" params={{ woNo: String(d.woNo) }}>
-          <PrinterIcon />
-          {actionLabel(action, d)}
+          <Icon />
+          {label}
         </Link>
       </Button>
     );
@@ -461,12 +423,8 @@ function ActionButton({
       disabled={busy}
       onClick={() => acting.act(action, d)}
     >
-      {busy ? (
-        <Loader2Icon className="animate-spin" />
-      ) : (
-        action !== "decide" && <ActionIcon action={action} decision={d} />
-      )}
-      {actionLabel(action, d)}
+      {busy ? <Loader2Icon className="animate-spin" /> : action !== "decide" && <Icon />}
+      {label}
     </Button>
   );
 }
@@ -478,6 +436,21 @@ function DecisionText({ decision }: { readonly decision: BoardDecision }) {
 
 /** Who did something, and when: "Dana · 12/11/26 2:05 p.m.". */
 const byAt = (name: string | null, at: Date | null) => `${name ?? "—"} · ${dateTime(at)}`;
+
+function Fact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd>{children}</dd>
+    </>
+  );
+}
+
+/** What somebody wrote, on a line of its own; nothing when they wrote nothing. */
+function Quote({ text }: { readonly text: string }) {
+  if (!text) return null;
+  return <span className="text-muted-foreground block whitespace-pre-wrap">“{text}”</span>;
+}
 
 /** One decision on its job's page, with what the signed-in user can do next and its history. */
 function BoardDecisionCard({
@@ -499,59 +472,40 @@ function BoardDecisionCard({
         <BoardDecisionStatusBadge status={d.status} />
       </div>
       <dl className="grid gap-1.5 text-sm sm:grid-cols-[9rem_1fr]">
-        <dt className="text-muted-foreground">Sent</dt>
-        <dd>
+        <Fact label="Sent">
           {byAt(d.sentByName, d.sentAt)}
-          {d.sendNote && (
-            <span className="text-muted-foreground block whitespace-pre-wrap">“{d.sendNote}”</span>
-          )}
-        </dd>
+          <Quote text={d.sendNote} />
+        </Fact>
         {d.choice !== null && (
-          <>
-            <dt className="text-muted-foreground">Decision</dt>
-            <dd>
-              <span className="font-medium" data-testid={`decision-${d.woNo}`}>
-                {decisionText(d, currency)}
-              </span>
-              <span className="text-muted-foreground block">
-                {byAt(d.decidedByName, d.decidedAt)}
-              </span>
-              {d.decisionNote && (
-                <span className="text-muted-foreground block whitespace-pre-wrap">
-                  “{d.decisionNote}”
-                </span>
-              )}
-            </dd>
-          </>
+          <Fact label="Decision">
+            <span className="font-medium" data-testid={`decision-${d.woNo}`}>
+              {decisionText(d, currency)}
+            </span>
+            <span className="text-muted-foreground block">
+              {byAt(d.decidedByName, d.decidedAt)}
+            </span>
+            <Quote text={d.decisionNote} />
+          </Fact>
         )}
         {d.status === "returned" && (
-          <>
-            <dt className="text-muted-foreground">Sent back</dt>
-            <dd>
-              <span className="text-serious-ink font-medium whitespace-pre-wrap">
-                “{d.returnNote}”
-              </span>
-              <span className="text-muted-foreground block">
-                {byAt(d.returnedByName, d.returnedAt)}
-              </span>
-            </dd>
-          </>
+          <Fact label="Sent back">
+            <span className="text-serious-ink font-medium whitespace-pre-wrap">
+              “{d.returnNote}”
+            </span>
+            <span className="text-muted-foreground block">
+              {byAt(d.returnedByName, d.returnedAt)}
+            </span>
+          </Fact>
         )}
         {questionsAndAnswers(d).length > (d.status === "returned" ? 1 : 0) && (
-          <>
-            <dt className="text-muted-foreground">Questions</dt>
-            <dd>
-              <BoardDecisionQuestions decision={d} />
-            </dd>
-          </>
+          <Fact label="Questions">
+            <BoardDecisionQuestions decision={d} />
+          </Fact>
         )}
         {(d.status === "processed" || d.status === "cancelled") && (
-          <>
-            <dt className="text-muted-foreground">{statusText[d.status]}</dt>
-            <dd>
-              <Outcome decision={d} />
-            </dd>
-          </>
+          <Fact label={statuses[d.status][0]}>
+            <Outcome decision={d} />
+          </Fact>
         )}
       </dl>
       {actions.length > 0 && (
@@ -574,35 +528,25 @@ function BoardDecisionCard({
 
 /** What became of a decision processed or cancelled, who did it and when. */
 function Outcome({ decision: d }: { readonly decision: BoardDecision }) {
-  if (d.status === "processed") {
-    return (
-      <span>
-        {d.poNo !== null ? (
-          <>
-            Board <PurchaseOrderLink poNo={d.poNo}>PO {d.poNo}</PurchaseOrderLink>
-          </>
-        ) : (
-          "Job sheet with the stock sheet"
-        )}
-        <span data-aside="note" className="text-muted-foreground">
-          {" "}
-          · {byAt(d.processedByName, d.processedAt)}
-        </span>
+  const processed = d.status === "processed";
+  if (!processed && d.status !== "cancelled") return null;
+  return (
+    <span>
+      {!processed ? (
+        d.cancelReason || "No reason given"
+      ) : d.poNo !== null ? (
+        <>
+          Board <PurchaseOrderLink poNo={d.poNo}>PO {d.poNo}</PurchaseOrderLink>
+        </>
+      ) : (
+        "Job sheet with the stock sheet"
+      )}
+      <span data-aside="note" className="text-muted-foreground">
+        {" "}
+        · {processed ? byAt(d.processedByName, d.processedAt) : dateTime(d.cancelledAt)}
       </span>
-    );
-  }
-  if (d.status === "cancelled") {
-    return (
-      <span>
-        {d.cancelReason || "No reason given"}
-        <span data-aside="note" className="text-muted-foreground">
-          {" "}
-          · {dateTime(d.cancelledAt)}
-        </span>
-      </span>
-    );
-  }
-  return null;
+    </span>
+  );
 }
 
 /** What the office wrote when it sent the job, and the decider when they decided it. */
@@ -637,8 +581,8 @@ export function BoardDecisionTable({
   const asProduction = canCall("getJobSheet");
   const seesSheet = (d: BoardDecision) =>
     asProduction || (d.salesOrderNo !== null && canCall("getOrderJobSheet"));
-  const some = (has: (d: BoardDecision) => boolean) => decisions.some(has);
-  const columns: ReadonlyArray<Column<BoardDecision>> = [
+  const anyDecided = decisions.some((d) => d.choice !== null);
+  const columns: ReadonlyArray<Column<BoardDecision> | false> = [
     {
       header: "Job",
       cell: (d) => (
@@ -648,15 +592,11 @@ export function BoardDecisionTable({
       ),
       sort: (d) => d.woNo,
     },
-    ...(withStatus
-      ? [
-          {
-            header: "Status",
-            cell: (d: BoardDecision) => <BoardDecisionStatusBadge status={d.status} />,
-            sort: (d: BoardDecision) => statusText[d.status],
-          },
-        ]
-      : []),
+    withStatus && {
+      header: "Status",
+      cell: (d) => <BoardDecisionStatusBadge status={d.status} />,
+      sort: (d) => statuses[d.status][0],
+    },
     {
       header: "Order",
       priority: 2,
@@ -664,14 +604,7 @@ export function BoardDecisionTable({
         d.salesOrderNo === null ? (
           <OneLine />
         ) : (
-          <OneLine
-            text={orderText({
-              customerPo: d.customerPo,
-              orderNo: d.salesOrderNo,
-              lineNo: d.lineNo,
-            })}
-            className="max-w-36"
-          >
+          <OneLine text={orderText({ ...d, orderNo: d.salesOrderNo })} className="max-w-36">
             <OrderRef customerPo={d.customerPo} orderNo={d.salesOrderNo} lineNo={d.lineNo} />
           </OneLine>
         ),
@@ -715,17 +648,13 @@ export function BoardDecisionTable({
       cell: (d) => (d.grade ? <Code>{d.grade}</Code> : <OneLine />),
       sort: (d) => d.grade,
     },
-    ...(some((d) => coverText(d) !== "")
-      ? [
-          {
-            header: "Already covered",
-            priority: 1 as const,
-            cell: (d: BoardDecision) => (
-              <span className="text-warning-ink font-medium tabular">{coverText(d) || "—"}</span>
-            ),
-          },
-        ]
-      : []),
+    decisions.some((d) => coverText(d) !== "") && {
+      header: "Already covered",
+      priority: 1,
+      cell: (d) => (
+        <span className="text-warning-ink font-medium tabular">{coverText(d) || "—"}</span>
+      ),
+    },
     {
       header: "Board needed by",
       cell: (d) => <NeededBy on={d.boardRequiredOn} estimated={d.boardRequiredEstimated} />,
@@ -744,27 +673,22 @@ export function BoardDecisionTable({
       cell: (d) => byAt(d.sentByName, d.sentAt),
       sort: (d) => d.sentAt,
     },
-    ...(some((d) => d.choice !== null)
-      ? [
-          {
-            header: "Decision",
-            className: "min-w-40",
-            cell: (d: BoardDecision) => (
-              <span className="font-medium" data-testid={`decision-${d.woNo}`}>
-                <DecisionText decision={d} />
-              </span>
-            ),
-            sort: (d: BoardDecision) => decisionText(d),
-          },
-          {
-            header: "Decided",
-            priority: 2 as const,
-            cell: (d: BoardDecision) =>
-              d.decidedAt === null ? <OneLine /> : byAt(d.decidedByName, d.decidedAt),
-            sort: (d: BoardDecision) => d.decidedAt?.getTime(),
-          },
-        ]
-      : []),
+    anyDecided && {
+      header: "Decision",
+      className: "min-w-40",
+      cell: (d) => (
+        <span className="font-medium" data-testid={`decision-${d.woNo}`}>
+          <DecisionText decision={d} />
+        </span>
+      ),
+      sort: (d) => decisionText(d),
+    },
+    anyDecided && {
+      header: "Decided",
+      priority: 2,
+      cell: (d) => (d.decidedAt === null ? <OneLine /> : byAt(d.decidedByName, d.decidedAt)),
+      sort: (d) => d.decidedAt?.getTime(),
+    },
     {
       header: "Job sheet",
       ...(withStatus ? { priority: 1 as const } : {}),
@@ -775,35 +699,28 @@ export function BoardDecisionTable({
       ),
       sort: jobSheetOrder,
     },
-    ...(some((d) => notesOf(d).length > 0 || questionsAndAnswers(d).length > 0)
-      ? [
-          {
-            header: "Notes and questions",
-            cell: (d: BoardDecision) =>
-              notesOf(d).length === 0 && questionsAndAnswers(d).length === 0 ? (
-                <OneLine />
-              ) : (
-                <div className="grid min-w-32 gap-1.5 py-1">
-                  {notesOf(d).map(({ from, note }) => (
-                    <div key={from} className="whitespace-pre-wrap">
-                      <span className="text-muted-foreground">{from}:</span> “{note}”
-                    </div>
-                  ))}
-                  <BoardDecisionQuestions decision={d} />
-                </div>
-              ),
-          },
-        ]
-      : []),
-    ...(withStatus && some((d) => d.status === "processed" || d.status === "cancelled")
-      ? [
-          {
-            header: "Outcome",
-            priority: 1 as const,
-            cell: (d: BoardDecision) => <Outcome decision={d} />,
-          },
-        ]
-      : []),
+    decisions.some((d) => notesOf(d).length > 0 || questionsAndAnswers(d).length > 0) && {
+      header: "Notes and questions",
+      cell: (d) =>
+        notesOf(d).length === 0 && questionsAndAnswers(d).length === 0 ? (
+          <OneLine />
+        ) : (
+          <div className="grid min-w-32 gap-1.5 py-1">
+            {notesOf(d).map(({ from, note }) => (
+              <div key={from} className="whitespace-pre-wrap">
+                <span className="text-muted-foreground">{from}:</span> “{note}”
+              </div>
+            ))}
+            <BoardDecisionQuestions decision={d} />
+          </div>
+        ),
+    },
+    withStatus &&
+      decisions.some((d) => d.status === "processed" || d.status === "cancelled") && {
+        header: "Outcome",
+        priority: 1,
+        cell: (d) => <Outcome decision={d} />,
+      },
     {
       header: "",
       cell: (d) => (
@@ -823,7 +740,7 @@ export function BoardDecisionTable({
       ) : (
         <DataTable
           rows={decisions}
-          columns={columns}
+          columns={columns.filter((column) => !!column)}
           rowKey={(d) => d.id}
           label={label}
           rowProps={(d) => ({
@@ -884,18 +801,20 @@ function RowActions({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {rest.map((action) =>
-              action === "print" ? null : (
+            {rest.map((action) => {
+              if (action === "print") return null;
+              const [label, Icon] = faceOf(action, d);
+              return (
                 <DropdownMenuItem
                   key={action}
                   variant={action === "cancel" ? "destructive" : "default"}
                   onSelect={() => acting.act(action, d)}
                 >
-                  <ActionIcon action={action} decision={d} />
-                  {actionLabel(action, d)}
+                  <Icon />
+                  {label}
                 </DropdownMenuItem>
-              ),
-            )}
+              );
+            })}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
@@ -916,7 +835,6 @@ export function AnswerBoardDecisionDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
-  const send = useAtomSet(sendForBoardDecisionAtom, { mode: "promiseExit" });
   return (
     <NoteDialog
       open={open}
@@ -927,12 +845,8 @@ export function AnswerBoardDecisionDialog({
       }
       noteLabel="Answer"
       confirmLabel="Send again"
-      onSubmit={(note) =>
-        send({
-          payload: { woNo: d.woNo, ...(note ? { note } : {}) },
-          reactivityKeys: boardDecisionKeys,
-        })
-      }
+      atom={sendForBoardDecisionAtom}
+      payload={(note) => ({ woNo: d.woNo, ...(note ? { note } : {}) })}
       success={`Job ${d.woNo} sent for a board decision again`}
     />
   );
@@ -948,7 +862,6 @@ export function SendForBoardDecisionDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
-  const send = useAtomSet(sendForBoardDecisionAtom, { mode: "promiseExit" });
   return (
     <NoteDialog
       open={open}
@@ -957,15 +870,14 @@ export function SendForBoardDecisionDialog({
       description="Whoever decides board sourcing chooses stock sheets or an order, and from which supplier. It then comes back to the office to raise the PO or print the job sheet."
       noteLabel="Note for the decider"
       confirmLabel="Send for decision"
-      onSubmit={(note) =>
-        send({ payload: { woNo, ...(note ? { note } : {}) }, reactivityKeys: boardDecisionKeys })
-      }
+      atom={sendForBoardDecisionAtom}
+      payload={(note) => ({ woNo, ...(note ? { note } : {}) })}
       success={`Job ${woNo} sent for a board decision`}
     />
   );
 }
 
-function NoteDialog({
+function NoteDialog<P>({
   open,
   onOpenChange,
   title,
@@ -974,7 +886,8 @@ function NoteDialog({
   required = false,
   confirmLabel,
   destructive = false,
-  onSubmit,
+  atom,
+  payload,
   success,
 }: {
   readonly open: boolean;
@@ -985,33 +898,26 @@ function NoteDialog({
   readonly required?: boolean;
   readonly confirmLabel: string;
   readonly destructive?: boolean;
-  readonly onSubmit: (note: string) => Promise<Exit.Exit<unknown, unknown>>;
+  readonly atom: Parameters<typeof useSave<P, unknown, unknown>>[0];
+  readonly payload: (note: string) => P;
   readonly success: string;
 }) {
   const id = useId();
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const save = useSave(atom, boardDecisionKeys, describeFailure);
   const close = (next: boolean) => {
-    if (busy) return;
-    setError(null);
+    if (save.busy) return;
+    save.refuse(null);
     if (!next) setNote("");
     onOpenChange(next);
   };
   const submit = async () => {
     const text = note.trim();
-    if (required && text === "") return setError(`Enter the ${noteLabel.toLowerCase()}.`);
-    setBusy(true);
-    setError(null);
-    const exit = await onSubmit(text);
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(success);
-      setNote("");
-      onOpenChange(false);
-    } else {
-      setError(describeFailure(exit));
-    }
+    if (required && text === "") return save.refuse(`Enter the ${noteLabel.toLowerCase()}.`);
+    if (!(await save.run(payload(text)))) return;
+    toast.success(success);
+    setNote("");
+    onOpenChange(false);
   };
   return (
     <Dialog open={open} onOpenChange={close}>
@@ -1037,14 +943,14 @@ function NoteDialog({
             onChange={(e) => setNote(e.target.value)}
           />
         </FieldBox>
-        <Refusal message={error} />
+        <Refusal message={save.error} />
         <DialogButtons
           onCancel={() => close(false)}
-          locked={busy}
+          locked={save.busy}
           cancel="Back"
           save={confirmLabel}
           destructive={destructive}
-          busy={busy}
+          busy={save.busy}
           onSave={submit}
         />
       </DialogContent>
@@ -1065,20 +971,10 @@ export function JobBoardDecisions({
   readonly canSend?: boolean;
 }) {
   const result = useAtomValue(jobBoardDecisionsAtom(woNo));
-  if (!AsyncResult.isSuccess(result) || result.value.length === 0) return null;
-  const decisions = [...result.value].reverse();
-  return <JobDecisions decisions={decisions} canSend={canSend} />;
-}
-
-function JobDecisions({
-  decisions,
-  canSend,
-}: {
-  readonly decisions: ReadonlyArray<BoardDecision>;
-  readonly canSend: boolean;
-}) {
+  const decisions = AsyncResult.isSuccess(result) ? result.value.toReversed() : [];
   const acting = useDecisionActing(decisions);
   const latest = decisions[0];
+  if (!latest) return null;
   return (
     <Panel
       title="Board decision"
@@ -1086,7 +982,11 @@ function JobDecisions({
       contentClassName="grid gap-5"
       action={
         <div className="flex flex-wrap gap-1">
-          {canSend && latest?.status === "processed" && <DecideAgainButton woNo={latest.woNo} />}
+          {canSend && latest.status === "processed" && (
+            <AskButton woNo={latest.woNo} variant="ghost" className="h-7 text-xs">
+              Ask for another decision
+            </AskButton>
+          )}
           <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
             <Link to="/board-decisions">All board decisions</Link>
           </Button>
@@ -1103,14 +1003,15 @@ function JobDecisions({
   );
 }
 
-/** A processed decision that no longer holds (the sheets are spoiled, say) is asked for again here. */
-function DecideAgainButton({ woNo }: { readonly woNo: number }) {
+/** Asks for a decision; also for a processed one that no longer holds (the sheets are spoiled, say). */
+function AskButton({
+  woNo,
+  ...button
+}: { readonly woNo: number } & Omit<ComponentProps<typeof Button>, "size" | "onClick">) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setOpen(true)}>
-        Ask for another decision
-      </Button>
+      <Button size="sm" {...button} onClick={() => setOpen(true)} />
       <SendForBoardDecisionDialog woNo={woNo} open={open} onOpenChange={setOpen} />
     </>
   );
@@ -1121,17 +1022,13 @@ function DecideAgainButton({ woNo }: { readonly woNo: number }) {
  * processed: after that the board is to issue or on its way, not to decide.
  */
 export function SendForBoardDecisionButton({ woNo }: { readonly woNo: number }) {
-  const [open, setOpen] = useState(false);
   const result = useAtomValue(jobBoardDecisionsAtom(woNo));
   if (!AsyncResult.isSuccess(result)) return null;
   if (result.value.some((d) => d.status !== "cancelled")) return null;
   return (
-    <>
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-        <SplitIcon />
-        Send for board decision
-      </Button>
-      <SendForBoardDecisionDialog woNo={woNo} open={open} onOpenChange={setOpen} />
-    </>
+    <AskButton woNo={woNo} variant="outline">
+      <SplitIcon />
+      Send for board decision
+    </AskButton>
   );
 }

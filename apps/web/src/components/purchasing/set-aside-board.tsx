@@ -1,6 +1,4 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { WorksOrder } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -8,11 +6,12 @@ import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { InputField } from "@/components/field-box";
 import { PurchaseOrderLink } from "@/components/links";
 import { Refusal } from "@/components/refusal";
-import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { stockErrors } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { boardDecisionKeys } from "@/rpc/board-decisions";
 import { acceptReceivedBoardAtom } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
@@ -35,30 +34,20 @@ export function AcceptBoardButton({
   readonly poNo: number;
 }) {
   const [open, setOpen] = useState(false);
-  const accept = useAtomSet(acceptReceivedBoardAtom, { mode: "promiseExit" });
+  const save = useSave(acceptReceivedBoardAtom, [...boardDecisionKeys, stockKey], stockErrors);
   const [why, setWhy] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
 
   const submit = async () => {
-    setSaving(true);
-    setError(null);
-    const exit = await accept({
-      payload: { grnLineId, ...(why.trim() ? { note: why.trim() } : {}) },
-      reactivityKeys: [...boardDecisionKeys, stockKey],
+    const saved = await save.run({ grnLineId, ...(why.trim() ? { note: why.trim() } : {}) });
+    if (!saved) return;
+    const { worksOrderNo } = saved.value;
+    toast.success(`${formatInteger(saved.value.sheets)} sheets accepted`, {
+      description:
+        worksOrderNo === null
+          ? "They are free stock now."
+          : `They count for job ${worksOrderNo} now.`,
     });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`${formatInteger(exit.value.sheets)} sheets accepted`, {
-        description:
-          exit.value.worksOrderNo === null
-            ? "They are free stock now."
-            : `They count for job ${exit.value.worksOrderNo} now.`,
-      });
-      setOpen(false);
-    } else {
-      setError(mutationErrorMessage(exit.cause));
-    }
+    setOpen(false);
   };
 
   return (
@@ -81,12 +70,12 @@ export function AcceptBoardButton({
               placeholder="e.g. Blank still fits, trimmed on the slitter"
               onValue={setWhy}
             />
-            <Refusal message={error} />
+            <Refusal message={save.error} />
             <DialogButtons
               quiet
               onCancel={() => setOpen(false)}
               save="Accept board"
-              disabled={saving}
+              disabled={save.busy}
             />
           </form>
         </DialogContent>

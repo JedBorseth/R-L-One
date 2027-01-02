@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type Customer,
   CustomerCode,
@@ -16,7 +16,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
 import { MapPinPlusIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ChangeEvent, type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code, StatusBadge } from "@/components/app/page";
 import { Choice } from "@/components/choice";
@@ -41,9 +41,9 @@ import { usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
 import { formatInteger, formatMoneyIn, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { useSave } from "@/lib/use-save";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { orderLinePreviewQuery } from "@/rpc/order-entry";
 import { outworkKeys } from "@/rpc/outwork";
@@ -82,6 +82,8 @@ interface ItemDraft {
   readonly supplierPrice: string;
   readonly supplierRef: string;
 }
+
+type TypedField = Exclude<keyof ItemDraft, "key" | "item">;
 
 const blankItem = (): ItemDraft => ({
   key: crypto.randomUUID(),
@@ -123,24 +125,14 @@ export function BackToBackOrderDialog({
 
 function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
   const navigate = useNavigate();
-  const ids = {
-    customer: useId(),
-    customerPo: useId(),
-    orderDate: useId(),
-    address: useId(),
-    supplier: useId(),
-    deliverTo: useId(),
-    notes: useId(),
-  };
-  const enter = useAtomSet(enterBackToBackOrderAtom, { mode: "promiseExit" });
-  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => [])
-    .filter((s) => !s.inactive)
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const id = useId();
+  const save = useSave(enterBackToBackOrderAtom, outworkKeys);
+  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []);
   const [customerCode, setCustomerCode] = useState<string | null>(null);
   const [customerPo, setCustomerPo] = useState("");
   const [supplierCode, setSupplierCode] = useState("");
   const { buying, selling } = useCadRates();
-  const buyIn = buying(suppliers.find((s) => s.code === supplierCode));
+  const buyIn = buying(suppliers.find((s) => s.code === supplierCode && !s.inactive));
   /** Undefined until someone picks: the customer's default delivery address, else the account. */
   const [picked, setPicked] = useState<number | null | undefined>(undefined);
   const [deliverTo, setDeliverTo] = useState<PurchaseDeliverTo>("company");
@@ -166,29 +158,27 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
     [customerCode ?? "", customerPo, supplierCode, notes].some((v) => v.trim() !== "") ||
       items !== opened,
   );
-  const [busy, setBusy] = useState(false);
-  useSavingDialog(busy);
-  const [error, setError] = useState<string | null>(null);
+  useSavingDialog(save.busy);
 
   /** An item on a line is this customer's, at this customer's price. */
   const anyItem = items.some((i) => i.item !== null);
   const taken = new Set(items.flatMap((i) => (i.item ? [i.item.partNo] : [])));
 
   const setItem = (key: string, patch: Partial<ItemDraft>) => {
-    setError(null);
+    save.refuse(null);
     setItems((all) => all.map((i) => (i.key === key ? { ...i, ...patch } : i)));
   };
 
   const submit = async () => {
-    setError(null);
-    if (customerCode === null) return setError("Pick the customer.");
-    if (supplierCode === "") return setError("Choose the supplier.");
-    if (!isIsoDate(orderDate)) return setError("Pick the order date.");
+    save.refuse(null);
+    if (customerCode === null) return save.refuse("Pick the customer.");
+    if (supplierCode === "") return save.refuse("Choose the supplier.");
+    if (!isIsoDate(orderDate)) return save.refuse("Pick the order date.");
     // The order goes to the address shown, so wait for the customer's addresses to show.
     const addressKnown = found && AsyncResult.isSuccess(addresses);
     const failed = AsyncResult.isFailure(customer) || AsyncResult.isFailure(addresses);
     if (canAddresses && !addressKnown && !failed) {
-      return setError(
+      return save.refuse(
         "Looking up the customer's delivery addresses. Check the address, then enter the order.",
       );
     }
@@ -198,15 +188,16 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
       const quantity = parseQuantity(item.quantity);
       const sellPrice = priceOf(item.sellPrice);
       const supplierPrice = priceOf(item.supplierPrice);
-      if (item.item === null) return setError(`Line ${n}: pick the item.`);
-      if (quantity === null || quantity <= 0) return setError(`Line ${n}: enter the quantity.`);
-      if (sellPrice === null) return setError(`Line ${n}: the selling price must be a number.`);
+      if (item.item === null) return save.refuse(`Line ${n}: pick the item.`);
+      if (quantity === null || quantity <= 0) return save.refuse(`Line ${n}: enter the quantity.`);
+      if (sellPrice === null) return save.refuse(`Line ${n}: the selling price must be a number.`);
       if (supplierPrice === null) {
-        return setError(`Line ${n}: the supplier's price must be a number.`);
+        return save.refuse(`Line ${n}: the supplier's price must be a number.`);
       }
-      if (!isIsoDate(item.dueOn)) return setError(`Line ${n}: pick the day the customer wants it.`);
+      if (!isIsoDate(item.dueOn))
+        return save.refuse(`Line ${n}: pick the day the customer wants it.`);
       if (item.requiredBy !== "" && !isIsoDate(item.requiredBy)) {
-        return setError(`Line ${n}: pick the day the supplier must deliver.`);
+        return save.refuse(`Line ${n}: pick the day the supplier must deliver.`);
       }
       lines.push({
         specNo: item.item.specNo,
@@ -220,25 +211,19 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
       });
     }
     const [first, ...rest] = lines;
-    if (!first) return setError("Add at least one item.");
-    setBusy(true);
-    const exit = await enter({
-      payload: {
-        customerCode,
-        supplierCode,
-        deliverTo,
-        orderDate,
-        ...(addressKnown ? { deliveryAddressId } : {}),
-        lines: [first, ...rest],
-        ...(customerPo.trim() ? { customerPo: customerPo.trim() } : {}),
-        ...(notes.trim() ? { notes: notes.trim() } : {}),
-      },
-      reactivityKeys: outworkKeys,
+    if (!first) return save.refuse("Add at least one item.");
+    const saved = await save.run({
+      customerCode,
+      supplierCode,
+      deliverTo,
+      orderDate,
+      ...(addressKnown ? { deliveryAddressId } : {}),
+      lines: [first, ...rest],
+      ...(customerPo.trim() ? { customerPo: customerPo.trim() } : {}),
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
     });
-    setBusy(false);
-    const message = describeExit(exit);
-    if (message || exit._tag !== "Success") return setError(message ?? "Something went wrong.");
-    const { salesOrderNo, purchaseOrder } = exit.value;
+    if (!saved) return;
+    const { salesOrderNo, purchaseOrder } = saved.value;
     toast.success(`Order ${salesOrderNo} and PO ${purchaseOrder.poNo} entered`, {
       description: `${lines.length} ${lines.length === 1 ? "item" : "items"} from ${purchaseOrder.supplierName}`,
     });
@@ -249,13 +234,13 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
   return (
     <div className="grid min-w-0 gap-5">
       <div className="grid gap-4 sm:grid-cols-2">
-        <FieldBox id={ids.customer} label="Customer">
+        <FieldBox id={`${id}-customer`} label="Customer">
           <div title={anyItem ? "Remove the items to pick another customer" : undefined}>
             <CustomerPicker
-              id={ids.customer}
+              id={`${id}-customer`}
               value={customerCode}
               onChange={(next) => {
-                setError(null);
+                save.refuse(null);
                 setCustomerCode(next);
                 // Another customer has other addresses.
                 setPicked(undefined);
@@ -268,14 +253,14 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
           </div>
         </FieldBox>
         <InputField
-          id={ids.customerPo}
+          id={`${id}-customerPo`}
           label="Customer's PO"
           autoComplete="off"
           value={customerPo}
           onValue={setCustomerPo}
         />
         <FieldBox
-          id={ids.address}
+          id={`${id}-address`}
           label="Delivery address"
           hint="Where the customer's order goes."
           className="sm:col-span-2"
@@ -284,7 +269,7 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
             <div className="flex min-w-0 gap-1.5">
               <div className="min-w-0 flex-1">
                 <DeliveryAddressSelect
-                  id={ids.address}
+                  id={`${id}-address`}
                   customerCode={code}
                   value={deliveryAddressId}
                   onChange={setPicked}
@@ -310,7 +295,7 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
             </div>
           ) : (
             <Select disabled>
-              <SelectTrigger id={ids.address}>
+              <SelectTrigger id={`${id}-address`}>
                 <SelectValue
                   placeholder={
                     canAddresses ? "Pick the customer first" : "The customer's account address"
@@ -321,15 +306,15 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
             </Select>
           )}
         </FieldBox>
-        <FieldBox id={ids.supplier} label="Supplier">
-          <SupplierSelect id={ids.supplier} value={supplierCode} onChange={setSupplierCode} />
+        <FieldBox id={`${id}-supplier`} label="Supplier">
+          <SupplierSelect id={`${id}-supplier`} value={supplierCode} onChange={setSupplierCode} />
         </FieldBox>
-        <FieldBox id={ids.deliverTo} label="Supplier delivers to">
+        <FieldBox id={`${id}-deliverTo`} label="Supplier delivers to">
           <Choice
             value={deliverTo}
             onChange={setDeliverTo}
             options={deliverToChoices.map((choice) => [choice, deliverToLabel[choice]])}
-            id={ids.deliverTo}
+            id={`${id}-deliverTo`}
           />
           {deliverTo === "customer" && (
             <FieldDescription>
@@ -339,7 +324,7 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
           )}
         </FieldBox>
         <InputField
-          id={ids.orderDate}
+          id={`${id}-orderDate`}
           label="Order date"
           hint="On the sales order and its PO."
           type="date"
@@ -391,11 +376,11 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
 
       <Field>
         <div className="flex items-end justify-between gap-2">
-          <FieldLabel htmlFor={ids.notes}>PO notes</FieldLabel>
+          <FieldLabel htmlFor={`${id}-notes`}>PO notes</FieldLabel>
           <StandardNotePicker onPick={(text) => setNotes((n) => appendNote(n, text))} />
         </div>
         <Textarea
-          id={ids.notes}
+          id={`${id}-notes`}
           rows={2}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
@@ -403,8 +388,8 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
         <FieldDescription>Printed on the supplier's copy of the PO.</FieldDescription>
       </Field>
 
-      <Refusal message={error} />
-      <DialogButtons onCancel={onDone} save="Enter order and PO" busy={busy} onSave={submit} />
+      <Refusal message={save.error} />
+      <DialogButtons onCancel={onDone} save="Enter order and PO" busy={save.busy} onSave={submit} />
     </div>
   );
 }
@@ -477,29 +462,30 @@ function BackToBackLine({
         },
   );
   const terms = useSupplierTerms(supplierCode, item);
-  let sellNote: string | null = null;
-  if (preview !== null) {
-    const { price, lineValue } = preview;
-    sellNote =
-      price === null
-        ? "No price on file: type one."
-        : [
-            `${units.unitPrice(price, preview.priceUnitCode, preview)}${typedPrice === undefined ? " on file" : ""}`,
-            lineValue === null ? "" : `${formatMoneyIn(lineValue, preview)} for the line`,
-          ]
-            .filter(Boolean)
-            .join(", ");
-  }
-  let buyNote: string | null = null;
-  if (terms === null) {
-    buyNote = "No price on file from this supplier: type one, or the PO says $0.00.";
-  } else if (terms !== undefined) {
-    buyNote =
-      terms.supplierPrice === null
-        ? "The supplier's price on file."
-        : `${units.unitPrice(terms.supplierPrice, terms.supplierUnitCode ?? terms.unitCode, buyIn)} on file`;
-  }
-  if (draft.supplierPrice.trim() !== "") buyNote = null;
+  const sellNote =
+    preview &&
+    (preview.price === null
+      ? "No price on file: type one."
+      : [
+          `${units.unitPrice(preview.price, preview.priceUnitCode, preview)}${typedPrice === undefined ? " on file" : ""}`,
+          preview.lineValue !== null && `${formatMoneyIn(preview.lineValue, preview)} for the line`,
+        ]
+          .filter(Boolean)
+          .join(", "));
+  const buyNote =
+    terms === undefined || draft.supplierPrice.trim() !== ""
+      ? null
+      : terms === null
+        ? "No price on file from this supplier: type one, or the PO says $0.00."
+        : terms.supplierPrice === null
+          ? "The supplier's price on file."
+          : `${units.unitPrice(terms.supplierPrice, terms.supplierUnitCode ?? terms.unitCode, buyIn)} on file`;
+  /** A box of the line: what it is called, and what is typed in it. */
+  const box = (field: TypedField, name: string) => ({
+    "aria-label": `${name}, line ${n}`,
+    value: draft[field],
+    onChange: (e: ChangeEvent<HTMLInputElement>) => onChange({ [field]: e.target.value }),
+  });
   return (
     <section aria-label={`Line ${n}`} className="grid gap-2 rounded-lg border p-3">
       <div className="flex min-w-0 items-center gap-2">
@@ -515,8 +501,8 @@ function BackToBackLine({
               <span className="text-muted-foreground">
                 {[
                   itemSize(item),
-                  item.stockItem ? "" : item.customerRef,
-                  item.freeStockQty > 0 ? `${formatInteger(item.freeStockQty)} in stock` : "",
+                  !item.stockItem && item.customerRef,
+                  item.freeStockQty > 0 && `${formatInteger(item.freeStockQty)} in stock`,
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -566,61 +552,43 @@ function BackToBackLine({
         <Cell label="Quantity">
           <Input
             reads="quantity"
-            aria-label={`Quantity, line ${n}`}
+            {...box("quantity", "Quantity")}
             inputMode="numeric"
             autoComplete="off"
-            value={draft.quantity}
-            onChange={(e) => onChange({ quantity: e.target.value })}
             className="text-right tabular"
           />
         </Cell>
         <Cell label="Sell price" note={sellNote}>
           <PriceInput
             twin={cadTwin(sellIn)}
-            aria-label={`Selling price, line ${n}`}
+            {...box("sellPrice", "Selling price")}
             inputMode="decimal"
             autoComplete="off"
             placeholder="On file"
-            value={draft.sellPrice}
-            onChange={(e) => onChange({ sellPrice: e.target.value })}
             className="text-right tabular"
           />
         </Cell>
         <Cell label="Customer due">
-          <Input
-            aria-label={`Customer due date, line ${n}`}
-            type="date"
-            value={draft.dueOn}
-            onChange={(e) => onChange({ dueOn: e.target.value })}
-          />
+          <Input type="date" {...box("dueOn", "Customer due date")} />
         </Cell>
         <Cell label="Buy price" note={buyNote} warn={terms === null}>
           <PriceInput
             twin={cadTwin(buyIn)}
-            aria-label={`Supplier price, line ${n}`}
+            {...box("supplierPrice", "Supplier price")}
             inputMode="decimal"
             autoComplete="off"
             placeholder="On file"
-            value={draft.supplierPrice}
-            onChange={(e) => onChange({ supplierPrice: e.target.value })}
             className="text-right tabular"
           />
         </Cell>
         <Cell label="Supplier by">
-          <Input
-            aria-label={`Supplier delivery date, line ${n}`}
-            type="date"
-            value={draft.requiredBy}
-            onChange={(e) => onChange({ requiredBy: e.target.value })}
-          />
+          <Input type="date" {...box("requiredBy", "Supplier delivery date")} />
         </Cell>
         <Cell label="Supplier ref.">
           <Input
-            aria-label={`Supplier part reference, line ${n}`}
+            {...box("supplierRef", "Supplier part reference")}
             autoComplete="off"
             placeholder={terms?.supplierRef || undefined}
-            value={draft.supplierRef}
-            onChange={(e) => onChange({ supplierRef: e.target.value })}
           />
         </Cell>
       </div>

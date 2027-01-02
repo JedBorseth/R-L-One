@@ -1,4 +1,4 @@
-import { businessDate, type ExpectedDelivery, poLineItemCode, supplierPoRef } from "@rl-one/domain";
+import type { ExpectedDelivery } from "@rl-one/domain";
 import {
   CalendarClockIcon,
   HistoryIcon,
@@ -11,6 +11,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { JobLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { CustomerCell, SupplierCell } from "@/components/purchasing/cells";
+import { supplierPoColumn } from "@/components/purchasing/po-line-columns";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -24,12 +25,15 @@ import { addDays, date, formatNumber } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
 import { useToday } from "@/lib/today";
 import { deliveryUnit } from "@/lib/units";
+import { cn } from "@/lib/utils";
 import {
   arrange,
+  changeText,
   etaText,
   groupKey,
   groupTitle,
   lateText,
+  palletsText,
   type Sort,
   STATUS_TONES,
   statusLabel,
@@ -77,21 +81,17 @@ export function DeliveriesList({
       return next;
     });
 
-  const columns: ReadonlyArray<Column<ExpectedDelivery>> = [
-    ...(canEdit
-      ? [
-          {
-            header: "",
-            cell: (d: ExpectedDelivery) => (
-              <Checkbox
-                aria-label={`Select PO ${d.poNo}/${d.lineNo}`}
-                checked={selected.has(d.poLineId)}
-                onCheckedChange={(on) => toggle([d.poLineId], on === true)}
-              />
-            ),
-          },
-        ]
-      : []),
+  const columns: ReadonlyArray<Column<ExpectedDelivery> | false> = [
+    canEdit && {
+      header: "",
+      cell: (d) => (
+        <Checkbox
+          aria-label={`Select PO ${d.poNo}/${d.lineNo}`}
+          checked={selected.has(d.poLineId)}
+          onCheckedChange={(on) => toggle([d.poLineId], on === true)}
+        />
+      ),
+    },
     {
       header: "ETA",
       cell: (d) =>
@@ -116,16 +116,11 @@ export function DeliveriesList({
       header: "Supplier",
       cell: (d) => <SupplierCell code={d.supplierCode} name={d.supplierName} />,
     },
-    ...(rows.some((d) => d.ourPickup)
-      ? [
-          {
-            header: "Pickup",
-            priority: 1 as const,
-            cell: (d: ExpectedDelivery) =>
-              d.ourPickup ? <StatusBadge tone="brand">Our pickup</StatusBadge> : "",
-          },
-        ]
-      : []),
+    rows.some((d) => d.ourPickup) && {
+      header: "Pickup",
+      priority: 1,
+      cell: (d) => (d.ourPickup ? <StatusBadge tone="brand">Our pickup</StatusBadge> : ""),
+    },
     {
       header: "PO",
       cell: (d) => (
@@ -134,23 +129,7 @@ export function DeliveriesList({
         </PurchaseOrderLink>
       ),
     },
-    // As the load tag shows it (Trello card 120).
-    ...(rows.some((d) => poLineItemCode(d) !== null)
-      ? [
-          {
-            header: "Supplier's PO",
-            priority: 2 as const,
-            cell: (d: ExpectedDelivery) =>
-              poLineItemCode(d) === null ? (
-                "—"
-              ) : (
-                <span className="text-muted-foreground" data-whole="" title="As on the load tag">
-                  {supplierPoRef(d.poNo, poLineItemCode(d))}
-                </span>
-              ),
-          },
-        ]
-      : []),
+    supplierPoColumn(rows, 2),
     {
       // Board: the sheet's width × length in inches and the grade; else the line's description.
       header: "Size / grade or item",
@@ -180,9 +159,7 @@ export function DeliveriesList({
             —
           </span>
         ) : (
-          <span title={d.palletsSet ? "As entered" : "Estimated"}>
-            {d.palletsSet ? d.pallets : `~${d.pallets}`}
-          </span>
+          <span title={d.palletsSet ? "As entered" : "Estimated"}>{palletsText(d)}</span>
         ),
     },
     {
@@ -232,11 +209,10 @@ export function DeliveriesList({
           {date(d.dueOn)}
           {d.daysLate !== null && d.daysLate !== 0 && (
             <span
-              className={
-                d.daysLate > 0
-                  ? "text-critical-ink ml-1 text-xs"
-                  : "text-muted-foreground ml-1 text-xs"
-              }
+              className={cn(
+                "ml-1 text-xs",
+                d.daysLate > 0 ? "text-critical-ink" : "text-muted-foreground",
+              )}
             >
               {lateText(d.daysLate)}
             </span>
@@ -257,16 +233,7 @@ export function DeliveriesList({
     {
       header: "Last change",
       priority: 3,
-      cell: (d) => (
-        <OneLine
-          className="text-muted-foreground max-w-56"
-          text={
-            d.changedAt === null
-              ? null
-              : `${d.lastNote ? `"${d.lastNote}" · ` : ""}${d.changedByName ?? "System"}, ${date(businessDate(d.changedAt))}`
-          }
-        />
-      ),
+      cell: (d) => <OneLine className="text-muted-foreground max-w-56" text={changeText(d)} />,
     },
     {
       header: "",
@@ -279,13 +246,15 @@ export function DeliveriesList({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {canEdit && (
-              <DropdownMenuItem onSelect={() => setMoving([d])}>
-                <CalendarClockIcon />
-                Change ETA
-              </DropdownMenuItem>
-            )}
-            {canEdit && (
-              <DropdownMenuItem onSelect={() => setDetails(d)}>Unload and pallets</DropdownMenuItem>
+              <>
+                <DropdownMenuItem onSelect={() => setMoving([d])}>
+                  <CalendarClockIcon />
+                  Change ETA
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setDetails(d)}>
+                  Unload and pallets
+                </DropdownMenuItem>
+              </>
             )}
             <DropdownMenuItem onSelect={() => setHistory(d)}>
               <HistoryIcon />
@@ -307,7 +276,7 @@ export function DeliveriesList({
           <div className="flex items-center gap-2">
             <Checkbox
               id="select-all-deliveries"
-              checked={allPicked ? true : picked.length > 0 ? "indeterminate" : false}
+              checked={allPicked || (picked.length > 0 ? "indeterminate" : false)}
               onCheckedChange={(on) => toggle(allIds, on === true)}
             />
             <label htmlFor="select-all-deliveries" className="text-sm">
@@ -327,7 +296,7 @@ export function DeliveriesList({
       )}
       <DataTable
         rows={arranged}
-        columns={columns}
+        columns={columns.filter((column) => !!column)}
         rowKey={(d) => d.poLineId}
         empty="Nothing is expected. Try other kinds or another supplier."
         rowProps={(d) => (d.status === "late" ? { className: "bg-critical-soft/40" } : {})}

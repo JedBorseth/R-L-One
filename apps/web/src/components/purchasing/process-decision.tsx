@@ -25,6 +25,21 @@ import { worksOrderQuery } from "@/rpc/production";
 import { boardLotsAtom } from "@/rpc/stock";
 import { useProcessDecision } from "./use-process-decision";
 
+/** Processes a decision from its dialog, which closes unless it was refused; `doing` is which button. */
+function useProcessing<How extends string>(d: BoardDecision, onClose: () => void) {
+  const process = useProcessDecision();
+  const [doing, setDoing] = useState<How | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (how: How, options?: Parameters<typeof process>[1]) => {
+    setDoing(how);
+    const failed = await process(d, options);
+    setDoing(null);
+    setError(failed);
+    if (failed === null) onClose();
+  };
+  return { run, doing, busy: doing !== null, error, setError };
+}
+
 /** An order whose supplier has a board PO not sent yet: one PO for both, or another. */
 function AddToOpenOrderDialog({
   decision: d,
@@ -35,16 +50,7 @@ function AddToOpenOrderDialog({
   readonly openPoNo: number;
   readonly onClose: () => void;
 }) {
-  const process = useProcessDecision();
-  const [busy, setBusy] = useState<"add" | "new" | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const run = async (how: "add" | "new") => {
-    setBusy(how);
-    const failed = await process(d, how === "add" ? { addToPoNo: openPoNo } : {});
-    setBusy(null);
-    setError(failed);
-    if (failed === null) onClose();
-  };
+  const { run, doing, busy, error } = useProcessing<"add" | "new">(d, onClose);
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="sm:max-w-[520px]">
@@ -55,16 +61,16 @@ function AddToOpenOrderDialog({
         <Refusal message={error} />
         <DialogButtons
           onCancel={() => run("new")}
-          locked={busy !== null}
+          locked={busy}
           cancel={
             <>
-              {busy === "new" && <Loader2Icon className="animate-spin" />}
+              {doing === "new" && <Loader2Icon className="animate-spin" />}
               Raise a new PO
             </>
           }
         >
-          <Button onClick={() => run("add")} disabled={busy !== null}>
-            {busy === "add" && <Loader2Icon className="animate-spin" />}
+          <Button onClick={() => run("add", { addToPoNo: openPoNo })} disabled={busy}>
+            {doing === "add" && <Loader2Icon className="animate-spin" />}
             Add to PO {openPoNo}
           </Button>
         </DialogButtons>
@@ -131,16 +137,7 @@ function AlreadyIssued({
   readonly decision: BoardDecision;
   readonly onClose: () => void;
 }) {
-  const process = useProcessDecision();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const print = async () => {
-    setBusy(true);
-    const failed = await process(d);
-    setBusy(false);
-    setError(failed);
-    if (failed === null) onClose();
-  };
+  const { run, busy, error } = useProcessing<"print">(d, onClose);
   return (
     <div className="grid gap-4">
       <p role="status" className="bg-muted/60 rounded-lg px-3 py-2 text-sm">
@@ -159,7 +156,7 @@ function AlreadyIssued({
           </>
         }
         disabled={busy}
-        onSave={print}
+        onSave={() => run("print")}
       />
     </div>
   );
@@ -174,7 +171,7 @@ function IssueThenPrint({
 }) {
   const id = useId();
   const { canCall } = useAccess();
-  const process = useProcessDecision();
+  const { run, doing, busy, error, setError } = useProcessing<"issue" | "print">(d, onClose);
   const jobResult = useAtomValue(queryIf(canCall("getWorksOrder"), () => worksOrderQuery(d.woNo)));
   const lotsResult = useAtomValue(
     queryIf(canCall("listBoardLots"), () => boardLotsAtom({ woNo: d.woNo })),
@@ -189,8 +186,6 @@ function IssueThenPrint({
   const [typedOverage, setTypedOverage] = useState<string | null>(null);
   const [typedQuantity, setTypedQuantity] = useState<string | null>(null);
   const [fromPoRef, setFromPoRef] = useState<string | null | undefined>(undefined);
-  const [busy, setBusy] = useState<"issue" | "print" | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const overageText = typedOverage ?? String(job?.boardOveragePct ?? 0);
   const typedPct = parseOverage(overageText);
@@ -222,8 +217,7 @@ function IssueThenPrint({
     if (!Number.isInteger(quantity) || quantity <= 0) {
       return setError("Enter a whole number of sheets.");
     }
-    setBusy("issue");
-    const failed = await process(d, {
+    await run("issue", {
       issue: {
         quantity,
         wasDecidedAt: d.decidedAt,
@@ -231,17 +225,10 @@ function IssueThenPrint({
         ...(standardPct !== null ? { overagePct } : {}),
       },
     });
-    setBusy(null);
-    if (failed === null) onClose();
-    else setError(failed);
   };
-  const printOnly = async () => {
+  const printOnly = () => {
     setError(null);
-    setBusy("print");
-    const failed = await process(d);
-    setBusy(null);
-    if (failed === null) onClose();
-    else setError(failed);
+    void run("print");
   };
 
   if (!loaded) return <Skeleton className="h-40 rounded-lg" />;
@@ -321,14 +308,14 @@ function IssueThenPrint({
         </>
       )}
       <Refusal message={error} />
-      <DialogButtons onCancel={onClose} locked={busy !== null} cancel="Back">
-        <Button variant={none ? "default" : "outline"} onClick={printOnly} disabled={busy !== null}>
-          {busy === "print" && <Loader2Icon className="animate-spin" />}
+      <DialogButtons onCancel={onClose} locked={busy} cancel="Back">
+        <Button variant={none ? "default" : "outline"} onClick={printOnly} disabled={busy}>
+          {doing === "print" && <Loader2Icon className="animate-spin" />}
           Print docket without issuing
         </Button>
         {!none && (
-          <Button type="submit" disabled={busy !== null}>
-            {busy === "issue" ? <Loader2Icon className="animate-spin" /> : <PrinterIcon />}
+          <Button type="submit" disabled={busy}>
+            {doing === "issue" ? <Loader2Icon className="animate-spin" /> : <PrinterIcon />}
             Issue board and print docket
           </Button>
         )}

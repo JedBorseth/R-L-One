@@ -109,8 +109,8 @@ const linesOf = (request: SupplierRequest): ReadonlyArray<Line> => {
   });
 };
 
-const breakOf = (request: SupplierRequest, line: Line) => {
-  const found = request.breaks.find((b) => b.seq === line.seq);
+const breakOf = (request: SupplierRequest, { seq }: Line) => {
+  const found = request.breaks.find((b) => b.seq === seq);
   return {
     price: found?.price ?? 0,
     unitCode: found?.priceUnitCode ?? "",
@@ -293,80 +293,58 @@ export function UsePricesDialog({
     void navigate({ to: "/quotes/$quoteNo", params: { quoteNo: String(quote.quoteNo) } });
   };
 
+  /** `inputs` with a line's price on them; or, in words, why it can't be. */
+  const withLine = (onto: Quote, inputs: unknown, cadPer: number, line: Line) => {
+    if (line.use === "board") {
+      const wrong = boardProblem(line);
+      if (wrong !== null) return wrong;
+      if (places.length === 0) {
+        return `Quote ${onto.reference} has no board to price: pick what else it is for.`;
+      }
+      if (places[line.place] === undefined) {
+        return "The quote has fewer boards than this: pick what else it is for.";
+      }
+      return forBoard.some((other) => other !== line && other.place === line.place)
+        ? "Two prices are for the same board. Pick another."
+        : { inputs };
+    }
+    const name = line.name.trim();
+    const at = { quoteType: onto.quoteType, inputs };
+    if (line.use === "roll") {
+      const wrong = boardProblem(line);
+      if (wrong !== null) return wrong;
+      const weight = weightOf(line, roll);
+      if (weight === null || !(weight > 0)) return "Type what 1,000 sq ft of it weighs.";
+      if (name === "") return "Say what it is.";
+      const cad = (msfOf(request, line, roll, perMsfExact) ?? 0) * cadPer;
+      const priced = withRollPrice(at, name, cad, weight);
+      if (priced === null) {
+        return `Quote ${onto.reference} isn't made from roll stock: pick Board, or what else it is for.`;
+      }
+      return used.some((other) => other !== line && other.use === "roll")
+        ? "A quote is made from one roll stock. Leave one out."
+        : { inputs: priced };
+    }
+    const cost = costOf(request, line, cadPer);
+    if (cost === null || line.use === "skip" || !(cost.amount > 0)) {
+      return `A price per ${perWord(breakOf(request, line).unitCode)} doesn't say what one piece costs. Type it on the quote yourself.`;
+    }
+    if (name === "") return "Say what it is.";
+    const priced = withSupplierCost(at, line.use, name, cost, line.markup);
+    return priced === null
+      ? `Quote ${onto.reference} has no room for another: remove one first.`
+      : { inputs: priced };
+  };
+
   const useOnQuote = () => {
     if (used.length === 0) return setProblem("Pick what at least one price is for.");
     const refused = quoteProblem();
     if (refused !== null || !quote || cadPer === undefined) return setProblem(refused);
     let inputs: unknown = quote.inputs;
     for (const line of used) {
-      if (line.use === "board") {
-        const wrong = boardProblem(line);
-        if (wrong !== null) return setProblem(named(line, wrong));
-        if (places.length === 0) {
-          return setProblem(
-            named(
-              line,
-              `Quote ${quote.reference} has no board to price: pick what else it is for.`,
-            ),
-          );
-        }
-        if (places[line.place] === undefined) {
-          return setProblem(
-            named(line, "The quote has fewer boards than this: pick what else it is for."),
-          );
-        }
-        if (forBoard.some((other) => other !== line && other.place === line.place)) {
-          return setProblem(named(line, "Two prices are for the same board. Pick another."));
-        }
-        continue;
-      }
-      const name = line.name.trim();
-      if (line.use === "roll") {
-        const wrong = boardProblem(line);
-        if (wrong !== null) return setProblem(named(line, wrong));
-        const weight = weightOf(line, roll);
-        if (weight === null || !(weight > 0)) {
-          return setProblem(named(line, "Type what 1,000 sq ft of it weighs."));
-        }
-        if (name === "") return setProblem(named(line, "Say what it is."));
-        const cad = (msfOf(request, line, roll, perMsfExact) ?? 0) * cadPer;
-        const priced = withRollPrice({ quoteType: quote.quoteType, inputs }, name, cad, weight);
-        if (priced === null) {
-          return setProblem(
-            named(
-              line,
-              `Quote ${quote.reference} isn't made from roll stock: pick Board, or what else it is for.`,
-            ),
-          );
-        }
-        if (used.some((other) => other !== line && other.use === "roll")) {
-          return setProblem(named(line, "A quote is made from one roll stock. Leave one out."));
-        }
-        inputs = priced;
-        continue;
-      }
-      const cost = costOf(request, line, cadPer);
-      if (cost === null || line.use === "skip" || !(cost.amount > 0)) {
-        return setProblem(
-          named(
-            line,
-            `A price per ${perWord(breakOf(request, line).unitCode)} doesn't say what one piece costs. Type it on the quote yourself.`,
-          ),
-        );
-      }
-      if (name === "") return setProblem(named(line, "Say what it is."));
-      inputs = withSupplierCost(
-        { quoteType: quote.quoteType, inputs },
-        line.use,
-        name,
-        cost,
-        line.markup,
-      );
-      if (inputs === null) {
-        return setProblem(
-          named(line, `Quote ${quote.reference} has no room for another: remove one first.`),
-        );
-      }
+      const done = withLine(quote, inputs, cadPer, line);
+      if (typeof done === "string") return setProblem(named(line, done));
+      inputs = done.inputs;
     }
     setProblem(null);
     if (forBoard.length > 0) setBoards({ to: "quote", inputs, left: forBoard });
@@ -461,13 +439,7 @@ export function UsePricesDialog({
                 line={line}
                 many={many}
                 mayQuote={mayQuote}
-                quote={quote}
-                quoteComing={quoteComing}
-                places={places}
-                roll={roll}
-                ctx={ctx}
-                currency={currency}
-                cadPer={cadPer}
+                on={{ quote, quoteComing, places, roll, ctx, currency, cadPer }}
                 onChange={(patch) => change(line.itemSeq, patch)}
               />
             </fieldset>
@@ -497,27 +469,24 @@ function LineFields({
   line,
   many,
   mayQuote,
-  quote,
-  quoteComing,
-  places,
-  roll,
-  ctx,
-  currency,
-  cadPer,
+  on: { quote, quoteComing, places, roll, ctx, currency, cadPer },
   onChange,
 }: {
   readonly request: SupplierRequest;
   readonly line: Line;
   readonly many: boolean;
   readonly mayQuote: boolean;
-  readonly quote: Quote | undefined;
-  readonly quoteComing: boolean;
-  readonly places: ReadonlyArray<BoardPlace>;
-  readonly roll: QuoteRoll | null;
-  readonly ctx: QuotingContext;
-  readonly currency: Money;
-  /** The CAD one unit of the supplier's currency costs; undefined until the quote loads. */
-  readonly cadPer: number | undefined;
+  /** The quote the price is to go on. */
+  readonly on: {
+    readonly quote: Quote | undefined;
+    readonly quoteComing: boolean;
+    readonly places: ReadonlyArray<BoardPlace>;
+    readonly roll: QuoteRoll | null;
+    readonly ctx: QuotingContext;
+    readonly currency: Money;
+    /** The CAD one unit of the supplier's currency costs; undefined until the quote loads. */
+    readonly cadPer: number | undefined;
+  };
   readonly onChange: (patch: Partial<Line>) => void;
 }) {
   const priced = request.breaks.filter((b) => b.itemSeq === line.itemSeq && b.price !== null);
@@ -597,22 +566,17 @@ function LineFields({
       {(((forBoard || forRoll) && pricedBySheet(unitCode)) ||
         (forBoard && byWeight && line.rollWidth !== null)) && (
         <div className="grid grid-cols-2 gap-3">
-          <NumberInput
-            label="Sheet width"
-            suffix="in"
-            value={line.width}
-            onChange={(width) => onChange({ width })}
-            allowBlank
-            min={0}
-          />
-          <NumberInput
-            label="Sheet length"
-            suffix="in"
-            value={line.length}
-            onChange={(length) => onChange({ length })}
-            allowBlank
-            min={0}
-          />
+          {(["width", "length"] as const).map((side) => (
+            <NumberInput
+              key={side}
+              label={`Sheet ${side}`}
+              suffix="in"
+              value={line[side]}
+              onChange={(inches) => onChange({ [side]: inches })}
+              allowBlank
+              min={0}
+            />
+          ))}
         </div>
       )}
       {msfPrice !== null && (
