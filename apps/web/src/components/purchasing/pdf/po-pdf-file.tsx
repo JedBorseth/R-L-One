@@ -1,5 +1,5 @@
 import { fitDocuments, shrinkFloor } from "@/components/pdf/kit/fit";
-import { fitLines } from "@/components/pdf/kit/fit-table";
+import { fitLines, type TableFit } from "@/components/pdf/kit/fit-table";
 import { REM } from "@/components/pdf/kit/theme";
 import { linesToPrint } from "@/components/purchasing/po-wording";
 import { PurchaseOrderPdf } from "./po-pdf";
@@ -16,7 +16,7 @@ export const MIN_SCALE = shrinkFloor(REM);
  * print.
  */
 export const purchaseOrdersPdfFile = (inputs: ReadonlyArray<PoPdfInput>) =>
-  fitDocuments(
+  fitDocuments<PoPdfInput, TableFit>(
     inputs,
     (pages, onLayout) => <PurchaseOrderPdf pages={pages} onLayout={onLayout} />,
     (trial, { order }) => fitLines(trial, linesToPrint(order).length, MIN_SCALE),

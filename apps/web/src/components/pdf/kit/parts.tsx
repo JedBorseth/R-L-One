@@ -339,15 +339,19 @@ export function PdfSection({
 export function PdfAddress({
   address,
   anywhere = false,
+  driver = false,
 }: {
   readonly address: AddressLike | null;
   /** Long words in it may break (wrap.ts). */
   readonly anywhere?: boolean;
+  /** As the transport sheets have it: the postcode set apart, and a phone number cut short too. */
+  readonly driver?: boolean;
 }) {
   if (!address) return <Text style={MUTED}>—</Text>;
   const wrap = anywhere ? WRAP_ANYWHERE : {};
-  const place = [address.city, address.region, address.postcode].filter(Boolean).join(" ");
-  const phone = printedPhone(address.phone);
+  const town = [address.city, address.region].filter(Boolean).join(" ");
+  const place = [town, address.postcode].filter(Boolean).join(driver ? "  " : " ");
+  const phone = driver ? address.phone : printedPhone(address.phone);
   return (
     <View>
       <Text {...wrap} style={{ fontWeight: 500 }}>

@@ -33,7 +33,7 @@ export const FULL_SIZE: Fit = { scale: 1, tight: false };
 /** The smallest a body text may print, in points. */
 export const READABLE_PT = 6.5;
 /** The smallest scale a one-page shrink goes to (the owner's 70%). */
-const MIN_SCALE = 0.7;
+export const MIN_SCALE = 0.7;
 const SHORT_FLOOR = 0.5;
 /** How full every page but the last of a document over several pages must be. */
 const MIN_FILL = 2 / 3;
@@ -118,21 +118,26 @@ export interface Trial<F> {
   readonly done: (fit: F) => Promise<Fitted<F>>;
 }
 
-const trial = <F>(render: (fit: F) => Promise<Rendered>): Trial<F> => {
-  const seen = new Map<string, Pages>();
-  const pages = async (fit: F) => {
-    const key = JSON.stringify(fit);
-    const laid = seen.get(key) ?? (await render(fit)).pages;
-    seen.set(key, laid);
-    return laid;
+const fitted = <F>(fit: F, pages: Pages, tries: number): Fitted<F> => ({
+  ...fit,
+  fills: pages.map((p) => Math.round(p.fill * 100) / 100),
+  tries,
+});
+
+const trial = <F>(render: (fit: F) => Promise<Rendered>) => {
+  const seen = new Map<string, Rendered>();
+  const rendered = async (fit: F) => {
+    const key = JSON.stringify({ ...fit, fills: undefined, tries: undefined });
+    const made = seen.get(key) ?? (await render(fit));
+    seen.set(key, made);
+    return made;
   };
-  return {
-    pages,
-    done: async (fit) => {
-      const fills = (await pages(fit)).map((p) => Math.round(p.fill * 100) / 100);
-      return { ...fit, fills, tries: seen.size };
-    },
+  const pages = async (fit: F) => (await rendered(fit)).pages;
+  const done = async (fit: F) => {
+    const laid = await pages(fit);
+    return fitted(fit, laid, seen.size);
   };
+  return { pages, done, rendered };
 };
 
 /** One document of a PDF and how it is set. */
@@ -158,23 +163,27 @@ export const pagesByDocument = (pages: Pages, count: number): ReadonlyArray<Page
 export const fitDocuments = async <D, F>(
   docs: ReadonlyArray<D>,
   document: (pages: ReadonlyArray<Fitting<D, F>>, onLayout: OnLayout) => ReactElement,
-  fitOne: (trial: Trial<F>, doc: D) => Promise<F>,
+  fitOne: (trial: Trial<F>, doc: D) => Promise<Fitted<F>>,
   full?: F,
-): Promise<(Rendered & { readonly fits: ReadonlyArray<F> }) | null> => {
+): Promise<(Rendered & { readonly fits: ReadonlyArray<Fitted<F>> }) | null> => {
   if (docs.length === 0) return null;
   const render = (pages: ReadonlyArray<Fitting<D, F>>) =>
     renderPdf((onLayout) => document(pages, onLayout));
-  let whole = docs.map(() => false);
+  const fits: Array<Fitted<F>> = [];
   if (full !== undefined) {
     const made = await render(docs.map((doc) => ({ doc, fit: full })));
-    whole = pagesByDocument(made.pages, docs.length).map(isOnePage);
-    if (!whole.includes(false)) return { ...made, fits: docs.map(() => full) };
+    for (const [i, pages] of pagesByDocument(made.pages, docs.length).entries())
+      if (isOnePage(pages)) fits[i] = fitted(full, pages, 1);
+    if (Object.keys(fits).length === docs.length) return { ...made, fits };
   }
   const pages: Array<Fitting<D, F>> = [];
   // One at a time: each fit renders several times, and renders share react-pdf's font cache.
   for (const [i, doc] of docs.entries()) {
     const one = trial<F>((fit) => render([{ doc, fit }]));
-    pages.push({ doc, fit: whole[i] && full !== undefined ? full : await fitOne(one, doc) });
+    const fit = fits[i] ?? (await fitOne(one, doc));
+    if (docs.length === 1) return { ...(await one.rendered(fit)), fits: [fit] };
+    fits[i] = fit;
+    pages.push({ doc, fit });
   }
-  return { ...(await render(pages)), fits: pages.map((p) => p.fit) };
+  return { ...(await render(pages)), fits };
 };

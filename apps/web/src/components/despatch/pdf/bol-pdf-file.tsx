@@ -5,7 +5,7 @@ import { type PageLayout, renderPdf } from "@/components/pdf/kit/layout";
 import { REM } from "@/components/pdf/kit/theme";
 import { customsByDefault, hasCustomsPage } from "@/lib/customs";
 import { printableBols } from "../bol-copy";
-import { BolPdf } from "./bol-pdf";
+import { BolPdf, type BolSetting } from "./bol-pdf";
 import { DraftBolPdf } from "./draft-bol-pdf";
 
 /** The smallest a BOL is shrunk to stay on one page: its 12px (9pt) body text at 6.5pt. */
@@ -29,7 +29,7 @@ export const bolPdfFile = (
   company: CompanySettings | null,
   customs?: boolean,
 ) =>
-  fitDocuments(
+  fitDocuments<DespatchDetail, BolSetting>(
     printableBols(despatches),
     (pages, onLayout) => <BolPdf pages={pages} company={company} onLayout={onLayout} />,
     async (trial, despatch) => ({
