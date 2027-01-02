@@ -2,7 +2,6 @@ import {
   COMMENT_KIND_PERMISSIONS,
   type CommentKind,
   CurrentUser,
-  Forbidden,
   NOTIFICATION_RECORD_PERMISSIONS,
   type Permission,
   permissionsFor,
@@ -13,6 +12,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { needs } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 
 /** A member of staff who may be told something. */
 const StaffRow = Schema.Struct({
@@ -22,7 +23,7 @@ const StaffRow = Schema.Struct({
   roles: Schema.Array(Schema.String),
 });
 export type StaffRow = typeof StaffRow.Type;
-export const decodeStaff = Schema.decodeUnknownEffect(Schema.Array(StaffRow));
+export const readStaff = rowsAs(StaffRow);
 
 const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).includes(role);
 
@@ -49,15 +50,28 @@ export const staffRows = (sql: SqlClient.SqlClient, where: Statement.Fragment) =
 
 /** Staff among `where` (on `auth_user u`) whose account is not disabled, with their roles. */
 export const staffWhere = (sql: SqlClient.SqlClient, where: Statement.Fragment) =>
-  staffRows(sql, where).pipe(Effect.flatMap(decodeStaff), Effect.orDie);
+  staffRows(sql, where).pipe(readStaff);
+
+/** Whether staff with `roles`, as the database has them, hold `permission`. */
+export const holds = (roles: ReadonlyArray<string>, permission: Permission) =>
+  permissionsFor(roles.filter(isRole)).includes(permission);
 
 /** Whether someone's roles open records of `kind`. */
-export const canOpen = (kind: keyof typeof NOTIFICATION_RECORD_PERMISSIONS, staff: StaffRow) =>
-  permissionsFor(staff.roles.filter(isRole)).includes(NOTIFICATION_RECORD_PERMISSIONS[kind]);
+export const canOpen = (
+  kind: keyof typeof NOTIFICATION_RECORD_PERMISSIONS,
+  staff: Pick<StaffRow, "roles">,
+) => holds(staff.roles, NOTIFICATION_RECORD_PERMISSIONS[kind]);
+
+/** Those of `userIds` who may open records of `kind`, by id. */
+export const openersAmong = Effect.fnUntraced(function* (
+  sql: SqlClient.SqlClient,
+  kind: CommentKind,
+  userIds: ReadonlyArray<string>,
+) {
+  const staff = yield* staffWhere(sql, sql`u.id IN ${sql.in([...new Set(userIds)])}`);
+  return new Map(staff.filter((s) => canOpen(kind, s)).map((s) => [s.id, s]));
+});
 
 /** The signed-in user; fails unless they may open records of `kind`. */
 export const mayOpen = (kind: CommentKind) =>
-  CurrentUser.use((user) => {
-    const permission = COMMENT_KIND_PERMISSIONS[kind];
-    return user.can(permission) ? Effect.succeed(user) : Effect.fail(new Forbidden({ permission }));
-  });
+  needs(COMMENT_KIND_PERMISSIONS[kind]).pipe(Effect.andThen(CurrentUser));

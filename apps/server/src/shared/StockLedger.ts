@@ -7,7 +7,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { isSqlError } from "effect/sql/SqlError";
 import { actorId } from "./Actor.ts";
 import { notFound } from "./refusals.ts";
-import { rowsAs, rowsOf } from "./rows.ts";
+import { atomic, rowsAs, rowsOf } from "./rows.ts";
 
 /** Movement types that add stock (`receive`, `addToPallet`). */
 export type InboundType =
@@ -101,17 +101,7 @@ export type PalletChange = MovementNote &
     | { readonly type: InboundType; readonly add: number }
   );
 
-export interface PalletRow {
-  readonly id: number;
-  readonly partId: number;
-  readonly partNo: string;
-  readonly quantity: number;
-  readonly unitCost: number;
-  readonly worksOrderNo: number | null;
-  readonly locationCode: string;
-}
-
-const PalletRowSchema = Schema.Struct({
+const PalletRow = Schema.Struct({
   id: Schema.Int,
   partId: Schema.Int,
   partNo: Schema.String,
@@ -120,7 +110,8 @@ const PalletRowSchema = Schema.Struct({
   worksOrderNo: Schema.NullOr(Schema.Int),
   locationCode: Schema.String,
 });
-const readPallets = rowsAs(PalletRowSchema);
+export type PalletRow = typeof PalletRow.Type;
+const readPallets = rowsAs(PalletRow);
 const readIds = rowsOf({ id: Schema.Int });
 
 /** The stock of each part in `input` (a CTE with `part_id`) before the statement it is used in. */
@@ -155,35 +146,19 @@ export class StockLedger extends Context.Service<StockLedger>()("rl-one/shared/S
           FOR UPDATE OF p
         `.pipe(readPallets);
 
-    /** Read a pallet and lock it for the rest of the transaction. */
-    const lockPallet = Effect.fn("StockLedger.lockPallet")(function* (palletId: number) {
-      const [pallet] = yield* lockMany([palletId]);
-      if (!pallet) return yield* notFound("Pallet", palletId);
-      return pallet;
+    /** Lock these pallets, in the order given, for the rest of the transaction. */
+    const lockPallets = Effect.fn("StockLedger.lockPallets")(function* (
+      palletIds: ReadonlyArray<number>,
+    ) {
+      const pallets = yield* lockMany(palletIds);
+      const gone = palletIds.find((id) => !pallets.some((p) => p.id === id));
+      if (gone !== undefined) return yield* notFound("Pallet", gone);
+      return pallets;
     });
 
-    const writeMovement = (input: {
-      readonly partId: number;
-      readonly palletId: number;
-      readonly type: InboundType | OutboundType | "allocation";
-      readonly delta: number;
-      readonly unitCost: number;
-      readonly note: MovementNote;
-    }) =>
-      Effect.flatMap(
-        actorId,
-        (createdBy) => sql`
-            INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, unit_cost,
-                                         reference, reason_code, reason_text, moved_on,
-                                         stock_after, created_by)
-            VALUES (${input.partId}, ${input.palletId}, ${input.type}, ${input.delta},
-                    ${input.unitCost}, ${input.note.reference}, ${input.note.reasonCode ?? null},
-                    ${input.note.reasonText ?? ""}, ${input.note.movedOn ?? null}::date,
-                    (SELECT coalesce(sum(quantity), 0) FROM pallets
-                     WHERE part_id = ${input.partId} AND quantity > 0),
-                    ${createdBy})
-          `,
-      ).pipe(Effect.asVoid, Effect.orDie);
+    /** Read a pallet and lock it for the rest of the transaction. */
+    const lockPallet = (palletId: number) =>
+      Effect.map(lockPallets([palletId]), ([pallet]) => pallet!);
 
     /**
      * `receive` for several pallets in one statement, however many there are. Their ids and
@@ -359,63 +334,48 @@ export class StockLedger extends Context.Service<StockLedger>()("rl-one/shared/S
       );
 
     /** Allocate a pallet to a works order, or free it with `null`. Quantity is unchanged. */
-    const allocate = Effect.fn("StockLedger.allocate")(
-      function* (palletId: number, worksOrderNo: number | null, reference: string) {
-        const pallet = yield* lockPallet(palletId);
-        yield* sql`UPDATE pallets SET works_order_no = ${worksOrderNo} WHERE id = ${pallet.id}`.pipe(
-          Effect.orDie,
-        );
-        yield* writeMovement({
-          partId: pallet.partId,
-          palletId: pallet.id,
-          type: "allocation",
-          delta: 0,
-          unitCost: pallet.unitCost,
-          note: { reference },
-        });
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
-
-    /** Lock these pallets, in the order given, for the rest of the transaction. */
-    const lockPallets = Effect.fn("StockLedger.lockPallets")(function* (
-      palletIds: ReadonlyArray<number>,
+    const allocate = Effect.fn("StockLedger.allocate")(function* (
+      palletId: number,
+      worksOrderNo: number | null,
+      reference: string,
     ) {
-      const pallets = yield* lockMany(palletIds);
-      const gone = palletIds.find((id) => !pallets.some((p) => p.id === id));
-      if (gone !== undefined) {
-        return yield* notFound("Pallet", gone);
-      }
-      return pallets;
-    });
+      const pallet = yield* lockPallet(palletId);
+      yield* sql`UPDATE pallets SET works_order_no = ${worksOrderNo} WHERE id = ${pallet.id}`;
+      yield* sql`
+            INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, unit_cost,
+                                         reference, stock_after, created_by)
+            VALUES (${pallet.partId}, ${pallet.id}, 'allocation', 0, ${pallet.unitCost}, ${reference},
+                    (SELECT coalesce(sum(quantity), 0) FROM pallets
+                     WHERE part_id = ${pallet.partId} AND quantity > 0),
+                    ${yield* actorId})
+          `;
+    }, atomic(sql));
 
     /** `relocate` for several different pallets in one statement, in the order given. */
-    const relocateMany = Effect.fn("StockLedger.relocateMany")(
-      function* (
-        moves: ReadonlyArray<{
-          readonly palletId: number;
-          readonly locationCode: string;
-          readonly reference: string;
-          readonly toReference: string;
-        }>,
-      ) {
-        if (moves.length === 0) return;
-        yield* lockPallets(moves.map((m) => m.palletId));
-        const rows = moves.map((m, n) => ({
-          n,
-          pallet_id: m.palletId,
-          location_code: m.locationCode,
-          reference: m.reference,
-          to_reference: m.toReference,
-        }));
-        const by = yield* actorId;
-        // A movement is kept at its pallet's location as it is written (the trigger
-        // `stock_movement_location`), so the pallets move between the two. The part's stock is
-        // less by the quantity on its way, and as it was once it is there.
-        const step = (type: "transfer_out" | "transfer_in") => {
-          const out = type === "transfer_out";
-          return sql`
+    const relocateMany = Effect.fn("StockLedger.relocateMany")(function* (
+      moves: ReadonlyArray<{
+        readonly palletId: number;
+        readonly locationCode: string;
+        readonly reference: string;
+        readonly toReference: string;
+      }>,
+    ) {
+      if (moves.length === 0) return;
+      yield* lockPallets(moves.map((m) => m.palletId));
+      const rows = moves.map((m, n) => ({
+        n,
+        pallet_id: m.palletId,
+        location_code: m.locationCode,
+        reference: m.reference,
+        to_reference: m.toReference,
+      }));
+      const by = yield* actorId;
+      // A movement is kept at its pallet's location as it is written (the trigger
+      // `stock_movement_location`), so the pallets move between the two. The part's stock is
+      // less by the quantity on its way, and as it was once it is there.
+      const step = (type: "transfer_out" | "transfer_in") => {
+        const out = type === "transfer_out";
+        return sql`
               WITH input AS MATERIALIZED (
                 SELECT i.*, p.part_id, p.quantity, p.unit_cost
                 FROM json_to_recordset(${JSON.stringify(rows)}::json) AS i(
@@ -432,19 +392,16 @@ export class StockLedger extends Context.Service<StockLedger>()("rl-one/shared/S
               JOIN stock s USING (part_id)
               ORDER BY i.n
             `.pipe(Effect.orDie);
-        };
-        yield* step("transfer_out");
-        yield* sql`
+      };
+      yield* step("transfer_out");
+      yield* sql`
             UPDATE pallets p SET location_code = i.location_code
             FROM json_to_recordset(${JSON.stringify(rows)}::json) AS i(
               pallet_id int, location_code text)
             WHERE p.id = i.pallet_id
           `.pipe(Effect.orDie);
-        yield* step("transfer_in");
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+      yield* step("transfer_in");
+    }, atomic(sql));
 
     /**
      * Move a whole pallet to another location; its quantity, cost, job and history stay. The

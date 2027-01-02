@@ -77,6 +77,8 @@ export interface ReportColumn<T> {
    * (`FitPriority`).
    */
   readonly priority?: FitPriority;
+  /** In the CSV and on paper only: on screen another column's cell says it. */
+  readonly offScreen?: boolean;
 }
 
 /** Why a row reads late or not delivered: cut short where the table is tight, never left out. */
@@ -153,7 +155,7 @@ function TotalsRow<T>({
  */
 export function ReportTable<T>({
   rows,
-  columns,
+  columns: all,
   rowKey,
   groupBy,
   empty = "Nothing to report for these dates.",
@@ -176,6 +178,7 @@ export function ReportTable<T>({
    */
   readonly scrollX?: string;
 }) {
+  const columns = useMemo(() => all.filter((column) => !column.offScreen), [all]);
   const instance = useRef({});
   const scroller = useRef<HTMLDivElement>(null);
   const fit = useFitColumns(instance.current);

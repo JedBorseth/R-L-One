@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { rowsAs } from "./rows.ts";
+import { rowAs } from "./rows.ts";
 
 /**
  * Names in the `number_sequences` table, in the order a transaction takes them: an order before
@@ -44,8 +44,7 @@ export const holdNumbers = (sql: SqlClient.SqlClient, ...names: ReadonlyArray<Se
         FOR UPDATE
       `.pipe(Effect.asVoid, Effect.orDie);
 
-const Row = Schema.Struct({ value: Schema.Int });
-const readRows = rowsAs(Row);
+const readNumber = rowAs(Schema.Struct({ value: Schema.Int }));
 
 /**
  * Gap-free document numbers. A series with a ceiling (`max_value`) refuses to go past it, so
@@ -58,8 +57,7 @@ export class Sequences extends Context.Service<Sequences>()("rl-one/shared/Seque
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const next = Effect.fn("Sequences.next")(function* (name: SequenceName) {
-      const rows = yield* sql`SELECT next_number(${name}) AS value`.pipe(readRows);
-      return rows[0]!.value;
+      return (yield* sql`SELECT next_number(${name}) AS value`.pipe(readNumber)).value;
     });
     return { next };
   }),
