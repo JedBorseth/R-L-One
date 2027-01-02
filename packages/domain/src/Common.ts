@@ -165,6 +165,7 @@ export const NonNegativeInt = Schema.Int.check(
   Schema.isGreaterThanOrEqualTo(0),
   Schema.isLessThanOrEqualTo(MAX_INT),
 );
+/** Of an inch. */
 export const Sixteenths = NonNegativeInt;
 export const PositiveInt = Schema.Int.check(
   Schema.isGreaterThan(0),

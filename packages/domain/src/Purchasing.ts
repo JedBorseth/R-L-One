@@ -160,6 +160,7 @@ export class PurchaseFollowUp extends Schema.Class<PurchaseFollowUp>("PurchaseFo
   partNo: Schema.NullOr(Schema.String),
   description: Schema.String,
   unitCode: Schema.String,
+  /** On roll lines the quantities are pounds. */
   priceBasis: PurchasePriceBasis,
   /** `null` when the line was closed from the order. */
   grnNo: Schema.NullOr(PositiveInt),
@@ -765,6 +766,10 @@ export class PurchaseOrder extends Schema.Class<PurchaseOrder>("PurchaseOrder")(
   sendState: Schema.NullOr(PurchaseOrderSendState),
 }) {}
 
+/**
+ * `job` when any line (not cancelled) is board for a job or a sales order line, or the PO is raised
+ * against a sales order; `stock` otherwise.
+ */
 export const BoardOrderKind = Schema.Literals(["stock", "job"]);
 export type BoardOrderKind = typeof BoardOrderKind.Type;
 
@@ -1206,6 +1211,7 @@ export const BackToBackLineInput = Schema.Struct({
   /** Omit to take the customer's price on file. */
   sellPrice: Schema.optionalKey(NonNegative.check(atMost("price"))),
   dueOn: IsoDate,
+  /** Default: the customer's due date. */
   requiredBy: Schema.optionalKey(IsoDate),
   /** Per `unitCode`; defaults to the supplier's price on file. */
   supplierPrice: Schema.optionalKey(NonNegative.check(atMost("price"))),

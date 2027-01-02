@@ -223,6 +223,7 @@ export class JobRollPlan extends Schema.Class<JobRollPlan>("JobRollPlan")({
   wasteLinFt: Schema.Number,
   /** More feet planned than the roll has free: add a second roll. */
   short: Schema.Boolean,
+  /** Null while it holds the feet. */
   usedOn: Schema.NullOr(IsoDate),
   usedLinFt: Schema.NullOr(Schema.Number),
 }) {}

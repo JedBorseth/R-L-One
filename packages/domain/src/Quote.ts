@@ -1865,10 +1865,12 @@ export class ConversionPiece extends Schema.Class<ConversionPiece>("ConversionPi
   label: Schema.String,
   /** The kit's quantity per kit. */
   perUnit: Schema.Number,
+  /** Inches. */
   blankW: Schema.Number,
   blankL: Schema.Number,
   boardLabel: Schema.NullOr(Schema.String),
   boardRequired: Schema.Boolean,
+  /** The one the quote priced; null for chipboard. */
   board: Schema.NullOr(BoardSpec),
   suggestedBoard: Schema.NullOr(BoardRef),
   /** Each quantity; empty for chipboard. */

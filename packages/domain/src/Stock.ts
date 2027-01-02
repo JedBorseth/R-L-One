@@ -104,6 +104,7 @@ const stockPartFields = {
   lbPerMsf: Schema.NullOr(Schema.Number),
   unitCode: Schema.String,
   isStockBoard: Schema.Boolean,
+  /** Reusable offcuts, not full sheets. */
   isTrim: Schema.Boolean,
   /** Never `overrun`, which is some of its pallets (`overrun`). */
   category: StockCategory,
@@ -685,6 +686,7 @@ export class StockRpcs extends RpcGroup.make(
     payload: {
       partId: RowId,
       quantity: Positive.check(atMost("quantity")),
+      /** Omit to take free stock, oldest pallet first. */
       palletId: Schema.optionalKey(RowId),
       note: Schema.optionalKey(Schema.String),
       ...MovedOnField,

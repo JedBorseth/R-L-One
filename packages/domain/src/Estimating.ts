@@ -308,6 +308,7 @@ export class Material extends Schema.Class<Material>("Material")({
 
 /** lb/in. */
 export const EctValue = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }));
+/** lb/in². */
 export const BurstValue = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2000 }));
 
 const MaterialPatchFields = {
@@ -1038,6 +1039,7 @@ export class EstimatingRpcs extends RpcGroup.make(
       machineCode: Schema.optionalKey(MachineCode),
       day: IsoDate,
       hours: Hours,
+      /** Needs hours above 0. Default false. */
       catchUp: Schema.optionalKey(Schema.Boolean),
       /** Defaults from the hours and `catchUp`: 0 hours is closed, otherwise normal. */
       dayClass: Schema.optionalKey(CalendarDayClass),

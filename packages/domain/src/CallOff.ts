@@ -47,6 +47,7 @@ export class CallOffSchedule extends Schema.Class<CallOffSchedule>("CallOffSched
   lineStatus: Schema.String,
   /** The blanket the instalments call off. */
   quantity: Schema.Number,
+  /** With or without an instalment. */
   despatchedQty: Schema.Number,
   /** Never below 0. */
   remainingQty: Schema.Number,

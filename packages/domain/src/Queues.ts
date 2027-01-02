@@ -239,6 +239,7 @@ export const JobBoardStatus = Schema.Struct({
   poNos: Schema.Array(Schema.Int),
   /** New dies and plates for the job's item still to order or not yet in. */
   tooling: Schema.Array(JobToolingStatus),
+  /** Not in yet: to order, or on order. */
   ink: Schema.Array(JobInkStatus),
 });
 export type JobBoardStatus = typeof JobBoardStatus.Type;

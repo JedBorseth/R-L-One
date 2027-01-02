@@ -185,6 +185,7 @@ export const StockBoardOrderReviewPo = Schema.Struct({
   currencyCode: Schema.String,
   /** Canadian dollars per one unit of it; null without a rate. */
   exchangeRate: Schema.NullOr(Schema.Number),
+  /** The price breaks count the whole order's area, not each line's. */
   breaksPerOrder: Schema.Boolean,
   minMsf: Schema.Number,
   /** 0 when it is met. */

@@ -650,6 +650,7 @@ export class JobSheetOperation extends Schema.Class<JobSheetOperation>("JobSheet
   plannedQty: Schema.Number,
   bookedQty: Schema.Number,
   setupMinutes: NonNegativeInt,
+  /** Blanks per hour. */
   runSpeed: Schema.Number,
   operators: NonNegativeInt,
   estimatedHours: Schema.Number,
@@ -1297,6 +1298,7 @@ export class PlanSuggestion extends Schema.Class<PlanSuggestion>("PlanSuggestion
   finishesAfterDue: Schema.Boolean,
   /** Setup plus the remaining quantity at the run speed. */
   machineHours: Schema.Number,
+  /** Normal working days it runs over. */
   days: PositiveInt,
 }) {}
 
@@ -1328,6 +1330,7 @@ export class MachineJob extends Schema.Class<MachineJob>("MachineJob")({
   remainingQty: Schema.Number,
   bookable: Schema.Boolean,
   estimatedHours: Schema.Number,
+  /** Blanks per hour; 0 when none is set, so its run has no hours. */
   runSpeed: Schema.optionalKey(Schema.Number),
   ...stepMarks,
   raisedOn: Schema.optionalKey(IsoDate),
@@ -1504,6 +1507,10 @@ export type PlannedAt = typeof PlannedAt.Type;
 
 export const PlanOperationInput = Schema.Struct({
   operationId: RowId,
+  /**
+   * Kept when the machine works that day (a catch-up day too), else moved to its next normal
+   * working day.
+   */
   plannedOn: IsoDate,
   sequenceOnDay: Schema.optionalKey(Schema.NullOr(NonNegativeInt.check(atMost("quantity")))),
   /** Against cascades. */
@@ -1523,6 +1530,7 @@ export const ReplanWorksOrderInput = Schema.Struct({
    * (`planSuggestions`), never before today.
    */
   startOn: Schema.optionalKey(IsoDate),
+  /** Refused if any has moved since. */
   was: Schema.optionalKey(Schema.Array(Schema.Struct({ operationId: RowId, ...PlannedAt.fields }))),
 });
 export type ReplanWorksOrderInput = typeof ReplanWorksOrderInput.Type;
@@ -1531,6 +1539,7 @@ export const SplitWorksOrderInput = Schema.Struct({
   woNo: PositiveInt,
   /** For the new job; fewer than the job's quantity. */
   quantity: PositiveInt.check(atMost("quantity")),
+  /** Default: the job's own. */
   dueOn: Schema.optionalKey(IsoDate),
 });
 export type SplitWorksOrderInput = typeof SplitWorksOrderInput.Type;
@@ -1580,6 +1589,7 @@ export const MoveOperationInput = Schema.Struct({
    * have no bookings; it then takes that machine's setup, speed and crew.
    */
   machineCode: Schema.optionalKey(MachineCode),
+  /** As on `PlanOperationInput`. */
   plannedOn: IsoDate,
   /**
    * In the day's run order on the machine's planning resource, 0 = first; omit for last. The others
@@ -1736,6 +1746,7 @@ export class BatchBookingResult extends Schema.Class<BatchBookingResult>("BatchB
   index: NonNegativeInt,
   operationId: RowId,
   booking: Schema.NullOr(ProductionBooking),
+  /** The other lines still book. */
   error: Schema.NullOr(Schema.String),
 }) {}
 

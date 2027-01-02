@@ -114,6 +114,7 @@ export const DespatchableLine = Schema.Struct({
   dueOn: IsoDate,
   quantity: Schema.Number,
   despatchedQty: Schema.Number,
+  /** Invoiced and not shipped: closed short, it is credited. */
   billedAheadQty: Schema.Number,
   outstanding: Schema.Number,
   worksOrderNo: Schema.NullOr(RowId),
@@ -1058,6 +1059,7 @@ export const ConfirmDraftDespatchPayload = Schema.Struct({
         salesOrderLineId: RowId,
         quantity: Positive.check(atMost("quantity")),
         palletCount: PalletCountInput,
+        /** Omit for the ones on the pick list. */
         pallets: Schema.optionalKey(Schema.Array(DespatchPalletInput).check(Schema.isMinLength(1))),
         completeLine: Schema.optionalKey(Schema.Boolean),
         customerPo: Schema.optionalKey(Schema.String),

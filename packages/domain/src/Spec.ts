@@ -376,6 +376,7 @@ export class SpecRouteOp extends Schema.Class<SpecRouteOp>("SpecRouteOp")({
   machineCode: MachineCode,
   operationCode: Schema.NullOr(Code),
   setupMinutes: NonNegativeInt,
+  /** Blanks per hour. */
   runSpeed: NonNegative,
   operators: NonNegativeInt,
   outsideProcessCode: Schema.NullOr(Code),

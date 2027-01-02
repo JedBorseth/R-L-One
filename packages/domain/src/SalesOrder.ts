@@ -80,6 +80,7 @@ export const RecordOrderPaymentPayload = Schema.Struct({
 });
 export type RecordOrderPaymentPayload = typeof RecordOrderPaymentPayload.Type;
 
+/** `OrderStage` of Summary.ts, which can't be imported here without a cycle. */
 const OrderStage = Schema.Literals(orderStages);
 
 /**
@@ -347,8 +348,10 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
   status: SalesOrderStatus,
   /** The order's values are in it. */
   currencyCode: Code,
+  /** C$ for 1 of the order's currency when it was entered; null in Canadian dollars. */
   exchangeRate: Schema.NullOr(Schema.Number),
   lineCount: Schema.Int,
+  /** Of the lines not cancelled. */
   orderValue: Schema.NullOr(Schema.Number),
   /** Value still to despatch on open lines; null without `prices.view`, as `orderValue` is. */
   outstandingValue: Schema.NullOr(Schema.Number),

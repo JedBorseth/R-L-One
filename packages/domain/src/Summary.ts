@@ -298,6 +298,7 @@ export const OnTimeDelivery = Schema.Struct({
 export type OnTimeDelivery = typeof OnTimeDelivery.Type;
 
 export const DowntimeShare = Schema.Struct({
+  /** Null for hours booked without a reason. */
   code: Schema.NullOr(Schema.String),
   description: Schema.String,
   hours: Schema.Number,

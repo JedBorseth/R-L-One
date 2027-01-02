@@ -364,6 +364,7 @@ export const attachmentUrl = (id: number, options?: { readonly download?: boolea
 
 export const UpdateAttachmentPayload = Schema.Struct({
   id: RowId,
+  /** Must keep the file's extension. */
   fileName: Schema.optionalKey(FileName),
   note: Schema.optionalKey(Note),
   /** Null: neither; the drawing loses its approval. */

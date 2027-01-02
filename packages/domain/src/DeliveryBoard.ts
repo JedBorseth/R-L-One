@@ -312,6 +312,7 @@ export const DeliveryBoard = Schema.Struct({
   ),
   /** This and the next two: whatever the week shown. */
   cameBack: Schema.Array(CameBackBol),
+  /** Shipped, taken off one trip and on no other yet. */
   offTrip: Schema.Array(OffTripBol),
   /** What earlier days left behind, latest first. */
   left: Schema.Array(LeftFromDay),

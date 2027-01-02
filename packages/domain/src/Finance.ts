@@ -90,6 +90,7 @@ export const AccountingCalendar = Schema.Struct({
   ),
   /** Each of these counts what is dated on or before the current period's last day. */
   pendingInCurrent: Schema.Int,
+  /** Dated on or before the current period's last day, as the next. */
   unpostedInCurrent: Schema.Int,
   supplierUnpostedInCurrent: Schema.Int,
   /** The only one that can be opened again. */
@@ -611,6 +612,7 @@ export class FinanceRpcs extends RpcGroup.make(
     success: AccountingCalendar,
     error: Schema.Union([ValidationFailed, InvalidState]),
   }),
+  /** Only a year none of whose periods is closed yet. */
   Rpc.make("updateAccountingYear", {
     payload: SaveAccountingYearPayload,
     success: AccountingCalendar,

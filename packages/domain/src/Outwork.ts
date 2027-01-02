@@ -81,6 +81,7 @@ export class OutworkItem extends Schema.Class<OutworkItem>("OutworkItem")({
   partNo: Schema.String,
   description: Schema.String,
   jobDueOn: IsoDate,
+  /** Null for a whole item. */
   operationId: Schema.NullOr(RowId),
   seq: Schema.NullOr(Schema.Int),
   processCode: Schema.NullOr(Schema.String),

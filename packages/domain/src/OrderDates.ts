@@ -34,6 +34,7 @@ export const ORDER_DATE_REASON_LABELS: Readonly<Record<OrderDateReason, string>>
   other: "Other",
 };
 
+/** The new date becomes the promise: we did not miss the old one. */
 export const NEW_PROMISE_REASONS: ReadonlyArray<OrderDateReason> = ["customer", "correction"];
 
 /**

@@ -549,6 +549,7 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
       notes: Schema.optionalKey(Schema.String),
       receipts: Schema.Array(PurchaseInvoiceReceiptInput),
       charges: Schema.optionalKey(Schema.Array(PurchaseInvoiceChargeInput)),
+      /** Goods billed before any of them came. */
       orderLines: Schema.optionalKey(Schema.Array(PurchaseInvoiceOrderLineInput)),
       taxes: Taxes,
       /**
