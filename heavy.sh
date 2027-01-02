@@ -12,7 +12,8 @@ run=(nice -n 10 "$@")
 command -v devbox-run >/dev/null && run=(systemd-run --user --scope --quiet --slice=app-t3code-agents.slice -p MemoryHigh=8G -p MemoryMax=12G -p MemorySwapMax=2G -p CPUWeight=25 -p IOWeight=25 nice -n 10 "$@")
 [[ -n "${HEAVY_HELD:-}" ]] && exec "${run[@]}"
 free_slot() { rm -f "$1/pid"; rmdir "$1" 2>/dev/null; }
-enough_memory() { [[ ! -r /proc/meminfo ]] || (( $(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo) > ${MIN_MB:-7000} )); }
+# Git Bash's /proc/meminfo has no MemAvailable, only MemFree. Under 24 GB in all, 4 GB free will do.
+enough_memory() { [[ ! -r /proc/meminfo ]] || awk -v min="${MIN_MB:-0}" '/^MemTotal/{t=$2} /^MemFree/{f=$2} /^MemAvailable/{a=$2} END{if(!min)min=t>25e6?7000:4000; exit !((a?a:f)/1024>min)}' /proc/meminfo; }
 waiting() { [[ -n $said ]] || { echo "heavy: waiting for a turn" >&2; said=1; }; sleep 2; }
 while [[ -z $slot ]]; do
   for i in $(seq 1 "$n"); do
