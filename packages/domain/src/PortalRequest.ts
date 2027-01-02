@@ -17,43 +17,36 @@ import {
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { portalRequestKinds, portalRequestStatuses } from "./literals.ts";
-import { OrderLineRefused } from "./OrderEntry.ts";
+import { OrderEntryError } from "./OrderEntry.ts";
 import { QuoteTypeId } from "./Quote.ts";
 import { StatusLinkInvalid } from "./StatusLink.ts";
-import { NeedsConfirming } from "./Surprising.ts";
 
 /**
- * Customer quote and order requests (OrderlineBOX PCKt022 and PCKt023; docs/auth.md,
- * "Customer pages"). A customer opens their customer-wide status link and, when staff allowed
- * requests on it, asks for a quote or for a repeat of an item they already buy. Nothing happens
- * by itself: staff see new requests on Customer requests (and the dashboard), then raise the
- * quote or the order under the normal rules, or decline it with a reply. The customer sees each
- * request's outcome on their page; RL One sends no email.
- *
- * Customers are untrusted: every field is capped here and in the database, and every request
- * is read and written through the link's own customer, never a customer code they send.
+ * Customer quote and order requests (docs/auth.md, "Customer pages"), made on a customer-wide
+ * status link that allows them. Nothing happens by itself: staff raise the quote or order under the
+ * normal rules, or decline with a reply the customer sees on their page; RL One sends no email.
+ * Customers are untrusted: every field is capped here and in the database, and every request goes
+ * through the link's own customer, never a customer code they send.
  */
 
 export const PortalRequestKind = Schema.Literals(portalRequestKinds);
 export type PortalRequestKind = typeof PortalRequestKind.Type;
 
-/** `new` waits for staff; `accepted` became a quote or an order; `declined` did not. */
+/** `accepted`: became a quote or an order. */
 export const PortalRequestStatus = Schema.Literals(portalRequestStatuses);
 export type PortalRequestStatus = typeof PortalRequestStatus.Type;
 
-/** Text of at most `max` characters. */
 const Text = (max: number) => Schema.String.check(Schema.isMaxLength(max));
-/** Text of 1 to `max` characters. */
 const Required = (max: number) =>
   Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(max));
 
-/** A quantity a customer may ask for: a whole number up to ten million. */
+/** A whole number up to ten million. */
 export const RequestQuantity = Schema.Int.check(
   Schema.isGreaterThan(0),
   Schema.isLessThanOrEqualTo(10_000_000),
 );
 
-/** The most requests a customer can have waiting for staff at once. */
+/** Waiting for staff at once. */
 export const MAX_OPEN_PORTAL_REQUESTS = 25;
 
 /** Who is asking: on every request. */
@@ -76,18 +69,17 @@ export const RequestQuoteInput = Schema.Struct({
   colours: Schema.optionalKey(Text(60)),
   closure: Schema.optionalKey(Text(40)),
   customerRef: Schema.optionalKey(Text(30)),
-  /** One to six quantities to price, as OrderlineBOX's six. */
   quantities: Schema.Array(RequestQuantity).check(Schema.isMinLength(1), Schema.isMaxLength(6)),
 });
 export type RequestQuoteInput = typeof RequestQuoteInput.Type;
 
 export const RequestOrderInput = Schema.Struct({
   ...ContactFields,
-  /** One of the items the page offers: the customer's own, ordered before. */
+  /** The customer's own, ordered before. */
   specNo: ItemNo.check(Schema.isMaxLength(20)),
   quantity: RequestQuantity,
   customerPo: Schema.optionalKey(Text(30)),
-  /** When they want it: today or later. */
+  /** Today or later. */
   wantedOn: IsoDate,
 });
 export type RequestOrderInput = typeof RequestOrderInput.Type;
@@ -96,7 +88,6 @@ export type RequestOrderInput = typeof RequestOrderInput.Type;
 export class PortalItem extends Schema.Class<PortalItem>("PortalItem")({
   specNo: Schema.String,
   description: Schema.String,
-  /** The customer's own reference for it; empty without one. */
   customerRef: Schema.String,
   lastOrderedOn: Schema.NullOr(IsoDate),
 }) {}
@@ -115,22 +106,20 @@ export class PortalRequestView extends Schema.Class<PortalRequestView>("PortalRe
   wantedOn: Schema.NullOr(IsoDate),
   /** Staff's answer; empty without one. */
   reply: Schema.String,
-  /** The quote it became. */
   quoteNo: Schema.NullOr(Schema.Int),
-  /** The order it became. */
   orderNo: Schema.NullOr(Schema.Int),
 }) {}
 
 export class PortalRequestsView extends Schema.Class<PortalRequestsView>("PortalRequestsView")({
   /** What they can ask to repeat, most recently ordered first. */
   items: Schema.Array(PortalItem),
-  /** Their requests, newest first. */
+  /** Newest first. */
   requests: Schema.Array(PortalRequestView),
 }) {}
 
 /**
- * For customers: no `Authentication` middleware. The token of a customer-wide link with
- * requests allowed is the only key; any other token fails as `StatusLinkInvalid`.
+ * For customers: no `Authentication` middleware. The token of a customer-wide link with requests
+ * allowed is the only key.
  */
 export class PortalRequestRpcs extends RpcGroup.make(
   Rpc.make("getPortalRequests", {
@@ -154,14 +143,14 @@ export class PortalRequestRpcs extends RpcGroup.make(
 // ---------------------------------------------------------------------------------------
 // What staff see
 
-/** A request as staff see it. Contact details are blanked without `contacts.view`. */
+/** Contact details are blanked without `contacts.view`. */
 export class CustomerRequest extends Schema.Class<CustomerRequest>("CustomerRequest")({
   id: RowId,
   kind: PortalRequestKind,
   status: PortalRequestStatus,
   customerCode: AccountCode,
   customerName: Schema.String,
-  /** The customer's credit status, so staff see an account on stop before accepting. */
+  /** So staff see an account on stop before accepting. */
   creditStatus: Schema.String,
   statusLinkHint: Schema.String,
   createdAt: Schema.Date,
@@ -178,7 +167,6 @@ export class CustomerRequest extends Schema.Class<CustomerRequest>("CustomerRequ
   closure: Schema.String,
   quantities: Schema.Array(Schema.Int),
   specNo: Schema.NullOr(Schema.String),
-  /** The item's description, for an order request. */
   itemDescription: Schema.String,
   customerPo: Schema.String,
   wantedOn: Schema.NullOr(IsoDate),
@@ -196,21 +184,17 @@ export const CustomerRequestFilter = Schema.Struct({
 });
 export type CustomerRequestFilter = typeof CustomerRequestFilter.Type;
 
-/** What staff tell the customer; shown on the customer's page. */
+/** Shown on the customer's page. */
 const Reply = Schema.optionalKey(Text(1000));
 
 export const AcceptQuoteRequestInput = Schema.Struct({
   id: RowId,
-  /** The kind of quote to start. */
   quoteType: QuoteTypeId,
   reply: Reply,
 });
 export type AcceptQuoteRequestInput = typeof AcceptQuoteRequestInput.Type;
 
-/**
- * Raises the order through order entry, so its rules apply (accounts on stop, prospects,
- * approved item versions, minimum order values). Omitted fields take the request's.
- */
+/** Raises the order through order entry, so its rules apply. Omitted fields take the request's. */
 export const AcceptOrderRequestInput = Schema.Struct({
   id: RowId,
   quantity: Schema.optionalKey(PositiveInt.check(atMost("quantity"))),
@@ -226,8 +210,8 @@ export const AcceptOrderRequestInput = Schema.Struct({
 export type AcceptOrderRequestInput = typeof AcceptOrderRequestInput.Type;
 
 /**
- * `InvalidState` when the request was already accepted or declined. Declining needs what
- * accepting it would (`estimating.edit` for a quote request, `orders.edit` for an order one).
+ * `InvalidState` when the request was already accepted or declined. Declining needs what accepting
+ * it would (`estimating.edit` or `orders.edit`).
  */
 export class CustomerRequestRpcs extends RpcGroup.make(
   /** Newest first; at most 500. */
@@ -235,7 +219,7 @@ export class CustomerRequestRpcs extends RpcGroup.make(
     payload: CustomerRequestFilter,
     success: Schema.Array(CustomerRequest),
   }),
-  /** `listCustomerRequests` a page at a time, with no cap. */
+  /** With no cap. */
   Rpc.make("pageCustomerRequests", {
     payload: { ...CustomerRequestFilter.fields, ...PageRequest },
     success: ListPage(CustomerRequest),
@@ -245,7 +229,7 @@ export class CustomerRequestRpcs extends RpcGroup.make(
     success: CustomerRequest,
     error: NotFound,
   }),
-  /** Starts a quote for the customer with the request's details in its notes. */
+  /** The request's details go in the quote's notes. */
   Rpc.make("acceptQuoteRequest", {
     payload: AcceptQuoteRequestInput,
     success: CustomerRequest,
@@ -254,14 +238,7 @@ export class CustomerRequestRpcs extends RpcGroup.make(
   Rpc.make("acceptOrderRequest", {
     payload: AcceptOrderRequestInput,
     success: CustomerRequest,
-    error: Schema.Union([
-      NeedsConfirming,
-      Forbidden,
-      NotFound,
-      InvalidState,
-      ValidationFailed,
-      OrderLineRefused,
-    ]),
+    error: OrderEntryError,
   }),
   Rpc.make("declineCustomerRequest", {
     payload: { id: RowId, reply: Text(1000) },

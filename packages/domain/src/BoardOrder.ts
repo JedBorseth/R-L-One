@@ -4,59 +4,49 @@ import { partitionsOnSheet } from "./PartitionSheets.ts";
 import { stockSheetFit } from "./quoting/stock-sheets.ts";
 
 /**
- * Job board ordering (go-live questionnaire U1 and U2, 2026-12-14): RL One proposes a board PO
- * line for each job that needs sheets, a buyer reviews it and confirms. The proposal orders
- * exactly the sheets the job needs, with no waste allowance, and these hints tell the buyer
- * when ordering differently would pay. A hint is never applied by itself.
- *
- * The owner: "usually order the amount that is needed only and supplier could ship plus or
- * minus 10% sometimes I add a few sheets if it is close to a price break. or to me minimum which
- * is 5MSF. some orders can be done smaller but there is usually a premium price. often stock
- * sheets will work out better depending on the waste % of the stock sheet".
- *
- * Pure functions, shared by the server (which returns the hints with each proposal) and the
- * web app (which works them out again as the buyer changes a quantity or supplier).
+ * Hints on job board ordering (go-live questionnaire U1 and U2, 2026-12-14). Board to order
+ * proposes exactly the sheets a job needs, with no waste allowance, and these tell the buyer when
+ * ordering differently would pay; none is ever applied by itself. Pure functions: the server
+ * returns them with each proposal, and the web app works them out again as the buyer changes a
+ * quantity or supplier.
  */
 
-/** A supplier's price for orders from `fromFt2` to `toFt2` (ft² on the order line), per MSF. */
+/** For order lines from `fromFt2` to `toFt2`. */
 export interface BoardPriceBand {
   readonly fromFt2: number;
   readonly toFt2: number;
   readonly pricePerMsf: number;
 }
 
-/** What a supplier charges for a grade and its board-order terms. */
+/** For one grade. */
 export interface BoardSupplierTerms {
   readonly supplierCode: string;
   readonly supplierName: string;
-  /** The currency of `bands` and `smallOrderPremium`; Canadian dollars when absent. */
+  /** Of `bands` and `smallOrderPremium`; Canadian dollars when absent. */
   readonly currencyCode?: string;
-  /**
-   * Canadian dollars per one unit of `currencyCode`, to compare suppliers in; null when there is
-   * no rate for it.
-   */
+  /** Canadian dollars per one unit of `currencyCode`; null when there is no rate for it. */
   readonly exchangeRate?: number | null;
   readonly bands: ReadonlyArray<BoardPriceBand>;
-  /** Order minimum, MSF; 0 = none. */
+  /** 0 = none. */
   readonly minMsf: number;
   /** Per order under the minimum; null = not known. */
   readonly smallOrderPremium: number | null;
-  /** How far the supplier may ship over or under, %. */
+  /** Over or under, %. */
   readonly tolerancePct: number;
-  /** The price book linked to the supplier, which prices a grade with no `bands`; null for none. */
+  /** It prices a grade with no `bands`; null for none. */
   readonly priceBookCode?: string | null;
 }
 
-/** A stock sheet of the job's grade with free stock. */
+/** Of the job's grade, with free stock. */
 export interface BoardStockSheet {
   readonly partId: number;
   readonly partNo: string;
-  /** Deckle and chop, inches. */
+  /** Inches. */
   readonly sheetW: number;
   readonly sheetL: number;
-  /** Free sheets: on pallets not allocated to a job. */
+  /** On pallets not allocated to a job. */
   readonly onHand: number;
-  /** What one sheet cost (its free pallets' average, else the part's sheet cost); 0 = unknown. */
+  /** Its free pallets' average, else the part's sheet cost; 0 = unknown. */
   readonly unitCost: number;
 }
 
@@ -73,41 +63,33 @@ export interface BoardHint {
   readonly message: string;
   /** The sheets to order if the buyer takes the hint; null when it is not about the quantity. */
   readonly quantity: number | null;
-  /** The supplier to order from if the buyer takes the hint. */
+  /** To order from if the buyer takes the hint. */
   readonly supplierCode: string | null;
-  /**
-   * What taking the hint saves against the line as proposed, in Canadian dollars (negative: it
-   * costs more).
-   */
+  /** Against the line as proposed, in Canadian dollars (negative: it costs more). */
   readonly saving: number | null;
-  /** Stock sheet hints: the stock board part to use instead. */
+  /** The stock board part to use instead. */
   readonly partId: number | null;
 }
 
 export interface BoardHintInput {
-  /** Sheets on the line. */
   readonly sheets: number;
-  /** Area of one sheet, ft². */
   readonly sheetFt2: number;
-  /** The job's quantity and blank (inches), for laying it out on a stock sheet. */
+  /** The blank in inches, for laying it out on a stock sheet. */
   readonly jobQuantity: number;
   readonly blankW: number;
   readonly blankL: number;
-  /** The blank may turn on a stock sheet (die cut). */
+  /** On a stock sheet (die cut). */
   readonly rotate: boolean;
-  /** A partition's pieces, which say how many of it a stock sheet gives; null for a box. */
+  /** Says how many of it a stock sheet gives; null for a box. */
   readonly partition?: SpecPartition | null;
-  /** The line's supplier; undefined when none is chosen. */
+  /** Undefined when none is chosen. */
   readonly supplier: BoardSupplierTerms | undefined;
-  /**
-   * Price per MSF on the line (typed, or the last one paid); defaults to the supplier's price for
-   * the quantity. The line has no price only when there is neither.
-   */
+  /** Typed, or the last one paid; defaults to the supplier's for the quantity. */
   readonly pricePerMsf?: number | null;
-  /** Every supplier that sells the grade. */
+  /** Every one that sells the grade. */
   readonly suppliers: ReadonlyArray<BoardSupplierTerms>;
   readonly stockSheets: ReadonlyArray<BoardStockSheet>;
-  /** MSF of other lines going to the same supplier on the same order (counts to its minimum). */
+  /** Other lines to the same supplier on the same order (counts to its minimum). */
   readonly otherMsf?: number;
 }
 
@@ -115,17 +97,15 @@ const EPS = 1e-9;
 const round2 = (v: number) => Math.round(v * 100) / 100;
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
 
-/** Area of a deckle x chop sheet given in sixteenths of an inch, ft². */
 export const sheetFt2Of = (deckle16ths: number, chop16ths: number) =>
   (deckle16ths * chop16ths) / 256 / 144;
 
-/** MSF (thousands of ft²) of `sheets` sheets. */
+/** Thousands of ft². */
 export const boardMsf = (sheets: number, sheetFt2: number) => (sheets * sheetFt2) / 1000;
 
 /**
- * The price per MSF for an order line of `ft2`: the band it falls in (the last band starting
- * at or below it, so a gap between bands keeps the lower band's price, and an order above the
- * last band keeps the last price). null when the supplier has no bands.
+ * The last band starting at or below `ft2`, so a gap between bands keeps the lower band's price,
+ * and an order above the last band its price. Null with no bands.
  */
 export const bandPrice = (bands: ReadonlyArray<BoardPriceBand>, ft2: number): number | null => {
   const sorted = [...bands].sort((a, b) => a.fromFt2 - b.fromFt2);
@@ -137,11 +117,9 @@ export const bandPrice = (bands: ReadonlyArray<BoardPriceBand>, ft2: number): nu
   return price;
 };
 
-/** A board line's value: sheets x ft² per sheet x price per MSF / 1000, to the cent. */
 export const boardLineValue = (sheets: number, sheetFt2: number, pricePerMsf: number) =>
   round2(boardMsf(sheets, sheetFt2) * pricePerMsf);
 
-/** The supplier's price and value for `sheets`; null price when it has none. */
 export const boardQuote = (
   terms: BoardSupplierTerms | undefined,
   sheets: number,
@@ -154,13 +132,12 @@ export const boardQuote = (
   };
 };
 
-/** Canadian dollars per one unit of a supplier's currency; null when there is no rate. */
 export const boardRateToCad = (
   terms: Pick<BoardSupplierTerms, "currencyCode" | "exchangeRate">,
 ): number | null =>
   (terms.currencyCode ?? "CAD") === "CAD" ? 1 : terms.exchangeRate ? terms.exchangeRate : null;
 
-/** The supplier that sells at the least in Canadian dollars; undefined when none has a price. */
+/** Undefined when none has a price. */
 export const cheapestInCad = <
   A extends {
     readonly terms: Pick<BoardSupplierTerms, "currencyCode" | "exchangeRate">;
@@ -176,8 +153,8 @@ export const cheapestInCad = <
 const dollars = (v: number) =>
   `$${v.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /**
- * A sum in a hint: "$60.00", and "$60.00 USD ($82.80 CAD)" when it is not in Canadian dollars
- * (without the Canadian figure when there is no rate).
+ * "$60.00", and "$60.00 USD ($82.80 CAD)" when it is not in Canadian dollars (without the Canadian
+ * figure when there is no rate).
  */
 export const moneyText = (
   v: number,
@@ -201,19 +178,14 @@ const hint = (h: Partial<BoardHint> & Pick<BoardHint, "kind" | "message">): Boar
   ...h,
 });
 
-/** The small-order premium a supplier adds to an order of `orderMsf`; 0 when none is known. */
+/** 0 when none is known. */
 const premiumOn = (terms: BoardSupplierTerms, orderMsf: number) =>
   orderMsf > 0 && orderMsf < terms.minMsf - EPS ? (terms.smallOrderPremium ?? 0) : 0;
 
-/** The fewest sheets whose area reaches `ft2`. */
 const sheetsFor = (ft2: number, sheetFt2: number) =>
   sheetFt2 > 0 ? Math.max(0, Math.ceil(ft2 / sheetFt2 - EPS)) : 0;
 
-/**
- * What the buyer should know about a proposed board line, most useful first: a missing price,
- * an order under the supplier's minimum, a few more sheets reaching a cheaper price break, a
- * cheaper supplier, a stock sheet that works out cheaper, and the supplier's shipping tolerance.
- */
+/** Most useful first. */
 export const boardOrderHints = (input: BoardHintInput): ReadonlyArray<BoardHint> => {
   const { sheets, sheetFt2, supplier } = input;
   const hints: Array<BoardHint> = [];
@@ -244,7 +216,7 @@ export const boardOrderHints = (input: BoardHintInput): ReadonlyArray<BoardHint>
     );
   }
 
-  // The supplier's order minimum (other lines to the same supplier count towards it).
+  // Other lines to the same supplier count towards it.
   const otherMsf = Math.max(0, input.otherMsf ?? 0);
   if (supplier && supplier.minMsf > 0 && msf + otherMsf < supplier.minMsf - EPS) {
     const atMin = sheetsFor((supplier.minMsf - otherMsf) * 1000, sheetFt2);
@@ -276,7 +248,6 @@ export const boardOrderHints = (input: BoardHintInput): ReadonlyArray<BoardHint>
     );
   }
 
-  // A few more sheets reaching a cheaper price break.
   if (supplier && value !== null && input.pricePerMsf == null) {
     let best: { extra: number; saving: number; band: BoardPriceBand } | null = null;
     for (const band of supplier.bands) {
@@ -301,10 +272,10 @@ export const boardOrderHints = (input: BoardHintInput): ReadonlyArray<BoardHint>
     }
   }
 
-  // A cheaper supplier for the same sheets, small-order premiums in.
+  // For the same sheets, small-order premiums in.
   {
-    // What the line costs here: its premium is what it adds to the order's (less than nothing
-    // when it brings the other lines up to the minimum).
+    // Its premium is what the line adds to the order's (less than nothing when it brings the other
+    // lines up to the minimum).
     const ownCost =
       supplier && value !== null
         ? inCad(value + premiumOn(supplier, msf + otherMsf) - premiumOn(supplier, otherMsf))
@@ -330,7 +301,7 @@ export const boardOrderHints = (input: BoardHintInput): ReadonlyArray<BoardHint>
         `${theirs(p)}/MSF (${theirs(v)}` +
         `${premium > 0 ? ` and a ${theirs(premium)} small-order premium` : ""})`;
       const saving = value === null || ownCost === null ? null : round2(ownCost - cost);
-      // Named when either price is not in Canadian dollars.
+      // When either price is not in Canadian dollars.
       const cad = [terms, supplier].some((t) => (t?.currencyCode ?? "CAD") !== "CAD") ? " CAD" : "";
       hints.push(
         hint({
@@ -346,7 +317,6 @@ export const boardOrderHints = (input: BoardHintInput): ReadonlyArray<BoardHint>
     }
   }
 
-  // A stock sheet on hand that works out cheaper, waste included.
   if (valueCad !== null && input.jobQuantity > 0 && input.blankW > 0 && input.blankL > 0) {
     let best: {
       sheet: BoardStockSheet;

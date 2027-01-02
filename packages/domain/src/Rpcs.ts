@@ -75,13 +75,9 @@ import { TripRpcs } from "./Trip.ts";
 import { WatchRpcs } from "./Watch.ts";
 
 /**
- * The RPC contract between the web app and the backend worker: every group merged into
- * one. Both sides import it; one Schema codec round-trips every value over the wire.
- * RPC names are unique across groups. docs/api-phase-1.md lists them. Staff groups apply
- * `.middleware(Authentication)`; only groups meant for customers leave it off
- * (`OrderStatusRpcs`, the order-status links, and `PortalRequestRpcs`, the requests sent
- * through them).
- * RPC_PERMISSIONS (RpcPermissions.ts) names the permission each staff RPC needs.
+ * Every group merged into one; docs/api-phase-1.md lists them. RPC names are unique across groups.
+ * Staff groups apply `.middleware(Authentication)`; only those meant for customers leave it off
+ * (`OrderStatusRpcs` and `PortalRequestRpcs`).
  */
 export const RlOneRpcs = ReferenceRpcs.merge(
   ChangeHistoryRpcs,

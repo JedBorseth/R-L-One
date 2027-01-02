@@ -1,19 +1,13 @@
 /**
- * Chipboard rolls are bought and received by weight and stocked in pounds. A roll part's
- * width and basis weight (lb per MSF) turn a weight into the area it holds (MSF, what
- * costing uses) and the length off the roll (linear feet, what the floor sees):
- *
- *   tons    = lb ÷ 2,000
- *   MSF     = lb ÷ basis weight
- *   lin ft  = MSF × 1,000 ÷ (width in ÷ 12) = MSF × 12,000 ÷ width in
- *
+ * Rolls are bought and received by weight and stocked in pounds. A roll part's width and basis
+ * weight (lb per MSF) turn a weight into tons (lb ÷ 2,000), area (MSF = lb ÷ basis weight, what
+ * costing uses) and length (linear feet = MSF × 12,000 ÷ width in inches, what the floor sees).
  * Pure functions, shared by the server and the web app.
  */
 
-/** Pounds in the ton rolls are priced by (a short ton, as rl-erp's `chipRoll.tonLbs`). */
+/** A short ton, as rl-erp's `chipRoll.tonLbs`. */
 export const LB_PER_TON = 2000;
 
-/** A weight of roll stock in every unit RL One shows it in. */
 export interface RollFigures {
   readonly lbs: number;
   readonly tons: number;
@@ -23,7 +17,6 @@ export interface RollFigures {
 
 const finite = (v: number) => (Number.isFinite(v) ? v : 0);
 
-/** Tons, MSF and linear feet of `lbs` of a roll `widthIn` wide weighing `lbPerMsf`. */
 export const rollFigures = (lbs: number, widthIn: number, lbPerMsf: number): RollFigures => {
   const msf = lbPerMsf > 0 ? lbs / lbPerMsf : 0;
   return {
@@ -34,45 +27,36 @@ export const rollFigures = (lbs: number, widthIn: number, lbPerMsf: number): Rol
   };
 };
 
-/** The weight, lb, of `msf` of board at `lbPerMsf`. */
 export const msfToLbs = (msf: number, lbPerMsf: number) => finite(msf * lbPerMsf);
 
-/** The weight, lb, of `linFt` off a roll `widthIn` wide at `lbPerMsf`. */
 export const linFtToLbs = (linFt: number, widthIn: number, lbPerMsf: number) =>
   finite(((linFt * widthIn) / 12000) * lbPerMsf);
 
-/** A price per ton as a price per MSF of board at `lbPerMsf`. */
 export const perTonToPerMsf = (perTon: number, lbPerMsf: number) =>
   finite((perTon * lbPerMsf) / LB_PER_TON);
 
-/** Square feet in 1,000 sq ft (one MSF): basis weights are pounds per MSF. */
-export const SQ_FT_PER_MSF = 1000;
-
 /**
- * The roll width a job's sheets come off best, and the linear feet they take (Trello card 72).
- * Sheets are laid side by side across the roll, as many as fit, and cut off in rows down it; the
- * trim at the edge and a part row at the end are the waste. Each width is tried with the sheet's
- * width across the roll and, unless the grade is directional (sheets must follow the grain),
- * turned with its length across. The fit that uses least board wins; on a tie the one with less
- * edge trim, then the narrower roll, then the sheet not turned.
+ * How a job's sheets come off a roll (Trello card 72): side by side across it, as many as fit, and
+ * cut off in rows down it; edge trim and a part row at the end are the waste. Each width is tried
+ * with the sheet's width across the roll and, unless the grade is directional (sheets must follow
+ * the grain), turned. The fit that uses least board wins; on a tie the one with less edge trim,
+ * then the narrower roll, then the sheet not turned.
  */
 export interface RollFit {
   readonly widthIn: number;
-  /** Sheets side by side across the roll. */
+  /** Sheets side by side. */
   readonly across: number;
   /** The sheet's length runs across the roll instead of its width. */
   readonly turned: boolean;
-  /** Rows cut down the roll. */
   readonly rows: number;
-  /** Linear feet off the roll, waste included. */
+  /** Off the roll, waste included. */
   readonly linFt: number;
-  /** Square feet off the roll (linear feet x the roll width), waste included. */
+  /** Off the roll, waste included. */
   readonly sqFt: number;
-  /** Square feet of the sheets themselves. */
+  /** Of the sheets themselves. */
   readonly usedSqFt: number;
-  /** Edge trim across the roll, inches. */
   readonly trimIn: number;
-  /** Share of the board taken that is waste, 0 to 1. */
+  /** Waste, 0 to 1. */
   readonly wastePct: number;
 }
 
@@ -81,13 +65,16 @@ const EPS = 1e-9;
 /** Feet used come back from rounded pounds and feet: this much short must not lose a cut. */
 const USED_ROUNDING_FT = 0.1;
 
-export const bestRollFit = (input: {
+interface SheetsToCut {
   readonly sheetWidthIn: number;
   readonly sheetLengthIn: number;
   readonly sheets: number;
-  readonly widthsIn: ReadonlyArray<number>;
   readonly directional: boolean;
-}): RollFit | null => {
+}
+
+export const bestRollFit = (
+  input: SheetsToCut & { readonly widthsIn: ReadonlyArray<number> },
+): RollFit | null => {
   const { sheetWidthIn: w, sheetLengthIn: l, sheets } = input;
   if (!(w > 0) || !(l > 0) || !(sheets > 0)) return null;
   const usedSqFt = (sheets * w * l) / 144;
@@ -130,76 +117,57 @@ const better = (a: RollFit, b: RollFit) => {
   return !a.turned && b.turned;
 };
 
-/** The fit of a job's sheets on one roll width: `bestRollFit` with that width alone. */
-export const rollFitAt = (input: {
-  readonly sheetWidthIn: number;
-  readonly sheetLengthIn: number;
-  readonly sheets: number;
-  readonly widthIn: number;
-  readonly directional: boolean;
-}): RollFit | null => bestRollFit({ ...input, widthsIn: [input.widthIn] });
+export const rollFitAt = (input: SheetsToCut & { readonly widthIn: number }): RollFit | null =>
+  bestRollFit({ ...input, widthsIn: [input.widthIn] });
 
-/** Feet a job has already taken off a roll. */
 export interface JobRollUsed {
   readonly widthIn: number;
   readonly linFt: number;
 }
 
-/** One roll planned for a job, as `planJobRolls` reads it. */
 export interface JobRollInput {
   readonly widthIn: number;
-  /** Linear feet on the roll free to this job (what it holds less other jobs' holds). */
+  /** What it holds less other jobs' holds. */
   readonly availableLinFt: number;
-  /** Linear feet the planner typed; null = work them out. */
+  /** Typed by the planner; null = work them out. */
   readonly linFt: number | null;
 }
 
-/** What one planned roll gives the job. */
 export interface JobRollFigures {
   /** Null when the sheet does not fit across the roll either way. */
   readonly across: number | null;
   readonly turned: boolean;
-  /** Length of each cut down the roll, inches (the sheet's size that runs down it). */
+  /** Of each cut down the roll. */
   readonly cutIn: number | null;
-  /** Cuts the roll's feet give (whole cuts after any set-up waste). */
+  /** Whole cuts after any set-up waste. */
   readonly cuts: number;
-  /** Edge trim across the roll, inches. */
   readonly trimIn: number | null;
-  /** Sheets the roll covers. */
   readonly sheets: number;
-  /** The planned linear feet: the planner's, else the worked-out feet. */
+  /** The planner's, else the worked-out feet. */
   readonly linFt: number;
-  /** The feet as worked out, set-up waste included on the first roll. */
+  /** Set-up waste included on the first roll. */
   readonly calculatedLinFt: number;
-  /** Set-up waste on this roll's feet, linear feet (the first roll carries it). */
+  /** Set-up waste, which the first roll carries. */
   readonly wasteLinFt: number;
   /** More feet planned than the roll has free. */
   readonly short: boolean;
 }
 
 /**
- * The linear feet a job takes off each roll planned for it (Trello card 99):
- *
- *   sheets across = roll width ÷ the sheet's size across the roll, rounded down
- *   cuts          = sheets needed ÷ sheets across, rounded up
- *   linear feet   = cuts × the sheet's size down the roll, in inches, ÷ 12
- *
- * each way round (the sheet turned too unless the grade is directional), the way that takes
- * least board winning. The first roll carries the set-up waste. With more than one roll, each
- * but the last gives what it has free, and the last takes the rest; feet the planner typed are
- * kept. Rolls already used come first, the set-up waste with them, and the rolls planned cover
- * what those left. `shortSheets` are sheets no roll's feet cover.
+ * The linear feet a job takes off each roll planned for it (Trello card 99), each laid out as
+ * `bestRollFit` has it. The first roll carries the set-up waste. With more than one roll, each but
+ * the last gives what it has free, and the last takes the rest; feet the planner typed are kept.
+ * Rolls already used come first, the set-up waste with them. `shortSheets` are sheets no roll's
+ * feet cover.
  */
-export const planJobRolls = (input: {
-  readonly sheetWidthIn: number;
-  readonly sheetLengthIn: number;
-  readonly sheets: number;
-  readonly directional: boolean;
-  readonly wasteLinFt: number;
-  /** What the job has taken off rolls already, first first. */
-  readonly used?: ReadonlyArray<JobRollUsed>;
-  readonly rolls: ReadonlyArray<JobRollInput>;
-}): { readonly rolls: ReadonlyArray<JobRollFigures>; readonly shortSheets: number } => {
+export const planJobRolls = (
+  input: SheetsToCut & {
+    readonly wasteLinFt: number;
+    /** Taken off rolls already, in order. */
+    readonly used?: ReadonlyArray<JobRollUsed>;
+    readonly rolls: ReadonlyArray<JobRollInput>;
+  },
+): { readonly rolls: ReadonlyArray<JobRollFigures>; readonly shortSheets: number } => {
   let remaining = Math.max(0, Math.ceil(input.sheets - EPS));
   const out: Array<JobRollFigures> = [];
   const used = input.used ?? [];
@@ -260,24 +228,23 @@ export const planJobRolls = (input: {
   return { rolls: out.slice(used.length), shortSheets: remaining };
 };
 
-/** One stocked width of a supplier's rolls, as the truck proposal reads it. Pounds throughout. */
+/** Of a supplier's rolls, as the truck proposal reads it. */
 export interface TruckWidth {
   readonly key: string;
-  /** What a full roll of the width usually weighs. */
+  /** What a full roll usually weighs. */
   readonly rollLbs: number;
   readonly onHandLbs: number;
   readonly onOrderLbs: number;
-  /** Open job demand still to come off this width. */
+  /** Of open jobs, still to come off this width. */
   readonly demandLbs: number;
-  /** The least to keep on hand, in rolls. */
+  /** The least to keep on hand. */
   readonly minRolls: number;
-  /** How much the width gets used (recent usage plus demand); ranks the top-up. */
+  /** Recent usage plus demand; ranks the top-up. */
   readonly usageLbs: number;
 }
 
-/** How a supplier's trucks are ordered. */
 export interface TruckRule {
-  /** Rolls that make a full truck: the proposal tops up to this. */
+  /** A full truck: the proposal tops up to this. */
   readonly minRolls: number;
   readonly maxRolls: number | null;
   readonly maxLbs: number | null;
@@ -285,11 +252,10 @@ export interface TruckRule {
 
 export interface TruckLine {
   readonly key: string;
-  /** Pounds short: demand plus the minimum less what is on hand and on order. */
+  /** Demand plus the minimum, less what is on hand and on order. */
   readonly shortLbs: number;
-  /** Whole rolls that cover the shortage. */
   readonly shortRolls: number;
-  /** Rolls added to fill the truck. */
+  /** Added to fill the truck. */
   readonly topUpRolls: number;
   readonly rolls: number;
   readonly lbs: number;
@@ -305,12 +271,10 @@ export interface TruckProposal {
 }
 
 /**
- * A full truck of rolls for one supplier (Trello card 72): first the rolls each width is short
- * (open job demand plus its minimum, less what is on hand and on order), then rolls of the
- * most-used widths until the truck holds its minimum count. The top-up shares rolls out in
- * proportion to use (each next roll goes to the width with most use per roll already given it),
- * never past the truck's maximum count or weight. Shortages are never cut: a truck that has to
- * go over its maximum says so.
+ * A full truck for one supplier (Trello card 72): first the rolls each width is short, then rolls
+ * of the most-used widths until the truck holds its minimum count (each next roll goes to the width
+ * with most use per roll already given it), never past its maximum count or weight. Shortages are
+ * never cut: a truck that has to go over its maximum says so.
  */
 export const proposeTruck = (widths: ReadonlyArray<TruckWidth>, rule: TruckRule): TruckProposal => {
   const lines = widths.map((w) => {

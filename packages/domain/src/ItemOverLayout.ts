@@ -3,7 +3,6 @@ import { fitsInRows, overLayout } from "./quoting/over-layout.ts";
 import type { OverLayout } from "./quoting/types.ts";
 import type { SpecDetail } from "./Spec.ts";
 
-/** What of an item says how many its sheets give. */
 export type ItemOnSheets = Pick<
   SpecDetail,
   | "blankWidth16ths"
@@ -31,8 +30,8 @@ interface Sheet16ths {
 
 /**
  * The numbers a sheet on an item above what its sheets can hold, as a quote's are
- * (`quoting/over-layout.ts`). `stock` is its stock board's sheet, for an item with no sheet size
- * of its own. A die that goes on its sheet cuts what it says: its pieces may nest.
+ * (`quoting/over-layout.ts`). `stock` is its stock board's sheet, for an item with no sheet size of
+ * its own. A die that goes on its sheet cuts what it says: its pieces may nest.
  */
 export const itemOverLayout = (
   item: ItemOnSheets,

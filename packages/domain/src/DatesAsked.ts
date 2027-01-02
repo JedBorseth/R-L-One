@@ -5,17 +5,16 @@ import type { RlOneRpcs } from "./Rpcs.ts";
 import { doubtfulDate, doubtfulDue } from "./Surprising.ts";
 
 /**
- * The saves that ask "Is that right?" about a date (docs/surprising-numbers.md), and about which:
- * the date of a document that moves money, when it is far from today, and the day a new order or
- * PO line is due, when it has passed. `AuthenticationLive` asks for every one of them, so an RPC
- * listed here has `NeedsConfirming` among its errors (a test checks).
+ * The saves that ask "Is that right?" about a date (docs/surprising-numbers.md): a document that
+ * moves money, dated far from today, and an order or PO line due on a day gone by.
+ * `AuthenticationLive` asks, so an RPC listed here has `NeedsConfirming` among its errors (a test
+ * checks).
  */
 
 type PayloadOf<Name extends RpcName> = Rpc.Payload<
   Extract<RpcGroup.Rpcs<typeof RlOneRpcs>, { readonly _tag: Name }>
 >;
 
-/** A date a save may leave out. */
 type Given = string | null | undefined;
 type Doubt = (today: string) => string | null;
 
@@ -34,7 +33,7 @@ interface Due {
 const eachDue = (lines: ReadonlyArray<Due> = []): ReadonlyArray<Doubt> =>
   lines.map((l) => due(l.dueOn));
 
-/** An order line's call-offs each have a day of their own, in place of the line's. */
+/** Call-offs each have a day of their own, in place of the line's. */
 const orderDue = (
   lines: ReadonlyArray<Due & { readonly callOffs?: ReadonlyArray<Due> | undefined }>,
 ) => lines.flatMap((l) => eachDue(l.callOffs && l.callOffs.length > 0 ? l.callOffs : [l]));
@@ -87,10 +86,9 @@ const ASKED: {
   raiseSupplierRequestOrder: (p) => [due(p.dueOn)],
 };
 
-/** The saves that may ask about a date. */
 export const DATES_ASKED = Object.keys(ASKED) as ReadonlyArray<RpcName>;
 
-/** What is surprising about the dates a save holds, a sentence each. */
+/** A sentence each. */
 export const doubtsAboutDates = (
   name: RpcName,
   payload: unknown,

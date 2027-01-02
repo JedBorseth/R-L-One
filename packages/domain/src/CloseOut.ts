@@ -20,96 +20,84 @@ import { palletsFor } from "./PalletCharge.ts";
 import { JobBoardLayout } from "./Production.ts";
 
 /**
- * Close-out checks (docs/departures.md, "Close-out checks"). Booking a job's finished goods to
- * stock is the last chance to catch a mistake before it becomes wrong stock, a short shipment
- * or a wrong invoice, so the booking that finishes a job is checked against the board that went
- * into it, the order, the item's packing and a last-off check. Each check only warns: whoever
- * books says why and goes on, and the reason stays with the receipt.
- *
- * In the office, Reconcile job puts planned against actual (board, number up, sheets, good,
- * scrap, pallets) and, on save, makes the moves that put stock and the job's cost right in one
- * step: board issued or returned, a board switch returned and issued as a substitute, the
- * finished goods' count corrected, scrap booked.
+ * Booking a job's finished goods to stock is the last chance to catch a mistake before it becomes
+ * wrong stock, a short shipment or a wrong invoice (docs/departures.md, "Close-out checks"). Each
+ * check only warns: whoever books says why and goes on, and the reason stays with the receipt. In
+ * the office, Reconcile job puts planned against actual and, on save, makes the moves that put
+ * stock and the job's cost right in one step.
  */
 
-/** How far good and scrap may be from what the board gives before anyone is asked why. */
+/** Percent good and scrap may be from what the board gives before anyone is asked why. */
 export const DEFAULT_YIELD_TOLERANCE_PCT = 5;
 export const MAX_YIELD_TOLERANCE_PCT = 50;
-export const YieldTolerancePct = Schema.Number.check(
-  Schema.isBetween({ minimum: 0, maximum: MAX_YIELD_TOLERANCE_PCT }),
-);
 
-/** Initials of whoever checked the last box off the machine. */
 export const LastOffInitials = Schema.String.check(Schema.isMaxLength(10));
 
-/** A board issued to a job, net of returns and of leftovers moved to trim. */
+/** Issued to a job, net of returns and of leftovers moved to trim. */
 export class CheckBoard extends Schema.Class<CheckBoard>("CheckBoard")({
   partId: RowId,
   partNo: Schema.String,
-  /** The sheet, sixteenths; null when its part does not say. */
+  /** The sheet's; null when its part does not say. */
   width16ths: Schema.NullOr(Schema.Int),
   length16ths: Schema.NullOr(Schema.Int),
-  /** The job's own board: the item's (or its board decision's) sheet or mill grade. */
+  /** The item's (or its board decision's) sheet or mill grade. */
   own: Schema.Boolean,
-  /** Sheets issued, net of returns and of the sheets its leftover trim was cut from. */
+  /** Net of returns and of the sheets its leftover trim was cut from. */
   sheets: Schema.Number,
-  /** Blanks the job gets out of one sheet of it; null when that can't be worked out. */
+  /** That the job gets out of one sheet of it; null when that can't be worked out. */
   numberUp: Schema.NullOr(Schema.Number),
 }) {}
 
-/** What a job's close-out checks read: its board, order, packing and what has been booked. */
 export class JobCheckFacts extends Schema.Class<JobCheckFacts>("JobCheckFacts")({
   woNo: Schema.Int,
-  /** Setup > Company: good and scrap may be this far from what the board gives, percent. */
+  /** Setup > Company, percent. */
   tolerancePct: Schema.Number,
   jobQty: Schema.Number,
-  /** The order line's quantity; null for a stock job and a sample's. */
+  /** Null for a stock job and a sample's. */
   orderQty: Schema.NullOr(Schema.Number),
-  /** How far over or under the order it may ship, percent: 0 for an exact-quantity line. */
+  /** Percent it may ship over or under the order: 0 for an exact-quantity line. */
   overUnderPct: Schema.Number,
-  /** Not one over the order: an exact-quantity line, or the job's notes say so (`saysNoOverruns`). */
+  /** An exact-quantity line, or the job's notes say so (`saysNoOverruns`). */
   noOverruns: Schema.optionalKey(Schema.Boolean),
-  /** The job makes a sample, which never goes into stock. */
+  /** A sample never goes into stock. */
   sample: Schema.Boolean,
   /** No other job has made this item before: its last-off wants a photo. */
   newItem: Schema.Boolean,
-  /** A picture is in the job's Documents. */
+  /** In the job's Documents. */
   photoOnFile: Schema.Boolean,
-  /** The item names a board (`WorksOrder.needsBoard`). */
+  /** As on `WorksOrder`. */
   needsBoard: Schema.Boolean,
-  /** The job's own stock sheet, when it has one (not for board bought for it). */
+  /** The job's own stock sheet (not for board bought for it). */
   plannedBoardPartId: Schema.NullOr(RowId),
-  /** The mill grade bought for the job, when its item names one: any sheet of it is its own. */
+  /** The mill grade bought for the job: any sheet of it is its own. */
   plannedMaterialId: Schema.NullOr(RowId),
-  /** What the job sheet plans it on: the sheet's size and grade, or the mill grade. */
+  /** The sheet's size and grade, or the mill grade. */
   plannedBoardText: Schema.NullOr(Schema.String),
-  /** Sheets the job needs (no overage); null when it needs no board. */
+  /** No overage; null when it needs no board. */
   plannedSheets: Schema.NullOr(Schema.Number),
-  /** Blanks out of a sheet of its own board. */
+  /** Out of a sheet of its own board. */
   plannedNumberUp: Schema.Number,
-  /** How the blanks lie on board, to work out another sheet's number up; null without board. */
+  /** To work out another sheet's number up; null without board. */
   layout: Schema.NullOr(JobBoardLayout),
-  /** Pieces of the blank a box takes (2 for a two-piece box). */
+  /** 2 for a two-piece box. */
   piecesPerBox: Schema.Number,
-  /** Board and its sheets issued, net of returns and of leftovers moved to trim. */
   boards: Schema.Array(CheckBoard),
-  /** Good off the last machine. */
+  /** Off the last machine. */
   madeQty: Schema.Number,
-  /** Scrap booked on every step. */
+  /** On every step. */
   scrapQty: Schema.Number,
-  /** In stock from the job, net of reversals and amendments. */
+  /** Net of reversals and amendments. */
   bookedToStockQty: Schema.Number,
-  /** Pallets its receipts made. */
   palletsBooked: NonNegativeInt,
-  /** The job's last step is done: nothing more is coming off the machine. */
+  /** Nothing more is coming off the machine. */
   lastStepDone: Schema.Boolean,
-  /** How many go on a pallet, from the item; 0 when it does not say. */
+  /** 0 when the item does not say. */
   palletQty: NonNegativeInt,
-  /** How many to a bundle when the item is bundled; 0 when it isn't. */
+  /** 0 when the item isn't bundled. */
   bundleQty: NonNegativeInt,
-  /** Initials on the job's last-off check so far; empty when nobody has checked it. */
+  /** Empty when nobody has checked it. */
   lastOffInitials: Schema.String,
-  /** Nothing is booked on the job's last step: reconciling it then asks who ran it. */
+  /** Reconciling the job then asks who ran its last step. */
   lastStepUnbooked: Schema.Boolean,
 }) {}
 
@@ -135,9 +123,9 @@ const decimals = (n: number) =>
   Number.isInteger(n) ? count(n) : n.toLocaleString("en-CA", { maximumFractionDigits: 2 });
 
 /**
- * What `boards` should give in boxes: each board's sheets times its number up, over the pieces a
- * box takes. Null when the job needs no board or takes sheets this can't count (a second
- * component, an inner sleeve), or a board's number up is not known.
+ * Each board's sheets times its number up, over the pieces a box takes. Null when the job needs no
+ * board or takes sheets this can't count (a second component, an inner sleeve), or a board's number
+ * up is not known.
  */
 export const boxesFromBoard = (
   facts: Pick<JobCheckFacts, "needsBoard" | "piecesPerBox" | "layout">,
@@ -155,15 +143,15 @@ export const boxesFromBoard = (
 };
 
 /**
- * Good and scrap against what the board should give, when they differ by more than the
- * tolerance: "120 sheets × 2 up = 240 expected, booking 180 + 10 scrap: 50 unaccounted for."
+ * When they differ by more than the tolerance: "120 sheets × 2 up = 240 expected, booking 180 + 10
+ * scrap: 50 unaccounted for."
  */
 export const yieldWarning = (input: {
   readonly expected: number | null;
   readonly good: number;
   readonly scrap: number;
   readonly tolerancePct: number;
-  /** What the board was, to say how `expected` comes about; "board issued" when several. */
+  /** To say how `expected` comes about; "board issued" without. */
   readonly sheets?: { readonly sheets: number; readonly numberUp: number; readonly pieces: number };
   readonly verb?: string;
 }): CheckWarning | null => {
@@ -187,7 +175,7 @@ export const yieldWarning = (input: {
   };
 };
 
-/** The board in `facts.boards` as `yieldWarning` describes it: only when there is one. */
+/** As `yieldWarning` describes it: only when there is one. */
 const oneBoard = (facts: JobCheckFacts, boards: ReadonlyArray<CheckBoard>) => {
   const used = boards.filter((b) => b.sheets > EPS);
   const [only] = used;
@@ -197,9 +185,8 @@ const oneBoard = (facts: JobCheckFacts, boards: ReadonlyArray<CheckBoard>) => {
 };
 
 /**
- * A job's notes or special requirements say not to make more than ordered, in the ways the
- * office writes it: "NO OVERRUNS", "no over-runs", "no unders or overs", "do not overrun",
- * "exact qty only".
+ * In the ways the office writes it: "NO OVERRUNS", "no over-runs", "no unders or overs", "do not
+ * overrun", "exact qty only".
  */
 export const saysNoOverruns = (text: string): boolean =>
   /\bno\s+(?:under(?:[\s-]?runs?|s)?\s*(?:\/|,|&|and|or)\s*)?over(?:[\s-]?runs?|s|ages?)\b/i.test(
@@ -208,7 +195,7 @@ export const saysNoOverruns = (text: string): boolean =>
   /\b(?:do\s+not|don['’]?t|never|cannot|can['’]?t)\s+over[\s-]?run\b/i.test(text) ||
   /\bexact\s+(?:qty|quantity|quantities)\b/i.test(text);
 
-/** Good in stock against the order and its over/under allowance. Null with no order. */
+/** Against the order and its over/under allowance. */
 export const orderWarnings = (
   facts: Pick<JobCheckFacts, "orderQty" | "overUnderPct" | "noOverruns" | "sample">,
   total: number,
@@ -241,8 +228,8 @@ export const orderWarnings = (
 };
 
 /**
- * Pallets against the item's packing: no pallet over its pallet quantity, every pallet but the
- * last whole bundles, and, on the job's last booking, the pallet count its quantity makes.
+ * No pallet over the item's pallet quantity, every pallet but the last whole bundles, and, on the
+ * job's last booking, the pallet count its quantity makes.
  */
 export const palletWarnings = (
   facts: Pick<JobCheckFacts, "palletQty" | "bundleQty">,
@@ -265,7 +252,6 @@ export const palletWarnings = (
     );
   }
   if (facts.bundleQty > 0) {
-    // Every pallet but the last is whole bundles.
     const odd = pallets.slice(0, -1).filter((q) => Math.abs(q % facts.bundleQty) > EPS).length;
     if (odd > 0) {
       problems.push(
@@ -278,7 +264,7 @@ export const palletWarnings = (
     : [{ kind: "pallets", message: `Packing: ${problems.join("; ")}.` }];
 };
 
-/** The last-off check and, for a sample or a new item, its photo. */
+/** For a sample or a new item, its photo too. */
 export const lastOffWarnings = (
   facts: Pick<JobCheckFacts, "sample" | "newItem" | "photoOnFile">,
   initials: string,
@@ -299,22 +285,17 @@ export const lastOffWarnings = (
   return warnings;
 };
 
-/** A booking to stock as the checks read it. */
 export interface StockBookingCheck {
   readonly quantity: number;
-  /** What goes on each pallet. */
   readonly pallets: ReadonlyArray<number>;
-  /** The booking finishes the job: nothing more is coming off the machine. */
+  /** Nothing more is coming off the machine. */
   readonly final: boolean;
   readonly lastOffInitials: string;
 }
 
 /**
- * The warnings for a booking to stock, on the floor tablet and in the office alike. Every
- * booking is checked against the order's over-allowance and what a pallet of the item holds;
- * the one that finishes the job also against what its board should give, the order's
- * under-allowance, the pallet count, and the last-off check. The server works them out again and refuses the booking without a reason
- * when there are any.
+ * For a booking to stock, on the floor tablet and in the office alike. The server works them out
+ * again and refuses the booking without a reason when there are any.
  */
 export const stockBookingWarnings = (
   facts: JobCheckFacts,
@@ -340,11 +321,11 @@ export const stockBookingWarnings = (
   return warnings;
 };
 
-/** A reconciliation as the checks read it: what was really used and made. */
+/** What was really used and made. */
 export interface CloseOutCheck {
-  /** The board really run; null when the job needs none. */
+  /** Null when the job needs none. */
   readonly boardPartId: number | null;
-  /** That board is not the job's own. */
+  /** Not the job's own. */
   readonly switched: boolean;
   readonly sheets: number;
   readonly numberUp: number | null;
@@ -354,7 +335,6 @@ export interface CloseOutCheck {
   readonly lastOffInitials: string;
 }
 
-/** What the reconciliation works out: the yield of the board really used and what's missing. */
 export const closeOutFigures = (facts: JobCheckFacts, input: CloseOutCheck) => {
   const expected =
     input.boardPartId === null
@@ -368,10 +348,7 @@ export const closeOutFigures = (facts: JobCheckFacts, input: CloseOutCheck) => {
   return { expected, unaccounted, variancePct };
 };
 
-/**
- * The warnings a reconciliation must give a reason for: a variance over the tolerance, a board
- * switch, the good against the order, pallets against the item's packing, and the last-off.
- */
+/** A reconciliation must give a reason for each. */
 export const closeOutWarnings = (
   facts: JobCheckFacts,
   input: CloseOutCheck,
@@ -407,7 +384,6 @@ export const closeOutWarnings = (
   return warnings;
 };
 
-/** A job reconciled: planned, booked before, and what was really used and made. */
 export class JobCloseOut extends Schema.Class<JobCloseOut>("JobCloseOut")({
   id: RowId,
   woNo: Schema.Int,
@@ -417,7 +393,7 @@ export class JobCloseOut extends Schema.Class<JobCloseOut>("JobCloseOut")({
   plannedNumberUp: Schema.NullOr(Schema.Number),
   actualNumberUp: Schema.NullOr(Schema.Number),
   plannedSheets: Schema.NullOr(Schema.Number),
-  /** Board issued, net of returns and of leftovers moved to trim, before the reconciliation. */
+  /** Net of returns and of leftovers moved to trim, before the reconciliation. */
   issuedSheets: Schema.Number,
   actualSheets: Schema.Number,
   plannedGood: Schema.Number,
@@ -434,14 +410,13 @@ export class JobCloseOut extends Schema.Class<JobCloseOut>("JobCloseOut")({
   variancePct: Schema.NullOr(Schema.Number),
   tolerancePct: Schema.Number,
   lastOffInitials: Schema.String,
-  /** The warnings someone gave the reason for. */
+  /** The ones someone gave the reason for. */
   warnings: Schema.Array(Schema.String),
   reason: Schema.String,
   createdBy: Schema.NullOr(Schema.String),
   createdAt: Schema.Date,
 }) {}
 
-/** Leftovers of a job moved to trim as it is reconciled. */
 export const CloseOutTrimInput = Schema.Struct({
   materialId: RowId,
   width16ths: PositiveInt.check(atMost("sixteenths")),
@@ -451,34 +426,31 @@ export const CloseOutTrimInput = Schema.Struct({
   poRef: Schema.NullOr(Schema.String.check(Schema.isMaxLength(40))),
   acceptBelowCutOff: Schema.optionalKey(Schema.Boolean),
 });
-export type CloseOutTrimInput = typeof CloseOutTrimInput.Type;
 
 export const CloseOutJobInput = Schema.Struct({
   woNo: PositiveInt,
-  /** The board really run (a board part); null when the job needs none. */
+  /** The one really run; null when the job needs none. */
   boardPartId: Schema.NullOr(RowId),
-  /** Sheets of it really used. */
   sheets: PieceCount,
-  /** Blanks out of a sheet of it, when it differs from what its size works out. */
+  /** When it differs from what the sheet's size works out. */
   numberUp: Schema.optionalKey(Positive.check(atMost("few"))),
-  /** Good boxes really made: in stock, or made for a sample. */
+  /** In stock, or made for a sample. */
   goodQty: PieceCount,
-  /** Scrap and damaged, all steps. */
+  /** With damaged, all steps. */
   scrapQty: PieceCount,
-  /** Pallets really made up. */
   pallets: NonNegativeInt.check(atMost("pallets")),
   lastOffInitials: Schema.optionalKey(LastOffInitials),
   /**
-   * Who ran the job's last step (an `operator` code): needed when good or scrap is booked on
-   * a step nothing was booked on yet, as when the floor booked on paper.
+   * Of the job's last step: needed when good or scrap is booked on a step nothing was booked on
+   * yet, as when the floor booked on paper.
    */
   operatorCode: Schema.optionalKey(Code),
-  /** Why, when there are warnings (`closeOutWarnings`). Kept on the job's History. */
+  /** Needed when there are warnings (`closeOutWarnings`). Kept on the job's History. */
   reason: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
   /**
-   * Leftover sheets moved to trim (`moveToTrim`, at $0): not returned, so the job keeps their
-   * cost. `fromSheets` (default `quantity`) is how many of the board run they were cut from;
-   * they come off what would otherwise go back to stock.
+   * Leftover sheets moved to trim (`moveToTrim`, at $0): not returned, so the job keeps their cost.
+   * `fromSheets` (default `quantity`) is how many of the board run they were cut from; they come
+   * off what would otherwise go back to stock.
    */
   toTrim: Schema.optionalKey(CloseOutTrimInput),
   /** The job ran (all or partly) on uncounted rack trim from this PO (null = unknown). */
@@ -489,24 +461,22 @@ export const CloseOutJobInput = Schema.Struct({
 export type CloseOutJobInput = typeof CloseOutJobInput.Type;
 
 export class CloseOutRpcs extends RpcGroup.make(
-  /** What a job's close-out checks read (`stockBookingWarnings`, `closeOutWarnings`). */
   Rpc.make("jobCheckFacts", {
     payload: { woNo: PositiveInt },
     success: JobCheckFacts,
     error: NotFound,
   }),
-  /** A job's reconciliations, newest first. */
+  /** Newest first. */
   Rpc.make("listJobCloseOuts", {
     payload: { woNo: PositiveInt },
     success: Schema.Array(JobCloseOut),
   }),
   /**
-   * Reconcile a job, planned against actual, in one transaction: board issued beyond what was,
-   * or returned; a board switch returns what was issued and issues the board run as a
-   * substitute; scrap and (for a sample) good booked on its last step; the finished goods'
-   * count corrected on its receipts, or booked when none were. Refused, with nothing changed,
-   * when a move can't be made (not enough board in stock, stock already shipped) or there are
-   * warnings with no reason.
+   * In one transaction: board issued beyond what was, or returned; a board switch returns what was
+   * issued and issues the board run as a substitute; scrap and (for a sample) good booked on its
+   * last step; the finished goods' count corrected on its receipts, or booked when none were.
+   * Refused, with nothing changed, when a move can't be made (not enough board in stock, stock
+   * already shipped) or there are warnings with no reason.
    */
   Rpc.make("closeOutJob", {
     payload: CloseOutJobInput,

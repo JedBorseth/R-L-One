@@ -2,16 +2,13 @@ import type { RpcName } from "./RpcPermissions.ts";
 
 /**
  * Names one press of a save button, so pressing it again after the answer was lost gives that
- * answer instead of saving twice (docs/saves-once.md). The browser sets it; the server keeps
- * the answer under it.
+ * answer instead of saving twice (docs/saves-once.md).
  */
 export const SAVE_KEY_HEADER = "x-rl-one-save-key";
 
 /**
- * The saves that add something each time they run: a document, a line, a movement of stock.
- * The browser sends `SAVE_KEY_HEADER` with these. A save that writes the same thing however
- * often it runs (a customer's phone number, a job's planned day) needs none, and one whose
- * payload carries an `idempotencyKey` looks after itself.
+ * The saves that add something each time they run. One that writes the same thing however often it
+ * runs needs no key, and one whose payload carries an `idempotencyKey` looks after itself.
  */
 export const SAVES_ONCE = [
   "acceptOrderRequest",
@@ -157,5 +154,4 @@ export const SAVES_ONCE = [
 
 const savesOnce: ReadonlySet<string> = new Set(SAVES_ONCE);
 
-/** Whether a repeat of this call would add a second one. */
 export const isSavedOnce = (rpc: string): boolean => savesOnce.has(rpc);

@@ -12,33 +12,30 @@ import {
 } from "./quoting/types/partition/sets.ts";
 
 /**
- * How many partitions, or pieces of one kind, come out of a sheet, worked out from the item's
- * piece list (`SpecPartition`): every sheet count of a partition job (Board to order, a board
- * decision, the job sheet, the board to issue) is its quantity over this.
- *
- * Every piece is as high as the partition, so a sheet is cut into strips that high and each strip
- * carries pieces end to end on common cut lines. The strips run along the sheet's length: board's
- * flutes run across the deckle, and a partition stands on its flutes. They run across the width
- * only on a sheet too narrow for one strip along it.
+ * How many partitions, or pieces of one kind, come out of a sheet, from the item's piece list:
+ * every sheet count of a partition job is its quantity over this. Every piece is as high as the
+ * partition, so a sheet is cut into strips that high and each strip carries pieces end to end on
+ * common cut lines. The strips run along the sheet's length: board's flutes run across the deckle,
+ * and a partition stands on its flutes. They run across the width only on a sheet too narrow for
+ * one strip along it.
  */
 
-/** A partition whose long and short pieces come out of one sheet together. */
+/** Its long and short pieces come out of one sheet. */
 export const cutTogether = (p: SpecPartition): boolean =>
   p.together && p.pieces.every((x) => x.key !== "pad");
 
 const pieceOf = (p: SpecPartition, key: PartitionPieceKey) => p.pieces.find((x) => x.key === key);
 
-/** The most strips `highIn` high, and pieces `longIn` long in each, on a sheet. */
+/** Strips `highIn` high, and pieces `longIn` long in each. */
 const strips = (highIn: number, longIn: number, widthIn: number, lengthIn: number) => {
   const fit = (span: number, size: number) =>
     size > 0 ? Math.max(0, Math.floor(span / size + 1e-9)) : 0;
   return { across: fit(widthIn, highIn), along: fit(lengthIn, longIn) };
 };
 
-/** What a sheet gives: `up` partitions or pieces, and how it is cut, in words. */
 export interface PartitionNest {
   readonly up: number;
-  /** Strips cut from the sheet; null when the pieces of a set lie in uneven strips. */
+  /** Null when the pieces of a set lie in uneven strips. */
   readonly strips: number | null;
   /** The strips run across the sheet's width, against the flute. */
   readonly turned: boolean;
@@ -47,6 +44,18 @@ export interface PartitionNest {
   /** % of the sheet the pieces use. */
   readonly usedPct: number;
 }
+
+const setPieces = (p: SpecPartition) => {
+  const long = pieceOf(p, "long");
+  const short = pieceOf(p, "short");
+  return {
+    h: Math.max(0, ...p.pieces.map((x) => x.heightIn)),
+    longL: long?.lengthIn ?? 0,
+    longN: long?.perUnit ?? 0,
+    shortL: short?.lengthIn ?? 0,
+    shortN: short?.perUnit ?? 0,
+  };
+};
 
 const NONE: PartitionNest = { up: 0, strips: null, turned: false, text: "", usedPct: 0 };
 
@@ -62,9 +71,9 @@ const ofSets = (lay: PartitionSetLayout): PartitionNest =>
     : NONE;
 
 /**
- * Whole partitions (`key` "set"), or pieces of one kind, on a slotted sheet, inches. `anyWay`
- * also counts strips across the width when they give more: the most that could come out, which
- * a quote may have laid out.
+ * Whole partitions (`key` "set"), or pieces of one kind, on a slotted sheet, inches. `anyWay` also
+ * counts strips across the width when they give more: the most that could come out, which a quote
+ * may have laid out.
  */
 export const partitionNest = (
   p: SpecPartition,
@@ -74,15 +83,7 @@ export const partitionNest = (
   anyWay = false,
 ): PartitionNest => {
   if (key === "set") {
-    const long = pieceOf(p, "long");
-    const short = pieceOf(p, "short");
-    const pieces = {
-      h: Math.max(0, ...p.pieces.map((x) => x.heightIn)),
-      longL: long?.lengthIn ?? 0,
-      longN: long?.perUnit ?? 0,
-      shortL: short?.lengthIn ?? 0,
-      shortN: short?.perUnit ?? 0,
-    };
+    const pieces = setPieces(p);
     const along = ofSets(partitionSetsOnSheet(pieces, widthIn, lengthIn, 0, ["length"]));
     if (along.up > 0 && !anyWay) return along;
     const across = ofSets(partitionSetsOnSheet(pieces, widthIn, lengthIn, 0, ["width"]));
@@ -110,7 +111,7 @@ export const partitionNest = (
   return across.up > along.up ? across : along;
 };
 
-/** A piece as it lies on its sheet, inches from the sheet's corner: `x`, `w` across its width. */
+/** Inches from the sheet's corner: `x`, `w` across its width. */
 export interface PartitionLaidPiece {
   readonly key: PartitionPieceKey;
   readonly x: number;
@@ -119,9 +120,8 @@ export interface PartitionLaidPiece {
   readonly l: number;
 }
 
-/** A sheet of a partition's list with every piece where it is cut, for a drawing of it. */
 export interface PartitionSheetPlan {
-  /** The die's place on a die cut sheet; null when slotted, or its size is not on the item. */
+  /** Null when slotted, or its size is not on the item. */
   readonly die: {
     readonly x: number;
     readonly y: number;
@@ -134,7 +134,7 @@ export interface PartitionSheetPlan {
 /** Sizes on file are rounded, the sheet's to the sixteenth. */
 const ROUNDING_IN = 1 / 16;
 
-/** The strips of a layout of whole partitions, its long pieces first in each. */
+/** The long pieces first in each strip. */
 const laidSets = (
   lay: PartitionSetLayout,
   h: number,
@@ -162,8 +162,7 @@ const laidSets = (
 };
 
 /**
- * Where each piece lies on a sheet of the item's list, `up` of them as the list says: whole
- * partitions in the strips `partitionNest` puts in words, or rows of one kind of piece. Null when
+ * Where each piece lies on a sheet of the item's list, `up` of them as the list says. Null when
  * that many do not fit as listed, so nothing is drawn that is not so.
  */
 export const partitionSheetPlan = (
@@ -179,21 +178,12 @@ export const partitionSheetPlan = (
   const laid = (slack: number): ReadonlyArray<PartitionLaidPiece> | null => {
     const [W, L] = [area.w + slack, area.l + slack];
     if (s.key === "set") {
-      const long = pieceOf(p, "long");
-      const short = pieceOf(p, "short");
-      const h = Math.max(0, ...p.pieces.map((x) => x.heightIn));
-      const set = {
-        h,
-        longL: long?.lengthIn ?? 0,
-        longN: long?.perUnit ?? 0,
-        shortL: short?.lengthIn ?? 0,
-        shortN: short?.perUnit ?? 0,
-      };
+      const set = setPieces(p);
       // The layout in words when it gives this many, else one that gives just this many.
       for (const asked of [0, s.up]) {
         for (const run of ["length", "width"] as const) {
           const lay = partitionSetsOnSheet(set, W, L, asked, [run]);
-          if (lay.sets === s.up) return laidSets(lay, h, set.longL, set.shortL);
+          if (lay.sets === s.up) return laidSets(lay, set.h, set.longL, set.shortL);
         }
       }
       return null;
@@ -230,10 +220,9 @@ export const partitionSheetPlan = (
 };
 
 /**
- * Partitions on a sheet for a partition cut together, as `blanksOnSheet` answers for a blank;
- * null for any other item, whose blank says how many fit. Its blank is one long piece, which
- * says nothing about how many whole partitions a sheet carries. A die cuts what the die cuts,
- * whatever sheet it is on, as long as the sheet takes the die.
+ * For a partition cut together, as `blanksOnSheet` answers for a blank; null for any other item,
+ * whose blank says how many fit. A die cuts what the die cuts, whatever sheet it is on, as long as
+ * the sheet takes the die.
  */
 export const partitionsOnSheet = (
   p: SpecPartition | null | undefined,
@@ -245,7 +234,7 @@ export const partitionsOnSheet = (
   readonly down: number;
   readonly turned: boolean;
   readonly usedPct: number;
-  /** How the sheet is cut: "3 rows of 2 long + 4 short"; "" when none fits. */
+  /** "3 rows of 2 long + 4 short"; "" when none fits. */
   readonly text: string;
 } | null => {
   if (!p || !cutTogether(p)) return null;
@@ -277,13 +266,11 @@ export const partitionsOnSheet = (
   };
 };
 
-/** A sheet of the item, inches. */
 export interface PartitionItemSheet {
   readonly widthIn: number;
   readonly lengthIn: number;
-  /** Cut from a stock sheet. */
   readonly stock: boolean;
-  /** The number out staff typed; undefined when nobody said. */
+  /** Typed by staff; undefined when nobody said. */
   readonly asked?: number | undefined;
 }
 
@@ -301,14 +288,14 @@ export type PartitionNumberOut =
       readonly first: PartitionOut;
       /** The short pieces on their own sheet; null when they come with the long ones. */
       readonly second: PartitionOut | null;
-      /** The piece list with its sheets brought up to date. */
+      /** With its sheets brought up to date. */
       readonly partition: SpecPartition;
     }
   | { readonly ok: false; readonly message: string };
 
 const same = (a: number, b: number) => Math.abs(a - b) <= 1 / 16 + 1e-9;
 
-/** The keys of the sheets a partition is cut from: one of whole partitions, or one a piece. */
+/** One sheet of whole partitions, or one a piece. */
 export const partitionSheetKeys = (p: SpecPartition): ReadonlyArray<string> =>
   cutTogether(p) ? ["set"] : p.pieces.filter((x) => x.perUnit > 0).map((x) => x.key);
 
@@ -318,11 +305,10 @@ const nounOf = (key: string, n: number) => {
 };
 
 /**
- * The number out of a partition's sheets from its piece list, and the list with those sheets on
- * it. A sheet the list already describes (a quote laid it out, or somebody typed its number on
- * the quote) keeps its number; on any other sheet the pieces are nested. A number typed on the
- * item stands when that many can come out, and is refused when they can't. `second` is the short
- * pieces' sheet, when they are cut on one of their own.
+ * A sheet the list already describes (a quote laid it out, or somebody typed its number on the
+ * quote) keeps its number; on any other sheet the pieces are nested. A number typed on the item
+ * stands when that many can come out, and is refused when they can't. `second` is the short pieces'
+ * sheet, when they are cut on one of their own.
  */
 export const partitionNumberOut = (
   p: SpecPartition,
@@ -422,13 +408,12 @@ const sheetWorking = (p: SpecPartition, quantity: number, s: SpecPartitionSheet)
 };
 
 /**
- * How each sheet's count is worked out for `quantity` partitions, for whoever cuts them to check:
- * "6 partitions a sheet (3 rows of 2 long + 4 short). 1,000 ÷ 6 = 167 sheets".
+ * For whoever cuts the sheets to check: "6 partitions a sheet (3 rows of 2 long + 4 short). 1,000 ÷
+ * 6 = 167 sheets".
  */
 export const partitionWorking = (p: SpecPartition, quantity: number): ReadonlyArray<string> =>
   p.sheets.map((s) => sheetWorking(p, quantity, s));
 
-/** The board a partition job's docket names: the stock sheets chosen for it and what they leave. */
 export interface PartitionJobBoard {
   readonly source: "stock" | "mill";
   readonly sheetsRequired: number;
@@ -444,23 +429,20 @@ export interface PartitionJobBoard {
     | undefined;
 }
 
-/** A sheet the docket lists, with how many of it the job takes. */
-export interface PartitionDocketSheet {
-  readonly key: string;
-  readonly label: string;
-  readonly widthIn: number;
-  readonly lengthIn: number;
-  readonly up: number;
-  readonly dieWidthIn: number | null;
-  readonly dieLengthIn: number | null;
+export interface PartitionDocketSheet
+  extends Pick<
+    SpecPartitionSheet,
+    "key" | "label" | "widthIn" | "lengthIn" | "up" | "dieWidthIn" | "dieLengthIn"
+  > {
+  /** That the job takes. */
   readonly sheets: number;
 }
 
 /**
- * What a partition's docket says of its sheets, agreeing with its Board box: the first sheet counts
- * the stock sheets a board decision chose, however many the quantity would take, and the item's own
- * board follows for what they leave: "7 partitions a sheet (…). 100 sheets make 700 of 1,000. The
- * other 300 ÷ 6 = 50 sheets of its own board".
+ * Agreeing with the docket's Board box: the first sheet counts the stock sheets a board decision
+ * chose, however many the quantity would take, and the item's own board follows for what they
+ * leave: "7 partitions a sheet (…). 100 sheets make 700 of 1,000. The other 300 ÷ 6 = 50 sheets of
+ * its own board".
  */
 export const partitionDocket = (
   p: SpecPartition,

@@ -18,16 +18,11 @@ import { QuoteStatus } from "./Quote.ts";
 import { QuoteIntake } from "./QuoteIntake.ts";
 
 /**
- * Quote requests: what somebody asked RL Packaging to price, by phone, email or in person, who is
- * to price it and by when. The office kept these on a Trello board (docs/departures.md, "Quote
- * requests are records"). The requests customers send themselves from their status page are
- * another thing (PortalRequest.ts).
- *
- * Where a request stands follows from its quotes, so nobody has to move it along:
- * - `new`: no quote started.
- * - `quoting`: a quote started from it is still a draft.
- * - `quoted`: every quote started from it has gone out.
- * - `closed`: closed by hand, with or without a quote.
+ * What somebody asked RL Packaging to price, by phone, email or in person (docs/departures.md,
+ * "Quote requests are records"). The requests customers send themselves from their status page are
+ * another thing (PortalRequest.ts). Where a request stands follows from its quotes: - `new`: no
+ * quote started. - `quoting`: a quote started from it is still a draft. - `quoted`: every quote
+ * started from it has gone out. - `closed`: closed by hand, with or without a quote.
  */
 export const QuoteRequestStatus = Schema.Literals(["new", "quoting", "quoted", "closed"]);
 export type QuoteRequestStatus = typeof QuoteRequestStatus.Type;
@@ -39,22 +34,19 @@ export const QUOTE_REQUEST_STATUS_LABELS: Record<QuoteRequestStatus, string> = {
   closed: "Closed",
 };
 
-/** The longest details. */
 export const QUOTE_REQUEST_DETAILS_MAX = 8000;
-const Text = (max: number) => Schema.String.pipe(Schema.check(Schema.isMaxLength(max)));
+const Text = (max: number) => Schema.String.check(Schema.isMaxLength(max));
 
-/** A quote started from a request. */
 export const QuoteRequestQuote = Schema.Struct({
   quoteNo: RowId,
   reference: Schema.String,
   status: QuoteStatus,
 });
-export type QuoteRequestQuote = typeof QuoteRequestQuote.Type;
 
 export const QuoteRequest = Schema.Struct({
   requestNo: RowId,
   status: QuoteRequestStatus,
-  /** The customer or prospect on file; null for somebody who is not on file yet. */
+  /** Null for somebody who is not on file yet. */
   customerCode: Schema.NullOr(Schema.String),
   /** The customer's name, or the company typed for somebody not on file. */
   company: Schema.String,
@@ -63,11 +55,10 @@ export const QuoteRequest = Schema.Struct({
   contactName: Schema.String,
   contactEmail: Schema.String,
   contactPhone: Schema.String,
-  /** What is wanted, in a line. */
   title: Schema.String,
   /** Sizes, quantities, board, print: whatever they said. */
   details: Schema.String,
-  /** What was asked at intake, field by field; empty when nobody asked. */
+  /** Field by field; empty when nobody asked. */
   intake: QuoteIntake,
   dueOn: Schema.NullOr(IsoDate),
   /** The estimator's work email; null while nobody has it. */
@@ -79,7 +70,6 @@ export const QuoteRequest = Schema.Struct({
   createdAt: Schema.Date,
   createdByName: Schema.NullOr(Schema.String),
   quotes: Schema.Array(QuoteRequestQuote),
-  /** Files attached. */
   files: Schema.Int,
 });
 export type QuoteRequest = typeof QuoteRequest.Type;
@@ -100,31 +90,29 @@ const QuoteRequestFields = {
 };
 
 export const CreateQuoteRequestInput = Schema.Struct({
-  title: Text(200).pipe(Schema.check(Schema.isMinLength(1))),
+  title: Text(200).check(Schema.isMinLength(1)),
   ...QuoteRequestFields,
 });
 export type CreateQuoteRequestInput = typeof CreateQuoteRequestInput.Type;
 
-/** What to change; anything left out stays as it is. */
 export const UpdateQuoteRequestInput = Schema.Struct({
   requestNo: RowId,
-  title: Schema.optionalKey(Text(200).pipe(Schema.check(Schema.isMinLength(1)))),
+  title: Schema.optionalKey(Text(200).check(Schema.isMinLength(1))),
   ...QuoteRequestFields,
   /** Closes the request, or opens it again. */
   closed: Schema.optionalKey(Schema.Boolean),
-  /** Why it was closed. */
   closeNote: Schema.optionalKey(Text(1000)),
 });
 export type UpdateQuoteRequestInput = typeof UpdateQuoteRequestInput.Type;
 
 export const ListQuoteRequestsInput = Schema.Struct({
-  /** `open` is new and quoting: what is still to be priced. */
+  /** `open` is new and quoting. */
   status: Schema.optionalKey(Schema.Union([QuoteRequestStatus, Schema.Literal("open")])),
   customerCode: Schema.optionalKey(AccountCode),
   assignedTo: Schema.optionalKey(StaffEmail),
   /** Only those nobody has. */
   unassigned: Schema.optionalKey(Schema.Boolean),
-  /** Only those due before this day: with today, the late ones. */
+  /** With today, the late ones. */
   dueBefore: Schema.optionalKey(IsoDate),
   /** Words of the title, the details, the company or the contact, or a request number. */
   search: Schema.optionalKey(Schema.String),
@@ -133,8 +121,8 @@ export type ListQuoteRequestsInput = typeof ListQuoteRequestsInput.Type;
 
 export class QuoteRequestRpcs extends RpcGroup.make(
   /**
-   * Records a request. Whoever it is assigned to is told, or everyone in Quoting when it is
-   * nobody's yet, but never whoever logs it.
+   * Whoever it is assigned to is told, or everyone in Quoting when it is nobody's yet, but never
+   * whoever logs it.
    */
   Rpc.make("createQuoteRequest", {
     payload: CreateQuoteRequestInput,
@@ -142,16 +130,13 @@ export class QuoteRequestRpcs extends RpcGroup.make(
     /** ValidationFailed: nobody named, or the contact is another customer's. */
     error: Schema.Union([UnknownReference, ValidationFailed]),
   }),
-  /**
-   * Changes what it says or who has it, closes it, or opens it again. Whoever logged it is told
-   * when a colleague closes it.
-   */
+  /** Whoever logged it is told when a colleague closes it. */
   Rpc.make("updateQuoteRequest", {
     payload: UpdateQuoteRequestInput,
     success: QuoteRequest,
     error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
   }),
-  /** The queue, a page at a time: soonest due first, then oldest; closed ones newest first. */
+  /** Soonest due first, then oldest; closed ones newest first. */
   Rpc.make("pageQuoteRequests", {
     payload: { ...ListQuoteRequestsInput.fields, ...PageRequest },
     success: ListPage(QuoteRequest),

@@ -1,8 +1,7 @@
 /**
- * What payment terms ask for. Terms are free text on a customer or supplier: the days after
- * "net" win ("2% 10, net 30"), else a number of days ("45 days", "30 EOM"); cash terms are due at
- * once ("COD"). `fromMonthEnd` counts the days from the end of the invoice's month ("Net 30 EOM",
- * "Net 10th prox"). Terms naming no days give null: an invoice then has no due date.
+ * Terms are free text: the days after "net" win ("2% 10, net 30"), else a number of days ("45
+ * days", "30 EOM"); cash terms are due at once ("COD"). `fromMonthEnd` counts from the end of the
+ * invoice's month ("Net 30 EOM", "Net 10th prox"). Terms naming no days give null: no due date.
  */
 interface Terms {
   readonly days: number;
@@ -35,10 +34,10 @@ const readTerms = (terms: string): Terms | null => {
   return null;
 };
 
-/** The days payment terms give, from the invoice date or the end of its month; null for none. */
+/** From the invoice date or the end of its month. */
 export const dueDays = (terms: string): number | null => readTerms(terms)?.days ?? null;
 
-/** The day an invoice dated `invoiceDate` (yyyy-mm-dd) is due, or null when its terms name none. */
+/** `invoiceDate` is yyyy-mm-dd. */
 export const dueDate = (terms: string, invoiceDate: string): string | null => {
   const read = readTerms(terms);
   if (read === null) return null;
@@ -49,7 +48,7 @@ export const dueDate = (terms: string, invoiceDate: string): string | null => {
   return date.toISOString().slice(0, 10);
 };
 
-/** How the terms are understood, for whoever types them: "" when they name no day. */
+/** For whoever types them; "" when they name no day. */
 export const termsInWords = (terms: string): string => {
   const read = readTerms(terms);
   if (read === null) return "";

@@ -17,10 +17,9 @@ import {
 } from "./Common.ts";
 
 /**
- * Complaints: what a customer was unhappy with, against an order or a BOL, why and what was done
- * about it. The return, the redo order or job and the credit note are linked to it, so the whole
- * story is on one record. OrderlineBOX has nothing like it (docs/departures.md, "Complaints are a
- * record of their own"). Linking records nothing on them: a complaint moves no stock or money.
+ * Complaints: what a customer was unhappy with, why and what was done about it (docs/departures.md,
+ * "Complaints are a record of their own"). Linking records nothing on the return, redo or credit
+ * note: a complaint moves no stock or money.
  */
 
 export const ComplaintStatus = Schema.Literals(["open", "closed"]);
@@ -31,7 +30,6 @@ export const COMPLAINT_STATUS_LABELS: Record<ComplaintStatus, string> = {
   closed: "Closed",
 };
 
-/** What a complaint links to: a customer return, a redo order, a redo job or a credit note. */
 export const COMPLAINT_LINK_KINDS = ["return", "order", "job", "creditNote"] as const;
 export const ComplaintLinkKind = Schema.Literals(COMPLAINT_LINK_KINDS);
 export type ComplaintLinkKind = typeof ComplaintLinkKind.Type;
@@ -43,9 +41,8 @@ export const COMPLAINT_LINK_LABELS: Record<ComplaintLinkKind, string> = {
   creditNote: "Credit note",
 };
 
-/** The longest notes, and the longest outcome. */
 export const COMPLAINT_TEXT_MAX = 4000;
-const ComplaintText = Schema.String.pipe(Schema.check(Schema.isMaxLength(COMPLAINT_TEXT_MAX)));
+const ComplaintText = Schema.String.check(Schema.isMaxLength(COMPLAINT_TEXT_MAX));
 
 export const ComplaintLink = Schema.Struct({
   /** Null for the credit note of a linked return: it comes and goes with the return. */
@@ -53,11 +50,11 @@ export const ComplaintLink = Schema.Struct({
   kind: ComplaintLinkKind,
   /** The return, order, job or credit note number. */
   no: RowId,
-  /** Its own status ("open", "issued"); a return is "recorded" or "cancelled". */
+  /** Its own ("open", "issued"); a return is "recorded" or "cancelled". */
   status: Schema.String,
   /**
-   * What the material issued to a redo job, or to a redo order's jobs or a return's, has cost,
-   * in Canadian dollars; null for a link with no such job, and without `costs.view`.
+   * What the material issued to the redo job (or the order's or return's jobs) has cost, in
+   * Canadian dollars; null with no such job, and without `costs.view`.
    */
   material: Schema.NullOr(Schema.Number),
 });
@@ -67,11 +64,11 @@ export const Complaint = Schema.Struct({
   complaintNo: RowId,
   customerCode: Schema.String,
   customerName: Schema.String,
-  /** What it is about; both null for a complaint about neither. */
+  /** Both null for a complaint about neither. */
   orderNo: Schema.NullOr(RowId),
   despatchNo: Schema.NullOr(RowId),
   reasonCode: Schema.String,
-  /** The reason in words (Setup > Codes, Complaint reasons). */
+  /** In words (Setup > Codes, Complaint reasons). */
   reason: Schema.String,
   /** Without `contacts.view`, phone numbers and emails in the notes and outcome are hidden. */
   notes: Schema.String,
@@ -94,7 +91,6 @@ export const CreateComplaintInput = Schema.Struct({
   despatchNo: Schema.optionalKey(RowId),
   reasonCode: Code,
   notes: Schema.optionalKey(ComplaintText),
-  /** Default today. */
   raisedOn: Schema.optionalKey(IsoDate),
   /** Links this return from the start; its BOL is the complaint's unless one is given. */
   returnNo: Schema.optionalKey(RowId),
@@ -141,18 +137,18 @@ export class ComplaintRpcs extends RpcGroup.make(
     payload: CreateComplaintInput,
     success: Complaint,
     /**
-     * ValidationFailed: the order, BOL or return is another customer's, the BOL did not ship
-     * the order, or the date is in the future. UnknownReference: the reason.
+     * ValidationFailed: the order, BOL or return is another customer's, the BOL did not ship the
+     * order, or the date is in the future. UnknownReference: the reason.
      */
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
-  /** Changes what it says, closes it or opens it again. */
+  /** Also closes it or opens it again. */
   Rpc.make("updateComplaint", {
     payload: UpdateComplaintInput,
     success: Complaint,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
-  /** Newest first, a page at a time. */
+  /** Newest first. */
   Rpc.make("pageComplaints", {
     payload: { ...ListComplaintsInput.fields, ...PageRequest },
     success: ListPage(Complaint),
@@ -162,13 +158,13 @@ export class ComplaintRpcs extends RpcGroup.make(
     success: Complaint,
     error: NotFound,
   }),
-  /** Links a return, redo order, redo job or credit note. Linking it again changes nothing. */
+  /** Linking it again changes nothing. */
   Rpc.make("linkComplaint", {
     payload: LinkComplaintInput,
     success: Complaint,
     /**
-     * ValidationFailed: it is another customer's, the order complained about itself, or an
-     * invoice that is not a credit note. InvalidState: it is cancelled or void.
+     * ValidationFailed: it is another customer's, the order complained about itself, or an invoice
+     * that is not a credit note. InvalidState: it is cancelled or void.
      */
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),

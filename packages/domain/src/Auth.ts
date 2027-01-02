@@ -3,17 +3,15 @@ import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 import * as Schema from "effect/Schema";
 import { Permission, permissionsFor, Role } from "./Permissions.ts";
 
-/** Only RL Packaging staff can have an account. */
+/** Only they can have an account. */
 export const STAFF_EMAIL_DOMAIN = "rlpackaging.ca";
 
-/** True when `email` is an address at {@link STAFF_EMAIL_DOMAIN}. */
 export const isStaffEmail = (email: string): boolean =>
   email.trim().toLowerCase().endsWith(`@${STAFF_EMAIL_DOMAIN}`);
 
 /**
- * A signed-in member of staff, as the backend sees them. The website's `/rpc` proxy looks
- * up their roles on every call and sends the permissions those roles grant; while an
- * admin previews a role, `permissions` are that role's and `previewRole` names it.
+ * A signed-in member of staff, as the backend sees them. The website's `/rpc` proxy looks up their
+ * roles on every call; while an admin previews a role, `permissions` are that role's.
  */
 export class StaffUser extends Schema.Class<StaffUser>("StaffUser")({
   id: Schema.NonEmptyString,
@@ -23,59 +21,51 @@ export class StaffUser extends Schema.Class<StaffUser>("StaffUser")({
   permissions: Schema.Array(Permission),
   previewRole: Schema.optional(Role),
 }) {
-  /** True when the user holds `permission`. */
   can(permission: Permission): boolean {
     return this.permissions.includes(permission);
   }
 }
 
-/** A {@link StaffUser} holding `roles` and every permission they grant. */
 export const staffUserWithRoles = (
   fields: { readonly id: string; readonly email: string; readonly name: string },
   roles: ReadonlyArray<Role>,
 ): StaffUser => new StaffUser({ ...fields, roles, permissions: permissionsFor(roles) });
 
 /**
- * The header the website's `/rpc` proxy uses to pass the signed-in user to the
- * backend, JSON-encoded. The backend has no public URL, so only the proxy can set
- * it; the proxy drops any copy the browser sends.
+ * The signed-in user, JSON-encoded, from the website's `/rpc` proxy. The backend has no public URL,
+ * so only the proxy can set it; it drops any copy the browser sends.
  */
 export const STAFF_USER_HEADER = "x-rl-one-user";
 
 /**
  * Set to `claude` on calls the website's MCP endpoint makes, for whichever AI is connected, so
- * History (docs/change-history.md) and usage analytics (docs/analytics.md) can tell them from
- * the screens'. The `/rpc` proxy drops any copy the browser
- * sends.
+ * History and usage analytics can tell them from the screens'. The `/rpc` proxy drops any copy the
+ * browser sends.
  */
 export const CALLER_HEADER = "x-rl-one-via";
 
-/** Every RPC that needs a signed-in user fails with this when there is none. */
 export class Unauthorized extends Schema.TaggedError<Unauthorized>()("Unauthorized", {}) {}
 
 /**
- * The user is signed in but may not make this call: their roles lack `permission`, they
- * have no role yet, or an admin disabled them.
+ * Signed in, but their roles lack `permission`, they have no role yet, or an admin disabled them.
  */
 export class Forbidden extends Schema.TaggedError<Forbidden>()("Forbidden", {
   permission: Schema.String,
 }) {}
 
 /**
- * The cookie an admin's browser sets to preview RL One as one role. The website honours it
- * only for users who can manage users (`resolveAccess`), and never forwards it to the
- * backend: the proxy sends the previewed permissions instead.
+ * The role an admin's browser previews RL One as. The website honours it only for users who can
+ * manage users (`resolveAccess`), and never forwards it to the backend: the proxy sends the
+ * previewed permissions instead.
  */
 export const PREVIEW_ROLE_COOKIE = "rl-one-preview-role";
 
-/** The signed-in user, provided to handlers by {@link Authentication}. */
+/** Provided to handlers by {@link Authentication}. */
 export class CurrentUser extends Context.Service<CurrentUser, StaffUser>()("rl-one/CurrentUser") {}
 
 /**
- * RPC middleware that requires a signed-in user holding the permission
- * `RPC_PERMISSIONS` names for the call. Apply it to an `RpcGroup` with
- * `.middleware(Authentication)`; groups meant for customers (order-status links)
- * leave it off.
+ * Requires a signed-in user holding the permission `RPC_PERMISSIONS` names for the call. Groups
+ * meant for customers leave it off.
  */
 export class Authentication extends RpcMiddleware.Service<
   Authentication,
