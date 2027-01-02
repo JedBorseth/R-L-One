@@ -102,7 +102,8 @@ const SELECTOR = 'button, [role="combobox"], [role="tab"], summary, [aria-haspop
 const slugOf = (route) => route.replace(/^\//, "").replace(/[^\w]+/g, "-") || "home";
 const pages = arg("pages") ? new Set(JSON.parse(readFileSync(arg("pages"), "utf8"))) : null;
 const routes = (await routesOf(routesFrom, db)).filter((r) => only.test(r) && (!pages || pages.has(slugOf(r))));
-const queue = routes.map((route) => ({ route }));
+const [part, parts] = String(arg("shard", "1/1")).split("/").map(Number);
+const queue = routes.filter((_, i) => i % parts === part - 1).map((route) => ({ route }));
 let busy = 0;
 const summary = [], names = {}, callsOf = {}, errorsOf = {};
 let states = 0, opens = 0; const spent = {}; const timed = async (k, f) => { const t = performance.now(); try { return await f(); } finally { spent[k] = (spent[k] ?? 0) + performance.now() - t; } };
@@ -119,7 +120,10 @@ async function worker() {
     const slug = slugOf(route);
     const page = await context.newPage();
     const errors = (errorsOf[slug] ??= []), calls = (callsOf[slug] ??= new Map());
-    let pending = 0, traffic = 0;
+    let pending = 0, traffic = 0, files = 0;
+    const isFile = (r) => /^\/assets\//.test(new URL(r.url()).pathname);
+    page.on("request", (r) => { if (isFile(r)) files++; });
+    for (const over of ["requestfinished", "requestfailed"]) page.on(over, (r) => { if (isFile(r)) files--; });
     page.on("pageerror", (e) => errors.push(String(e.message).slice(0, 300)));
     page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|ERR_FAILED/.test(m.text())) errors.push(m.text().slice(0, 300)); });
     page.on("dialog", (d) => d.accept().catch(() => {}));
@@ -149,7 +153,7 @@ async function worker() {
       let quiet = 0, last = -1;
       while (Date.now() < end) {
         const size = await page.evaluate(() => document.querySelector('[aria-busy="true"], [data-slot="skeleton"]') ? -1 : document.body.innerHTML.length).catch(() => -1);
-        if (pending === 0 && size >= 0 && size === last) { if (++quiet >= 2) return; } else quiet = 0;
+        if (pending === 0 && files <= 0 && size >= 0 && size === last) { if (++quiet >= 2) return; } else quiet = 0;
         last = size;
         await page.waitForTimeout(50);
       }
@@ -159,6 +163,9 @@ async function worker() {
       await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}" });
       await page.locator("h1, [data-slot=sidebar-inset]").first().waitFor({ timeout: 10000 }).catch(() => {});
       await settle();
+      // What the page fetches once it has nothing better to do (dialogs) comes in before anything is pressed.
+      await page.evaluate(() => new Promise((done) => requestIdleCallback(() => setTimeout(done, 30), { timeout: 3000 }))).catch(() => {});
+      await settle(5000);
       if (tab !== undefined) { await page.locator(SELECTOR).nth(0).waitFor(); await press(tab); }
     });
     const main = () => page.locator('main, [data-slot="sidebar-inset"]').first();

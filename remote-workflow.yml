@@ -52,8 +52,40 @@ jobs:
           export DATABASE_URL=postgres://rlone:rlone@localhost:5432/rlone_seed
           pnpm db:migrate && pnpm db:seed
   look:
-    name: look
+    name: look ${{ matrix.shard }}
     if: ${{ contains(github.event.head_commit.message, '[look]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: yours, fetch-depth: 1 }
+      - id: was
+        run: echo "ref=$(cat yours/.trim/base)" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with: { path: was, ref: "${{ steps.was.outputs.ref }}", fetch-depth: 1 }
+      - uses: ./yours/.github/actions/postgres
+      - uses: pnpm/action-setup@v6
+        with: { package_json_file: yours/package.json }
+      - uses: actions/setup-node@v7
+        with: { node-version-file: yours/.node-version, cache: pnpm, cache-dependency-path: yours/pnpm-lock.yaml }
+      - run: (cd was && pnpm install --frozen-lockfile) && (cd yours && pnpm install --frozen-lockfile)
+      - uses: actions/cache@v6
+        id: browser
+        with: { path: ~/.cache/ms-playwright, key: trim-playwright-1 }
+      - if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        run: cd was && pnpm --filter @rl-one/e2e exec playwright install chromium
+      - name: Demo data
+        run: cd was && pnpm db:migrate && pnpm db:seed
+      - name: Look
+        env: { SHARD: "${{ matrix.shard }}/2" }
+        run: bash yours/.trim/harness/remote-look.sh
+  waves:
+    name: look waves
+    if: ${{ contains(github.event.head_commit.message, '[waves]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -77,6 +109,7 @@ jobs:
       - name: Demo data
         run: cd was && pnpm db:migrate && pnpm db:seed
       - name: Look
+        env: { WAVES: "1" }
         run: bash yours/.trim/harness/remote-look.sh
   e2e:
     name: e2e ${{ matrix.shard }}

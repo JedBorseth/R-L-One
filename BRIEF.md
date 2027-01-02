@@ -9,12 +9,10 @@ could do without. That is you.
 
 `node ~/.cache/rl-one-trim/harness/areas.mjs <area>` lists your files, largest first. They are yours alone.
 
-**Leave these for a later pass**: another thread has changes to them that haven't landed.
-`components/data-table.tsx`, `components/data-table/`, `components/report/report.tsx`, `components/one-line.tsx`,
-`components/quotes/quote-list.tsx`, `components/production/job-status-table.tsx`,
-`components/purchasing/board-decisions.tsx`, `components/despatch/shipped-lines-view.tsx`,
-`routes/_staff/board-to-order.tsx`, and in the server `shared/Paging.ts` and the paged list of quotes in
-`quoting/QuoteRepo.ts` and of customers in `customers/CustomerRepo.ts`.
+**Leave for last what another thread is changing.** `gh pr list --state open --json number,files --jq '.[]|select(.number!=725)|.files[].path' | sort -u`
+lists the files other open pull requests change. Do the rest of your area first. When you come to those, run
+`git fetch origin trim/base && git merge origin/trim/base` (it takes in `main` as they land) and ask again: a file whose
+pull request has landed is yours; leave the others, and name them in your report.
 
 ## The target
 
@@ -82,6 +80,12 @@ Web (`apps/web/src`): `useSave` (`lib/use-save.ts`) in place of `useAtomSet` + b
 `lib/format.ts`. `components/stock/split-pallet-dialog.tsx` shows them together. docs/ui.md describes
 the building blocks.
 
+A dialog a click opens is fetched once its page has drawn: `const SplitDialog = openedLater(() => import("./split-dialog").then((m) => m.SplitDialog))`
+(`lib/preloadable.tsx`), and used like any component. So a dialog lives in a file of its own, and nothing the page draws
+first imports that file: a small helper both need goes in a light one. Keep it that way, and do the same where a page still
+pulls in a large dialog. Not in driver mode (`routes/_staff/driver.tsx` and what it reaches): it works without a signal and
+may fetch nothing later. What is on the page at first is never fetched late.
+
 ```tsx
 // before                                                    // after
 const set = useAtomSet(splitAtom, { mode: "promiseExit" });  const save = useSave(splitAtom, [stockKey], stockErrors);
@@ -119,7 +123,8 @@ are free and don't slow anybody down; only quick ones run here. `H` below is `~/
 3. While you work on something, one or two test files at a time may run here:
    `bash H/heavy.sh pnpm --filter @rl-one/web exec vitest run test/<file> …` (the same for `domain`; server
    tests from `apps/server`). Put `heavy.sh` in front of anything heavy: it waits for its turn.
-4. Everything else on GitHub: **`bash H/remote.sh check`** from your checkout runs lint, every
+4. Everything else on GitHub (it needs `gh` signed in: `gh auth status`; if it isn't, skip these, push, and say so in
+   your report: the agent that started you runs them): **`bash H/remote.sh check`** from your checkout runs lint, every
    package's typecheck, every test and the demo data on what is in your checkout now, committed or not, and
    prints only what failed (about 8 minutes).
    **`bash H/remote.sh check look '^/(orders|returns)'`** also opens every page whose route matches, with each

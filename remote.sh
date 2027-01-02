@@ -4,13 +4,14 @@
 #   remote.sh check                    lint, typecheck of every package, every test, the demo data (about 8 minutes)
 #   remote.sh look '^/(orders|returns)'  the pages that match, drawn by your code and by the code before the trim
 #   remote.sh check look '^/orders'    both at once
+#   remote.sh waves '^/orders/'        how many round trips those pages need, before the trim and now
 # Run it in the background: it waits. Nothing in your checkout or on your branch changes.
 set -uo pipefail
 harness="$(cd "$(dirname "$0")" && pwd -P)"; home="$(dirname "$harness")"
 cd "$(git rev-parse --show-toplevel)" || exit 1
 want=""; only="."
-while [[ $# -gt 0 ]]; do case "$1" in check|e2e) want+="[$1]";; look) want+="[look]"; shift; only="${1:?look needs a route regex}";; *) echo "what is '$1'?"; exit 2;; esac; shift; done
-[[ -n "$want" ]] || { sed -n 2,8p "$0"; exit 2; }
+while [[ $# -gt 0 ]]; do case "$1" in check|e2e) want+="[$1]";; look|waves) want+="[$1]"; shift; only="${1:?look needs a route regex}";; *) echo "what is '$1'?"; exit 2;; esac; shift; done
+[[ -n "$want" ]] || { sed -n 2,9p "$0"; exit 2; }
 name="$(git branch --show-current)"; name="${name#trim/}"; name="${NAME:-${name//\//-}}"; branch="look/$name"
 # The commit before the trim that your branch starts from: main as of the last merge of it.
 was="$(git merge-base HEAD origin/main)"
@@ -25,7 +26,7 @@ unset GIT_INDEX_FILE; rm -r "$tmp"
 # At most MAX_RUNS of these at a time, so the other pull requests' checks are not kept waiting.
 for _ in $(seq 90); do
   n="$(gh run list --workflow "Trim check" --limit 30 --json status --jq '[.[]|select(.status!="completed")]|length' 2>/dev/null || echo 0)"
-  (( ${n:-0} < ${MAX_RUNS:-4} )) && break; [[ -n "${said:-}" ]] || { echo "remote: $n runs are going, waiting for one to end"; said=1; }; sleep 20
+  (( ${n:-0} < ${MAX_RUNS:-3} )) && break; [[ -n "${said:-}" ]] || { echo "remote: $n runs are going, waiting for one to end"; said=1; }; sleep 20
 done
 git push -q --no-verify -f origin "$commit:refs/heads/$branch" 2>&1 | grep -v '^remote:' ; echo "remote: $want of $name pushed"
 id=""; for _ in $(seq 30); do id="$(gh run list --commit "$commit" --limit 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null)"; [[ -n "$id" ]] && break; sleep 3; done
@@ -36,7 +37,7 @@ while IFS=$'\t' read -r job title result; do
   [[ "$result" == skipped ]] && continue
   log="$(gh api "repos/{owner}/{repo}/actions/jobs/$job/logs" 2>/dev/null | sed -E 's/^[0-9T:.-]+Z //; s/\x1b\[[0-9;]*m//g')"
   echo "── $title: $result"
-  if [[ "$title" == look ]]; then
+  if [[ "$title" == look* ]]; then
     out="$(sed -n '/^=====LOOK=====$/,/^=====END=====$/p' <<<"$log" | sed '1d;$d')"; [[ -n "$out" ]] && head -c 24000 <<<"$out" || tail -60 <<<"$log"
     [[ "$out" == *"Nothing differs."* ]] || bad=1
   elif [[ "$result" != success ]]; then
