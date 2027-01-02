@@ -1,9 +1,7 @@
-import { expect, layer } from "@effect/vitest";
+import { expect } from "@effect/vitest";
 import { BUSINESS_TIME_ZONE, businessDate, businessFormat } from "@rl-one/domain";
-import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
-import { testLayer } from "./support.ts";
+import { layer, sql, testLayer } from "./support.ts";
 
 const stamp = businessFormat("en-CA", {
   year: "numeric",
@@ -39,24 +37,18 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the plant's date and time", 
     new Date("2026-11-01T10:30:00Z"),
   ];
 
-  it.effect("is the same in the application as in the database", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      for (const at of instants) {
-        const [row] = yield* sql<{ named: string; session: string }>`
+  it("is the same in the application as in the database", function* () {
+    for (const at of instants) {
+      const [row] = yield* sql<{ named: string; session: string }>`
           SELECT to_char(${at}::timestamptz AT TIME ZONE ${BUSINESS_TIME_ZONE}, 'YYYY-MM-DD HH24:MI') AS named,
                  to_char(${at}::timestamptz, 'YYYY-MM-DD HH24:MI') AS session`;
-        expect(row, at.toISOString()).toEqual({ named: plantTime(at), session: plantTime(at) });
-      }
-    }),
-  );
+      expect(row, at.toISOString()).toEqual({ named: plantTime(at), session: plantTime(at) });
+    }
+  });
 
-  it.effect("is the same today, whatever the hour", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const [row] = yield* sql<{ now: Date; today: string }>`
+  it("is the same today, whatever the hour", function* () {
+    const [row] = yield* sql<{ now: Date; today: string }>`
         SELECT now() AS now, current_date::text AS today`;
-      expect(businessDate(row!.now)).toBe(row!.today);
-    }),
-  );
+    expect(businessDate(row!.now)).toBe(row!.today);
+  });
 });

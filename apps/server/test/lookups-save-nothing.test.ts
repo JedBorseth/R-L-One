@@ -1,4 +1,4 @@
-import { expect, layer, vi } from "@effect/vitest";
+import { expect, vi } from "@effect/vitest";
 import {
   type CustomerCode,
   type IsoDate,
@@ -11,7 +11,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Tracer from "effect/Tracer";
 import { RpcHandlers } from "../src/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { fixtures, signedIn, testLayer, testUser, zz } from "./support.ts";
+import { fixtures, layer, rpc, signedIn, sql, testLayer, testUser, zz } from "./support.ts";
 
 /**
  * The lookups in `READS_ON_WRITE_PERMISSION` run without the transaction a save gets
@@ -33,8 +33,6 @@ const day = (s: string) => s as IsoDate;
 
 /** An order line on version 1 of an item, with its job, and everything else the lookups read. */
 const setUp = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const client = yield* makeClient;
   const id = (rows: ReadonlyArray<unknown>) => (rows[0] as { id: number }).id;
 
   const supplier = yield* fixtures.supplier();
@@ -68,13 +66,13 @@ const setUp = Effect.gen(function* () {
     UPDATE spec_versions
     SET supplier_material_id = ${supplierMaterialId}, number_out_deckle = 2, trim_deckle_16ths = 16
     WHERE id = ${spec.specVersionId}`;
-  const { line } = yield* client.createOrderFromSpec({
+  const { line } = yield* rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,
     dueOn: day("2033-03-04"),
   });
   const woNo = line.worksOrderNo!;
-  const decision = yield* client.sendForBoardDecision({ woNo });
+  const decision = yield* rpc.sendForBoardDecision({ woNo });
 
   // Version 2, for the item change: approved, so the change would make it live, and with another
   // step, so the job's steps would be replaced.
@@ -106,12 +104,12 @@ const setUp = Effect.gen(function* () {
     worksOrderNo: woNo,
   });
 
-  const quote = yield* client.createQuote({
+  const quote = yield* rpc.createQuote({
     quoteType: "custom",
     customerCode,
     inputs: { columns: { mode: "qty", values: [1000] }, unitCost: 1, gpPct: 50 },
   });
-  const rebuild = yield* client.startItemRebuild({
+  const rebuild = yield* rpc.startItemRebuild({
     specNo: spec.specNo,
     versionNo: 1,
     quoteType: "slotted",
@@ -308,66 +306,58 @@ const savedRows = (s: SetUp) =>
   }).pipe(Effect.orDie);
 
 layer(testLayer(RpcHandlers), { timeout: 60_000 })("lookups only those who may save", (it) => {
-  it.effect("read and write nothing, in a transaction where Postgres refuses to", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const s = yield* setUp;
-      for (const name of READS_ON_WRITE_PERMISSION) {
-        if (NOT_PLAIN_READS.includes(name)) continue;
-        const found = yield* Effect.gen(function* () {
-          // A freight method, so freight is worked out rather than skipped. Undone below.
-          yield* sql`UPDATE freight_settings SET method = 'default_cost', single_wall_cost = 20`;
-          yield* sql`SET TRANSACTION READ ONLY`;
-          const client = yield* makeClient;
-          const found = yield* calls[name](client, s).pipe(signedIn);
-          return yield* Effect.fail({ found });
-        }).pipe(
-          sql.withTransaction,
-          Effect.catchIf(
-            (error): error is { found: unknown } => "found" in (error as object),
-            ({ found }) => Effect.succeed(found),
-          ),
-        );
-        expect(found, name).toBeTruthy();
-      }
-    }),
-  );
+  it("read and write nothing, in a transaction where Postgres refuses to", function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const s = yield* setUp;
+    for (const name of READS_ON_WRITE_PERMISSION) {
+      if (NOT_PLAIN_READS.includes(name)) continue;
+      const found = yield* Effect.gen(function* () {
+        // A freight method, so freight is worked out rather than skipped. Undone below.
+        yield* sql`UPDATE freight_settings SET method = 'default_cost', single_wall_cost = 20`;
+        yield* sql`SET TRANSACTION READ ONLY`;
+        const found = yield* calls[name](rpc, s).pipe(signedIn);
+        return yield* Effect.fail({ found });
+      }).pipe(
+        sql.withTransaction,
+        Effect.catchIf(
+          (error): error is { found: unknown } => "found" in (error as object),
+          ({ found }) => Effect.succeed(found),
+        ),
+      );
+      expect(found, name).toBeTruthy();
+    }
+  });
 
-  it.effect("send no transaction, but for the trial changes that roll themselves back", () =>
-    Effect.gen(function* () {
-      const s = yield* setUp;
-      const sent: Record<string, ReadonlyArray<string>> = {};
-      for (const name of READS_ON_WRITE_PERMISSION) {
-        const { tracer, controls, queries } = recordingStatements();
-        yield* makeClient.pipe(
-          Effect.flatMap((client) => calls[name](client, s)),
-          signedIn,
-          Effect.provideService(Tracer.Tracer, tracer),
-        );
-        expect(queries().length, name).toBeGreaterThan(0);
-        sent[name] = controls();
-      }
-      expect(sent).toEqual({
-        ...Object.fromEntries(READS_ON_WRITE_PERMISSION.map((name) => [name, []])),
-        previewDespatchInvoice: ["BEGIN", "ROLLBACK"],
-        previewItemRebuild: ["BEGIN", "ROLLBACK"],
-        previewOrderLineItemChange: ["BEGIN", "ROLLBACK"],
-      });
-    }),
-  );
+  it("send no transaction, but for the trial changes that roll themselves back", function* () {
+    const s = yield* setUp;
+    const sent: Record<string, ReadonlyArray<string>> = {};
+    for (const name of READS_ON_WRITE_PERMISSION) {
+      const { tracer, controls, queries } = recordingStatements();
+      yield* makeClient.pipe(
+        Effect.flatMap((client) => calls[name](client, s)),
+        signedIn,
+        Effect.provideService(Tracer.Tracer, tracer),
+      );
+      expect(queries().length, name).toBeGreaterThan(0);
+      sent[name] = controls();
+    }
+    expect(sent).toEqual({
+      ...Object.fromEntries(READS_ON_WRITE_PERMISSION.map((name) => [name, []])),
+      previewDespatchInvoice: ["BEGIN", "ROLLBACK"],
+      previewItemRebuild: ["BEGIN", "ROLLBACK"],
+      previewOrderLineItemChange: ["BEGIN", "ROLLBACK"],
+    });
+  });
 
   for (const name of NOT_PLAIN_READS) {
-    it.effect(`${name} leaves the line, job, versions, stock and history as they were`, () =>
-      Effect.gen(function* () {
-        const s = yield* setUp;
-        const client = yield* makeClient;
-        const before = yield* savedRows(s);
-        for (const table of ["sales_order_lines", "works_orders", "pallets", "change_history"]) {
-          expect(before[table], table).not.toEqual([]);
-        }
-        expect(yield* calls[name](client, s).pipe(signedIn)).toBe(true);
-        expect(yield* savedRows(s)).toEqual(before);
-      }),
-    );
+    it(`${name} leaves the line, job, versions, stock and history as they were`, function* () {
+      const s = yield* setUp;
+      const before = yield* savedRows(s);
+      for (const table of ["sales_order_lines", "works_orders", "pallets", "change_history"]) {
+        expect(before[table], table).not.toEqual([]);
+      }
+      expect(yield* calls[name](rpc, s).pipe(signedIn)).toBe(true);
+      expect(yield* savedRows(s)).toEqual(before);
+    });
   }
 });

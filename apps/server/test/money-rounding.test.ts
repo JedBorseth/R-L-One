@@ -2,8 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import { round } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlClient from "effect/sql/SqlClient";
-import { SqlLive } from "./support.ts";
+import { SqlLive, sql } from "./support.ts";
 
 /**
  * A quote's total is rounded in TypeScript and its order's line in Postgres: `round` must give
@@ -25,7 +24,6 @@ layer(SqlLive)("rounding money", (it) => {
     },
     ({ price, decimals, quantity, dp }) =>
       Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
         const [row] = yield* sql<{ rounded: number }>`
           SELECT round(${`${price}e-${decimals}`}::numeric * ${quantity}::int, ${dp}::int)::float8
             AS rounded
@@ -41,7 +39,6 @@ layer(SqlLive)("rounding money", (it) => {
     { cents: between(-5_000_000, 5_000_000), quantity: between(0, 500) },
     ({ cents, quantity }) =>
       Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
         const mills = cents * 10 + 5;
         const times = quantity * 2 + 1;
         const [row] = yield* sql<{ rounded: number }>`

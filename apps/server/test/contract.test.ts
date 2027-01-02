@@ -1,12 +1,12 @@
 import * as NodeFs from "node:fs";
 import * as NodePath from "node:path";
-import { expect, layer } from "@effect/vitest";
+import { expect } from "@effect/vitest";
 import { RlOneRpcs, STAFF_USER_HEADER } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { RpcClient, RpcTest } from "effect/rpc";
+import { RpcClient } from "effect/rpc";
 import { RpcHandlers } from "../src/handlers.ts";
-import { SqlLive } from "./support.ts";
+import { layer, refusedAs, rpc, SqlLive } from "./support.ts";
 
 // The API plan's tables name every RPC in backticks in their first column.
 const plan = NodeFs.readFileSync(
@@ -27,24 +27,16 @@ layer(RpcHandlers.pipe(Layer.provide(SqlLive)))("the Phase 1 contract", (it) => 
     expect([...served].filter((name) => !planned.has(name))).toEqual([]);
   });
 
-  it.effect("answers the customers' order-status group without a signed-in user", () =>
-    Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(RlOneRpcs);
-      const error = yield* client.getOrderStatus({ token: "x".repeat(43) }).pipe(Effect.flip);
-      expect(error._tag).toBe("StatusLinkInvalid");
-      // Staff manage the links: that group still needs a signed-in user.
-      const staff = yield* client.createStatusLink({ orderNo: 1 }).pipe(Effect.flip);
-      expect(staff._tag).toBe("Unauthorized");
-    }),
-  );
+  it("answers the customers' order-status group without a signed-in user", function* () {
+    yield* rpc.getOrderStatus({ token: "x".repeat(43) }).pipe(refusedAs("StatusLinkInvalid"));
+    // Staff manage the links: that group still needs a signed-in user.
+    yield* rpc.createStatusLink({ orderNo: 1 }).pipe(refusedAs("Unauthorized"));
+  });
 
-  it.effect("refuses a malformed user header", () =>
-    Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(RlOneRpcs);
-      const error = yield* client
-        .listCustomers({})
-        .pipe(Effect.flip, RpcClient.withHeaders({ [STAFF_USER_HEADER]: "{not json" }));
-      expect(error._tag).toBe("Unauthorized");
-    }),
-  );
+  it("refuses a malformed user header", function* () {
+    const error = yield* rpc
+      .listCustomers({})
+      .pipe(Effect.flip, RpcClient.withHeaders({ [STAFF_USER_HEADER]: "{not json" }));
+    expect(error._tag).toBe("Unauthorized");
+  });
 });

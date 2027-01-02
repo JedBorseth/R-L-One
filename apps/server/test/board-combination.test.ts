@@ -1,26 +1,19 @@
-import { expect, layer } from "@effect/vitest";
+import { expect } from "@effect/vitest";
 import {
   type BoardCombination,
   BoardCombination as BoardCombinationSchema,
-  BoardDecisionRpcs,
   combinationText,
-  EstimatingRpcs,
   emptyBoardCombination,
-  ProductionRpcs,
-  PurchasingRpcs,
-  SpecRpcs,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
-import * as SqlClient from "effect/sql/SqlClient";
 import { EstimatingHandlers } from "../src/estimating/handlers.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { BoardDecisionHandlers } from "../src/purchasing/boardDecisionHandlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
 
 /**
  * A board's linerboard combination (BoardCombination.ts): set on a board grade, or on an item
@@ -74,10 +67,8 @@ const itemCombination: BoardCombination = {
  */
 const setup = (combination: BoardCombination | null, own?: BoardCombination) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const estimating = yield* RpcTest.makeClient(EstimatingRpcs);
     const supplier = yield* fixtures.supplier();
-    const material = yield* estimating.createMaterial({
+    const material = yield* rpc.createMaterial({
       grade: `${zz("G")} ECT 44 C`,
       boardCombination: combination,
     });
@@ -89,7 +80,7 @@ const setup = (combination: BoardCombination | null, own?: BoardCombination) =>
       INSERT INTO supplier_material_price_bands
         (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)
       VALUES (${supplierMaterialId}, 1, 0, 99999, 100)
-    `.pipe(Effect.orDie);
+    `;
     const customerCode = yield* fixtures.customer();
     const { specVersionId, specNo } = yield* fixtures.spec(customerCode, {
       status: own === undefined ? "approved" : "pending",
@@ -99,13 +90,10 @@ const setup = (combination: BoardCombination | null, own?: BoardCombination) =>
       SET supplier_material_id = ${supplierMaterialId}, number_out_deckle = 2,
           trim_deckle_16ths = 16, blank_width_16ths = 293
       WHERE id = ${specVersionId}
-    `.pipe(Effect.orDie);
+    `;
     if (own !== undefined) {
-      const specs = yield* RpcTest.makeClient(SpecRpcs);
-      yield* specs.updateSpecVersion({ specNo: specNo as never, boardCombination: own });
-      yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${specVersionId}`.pipe(
-        Effect.orDie,
-      );
+      yield* rpc.updateSpecVersion({ specNo: specNo as never, boardCombination: own });
+      yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${specVersionId}`;
     }
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const woNo = yield* firstId(sql`
@@ -129,126 +117,105 @@ layer(TestLive)("linerboard combinations", (it) => {
     );
   });
 
-  it.effect("keeps a grade's combination, cleaned, and clears a blank one", () =>
-    Effect.gen(function* () {
-      const estimating = yield* RpcTest.makeClient(EstimatingRpcs);
-      const material = yield* estimating.createMaterial({
-        grade: `${zz("G")} ECT 32 C`,
-        boardCombination: gradeCombination,
-      });
-      // The flute is upper-cased as it is stored.
-      expect(material.boardCombination?.plies[1]?.flute).toBe("C");
-      // Double wall has five plies, and only a medium has a flute.
-      const valid = Schema.is(BoardCombinationSchema);
-      expect(valid({ ...gradeCombination, wall: "double" })).toBe(false);
-      expect(
-        valid({
-          ...gradeCombination,
-          plies: [{ weightLbs: 42, paper: null, flute: "C" }, ...gradeCombination.plies.slice(1)],
-        }),
-      ).toBe(false);
-      expect(valid(gradeCombination)).toBe(true);
-      const cleared = yield* estimating.updateMaterial({
-        id: material.id,
-        boardCombination: emptyBoardCombination("single"),
-      });
-      expect(cleared.boardCombination).toBeNull();
-      const listed = yield* estimating.listMaterials({ search: material.grade });
-      expect(listed[0]?.boardCombination).toBeNull();
-    }),
-  );
-
-  it.effect(
-    "shows an item the grade's combination, and carries its own to new versions and copies",
-    () =>
-      Effect.gen(function* () {
-        const specs = yield* RpcTest.makeClient(SpecRpcs);
-        const s = yield* setup(gradeCombination);
-        const before = yield* specs.getSpec({ specNo: s.specNo as never });
-        expect(before.boardCombination).toBeNull();
-        expect(before.gradeBoardCombination?.plies[0]?.weightLbs).toBe(42);
-        const raised = yield* specs.raiseSpecVersion({
-          specNo: s.specNo as never,
-          versionReason: "Customer change",
-        });
-        expect(raised.versionNo).toBe(2);
-        expect(raised.boardCombination).toBeNull();
-        const own = yield* specs.updateSpecVersion({
-          specNo: s.specNo as never,
-          boardCombination: itemCombination,
-        });
-        expect(own.boardCombination).toEqual(itemCombination);
-        const third = yield* specs.raiseSpecVersion({
-          specNo: s.specNo as never,
-          versionReason: "Reprint",
-        });
-        expect(third.boardCombination).toEqual(itemCombination);
-        const copy = yield* specs.cloneSpec({ specNo: s.specNo as never });
-        expect(copy.boardCombination).toEqual(itemCombination);
+  it("keeps a grade's combination, cleaned, and clears a blank one", function* () {
+    const material = yield* rpc.createMaterial({
+      grade: `${zz("G")} ECT 32 C`,
+      boardCombination: gradeCombination,
+    });
+    // The flute is upper-cased as it is stored.
+    expect(material.boardCombination?.plies[1]?.flute).toBe("C");
+    // Double wall has five plies, and only a medium has a flute.
+    const valid = Schema.is(BoardCombinationSchema);
+    expect(valid({ ...gradeCombination, wall: "double" })).toBe(false);
+    expect(
+      valid({
+        ...gradeCombination,
+        plies: [{ weightLbs: 42, paper: null, flute: "C" }, ...gradeCombination.plies.slice(1)],
       }),
-  );
+    ).toBe(false);
+    expect(valid(gradeCombination)).toBe(true);
+    const cleared = yield* rpc.updateMaterial({
+      id: material.id,
+      boardCombination: emptyBoardCombination("single"),
+    });
+    expect(cleared.boardCombination).toBeNull();
+    const listed = yield* rpc.listMaterials({ search: material.grade });
+    expect(listed[0]?.boardCombination).toBeNull();
+  });
 
-  it.effect("prints the item's own combination on the job sheet, else the grade's", () =>
-    Effect.gen(function* () {
-      const production = yield* RpcTest.makeClient(ProductionRpcs);
-      const plain = yield* setup(gradeCombination);
-      const own = yield* setup(gradeCombination, itemCombination);
-      const gradeSheet = yield* production.getJobSheet({ woNo: plain.woNo });
-      expect(gradeSheet.board?.boardCombination?.wall).toBe("single");
-      const ownSheet = yield* production.getJobSheet({ woNo: own.woNo });
-      expect(ownSheet.board?.boardCombination).toEqual(itemCombination);
-    }),
-  );
+  it("shows an item the grade's combination, and carries its own to new versions and copies", function* () {
+    const s = yield* setup(gradeCombination);
+    const before = yield* rpc.getSpec({ specNo: s.specNo as never });
+    expect(before.boardCombination).toBeNull();
+    expect(before.gradeBoardCombination?.plies[0]?.weightLbs).toBe(42);
+    const raised = yield* rpc.raiseSpecVersion({
+      specNo: s.specNo as never,
+      versionReason: "Customer change",
+    });
+    expect(raised.versionNo).toBe(2);
+    expect(raised.boardCombination).toBeNull();
+    const own = yield* rpc.updateSpecVersion({
+      specNo: s.specNo as never,
+      boardCombination: itemCombination,
+    });
+    expect(own.boardCombination).toEqual(itemCombination);
+    const third = yield* rpc.raiseSpecVersion({
+      specNo: s.specNo as never,
+      versionReason: "Reprint",
+    });
+    expect(third.boardCombination).toEqual(itemCombination);
+    const copy = yield* rpc.cloneSpec({ specNo: s.specNo as never });
+    expect(copy.boardCombination).toEqual(itemCombination);
+  });
 
-  it.effect("prints the grade's combination on a board PO from Board to order", () =>
-    Effect.gen(function* () {
-      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
-      const s = yield* setup(gradeCombination);
-      const [order] = yield* purchasing.raiseJobBoardPurchaseOrders({
-        lines: [{ worksOrderNo: s.woNo, supplierCode: s.supplier, quantity: 350 }],
-      });
-      expect(order!.lines[0]!.boardCombination?.plies[1]?.flute).toBe("C");
-      const read = yield* purchasing.getPurchaseOrder({ poNo: order!.poNo });
-      expect(read.lines[0]!.boardCombination?.plies[0]?.weightLbs).toBe(42);
-    }),
-  );
+  it("prints the item's own combination on the job sheet, else the grade's", function* () {
+    const plain = yield* setup(gradeCombination);
+    const own = yield* setup(gradeCombination, itemCombination);
+    const gradeSheet = yield* rpc.getJobSheet({ woNo: plain.woNo });
+    expect(gradeSheet.board?.boardCombination?.wall).toBe("single");
+    const ownSheet = yield* rpc.getJobSheet({ woNo: own.woNo });
+    expect(ownSheet.board?.boardCombination).toEqual(itemCombination);
+  });
 
-  it.effect("prints the item's own combination on a board PO from a board decision", () =>
-    Effect.gen(function* () {
-      const decisions = yield* RpcTest.makeClient(BoardDecisionRpcs);
-      const s = yield* setup(gradeCombination, itemCombination);
-      const sent = yield* decisions.sendForBoardDecision({ woNo: s.woNo });
-      yield* decisions.decideBoardSourcing({
-        id: sent.id,
-        choice: "order",
-        supplierCode: s.supplier,
-        sheets: 360,
-      });
-      const { purchaseOrder } = yield* decisions.processBoardDecision({ id: sent.id });
-      expect(purchaseOrder!.lines[0]!.boardCombination).toEqual(itemCombination);
-    }),
-  );
+  it("prints the grade's combination on a board PO from Board to order", function* () {
+    const s = yield* setup(gradeCombination);
+    const [order] = yield* rpc.raiseJobBoardPurchaseOrders({
+      lines: [{ worksOrderNo: s.woNo, supplierCode: s.supplier, quantity: 350 }],
+    });
+    expect(order!.lines[0]!.boardCombination?.plies[1]?.flute).toBe("C");
+    const read = yield* rpc.getPurchaseOrder({ poNo: order!.poNo });
+    expect(read.lines[0]!.boardCombination?.plies[0]?.weightLbs).toBe(42);
+  });
 
-  it.effect("prints it on a board PO raised by hand, for a job or for stock", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
-      const s = yield* setup(gradeCombination, itemCombination);
-      const sheetId = yield* firstId(sql`
+  it("prints the item's own combination on a board PO from a board decision", function* () {
+    const s = yield* setup(gradeCombination, itemCombination);
+    const sent = yield* rpc.sendForBoardDecision({ woNo: s.woNo });
+    yield* rpc.decideBoardSourcing({
+      id: sent.id,
+      choice: "order",
+      supplierCode: s.supplier,
+      sheets: 360,
+    });
+    const { purchaseOrder } = yield* rpc.processBoardDecision({ id: sent.id });
+    expect(purchaseOrder!.lines[0]!.boardCombination).toEqual(itemCombination);
+  });
+
+  it("prints it on a board PO raised by hand, for a job or for stock", function* () {
+    const s = yield* setup(gradeCombination, itemCombination);
+    const sheetId = yield* firstId(sql`
         INSERT INTO parts (part_no, kind, description, material_id, deckle_16ths, chop_16ths)
         VALUES (${zz("B")}, 'board', 'Test sheet', ${s.material.id}, 602, 736)
         RETURNING id
       `);
-      const po = yield* purchasing.createPurchaseOrder({
-        type: "board",
-        supplierCode: s.supplier,
-        lines: [
-          { partId: sheetId, quantity: 100, price: 100, worksOrderNo: s.woNo },
-          { partId: sheetId, quantity: 50, price: 100 },
-        ],
-      });
-      // For the job: the item's own. For stock: the grade's.
-      expect(po.lines.map((l) => l.boardCombination?.wall ?? null)).toEqual(["double", "single"]);
-    }),
-  );
+    const po = yield* rpc.createPurchaseOrder({
+      type: "board",
+      supplierCode: s.supplier,
+      lines: [
+        { partId: sheetId, quantity: 100, price: 100, worksOrderNo: s.woNo },
+        { partId: sheetId, quantity: 50, price: 100 },
+      ],
+    });
+    // For the job: the item's own. For stock: the grade's.
+    expect(po.lines.map((l) => l.boardCombination?.wall ?? null)).toEqual(["double", "single"]);
+  });
 });

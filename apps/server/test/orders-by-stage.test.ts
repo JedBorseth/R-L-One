@@ -1,20 +1,11 @@
-import { expect, layer } from "@effect/vitest";
-import {
-  type IsoDate,
-  ORDER_STAGES,
-  type OrderStage,
-  SalesOrderRpcs,
-  SummaryRpcs,
-  staffUserWithRoles,
-} from "@rl-one/domain";
+import { expect } from "@effect/vitest";
+import { type IsoDate, ORDER_STAGES, type OrderStage, staffUserWithRoles } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { RpcTest } from "effect/rpc";
-import * as SqlClient from "effect/sql/SqlClient";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { SummaryHandlers } from "../src/summaries/handlers.ts";
-import { as, asRoles, fixtures, testLayer, zz } from "./support.ts";
+import { as, asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
 
 /**
  * Open orders by stage, and the order book's stage of each order. Each test asks about the
@@ -43,7 +34,6 @@ type LineState =
 
 /** A customer, and orders of theirs, each line for 100 in a given state. */
 const shop = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
   const sequences = yield* Sequences;
   const customerCode = yield* fixtures.customer(zz("C"));
 
@@ -227,42 +217,35 @@ layer(testLayer(Layer.mergeAll(SummaryHandlers, SalesOrderHandlers)))(
       ["in stock, the other line cancelled", ["in_stock", "line_cancelled"], "ready_to_ship"],
     ];
 
-    it.effect(
-      "follows each line at the stage its order counts at: the furthest-behind open one",
-      () =>
-        Effect.gen(function* () {
-          const sql = yield* SqlClient.SqlClient;
-          const { order } = yield* shop;
-          const client = yield* RpcTest.makeClient(SummaryRpcs);
-          const id = `zz-${zz("F").toLowerCase()}`;
-          const follower = staffUserWithRoles(
-            { id, email: `${id}@rlpackaging.ca`, name: "ZZ Follower" },
-            ["sales"],
-          );
-          yield* sql`INSERT INTO auth_user (id, name, email, email_verified)
+    it("follows each line at the stage its order counts at: the furthest-behind open one", function* () {
+      const { order } = yield* shop;
+      const id = `zz-${zz("F").toLowerCase()}`;
+      const follower = staffUserWithRoles(
+        { id, email: `${id}@rlpackaging.ca`, name: "ZZ Follower" },
+        ["sales"],
+      );
+      yield* sql`INSERT INTO auth_user (id, name, email, email_verified)
                      VALUES (${id}, 'ZZ Follower', ${follower.email}, true)`;
-          for (const [name, lines, stage] of cases) {
-            const orderNo = yield* order(lines);
-            yield* sql`INSERT INTO record_watches (user_id, record_kind, record_key, watching)
+      for (const [name, lines, stage] of cases) {
+        const orderNo = yield* order(lines);
+        yield* sql`INSERT INTO record_watches (user_id, record_kind, record_key, watching)
                        VALUES (${id}, 'salesOrder', ${String(orderNo)}, true)`;
-            const { lines: followed } = yield* client
-              .listFollowedLines({ asOf: "2099-12-15" as IsoDate, show: "starred" })
-              .pipe(as(follower));
-            const open = followed.filter((l) => l.orderNo === orderNo).map((l) => l.stage);
-            expect(open, name).toHaveLength(
-              lines.filter((l) => l !== "line_cancelled" && l !== "line_complete").length,
-            );
-            if (stage === "part_shipped") {
-              // The order has shipped something; a line of it nothing left of says where it is.
-              expect(["part_shipped", "waiting_materials"], name).toContain(open[0]);
-            } else if (open.length > 0) {
-              const furthestBehind = ORDER_STAGES.find((s) => open.includes(s));
-              expect(furthestBehind, name).toBe(stage);
-            }
-          }
-        }),
-      60_000,
-    );
+        const { lines: followed } = yield* rpc
+          .listFollowedLines({ asOf: "2099-12-15" as IsoDate, show: "starred" })
+          .pipe(as(follower));
+        const open = followed.filter((l) => l.orderNo === orderNo).map((l) => l.stage);
+        expect(open, name).toHaveLength(
+          lines.filter((l) => l !== "line_cancelled" && l !== "line_complete").length,
+        );
+        if (stage === "part_shipped") {
+          // The order has shipped something; a line of it nothing left of says where it is.
+          expect(["part_shipped", "waiting_materials"], name).toContain(open[0]);
+        } else if (open.length > 0) {
+          const furthestBehind = ORDER_STAGES.find((s) => open.includes(s));
+          expect(furthestBehind, name).toBe(stage);
+        }
+      }
+    }, 60_000);
 
     it.effect.each(cases)(
       "counts an order once: %s",
@@ -270,8 +253,7 @@ layer(testLayer(Layer.mergeAll(SummaryHandlers, SalesOrderHandlers)))(
         Effect.gen(function* () {
           const { customerCode, order } = yield* shop;
           yield* order(lines);
-          const client = yield* RpcTest.makeClient(SummaryRpcs);
-          expect(yield* client.ordersByStage({ customerCode })).toEqual({
+          expect(yield* rpc.ordersByStage({ customerCode })).toEqual({
             total: 1,
             stages: ORDER_STAGES.map((s) => ({ stage: s, orders: s === stage ? 1 : 0 })),
           });
@@ -279,99 +261,76 @@ layer(testLayer(Layer.mergeAll(SummaryHandlers, SalesOrderHandlers)))(
       30_000,
     );
 
-    it.effect(
-      "counts every open order in exactly one stage, and only open ones",
-      () =>
-        Effect.gen(function* () {
-          const { customerCode, order } = yield* shop;
-          for (const [, lines] of cases) yield* order(lines);
-          yield* order(["no_board"], "cancelled");
-          yield* order(["line_complete"], "complete");
-          const client = yield* RpcTest.makeClient(SummaryRpcs);
-          const mine = yield* client.ordersByStage({ customerCode });
-          expect(mine.total).toBe(cases.length);
-          expect(mine.stages).toEqual(
-            ORDER_STAGES.map((stage) => ({
-              stage,
-              orders: cases.filter(([, , s]) => s === stage).length,
-            })),
-          );
-          // Everyone's: these among them, and still each once.
-          const all = yield* client.ordersByStage({});
-          expect(all.total).toBeGreaterThanOrEqual(cases.length);
-          expect(all.stages.reduce((n, s) => n + s.orders, 0)).toBe(all.total);
-        }),
-      30_000,
-    );
+    it("counts every open order in exactly one stage, and only open ones", function* () {
+      const { customerCode, order } = yield* shop;
+      for (const [, lines] of cases) yield* order(lines);
+      yield* order(["no_board"], "cancelled");
+      yield* order(["line_complete"], "complete");
+      const mine = yield* rpc.ordersByStage({ customerCode });
+      expect(mine.total).toBe(cases.length);
+      expect(mine.stages).toEqual(
+        ORDER_STAGES.map((stage) => ({
+          stage,
+          orders: cases.filter(([, , s]) => s === stage).length,
+        })),
+      );
+      // Everyone's: these among them, and still each once.
+      const all = yield* rpc.ordersByStage({});
+      expect(all.total).toBeGreaterThanOrEqual(cases.length);
+      expect(all.stages.reduce((n, s) => n + s.orders, 0)).toBe(all.total);
+    }, 30_000);
 
-    it.effect(
-      "gives each open order in the order book its stage, and filters by rep, due date and stage",
-      () =>
-        Effect.gen(function* () {
-          const sql = yield* SqlClient.SqlClient;
-          const { customerCode, order } = yield* shop;
-          const rep = yield* fixtures.referenceCode("rep", zz("R"));
-          yield* sql`UPDATE customers SET rep_code = ${rep} WHERE code = ${customerCode}`;
-          yield* order(["in_stock"]);
-          yield* order(["running"]);
-          yield* order(["no_board", "in_stock"]);
-          yield* order(["line_complete"], "complete");
-          const client = yield* RpcTest.makeClient(SalesOrderRpcs);
-          const stagesOf = (rows: ReadonlyArray<{ orderNo: number; stage: OrderStage | null }>) =>
-            [...rows].sort((a, b) => a.orderNo - b.orderNo).map((r) => r.stage);
+    it("gives each open order in the order book its stage, and filters by rep, due date and stage", function* () {
+      const { customerCode, order } = yield* shop;
+      const rep = yield* fixtures.referenceCode("rep", zz("R"));
+      yield* sql`UPDATE customers SET rep_code = ${rep} WHERE code = ${customerCode}`;
+      yield* order(["in_stock"]);
+      yield* order(["running"]);
+      yield* order(["no_board", "in_stock"]);
+      yield* order(["line_complete"], "complete");
+      const stagesOf = (rows: ReadonlyArray<{ orderNo: number; stage: OrderStage | null }>) =>
+        [...rows].sort((a, b) => a.orderNo - b.orderNo).map((r) => r.stage);
 
-          const all = yield* client.pageSalesOrders({ customerCode });
-          expect(stagesOf(all.rows)).toEqual([
-            "ready_to_ship",
-            "in_production",
-            "waiting_materials",
-            null,
-          ]);
-          expect(all.rows.every((r) => r.repCode === rep)).toBe(true);
+      const all = yield* rpc.pageSalesOrders({ customerCode });
+      expect(stagesOf(all.rows)).toEqual([
+        "ready_to_ship",
+        "in_production",
+        "waiting_materials",
+        null,
+      ]);
+      expect(all.rows.every((r) => r.repCode === rep)).toBe(true);
 
-          // The rep's orders are this customer's; another rep, or none, has none of them.
-          const mine = yield* client.pageSalesOrders({ repCodes: [rep], limit: 500 });
-          expect(mine.rows.map((r) => r.orderNo).sort()).toEqual(
-            all.rows.map((r) => r.orderNo).sort(),
-          );
-          const other = yield* fixtures.referenceCode("rep", zz("R"));
-          expect((yield* client.pageSalesOrders({ repCodes: [other] })).rows).toEqual([]);
-          expect((yield* client.pageSalesOrders({ customerCode, repCodes: [""] })).rows).toEqual(
-            [],
-          );
+      // The rep's orders are this customer's; another rep, or none, has none of them.
+      const mine = yield* rpc.pageSalesOrders({ repCodes: [rep], limit: 500 });
+      expect(mine.rows.map((r) => r.orderNo).sort()).toEqual(all.rows.map((r) => r.orderNo).sort());
+      const other = yield* fixtures.referenceCode("rep", zz("R"));
+      expect((yield* rpc.pageSalesOrders({ repCodes: [other] })).rows).toEqual([]);
+      expect((yield* rpc.pageSalesOrders({ customerCode, repCodes: [""] })).rows).toEqual([]);
 
-          // Due by a day: open orders with an open line due by then.
-          const before = yield* client.pageSalesOrders({
-            customerCode,
-            dueBy: "2099-12-31" as IsoDate,
-          });
-          expect(before.rows).toEqual([]);
-          const due = yield* client.pageSalesOrders({
-            customerCode,
-            dueBy: "2100-01-01" as IsoDate,
-          });
-          expect(stagesOf(due.rows)).toEqual([
-            "ready_to_ship",
-            "in_production",
-            "waiting_materials",
-          ]);
+      // Due by a day: open orders with an open line due by then.
+      const before = yield* rpc.pageSalesOrders({
+        customerCode,
+        dueBy: "2099-12-31" as IsoDate,
+      });
+      expect(before.rows).toEqual([]);
+      const due = yield* rpc.pageSalesOrders({
+        customerCode,
+        dueBy: "2100-01-01" as IsoDate,
+      });
+      expect(stagesOf(due.rows)).toEqual(["ready_to_ship", "in_production", "waiting_materials"]);
 
-          const some = yield* client.pageSalesOrders({
-            customerCode,
-            stages: ["ready_to_ship", "in_production"],
-          });
-          expect(stagesOf(some.rows)).toEqual(["ready_to_ship", "in_production"]);
-        }),
-      30_000,
-    );
+      const some = yield* rpc.pageSalesOrders({
+        customerCode,
+        stages: ["ready_to_ship", "in_production"],
+      });
+      expect(stagesOf(some.rows)).toEqual(["ready_to_ship", "in_production"]);
+    }, 30_000);
 
-    it.effect("shows anyone who sees orders, and no one else", () =>
-      Effect.gen(function* () {
-        const client = yield* RpcTest.makeClient(SummaryRpcs);
-        yield* client.ordersByStage({}).pipe(asRoles(["shopfloor"]));
-        const refused = yield* client.ordersByStage({}).pipe(asRoles(["driver"]), Effect.flip);
-        expect(refused).toMatchObject({ _tag: "Forbidden", permission: "orders.view" });
-      }),
-    );
+    it("shows anyone who sees orders, and no one else", function* () {
+      yield* rpc.ordersByStage({}).pipe(asRoles(["shopfloor"]));
+      yield* rpc
+        .ordersByStage({})
+        .pipe(asRoles(["driver"]), refusedAs("Forbidden", { permission: "orders.view" }));
+    });
   },
 );

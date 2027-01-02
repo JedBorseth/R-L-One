@@ -1,19 +1,8 @@
-import { expect, layer } from "@effect/vitest";
-import {
-  type CustomerCode,
-  CustomerRpcs,
-  DespatchRpcs,
-  DriverRpcs,
-  type IsoDate,
-  PROOF_EMAIL_NO_ADDRESS,
-  TransportSetupRpcs,
-  TripRpcs,
-} from "@rl-one/domain";
+import { expect } from "@effect/vitest";
+import { type CustomerCode, type IsoDate, PROOF_EMAIL_NO_ADDRESS } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
-import * as SqlClient from "effect/sql/SqlClient";
 import { CustomerHandlers } from "../src/customers/handlers.ts";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import {
@@ -28,7 +17,18 @@ import { Sequences, StockLedger } from "../src/shared/index.ts";
 import { DriverHandlers } from "../src/transport/driverHandlers.ts";
 import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
 import { TripHandlers } from "../src/transport/tripHandlers.ts";
-import { asRoles, fixtures, orderEntry, testLayer, testUser, zz } from "./support.ts";
+import {
+  asRoles,
+  fixtures,
+  layer,
+  orderEntry,
+  refusedAs,
+  rpc,
+  sql,
+  testLayer,
+  testUser,
+  zz,
+} from "./support.ts";
 
 /**
  * Emailing the proof of delivery (docs/transport.md, "Emailing the proof of delivery"): only to
@@ -79,11 +79,6 @@ const COPY = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 8, 7]);
  */
 const scene = (options: { on: boolean; siteEmail: string; count?: number }) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const customers = yield* RpcTest.makeClient(CustomerRpcs);
-    const despatches = yield* RpcTest.makeClient(DespatchRpcs);
-    const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
-    const trips = yield* RpcTest.makeClient(TripRpcs);
     const date = testDate();
     const customerCode = yield* fixtures.customer(zz("C"));
     yield* sql`
@@ -92,7 +87,7 @@ const scene = (options: { on: boolean; siteEmail: string; count?: number }) =>
       WHERE code = ${customerCode}
     `;
     if (options.on) {
-      const updated = yield* customers.updateCustomer({
+      const updated = yield* rpc.updateCustomer({
         code: customerCode as CustomerCode,
         emailProofOfDelivery: true,
       });
@@ -128,7 +123,7 @@ const scene = (options: { on: boolean; siteEmail: string; count?: number }) =>
         reference: "test stock",
         worksOrderNo: null,
       });
-      const made = yield* despatches.createDespatch({
+      const made = yield* rpc.createDespatch({
         customerCode,
         deliveryAddressId: site!.id,
         despatchDate: date,
@@ -140,15 +135,15 @@ const scene = (options: { on: boolean; siteEmail: string; count?: number }) =>
       despatchNos.push(made.despatchNo);
     }
 
-    const driver = yield* setup.saveDriver({ code: zz("D"), name: "ZZ Driver" });
-    const truck = yield* setup.saveTruck({
+    const driver = yield* rpc.saveDriver({ code: zz("D"), name: "ZZ Driver" });
+    const truck = yield* rpc.saveTruck({
       code: zz("T"),
       name: "ZZ Truck",
       floorSpots: 10,
       maxWeightLb: 5000,
       usualDriverCode: driver.code,
     });
-    const trip = yield* trips.createTrip({ tripDate: date, truckCode: truck.code, despatchNos });
+    const trip = yield* rpc.createTrip({ tripDate: date, truckCode: truck.code, despatchNos });
     return { customerCode, specVersionId, siteId: site!.id, despatchNos, tripNo: trip.tripNo };
   }).pipe(Effect.orDie);
 
@@ -163,9 +158,8 @@ const deliver = (
   } = {},
 ) =>
   Effect.gen(function* () {
-    const drive = yield* RpcTest.makeClient(DriverRpcs);
     const outcome = options.outcome ?? "delivered";
-    return yield* drive.recordDelivery({
+    return yield* rpc.recordDelivery({
       tripNo,
       despatchNo,
       outcome,
@@ -181,8 +175,7 @@ const deliver = (
 
 const emailing = (despatchNo: number) =>
   Effect.gen(function* () {
-    const despatches = yield* RpcTest.makeClient(DespatchRpcs);
-    return (yield* despatches.getDespatch({ despatchNo })).proofEmailing;
+    return (yield* rpc.getDespatch({ despatchNo })).proofEmailing;
   });
 
 layer(
@@ -197,145 +190,132 @@ layer(
     ),
   ),
 )("proof of delivery emails", (it) => {
-  it.effect("emails an all-good delivery to a customer switched on, once", () =>
-    Effect.gen(function* () {
-      const sent = capturing();
-      const s = yield* scene({ on: true, siteEmail: " zz.dock@example.com " });
-      const [despatchNo] = s.despatchNos as [number];
-      const key = `zz-once-${despatchNo}`;
-      yield* deliver(s.tripNo, despatchNo, { key });
-      // With an invoice, too, the customer gets their own copy, never the photo.
-      const copy = yield* (yield* RpcTest.makeClient(DespatchRpcs)).getProofOfDelivery({
-        despatchNo,
-        forCustomer: true,
-      });
-      expect(Array.from(copy.data)).toEqual(Array.from(COPY));
+  it.within(reset)("emails an all-good delivery to a customer switched on, once", function* () {
+    const sent = capturing();
+    const s = yield* scene({ on: true, siteEmail: " zz.dock@example.com " });
+    const [despatchNo] = s.despatchNos as [number];
+    const key = `zz-once-${despatchNo}`;
+    yield* deliver(s.tripNo, despatchNo, { key });
+    // With an invoice, too, the customer gets their own copy, never the photo.
+    const copy = yield* rpc.getProofOfDelivery({
+      despatchNo,
+      forCustomer: true,
+    });
+    expect(Array.from(copy.data)).toEqual(Array.from(COPY));
 
-      expect(sent).toHaveLength(1);
-      const [message] = sent as [MailMessage];
-      expect(message.to).toEqual(["zz.dock@example.com"]);
-      // Nobody asked for it: no copy, and replies come to the mailbox the desk reads.
-      expect(message.cc).toBeUndefined();
-      expect(message.replyTo).toBe(MAIL_FROM);
-      expect(message.subject).toBe(`Delivered: your PO PO-ZZ1 (BOL ${despatchNo})`);
-      // 17:00 UTC is the morning in Vancouver: 9 or 10, depending on whether B.C. keeps
-      // standard time in 2040, which the time zone data decides, not this test.
-      expect(message.text).toMatch(
-        /Your order was delivered on 01\/01\/40 at (9|10):00 AM, and received by ZZ Receiver\./,
-      );
-      expect(message.text).toContain("- 10 x Test RSC");
-      expect(message.text).toContain("RL Packaging");
-      // No price, no staff name.
-      expect(message.text).not.toContain("1.23");
-      expect(message.text).not.toContain("ZZ Driver");
-      // The customer's copy, never the receipt (which may hold the photo).
-      expect(message.attachments).toEqual([
-        {
-          name: `proof-of-delivery-BOL-${despatchNo}.jpg`,
-          contentType: "image/jpeg",
-          content: COPY,
-        },
-      ]);
+    expect(sent).toHaveLength(1);
+    const [message] = sent as [MailMessage];
+    expect(message.to).toEqual(["zz.dock@example.com"]);
+    // Nobody asked for it: no copy, and replies come to the mailbox the desk reads.
+    expect(message.cc).toBeUndefined();
+    expect(message.replyTo).toBe(MAIL_FROM);
+    expect(message.subject).toBe(`Delivered: your PO PO-ZZ1 (BOL ${despatchNo})`);
+    // 17:00 UTC is the morning in Vancouver: 9 or 10, depending on whether B.C. keeps
+    // standard time in 2040, which the time zone data decides, not this test.
+    expect(message.text).toMatch(
+      /Your order was delivered on 01\/01\/40 at (9|10):00 AM, and received by ZZ Receiver\./,
+    );
+    expect(message.text).toContain("- 10 x Test RSC");
+    expect(message.text).toContain("RL Packaging");
+    // No price, no staff name.
+    expect(message.text).not.toContain("1.23");
+    expect(message.text).not.toContain("ZZ Driver");
+    // The customer's copy, never the receipt (which may hold the photo).
+    expect(message.attachments).toEqual([
+      {
+        name: `proof-of-delivery-BOL-${despatchNo}.jpg`,
+        contentType: "image/jpeg",
+        content: COPY,
+      },
+    ]);
 
-      // Sent again from the phone's queue: recorded once, emailed once.
-      yield* deliver(s.tripNo, despatchNo, { key });
-      // Recorded again (a new key) after it went: not emailed by itself again.
-      yield* deliver(s.tripNo, despatchNo);
-      expect(sent).toHaveLength(1);
+    // Sent again from the phone's queue: recorded once, emailed once.
+    yield* deliver(s.tripNo, despatchNo, { key });
+    // Recorded again (a new key) after it went: not emailed by itself again.
+    yield* deliver(s.tripNo, despatchNo);
+    expect(sent).toHaveLength(1);
 
-      const record = yield* emailing(despatchNo);
-      expect(record).toMatchObject({
-        customerOn: true,
-        hasCustomerCopy: true,
-        recipient: "zz.dock@example.com",
-      });
-      expect(record.emails).toHaveLength(1);
-      expect(record.emails[0]).toMatchObject({
-        automatic: true,
-        outcome: "sent",
-        recipients: ["zz.dock@example.com"],
-        subject: message.subject,
-      });
+    const record = yield* emailing(despatchNo);
+    expect(record).toMatchObject({
+      customerOn: true,
+      hasCustomerCopy: true,
+      recipient: "zz.dock@example.com",
+    });
+    expect(record.emails).toHaveLength(1);
+    expect(record.emails[0]).toMatchObject({
+      automatic: true,
+      outcome: "sent",
+      recipients: ["zz.dock@example.com"],
+      subject: message.subject,
+    });
 
-      // Who it went to is a contact: the shop floor sees that it went.
-      const despatches = yield* RpcTest.makeClient(DespatchRpcs);
-      const floor = yield* despatches.getDespatch({ despatchNo }).pipe(asRoles(["shopfloor"]));
-      expect(floor.proofEmailing.recipient).toBe("");
-      expect(floor.proofEmailing.emails[0]).toMatchObject({ outcome: "sent", recipients: [] });
+    // Who it went to is a contact: the shop floor sees that it went.
+    const floor = yield* rpc.getDespatch({ despatchNo }).pipe(asRoles(["shopfloor"]));
+    expect(floor.proofEmailing.recipient).toBe("");
+    expect(floor.proofEmailing.emails[0]).toMatchObject({ outcome: "sent", recipients: [] });
 
-      // The BOL's button sends it again.
-      const again = yield* despatches.emailProofOfDelivery({ despatchNo });
-      expect(again.email).toMatchObject({ automatic: false, outcome: "sent" });
-      expect(again.despatch.proofEmailing.emails.map((e) => e.automatic)).toEqual([true, false]);
-      expect(sent).toHaveLength(2);
-      // A person did: they are copied and get the replies.
-      expect(sent[1]).toMatchObject({ cc: [testUser.email], replyTo: testUser.email });
-    }).pipe(reset),
-  );
+    // The BOL's button sends it again.
+    const again = yield* rpc.emailProofOfDelivery({ despatchNo });
+    expect(again.email).toMatchObject({ automatic: false, outcome: "sent" });
+    expect(again.despatch.proofEmailing.emails.map((e) => e.automatic)).toEqual([true, false]);
+    expect(sent).toHaveLength(2);
+    // A person did: they are copied and get the replies.
+    expect(sent[1]).toMatchObject({ cc: [testUser.email], replyTo: testUser.email });
+  });
 
-  it.effect("emails nothing for a customer switched off", () =>
-    Effect.gen(function* () {
-      const sent = capturing();
-      const s = yield* scene({ on: false, siteEmail: "zz.dock@example.com" });
-      const [despatchNo] = s.despatchNos as [number];
-      yield* deliver(s.tripNo, despatchNo);
-      expect(sent).toHaveLength(0);
-      expect(yield* emailing(despatchNo)).toMatchObject({
-        customerOn: false,
-        hasCustomerCopy: true,
-        emails: [],
-      });
-      const despatches = yield* RpcTest.makeClient(DespatchRpcs);
-      const refused = yield* despatches.emailProofOfDelivery({ despatchNo }).pipe(Effect.flip);
-      expect(refused._tag).toBe("InvalidState");
-      expect(sent).toHaveLength(0);
-    }).pipe(reset),
-  );
+  it.within(reset)("emails nothing for a customer switched off", function* () {
+    const sent = capturing();
+    const s = yield* scene({ on: false, siteEmail: "zz.dock@example.com" });
+    const [despatchNo] = s.despatchNos as [number];
+    yield* deliver(s.tripNo, despatchNo);
+    expect(sent).toHaveLength(0);
+    expect(yield* emailing(despatchNo)).toMatchObject({
+      customerOn: false,
+      hasCustomerCopy: true,
+      emails: [],
+    });
+    yield* rpc.emailProofOfDelivery({ despatchNo }).pipe(refusedAs("InvalidState"));
+    expect(sent).toHaveLength(0);
+  });
 
-  it.effect("sends a short, damaged or refused delivery only from the BOL", () =>
-    Effect.gen(function* () {
-      const sent = capturing();
-      const s = yield* scene({ on: true, siteEmail: "zz.dock@example.com", count: 3 });
-      const [short, damaged, refused] = s.despatchNos as [number, number, number];
-      yield* deliver(s.tripNo, short, { outcome: "short" });
-      yield* deliver(s.tripNo, damaged, { outcome: "damaged" });
-      yield* deliver(s.tripNo, refused, { outcome: "refused" });
-      expect(sent).toHaveLength(0);
-      expect((yield* emailing(short)).emails).toEqual([]);
+  it.within(reset)("sends a short, damaged or refused delivery only from the BOL", function* () {
+    const sent = capturing();
+    const s = yield* scene({ on: true, siteEmail: "zz.dock@example.com", count: 3 });
+    const [short, damaged, refused] = s.despatchNos as [number, number, number];
+    yield* deliver(s.tripNo, short, { outcome: "short" });
+    yield* deliver(s.tripNo, damaged, { outcome: "damaged" });
+    yield* deliver(s.tripNo, refused, { outcome: "refused" });
+    expect(sent).toHaveLength(0);
+    expect((yield* emailing(short)).emails).toEqual([]);
 
-      // Once the office has spoken to the customer.
-      const despatches = yield* RpcTest.makeClient(DespatchRpcs);
-      const byHand = yield* despatches.emailProofOfDelivery({ despatchNo: short });
-      expect(byHand.email).toMatchObject({
-        automatic: false,
-        outcome: "sent",
-        recipients: ["zz.dock@example.com"],
-      });
-      expect(sent).toHaveLength(1);
-      // The driver's note is not in it.
-      expect(sent[0]!.text).not.toContain("ZZ one pallet short");
-    }).pipe(reset),
-  );
+    // Once the office has spoken to the customer.
+    const byHand = yield* rpc.emailProofOfDelivery({ despatchNo: short });
+    expect(byHand.email).toMatchObject({
+      automatic: false,
+      outcome: "sent",
+      recipients: ["zz.dock@example.com"],
+    });
+    expect(sent).toHaveLength(1);
+    // The driver's note is not in it.
+    expect(sent[0]!.text).not.toContain("ZZ one pallet short");
+  });
 
-  it.effect("never emails a carrier's scan, or a delivery with no customer's copy", () =>
-    Effect.gen(function* () {
+  it.within(reset)(
+    "never emails a carrier's scan, or a delivery with no customer's copy",
+    function* () {
       const sent = capturing();
       const s = yield* scene({ on: true, siteEmail: "zz.dock@example.com", count: 2 });
       const [scanned, oldPhone] = s.despatchNos as [number, number];
-      const despatches = yield* RpcTest.makeClient(DespatchRpcs);
-      yield* despatches.uploadProofOfDelivery({
+      yield* rpc.uploadProofOfDelivery({
         despatchNo: scanned,
         fileName: "signed-bol.pdf",
         contentType: "application/pdf",
         data: new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]),
       });
       expect(yield* emailing(scanned)).toMatchObject({ hasCustomerCopy: false, emails: [] });
-      const scan = yield* despatches
-        .emailProofOfDelivery({ despatchNo: scanned })
-        .pipe(Effect.flip);
-      expect(scan._tag).toBe("InvalidState");
+      yield* rpc.emailProofOfDelivery({ despatchNo: scanned }).pipe(refusedAs("InvalidState"));
       // A scan goes with the invoice as it is.
-      const signed = yield* despatches.getProofOfDelivery({
+      const signed = yield* rpc.getProofOfDelivery({
         despatchNo: scanned,
         forCustomer: true,
       });
@@ -344,23 +324,20 @@ layer(
       // A delivery queued on a phone before it drew a customer's copy.
       yield* deliver(s.tripNo, oldPhone, { copy: false });
       expect(yield* emailing(oldPhone)).toMatchObject({ hasCustomerCopy: false, emails: [] });
-      const old = yield* despatches
-        .emailProofOfDelivery({ despatchNo: oldPhone })
-        .pipe(Effect.flip);
-      expect(old._tag).toBe("InvalidState");
+      yield* rpc.emailProofOfDelivery({ despatchNo: oldPhone }).pipe(refusedAs("InvalidState"));
       expect(sent).toHaveLength(0);
       // Staff see the receipt; nothing of it may go to the customer.
-      const ours = yield* despatches.getProofOfDelivery({ despatchNo: oldPhone });
+      const ours = yield* rpc.getProofOfDelivery({ despatchNo: oldPhone });
       expect(Array.from(ours.data)).toEqual(Array.from(RECEIPT));
-      const theirs = yield* despatches
+      yield* rpc
         .getProofOfDelivery({ despatchNo: oldPhone, forCustomer: true })
-        .pipe(Effect.flip);
-      expect(theirs._tag).toBe("NotFound");
-    }).pipe(reset),
+        .pipe(refusedAs("NotFound"));
+    },
   );
 
-  it.effect("records that there was no email address, and falls back to the item's contact", () =>
-    Effect.gen(function* () {
+  it.within(reset)(
+    "records that there was no email address, and falls back to the item's contact",
+    function* () {
       const sent = capturing();
       const s = yield* scene({ on: true, siteEmail: "", count: 2 });
       const [nobody, itemContact] = s.despatchNos as [number, number];
@@ -377,7 +354,6 @@ layer(
       });
 
       // With an email on the item's contact, it goes there.
-      const sql = yield* SqlClient.SqlClient;
       yield* sql`
         WITH c AS (
           INSERT INTO contacts (customer_code, surname, email)
@@ -400,20 +376,18 @@ layer(
         WHERE customer_code = ${s.customerCode}
       `;
       expect((yield* emailing(itemContact)).recipient).toBe("zz.orderer@example.com");
-    }).pipe(reset),
+    },
   );
 
-  it.effect("keeps the delivery when the email does not go out", () =>
-    Effect.gen(function* () {
-      mailer = { send: () => Effect.fail(new MailFailed({ message: "ZZ refused" })) };
-      const s = yield* scene({ on: true, siteEmail: "zz.dock@example.com" });
-      const [despatchNo] = s.despatchNos as [number];
-      const trip = yield* deliver(s.tripNo, despatchNo);
-      expect(trip.stops[0]!.delivery).toMatchObject({ outcome: "delivered" });
-      const failed = (yield* emailing(despatchNo)).emails;
-      expect(failed).toHaveLength(1);
-      expect(failed[0]).toMatchObject({ outcome: "failed", automatic: true });
-      expect(failed[0]!.detail).toContain("ZZ refused");
-    }).pipe(reset),
-  );
+  it.within(reset)("keeps the delivery when the email does not go out", function* () {
+    mailer = { send: () => Effect.fail(new MailFailed({ message: "ZZ refused" })) };
+    const s = yield* scene({ on: true, siteEmail: "zz.dock@example.com" });
+    const [despatchNo] = s.despatchNos as [number];
+    const trip = yield* deliver(s.tripNo, despatchNo);
+    expect(trip.stops[0]!.delivery).toMatchObject({ outcome: "delivered" });
+    const failed = (yield* emailing(despatchNo)).emails;
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatchObject({ outcome: "failed", automatic: true });
+    expect(failed[0]!.detail).toContain("ZZ refused");
+  });
 });

@@ -12,23 +12,10 @@ import * as NodeFs from "node:fs";
 import * as NodeOs from "node:os";
 import * as NodePath from "node:path";
 import { NodeServices } from "@effect/platform-node";
-import { expect, it, layer } from "@effect/vitest";
-import {
-  CustomerRpcs,
-  DespatchRpcs,
-  InvoiceRpcs,
-  ProductionRpcs,
-  PurchasingRpcs,
-  SalesOrderRpcs,
-  SpecRpcs,
-  StockRpcs,
-  SupplierRpcs,
-} from "@rl-one/domain";
+import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
-import * as SqlClient from "effect/sql/SqlClient";
 import { CustomerHandlers } from "../src/customers/handlers.ts";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
@@ -41,13 +28,12 @@ import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
 import { StockHandlers } from "../src/stock/handlers.ts";
 import { SupplierHandlers } from "../src/suppliers/handlers.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
 
 // ---- a made-up snapshot ----------------------------------------------------------------
 const Next = Schema.Array(Schema.Struct({ next_value: Schema.Int }));
 const nextValue = (name: string) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql`SELECT next_value FROM number_sequences WHERE name = ${name}`.pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(Next)),
       Effect.orDie,
@@ -56,7 +42,6 @@ const nextValue = (name: string) =>
   });
 const reserve = (name: string) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql`SELECT next_number(${name}) AS next_value`.pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(Next)),
       Effect.orDie,
@@ -468,7 +453,6 @@ const Count = Schema.Array(Schema.Struct({ n: Schema.Number }));
 /** Rows the snapshot's records own, counted per table. */
 const footprint = (ids: Ids) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
     const q = (query: Effect.Effect<ReadonlyArray<unknown>, unknown>) =>
       query.pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(Count)),
@@ -543,685 +527,612 @@ it("works out an old item's markup that lost its thousands from its cost and pri
 });
 
 layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
-  it.effect("loads a snapshot that reads back through the RPCs, and loads again unchanged", () =>
-    Effect.gen(function* () {
-      const ids = yield* makeIds;
-      const input = writeSnapshot(ids);
+  it("loads a snapshot that reads back through the RPCs, and loads again unchanged", function* () {
+    const ids = yield* makeIds;
+    const input = writeSnapshot(ids);
 
-      const report = yield* runImport({ input });
-      expect(refused(report)).toEqual([]);
-      expect(report.dryRun).toBe(false);
+    const report = yield* runImport({ input });
+    expect(refused(report)).toEqual([]);
+    expect(report.dryRun).toBe(false);
 
-      // OrderlineBOX's lot (per 99999) is RL One's lot (per 0); a case (per 0 there) is per one.
-      const sql = yield* SqlClient.SqlClient;
-      const Units = Schema.Array(Schema.Struct({ code: Schema.String, per: Schema.Number }));
-      const units = yield* sql`
+    // OrderlineBOX's lot (per 99999) is RL One's lot (per 0); a case (per 0 there) is per one.
+    const Units = Schema.Array(Schema.Struct({ code: Schema.String, per: Schema.Number }));
+    const units = yield* sql`
         SELECT code, (attributes ->> 'perValue')::float8 AS per FROM reference_codes
         WHERE kind = 'unit' AND code IN (${ids.lotUnit}, ${ids.caseUnit}) ORDER BY code`.pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(Units)),
-        Effect.orDie,
+      Effect.flatMap(Schema.decodeUnknownEffect(Units)),
+      Effect.orDie,
+    );
+    expect(Object.fromEntries(units.map((u) => [u.code, u.per]))).toEqual({
+      [ids.lotUnit]: 0,
+      [ids.caseUnit]: 1,
+    });
+
+    // Accounts.
+    const customer = yield* rpc.getCustomer({ code: ids.customer as never });
+    expect(customer.name).toBe("ZZ Test Box Co");
+    expect(customer.repCode).toBe(ids.rep);
+    expect(customer.taxCode).toBe(ids.tax);
+    expect(customer.creditLimit).toBe(5000);
+    expect(customer.addressLines).toEqual(["1 Test Road"]);
+    const [contact] = yield* rpc.listContacts({ customerCode: ids.customer as never });
+    expect([contact?.jobTitle, contact?.position, contact?.fax]).toEqual([
+      "Buyer",
+      "Head of purchasing",
+      "555-0199",
+    ]);
+    const prospect = yield* rpc.getCustomer({ code: ids.prospect as never });
+    expect(prospect.accountType).toBe("prospect");
+    expect((yield* rpc.getSupplier({ code: ids.supplier as never })).name).toBe("ZZ Board Mill");
+    const [seller] = yield* rpc.listSupplierContacts({
+      supplierCode: ids.supplier as never,
+    });
+    expect([seller?.surname, seller?.fax]).toEqual(["Seller", "555-0198"]);
+
+    // The spec, its prices and route (the ISM pseudo-machine is dropped).
+    const spec = yield* rpc.getSpec({ specNo: ids.itemNo });
+    expect(spec.legacySpecNo).toBe(ids.specNo);
+    expect(spec.qtyBreaks.map((b) => [b.quantity, b.priceEach])).toEqual([
+      [500, 2],
+      [1000, 1.5],
+    ]);
+    expect(spec.route.map((op) => [op.machineCode, op.outsideProcessCode])).toEqual([
+      [ids.machine, null],
+      [ids.outside, ids.outside],
+    ]);
+
+    // Its blank, scores (in sixteenths), stock board and packing.
+    expect(spec).toMatchObject({
+      blankWidth16ths: 293,
+      blankLength16ths: 608,
+      glueFlap16ths: 26,
+      trimDeckle16ths: 16,
+      trimChop16ths: 19,
+      numberOutDeckle: 2,
+      numberOutChop: 2,
+      sheetDeckle16ths: 0,
+      millScores16ths: [82, 129, 82],
+      crossScores16ths: [26, 128, 160, 128, 150],
+      handHoles: "full_cut",
+      labelsPerPallet: 2,
+      straps: 4,
+      maxPalletHeight16ths: 960,
+      overhang: true,
+      shrinkWrap: true,
+      shroud: "both",
+    });
+    expect(spec.stockBoardPartId).not.toBeNull();
+    const sizes = report.warnings.find((w) => w.category === SPEC_SIZE_WARNING)?.examples ?? [];
+    expect(sizes).toEqual([`${ids.specNo}: length scores total 37", blank is 38"`]);
+
+    // The order keeps OrderlineBOX's number, prices, despatched quantities and jobs.
+    const order = yield* rpc.getSalesOrder({ orderNo: ids.orderNo as never });
+    expect(order.customerPo).toBe("ZZPO-1");
+    expect(order.orderDate).toBe("2033-01-02");
+    expect(order.deliveryAddressId).not.toBeNull();
+    expect(
+      order.lines.map((l) => [
+        l.lineNo,
+        l.partNo,
+        l.quantity,
+        l.price,
+        l.despatchedQty,
+        l.worksOrderNo,
+      ]),
+    ).toEqual([
+      [1, ids.itemNo, 1000, 1.5, 400, ids.orderNo],
+      [2, ids.itemNo, 500, 2, 0, ids.orderNo * 100 + 2],
+    ]);
+    // Its charges: the one-off with a value is still to bill, the one at 0 has been.
+    const charges = () =>
+      Effect.map(rpc.getSalesOrder({ orderNo: ids.orderNo as never }), (o) =>
+        o.charges.map((c) => [c.description, c.value, c.recurring, c.invoiced]),
       );
-      expect(Object.fromEntries(units.map((u) => [u.code, u.per]))).toEqual({
-        [ids.lotUnit]: 0,
-        [ids.caseUnit]: 1,
-      });
+    expect(yield* charges()).toEqual([
+      ["ZZ pallets", 12, true, false],
+      ["ZZ steel die", 465, false, false],
+      ["ZZ print plate", 0, false, true],
+    ]);
+    // RL One bills the die; loading the snapshot again must not make it billable twice.
+    yield* sql`UPDATE sales_order_charges SET invoiced = true
+                 WHERE order_no = ${ids.orderNo} AND description = 'ZZ steel die'`;
+    const job = yield* rpc.getWorksOrder({ woNo: ids.orderNo } as never);
+    expect(job.status).toBe("in_progress");
+    expect([job.jobNotes, job.specialRequirements]).toEqual([
+      "ZZ run on the night shift",
+      "ZZ no strapping",
+    ]);
+    expect(
+      job.operations.map((op) => [op.seq, op.machineCode, op.bookedQty, op.outsideProcessCode]),
+    ).toEqual([
+      [10, ids.machine, 400, null],
+      [30, ids.outside, 0, ids.outside],
+    ]);
+    expect(job.operations[1]!.plannedOn).toBeNull();
 
-      // Accounts.
-      const customers = yield* RpcTest.makeClient(CustomerRpcs);
-      const customer = yield* customers.getCustomer({ code: ids.customer as never });
-      expect(customer.name).toBe("ZZ Test Box Co");
-      expect(customer.repCode).toBe(ids.rep);
-      expect(customer.taxCode).toBe(ids.tax);
-      expect(customer.creditLimit).toBe(5000);
-      expect(customer.addressLines).toEqual(["1 Test Road"]);
-      const [contact] = yield* customers.listContacts({ customerCode: ids.customer as never });
-      expect([contact?.jobTitle, contact?.position, contact?.fax]).toEqual([
-        "Buyer",
-        "Head of purchasing",
-        "555-0199",
-      ]);
-      const prospect = yield* customers.getCustomer({ code: ids.prospect as never });
-      expect(prospect.accountType).toBe("prospect");
-      const suppliers = yield* RpcTest.makeClient(SupplierRpcs);
-      expect((yield* suppliers.getSupplier({ code: ids.supplier as never })).name).toBe(
-        "ZZ Board Mill",
-      );
-      const [seller] = yield* suppliers.listSupplierContacts({
-        supplierCode: ids.supplier as never,
-      });
-      expect([seller?.surname, seller?.fax]).toEqual(["Seller", "555-0198"]);
+    // Purchasing and goods-in.
+    const po = yield* rpc.getPurchaseOrder({ poNo: ids.boardPo as never });
+    expect(po.type).toBe("board");
+    expect(po.lines.map((l) => [l.priceBasis, l.quantity, l.receivedQty, l.status])).toEqual([
+      ["per_msf", 1000, 600, "part_received"],
+    ]);
+    expect(po.receipts.map((r) => r.grnNo)).toEqual([ids.grnNo]);
+    const sundry = yield* rpc.getPurchaseOrder({ poNo: ids.sundryPo as never });
+    expect(sundry.type).toBe("sundry");
+    expect(sundry.lines[0]!.partId).toBeNull();
 
-      // The spec, its prices and route (the ISM pseudo-machine is dropped).
-      const specs = yield* RpcTest.makeClient(SpecRpcs);
-      const spec = yield* specs.getSpec({ specNo: ids.itemNo });
-      expect(spec.legacySpecNo).toBe(ids.specNo);
-      expect(spec.qtyBreaks.map((b) => [b.quantity, b.priceEach])).toEqual([
-        [500, 2],
-        [1000, 1.5],
-      ]);
-      expect(spec.route.map((op) => [op.machineCode, op.outsideProcessCode])).toEqual([
-        [ids.machine, null],
-        [ids.outside, ids.outside],
-      ]);
+    // Stock: two finished pallets and one of board, with opening movements.
+    const pallets = yield* rpc.listPallets({ partId: order.lines[0]!.partId } as never);
+    expect(pallets.map((p) => p.quantity).sort()).toEqual([200, 300]);
 
-      // Its blank, scores (in sixteenths), stock board and packing.
-      expect(spec).toMatchObject({
-        blankWidth16ths: 293,
-        blankLength16ths: 608,
-        glueFlap16ths: 26,
-        trimDeckle16ths: 16,
-        trimChop16ths: 19,
-        numberOutDeckle: 2,
-        numberOutChop: 2,
-        sheetDeckle16ths: 0,
-        millScores16ths: [82, 129, 82],
-        crossScores16ths: [26, 128, 160, 128, 150],
-        handHoles: "full_cut",
-        labelsPerPallet: 2,
-        straps: 4,
-        maxPalletHeight16ths: 960,
-        overhang: true,
-        shrinkWrap: true,
-        shroud: "both",
-      });
-      expect(spec.stockBoardPartId).not.toBeNull();
-      const sizes = report.warnings.find((w) => w.category === SPEC_SIZE_WARNING)?.examples ?? [];
-      expect(sizes).toEqual([`${ids.specNo}: length scores total 37", blank is 38"`]);
-
-      // The order keeps OrderlineBOX's number, prices, despatched quantities and jobs.
-      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
-      const order = yield* orders.getSalesOrder({ orderNo: ids.orderNo as never });
-      expect(order.customerPo).toBe("ZZPO-1");
-      expect(order.orderDate).toBe("2033-01-02");
-      expect(order.deliveryAddressId).not.toBeNull();
-      expect(
-        order.lines.map((l) => [
-          l.lineNo,
-          l.partNo,
-          l.quantity,
-          l.price,
-          l.despatchedQty,
-          l.worksOrderNo,
-        ]),
-      ).toEqual([
-        [1, ids.itemNo, 1000, 1.5, 400, ids.orderNo],
-        [2, ids.itemNo, 500, 2, 0, ids.orderNo * 100 + 2],
-      ]);
-      // Its charges: the one-off with a value is still to bill, the one at 0 has been.
-      const charges = () =>
-        Effect.map(orders.getSalesOrder({ orderNo: ids.orderNo as never }), (o) =>
-          o.charges.map((c) => [c.description, c.value, c.recurring, c.invoiced]),
-        );
-      expect(yield* charges()).toEqual([
-        ["ZZ pallets", 12, true, false],
-        ["ZZ steel die", 465, false, false],
-        ["ZZ print plate", 0, false, true],
-      ]);
-      // RL One bills the die; loading the snapshot again must not make it billable twice.
-      yield* sql`UPDATE sales_order_charges SET invoiced = true
-                 WHERE order_no = ${ids.orderNo} AND description = 'ZZ steel die'`.pipe(
-        Effect.orDie,
-      );
-      const production = yield* RpcTest.makeClient(ProductionRpcs);
-      const job = yield* production.getWorksOrder({ woNo: ids.orderNo } as never);
-      expect(job.status).toBe("in_progress");
-      expect([job.jobNotes, job.specialRequirements]).toEqual([
-        "ZZ run on the night shift",
-        "ZZ no strapping",
-      ]);
-      expect(
-        job.operations.map((op) => [op.seq, op.machineCode, op.bookedQty, op.outsideProcessCode]),
-      ).toEqual([
-        [10, ids.machine, 400, null],
-        [30, ids.outside, 0, ids.outside],
-      ]);
-      expect(job.operations[1]!.plannedOn).toBeNull();
-
-      // Purchasing and goods-in.
-      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
-      const po = yield* purchasing.getPurchaseOrder({ poNo: ids.boardPo as never });
-      expect(po.type).toBe("board");
-      expect(po.lines.map((l) => [l.priceBasis, l.quantity, l.receivedQty, l.status])).toEqual([
-        ["per_msf", 1000, 600, "part_received"],
-      ]);
-      expect(po.receipts.map((r) => r.grnNo)).toEqual([ids.grnNo]);
-      const sundry = yield* purchasing.getPurchaseOrder({ poNo: ids.sundryPo as never });
-      expect(sundry.type).toBe("sundry");
-      expect(sundry.lines[0]!.partId).toBeNull();
-
-      // Stock: two finished pallets and one of board, with opening movements.
-      const stock = yield* RpcTest.makeClient(StockRpcs);
-      const pallets = yield* stock.listPallets({ partId: order.lines[0]!.partId } as never);
-      expect(pallets.map((p) => p.quantity).sort()).toEqual([200, 300]);
-
-      // The despatch and the invoice that shares its number.
-      const despatch = yield* RpcTest.makeClient(DespatchRpcs);
-      const note = yield* despatch.getDespatch({ despatchNo: ids.despatchNo as never });
-      expect(note.lines.map((l) => [l.orderNo, l.lineNo, l.quantity])).toEqual([
-        [ids.orderNo, 1, 400],
-      ]);
-      const invoicing = yield* RpcTest.makeClient(InvoiceRpcs);
-      const invoice = yield* invoicing.getInvoice({ invoiceNo: ids.despatchNo as never });
-      expect([invoice.type, invoice.status, invoice.total]).toEqual(["invoice", "issued", 630]);
-      expect(
-        invoice.lines.map((l) => [l.taxCode, l.taxRatePct, l.despatchLineId !== null]),
-      ).toEqual([[ids.tax, 5, true]]);
-      // The customer's code, made with no rate, takes the rate its invoices charged, so new
-      // invoices on it are taxed (issuing refuses a code with no rate).
-      const [taxCode] = yield* sql`
+    // The despatch and the invoice that shares its number.
+    const note = yield* rpc.getDespatch({ despatchNo: ids.despatchNo as never });
+    expect(note.lines.map((l) => [l.orderNo, l.lineNo, l.quantity])).toEqual([
+      [ids.orderNo, 1, 400],
+    ]);
+    const invoice = yield* rpc.getInvoice({ invoiceNo: ids.despatchNo as never });
+    expect([invoice.type, invoice.status, invoice.total]).toEqual(["invoice", "issued", 630]);
+    expect(invoice.lines.map((l) => [l.taxCode, l.taxRatePct, l.despatchLineId !== null])).toEqual([
+      [ids.tax, 5, true],
+    ]);
+    // The customer's code, made with no rate, takes the rate its invoices charged, so new
+    // invoices on it are taxed (issuing refuses a code with no rate).
+    const [taxCode] = yield* sql`
         SELECT (attributes ->> 'ratePct')::float8 AS rate FROM reference_codes
         WHERE kind = 'tax_code' AND code = ${ids.tax}`.pipe(
-        Effect.flatMap(
-          Schema.decodeUnknownEffect(
-            Schema.Array(Schema.Struct({ rate: Schema.NullOr(Schema.Number) })),
-          ),
+      Effect.flatMap(
+        Schema.decodeUnknownEffect(
+          Schema.Array(Schema.Struct({ rate: Schema.NullOr(Schema.Number) })),
         ),
-        Effect.orDie,
+      ),
+      Effect.orDie,
+    );
+    expect(taxCode?.rate).toBe(5);
+    const manual = yield* rpc.getInvoice({ invoiceNo: ids.manualInvoiceNo as never });
+    expect([manual.type, manual.status]).toEqual(["manual_invoice", "pending"]);
+
+    // Loading the same snapshot again changes nothing.
+    const before = yield* footprint(ids);
+    expect(before).toMatchObject({
+      customers: 2,
+      contacts: 2,
+      lines: 2,
+      ops: 2,
+      poLines: 2,
+      grnLines: 1,
+      pallets: 3,
+      movements: 3,
+      despatchLines: 1,
+      invoiceLines: 2,
+      crmTasks: 1,
+      // Only the days that differ from the usual 7.5 hours: the holiday and a Saturday.
+      calendarDays: 2,
+    });
+    const again = yield* runImport({ input });
+    expect(refused(again)).toEqual([]);
+    expect(yield* footprint(ids)).toEqual(before);
+    const inserted = (entity: string) =>
+      again.tallies.find((t) => t.entity === entity)?.inserted ?? 0;
+    for (const entity of ["customers", "sales_orders", "sales_order_lines", "pallets", "invoices"])
+      expect(inserted(entity)).toBe(0);
+    // The die RL One billed stays billed.
+    expect(yield* charges()).toEqual([
+      ["ZZ pallets", 12, true, false],
+      ["ZZ steel die", 465, false, true],
+      ["ZZ print plate", 0, false, true],
+    ]);
+    // A charge staff take off the order stays off, and so does a CRM task they delete.
+    yield* sql`DELETE FROM sales_order_charges
+                 WHERE order_no = ${ids.orderNo} AND description = 'ZZ pallets'`;
+    yield* sql`DELETE FROM crm_tasks WHERE customer_code = ${ids.customer}`;
+    yield* runImport({ input });
+    expect((yield* charges()).map(([description]) => description)).toEqual([
+      "ZZ steel die",
+      "ZZ print plate",
+    ]);
+    expect((yield* footprint(ids)).crmTasks).toBe(0);
+  });
+
+  it("moves every number series past the numbers it imports", function* () {
+    const ids = yield* makeIds;
+    const report = yield* runImport({ input: writeSnapshot(ids) });
+    expect(refused(report)).toEqual([]);
+    expect(yield* nextValue("sales_order")).toBeGreaterThan(ids.orderNo);
+    expect(yield* nextValue("purchase")).toBeGreaterThan(ids.boardPo);
+    expect(yield* nextValue("grn")).toBeGreaterThan(ids.grnNo);
+    // The next number each series hands out is free.
+    const orderNo = yield* reserve("sales_order");
+    const taken = yield* sql`SELECT 1 FROM sales_orders WHERE order_no = ${orderNo}`;
+    expect(taken).toEqual([]);
+  });
+
+  it("numbers specs with no clear old item number, and leaves every number alone after", function* () {
+    const ids = yield* makeIds;
+    const input = writeSnapshot(ids);
+    const addSpec = (specNo: number, version: number, customerRef: string) =>
+      NodeFs.writeFileSync(
+        NodePath.join(input, "specs", `${specNo}.json`),
+        JSON.stringify({
+          key: String(specNo),
+          fetched_at: "",
+          complete: true,
+          data: {
+            spec: {
+              spec_ref: String(specNo),
+              version,
+              customer: ids.customer,
+              customer_ref: customerRef,
+            },
+            prices: { prices: [] },
+          },
+        }),
       );
-      expect(taxCode?.rate).toBe(5);
-      const manual = yield* invoicing.getInvoice({ invoiceNo: ids.manualInvoiceNo as never });
-      expect([manual.type, manual.status]).toEqual(["manual_invoice", "pending"]);
+    // Two parts of one set share a number, and one spec has only the customer's own.
+    const [plain, top, bottom] = [1, 2, 3].map((n) => ids.specNo + n) as [number, number, number];
+    addSpec(plain, 3, "98765 Pad");
+    addSpec(top, 1, `${ids.letters}7C Top`);
+    addSpec(bottom, 1, `${ids.letters}7C Bottom`);
 
-      // Loading the same snapshot again changes nothing.
-      const before = yield* footprint(ids);
-      expect(before).toMatchObject({
-        customers: 2,
-        contacts: 2,
-        lines: 2,
-        ops: 2,
-        poLines: 2,
-        grnLines: 1,
-        pallets: 3,
-        movements: 3,
-        despatchLines: 1,
-        invoiceLines: 2,
-        crmTasks: 1,
-        // Only the days that differ from the usual 7.5 hours: the holiday and a Saturday.
-        calendarDays: 2,
-      });
-      const again = yield* runImport({ input });
-      expect(refused(again)).toEqual([]);
-      expect(yield* footprint(ids)).toEqual(before);
-      const inserted = (entity: string) =>
-        again.tallies.find((t) => t.entity === entity)?.inserted ?? 0;
-      for (const entity of [
-        "customers",
-        "sales_orders",
-        "sales_order_lines",
-        "pallets",
-        "invoices",
-      ])
-        expect(inserted(entity)).toBe(0);
-      // The die RL One billed stays billed.
-      expect(yield* charges()).toEqual([
-        ["ZZ pallets", 12, true, false],
-        ["ZZ steel die", 465, false, true],
-        ["ZZ print plate", 0, false, true],
-      ]);
-      // A charge staff take off the order stays off, and so does a CRM task they delete.
-      yield* sql`DELETE FROM sales_order_charges
-                 WHERE order_no = ${ids.orderNo} AND description = 'ZZ pallets'`.pipe(Effect.orDie);
-      yield* sql`DELETE FROM crm_tasks WHERE customer_code = ${ids.customer}`.pipe(Effect.orDie);
-      yield* runImport({ input });
-      expect((yield* charges()).map(([description]) => description)).toEqual([
-        "ZZ steel die",
-        "ZZ print plate",
-      ]);
-      expect((yield* footprint(ids)).crmTasks).toBe(0);
-    }),
-  );
-
-  it.effect("moves every number series past the numbers it imports", () =>
-    Effect.gen(function* () {
-      const ids = yield* makeIds;
-      const report = yield* runImport({ input: writeSnapshot(ids) });
-      expect(refused(report)).toEqual([]);
-      expect(yield* nextValue("sales_order")).toBeGreaterThan(ids.orderNo);
-      expect(yield* nextValue("purchase")).toBeGreaterThan(ids.boardPo);
-      expect(yield* nextValue("grn")).toBeGreaterThan(ids.grnNo);
-      // The next number each series hands out is free.
-      const sql = yield* SqlClient.SqlClient;
-      const orderNo = yield* reserve("sales_order");
-      const taken = yield* sql`SELECT 1 FROM sales_orders WHERE order_no = ${orderNo}`.pipe(
-        Effect.orDie,
-      );
-      expect(taken).toEqual([]);
-    }),
-  );
-
-  it.effect(
-    "numbers specs with no clear old item number, and leaves every number alone after",
-    () =>
-      Effect.gen(function* () {
-        const ids = yield* makeIds;
-        const input = writeSnapshot(ids);
-        const addSpec = (specNo: number, version: number, customerRef: string) =>
-          NodeFs.writeFileSync(
-            NodePath.join(input, "specs", `${specNo}.json`),
-            JSON.stringify({
-              key: String(specNo),
-              fetched_at: "",
-              complete: true,
-              data: {
-                spec: {
-                  spec_ref: String(specNo),
-                  version,
-                  customer: ids.customer,
-                  customer_ref: customerRef,
-                },
-                prices: { prices: [] },
-              },
-            }),
-          );
-        // Two parts of one set share a number, and one spec has only the customer's own.
-        const [plain, top, bottom] = [1, 2, 3].map((n) => ids.specNo + n) as [
-          number,
-          number,
-          number,
-        ];
-        addSpec(plain, 3, "98765 Pad");
-        addSpec(top, 1, `${ids.letters}7C Top`);
-        addSpec(bottom, 1, `${ids.letters}7C Bottom`);
-
-        const sql = yield* SqlClient.SqlClient;
-        const numbers = sql<{ specNo: number; itemNo: string; partNo: string }>`
+    const numbers = sql<{ specNo: number; itemNo: string; partNo: string }>`
         SELECT s.spec_no AS "specNo", s.item_no AS "itemNo", p.part_no AS "partNo"
         FROM specs s JOIN spec_versions v ON v.spec_id = s.id
         JOIN parts p ON p.spec_version_id = v.id
         WHERE s.spec_no BETWEEN ${ids.specNo} AND ${bottom} ORDER BY s.spec_no
-      `.pipe(Effect.orDie);
-        const expected = [
-          { specNo: ids.specNo, itemNo: ids.itemNo, partNo: ids.itemNo },
-          // Version 3 is the second decimal.
-          { specNo: plain, itemNo: `${ids.letters}1000`, partNo: `${ids.letters}1000.2` },
-          { specNo: top, itemNo: `${ids.letters}7C-001`, partNo: `${ids.letters}7C-001` },
-          { specNo: bottom, itemNo: `${ids.letters}7C-002`, partNo: `${ids.letters}7C-002` },
-        ];
-        const report = yield* runImport({ input });
-        expect(refused(report)).toEqual([]);
-        expect(yield* numbers).toEqual(expected);
-        const listed = (category: string) =>
-          report.warnings.find((w) => w.category.startsWith(category))?.examples;
-        expect(listed("Specs with no clear old item number")).toEqual([
-          `${plain}: ${ids.letters}1000`,
-        ]);
-        expect(listed("Specs sharing one old item number")).toHaveLength(2);
+      `;
+    const expected = [
+      { specNo: ids.specNo, itemNo: ids.itemNo, partNo: ids.itemNo },
+      // Version 3 is the second decimal.
+      { specNo: plain, itemNo: `${ids.letters}1000`, partNo: `${ids.letters}1000.2` },
+      { specNo: top, itemNo: `${ids.letters}7C-001`, partNo: `${ids.letters}7C-001` },
+      { specNo: bottom, itemNo: `${ids.letters}7C-002`, partNo: `${ids.letters}7C-002` },
+    ];
+    const report = yield* runImport({ input });
+    expect(refused(report)).toEqual([]);
+    expect(yield* numbers).toEqual(expected);
+    const listed = (category: string) =>
+      report.warnings.find((w) => w.category.startsWith(category))?.examples;
+    expect(listed("Specs with no clear old item number")).toEqual([`${plain}: ${ids.letters}1000`]);
+    expect(listed("Specs sharing one old item number")).toHaveLength(2);
 
-        // New items carry on with the customer's letters, past the number just given.
-        const specs = yield* RpcTest.makeClient(SpecRpcs);
-        const next = yield* specs.createSpec({ customerCode: ids.customer as never });
-        expect(next.specNo).toBe(`${ids.letters}1001`);
+    // New items carry on with the customer's letters, past the number just given.
+    const next = yield* rpc.createSpec({ customerCode: ids.customer as never });
+    expect(next.specNo).toBe(`${ids.letters}1001`);
 
-        // Loading again changes no number, and one left from before items had numbers gets its own.
-        yield* sql`UPDATE specs SET item_no = spec_no::text WHERE spec_no = ${top}`.pipe(
-          Effect.orDie,
-        );
-        yield* sql`UPDATE parts SET part_no = ${`${top}`} WHERE part_no = ${`${ids.letters}7C-001`}`.pipe(
-          Effect.orDie,
-        );
-        expect(refused(yield* runImport({ input }))).toEqual([]);
-        expect(yield* numbers).toEqual(expected);
-      }),
-  );
+    // Loading again changes no number, and one left from before items had numbers gets its own.
+    yield* sql`UPDATE specs SET item_no = spec_no::text WHERE spec_no = ${top}`;
+    yield* sql`UPDATE parts SET part_no = ${`${top}`} WHERE part_no = ${`${ids.letters}7C-001`}`;
+    expect(refused(yield* runImport({ input }))).toEqual([]);
+    expect(yield* numbers).toEqual(expected);
+  });
 
-  it.effect("a dry run reports the load and leaves nothing behind", () =>
-    Effect.gen(function* () {
-      const ids = yield* makeIds;
-      const report = yield* runImport({ input: writeSnapshot(ids), dryRun: true });
-      expect(report.dryRun).toBe(true);
-      expect(refused(report)).toEqual([]);
-      expect(report.tallies.find((t) => t.entity === "sales_orders")?.inserted).toBe(1);
-      expect(yield* footprint(ids)).toMatchObject({ customers: 0, lines: 0, pallets: 0 });
-      expect(yield* nextValue("sales_order")).toBeLessThanOrEqual(ids.orderNo);
-    }),
-  );
+  it("a dry run reports the load and leaves nothing behind", function* () {
+    const ids = yield* makeIds;
+    const report = yield* runImport({ input: writeSnapshot(ids), dryRun: true });
+    expect(report.dryRun).toBe(true);
+    expect(refused(report)).toEqual([]);
+    expect(report.tallies.find((t) => t.entity === "sales_orders")?.inserted).toBe(1);
+    expect(yield* footprint(ids)).toMatchObject({ customers: 0, lines: 0, pallets: 0 });
+    expect(yield* nextValue("sales_order")).toBeLessThanOrEqual(ids.orderNo);
+  });
 
-  it.effect("never overwrites a record made in RL One", () =>
-    Effect.gen(function* () {
-      const ids = yield* makeIds;
-      yield* fixtures.customer(ids.customer, { name: "Made in RL One" });
-      const report = yield* runImport({
-        input: writeSnapshot(ids, { customerName: "From OrderlineBOX" }),
-      });
-      const customers = yield* RpcTest.makeClient(CustomerRpcs);
-      expect((yield* customers.getCustomer({ code: ids.customer as never })).name).toBe(
-        "Made in RL One",
-      );
-      const left = report.warnings.find(
-        (w) => w.category === "Already in RL One, not from an import (left as is)",
-      );
-      expect(left?.examples).toContain(`customer ${ids.customer}`);
+  it("never overwrites a record made in RL One", function* () {
+    const ids = yield* makeIds;
+    yield* fixtures.customer(ids.customer, { name: "Made in RL One" });
+    const report = yield* runImport({
+      input: writeSnapshot(ids, { customerName: "From OrderlineBOX" }),
+    });
+    expect((yield* rpc.getCustomer({ code: ids.customer as never })).name).toBe("Made in RL One");
+    const left = report.warnings.find(
+      (w) => w.category === "Already in RL One, not from an import (left as is)",
+    );
+    expect(left?.examples).toContain(`customer ${ids.customer}`);
 
-      // OrderlineBOX's records are on that account all the same. Its code changed in RL One, the
-      // next import still finds it: no second account under the old code takes them back.
-      const sql = yield* SqlClient.SqlClient;
-      const Codes = Schema.Array(Schema.Struct({ code: Schema.String }));
-      const orderCustomer = sql`
+    // OrderlineBOX's records are on that account all the same. Its code changed in RL One, the
+    // next import still finds it: no second account under the old code takes them back.
+    const Codes = Schema.Array(Schema.Struct({ code: Schema.String }));
+    const orderCustomer = sql`
         SELECT customer_code AS code FROM sales_orders WHERE order_no = ${ids.orderNo}`.pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(Codes)),
+      Effect.flatMap(Schema.decodeUnknownEffect(Codes)),
+      Effect.orDie,
+    );
+    expect(yield* orderCustomer).toEqual([{ code: ids.customer }]);
+    const newCode = zz("N");
+    yield* rpc.renameCustomer({ code: ids.customer as never, newCode: newCode as never });
+    yield* runImport({ input: writeSnapshot(ids, { customerName: "From OrderlineBOX" }) });
+    expect(yield* orderCustomer).toEqual([{ code: newCode }]);
+    expect((yield* rpc.getCustomer({ code: newCode as never })).name).toBe("Made in RL One");
+    yield* rpc.getCustomer({ code: ids.customer as never }).pipe(refusedAs("CustomerNotFound"));
+  });
+
+  it("finds an account again after its code was changed in RL One", function* () {
+    const ids = yield* makeIds;
+    const input = writeSnapshot(ids);
+    yield* runImport({ input });
+    const before = yield* footprint(ids);
+    const count = (query: Effect.Effect<ReadonlyArray<unknown>, unknown>) =>
+      query.pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(Count)),
+        Effect.map((r) => r[0]!.n),
         Effect.orDie,
       );
-      expect(yield* orderCustomer).toEqual([{ code: ids.customer }]);
-      const newCode = zz("N");
-      yield* customers.renameCustomer({ code: ids.customer as never, newCode: newCode as never });
-      yield* runImport({ input: writeSnapshot(ids, { customerName: "From OrderlineBOX" }) });
-      expect(yield* orderCustomer).toEqual([{ code: newCode }]);
-      expect((yield* customers.getCustomer({ code: newCode as never })).name).toBe(
-        "Made in RL One",
-      );
-      expect(
-        (yield* customers.getCustomer({ code: ids.customer as never }).pipe(Effect.flip))._tag,
-      ).toBe("CustomerNotFound");
-    }),
-  );
-
-  it.effect("finds an account again after its code was changed in RL One", () =>
-    Effect.gen(function* () {
-      const ids = yield* makeIds;
-      const input = writeSnapshot(ids);
-      yield* runImport({ input });
-      const before = yield* footprint(ids);
-      const sql = yield* SqlClient.SqlClient;
-      const count = (query: Effect.Effect<ReadonlyArray<unknown>, unknown>) =>
-        query.pipe(
-          Effect.flatMap(Schema.decodeUnknownEffect(Count)),
-          Effect.map((r) => r[0]!.n),
-          Effect.orDie,
-        );
-      const supplierRows = (code: string) =>
-        Effect.all({
-          suppliers: count(sql`SELECT count(*)::int AS n FROM suppliers WHERE code = ${code}`),
-          contacts: count(
-            sql`SELECT count(*)::int AS n FROM supplier_contacts WHERE supplier_code = ${code}`,
-          ),
-          orders: count(
-            sql`SELECT count(*)::int AS n FROM purchase_orders WHERE supplier_code = ${code}`,
-          ),
-        });
-      const supplierBefore = yield* supplierRows(ids.supplier);
-      expect(supplierBefore.suppliers).toBe(1);
-      expect(supplierBefore.orders).toBeGreaterThan(0);
-
-      // Staff correct both codes in RL One; OrderlineBOX goes on sending the old ones.
-      const customers = yield* RpcTest.makeClient(CustomerRpcs);
-      const suppliers = yield* RpcTest.makeClient(SupplierRpcs);
-      const renamed = { ...ids, customer: zz("N"), supplier: zz("W") };
-      yield* customers.renameCustomer({
-        code: ids.customer as never,
-        newCode: renamed.customer as never,
+    const supplierRows = (code: string) =>
+      Effect.all({
+        suppliers: count(sql`SELECT count(*)::int AS n FROM suppliers WHERE code = ${code}`),
+        contacts: count(
+          sql`SELECT count(*)::int AS n FROM supplier_contacts WHERE supplier_code = ${code}`,
+        ),
+        orders: count(
+          sql`SELECT count(*)::int AS n FROM purchase_orders WHERE supplier_code = ${code}`,
+        ),
       });
-      yield* suppliers.renameSupplier({
-        code: ids.supplier as never,
-        newCode: renamed.supplier as never,
-      });
+    const supplierBefore = yield* supplierRows(ids.supplier);
+    expect(supplierBefore.suppliers).toBe(1);
+    expect(supplierBefore.orders).toBeGreaterThan(0);
 
-      const again = yield* runImport({ input: writeSnapshot(ids, { customerName: "ZZ Renamed" }) });
-      expect(refused(again)).toEqual([]);
-      // Still one account each, under the new code, with nothing added to it or left behind.
-      expect(yield* footprint(renamed)).toEqual(before);
-      expect(yield* footprint(ids)).toMatchObject({ customers: 1, contacts: 1, crmTasks: 0 });
-      expect(yield* supplierRows(renamed.supplier)).toEqual(supplierBefore);
-      expect(yield* supplierRows(ids.supplier)).toEqual({ suppliers: 0, contacts: 0, orders: 0 });
-      const inserted = (entity: string) =>
-        again.tallies.find((t) => t.entity === entity)?.inserted ?? 0;
-      for (const entity of ["customers", "suppliers", "contacts", "supplier_contacts"])
-        expect(inserted(entity)).toBe(0);
-      // The old system's details still reach the renamed account, and its records stay on it.
-      expect((yield* customers.getCustomer({ code: renamed.customer as never })).name).toBe(
-        "ZZ Renamed",
-      );
-      const Codes = Schema.Array(Schema.Struct({ code: Schema.String }));
-      const order = yield* sql`
+    // Staff correct both codes in RL One; OrderlineBOX goes on sending the old ones.
+    const renamed = { ...ids, customer: zz("N"), supplier: zz("W") };
+    yield* rpc.renameCustomer({
+      code: ids.customer as never,
+      newCode: renamed.customer as never,
+    });
+    yield* rpc.renameSupplier({
+      code: ids.supplier as never,
+      newCode: renamed.supplier as never,
+    });
+
+    const again = yield* runImport({ input: writeSnapshot(ids, { customerName: "ZZ Renamed" }) });
+    expect(refused(again)).toEqual([]);
+    // Still one account each, under the new code, with nothing added to it or left behind.
+    expect(yield* footprint(renamed)).toEqual(before);
+    expect(yield* footprint(ids)).toMatchObject({ customers: 1, contacts: 1, crmTasks: 0 });
+    expect(yield* supplierRows(renamed.supplier)).toEqual(supplierBefore);
+    expect(yield* supplierRows(ids.supplier)).toEqual({ suppliers: 0, contacts: 0, orders: 0 });
+    const inserted = (entity: string) =>
+      again.tallies.find((t) => t.entity === entity)?.inserted ?? 0;
+    for (const entity of ["customers", "suppliers", "contacts", "supplier_contacts"])
+      expect(inserted(entity)).toBe(0);
+    // The old system's details still reach the renamed account, and its records stay on it.
+    expect((yield* rpc.getCustomer({ code: renamed.customer as never })).name).toBe("ZZ Renamed");
+    const Codes = Schema.Array(Schema.Struct({ code: Schema.String }));
+    const order = yield* sql`
         SELECT customer_code AS code FROM sales_orders WHERE order_no = ${ids.orderNo}`.pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(Codes)),
-        Effect.orDie,
+      Effect.flatMap(Schema.decodeUnknownEffect(Codes)),
+      Effect.orDie,
+    );
+    expect(order).toEqual([{ code: renamed.customer }]);
+    const renames = again.warnings.find(
+      (w) => w.category === "Accounts renamed in RL One (imported under their new code)",
+    );
+    expect(renames?.examples).toEqual(
+      expect.arrayContaining([
+        `customer ${ids.customer} -> ${renamed.customer}`,
+        `supplier ${ids.supplier} -> ${renamed.supplier}`,
+      ]),
+    );
+
+    // Renamed once more, the first code still leads to the account; renamed back, it is its own.
+    const third = { ...ids, customer: zz("N") };
+    yield* rpc.renameCustomer({
+      code: renamed.customer as never,
+      newCode: third.customer as never,
+    });
+    yield* runImport({ input });
+    expect(yield* footprint(third)).toEqual(before);
+    expect((yield* footprint(renamed)).customers).toBe(1);
+    yield* rpc.renameCustomer({
+      code: third.customer as never,
+      newCode: ids.customer as never,
+    });
+    yield* runImport({ input });
+    expect(yield* footprint(ids)).toEqual(before);
+    expect((yield* footprint(third)).customers).toBe(1);
+
+    // A prospect RL One made a customer, under a new code, stays that customer: OrderlineBOX
+    // goes on sending it as a prospect under the old code.
+    const converted = zz("C");
+    yield* rpc.convertProspect({
+      code: ids.prospect as never,
+      newCode: converted as never,
+      overrideMissingChecks: true,
+      taxCode: ids.tax as never,
+    });
+    const afterConvert = yield* runImport({ input });
+    expect(refused(afterConvert)).toEqual([]);
+    const account = yield* rpc.getCustomer({ code: converted as never });
+    expect([account.accountType, account.taxCode]).toEqual(["customer", ids.tax]);
+    expect(
+      yield* count(sql`SELECT count(*)::int AS n FROM customers WHERE code = ${ids.prospect}`),
+    ).toBe(0);
+    expect(
+      afterConvert.warnings.find(
+        (w) => w.category === "Prospects made customers in RL One (left as customers)",
+      )?.examples,
+    ).toContain(`prospect ${ids.prospect}`);
+  });
+
+  it("reads the archive stages and checks the load against OrderlineBOX's reports", function* () {
+    const ids = yield* makeIds;
+    const input = writeSnapshot(ids);
+    const put = (stage: string, key: string, data: unknown) => {
+      NodeFs.mkdirSync(NodePath.join(input, stage), { recursive: true });
+      NodeFs.writeFileSync(
+        NodePath.join(input, stage, `${key}.json`),
+        JSON.stringify({ key, fetched_at: "", complete: true, data }),
       );
-      expect(order).toEqual([{ code: renamed.customer }]);
-      const renames = again.warnings.find(
-        (w) => w.category === "Accounts renamed in RL One (imported under their new code)",
-      );
-      expect(renames?.examples).toEqual(
-        expect.arrayContaining([
-          `customer ${ids.customer} -> ${renamed.customer}`,
-          `supplier ${ids.supplier} -> ${renamed.supplier}`,
-        ]),
-      );
+    };
+    const part = `${ids.specNo}.001`;
+    const hashed = zz("H");
+    const missingPo = ids.boardPo + 1;
 
-      // Renamed once more, the first code still leads to the account; renamed back, it is its own.
-      const third = { ...ids, customer: zz("N") };
-      yield* customers.renameCustomer({
-        code: renamed.customer as never,
-        newCode: third.customer as never,
-      });
-      yield* runImport({ input });
-      expect(yield* footprint(third)).toEqual(before);
-      expect((yield* footprint(renamed)).customers).toBe(1);
-      yield* customers.renameCustomer({
-        code: third.customer as never,
-        newCode: ids.customer as never,
-      });
-      yield* runImport({ input });
-      expect(yield* footprint(ids)).toEqual(before);
-      expect((yield* footprint(third)).customers).toBe(1);
+    // Line 2 closed short: 100 of 500 despatched, so the order screen shows no due date
+    // while the order list still does.
+    put("sales_orders", String(ids.orderNo), {
+      sales_order: String(ids.orderNo),
+      customer: ids.customer,
+      order_date: "2033-01-02",
+      delivery_address_no: 1,
+      lines: [
+        {
+          line: 1,
+          part_no: part,
+          quantity: 1000,
+          despatched_qty: 400,
+          price: 1.5,
+          price_per: 1,
+          due_date: "2033-02-01",
+          routing: ids.machine,
+        },
+        {
+          line: 2,
+          part_no: part,
+          quantity: 500,
+          despatched_qty: 100,
+          price: 2,
+          price_per: 1,
+          due_date: null,
+          routing: ids.machine,
+        },
+      ],
+    });
+    put("lists", "orders-by-date", {
+      rows: [
+        { order_item: `${ids.orderNo}/01`, due_date: "2033-02-01" },
+        { order_item: `${ids.orderNo}/02`, due_date: "2033-02-15" },
+      ],
+    });
+    // An account code RL One can't hold as it is.
+    put("customers", `_${hashed}`, { code: `#${hashed}`, name: "ZZ Hashed Code Ltd" });
+    // A board sheet with no stock now, and a part's minimum stock.
+    put("stock_history", `board-${ids.grade}-0640x0768`, {
+      part_no: `${ids.grade}-0640x0768`,
+      kind: "board",
+      unit_cost: 1,
+      pallets: [],
+      movements: [{ date: "2033-01-01", quantity: -10 }],
+    });
+    put("other_reports", "customer-stock-status", {
+      rows: [{ spec_ref: part, min_stock: "250" }],
+    });
+    put("other_reports", "material-wip-valuation", { filename: "x.pdf", pdf_base64: "JVBERi0=" });
+    // Stages RL One has no table for.
+    put("trips", "list-delivery", { kind: "delivery", trips: [] });
+    put("quality", "00000001", { report_no: "1", customer: ids.customer });
+    // OrderlineBOX's own view: what is open, in stock and awaiting print.
+    put("other_reports", "outstanding-orders-by-customer", {
+      rows: [{ order: String(ids.orderNo), item: "1", quantity: "600", value: "900.00" }],
+    });
+    put("other_reports", "outstanding-purchase-orders", {
+      rows: [
+        // 250 per 1000 ft² of a 48 x 80 sheet is 6.6667 each, printed cut to the cent.
+        {
+          p_order: String(ids.boardPo),
+          product: `${ids.grade}-0768x1280`,
+          out_qty: "400",
+          price_per: "6.66/EAC",
+        },
+        {
+          p_order: String(ids.sundryPo),
+          product: "ZZ tape",
+          out_qty: "10",
+          price_per: "5.00/EAC",
+        },
+      ],
+    });
+    put("lists", "stock", {
+      rows: [
+        { part_no: part, kind: "finished", stock: 500 },
+        { part_no: `${ids.grade}-48.0000 x80.0000`, kind: "material", stock: 600 },
+      ],
+    });
+    put("account_history", `orders-by-customer_${ids.customer}`, {
+      rows: [
+        {
+          sales_order: String(ids.orderNo),
+          order_item: `${ids.orderNo}/01`,
+          purchase_order: String(missingPo),
+        },
+      ],
+    });
 
-      // A prospect RL One made a customer, under a new code, stays that customer: OrderlineBOX
-      // goes on sending it as a prospect under the old code.
-      const converted = zz("C");
-      yield* customers.convertProspect({
-        code: ids.prospect as never,
-        newCode: converted as never,
-        overrideMissingChecks: true,
-        taxCode: ids.tax as never,
-      });
-      const afterConvert = yield* runImport({ input });
-      expect(refused(afterConvert)).toEqual([]);
-      const account = yield* customers.getCustomer({ code: converted as never });
-      expect([account.accountType, account.taxCode]).toEqual(["customer", ids.tax]);
-      expect(
-        yield* count(sql`SELECT count(*)::int AS n FROM customers WHERE code = ${ids.prospect}`),
-      ).toBe(0);
-      expect(
-        afterConvert.warnings.find(
-          (w) => w.category === "Prospects made customers in RL One (left as customers)",
-        )?.examples,
-      ).toContain(`prospect ${ids.prospect}`);
-    }),
-  );
+    const report = yield* runImport({ input });
+    expect(refused(report)).toEqual([]);
 
-  it.effect("reads the archive stages and checks the load against OrderlineBOX's reports", () =>
-    Effect.gen(function* () {
-      const ids = yield* makeIds;
-      const input = writeSnapshot(ids);
-      const put = (stage: string, key: string, data: unknown) => {
-        NodeFs.mkdirSync(NodePath.join(input, stage), { recursive: true });
-        NodeFs.writeFileSync(
-          NodePath.join(input, stage, `${key}.json`),
-          JSON.stringify({ key, fetched_at: "", complete: true, data }),
-        );
-      };
-      const part = `${ids.specNo}.001`;
-      const hashed = zz("H");
-      const missingPo = ids.boardPo + 1;
-
-      // Line 2 closed short: 100 of 500 despatched, so the order screen shows no due date
-      // while the order list still does.
-      put("sales_orders", String(ids.orderNo), {
-        sales_order: String(ids.orderNo),
-        customer: ids.customer,
-        order_date: "2033-01-02",
-        delivery_address_no: 1,
-        lines: [
-          {
-            line: 1,
-            part_no: part,
-            quantity: 1000,
-            despatched_qty: 400,
-            price: 1.5,
-            price_per: 1,
-            due_date: "2033-02-01",
-            routing: ids.machine,
-          },
-          {
-            line: 2,
-            part_no: part,
-            quantity: 500,
-            despatched_qty: 100,
-            price: 2,
-            price_per: 1,
-            due_date: null,
-            routing: ids.machine,
-          },
-        ],
-      });
-      put("lists", "orders-by-date", {
-        rows: [
-          { order_item: `${ids.orderNo}/01`, due_date: "2033-02-01" },
-          { order_item: `${ids.orderNo}/02`, due_date: "2033-02-15" },
-        ],
-      });
-      // An account code RL One can't hold as it is.
-      put("customers", `_${hashed}`, { code: `#${hashed}`, name: "ZZ Hashed Code Ltd" });
-      // A board sheet with no stock now, and a part's minimum stock.
-      put("stock_history", `board-${ids.grade}-0640x0768`, {
-        part_no: `${ids.grade}-0640x0768`,
-        kind: "board",
-        unit_cost: 1,
-        pallets: [],
-        movements: [{ date: "2033-01-01", quantity: -10 }],
-      });
-      put("other_reports", "customer-stock-status", {
-        rows: [{ spec_ref: part, min_stock: "250" }],
-      });
-      put("other_reports", "material-wip-valuation", { filename: "x.pdf", pdf_base64: "JVBERi0=" });
-      // Stages RL One has no table for.
-      put("trips", "list-delivery", { kind: "delivery", trips: [] });
-      put("quality", "00000001", { report_no: "1", customer: ids.customer });
-      // OrderlineBOX's own view: what is open, in stock and awaiting print.
-      put("other_reports", "outstanding-orders-by-customer", {
-        rows: [{ order: String(ids.orderNo), item: "1", quantity: "600", value: "900.00" }],
-      });
-      put("other_reports", "outstanding-purchase-orders", {
-        rows: [
-          // 250 per 1000 ft² of a 48 x 80 sheet is 6.6667 each, printed cut to the cent.
-          {
-            p_order: String(ids.boardPo),
-            product: `${ids.grade}-0768x1280`,
-            out_qty: "400",
-            price_per: "6.66/EAC",
-          },
-          {
-            p_order: String(ids.sundryPo),
-            product: "ZZ tape",
-            out_qty: "10",
-            price_per: "5.00/EAC",
-          },
-        ],
-      });
-      put("lists", "stock", {
-        rows: [
-          { part_no: part, kind: "finished", stock: 500 },
-          { part_no: `${ids.grade}-48.0000 x80.0000`, kind: "material", stock: 600 },
-        ],
-      });
-      put("account_history", `orders-by-customer_${ids.customer}`, {
-        rows: [
-          {
-            sales_order: String(ids.orderNo),
-            order_item: `${ids.orderNo}/01`,
-            purchase_order: String(missingPo),
-          },
-        ],
-      });
-
-      const report = yield* runImport({ input });
-      expect(refused(report)).toEqual([]);
-
-      const sql = yield* SqlClient.SqlClient;
-      const Line = Schema.Array(
-        Schema.Struct({ line_no: Schema.Int, status: Schema.String, due: Schema.String }),
-      );
-      const lines = yield* sql`
+    const Line = Schema.Array(
+      Schema.Struct({ line_no: Schema.Int, status: Schema.String, due: Schema.String }),
+    );
+    const lines = yield* sql`
         SELECT line_no, status, due_on::text AS due FROM sales_order_lines
         WHERE order_no = ${ids.orderNo} ORDER BY line_no`.pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(Line)),
-        Effect.orDie,
-      );
-      expect(lines).toEqual([
-        { line_no: 1, status: "open", due: "2033-02-01" },
-        { line_no: 2, status: "complete", due: "2033-02-15" },
-      ]);
+      Effect.flatMap(Schema.decodeUnknownEffect(Line)),
+      Effect.orDie,
+    );
+    expect(lines).toEqual([
+      { line_no: 1, status: "open", due: "2033-02-01" },
+      { line_no: 2, status: "complete", due: "2033-02-15" },
+    ]);
 
-      const customers = yield* RpcTest.makeClient(CustomerRpcs);
-      expect((yield* customers.getCustomer({ code: hashed as never })).name).toBe(
-        "ZZ Hashed Code Ltd",
-      );
-      expect(
-        report.warnings.find((w) => w.category === "Account codes changed to fit RL One")?.examples,
-      ).toContain(`customer #${hashed} -> ${hashed}`);
+    expect((yield* rpc.getCustomer({ code: hashed as never })).name).toBe("ZZ Hashed Code Ltd");
+    expect(
+      report.warnings.find((w) => w.category === "Account codes changed to fit RL One")?.examples,
+    ).toContain(`customer #${hashed} -> ${hashed}`);
 
-      const Part = Schema.Array(
-        Schema.Struct({ part_no: Schema.String, min_stock: Schema.Number }),
-      );
-      const parts = yield* sql`
+    const Part = Schema.Array(Schema.Struct({ part_no: Schema.String, min_stock: Schema.Number }));
+    const parts = yield* sql`
         SELECT part_no, min_stock::float8 AS min_stock FROM parts
         WHERE part_no IN (${ids.itemNo}, ${`${ids.grade}-0640x0768`}) ORDER BY min_stock DESC`.pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(Part)),
-        Effect.orDie,
-      );
-      expect(parts).toEqual([
-        { part_no: ids.itemNo, min_stock: 250 },
-        { part_no: `${ids.grade}-0640x0768`, min_stock: 0 },
-      ]);
+      Effect.flatMap(Schema.decodeUnknownEffect(Part)),
+      Effect.orDie,
+    );
+    expect(parts).toEqual([
+      { part_no: ids.itemNo, min_stock: 250 },
+      { part_no: `${ids.grade}-0640x0768`, min_stock: 0 },
+    ]);
 
-      expect(report.snapshot.archiveOnly).toEqual(
-        expect.arrayContaining([
-          { stage: "trips", records: 1 },
-          { stage: "quality", records: 1 },
-        ]),
-      );
-      expect(report.snapshot.invalidRecords).toEqual([]);
+    expect(report.snapshot.archiveOnly).toEqual(
+      expect.arrayContaining([
+        { stage: "trips", records: 1 },
+        { stage: "quality", records: 1 },
+      ]),
+    );
+    expect(report.snapshot.invalidRecords).toEqual([]);
 
-      const checked = (label: string) => report.reconciliation.find((r) => r.label === label);
-      expect(checked("Open order lines")).toMatchObject({ orderline: 1, rlOne: 1, differences: 0 });
-      expect(checked("Open order value")).toMatchObject({
-        orderline: 900,
-        rlOne: 900,
-        differences: 0,
-      });
-      expect(checked("Open purchase orders")).toMatchObject({
-        orderline: 2,
-        rlOne: 2,
-        differences: 0,
-      });
-      expect(checked("Open purchase order value")?.differences).toBe(0);
-      expect(checked("Stock (units, all parts)")).toMatchObject({
-        orderline: 1100,
-        rlOne: 1100,
-        differences: 0,
-      });
-      expect(checked("Invoices awaiting print")).toMatchObject({
-        orderline: 1,
-        rlOne: 1,
-        differences: 0,
-      });
-      expect(checked("Customers and prospects")).toMatchObject({
-        orderline: 3,
-        rlOne: 3,
-        differences: 0,
-      });
-      expect(checked("POs named on order lines")?.examples).toEqual([
-        `PO ${missingPo} not read (named on ${ids.orderNo}/01)`,
-      ]);
-    }),
-  );
+    const checked = (label: string) => report.reconciliation.find((r) => r.label === label);
+    expect(checked("Open order lines")).toMatchObject({ orderline: 1, rlOne: 1, differences: 0 });
+    expect(checked("Open order value")).toMatchObject({
+      orderline: 900,
+      rlOne: 900,
+      differences: 0,
+    });
+    expect(checked("Open purchase orders")).toMatchObject({
+      orderline: 2,
+      rlOne: 2,
+      differences: 0,
+    });
+    expect(checked("Open purchase order value")?.differences).toBe(0);
+    expect(checked("Stock (units, all parts)")).toMatchObject({
+      orderline: 1100,
+      rlOne: 1100,
+      differences: 0,
+    });
+    expect(checked("Invoices awaiting print")).toMatchObject({
+      orderline: 1,
+      rlOne: 1,
+      differences: 0,
+    });
+    expect(checked("Customers and prospects")).toMatchObject({
+      orderline: 3,
+      rlOne: 3,
+      differences: 0,
+    });
+    expect(checked("POs named on order lines")?.examples).toEqual([
+      `PO ${missingPo} not read (named on ${ids.orderNo}/01)`,
+    ]);
+  });
 
-  it.effect("refuses a snapshot whose extraction did not finish", () =>
-    Effect.gen(function* () {
-      const ids = yield* makeIds;
-      const error = yield* runImport({ input: writeSnapshot(ids, { complete: false }) }).pipe(
-        Effect.flip,
-      );
-      expect(error._tag).toBe("OrderlineImportError");
-    }),
-  );
+  it("refuses a snapshot whose extraction did not finish", function* () {
+    const ids = yield* makeIds;
+    yield* runImport({ input: writeSnapshot(ids, { complete: false }) }).pipe(
+      refusedAs("OrderlineImportError"),
+    );
+  });
 });

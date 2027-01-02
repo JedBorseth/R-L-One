@@ -1,12 +1,9 @@
-import { expect, layer } from "@effect/vitest";
-import { PurchaseInvoiceRpcs, PurchasingRpcs, priceUnitOf } from "@rl-one/domain";
-import * as Effect from "effect/Effect";
+import { expect } from "@effect/vitest";
+import { priceUnitOf } from "@rl-one/domain";
 import * as Layer from "effect/Layer";
-import { RpcTest } from "effect/rpc";
-import * as SqlClient from "effect/sql/SqlClient";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { PurchaseInvoiceHandlers } from "../src/purchasing/invoiceHandlers.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
 
 /**
  * What a purchase line is worth in each unit a PO offers, from the PO to the stock and the
@@ -47,58 +44,51 @@ layer(testLayer(Layer.mergeAll(PurchasingHandlers, PurchaseInvoiceHandlers)))(
   "purchase units",
   (it) => {
     for (const [unit, unitType, perValue, value] of UNITS) {
-      it.effect(`values 5 ${unit} at $900`, () =>
-        Effect.gen(function* () {
-          const sql = yield* SqlClient.SqlClient;
-          const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
-          const invoices = yield* RpcTest.makeClient(PurchaseInvoiceRpcs);
-          const code = zz(unit);
-          yield* sql`
+      it(`values 5 ${unit} at $900`, function* () {
+        const code = zz(unit);
+        yield* sql`
             INSERT INTO reference_codes (kind, code, description, attributes)
             VALUES ('unit', ${code}, ${`ZZ ${code}`}, ${JSON.stringify({ unitType, perValue })}::jsonb)
           `;
-          // The screens work a value out for themselves, by the same rule.
-          const [rule] = yield* sql<{ per: number }>`SELECT unit_per(${code})::float8 AS per`;
-          expect(priceUnitOf({ code, attributes: { unitType, perValue } }).perValue).toBe(
-            rule!.per,
-          );
+        // The screens work a value out for themselves, by the same rule.
+        const [rule] = yield* sql<{ per: number }>`SELECT unit_per(${code})::float8 AS per`;
+        expect(priceUnitOf({ code, attributes: { unitType, perValue } }).perValue).toBe(rule!.per);
 
-          const supplierCode = yield* fixtures.supplier();
-          const [part] = yield* sql<{ id: number }>`
+        const supplierCode = yield* fixtures.supplier();
+        const [part] = yield* sql<{ id: number }>`
             INSERT INTO parts (part_no, kind, description, unit_code)
             VALUES (${zz("U")}, 'other', 'ZZ goods', ${code}) RETURNING id
           `;
-          const partId = part!.id;
-          const po = yield* purchasing.createPurchaseOrder({
-            type: "sundry",
-            supplierCode,
-            lines: [{ partId, description: "ZZ goods", quantity: 5, unitCode: code, price: 900 }],
-          });
-          expect(po.lines[0]!.value).toBe(value);
-          expect(po.totalValue).toBe(value);
+        const partId = part!.id;
+        const po = yield* rpc.createPurchaseOrder({
+          type: "sundry",
+          supplierCode,
+          lines: [{ partId, description: "ZZ goods", quantity: 5, unitCode: code, price: 900 }],
+        });
+        expect(po.lines[0]!.value).toBe(value);
+        expect(po.totalValue).toBe(value);
 
-          yield* purchasing.receiveGoods({
-            poNo: po.poNo,
-            lines: [{ poLineId: po.lines[0]!.id, quantity: 5, pallets: [{ quantity: 5 }] }],
-          });
-          const [inStock] = yield* sql<{ value: number }>`
+        yield* rpc.receiveGoods({
+          poNo: po.poNo,
+          lines: [{ poLineId: po.lines[0]!.id, quantity: 5, pallets: [{ quantity: 5 }] }],
+        });
+        const [inStock] = yield* sql<{ value: number }>`
             SELECT round(sum(quantity * unit_cost), 2)::float8 AS value FROM pallets WHERE part_id = ${partId}
           `;
-          expect(inStock!.value).toBe(value);
-          const [book] = yield* purchasing.listPurchaseOrderLines({ supplierCode });
-          expect(book!.receivedValue).toBe(value);
-          const [toMatch] = yield* invoices.listUnallocatedReceipts({ supplierCode });
-          expect(toMatch!.unallocatedValue).toBe(value);
-          expect(toMatch!.unitCost).toBeCloseTo(value / 5, 8);
+        expect(inStock!.value).toBe(value);
+        const [book] = yield* rpc.listPurchaseOrderLines({ supplierCode });
+        expect(book!.receivedValue).toBe(value);
+        const [toMatch] = yield* rpc.listUnallocatedReceipts({ supplierCode });
+        expect(toMatch!.unallocatedValue).toBe(value);
+        expect(toMatch!.unitCost).toBeCloseTo(value / 5, 8);
 
-          // What a supplier charge is shared out by.
-          const [share] = yield* sql<{ value: number }>`
+        // What a supplier charge is shared out by.
+        const [share] = yield* sql<{ value: number }>`
             SELECT purchase_line_value(l)::float8 AS value FROM purchase_order_lines l
             WHERE l.po_no = ${po.poNo}
           `;
-          expect(share!.value).toBe(value);
-        }),
-      );
+        expect(share!.value).toBe(value);
+      });
     }
   },
 );

@@ -1,14 +1,12 @@
-import { expect, layer } from "@effect/vitest";
-import { DespatchRpcs, type InvoiceDetail, InvoiceRpcs, roundLinePrice } from "@rl-one/domain";
+import { expect } from "@effect/vitest";
+import { type InvoiceDetail, roundLinePrice } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
-import * as SqlClient from "effect/sql/SqlClient";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
 
 /**
  * What holds of the money on every invoice, for any lines, prices, price units, tax codes, part
@@ -97,9 +95,8 @@ const expectAddsUp = (invoice: InvoiceDetail) => {
 /** Enters `lines` on a manual invoice, each at a tax code of its own, and credits it in full. */
 const expectManualInvoice = (lines: typeof Lines.Type, credits: typeof Credits.Type) =>
   Effect.gen(function* () {
-    const client = yield* RpcTest.makeClient(InvoiceRpcs);
     const customerCode = yield* fixtures.customer();
-    const invoice = yield* client.createManualInvoice({
+    const invoice = yield* rpc.createManualInvoice({
       customerCode,
       lines: yield* Effect.forEach(lines, (l) =>
         Effect.map(taxCode(TAXES[l.tax]!), (code) => ({
@@ -123,8 +120,7 @@ const expectManualInvoice = (lines: typeof Lines.Type, credits: typeof Credits.T
 /** Issues an invoice and credits all of it, a part at a time; the credits come to all of it. */
 const expectNetsToNothing = (invoice: InvoiceDetail, credits: typeof Credits.Type) =>
   Effect.gen(function* () {
-    const client = yield* RpcTest.makeClient(InvoiceRpcs);
-    yield* client.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
+    yield* rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
     const left = invoice.lines.map((l) => ({
       id: l.id,
       quantity: l.quantity,
@@ -144,7 +140,7 @@ const expectNetsToNothing = (invoice: InvoiceDetail, credits: typeof Credits.Typ
         return goods > 0 ? [{ invoiceLineId: l.id, quantity: 1, price }] : [];
       });
       if (lines.length === 0) continue;
-      const note = yield* client.createCreditNote({
+      const note = yield* rpc.createCreditNote({
         invoiceNo: invoice.invoiceNo,
         narrative: "ZZ credit",
         goodsBack: "not_returned",
@@ -172,26 +168,24 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))(
       { timeout: 60_000, arbitrary: { runs: 25, seed: SEED } },
     );
 
-    it.effect("four codes that share GST and PST leave both odd cents on the largest line", () =>
-      Effect.gen(function* () {
-        const lot = (tenThousandths: number) =>
-          ({ quantity: 1, tenThousandths, unit: "LOT", tax: 3 }) as const;
-        const invoice = yield* expectManualInvoice(
-          [lot(2_420_845), lot(260_745), lot(559_631), lot(1_265_110)],
-          {
-            parts: [
-              { by: "price", percent: 97 },
-              { by: "quantity", percent: 60 },
-            ],
-            rest: "quantity",
-          },
-        );
-        // GST 22.53 and PST 31.54 on 450.64. Rounded code by code the PST is 31.56: 2 cents too many.
-        expect(invoice).toMatchObject({ goodsTotal: 450.64, taxTotal: 54.07 });
-        // 242.09 at 12% is 29.0508: its GST 12.10 and PST 16.95, less the 2 cents.
-        expect(invoice.lines.map((l) => l.taxValue)).toEqual([29.03, 3.13, 6.72, 15.19]);
-      }),
-    );
+    it("four codes that share GST and PST leave both odd cents on the largest line", function* () {
+      const lot = (tenThousandths: number) =>
+        ({ quantity: 1, tenThousandths, unit: "LOT", tax: 3 }) as const;
+      const invoice = yield* expectManualInvoice(
+        [lot(2_420_845), lot(260_745), lot(559_631), lot(1_265_110)],
+        {
+          parts: [
+            { by: "price", percent: 97 },
+            { by: "quantity", percent: 60 },
+          ],
+          rest: "quantity",
+        },
+      );
+      // GST 22.53 and PST 31.54 on 450.64. Rounded code by code the PST is 31.56: 2 cents too many.
+      expect(invoice).toMatchObject({ goodsTotal: 450.64, taxTotal: 54.07 });
+      // 242.09 at 12% is 29.0508: its GST 12.10 and PST 16.95, less the 2 cents.
+      expect(invoice.lines.map((l) => l.taxValue)).toEqual([29.03, 3.13, 6.72, 15.19]);
+    });
 
     it.effect.prop(
       "an order shipped in parts is billed for what it comes to, once",
@@ -203,9 +197,6 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))(
       },
       ({ lines, percents, tax, credits }) =>
         Effect.gen(function* () {
-          const sql = yield* SqlClient.SqlClient;
-          const despatches = yield* RpcTest.makeClient(DespatchRpcs);
-          const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
           const customerCode = yield* fixtures.customer(zz("C"), {
             taxCode: yield* taxCode(TAXES[tax]!),
           });
@@ -242,8 +233,8 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))(
               return quantity > 0 ? [{ salesOrderLineId: l.id, quantity }] : [];
             });
             if (shipped.length === 0) continue;
-            const note = yield* despatches.createDespatch({ customerCode, lines: shipped });
-            const invoice = yield* invoices.getInvoice({ invoiceNo: note.invoiceNo! });
+            const note = yield* rpc.createDespatch({ customerCode, lines: shipped });
+            const invoice = yield* rpc.getInvoice({ invoiceNo: note.invoiceNo! });
             expectAddsUp(invoice);
             for (const line of invoice.lines) {
               order.find((l) => l.id === line.salesOrderLineId)!.billed += line.goodsValue!;

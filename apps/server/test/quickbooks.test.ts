@@ -1,18 +1,15 @@
-import { expect, layer } from "@effect/vitest";
-import { QuickBooksRpcs } from "@rl-one/domain";
+import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
-import * as SqlClient from "effect/sql/SqlClient";
 import { QuickBooksHandlersOver } from "../src/quickbooks/handlers.ts";
 import { INTUIT_REVOKE_URL, INTUIT_TOKEN_URL, Intuit } from "../src/quickbooks/Intuit.ts";
 import { QuickBooksApp, type QuickBooksAppKeys } from "../src/quickbooks/QuickBooksApp.ts";
 import { QuickBooksRepo } from "../src/quickbooks/QuickBooksRepo.ts";
 import { decryptToken, encryptToken } from "../src/quickbooks/TokenCipher.ts";
-import { asRoles, rolledBack, testLayer } from "./support.ts";
+import { asRoles, layer, refusedAs, rolledBack, rpc, sql, testLayer } from "./support.ts";
 
 /**
  * The QuickBooks Online connection (docs/quickbooks.md), against a stand-in for Intuit's
@@ -121,7 +118,6 @@ const connect = Effect.gen(function* () {
 
 const Row = Schema.Struct({ accessToken: Schema.String, refreshToken: Schema.String });
 const savedTokens = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`
     SELECT access_token AS "accessToken", refresh_token AS "refreshToken"
     FROM quickbooks_connection
@@ -134,7 +130,6 @@ const fresh = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   rolledBack(
     Effect.gen(function* () {
       reset();
-      const sql = yield* SqlClient.SqlClient;
       yield* sql`DELETE FROM quickbooks_connection`;
       return yield* effect;
     }),
@@ -148,23 +143,16 @@ layer(
     ),
   ),
 )("QuickBooks", (it) => {
-  it.effect("says it isn't set up until the deploy has the app's keys", () =>
-    fresh(
-      Effect.gen(function* () {
-        const client = yield* RpcTest.makeClient(QuickBooksRpcs);
-        expect(yield* client.getQuickBooksStatus()).toEqual({
-          configured: false,
-          environment: null,
-          connection: null,
-        });
-        const refused = yield* client
-          .startQuickBooksConnection({ origin: ORIGIN })
-          .pipe(Effect.flip);
-        expect(refused._tag).toBe("ValidationFailed");
-        expect(refused.message).toContain("isn't set up");
-      }),
-    ),
-  );
+  it.within(fresh)("says it isn't set up until the deploy has the app's keys", function* () {
+    expect(yield* rpc.getQuickBooksStatus()).toEqual({
+      configured: false,
+      environment: null,
+      connection: null,
+    });
+    yield* rpc
+      .startQuickBooksConnection({ origin: ORIGIN })
+      .pipe(refusedAs("ValidationFailed", "isn't set up"));
+  });
 
   it.effect("connects through Intuit's approval page and keeps the tokens encrypted", () =>
     fresh(
@@ -233,7 +221,6 @@ layer(
       Effect.gen(function* () {
         yield* connect;
         const repo = yield* QuickBooksRepo;
-        const sql = yield* SqlClient.SqlClient;
 
         const check = yield* repo.check;
         expect(check.customerCount).toBe(42);
@@ -269,7 +256,6 @@ layer(
         const status = yield* repo.status;
         expect(status.connection?.lastError).toContain("connect it again");
 
-        const sql = yield* SqlClient.SqlClient;
         yield* sql`UPDATE quickbooks_connection SET access_token_expires_at = now()`;
         const refused = yield* repo.check.pipe(Effect.flip);
         expect(refused.message).toContain("connect it again");
@@ -281,8 +267,7 @@ layer(
     fresh(
       Effect.gen(function* () {
         yield* connect;
-        const client = yield* RpcTest.makeClient(QuickBooksRpcs);
-        const after = yield* client.disconnectQuickBooks();
+        const after = yield* rpc.disconnectQuickBooks();
         expect(after.connection).toBeNull();
         const [revoke] = sentTo(INTUIT_REVOKE_URL);
         expect(JSON.parse(revoke?.body ?? "{}")).toEqual({ token: `refresh-${intuit.issued}` });
@@ -290,24 +275,18 @@ layer(
     ),
   );
 
-  it.effect("lets only admins connect or disconnect", () =>
-    Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(QuickBooksRpcs);
-      const start = yield* client
-        .startQuickBooksConnection({ origin: ORIGIN })
-        .pipe(asRoles(["accounts"]), Effect.flip);
-      expect(start).toMatchObject({ _tag: "Forbidden", permission: "users.manage" });
-      const status = yield* client.getQuickBooksStatus().pipe(asRoles(["accounts"]));
-      expect(status.configured).toBe(false);
-    }),
-  );
+  it("lets only admins connect or disconnect", function* () {
+    yield* rpc
+      .startQuickBooksConnection({ origin: ORIGIN })
+      .pipe(asRoles(["accounts"]), refusedAs("Forbidden", { permission: "users.manage" }));
+    const status = yield* rpc.getQuickBooksStatus().pipe(asRoles(["accounts"]));
+    expect(status.configured).toBe(false);
+  });
 
-  it.effect("can't read tokens sealed with other keys", () =>
-    Effect.gen(function* () {
-      const sealed = yield* encryptToken(KEYS.clientSecret, "zz-token");
-      expect(yield* decryptToken(KEYS.clientSecret, sealed)).toBe("zz-token");
-      expect(yield* decryptToken(Redacted.make("other"), sealed)).toBeNull();
-      expect(yield* decryptToken(KEYS.clientSecret, "plain")).toBeNull();
-    }),
-  );
+  it("can't read tokens sealed with other keys", function* () {
+    const sealed = yield* encryptToken(KEYS.clientSecret, "zz-token");
+    expect(yield* decryptToken(KEYS.clientSecret, sealed)).toBe("zz-token");
+    expect(yield* decryptToken(Redacted.make("other"), sealed)).toBeNull();
+    expect(yield* decryptToken(KEYS.clientSecret, "plain")).toBeNull();
+  });
 });

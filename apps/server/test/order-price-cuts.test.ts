@@ -1,49 +1,46 @@
-import { expect, layer } from "@effect/vitest";
-import { type CustomerCode, type IsoDate, RlOneRpcs, type StaffUser } from "@rl-one/domain";
+import { expect } from "@effect/vitest";
+import type { CustomerCode, IsoDate, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { RpcTest } from "effect/rpc";
 import { RpcHandlers } from "../src/handlers.ts";
-import { as, fixtures, rolledBack, staffNamed, testLayer } from "./support.ts";
+import { as, fixtures, layer, refusedAs, rpc, staffNamed, testLayer } from "./support.ts";
 
 /** Order line prices typed below the quoted one (docs/sales.md, "A price below the quoted one"). */
 
-const rpc = RpcTest.makeClient(RlOneRpcs);
 const DUE = "2033-03-04" as IsoDate;
 
 /** A rep and the approver of quotes, with a minimum margin, and an item sold at 1.50, costing 1. */
 const setup = (minMarginPct: number) =>
   Effect.gen(function* () {
-    const client = yield* rpc;
     const rep = yield* staffNamed("ZZ Rep", ["sales"]);
     const boss = yield* staffNamed("ZZ Boss", ["sales", "estimating"]);
     const approver = { approvers: [boss.email], autoApproveUnder: 0, minMarginPct };
-    yield* client.updateQuotingSettings({
+    yield* rpc.updateQuotingSettings({
       settings: { approval: { required: "all", ...approver } },
     });
     const customerCode = (yield* fixtures.customer()) as CustomerCode;
     const { specNo } = yield* fixtures.spec(customerCode);
-    return { client, rep, boss, customerCode, line: { specNo, quantity: 1000, dueOn: DUE } };
+    return { client: rpc, rep, boss, customerCode, line: { specNo, quantity: 1000, dueOn: DUE } };
   });
 
 const bell = (user: StaffUser, orderNo: number) =>
   Effect.gen(function* () {
-    const page = yield* (yield* rpc).listNotifications({}).pipe(as(user));
+    const page = yield* rpc.listNotifications({}).pipe(as(user));
     return page.notifications
       .filter((n) => n.recordKind === "salesOrder" && n.recordKey === String(orderNo))
       .map((n) => n.excerpt);
   });
 
 layer(testLayer(RpcHandlers), { timeout: 30_000 })("order line price cuts", (it) => {
-  it.effect("asks why a price is below the quoted one, keeps it and tells the approvers", () =>
-    Effect.gen(function* () {
+  it.rolledBack(
+    "asks why a price is below the quoted one, keeps it and tells the approvers",
+    function* () {
       const { client, rep, boss, customerCode, line } = yield* setup(10);
       const cut = { ...line, price: 1.3 };
       const preview = yield* client.previewOrderLine({ ...cut, versionNo: 1 }).pipe(as(rep));
       expect(preview.priceCut).toEqual({ from: 1.5, needsApproval: null });
       const refused = yield* client
         .enterSalesOrder({ customerCode, lines: [{ ...cut, priceReason: "  " }] })
-        .pipe(as(rep), Effect.flip);
-      expect(refused).toMatchObject({ _tag: "OrderLineRefused", line: 1 });
+        .pipe(as(rep), refusedAs("OrderLineRefused", { line: 1 }));
       expect(refused.message).toContain("Say why the price is below");
 
       const order = yield* client
@@ -69,11 +66,12 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("order line price cuts", (it)
         expect.stringMatching(/^Price cut\. .*\$1\.5 to \$1\.3\. Reason: ZZ matched a rival$/),
       ]);
       expect(yield* bell(rep, order.orderNo)).toEqual([]);
-    }).pipe(rolledBack),
+    },
   );
 
-  it.effect("keeps the quoted price until an approver agrees to one under the minimum margin", () =>
-    Effect.gen(function* () {
+  it.rolledBack(
+    "keeps the quoted price until an approver agrees to one under the minimum margin",
+    function* () {
       const { client, rep, boss, customerCode, line } = yield* setup(20);
       const entered = yield* client
         .enterSalesOrder({
@@ -100,7 +98,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("order line price cuts", (it)
             ...(note === undefined ? {} : { note }),
           })
           .pipe(as(rep));
-      expect((yield* amend(1.05).pipe(Effect.flip))._tag).toBe("ValidationFailed");
+      yield* amend(1.05).pipe(refusedAs("ValidationFailed"));
       const again = yield* amend(1.05, "ZZ lower still");
       expect(again.lines[0]!.price).toBe(1.5);
       expect(again.priceChanges).toMatchObject([{ newPrice: 1.05, reason: "ZZ lower still" }]);
@@ -129,6 +127,6 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("order line price cuts", (it)
         .amendOrderLine({ lineId, priceOption: "set", price: 1, note: "ZZ clearing stock" })
         .pipe(as(boss));
       expect(own.lines[0]!.price).toBe(1);
-    }).pipe(rolledBack),
+    },
   );
 });

@@ -1,15 +1,14 @@
-import { expect, layer } from "@effect/vitest";
-import { type IsoDate, ProductionRpcs, ReferenceRpcs } from "@rl-one/domain";
+import { expect } from "@effect/vitest";
+import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { IMPORT_USER } from "../src/orderline-import/Run.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { ReferenceHandlers } from "../src/reference/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { fixtures, testLayer } from "./support.ts";
+import { fixtures, layer, refusedAs, rpc, sql, testLayer } from "./support.ts";
 
 /**
  * The booking rules from the owner's go-live questionnaire (2026-12-14): downtime and waste
@@ -24,8 +23,6 @@ const decodeIds = Rows(Schema.Struct({ id: Schema.Int }));
 /** A job for 1000 over two machines (m1, then m2); `board` names a stock sheet on its spec. */
 const newJob = (options: { board?: boolean; order?: boolean } = {}) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const client = yield* RpcTest.makeClient(ProductionRpcs);
     const customerCode = yield* fixtures.customer();
     const m1 = yield* fixtures.machine();
     const m2 = yield* fixtures.machine();
@@ -65,17 +62,17 @@ const newJob = (options: { board?: boolean; order?: boolean } = {}) =>
         VALUES (${woNo}, 20, ${m1}, 1000), (${woNo}, 30, ${m2}, 1000)
       `;
     } else {
-      const created = yield* client.createStockWorksOrder({
+      const created = yield* rpc.createStockWorksOrder({
         partId,
         quantity: 1000,
         dueOn: "2033-03-03" as IsoDate,
       });
       woNo = created.woNo;
     }
-    const job = yield* client.getWorksOrder({ woNo });
+    const job = yield* rpc.getWorksOrder({ woNo });
     const op = (code: string) => job.operations.find((o) => o.machineCode === code)!;
     const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
-    return { client, job, woNo, op, m1, m2, partId, board, operatorCode, lineId, orderNo };
+    return { client: rpc, job, woNo, op, m1, m2, partId, board, operatorCode, lineId, orderNo };
   }).pipe(Effect.orDie);
 
 const boardPallet = (partId: number, quantity = 600) =>
@@ -90,457 +87,411 @@ const boardPallet = (partId: number, quantity = 600) =>
   });
 
 layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking rules", (it) => {
-  it.effect("seeds the owner's downtime and waste reasons as editable codes", () =>
-    Effect.gen(function* () {
-      const reference = yield* RpcTest.makeClient(ReferenceRpcs);
-      const downtime = yield* reference.listReferenceCodes({ kind: "downtime_reason" });
-      expect(downtime.slice(0, 3).map((c) => c.description)).toEqual([
-        "Waiting for forklift",
-        "Machine issues",
-        "Other",
-      ]);
-      const waste = yield* reference.listReferenceCodes({ kind: "waste_reason" });
-      expect(waste.slice(0, 4).map((c) => c.description)).toEqual([
-        "Damaged by supplier",
-        "Damaged by R&L",
-        "Set-up",
-        "Other",
-      ]);
-    }),
-  );
+  it("seeds the owner's downtime and waste reasons as editable codes", function* () {
+    const downtime = yield* rpc.listReferenceCodes({ kind: "downtime_reason" });
+    expect(downtime.slice(0, 3).map((c) => c.description)).toEqual([
+      "Waiting for forklift",
+      "Machine issues",
+      "Other",
+    ]);
+    const waste = yield* rpc.listReferenceCodes({ kind: "waste_reason" });
+    expect(waste.slice(0, 4).map((c) => c.description)).toEqual([
+      "Damaged by supplier",
+      "Damaged by R&L",
+      "Set-up",
+      "Other",
+    ]);
+  });
 
-  it.effect("names the operator and takes optional downtime and waste reasons", () =>
-    Effect.gen(function* () {
-      const { client, op, m1, operatorCode } = yield* newJob();
-      const unknown = yield* client
-        .bookProduction({ operationId: op(m1).id, goodQty: 10, operatorCode: "ZZNOBODY" })
-        .pipe(Effect.flip);
-      expect(unknown).toMatchObject({ _tag: "UnknownReference", field: "operatorCode" });
+  it("names the operator and takes optional downtime and waste reasons", function* () {
+    const { client, op, m1, operatorCode } = yield* newJob();
+    yield* client
+      .bookProduction({ operationId: op(m1).id, goodQty: 10, operatorCode: "ZZNOBODY" })
+      .pipe(refusedAs("UnknownReference", { field: "operatorCode" }));
 
-      // Reasons are not always needed.
-      const plain = yield* client.bookProduction({
+    // Reasons are not always needed.
+    const plain = yield* client.bookProduction({
+      operationId: op(m1).id,
+      goodQty: 10,
+      scrapQty: 2,
+      downHours: 0.5,
+      operatorCode,
+    });
+    expect([plain.downtimeReasonCode, plain.wasteReasonCode]).toEqual([null, null]);
+
+    const reasoned = yield* client.bookProduction({
+      operationId: op(m1).id,
+      goodQty: 10,
+      scrapQty: 3,
+      downHours: 0.25,
+      downtimeReasonCode: "FORKLIFT",
+      wasteReasonCode: "SUPPLIER",
+      operatorCode,
+    });
+    expect([reasoned.downtimeReasonCode, reasoned.wasteReasonCode]).toEqual([
+      "FORKLIFT",
+      "SUPPLIER",
+    ]);
+
+    yield* client
+      .bookProduction({
         operationId: op(m1).id,
         goodQty: 10,
-        scrapQty: 2,
-        downHours: 0.5,
+        downtimeReasonCode: "MACHINE",
         operatorCode,
-      });
-      expect([plain.downtimeReasonCode, plain.wasteReasonCode]).toEqual([null, null]);
-
-      const reasoned = yield* client.bookProduction({
+      })
+      .pipe(refusedAs("ValidationFailed"));
+    yield* client
+      .bookProduction({
         operationId: op(m1).id,
         goodQty: 10,
-        scrapQty: 3,
-        downHours: 0.25,
-        downtimeReasonCode: "FORKLIFT",
-        wasteReasonCode: "SUPPLIER",
+        wasteReasonCode: "SETUP",
         operatorCode,
-      });
-      expect([reasoned.downtimeReasonCode, reasoned.wasteReasonCode]).toEqual([
-        "FORKLIFT",
-        "SUPPLIER",
-      ]);
+      })
+      .pipe(refusedAs("ValidationFailed"));
+    yield* client
+      .bookProduction({
+        operationId: op(m1).id,
+        goodQty: 10,
+        scrapQty: 1,
+        wasteReasonCode: "FORKLIFT",
+        operatorCode,
+      })
+      .pipe(refusedAs("UnknownReference", { field: "wasteReasonCode" }));
 
-      const noDowntime = yield* client
-        .bookProduction({
-          operationId: op(m1).id,
-          goodQty: 10,
-          downtimeReasonCode: "MACHINE",
-          operatorCode,
-        })
-        .pipe(Effect.flip);
-      expect(noDowntime._tag).toBe("ValidationFailed");
-      const noScrap = yield* client
-        .bookProduction({
-          operationId: op(m1).id,
-          goodQty: 10,
-          wasteReasonCode: "SETUP",
-          operatorCode,
-        })
-        .pipe(Effect.flip);
-      expect(noScrap._tag).toBe("ValidationFailed");
-      const badReason = yield* client
-        .bookProduction({
-          operationId: op(m1).id,
-          goodQty: 10,
-          scrapQty: 1,
-          wasteReasonCode: "FORKLIFT",
-          operatorCode,
-        })
-        .pipe(Effect.flip);
-      expect(badReason).toMatchObject({ _tag: "UnknownReference", field: "wasteReasonCode" });
-
-      // The database refuses a new booking with no operator; corrections carry none.
-      const sql = yield* SqlClient.SqlClient;
-      const raw = yield* sql`
+    // The database refuses a new booking with no operator; corrections carry none.
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
         INSERT INTO production_bookings (job_operation_id, good_qty) VALUES (${op(m1).id}, 1)
-      `.pipe(Effect.flip);
-      expect(raw._tag).toBe("SqlError");
-      const correction = yield* client.correctBooking({ bookingId: plain.id, goodQty: -1 });
-      expect(correction.operatorCode).toBeNull();
-    }),
-  );
+      `.pipe(refusedAs("SqlError"));
+    const correction = yield* client.correctBooking({ bookingId: plain.id, goodQty: -1 });
+    expect(correction.operatorCode).toBeNull();
+  });
 
-  it.effect("refuses bookings until board is issued to a job whose item names one", () =>
-    Effect.gen(function* () {
-      const { client, woNo, op, m1, board, operatorCode, job } = yield* newJob({ board: true });
-      expect([job.needsBoard, job.boardPartId, job.boardIssuedQty]).toEqual([
-        true,
-        board.partId,
-        0,
-      ]);
-      const early = yield* client
-        .bookProduction({ operationId: op(m1).id, setupHours: 0.5, goodQty: 0, operatorCode })
-        .pipe(Effect.flip);
-      expect(early).toMatchObject({ _tag: "InvalidState", entity: "WorksOrder" });
+  it("refuses bookings until board is issued to a job whose item names one", function* () {
+    const { client, woNo, op, m1, board, operatorCode, job } = yield* newJob({ board: true });
+    expect([job.needsBoard, job.boardPartId, job.boardIssuedQty]).toEqual([true, board.partId, 0]);
+    yield* client
+      .bookProduction({ operationId: op(m1).id, setupHours: 0.5, goodQty: 0, operatorCode })
+      .pipe(refusedAs("InvalidState", { entity: "WorksOrder" }));
 
-      const palletId = yield* boardPallet(board.partId);
-      const [issue] = yield* client.issueMaterial({ woNo, palletId, quantity: 500 });
-      expect(issue!.substitute).toBe(false);
-      yield* client.bookProduction({ operationId: op(m1).id, goodQty: 100, operatorCode });
+    const palletId = yield* boardPallet(board.partId);
+    const [issue] = yield* client.issueMaterial({ woNo, palletId, quantity: 500 });
+    expect(issue!.substitute).toBe(false);
+    yield* client.bookProduction({ operationId: op(m1).id, goodQty: 100, operatorCode });
 
-      // Returning all the board stops booking again.
-      yield* client.reverseMaterialIssue({ issueId: issue!.id });
-      const returned = yield* client
-        .bookProduction({ operationId: op(m1).id, goodQty: 100, operatorCode })
-        .pipe(Effect.flip);
-      expect(returned._tag).toBe("InvalidState");
+    // Returning all the board stops booking again.
+    yield* client.reverseMaterialIssue({ issueId: issue!.id });
+    yield* client
+      .bookProduction({ operationId: op(m1).id, goodQty: 100, operatorCode })
+      .pipe(refusedAs("InvalidState"));
 
-      // A job brought over from OrderlineBOX had its board issued there.
-      const sql = yield* SqlClient.SqlClient;
-      yield* sql`
+    // A job brought over from OrderlineBOX had its board issued there.
+    yield* sql`
         INSERT INTO auth_user (id, name, email, email_verified)
         VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, false)
         ON CONFLICT (id) DO NOTHING
       `;
-      yield* sql`UPDATE works_orders SET created_by = ${IMPORT_USER.id} WHERE wo_no = ${woNo}`;
-      yield* client.bookProduction({ operationId: op(m1).id, goodQty: 100, operatorCode });
-    }),
-  );
+    yield* sql`UPDATE works_orders SET created_by = ${IMPORT_USER.id} WHERE wo_no = ${woNo}`;
+    yield* client.bookProduction({ operationId: op(m1).id, goodQty: 100, operatorCode });
+  });
 
-  it.effect("completes the job when its last operation is booked complete", () =>
-    Effect.gen(function* () {
-      const { client, woNo, op, m1, m2, operatorCode } = yield* newJob();
-      // Ticking an earlier operation complete leaves the job open.
-      yield* client.bookProduction({
-        operationId: op(m1).id,
-        goodQty: 400,
-        operatorCode,
-        completeOperation: true,
+  it("completes the job when its last operation is booked complete", function* () {
+    const { client, woNo, op, m1, m2, operatorCode } = yield* newJob();
+    // Ticking an earlier operation complete leaves the job open.
+    yield* client.bookProduction({
+      operationId: op(m1).id,
+      goodQty: 400,
+      operatorCode,
+      completeOperation: true,
+    });
+    let job = yield* client.getWorksOrder({ woNo });
+    expect(job.status).toBe("in_progress");
+    expect(job.operations.map((o) => o.completedAt !== null)).toEqual([true, false]);
+
+    // A part-run of the last operation, or one kept open, does not complete it.
+    yield* client.bookProduction({ operationId: op(m2).id, goodQty: 600, operatorCode });
+    yield* client.bookProduction({
+      operationId: op(m2).id,
+      goodQty: 400,
+      operatorCode,
+      completeOperation: false,
+    });
+    job = yield* client.getWorksOrder({ woNo });
+    expect(job.status).toBe("in_progress");
+
+    // Explicitly ticking it complete completes the job.
+    yield* client.bookProduction({
+      operationId: op(m2).id,
+      goodQty: 0,
+      runHours: 0.25,
+      operatorCode,
+      completeOperation: true,
+    });
+    job = yield* client.getWorksOrder({ woNo });
+    expect(job.status).toBe("complete");
+    expect(job.completedAt).not.toBeNull();
+    expect(job.operations.every((o) => o.completedAt !== null)).toBe(true);
+  });
+
+  it("completes the job when its last operation is ticked complete", function* () {
+    const { client, woNo, op, m1, m2 } = yield* newJob();
+    // Ticking an earlier operation leaves the job open.
+    yield* client.completeOperation({ operationId: op(m1).id });
+    let job = yield* client.getWorksOrder({ woNo });
+    expect(job.status).toBe("open");
+    expect(job.operations.map((o) => o.completedAt !== null)).toEqual([true, false]);
+    yield* client.completeOperation({ operationId: op(m1).id, complete: false });
+
+    // Ticking the last one completes the job and every operation, as booking it would.
+    yield* client.completeOperation({ operationId: op(m2).id });
+    job = yield* client.getWorksOrder({ woNo });
+    expect(job.status).toBe("complete");
+    expect(job.completedAt).not.toBeNull();
+    expect(job.operations.every((o) => o.completedAt !== null)).toBe(true);
+    // A complete job's operations stay ticked.
+    yield* client
+      .completeOperation({ operationId: op(m2).id, complete: false })
+      .pipe(refusedAs("InvalidState"));
+  });
+
+  it("books no finished stock until board is issued either", function* () {
+    const { client, woNo, board } = yield* newJob({ board: true });
+    yield* client.bookToStock({ woNo, quantity: 100 }).pipe(refusedAs("InvalidState"));
+    expect((yield* client.getWorksOrder({ woNo })).receipts).toEqual([]);
+
+    yield* client.issueMaterial({
+      woNo,
+      palletId: yield* boardPallet(board.partId),
+      quantity: 100,
+    });
+    const receipt = yield* client.bookToStock({ woNo, quantity: 100 });
+    expect(receipt.quantity).toBe(100);
+  });
+
+  it("records damaged and short sheets and a substitute board on issue", function* () {
+    const { client, woNo, board } = yield* newJob({ board: true });
+    const right = yield* boardPallet(board.partId);
+    const [issued] = yield* client.issueMaterial({
+      woNo,
+      palletId: right,
+      quantity: 480,
+      damagedQty: 12,
+      shortQty: 20,
+      notes: "Crushed corner, pallet short",
+    });
+    expect(issued).toMatchObject({
+      quantity: 480,
+      damagedQty: 12,
+      shortQty: 20,
+      notes: "Crushed corner, pallet short",
+      substitute: false,
+    });
+    expect((yield* (yield* StockLedger).lockPallet(right)).quantity).toBe(120);
+
+    yield* client
+      .issueMaterial({ woNo, palletId: right, quantity: 10, damagedQty: 11 })
+      .pipe(refusedAs("ValidationFailed"));
+
+    // Another board stands in only when issued as a substitute, and is costed as itself.
+    const other = yield* fixtures.boardPart();
+    const otherPallet = yield* (yield* StockLedger).receive({
+      type: "adjustment",
+      partId: other.partId,
+      quantity: 100,
+      unitCost: 4.1,
+      reference: "test board",
+    });
+    yield* client
+      .issueMaterial({ woNo, palletId: otherPallet, quantity: 50 })
+      .pipe(refusedAs("InvalidState", { entity: "Pallet" }));
+    const [substitute] = yield* client.issueMaterial({
+      woNo,
+      palletId: otherPallet,
+      quantity: 50,
+      substitute: true,
+      notes: "Item board out of stock",
+    });
+    expect(substitute).toMatchObject({
+      partId: other.partId,
+      unitCost: 4.1,
+      substitute: true,
+    });
+    const job = yield* client.getWorksOrder({ woNo });
+    expect(job.boardIssuedQty).toBe(530);
+  });
+
+  it("issues board from its stock as one, whatever pallet it sits on", function* () {
+    const ledger = yield* StockLedger;
+    const { client, woNo, board } = yield* newJob({ board: true });
+    const other = yield* newJob();
+    const older = yield* boardPallet(board.partId, 100);
+    const newer = yield* boardPallet(board.partId, 400);
+    const held = yield* boardPallet(board.partId, 50);
+    yield* ledger.allocate(held, woNo, "test");
+    const elsewhere = yield* boardPallet(board.partId, 900);
+    yield* ledger.allocate(elsewhere, other.woNo, "test");
+
+    // The job's own board first, then free board oldest first; never another job's.
+    const key = `zz-${crypto.randomUUID()}`;
+    const issued = yield* client.issueMaterial({
+      woNo,
+      partId: board.partId,
+      quantity: 250,
+      damagedQty: 5,
+      notes: "Two pallets",
+      idempotencyKey: key,
+    });
+    expect(issued.map((i) => [i.palletId, i.quantity, i.damagedQty, i.substitute])).toEqual([
+      [held, 50, 5, false],
+      [older, 100, 0, false],
+      [newer, 100, 0, false],
+    ]);
+    expect(issued.map((i) => i.notes)).toEqual(["Two pallets", "", ""]);
+    const retry = yield* client.issueMaterial({
+      woNo,
+      partId: board.partId,
+      quantity: 250,
+      idempotencyKey: key,
+    });
+    expect(retry.map((i) => i.id)).toEqual(issued.map((i) => i.id));
+    expect((yield* ledger.lockPallet(newer)).quantity).toBe(300);
+    expect((yield* client.getWorksOrder({ woNo })).boardIssuedQty).toBe(250);
+
+    yield* client
+      .issueMaterial({ woNo, partId: board.partId, quantity: 301 })
+      .pipe(refusedAs("InsufficientStock", { requested: 301, available: 300 }));
+    yield* client
+      .issueMaterial({ woNo, partId: board.partId, palletId: newer, quantity: 1 })
+      .pipe(refusedAs("ValidationFailed"));
+
+    // Other board is a substitute, and the job is costed with it.
+    const swap = yield* fixtures.boardPart();
+    yield* boardPallet(swap.partId, 100);
+    yield* client
+      .issueMaterial({ woNo, partId: swap.partId, quantity: 20 })
+      .pipe(refusedAs("InvalidState", { entity: "Part" }));
+    const [substitute] = yield* client.issueMaterial({
+      woNo,
+      partId: swap.partId,
+      quantity: 20,
+      substitute: true,
+    });
+    expect(substitute).toMatchObject({ partId: swap.partId, quantity: 20, substitute: true });
+  });
+
+  it("clears only what the order doesn't need, and closes a line with nothing to ship", function* () {
+    const ledger = yield* StockLedger;
+    const { client, woNo, partId, lineId, orderNo } = yield* newJob({ order: true });
+    const onPallet = (quantity: number) =>
+      ledger.receive({
+        type: "production_receipt",
+        partId,
+        quantity,
+        unitCost: 0.5,
+        reference: "test stock",
+        worksOrderNo: woNo,
       });
-      let job = yield* client.getWorksOrder({ woNo });
-      expect(job.status).toBe("in_progress");
-      expect(job.operations.map((o) => o.completedAt !== null)).toEqual([true, false]);
+    const figures = (j: typeof job) => [
+      j.onHandQty,
+      j.orderLineOutstandingQty,
+      j.leftoverQty,
+      j.orderLineStatus,
+    ];
+    // 1,050 made for an order of 1,000: 50 are left over, off the newest pallet.
+    const first = yield* onPallet(800);
+    const second = yield* onPallet(250);
+    let job = yield* client.getWorksOrder({ woNo });
+    expect(figures(job)).toEqual([1050, 1000, 50, "open"]);
 
-      // A part-run of the last operation, or one kept open, does not complete it.
-      yield* client.bookProduction({ operationId: op(m2).id, goodQty: 600, operatorCode });
-      yield* client.bookProduction({
-        operationId: op(m2).id,
-        goodQty: 400,
-        operatorCode,
-        completeOperation: false,
-      });
-      job = yield* client.getWorksOrder({ woNo });
-      expect(job.status).toBe("in_progress");
+    // With stock left over the caller says where it goes.
+    yield* client.completeWorksOrder({ woNo }).pipe(refusedAs("ValidationFailed"));
 
-      // Explicitly ticking it complete completes the job.
-      yield* client.bookProduction({
-        operationId: op(m2).id,
-        goodQty: 0,
-        runHours: 0.25,
-        operatorCode,
-        completeOperation: true,
-      });
-      job = yield* client.getWorksOrder({ woNo });
-      expect(job.status).toBe("complete");
-      expect(job.completedAt).not.toBeNull();
-      expect(job.operations.every((o) => o.completedAt !== null)).toBe(true);
-    }),
-  );
+    job = yield* client.completeWorksOrder({ woNo, leftover: "waste" });
+    expect(job.status).toBe("complete");
+    expect(figures(job)).toEqual([1000, 1000, 0, "open"]);
+    expect(job.leftovers.map((l) => [l.palletId, l.quantity, l.unitCost, l.disposition])).toEqual([
+      [second, 50, 0.5, "waste"],
+    ]);
+    expect((yield* ledger.lockPallet(first)).quantity).toBe(800);
 
-  it.effect("completes the job when its last operation is ticked complete", () =>
-    Effect.gen(function* () {
-      const { client, woNo, op, m1, m2 } = yield* newJob();
-      // Ticking an earlier operation leaves the job open.
-      yield* client.completeOperation({ operationId: op(m1).id });
-      let job = yield* client.getWorksOrder({ woNo });
-      expect(job.status).toBe("open");
-      expect(job.operations.map((o) => o.completedAt !== null)).toEqual([true, false]);
-      yield* client.completeOperation({ operationId: op(m1).id, complete: false });
+    // Once nothing is left to ship, closing the job out clears the rest and closes the line.
+    yield* sql`UPDATE sales_order_lines SET despatched_qty = 1000 WHERE id = ${lineId}`;
+    job = yield* client.completeWorksOrder({ woNo, leftover: "waste" });
+    expect(figures(job)).toEqual([0, 0, 0, "complete"]);
+    const [order] = yield* sql`SELECT status FROM sales_orders WHERE order_no = ${orderNo}`.pipe(
+      Effect.flatMap(Rows(Schema.Struct({ status: Schema.String }))),
+    );
+    expect(order!.status).toBe("complete");
 
-      // Ticking the last one completes the job and every operation, as booking it would.
-      yield* client.completeOperation({ operationId: op(m2).id });
-      job = yield* client.getWorksOrder({ woNo });
-      expect(job.status).toBe("complete");
-      expect(job.completedAt).not.toBeNull();
-      expect(job.operations.every((o) => o.completedAt !== null)).toBe(true);
-      // A complete job's operations stay ticked.
-      const reopen = yield* client
-        .completeOperation({ operationId: op(m2).id, complete: false })
-        .pipe(Effect.flip);
-      expect(reopen._tag).toBe("InvalidState");
-    }),
-  );
+    // Completing again with nothing on hand changes nothing.
+    const again = yield* client.completeWorksOrder({ woNo });
+    expect(again.leftovers).toHaveLength(3);
 
-  it.effect("books no finished stock until board is issued either", () =>
-    Effect.gen(function* () {
-      const { client, woNo, board } = yield* newJob({ board: true });
-      const early = yield* client.bookToStock({ woNo, quantity: 100 }).pipe(Effect.flip);
-      expect(early._tag).toBe("InvalidState");
-      expect((yield* client.getWorksOrder({ woNo })).receipts).toEqual([]);
+    // Or the leftover goes to free stock, on a job its last booking already completed.
+    const kept = yield* newJob({ order: true });
+    yield* kept.client.bookProduction({
+      operationId: kept.op(kept.m2).id,
+      goodQty: 1000,
+      operatorCode: kept.operatorCode,
+    });
+    const receipt = yield* kept.client.bookToStock({ woNo: kept.woNo, quantity: 1040 });
+    const before = yield* kept.client.getWorksOrder({ woNo: kept.woNo });
+    expect(before.status).toBe("complete");
+    expect(figures(before)).toEqual([1040, 1000, 40, "open"]);
+    const split = yield* kept.client.completeWorksOrder({ woNo: kept.woNo, leftover: "stock" });
+    expect(figures(split)).toEqual([1000, 1000, 0, "open"]);
+    expect(split.leftovers.map((l) => [l.quantity, l.disposition])).toEqual([[40, "stock"]]);
+    // Split off its pallet: the 40 are free, the 1,000 still the job's.
+    const freed = yield* ledger.lockPallet(split.leftovers[0]!.palletId);
+    expect([freed.quantity, freed.worksOrderNo, freed.unitCost]).toEqual([
+      40,
+      null,
+      split.leftovers[0]!.unitCost,
+    ]);
+    const pallet = yield* ledger.lockPallet(receipt.palletIds[0]!);
+    expect([pallet.quantity, pallet.worksOrderNo]).toEqual([1000, kept.woNo]);
+  });
 
-      yield* client.issueMaterial({
-        woNo,
-        palletId: yield* boardPallet(board.partId),
-        quantity: 100,
-      });
-      const receipt = yield* client.bookToStock({ woNo, quantity: 100 });
-      expect(receipt.quantity).toBe(100);
-    }),
-  );
-
-  it.effect("records damaged and short sheets and a substitute board on issue", () =>
-    Effect.gen(function* () {
-      const { client, woNo, board } = yield* newJob({ board: true });
-      const right = yield* boardPallet(board.partId);
-      const [issued] = yield* client.issueMaterial({
-        woNo,
-        palletId: right,
-        quantity: 480,
-        damagedQty: 12,
-        shortQty: 20,
-        notes: "Crushed corner, pallet short",
-      });
-      expect(issued).toMatchObject({
-        quantity: 480,
-        damagedQty: 12,
-        shortQty: 20,
-        notes: "Crushed corner, pallet short",
-        substitute: false,
-      });
-      expect((yield* (yield* StockLedger).lockPallet(right)).quantity).toBe(120);
-
-      const tooDamaged = yield* client
-        .issueMaterial({ woNo, palletId: right, quantity: 10, damagedQty: 11 })
-        .pipe(Effect.flip);
-      expect(tooDamaged._tag).toBe("ValidationFailed");
-
-      // Another board stands in only when issued as a substitute, and is costed as itself.
-      const other = yield* fixtures.boardPart();
-      const otherPallet = yield* (yield* StockLedger).receive({
-        type: "adjustment",
-        partId: other.partId,
-        quantity: 100,
-        unitCost: 4.1,
-        reference: "test board",
-      });
-      const refused = yield* client
-        .issueMaterial({ woNo, palletId: otherPallet, quantity: 50 })
-        .pipe(Effect.flip);
-      expect(refused).toMatchObject({ _tag: "InvalidState", entity: "Pallet" });
-      const [substitute] = yield* client.issueMaterial({
-        woNo,
-        palletId: otherPallet,
-        quantity: 50,
-        substitute: true,
-        notes: "Item board out of stock",
-      });
-      expect(substitute).toMatchObject({
-        partId: other.partId,
-        unitCost: 4.1,
-        substitute: true,
-      });
-      const job = yield* client.getWorksOrder({ woNo });
-      expect(job.boardIssuedQty).toBe(530);
-    }),
-  );
-
-  it.effect("issues board from its stock as one, whatever pallet it sits on", () =>
-    Effect.gen(function* () {
-      const ledger = yield* StockLedger;
-      const { client, woNo, board } = yield* newJob({ board: true });
-      const other = yield* newJob();
-      const older = yield* boardPallet(board.partId, 100);
-      const newer = yield* boardPallet(board.partId, 400);
-      const held = yield* boardPallet(board.partId, 50);
-      yield* ledger.allocate(held, woNo, "test");
-      const elsewhere = yield* boardPallet(board.partId, 900);
-      yield* ledger.allocate(elsewhere, other.woNo, "test");
-
-      // The job's own board first, then free board oldest first; never another job's.
-      const key = `zz-${crypto.randomUUID()}`;
-      const issued = yield* client.issueMaterial({
-        woNo,
-        partId: board.partId,
-        quantity: 250,
-        damagedQty: 5,
-        notes: "Two pallets",
-        idempotencyKey: key,
-      });
-      expect(issued.map((i) => [i.palletId, i.quantity, i.damagedQty, i.substitute])).toEqual([
-        [held, 50, 5, false],
-        [older, 100, 0, false],
-        [newer, 100, 0, false],
-      ]);
-      expect(issued.map((i) => i.notes)).toEqual(["Two pallets", "", ""]);
-      const retry = yield* client.issueMaterial({
-        woNo,
-        partId: board.partId,
-        quantity: 250,
-        idempotencyKey: key,
-      });
-      expect(retry.map((i) => i.id)).toEqual(issued.map((i) => i.id));
-      expect((yield* ledger.lockPallet(newer)).quantity).toBe(300);
-      expect((yield* client.getWorksOrder({ woNo })).boardIssuedQty).toBe(250);
-
-      const short = yield* client
-        .issueMaterial({ woNo, partId: board.partId, quantity: 301 })
-        .pipe(Effect.flip);
-      expect(short).toMatchObject({ _tag: "InsufficientStock", requested: 301, available: 300 });
-      const both = yield* client
-        .issueMaterial({ woNo, partId: board.partId, palletId: newer, quantity: 1 })
-        .pipe(Effect.flip);
-      expect(both._tag).toBe("ValidationFailed");
-
-      // Other board is a substitute, and the job is costed with it.
-      const swap = yield* fixtures.boardPart();
-      yield* boardPallet(swap.partId, 100);
-      const refused = yield* client
-        .issueMaterial({ woNo, partId: swap.partId, quantity: 20 })
-        .pipe(Effect.flip);
-      expect(refused).toMatchObject({ _tag: "InvalidState", entity: "Part" });
-      const [substitute] = yield* client.issueMaterial({
-        woNo,
-        partId: swap.partId,
-        quantity: 20,
-        substitute: true,
-      });
-      expect(substitute).toMatchObject({ partId: swap.partId, quantity: 20, substitute: true });
-    }),
-  );
-
-  it.effect("clears only what the order doesn't need, and closes a line with nothing to ship", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const ledger = yield* StockLedger;
-      const { client, woNo, partId, lineId, orderNo } = yield* newJob({ order: true });
-      const onPallet = (quantity: number) =>
-        ledger.receive({
-          type: "production_receipt",
-          partId,
-          quantity,
-          unitCost: 0.5,
-          reference: "test stock",
-          worksOrderNo: woNo,
-        });
-      const figures = (j: typeof job) => [
-        j.onHandQty,
-        j.orderLineOutstandingQty,
-        j.leftoverQty,
-        j.orderLineStatus,
-      ];
-      // 1,050 made for an order of 1,000: 50 are left over, off the newest pallet.
-      const first = yield* onPallet(800);
-      const second = yield* onPallet(250);
-      let job = yield* client.getWorksOrder({ woNo });
-      expect(figures(job)).toEqual([1050, 1000, 50, "open"]);
-
-      // With stock left over the caller says where it goes.
-      const undecided = yield* client.completeWorksOrder({ woNo }).pipe(Effect.flip);
-      expect(undecided._tag).toBe("ValidationFailed");
-
-      job = yield* client.completeWorksOrder({ woNo, leftover: "waste" });
-      expect(job.status).toBe("complete");
-      expect(figures(job)).toEqual([1000, 1000, 0, "open"]);
-      expect(job.leftovers.map((l) => [l.palletId, l.quantity, l.unitCost, l.disposition])).toEqual(
-        [[second, 50, 0.5, "waste"]],
-      );
-      expect((yield* ledger.lockPallet(first)).quantity).toBe(800);
-
-      // Once nothing is left to ship, closing the job out clears the rest and closes the line.
-      yield* sql`UPDATE sales_order_lines SET despatched_qty = 1000 WHERE id = ${lineId}`;
-      job = yield* client.completeWorksOrder({ woNo, leftover: "waste" });
-      expect(figures(job)).toEqual([0, 0, 0, "complete"]);
-      const [order] = yield* sql`SELECT status FROM sales_orders WHERE order_no = ${orderNo}`.pipe(
-        Effect.flatMap(Rows(Schema.Struct({ status: Schema.String }))),
-      );
-      expect(order!.status).toBe("complete");
-
-      // Completing again with nothing on hand changes nothing.
-      const again = yield* client.completeWorksOrder({ woNo });
-      expect(again.leftovers).toHaveLength(3);
-
-      // Or the leftover goes to free stock, on a job its last booking already completed.
-      const kept = yield* newJob({ order: true });
-      yield* kept.client.bookProduction({
-        operationId: kept.op(kept.m2).id,
-        goodQty: 1000,
-        operatorCode: kept.operatorCode,
-      });
-      const receipt = yield* kept.client.bookToStock({ woNo: kept.woNo, quantity: 1040 });
-      const before = yield* kept.client.getWorksOrder({ woNo: kept.woNo });
-      expect(before.status).toBe("complete");
-      expect(figures(before)).toEqual([1040, 1000, 40, "open"]);
-      const split = yield* kept.client.completeWorksOrder({ woNo: kept.woNo, leftover: "stock" });
-      expect(figures(split)).toEqual([1000, 1000, 0, "open"]);
-      expect(split.leftovers.map((l) => [l.quantity, l.disposition])).toEqual([[40, "stock"]]);
-      // Split off its pallet: the 40 are free, the 1,000 still the job's.
-      const freed = yield* ledger.lockPallet(split.leftovers[0]!.palletId);
-      expect([freed.quantity, freed.worksOrderNo, freed.unitCost]).toEqual([
-        40,
-        null,
-        split.leftovers[0]!.unitCost,
-      ]);
-      const pallet = yield* ledger.lockPallet(receipt.palletIds[0]!);
-      expect([pallet.quantity, pallet.worksOrderNo]).toEqual([1000, kept.woNo]);
-    }),
-  );
-
-  it.effect("frees what a job made over when it finishes after its order has shipped", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const { client, woNo, op, m2, operatorCode, lineId } = yield* newJob({ order: true });
-      const booked = yield* client.bookToStock({
-        woNo,
-        quantity: 40,
-        reason: "ZZ the rest went on the truck",
-      });
-      yield* sql`
+  it("frees what a job made over when it finishes after its order has shipped", function* () {
+    const { client, woNo, op, m2, operatorCode, lineId } = yield* newJob({ order: true });
+    const booked = yield* client.bookToStock({
+      woNo,
+      quantity: 40,
+      reason: "ZZ the rest went on the truck",
+    });
+    yield* sql`
         UPDATE sales_order_lines SET despatched_qty = 1000, status = 'complete' WHERE id = ${lineId}`;
-      yield* client.bookProduction({
-        operationId: op(m2).id,
-        goodQty: 1040,
-        operatorCode,
-        completeOperation: true,
-      });
-      const job = yield* client.getWorksOrder({ woNo });
-      expect(job.status).toBe("complete");
-      expect(job.leftovers.map((l) => [l.quantity, l.disposition])).toEqual([[40, "stock"]]);
-      const pallet = yield* (yield* StockLedger).lockPallet(booked.palletIds[0]!);
-      expect([pallet.quantity, pallet.worksOrderNo]).toEqual([40, null]);
-    }),
-  );
+    yield* client.bookProduction({
+      operationId: op(m2).id,
+      goodQty: 1040,
+      operatorCode,
+      completeOperation: true,
+    });
+    const job = yield* client.getWorksOrder({ woNo });
+    expect(job.status).toBe("complete");
+    expect(job.leftovers.map((l) => [l.quantity, l.disposition])).toEqual([[40, "stock"]]);
+    const pallet = yield* (yield* StockLedger).lockPallet(booked.palletIds[0]!);
+    expect([pallet.quantity, pallet.worksOrderNo]).toEqual([40, null]);
+  });
 
-  it.effect("keeps a short job's stock and line for the call-offs still to ship", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const { client, woNo, lineId, op, m2, operatorCode } = yield* newJob({ order: true });
-      yield* sql`
+  it("keeps a short job's stock and line for the call-offs still to ship", function* () {
+    const { client, woNo, lineId, op, m2, operatorCode } = yield* newJob({ order: true });
+    yield* sql`
         INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
         VALUES (${lineId}, 1, '2033-04-01', 500), (${lineId}, 2, '2033-07-01', 500)
       `;
-      // 990 of 1,000 booked: the job doesn't complete itself, so staff complete it.
-      yield* client.bookProduction({ operationId: op(m2).id, goodQty: 990, operatorCode });
-      yield* client.bookToStock({ woNo, quantity: 990 });
-      const job = yield* client.completeWorksOrder({ woNo, leftover: "waste" });
-      expect(job).toMatchObject({
-        status: "complete",
-        onHandQty: 990,
-        leftoverQty: 0,
-        orderLineStatus: "open",
-        orderLineOutstandingQty: 1000,
-        leftovers: [],
-      });
-    }),
-  );
+    // 990 of 1,000 booked: the job doesn't complete itself, so staff complete it.
+    yield* client.bookProduction({ operationId: op(m2).id, goodQty: 990, operatorCode });
+    yield* client.bookToStock({ woNo, quantity: 990 });
+    const job = yield* client.completeWorksOrder({ woNo, leftover: "waste" });
+    expect(job).toMatchObject({
+      status: "complete",
+      onHandQty: 990,
+      leftoverQty: 0,
+      orderLineStatus: "open",
+      orderLineOutstandingQty: 1000,
+      leftovers: [],
+    });
+  });
 });

@@ -1,20 +1,10 @@
-import { expect, layer } from "@effect/vitest";
-import {
-  businessDate,
-  type IsoDate,
-  jobMisfits,
-  ProductionRpcs,
-  SpecRpcs,
-  toolingNeeds,
-} from "@rl-one/domain";
-import * as Effect from "effect/Effect";
+import { expect } from "@effect/vitest";
+import { businessDate, type IsoDate, jobMisfits, toolingNeeds } from "@rl-one/domain";
 import * as Layer from "effect/Layer";
-import { RpcTest } from "effect/rpc";
-import * as SqlClient from "effect/sql/SqlClient";
 import { describe, it as vit } from "vitest";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { fixtures, testLayer } from "./support.ts";
+import { fixtures, layer, refusedAs, rpc, sql, testLayer } from "./support.ts";
 
 /**
  * Reverse scores on a spec and a machine's most reverse tools (OrderlineBOX `maxrevtools`,
@@ -59,72 +49,64 @@ describe("reverse tools", () => {
 });
 
 layer(testLayer(Layer.mergeAll(SpecHandlers, ProductionHandlers)))("reverse scores", (it) => {
-  it.effect("keeps a spec's reverse score lines, into a new version", () =>
-    Effect.gen(function* () {
-      const rpc = yield* RpcTest.makeClient(SpecRpcs);
-      const customerCode = yield* fixtures.customer();
-      const spec = yield* fixtures.spec(customerCode, { status: "pending" });
+  it("keeps a spec's reverse score lines, into a new version", function* () {
+    const customerCode = yield* fixtures.customer();
+    const spec = yield* fixtures.spec(customerCode, { status: "pending" });
 
-      const before = yield* rpc.getSpec({ specNo: spec.specNo });
-      expect(before.crossReverseScores).toEqual([]);
+    const before = yield* rpc.getSpec({ specNo: spec.specNo });
+    expect(before.crossReverseScores).toEqual([]);
 
-      const saved = yield* rpc.updateSpecVersion({
-        specNo: spec.specNo,
-        crossScores16ths: CROSS,
-        crossReverseScores: [3, 1, 3],
-      });
-      expect(saved.crossReverseScores).toEqual([1, 3]);
+    const saved = yield* rpc.updateSpecVersion({
+      specNo: spec.specNo,
+      crossScores16ths: CROSS,
+      crossReverseScores: [3, 1, 3],
+    });
+    expect(saved.crossReverseScores).toEqual([1, 3]);
 
-      // A line the cross scores do not have is refused.
-      const past = yield* rpc
-        .updateSpecVersion({ specNo: spec.specNo, crossReverseScores: [5] })
-        .pipe(Effect.flip);
-      expect(past).toMatchObject({ _tag: "ValidationFailed" });
+    // A line the cross scores do not have is refused.
+    yield* rpc
+      .updateSpecVersion({ specNo: spec.specNo, crossReverseScores: [5] })
+      .pipe(refusedAs("ValidationFailed"));
 
-      // Fewer cross scores drop the reverse lines no longer there.
-      const fewer = yield* rpc.updateSpecVersion({
-        specNo: spec.specNo,
-        crossScores16ths: [26, 162, 548],
-      });
-      expect(fewer.crossReverseScores).toEqual([1]);
+    // Fewer cross scores drop the reverse lines no longer there.
+    const fewer = yield* rpc.updateSpecVersion({
+      specNo: spec.specNo,
+      crossScores16ths: [26, 162, 548],
+    });
+    expect(fewer.crossReverseScores).toEqual([1]);
 
-      yield* rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
-      const next = yield* rpc.raiseSpecVersion({ specNo: spec.specNo, versionReason: "ZZ" });
-      expect(next.crossReverseScores).toEqual([1]);
-    }),
-  );
+    yield* rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+    const next = yield* rpc.raiseSpecVersion({ specNo: spec.specNo, versionReason: "ZZ" });
+    expect(next.crossReverseScores).toEqual([1]);
+  });
 
-  it.effect("counts a job's reverse score lines from its spec", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const production = yield* RpcTest.makeClient(ProductionRpcs);
-      const customerCode = yield* fixtures.customer();
-      const machine = yield* fixtures.machine();
-      const spec = yield* fixtures.spec(customerCode, { machines: [machine] });
-      yield* sql`
+  it("counts a job's reverse score lines from its spec", function* () {
+    const customerCode = yield* fixtures.customer();
+    const machine = yield* fixtures.machine();
+    const spec = yield* fixtures.spec(customerCode, { machines: [machine] });
+    yield* sql`
         UPDATE spec_versions
         SET cross_scores_16ths = '{26,162,194,162,192}', cross_reverse_scores = '{2,4}'
         WHERE id = ${spec.specVersionId}
-      `.pipe(Effect.orDie);
-      const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
-      const date = new Date(`${businessDate()}T00:00:00Z`);
-      date.setUTCDate(date.getUTCDate() + 30);
-      const job = yield* production.createStockWorksOrder({
-        partId,
-        quantity: 1000,
-        dueOn: date.toISOString().slice(0, 10) as IsoDate,
-      });
-      expect([job.crossScoreLines, job.reverseScoreLines]).toEqual([4, 2]);
+      `;
+    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+    const date = new Date(`${businessDate()}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + 30);
+    const job = yield* rpc.createStockWorksOrder({
+      partId,
+      quantity: 1000,
+      dueOn: date.toISOString().slice(0, 10) as IsoDate,
+    });
+    expect([job.crossScoreLines, job.reverseScoreLines]).toEqual([4, 2]);
 
-      // A job whose spec has no reverse scores counts none.
-      const plain = yield* fixtures.spec(customerCode, { machines: [machine] });
-      const plainPart = yield* fixtures.finishedPart(plain.specVersionId, customerCode);
-      const plainJob = yield* production.createStockWorksOrder({
-        partId: plainPart,
-        quantity: 1000,
-        dueOn: date.toISOString().slice(0, 10) as IsoDate,
-      });
-      expect(plainJob.reverseScoreLines).toBe(0);
-    }),
-  );
+    // A job whose spec has no reverse scores counts none.
+    const plain = yield* fixtures.spec(customerCode, { machines: [machine] });
+    const plainPart = yield* fixtures.finishedPart(plain.specVersionId, customerCode);
+    const plainJob = yield* rpc.createStockWorksOrder({
+      partId: plainPart,
+      quantity: 1000,
+      dueOn: date.toISOString().slice(0, 10) as IsoDate,
+    });
+    expect(plainJob.reverseScoreLines).toBe(0);
+  });
 });

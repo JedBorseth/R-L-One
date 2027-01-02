@@ -1,8 +1,10 @@
 import * as SQL from "@alchemy.run/sql/Postgres";
 import { PgClient } from "@effect/sql-pg";
+import { expect, type Vitest, layer as withLayer } from "@effect/vitest";
 import {
   Authentication,
   CurrentUser,
+  RlOneRpcs,
   type Role,
   type RpcName,
   STAFF_USER_HEADER,
@@ -14,10 +16,12 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { RpcClient } from "effect/rpc";
+import { RpcClient, RpcGroup, RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
-import type { Connection } from "effect/sql/SqlConnection";
+import type { Connection, Row } from "effect/sql/SqlConnection";
+import type { Primitive } from "effect/sql/Statement";
 import * as Tracer from "effect/Tracer";
 import { AuthenticationLive, asActor } from "../src/Authentication.ts";
 import { HYPERDRIVE_CLIENT } from "../src/databaseClient.ts";
@@ -487,3 +491,83 @@ export const fixtures = {
       return { materialId, partId };
     }),
 };
+
+/** The database, for what a test sets up or looks at. A statement that fails fails the test. */
+export const sql = <A extends object = Row>(
+  text: TemplateStringsArray,
+  ...values: ReadonlyArray<unknown>
+): Effect.Effect<ReadonlyArray<A>, never, SqlClient.SqlClient> =>
+  Effect.flatMap(SqlClient.SqlClient, (client) =>
+    client<A>(text, ...(values as ReadonlyArray<Primitive>)),
+  ).pipe(Effect.orDie);
+
+/**
+ * Every RPC. Each call goes through a client made for it, so its handler runs in the transaction of
+ * whoever calls. One the test's layer has no handler for dies with "Service not found".
+ */
+export const rpc = new Proxy({} as Record<string, unknown>, {
+  get: (made, tag: string) => {
+    made[tag] ??= (payload: never, options: never) =>
+      Effect.flatMap(RpcTest.makeClient(RpcGroup.make(RlOneRpcs.requests.get(tag)!)), (client) =>
+        client[tag as RpcName](payload, options),
+      );
+    return made[tag];
+  },
+}) as unknown as RpcClient.FromGroup<typeof RlOneRpcs>;
+
+/**
+ * Expects to be refused with the error `tag`, which says `saying` or has these fields, and gives it.
+ *
+ * ```ts
+ * yield* rpc.cancelSalesOrder({ orderNo }).pipe(refusedAs("InvalidState", "already shipped"));
+ * ```
+ */
+export const refusedAs =
+  <const Tag extends string>(tag: Tag, saying: string | object = {}) =>
+  <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.map(Effect.flip(effect), (refusal) => {
+      expect(refusal).toMatchObject({
+        _tag: tag,
+        ...(typeof saying === "string" ? { message: expect.stringContaining(saying) } : saying),
+      });
+      return refusal as Extract<E, { readonly _tag: Tag }>;
+    });
+
+type Body<A, E, R> = () => Generator<Effect.Effect<unknown, E, R>, A, never>;
+
+/** Declares a test by its generator: `it("does this", function* () { … })`. */
+type Declare<R> = <A, E>(name: string, body: Body<A, E, R | Scope.Scope>, timeout?: number) => void;
+
+/**
+ * `layer` of @effect/vitest, with an `it` whose tests are the generator itself. `it.rolledBack` runs
+ * one in a transaction that is undone, `it.within(f)` inside anything else, such as other settings.
+ */
+export const layer =
+  <R, E>(live: Layer.Layer<R, E>, options?: { readonly timeout?: number }) =>
+  (
+    name: string,
+    define: (
+      it: Declare<R> &
+        Vitest.MethodsNonLive<R> & {
+          readonly rolledBack: Declare<R>;
+          readonly within: (
+            around: <A, E>(
+              test: Effect.Effect<A, E, R | Scope.Scope>,
+            ) => Effect.Effect<unknown, unknown, R | Scope.Scope>,
+          ) => Declare<R>;
+        },
+    ) => void,
+  ) =>
+    withLayer(live, options)(name, (it) => {
+      const within =
+        (
+          around: (test: Effect.Effect<unknown, unknown, never>) => Effect.Effect<unknown, unknown>,
+        ) =>
+        (test: string, body: Body<unknown, unknown, never>, timeout?: number) =>
+          it.effect(test, () => around(Effect.gen(body)), timeout);
+      define(Object.assign(
+        within((test) => test),
+        it,
+        { rolledBack: within(rolledBack), within },
+      ) as never);
+    });

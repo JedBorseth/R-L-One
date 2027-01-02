@@ -1,18 +1,16 @@
-import { expect, layer } from "@effect/vitest";
+import { expect } from "@effect/vitest";
 import {
   type AttachmentKind,
   type CommentKind,
   HISTORY_KINDS,
   type HistoryKind,
-  RlOneRpcs,
   tripLabel,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
 import { findRecords } from "../src/shared/recordNames.ts";
-import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
 
 /**
  * The records that got files, comments and history after orders and jobs did: supplier invoices,
@@ -24,7 +22,6 @@ type Kind = HistoryKind & AttachmentKind & CommentKind;
 
 /** One of each, made straight in the database; the keys their pages use. */
 const records = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
   const customerCode = yield* fixtures.customer(zz("RC"), { name: "ZZ Boxes" });
   const supplierCode = yield* fixtures.supplier();
   const taskType = yield* fixtures.referenceCode("crm_task_type", zz("T"));
@@ -112,101 +109,91 @@ const records = Effect.gen(function* () {
 });
 
 layer(testLayer(RpcHandlers), { timeout: 30_000 })("records with shared panels", (it) => {
-  it.effect("keep files, comments and history, each to itself", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const client = yield* RpcTest.makeClient(RlOneRpcs);
-      const all = yield* records;
-      const columns: { readonly [Kind in AttachmentKind]?: string } = {
-        supplierInvoice: "purchase_invoice_id",
-        goodsReceipt: "grn_no",
-        supplierReturn: "supplier_return_id",
-        customerReturn: "customer_return_id",
-        trip: "trip_no",
-        crmTask: "crm_task_id",
-      };
-      for (const { kind, key } of all) {
-        yield* sql`INSERT INTO attachments ${sql.insert({
-          [columns[kind]!]: Number(key),
-          file_name: `zz-${kind}-${key}.pdf`,
-          content_type: "application/pdf",
-          size_bytes: 4,
-          content: new Uint8Array([37, 80, 68, 70]),
-        })}`;
-        yield* client.addComment({ kind, key, body: `ZZ ${kind} ${key}`, mentions: [] });
-      }
-      for (const { kind, key, label, path } of all) {
-        const files = yield* client.listAttachments({ kind, key });
-        expect(files.map((f) => [f.kind, f.key, f.fileName])).toEqual([
-          [kind, key, `zz-${kind}-${key}.pdf`],
-        ]);
-        expect(yield* client.countRecordTabs({ kind, key })).toEqual({
-          documents: 1,
-          comments: 1,
-        });
-        const history = yield* client.listRecordHistory({ kind, key });
-        expect(
-          history.entries.some((e) => e.action === "insert" && e.recordId === key),
-          kind,
-        ).toBe(true);
-        expect((yield* findRecords(sql, kind, [key])).get(key)).toMatchObject({ label, path });
-      }
-    }).pipe(rolledBack),
-  );
+  it.rolledBack("keep files, comments and history, each to itself", function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const all = yield* records;
+    const columns: { readonly [Kind in AttachmentKind]?: string } = {
+      supplierInvoice: "purchase_invoice_id",
+      goodsReceipt: "grn_no",
+      supplierReturn: "supplier_return_id",
+      customerReturn: "customer_return_id",
+      trip: "trip_no",
+      crmTask: "crm_task_id",
+    };
+    for (const { kind, key } of all) {
+      yield* sql`INSERT INTO attachments ${sql.insert({
+        [columns[kind]!]: Number(key),
+        file_name: `zz-${kind}-${key}.pdf`,
+        content_type: "application/pdf",
+        size_bytes: 4,
+        content: new Uint8Array([37, 80, 68, 70]),
+      })}`;
+      yield* rpc.addComment({ kind, key, body: `ZZ ${kind} ${key}`, mentions: [] });
+    }
+    for (const { kind, key, label, path } of all) {
+      const files = yield* rpc.listAttachments({ kind, key });
+      expect(files.map((f) => [f.kind, f.key, f.fileName])).toEqual([
+        [kind, key, `zz-${kind}-${key}.pdf`],
+      ]);
+      expect(yield* rpc.countRecordTabs({ kind, key })).toEqual({
+        documents: 1,
+        comments: 1,
+      });
+      const history = yield* rpc.listRecordHistory({ kind, key });
+      expect(
+        history.entries.some((e) => e.action === "insert" && e.recordId === key),
+        kind,
+      ).toBe(true);
+      expect((yield* findRecords(sql, kind, [key])).get(key)).toMatchObject({ label, path });
+    }
+  });
 
-  it.effect("are closed to staff who can't open the record, and to a key that names none", () =>
-    Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(RlOneRpcs);
+  it.rolledBack(
+    "are closed to staff who can't open the record, and to a key that names none",
+    function* () {
       const all = yield* records;
       for (const { kind, key } of all) {
         const floor = asRoles(["shopfloor"]);
         if (kind !== "trip" && kind !== "customerReturn") {
-          const history = yield* client.listRecordHistory({ kind, key }).pipe(floor, Effect.flip);
+          const history = yield* rpc.listRecordHistory({ kind, key }).pipe(floor, Effect.flip);
           expect(history._tag, kind).toBe("Forbidden");
-          expect(yield* client.countRecordTabs({ kind, key }).pipe(floor)).toEqual({
+          expect(yield* rpc.countRecordTabs({ kind, key }).pipe(floor)).toEqual({
             documents: null,
             comments: null,
           });
         }
         const missing = { kind, key: "998999999" };
-        expect((yield* client.listAttachments(missing).pipe(Effect.flip))._tag).toBe("NotFound");
+        yield* rpc.listAttachments(missing).pipe(refusedAs("NotFound"));
       }
-    }).pipe(rolledBack),
+    },
   );
 
-  it.effect("finds one CRM task by id, completed or not", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const client = yield* RpcTest.makeClient(RlOneRpcs);
-      const id = Number((yield* records).find((r) => r.kind === "crmTask")!.key);
-      const found = client
-        .listCrmTasks({ id })
-        .pipe(Effect.map((tasks) => tasks.map((task) => task.id)));
-      expect(yield* found).toEqual([id]);
-      yield* sql`UPDATE crm_tasks SET completed_at = now() WHERE id = ${id}`;
-      expect(yield* found).toEqual([id]);
-    }).pipe(rolledBack),
-  );
+  it.rolledBack("finds one CRM task by id, completed or not", function* () {
+    const id = Number((yield* records).find((r) => r.kind === "crmTask")!.key);
+    const found = rpc
+      .listCrmTasks({ id })
+      .pipe(Effect.map((tasks) => tasks.map((task) => task.id)));
+    expect(yield* found).toEqual([id]);
+    yield* sql`UPDATE crm_tasks SET completed_at = now() WHERE id = ${id}`;
+    expect(yield* found).toEqual([id]);
+  });
 
-  it.effect("has every kind it lists in the database's own rules", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const [checks] = yield* sql<{ comments: string; watches: string }>`
+  it("has every kind it lists in the database's own rules", function* () {
+    const [checks] = yield* sql<{ comments: string; watches: string }>`
         SELECT (SELECT string_agg(pg_get_constraintdef(oid), ' ') FROM pg_constraint
                 WHERE conrelid = 'comments'::regclass AND contype = 'c') AS comments,
                (SELECT string_agg(pg_get_constraintdef(oid), ' ') FROM pg_constraint
                 WHERE conrelid = 'record_watches'::regclass AND contype = 'c') AS watches`;
-      // These keep history only; an invoice's files are its order's.
-      const historyOnly = new Set<HistoryKind>([
-        "part",
-        "tooling",
-        "supplierRequest",
-        "priceIncrease",
-      ]);
-      for (const kind of HISTORY_KINDS.filter((k) => !historyOnly.has(k))) {
-        expect(checks!.comments).toContain(`'${kind}'`);
-        expect(checks!.watches).toContain(`'${kind}'`);
-      }
-    }),
-  );
+    // These keep history only; an invoice's files are its order's.
+    const historyOnly = new Set<HistoryKind>([
+      "part",
+      "tooling",
+      "supplierRequest",
+      "priceIncrease",
+    ]);
+    for (const kind of HISTORY_KINDS.filter((k) => !historyOnly.has(k))) {
+      expect(checks!.comments).toContain(`'${kind}'`);
+      expect(checks!.watches).toContain(`'${kind}'`);
+    }
+  });
 });

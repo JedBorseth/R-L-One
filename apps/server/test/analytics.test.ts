@@ -1,17 +1,16 @@
-import { expect, layer } from "@effect/vitest";
+import { expect } from "@effect/vitest";
 import {
   CALLER_HEADER,
   type CustomerCode,
   isSave,
-  RlOneRpcs,
   RPC_PERMISSIONS,
   type RpcName,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { RpcClient, RpcTest } from "effect/rpc";
+import { RpcClient } from "effect/rpc";
 import { RpcHandlers } from "../src/handlers.ts";
 import { Analytics, type UsageEvent } from "../src/shared/Analytics.ts";
-import { asRoles, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, layer, rpc, testLayer, testUser, zz } from "./support.ts";
 
 /** An `Analytics` that keeps what it is sent. */
 const recording = () => {
@@ -26,12 +25,11 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("usage analytics", (it) => {
   it.effect("records each save, as who made it and from where, and no reads", () => {
     const { events, analytics } = recording();
     return Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(RlOneRpcs);
       const code = zz("A") as CustomerCode;
 
-      yield* client.createCustomer({ code, name: "ZZ Analytics" }).pipe(asRoles(["sales"]));
-      yield* client.getCustomer({ code }).pipe(asRoles(["sales"]));
-      yield* client
+      yield* rpc.createCustomer({ code, name: "ZZ Analytics" }).pipe(asRoles(["sales"]));
+      yield* rpc.getCustomer({ code }).pipe(asRoles(["sales"]));
+      yield* rpc
         .updateCustomer({ code, name: "ZZ Analytics Two" })
         .pipe(asRoles(["sales"]), RpcClient.withHeaders({ [CALLER_HEADER]: "claude" }));
 
@@ -53,10 +51,9 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("usage analytics", (it) => {
   it.effect("records nothing for a lookup only those who may save can make", () => {
     const { events, analytics } = recording();
     return Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(RlOneRpcs);
       const code = zz("A") as CustomerCode;
-      yield* client.createCustomer({ code, name: "ZZ Looks" }).pipe(asRoles(["sales"]));
-      yield* client.listOrderItems({ customerCode: code }).pipe(asRoles(["sales"]));
+      yield* rpc.createCustomer({ code, name: "ZZ Looks" }).pipe(asRoles(["sales"]));
+      yield* rpc.listOrderItems({ customerCode: code }).pipe(asRoles(["sales"]));
       expect(events.map((e) => e.event)).toEqual(["createCustomer"]);
     }).pipe(Effect.provideService(Analytics, analytics));
   });
@@ -70,8 +67,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("usage analytics", (it) => {
   it.effect("records nothing for a save that was refused", () => {
     const { events, analytics } = recording();
     return Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(RlOneRpcs);
-      yield* client
+      yield* rpc
         .createCustomer({ code: zz("A") as CustomerCode, name: "ZZ Nope" })
         .pipe(asRoles(["shopfloor"]), Effect.flip);
       expect(events).toEqual([]);

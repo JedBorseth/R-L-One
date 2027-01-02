@@ -1,4 +1,4 @@
-import { expect, layer } from "@effect/vitest";
+import { expect } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { fewerTrips } from "../src/shared/fewerTrips.ts";
 import { holdNumbers } from "../src/shared/Sequences.ts";
-import { SqlLive, testLayer, WorkerSqlLive, watchTrips } from "./support.ts";
+import { layer, SqlLive, testLayer, WorkerSqlLive, watchTrips } from "./support.ts";
 
 /** Each trip `effect` takes, as the statements in it, in a transaction that is rolled back. */
 const tripsOf = <A, E, R>(make: (sql: SqlClient.SqlClient) => Effect.Effect<A, E, R>) =>
@@ -34,107 +34,95 @@ for (const [client, live] of [
   ["the worker's client", WorkerSqlLive],
 ] as const) {
   layer(testLayer(Layer.empty, live))(`fewer trips to the database, ${client}`, (it) => {
-    it.effect("sends writes and savepoints with the next statement waited for, in order", () =>
-      Effect.gen(function* () {
-        const { trips, exit } = yield* tripsOf((sql) =>
-          Effect.gen(function* () {
-            yield* add(sql, 1);
-            yield* sql.withTransaction(add(sql, 2));
-            const before = yield* all(sql);
-            yield* sql`DELETE FROM zz_trips WHERE n = 1`;
-            return [before, yield* all(sql)];
-          }),
-        );
-        expect(exit).toEqual(Exit.succeed([[1, 2], [2]]));
-        expect(trips.map((t) => t.map((text) => text.split(" ")[0]))).toEqual([
-          ["INSERT", "SAVEPOINT", "INSERT", "RELEASE", "SELECT"],
-          ["DELETE", "SELECT"],
-        ]);
-      }),
-    );
-
-    it.effect("sends statements asked for side by side together, and what is left at the end", () =>
-      Effect.gen(function* () {
-        const { trips, exit } = yield* tripsOf((sql) =>
-          Effect.gen(function* () {
-            const read = Effect.all(
-              [all(sql), Effect.all([all(sql), all(sql)], { concurrency: 2 })],
-              {
-                concurrency: "unbounded",
-              },
-            );
-            const result = yield* read;
-            yield* add(sql, 1);
-            return result;
-          }),
-        );
-        expect(exit).toEqual(Exit.succeed([[], [[], []]]));
-        expect(trips.map((t) => t.length)).toEqual([3, 1]);
-      }),
-    );
-
-    it.effect("undoes a nested save that is refused, and goes on", () =>
-      Effect.gen(function* () {
-        const { exit } = yield* tripsOf((sql) =>
-          Effect.gen(function* () {
-            yield* add(sql, 1);
-            yield* add(sql, 2).pipe(
-              Effect.andThen(Effect.fail("refused" as const)),
-              sql.withTransaction,
-              Effect.catch(() => Effect.void),
-            );
-            return yield* all(sql);
-          }),
-        );
-        expect(exit).toEqual(Exit.succeed([1]));
-      }),
-    );
-
-    it.effect("says what failed, even when the savepoint went with it, and saves nothing", () =>
-      Effect.gen(function* () {
-        const { exit } = yield* tripsOf((sql) =>
-          Effect.gen(function* () {
-            yield* add(sql, 1);
-            yield* add(sql, 1);
-            return yield* sql.withTransaction(all(sql));
-          }),
-        );
-        expect(Exit.isFailure(exit)).toBe(true);
-        expect(JSON.stringify(exit)).toMatch(/duplicate key|UniqueViolation|23505/);
-
-        // One left for the end is not lost either.
-        const last = yield* tripsOf((sql) => Effect.andThen(add(sql, 1), add(sql, 1)));
-        expect(Exit.isFailure(last.exit)).toBe(true);
-      }),
-    );
-
-    it.effect(
-      "lets a read on the same trip as a lock see what was saved while the lock waited",
-      () =>
+    it("sends writes and savepoints with the next statement waited for, in order", function* () {
+      const { trips, exit } = yield* tripsOf((sql) =>
         Effect.gen(function* () {
-          const sql = yield* SqlClient.SqlClient;
-          const held = yield* Deferred.make<void>();
-          const code = `Z${Math.floor(Math.random() * 1e5)}`;
-          const other = Effect.gen(function* () {
-            yield* holdNumbers(sql, "trip");
-            yield* Deferred.succeed(held, undefined);
-            yield* sql`SELECT pg_sleep(0.3)`;
-            yield* sql`INSERT INTO flutes (code, description) VALUES (${code}, 'ZZ')`;
-          }).pipe(sql.withTransaction);
-          const waiter = Effect.gen(function* () {
-            yield* Deferred.await(held);
-            return yield* Effect.all(
-              [
-                holdNumbers(sql, "trip"),
-                sql<{ n: number }>`SELECT count(*)::int AS n FROM flutes WHERE code = ${code}`,
-              ],
-              { concurrency: "unbounded" },
-            ).pipe(fewerTrips(sql), sql.withTransaction);
-          });
-          const [, [, [seen]]] = yield* Effect.all([other, waiter], { concurrency: "unbounded" });
-          yield* sql`DELETE FROM flutes WHERE code = ${code}`;
-          expect(seen?.n).toBe(1);
+          yield* add(sql, 1);
+          yield* sql.withTransaction(add(sql, 2));
+          const before = yield* all(sql);
+          yield* sql`DELETE FROM zz_trips WHERE n = 1`;
+          return [before, yield* all(sql)];
         }),
-    );
+      );
+      expect(exit).toEqual(Exit.succeed([[1, 2], [2]]));
+      expect(trips.map((t) => t.map((text) => text.split(" ")[0]))).toEqual([
+        ["INSERT", "SAVEPOINT", "INSERT", "RELEASE", "SELECT"],
+        ["DELETE", "SELECT"],
+      ]);
+    });
+
+    it("sends statements asked for side by side together, and what is left at the end", function* () {
+      const { trips, exit } = yield* tripsOf((sql) =>
+        Effect.gen(function* () {
+          const read = Effect.all(
+            [all(sql), Effect.all([all(sql), all(sql)], { concurrency: 2 })],
+            {
+              concurrency: "unbounded",
+            },
+          );
+          const result = yield* read;
+          yield* add(sql, 1);
+          return result;
+        }),
+      );
+      expect(exit).toEqual(Exit.succeed([[], [[], []]]));
+      expect(trips.map((t) => t.length)).toEqual([3, 1]);
+    });
+
+    it("undoes a nested save that is refused, and goes on", function* () {
+      const { exit } = yield* tripsOf((sql) =>
+        Effect.gen(function* () {
+          yield* add(sql, 1);
+          yield* add(sql, 2).pipe(
+            Effect.andThen(Effect.fail("refused" as const)),
+            sql.withTransaction,
+            Effect.catch(() => Effect.void),
+          );
+          return yield* all(sql);
+        }),
+      );
+      expect(exit).toEqual(Exit.succeed([1]));
+    });
+
+    it("says what failed, even when the savepoint went with it, and saves nothing", function* () {
+      const { exit } = yield* tripsOf((sql) =>
+        Effect.gen(function* () {
+          yield* add(sql, 1);
+          yield* add(sql, 1);
+          return yield* sql.withTransaction(all(sql));
+        }),
+      );
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect(JSON.stringify(exit)).toMatch(/duplicate key|UniqueViolation|23505/);
+
+      // One left for the end is not lost either.
+      const last = yield* tripsOf((sql) => Effect.andThen(add(sql, 1), add(sql, 1)));
+      expect(Exit.isFailure(last.exit)).toBe(true);
+    });
+
+    it("lets a read on the same trip as a lock see what was saved while the lock waited", function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const held = yield* Deferred.make<void>();
+      const code = `Z${Math.floor(Math.random() * 1e5)}`;
+      const other = Effect.gen(function* () {
+        yield* holdNumbers(sql, "trip");
+        yield* Deferred.succeed(held, undefined);
+        yield* sql`SELECT pg_sleep(0.3)`;
+        yield* sql`INSERT INTO flutes (code, description) VALUES (${code}, 'ZZ')`;
+      }).pipe(sql.withTransaction);
+      const waiter = Effect.gen(function* () {
+        yield* Deferred.await(held);
+        return yield* Effect.all(
+          [
+            holdNumbers(sql, "trip"),
+            sql<{ n: number }>`SELECT count(*)::int AS n FROM flutes WHERE code = ${code}`,
+          ],
+          { concurrency: "unbounded" },
+        ).pipe(fewerTrips(sql), sql.withTransaction);
+      });
+      const [, [, [seen]]] = yield* Effect.all([other, waiter], { concurrency: "unbounded" });
+      yield* sql`DELETE FROM flutes WHERE code = ${code}`;
+      expect(seen?.n).toBe(1);
+    });
   });
 }
