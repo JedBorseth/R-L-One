@@ -26,7 +26,7 @@ const specColumns: ReadonlyArray<Column<SpecSummary>> = [
   { header: "Potential / yr", priority: 3, cell: (s) => money(s.potentialValue), numeric: true },
 ];
 
-/** The customer's specifications (Specifications By Customer, PCKe006). */
+/** Specifications By Customer, PCKe006. */
 export function CustomerSpecs({ code }: { readonly code: CustomerCode }) {
   const items = pagedQuery("pageSpecs", { customerCode: code }, specCataloguePaging);
   // The potential value a year is a selling value: blank from the server without `prices.view`.

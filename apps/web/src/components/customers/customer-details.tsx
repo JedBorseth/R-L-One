@@ -1,5 +1,5 @@
 import { type Customer, telHref } from "@rl-one/domain";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Panel } from "@/components/app/page";
 import { useDeliveryCodeOptions, useTaxCodeOptions } from "@/components/customers/code-choices";
 import { pipelineStageMeta } from "@/components/customers/customer-meta";
@@ -12,10 +12,6 @@ import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
 import { formatDate, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/**
- * The customer record's Details tab: everything set on the account's Edit sheet, where it
- * stands with sales, its opening checks and its status links, in as many columns as fit.
- */
 export function CustomerDetails({ customer }: { readonly customer: Customer }) {
   return (
     <div className="@container">
@@ -31,41 +27,45 @@ export function CustomerDetails({ customer }: { readonly customer: Customer }) {
   );
 }
 
-/** A delivery code with its description from Setup > Codes: "ZZA · ZZ north run". */
 function DeliveryCodeLabel({ code }: { readonly code: string }) {
   const options = useDeliveryCodeOptions(code);
   return <>{options.find((o) => o.value === code)?.label ?? code}</>;
 }
 
-function Facts({ children }: { readonly children: ReactNode }) {
-  return <dl className="divide-border/70 -my-1 divide-y">{children}</dl>;
-}
+type FactRow = readonly [label: string, value: ReactNode, mono?: "mono"] | false | null | "";
 
-function Fact({
-  label,
-  children,
-  mono,
-}: {
-  readonly label: string;
-  readonly children: ReactNode;
-  readonly mono?: boolean;
-}) {
-  const empty = children === "" || children === null || children === undefined;
+function Facts({ title, rows }: { readonly title: string; readonly rows: ReadonlyArray<FactRow> }) {
   return (
-    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-baseline gap-3 py-2 text-[13px] compact:py-1">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd
-        className={cn(
-          "min-w-0 break-words",
-          empty ? "text-muted-foreground/60" : "text-foreground",
-          mono && "font-mono text-xs",
-        )}
-      >
-        {empty ? "—" : children}
-      </dd>
-    </div>
+    <Panel title={title}>
+      <dl className="divide-border/70 -my-1 divide-y">
+        {rows.map((row) => {
+          if (!row) return null;
+          const [label, value, mono] = row;
+          const empty = value === "" || value === null || value === undefined;
+          return (
+            <div
+              key={label}
+              className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-baseline gap-3 py-2 text-[13px] compact:py-1"
+            >
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd
+                className={cn(
+                  "min-w-0 break-words",
+                  empty ? "text-muted-foreground/60" : "text-foreground",
+                  mono && "font-mono text-xs",
+                )}
+              >
+                {empty ? "—" : value}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </Panel>
   );
 }
+
+const inLines = (text: string) => <span className="whitespace-pre-line">{text}</span>;
 
 function AccountPanel({ customer: c }: { readonly customer: Customer }) {
   const segment = [
@@ -76,91 +76,66 @@ function AccountPanel({ customer: c }: { readonly customer: Customer }) {
     c.enquirySourceCode,
   ].filter(Boolean);
   return (
-    <Panel title="Account">
-      <Facts>
-        <Fact label="Phone">
-          {c.phone ? (
+    <Facts
+      title="Account"
+      rows={[
+        [
+          "Phone",
+          c.phone && (
             <a href={telHref(c.phone)} className="tabular hover:underline">
               {c.phone}
             </a>
-          ) : null}
-        </Fact>
-        <Fact label="Email">
-          {c.email ? (
+          ),
+        ],
+        [
+          "Email",
+          c.email && (
             <a href={`mailto:${c.email}`} className="hover:underline">
               {c.email}
             </a>
-          ) : null}
-        </Fact>
-        {c.fax && <Fact label="Fax">{c.fax}</Fact>}
-        <Fact label="Rep">{c.repCode ? <RepLabel code={c.repCode} /> : null}</Fact>
-        <Fact label="Home or export">{c.homeOrExport === "export" ? "Export" : "Home"}</Fact>
-        <Fact label="Item letters" mono>
-          {c.itemPrefix}
-        </Fact>
-        {c.altCode && (
-          <Fact label="Alt. code" mono>
-            {c.altCode}
-          </Fact>
-        )}
-        {segment.length > 0 && <Fact label="Segment">{segment.join(" · ")}</Fact>}
-      </Facts>
-    </Panel>
+          ),
+        ],
+        c.fax && ["Fax", c.fax],
+        ["Rep", c.repCode && <RepLabel code={c.repCode} />],
+        ["Home or export", c.homeOrExport === "export" ? "Export" : "Home"],
+        ["Item letters", c.itemPrefix, "mono"],
+        c.altCode && ["Alt. code", c.altCode, "mono"],
+        segment.length > 0 && ["Segment", segment.join(" · ")],
+      ]}
+    />
   );
 }
 
 function DeliveryPanel({ customer: c }: { readonly customer: Customer }) {
+  const beforeShipping = [
+    c.notifyBeforeShipping && "Tell the customer",
+    c.invoiceBeforeShipping && "Send the invoice",
+  ].filter(Boolean);
   return (
-    <Panel title="Delivery">
-      <Facts>
-        <Fact label="Terms">{deliveryTermsText(c)}</Fact>
-        {c.callAhead && (
-          <Fact label="Call ahead">{c.callAheadNote || "Phone before arriving"}</Fact>
-        )}
-        <Fact label="Proof of delivery">
-          {c.emailProofOfDelivery ? "Emailed when our driver delivers" : "Not emailed"}
-        </Fact>
-        {c.signedBolRequired && <Fact label="Signed BOL">Required before invoicing</Fact>}
-        {(c.notifyBeforeShipping || c.invoiceBeforeShipping) && (
-          <Fact label="Before shipping">
-            {[
-              c.notifyBeforeShipping && "Tell the customer",
-              c.invoiceBeforeShipping && "Send the invoice",
-            ]
-              .filter(Boolean)
-              .join(", ")}
-          </Fact>
-        )}
-        {c.driverNote && (
-          <Fact label="Driver only">
-            <span className="whitespace-pre-line">{c.driverNote}</span>
-          </Fact>
-        )}
-        {c.carrierName && <Fact label="Usual carrier">{c.carrierName}</Fact>}
-        {c.freightBillTo && (
-          <Fact label="Bill freight to">
-            <span className="whitespace-pre-line">{c.freightBillTo}</span>
-          </Fact>
-        )}
-        {c.freightClass && <Fact label="Freight class">{c.freightClass}</Fact>}
-        <Fact label="Delivery charge">{c.applyDeliveryCharge ? "Applies" : "No"}</Fact>
-        {c.deliveryCode && (
-          <Fact label="Delivery code">
-            <DeliveryCodeLabel code={c.deliveryCode} />
-          </Fact>
-        )}
-        {c.zoneCode && (
-          <Fact label="Zone" mono>
-            {c.zoneCode}
-          </Fact>
-        )}
-        {c.deliveryRestrictions.length > 0 && (
-          <Fact label="Restrictions">
-            {c.deliveryRestrictions.map((r) => restrictionLabels[r]).join(", ")}
-          </Fact>
-        )}
-      </Facts>
-    </Panel>
+    <Facts
+      title="Delivery"
+      rows={[
+        ["Terms", deliveryTermsText(c)],
+        c.callAhead && ["Call ahead", c.callAheadNote || "Phone before arriving"],
+        [
+          "Proof of delivery",
+          c.emailProofOfDelivery ? "Emailed when our driver delivers" : "Not emailed",
+        ],
+        c.signedBolRequired && ["Signed BOL", "Required before invoicing"],
+        beforeShipping.length > 0 && ["Before shipping", beforeShipping.join(", ")],
+        c.driverNote && ["Driver only", inLines(c.driverNote)],
+        c.carrierName && ["Usual carrier", c.carrierName],
+        c.freightBillTo && ["Bill freight to", inLines(c.freightBillTo)],
+        c.freightClass && ["Freight class", c.freightClass],
+        ["Delivery charge", c.applyDeliveryCharge ? "Applies" : "No"],
+        c.deliveryCode && ["Delivery code", <DeliveryCodeLabel key="code" code={c.deliveryCode} />],
+        c.zoneCode && ["Zone", c.zoneCode, "mono"],
+        c.deliveryRestrictions.length > 0 && [
+          "Restrictions",
+          c.deliveryRestrictions.map((r) => restrictionLabels[r]).join(", "),
+        ],
+      ]}
+    />
   );
 }
 
@@ -168,94 +143,87 @@ function BillingPanel({ customer: c }: { readonly customer: Customer }) {
   const taxed = useShipToTax(c.code, null);
   const taxCodes = useTaxCodeOptions(c.taxCode);
   return (
-    <Panel title="Billing">
-      <Facts>
-        <Fact label="Payment terms">
-          {c.paymentTerms.trim() === "" ? (
+    <Facts
+      title="Billing"
+      rows={[
+        [
+          "Payment terms",
+          c.paymentTerms.trim() === "" ? (
             <span className="text-warning-ink">
               None set: invoices print no terms and no due date
             </span>
           ) : (
             c.paymentTerms
-          )}
-        </Fact>
-        <Fact label="Credit limit">
-          {c.creditLimit > 0 ? (
+          ),
+        ],
+        [
+          "Credit limit",
+          c.creditLimit > 0 ? (
             <span className="tabular">
               {formatMoney(c.creditLimit)}{" "}
               <span className="text-muted-foreground text-xs">{c.currencyCode}</span>
             </span>
-          ) : null}
-        </Fact>
-        {c.creditStatus === "pro_forma" && (
-          <Fact label="Pays before shipping">
-            {c.prepayOrders === null
-              ? "Every order"
-              : c.prepayOrders === 1
-                ? "First order"
-                : `First ${c.prepayOrders} orders`}
-          </Fact>
-        )}
-        <Fact label="Cash account">{c.cashAccount ? "Yes" : "No"}</Fact>
-        <Fact label="Tax code" mono>
-          {c.taxCode ?? (
-            <span className="text-warning-ink font-sans">Not set: invoices can't be issued</span>
-          )}
-          {taxed?.tax.problem === "no_pst" && c.taxNumber.trim() === "" && (
-            <span className="text-muted-foreground block font-sans">
-              {taxProblemText(
-                {
-                  problem: "no_pst",
-                  taxCode: c.taxCode,
-                  placeTaxCode: taxed.tax.placeTaxCode,
-                  place: c,
-                },
-                taxCodes.options,
-              )}
-            </span>
-          )}
-        </Fact>
-        <Fact label="Tax number" mono>
-          {c.taxNumber}
-        </Fact>
-        <Fact label="Currency" mono>
-          {c.currencyCode}
-        </Fact>
-        <Fact label="PO number">{c.poRequired ? "Required on every order" : "Optional"}</Fact>
-        <Fact label="Invoices by email">{c.emailInvoices ? "Yes" : "No"}</Fact>
-      </Facts>
-    </Panel>
+          ) : null,
+        ],
+        c.creditStatus === "pro_forma" && [
+          "Pays before shipping",
+          c.prepayOrders === null
+            ? "Every order"
+            : c.prepayOrders === 1
+              ? "First order"
+              : `First ${c.prepayOrders} orders`,
+        ],
+        ["Cash account", c.cashAccount ? "Yes" : "No"],
+        [
+          "Tax code",
+          <Fragment key="tax">
+            {c.taxCode ?? (
+              <span className="text-warning-ink font-sans">Not set: invoices can't be issued</span>
+            )}
+            {taxed?.tax.problem === "no_pst" && c.taxNumber.trim() === "" && (
+              <span className="text-muted-foreground block font-sans">
+                {taxProblemText(
+                  { ...taxed.tax, problem: "no_pst", taxCode: c.taxCode, place: c },
+                  taxCodes.options,
+                )}
+              </span>
+            )}
+          </Fragment>,
+          "mono",
+        ],
+        ["Tax number", c.taxNumber, "mono"],
+        ["Currency", c.currencyCode, "mono"],
+        ["PO number", c.poRequired ? "Required on every order" : "Optional"],
+        ["Invoices by email", c.emailInvoices ? "Yes" : "No"],
+      ]}
+    />
   );
 }
 
-/** Where the account stands with sales: dates worked out from the contact log, specs and orders. */
 function SalesPanel({ customer: c }: { readonly customer: Customer }) {
-  const sales = c.sales;
+  const { lastContactOn, lastQuoteOn, lastOrderOn, potentialValue, ...sales } = c.sales;
+  const lapsed = sales.lapsedReasonCode;
   return (
-    <Panel title="Sales">
-      <Facts>
-        {c.pipelineStage && <Fact label="Stage">{pipelineStageMeta[c.pipelineStage].label}</Fact>}
-        <Fact label="Last contact">
-          {sales.noFurtherContact ? (
+    <Facts
+      title="Sales"
+      rows={[
+        c.pipelineStage && ["Stage", pipelineStageMeta[c.pipelineStage].label],
+        [
+          "Last contact",
+          sales.noFurtherContact ? (
             <span className="text-muted-foreground">
               No further contact
-              {sales.lapsedReasonCode && ` · ${sales.lapsedReasonCode}`}
+              {lapsed && ` · ${lapsed}`}
             </span>
-          ) : sales.lastContactOn ? (
-            formatDate(sales.lastContactOn)
-          ) : null}
-        </Fact>
-        <Fact label="Last quote">{sales.lastQuoteOn ? formatDate(sales.lastQuoteOn) : null}</Fact>
-        <Fact label="Last order">{sales.lastOrderOn ? formatDate(sales.lastOrderOn) : null}</Fact>
-        <Fact label="Potential / yr">
-          {sales.potentialValue > 0 ? formatMoney(sales.potentialValue) : null}
-        </Fact>
-        {sales.lapsedReasonCode && !sales.noFurtherContact && (
-          <Fact label="Lapsed" mono>
-            {sales.lapsedReasonCode}
-          </Fact>
-        )}
-      </Facts>
-    </Panel>
+          ) : (
+            lastContactOn && formatDate(lastContactOn)
+          ),
+        ],
+        ["Last quote", lastQuoteOn && formatDate(lastQuoteOn)],
+        ["Last order", lastOrderOn && formatDate(lastOrderOn)],
+        ["Potential / yr", potentialValue > 0 ? formatMoney(potentialValue) : null],
+        !sales.noFurtherContact && lapsed && ["Lapsed", lapsed, "mono"],
+      ]}
+    />
   );
 }

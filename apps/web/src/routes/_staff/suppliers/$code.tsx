@@ -35,6 +35,7 @@ import {
 } from "@/components/app/page";
 import { PhoneNumber } from "@/components/app/phone";
 import { RecordTabs } from "@/components/app/record-tabs";
+import { shownIf } from "@/components/customers/shown-if";
 import { SupplierDeliveriesPanel } from "@/components/dashboard/supplier-on-time";
 import { type Column, DataTable as PlainTable } from "@/components/data-table";
 import { DataTable, useDataTable } from "@/components/data-table/data-table";
@@ -148,18 +149,13 @@ function SupplierContent({ code }: { readonly code: string }) {
 function SupplierView({ supplier }: { readonly supplier: Supplier }) {
   const { can, canCall } = useAccess();
   const { buying } = useCadRates();
-  // Board prices are supplier prices: costs.
   const showPrices = canCall("listSupplierMaterials") && can("costs.view");
-  // Product prices are supplier prices too: costs.
   const showPartPrices = canCall("listSupplierPartPrices") && can("costs.view");
   const [editing, setEditing] = useState(false);
   const orders = useAtomValue(supplierPurchaseOrdersAtom(supplier.code));
   const lines = useAtomValue(outstandingLinesAtom);
   const contacts = useAtomValue(supplierContactsAtom(supplier.code));
   const addresses = useAtomValue(supplierAddressesAtom(supplier.code));
-
-  const contactCount = AsyncResult.isSuccess(contacts) ? contacts.value.length : undefined;
-  const addressCount = AsyncResult.isSuccess(addresses) ? addresses.value.length : undefined;
 
   return (
     <Page>
@@ -176,9 +172,7 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
             <span className="text-muted-foreground/50">·</span>
             <span>{supplier.isOutworker ? "Outwork contractor" : "Supplier"}</span>
             <span className="text-muted-foreground/50">·</span>
-            <StatusBadge tone={supplier.inactive ? "neutral" : "success"}>
-              {supplier.inactive ? "Inactive" : "Active"}
-            </StatusBadge>
+            <ActiveBadge active={!supplier.inactive} />
           </span>
         }
         actions={
@@ -217,44 +211,44 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
               {
                 value: "orders",
                 label: "Purchase orders",
-                count: AsyncResult.isSuccess(orders) ? orders.value.length : undefined,
-                content: <OrdersPanel orders={orders} lines={lines} />,
+                count: countOf(orders),
+                content: (
+                  <Panel contentClassName="space-y-4">
+                    {whenLoaded(
+                      AsyncResult.all([orders, lines]),
+                      "purchase orders",
+                      <Skeleton className="h-48" />,
+                      ([o, l]) => (
+                        <OrdersTable orders={o} lines={l} />
+                      ),
+                    )}
+                  </Panel>
+                ),
               },
               {
                 value: "contacts",
                 label: "Contacts",
-                count: contactCount,
+                count: countOf(contacts),
                 content: <ContactsPanel supplier={supplier} result={contacts} />,
               },
               {
                 value: "addresses",
                 label: "Addresses",
-                count: addressCount,
+                count: countOf(addresses),
                 content: <AddressesPanel supplier={supplier} result={addresses} />,
               },
-              ...(showPrices
-                ? [
-                    {
-                      value: "prices",
-                      label: "Board prices",
-                      content: <BoardPrices code={supplier.code} />,
-                    },
-                  ]
-                : []),
-              ...(showPartPrices
-                ? [
-                    {
-                      value: "part-prices",
-                      label: "Product prices",
-                      content: (
-                        <SupplierPartPrices
-                          supplierCode={supplier.code}
-                          currency={buying(supplier)}
-                        />
-                      ),
-                    },
-                  ]
-                : []),
+              ...shownIf(showPrices, {
+                value: "prices",
+                label: "Board prices",
+                content: <BoardPrices code={supplier.code} />,
+              }),
+              ...shownIf(showPartPrices, {
+                value: "part-prices",
+                label: "Product prices",
+                content: (
+                  <SupplierPartPrices supplierCode={supplier.code} currency={buying(supplier)} />
+                ),
+              }),
             ]}
             notes={{
               count: supplier.notes.trim() ? 1 : 0,
@@ -282,6 +276,24 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
 
 type Loaded<A> = AsyncResultOf<A, unknown>;
 
+const countOf = (list: Loaded<ReadonlyArray<unknown>>) =>
+  AsyncResult.isSuccess(list) ? list.value.length : undefined;
+
+const whenLoaded = <A,>(
+  result: Loaded<A>,
+  what: string,
+  loading: ReactNode,
+  draw: (value: A) => ReactNode,
+) => {
+  if (AsyncResult.isInitial(result)) return loading;
+  if (AsyncResult.isSuccess(result)) return draw(result.value);
+  return <EmptyMessage icon={CircleAlertIcon} title={`Couldn't load ${what}`} />;
+};
+
+const ActiveBadge = ({ active }: { readonly active: boolean }) => (
+  <StatusBadge tone={active ? "success" : "neutral"}>{active ? "Active" : "Inactive"}</StatusBadge>
+);
+
 function OrdersSummary({
   orders,
   lines,
@@ -298,12 +310,13 @@ function OrdersSummary({
   }
   const rows = buildPoRows(orders.value, lines.value);
   const open = rows.filter((r) => r.status === "open" || r.status === "part_received");
-  const onOrder = open.reduce((s, r) => s + (r.outstandingValue ?? 0), 0);
-  const onOrderCad = open.reduce(
-    (s, r) => s + (r.outstandingValue ?? 0) * (r.exchangeRate ?? currency.exchangeRate ?? 0),
-    0,
+  const sum = (figure: (row: (typeof open)[number]) => number) =>
+    open.reduce((total, row) => total + figure(row), 0);
+  const onOrder = sum((r) => r.outstandingValue ?? 0);
+  const onOrderCad = sum(
+    (r) => (r.outstandingValue ?? 0) * (r.exchangeRate ?? currency.exchangeRate ?? 0),
   );
-  const overdue = open.reduce((s, r) => s + r.overdueLines, 0);
+  const overdue = sum((r) => r.overdueLines);
   const lastOrder = orders.value.reduce<string | null>(
     (latest, o) => (!latest || o.orderDate > latest ? o.orderDate : latest),
     null,
@@ -327,11 +340,7 @@ function OrdersSummary({
           }
         />
       )}
-      <Metric
-        label="Overdue lines"
-        value={formatInteger(overdue)}
-        tone={overdue > 0 ? "critical" : undefined}
-      />
+      <Metric label="Overdue lines" value={formatInteger(overdue)} critical={overdue > 0} />
       <Metric label="Last ordered" value={lastOrder ? formatDate(lastOrder) : "Never"} small />
     </section>
   );
@@ -341,13 +350,13 @@ function Metric({
   label,
   value,
   hint,
-  tone,
+  critical,
   small,
 }: {
   readonly label: string;
   readonly value: string;
   readonly hint?: string | undefined;
-  readonly tone?: "critical" | undefined;
+  readonly critical?: boolean;
   readonly small?: boolean;
 }) {
   return (
@@ -357,7 +366,7 @@ function Metric({
         className={cn(
           "mt-1.5 font-semibold tracking-[-0.02em] tabular",
           small ? "text-base" : "text-xl",
-          tone === "critical" && "text-critical-ink",
+          critical && "text-critical-ink",
         )}
       >
         {value}
@@ -367,29 +376,6 @@ function Metric({
   );
 }
 
-function OrdersPanel({
-  orders,
-  lines,
-}: {
-  readonly orders: Loaded<ReadonlyArray<PurchaseOrderSummary>>;
-  readonly lines: Loaded<ReadonlyArray<PurchaseOrderBookLine>>;
-}) {
-  return AsyncResult.builder(AsyncResult.all([orders, lines]))
-    .onInitial(() => (
-      <Panel>
-        <Skeleton className="h-48" />
-      </Panel>
-    ))
-    .onFailure(() => (
-      <Panel>
-        <EmptyMessage icon={CircleAlertIcon} title="Couldn't load purchase orders" />
-      </Panel>
-    ))
-    .onSuccess(([o, l]) => <OrdersTable orders={o} lines={l} />)
-    .render();
-}
-
-/** Purchase orders shown at a time. */
 const ORDER_ROWS = 10;
 
 function OrdersTable({
@@ -413,7 +399,7 @@ function OrdersTable({
     },
   });
   return (
-    <Panel contentClassName="space-y-4">
+    <>
       <DataTable
         table={table}
         dense
@@ -431,7 +417,7 @@ function OrdersTable({
       {rows.length > ORDER_ROWS && (
         <DataTableScrollRows table={table} noun="purchase orders" step={ORDER_ROWS} />
       )}
-    </Panel>
+    </>
   );
 }
 
@@ -444,7 +430,7 @@ function ContactsPanel({
 }) {
   const { canCall } = useAccess();
   const canEdit = canCall("updateSupplierContact");
-  const count = AsyncResult.isSuccess(result) ? result.value.length : undefined;
+  const count = countOf(result);
   return (
     <Panel
       title="Contacts"
@@ -460,15 +446,14 @@ function ContactsPanel({
       }
       contentClassName="p-0"
     >
-      {AsyncResult.builder(result)
-        .onInitial(() => (
-          <div className="space-y-3 p-5">
-            <Skeleton className="h-12" />
-            <Skeleton className="h-12" />
-          </div>
-        ))
-        .onFailure(() => <EmptyMessage icon={CircleAlertIcon} title="Couldn't load contacts" />)
-        .onSuccess((contacts) =>
+      {whenLoaded(
+        result,
+        "contacts",
+        <div className="space-y-3 p-5">
+          <Skeleton className="h-12" />
+          <Skeleton className="h-12" />
+        </div>,
+        (contacts) =>
           contacts.length === 0 ? (
             <EmptyMessage
               icon={UsersIcon}
@@ -485,11 +470,31 @@ function ContactsPanel({
               />
             </div>
           ),
-        )
-        .render()}
+      )}
     </Panel>
   );
 }
+
+const reachColumn = <T,>(
+  header: string,
+  kind: "tel" | "mailto",
+  read: (row: T) => string | null | undefined,
+  more?: Pick<Column<T>, "priority">,
+): Column<T> => ({
+  header,
+  cell: (row) => {
+    const value = read(row);
+    if (!value) return <OneLine />;
+    if (kind === "tel") return <PhoneNumber value={value} />;
+    return (
+      <a href={`${kind}:${value}`} className="tabular underline-offset-4 hover:underline">
+        {value}
+      </a>
+    );
+  },
+  sort: read,
+  ...more,
+});
 
 const contactColumns = (
   contacts: ReadonlyArray<SupplierContact>,
@@ -500,17 +505,15 @@ const contactColumns = (
     cell: (c) => <span className="font-medium">{contactName(c)}</span>,
     sort: contactName,
   },
-  ...(contacts.some((c) => c.contactCode)
-    ? [
-        {
-          header: "Code",
-          priority: 3 as const,
-          cell: (c: SupplierContact) =>
-            c.contactCode ? <Code>{c.contactCode}</Code> : <OneLine />,
-          sort: (c: SupplierContact) => c.contactCode,
-        },
-      ]
-    : []),
+  ...shownIf<Column<SupplierContact>>(
+    contacts.some((c) => c.contactCode),
+    {
+      header: "Code",
+      priority: 3,
+      cell: (c) => (c.contactCode ? <Code>{c.contactCode}</Code> : <OneLine />),
+      sort: (c) => c.contactCode,
+    },
+  ),
   {
     header: "Job title",
     priority: 2,
@@ -528,58 +531,18 @@ const contactColumns = (
       </span>
     ),
   },
-  {
-    header: "Phone",
-    cell: (c) => <ContactLink kind="tel" value={c.phone} />,
-    sort: (c) => c.phone,
-  },
-  {
-    header: "Mobile",
-    priority: 1,
-    cell: (c) => <ContactLink kind="tel" value={c.mobile} />,
-    sort: (c) => c.mobile,
-  },
-  ...(contacts.some((c) => c.fax)
-    ? [
-        {
-          header: "Fax",
-          priority: 3 as const,
-          cell: (c: SupplierContact) => <OneLine text={c.fax} />,
-          sort: (c: SupplierContact) => c.fax,
-        },
-      ]
-    : []),
-  {
-    header: "Email",
-    cell: (c) => <ContactLink kind="mailto" value={c.email} />,
-    sort: (c) => c.email,
-  },
-  ...(canEdit
-    ? [
-        {
-          header: "",
-          cell: (c: SupplierContact) => <SupplierContactActions contact={c} />,
-        },
-      ]
-    : []),
+  reachColumn("Phone", "tel", (c) => c.phone),
+  reachColumn("Mobile", "tel", (c) => c.mobile, { priority: 1 }),
+  ...shownIf<Column<SupplierContact>>(
+    contacts.some((c) => c.fax),
+    { header: "Fax", priority: 3, cell: (c) => <OneLine text={c.fax} />, sort: (c) => c.fax },
+  ),
+  reachColumn("Email", "mailto", (c) => c.email),
+  ...shownIf<Column<SupplierContact>>(canEdit, {
+    header: "",
+    cell: (c) => <SupplierContactActions contact={c} />,
+  }),
 ];
-
-/** A number to call or an address to write to; a dash for none. */
-function ContactLink({
-  kind,
-  value,
-}: {
-  readonly kind: "tel" | "mailto";
-  readonly value: string | null | undefined;
-}) {
-  if (!value) return <OneLine />;
-  if (kind === "tel") return <PhoneNumber value={value} />;
-  return (
-    <a href={`${kind}:${value}`} className="tabular underline-offset-4 hover:underline">
-      {value}
-    </a>
-  );
-}
 
 function AddressesPanel({
   supplier,
@@ -600,47 +563,31 @@ function AddressesPanel({
           />
         </div>
       )}
-      <AddressTable result={result} canEdit={canCall("updateSupplierAddress")} />
-    </div>
-  );
-}
-
-function AddressTable({
-  result,
-  canEdit,
-}: {
-  readonly result: Loaded<ReadonlyArray<SupplierAddress>>;
-  readonly canEdit: boolean;
-}) {
-  return AsyncResult.builder(result)
-    .onInitial(() => <Skeleton className="h-32 rounded-xl" />)
-    .onFailure(() => (
-      <Panel>
-        <EmptyMessage icon={CircleAlertIcon} title="Couldn't load addresses" />
-      </Panel>
-    ))
-    .onSuccess((addresses) =>
-      addresses.length === 0 ? (
-        <Panel>
-          <EmptyMessage
-            icon={MapPinIcon}
-            title="No order or collection addresses"
-            description="Purchase orders go to the supplier's main address."
-          />
-        </Panel>
+      {AsyncResult.isInitial(result) ? (
+        <Skeleton className="h-32 rounded-xl" />
       ) : (
         <Panel>
-          <PlainTable
-            rows={addresses}
-            columns={addressColumns(canEdit)}
-            rowKey={(a) => a.id}
-            label="Addresses"
-            rowProps={(a) => (a.active ? {} : { className: "opacity-60" })}
-          />
+          {whenLoaded(result, "addresses", null, (addresses) =>
+            addresses.length === 0 ? (
+              <EmptyMessage
+                icon={MapPinIcon}
+                title="No order or collection addresses"
+                description="Purchase orders go to the supplier's main address."
+              />
+            ) : (
+              <PlainTable
+                rows={addresses}
+                columns={addressColumns(canCall("updateSupplierAddress"))}
+                rowKey={(a) => a.id}
+                label="Addresses"
+                rowProps={(a) => (a.active ? {} : { className: "opacity-60" })}
+              />
+            ),
+          )}
         </Panel>
-      ),
-    )
-    .render();
+      )}
+    </div>
+  );
 }
 
 const addressText = (a: SupplierAddress) =>
@@ -663,82 +610,68 @@ const addressColumns = (canEdit: boolean): ReadonlyArray<Column<SupplierAddress>
     cell: (a) => <address className="not-italic">{addressText(a) || "—"}</address>,
     sort: addressText,
   },
-  {
-    header: "Phone",
-    priority: 1,
-    cell: (a) => <ContactLink kind="tel" value={a.phone} />,
-    sort: (a) => a.phone,
-  },
+  reachColumn("Phone", "tel", (a) => a.phone, { priority: 1 }),
   {
     header: "Status",
-    cell: (a) =>
-      a.active ? (
-        <StatusBadge tone="success">Active</StatusBadge>
-      ) : (
-        <StatusBadge tone="neutral">Inactive</StatusBadge>
-      ),
+    cell: (a) => <ActiveBadge active={a.active} />,
     sort: (a) => (a.active ? "Active" : "Inactive"),
   },
-  ...(canEdit
-    ? [
-        {
-          header: "",
-          cell: (a: SupplierAddress) => <SupplierAddressActions address={a} />,
-        },
-      ]
-    : []),
+  ...shownIf<Column<SupplierAddress>>(canEdit, {
+    header: "",
+    cell: (a) => <SupplierAddressActions address={a} />,
+  }),
 ];
 
-function DetailsPanel({ supplier }: { readonly supplier: Supplier }) {
-  const address = [...supplier.addressLines, ...formatPlace(supplier)];
-  const currency = useCadRates().buying(supplier);
+function DetailsPanel({ supplier: s }: { readonly supplier: Supplier }) {
+  const address = [...s.addressLines, ...formatPlace(s)];
+  const currency = useCadRates().buying(s);
+  const code = (value: string | null) => value && <Code>{value}</Code>;
+  const premium =
+    s.boardSmallOrderPremium === null
+      ? ""
+      : ` (${formatMoneyIn(s.boardSmallOrderPremium, currency)} under it)`;
+  const leadTime =
+    s.boardLeadDays === null ? "" : `, ${formatNumber(s.boardLeadDays)} days' lead time`;
+  const details: ReadonlyArray<readonly [label: string, value: ReactNode]> = [
+    ["Phone", s.phone && <PhoneNumber value={s.phone} />],
+    ["Fax", s.fax],
+    [
+      "Email",
+      s.email && (
+        <a href={`mailto:${s.email}`} className="hover:underline">
+          {s.email}
+        </a>
+      ),
+    ],
+    ["PO email", s.poEmail],
+    ["Currency", code(s.currencyCode)],
+    ["Tax code", code(s.taxCode)],
+    ["Buyer", code(s.buyerCode)],
+    ["Home or import", s.homeImport === "import" ? "Import" : "Home"],
+    ["Default nominal", s.defaultNominal],
+    ["Payment terms", s.paymentTerms],
+    ["Main contact", s.mainContactName],
+    [
+      "Board orders",
+      `${formatNumber(s.boardMinMsf)} MSF minimum${premium}, ships ±${formatNumber(s.boardTolerancePct)}%${leadTime}${s.boardBreaksPerOrder ? ", price breaks on the whole order" : ""}`,
+    ],
+    [
+      "Stock sheet cover",
+      `Order ${formatNumber(s.boardCoverWeeks ?? DEFAULT_COVER_WEEKS)} weeks, at most ${formatNumber(s.boardMaxCoverWeeks ?? DEFAULT_MAX_COVER_WEEKS)}`,
+    ],
+    ["Added", formatDate(s.createdAt)],
+  ];
   return (
     <Panel title="Details">
       <dl className="divide-border/70 divide-y text-sm">
-        <Detail label="Phone">
-          {supplier.phone ? <PhoneNumber value={supplier.phone} /> : null}
-        </Detail>
-        <Detail label="Fax">{supplier.fax || null}</Detail>
-        <Detail label="Email">
-          {supplier.email ? (
-            <a href={`mailto:${supplier.email}`} className="hover:underline">
-              {supplier.email}
-            </a>
-          ) : null}
-        </Detail>
-        <Detail label="PO email">{supplier.poEmail || null}</Detail>
-        <Detail label="Currency">
-          <Code>{supplier.currencyCode}</Code>
-        </Detail>
-        <Detail label="Tax code">
-          {supplier.taxCode ? <Code>{supplier.taxCode}</Code> : null}
-        </Detail>
-        <Detail label="Buyer">
-          {supplier.buyerCode ? <Code>{supplier.buyerCode}</Code> : null}
-        </Detail>
-        <Detail label="Home or import">
-          {supplier.homeImport === "import" ? "Import" : "Home"}
-        </Detail>
-        <Detail label="Default nominal">{supplier.defaultNominal || null}</Detail>
-        <Detail label="Payment terms">{supplier.paymentTerms || null}</Detail>
-        <Detail label="Main contact">{supplier.mainContactName}</Detail>
-        <Detail label="Board orders">
-          {`${formatNumber(supplier.boardMinMsf)} MSF minimum${
-            supplier.boardSmallOrderPremium === null
-              ? ""
-              : ` (${formatMoneyIn(supplier.boardSmallOrderPremium, currency)} under it)`
-          }, ships ±${formatNumber(supplier.boardTolerancePct)}%${
-            supplier.boardLeadDays === null
-              ? ""
-              : `, ${formatNumber(supplier.boardLeadDays)} days' lead time`
-          }${supplier.boardBreaksPerOrder ? ", price breaks on the whole order" : ""}`}
-        </Detail>
-        <Detail label="Stock sheet cover">
-          {`Order ${formatNumber(supplier.boardCoverWeeks ?? DEFAULT_COVER_WEEKS)} weeks, at most ${formatNumber(
-            supplier.boardMaxCoverWeeks ?? DEFAULT_MAX_COVER_WEEKS,
-          )}`}
-        </Detail>
-        <Detail label="Added">{formatDate(supplier.createdAt)}</Detail>
+        {details.map(([label, value]) => (
+          <div key={label} className="flex items-center justify-between gap-4 py-2 first:pt-0">
+            <dt className="text-muted-foreground shrink-0">{label}</dt>
+            <dd className="min-w-0 truncate text-right">
+              {value || <span className="text-muted-foreground/60">—</span>}
+            </dd>
+          </div>
+        ))}
       </dl>
       <div className="mt-5">
         <div className="text-muted-foreground mb-1.5 text-xs font-medium">Address</div>
@@ -753,16 +686,5 @@ function DetailsPanel({ supplier }: { readonly supplier: Supplier }) {
         )}
       </div>
     </Panel>
-  );
-}
-
-function Detail({ label, children }: { readonly label: string; readonly children: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-4 py-2 first:pt-0">
-      <dt className="text-muted-foreground shrink-0">{label}</dt>
-      <dd className="min-w-0 truncate text-right">
-        {children ?? <span className="text-muted-foreground/60">—</span>}
-      </dd>
-    </div>
   );
 }

@@ -14,6 +14,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
+import { fillsBox } from "@/lib/fills-box";
 import { purchasingKey, updatePurchaseOrderAtom } from "@/rpc/purchasing";
 import { suppliersAtom } from "@/rpc/suppliers";
 import {
@@ -253,6 +254,7 @@ function HeaderForm({
                       variant="link"
                       size="sm"
                       className="h-auto p-0 text-xs"
+                      {...fillsBox}
                       onClick={() => setRate(String(bankRate.rate))}
                     >
                       Use it

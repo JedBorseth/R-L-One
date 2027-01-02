@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type Customer,
   type CustomerCode,
@@ -14,14 +14,14 @@ import { MergeIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { recodeCustomerRecents } from "@/components/app/recent-records";
+import { useSavingDialog } from "@/components/confirm";
 import { CustomerPicker } from "@/components/customers/customer-picker";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { FormAlert } from "@/components/stock/form-alert";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { formatInteger } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import {
   customerKeys,
@@ -29,9 +29,9 @@ import {
   customersListKey,
   mergeCustomersMutation,
 } from "@/rpc/customers";
-import { describeCustomerError, failureOf } from "./customer-meta";
+import { describeCustomerError, sayCustomerError } from "./customer-meta";
+import { FormDialog, openButton } from "./record-dialogs";
 
-/** What each kind of record is called, one and many. */
 const recordNames: Readonly<
   Record<(typeof customerMergeRecords)[number], readonly [one: string, many: string]>
 > = {
@@ -53,61 +53,39 @@ const recordNames: Readonly<
 
 const decodeMerge = Schema.decodeUnknownSync(MergeCustomersInput);
 
-/**
- * "Merge into…" on a customer entered twice: everything on this account moves to the one that
- * stays. This one is kept, inactive, pointing at it (docs/departures.md, "Duplicate customers
- * are merged").
- */
+/** See docs/departures.md, "Duplicate customers are merged". */
 export function MergeCustomerDialog({ customer }: { readonly customer: Customer }) {
-  const [open, setOpen] = useState(false);
-  const [pending, setPending] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
-      <DialogTrigger asChild>
-        <Button size="sm" variant="outline" className="h-8">
-          <MergeIcon />
-          Merge into…
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHead
-          title={
-            <>
-              Merge {customer.name} ({customer.code}) into another customer
-            </>
-          }
-        >
+    <FormDialog
+      className="sm:max-w-lg"
+      trigger={openButton(MergeIcon, "Merge into…")}
+      title={
+        <>
+          Merge {customer.name} ({customer.code}) into another customer
+        </>
+      }
+      hint={
+        <>
           For a customer entered twice. Its orders, quotes, items, invoices, contacts, addresses and
           CRM records move to the customer you pick, with their history. {customer.code} stays on
           file, inactive. This can't be undone.
-        </DialogHead>
-        {open && (
-          <MergeFields
-            customer={customer}
-            pending={pending}
-            setPending={setPending}
-            onDone={() => setOpen(false)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      {(close) => <MergeFields customer={customer} onDone={close} />}
+    </FormDialog>
   );
 }
 
 function MergeFields({
   customer,
-  pending,
-  setPending,
   onDone,
 }: {
   readonly customer: Customer;
-  readonly pending: boolean;
-  readonly setPending: (pending: boolean) => void;
   readonly onDone: () => void;
 }) {
   const id = useId();
   const [intoCode, setIntoCode] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const picked = intoCode !== null && intoCode !== customer.code;
   const preview = useAtomValue(
     queryIf(picked, () =>
@@ -120,27 +98,24 @@ function MergeFields({
     AsyncResult.isSuccess(preview) &&
     preview.value !== null &&
     preview.value.refusals.length === 0;
-  const merge = useAtomSet(mergeCustomersMutation, { mode: "promiseExit" });
+  const { run, busy, error, refuse } = useSave(
+    mergeCustomersMutation,
+    [customersListKey, ...Object.values(customerKeys(intoCode ?? ""))],
+    sayCustomerError,
+  );
+  useSavingDialog(busy);
   const navigate = useNavigate();
   const { user } = useRouteContext({ from: "/_staff" });
 
   const submit = async () => {
     if (intoCode === null) return;
-    setError(null);
-    setPending(true);
-    const exit = await merge({
-      payload: decodeMerge({ code: customer.code, intoCode }),
-      reactivityKeys: [customersListKey, ...Object.values(customerKeys(intoCode))],
-    });
-    setPending(false);
-    if (exit._tag === "Success") {
-      recodeCustomerRecents(user.id, customer.code, exit.value.code);
-      toast.success(`${customer.code} is merged into ${exit.value.code}`);
-      onDone();
-      await navigate({ to: "/customers/$code", params: { code: exit.value.code } });
-      return;
-    }
-    setError(describeCustomerError(failureOf(exit)));
+    const merged = await run(decodeMerge({ code: customer.code, intoCode }));
+    if (!merged) return;
+    const { code } = merged.value;
+    recodeCustomerRecents(user.id, customer.code, code);
+    toast.success(`${customer.code} is merged into ${code}`);
+    onDone();
+    await navigate({ to: "/customers/$code", params: { code } });
   };
 
   return (
@@ -150,10 +125,10 @@ function MergeFields({
           id={id}
           value={intoCode}
           onChange={(code) => {
-            setError(null);
+            refuse(null);
             setIntoCode(code);
           }}
-          disabled={pending}
+          disabled={busy}
           allowNone={false}
           buyersOnly
           placeholder="Choose a customer"
@@ -167,10 +142,10 @@ function MergeFields({
       <Refusal message={error} />
       <DialogButtons
         onCancel={onDone}
-        locked={pending}
+        locked={busy}
         save="Merge customers"
         destructive
-        busy={pending}
+        busy={busy}
         disabled={!ready}
         onSave={submit}
       />
@@ -241,7 +216,6 @@ function MergePreview({
     .render();
 }
 
-/** Under the heading: where a merged account's records went, or which accounts came into this. */
 export function MergedNotice({ customer }: { readonly customer: Customer }) {
   if (customer.mergedInto !== null) {
     return (

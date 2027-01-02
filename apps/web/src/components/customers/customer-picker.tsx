@@ -3,7 +3,7 @@ import type { CustomerSummary } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -21,10 +21,8 @@ import { customerListAtom, customerSearchAtom } from "@/rpc/customers";
 const noCustomersAtom = Atom.make(AsyncResult.success<ReadonlyArray<CustomerSummary>>([]));
 
 /**
- * A searchable customer chooser over the account list. With `allowNone` (the default) it
- * offers "No customer yet"; without it a customer must be picked. `customersOnly` leaves
- * prospects out (for invoicing). `buyersOnly` leaves the house account out: it holds stock
- * items and never orders or is invoiced.
+ * `customersOnly` leaves prospects out (for invoicing). `buyersOnly` leaves the house account out:
+ * it holds stock items and never orders or is invoiced.
  */
 export function CustomerPicker({
   value,
@@ -52,7 +50,6 @@ export function CustomerPicker({
   readonly invalid?: boolean | undefined;
   readonly customersOnly?: boolean | undefined;
   readonly buyersOnly?: boolean | undefined;
-  /** The label of the empty choice, when `allowNone`. */
   readonly noneLabel?: string | undefined;
   /** As the list closes: prevent the event to put the cursor somewhere other than the button. */
   readonly onClosed?: ((event: Event) => void) | undefined;
@@ -76,6 +73,19 @@ export function CustomerPicker({
   );
   const selected = rows.find((c) => c.code === value);
   const name = selected?.name ?? fallbackName ?? null;
+  const choice = (code: string | null, finds: string, says: ReactNode) => (
+    <CommandItem
+      key={code}
+      value={finds}
+      onSelect={() => {
+        if (code !== value) onChange(code);
+        setOpen(false);
+      }}
+    >
+      <CheckIcon className={cn("size-4", code === value ? "opacity-100" : "opacity-0")} />
+      {says}
+    </CommandItem>
+  );
   return (
     <Popover
       open={open}
@@ -109,7 +119,7 @@ export function CustomerPicker({
       <PopoverContent
         className="w-(--radix-popover-trigger-width) min-w-72 p-0"
         align="start"
-        {...(onClosed ? { onCloseAutoFocus: onClosed } : {})}
+        {...(onClosed && { onCloseAutoFocus: onClosed })}
       >
         <Command
           picked={selected && `${selected.code} ${selected.name}`}
@@ -125,38 +135,24 @@ export function CustomerPicker({
               {AsyncResult.isInitial(result) ? "Loading customers…" : "No customers match."}
             </CommandEmpty>
             <CommandGroup>
-              {allowNone && (
-                <CommandItem
-                  value={`__none ${noneLabel}`}
-                  onSelect={() => {
-                    if (value !== null) onChange(null);
-                    setOpen(false);
-                  }}
-                >
-                  <CheckIcon
-                    className={cn("size-4", value === null ? "opacity-100" : "opacity-0")}
-                  />
-                  <span className="text-muted-foreground">{noneLabel}</span>
-                </CommandItem>
+              {allowNone &&
+                choice(
+                  null,
+                  `__none ${noneLabel}`,
+                  <span className="text-muted-foreground">{noneLabel}</span>,
+                )}
+              {rows.map((c) =>
+                choice(
+                  c.code,
+                  `${c.code} ${c.name}`,
+                  <>
+                    <span className="truncate">{c.name}</span>
+                    <span className="text-muted-foreground ml-auto font-mono text-[11.5px]">
+                      {c.code}
+                    </span>
+                  </>,
+                ),
               )}
-              {rows.map((c) => (
-                <CommandItem
-                  key={c.code}
-                  value={`${c.code} ${c.name}`}
-                  onSelect={() => {
-                    if (c.code !== value) onChange(c.code);
-                    setOpen(false);
-                  }}
-                >
-                  <CheckIcon
-                    className={cn("size-4", c.code === value ? "opacity-100" : "opacity-0")}
-                  />
-                  <span className="truncate">{c.name}</span>
-                  <span className="text-muted-foreground ml-auto font-mono text-[11.5px]">
-                    {c.code}
-                  </span>
-                </CommandItem>
-              ))}
             </CommandGroup>
           </CommandList>
         </Command>

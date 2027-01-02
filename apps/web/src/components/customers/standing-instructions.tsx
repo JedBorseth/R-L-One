@@ -1,17 +1,14 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { Customer, CustomerCode } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { ClipboardListIcon, PencilIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
-import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import {
   customerAtom,
@@ -19,12 +16,10 @@ import {
   customersListKey,
   updateCustomerMutation,
 } from "@/rpc/customers";
-import { describeCustomerError, failureOf } from "./customer-meta";
+import { sayCustomerError } from "./customer-meta";
+import { FormDialog } from "./record-dialogs";
+import { boxesFor, DialogForm } from "./record-form";
 
-/**
- * A customer's standing instructions are its `deliveryInstructions`: what holds for every
- * order and delivery, printed on every BOL and shown on its orders and to the driver.
- */
 /** A note only the driver sees: the trip sheet and the driver's screen, never the BOL. */
 export const DRIVER_NOTE_HINT =
   "On the trip sheet and the driver's screen, and copied to each new BOL. Never printed on the BOL, so the receiver doesn't see it.";
@@ -36,7 +31,6 @@ export const STANDING_INSTRUCTIONS_HINT =
 export const STANDING_INSTRUCTIONS_PLACEHOLDER =
   "e.g. Call 30 minutes before arriving. Dock open 7 to 11 only. Shrink-wrap every pallet.";
 
-/** The customer record's "Standing instructions" panel, editable in place with `sales.edit`. */
 export function StandingInstructionsPanel({
   customer,
   canEdit,
@@ -67,10 +61,7 @@ export function StandingInstructionsPanel({
   );
 }
 
-/**
- * The customer's standing instructions as a note on an order, or nothing when there are none.
- * `compact` puts them on one line with a short label (order entry).
- */
+/** `compact` puts them on one line with a short label (order entry). */
 export function StandingInstructionsNote({
   text,
   compact = false,
@@ -106,12 +97,11 @@ export function StandingInstructionsNote({
   );
 }
 
-/** `StandingInstructionsNote` for an account by code, for staff who may read the account. */
+/** For staff who may read the account. */
 export function CustomerStandingInstructions({ code }: { readonly code: string }) {
   return <StandingInstructionsNote text={useStandingInstructions(code)} />;
 }
 
-/** An account's standing instructions; "" while loading, and for staff who may not read it. */
 export function useStandingInstructions(code: string): string {
   const allowed = useAccess().canCall("getCustomer");
   const result = useAtomValue(queryIf(allowed, () => customerAtom(code as CustomerCode)));
@@ -120,22 +110,24 @@ export function useStandingInstructions(code: string): string {
 
 const InstructionsForm = Schema.Struct({ instructions: Schema.String });
 
+const { Area } = boxesFor<typeof InstructionsForm.Type>();
+
 function EditStandingInstructions({ customer }: { readonly customer: Customer }) {
-  const [open, setOpen] = useState(false);
+  const some = customer.deliveryInstructions.trim() !== "";
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {/* Not "Edit": the record's header already has an Edit button for the whole account. */}
+    <FormDialog
+      trigger={
+        // Not "Edit": the record's header already has an Edit button for the whole account.
         <Button variant="ghost" size="sm" className="-my-1 h-7">
-          {customer.deliveryInstructions.trim() ? <PencilIcon /> : <PlusIcon />}
-          {customer.deliveryInstructions.trim() ? "Change" : "Add"}
+          {some ? <PencilIcon /> : <PlusIcon />}
+          {some ? "Change" : "Add"}
         </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHead title="Standing instructions">{customer.name}</DialogHead>
-        {open && <InstructionsFields customer={customer} onDone={() => setOpen(false)} />}
-      </DialogContent>
-    </Dialog>
+      }
+      title="Standing instructions"
+      hint={customer.name}
+    >
+      {(close) => <InstructionsFields customer={customer} onDone={close} />}
+    </FormDialog>
   );
 }
 
@@ -146,44 +138,31 @@ function InstructionsFields({
   readonly customer: Customer;
   readonly onDone: () => void;
 }) {
-  const updateCustomer = useAtomSet(updateCustomerMutation, { mode: "promiseExit" });
-  const [formError, setFormError] = useState<string | null>(null);
+  const save = useSave(
+    updateCustomerMutation,
+    [customerKeys(customer.code).record, customersListKey],
+    sayCustomerError,
+  );
   const form = useAppForm({
     defaultValues: { instructions: customer.deliveryInstructions },
     validators: { onChange: Schema.toStandardSchemaV1(InstructionsForm) },
     onSubmit: async ({ value }) => {
-      setFormError(null);
-      const exit = await updateCustomer({
-        payload: { code: customer.code, deliveryInstructions: value.instructions.trim() },
-        reactivityKeys: [customerKeys(customer.code).record, customersListKey],
-      });
-      if (exit._tag === "Success") {
-        toast.success("Standing instructions saved");
-        onDone();
-        return;
-      }
-      setFormError(describeCustomerError(failureOf(exit)));
+      const deliveryInstructions = value.instructions.trim();
+      if (!(await save.run({ code: customer.code, deliveryInstructions }))) return;
+      toast.success("Standing instructions saved");
+      onDone();
     },
   });
   return (
-    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
-      <form.AppField name="instructions">
-        {(f) => (
-          <f.TextareaField
-            label="Standing instructions"
-            description={STANDING_INSTRUCTIONS_HINT}
-            placeholder={STANDING_INSTRUCTIONS_PLACEHOLDER}
-            rows={4}
-            autoFocus
-          />
-        )}
-      </form.AppField>
-      <Refusal message={formError} plain />
-      <DialogButtons onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>Save</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+    <DialogForm form={form} error={save.error} onCancel={onDone} save="Save">
+      <Area
+        name="instructions"
+        label="Standing instructions"
+        description={STANDING_INSTRUCTIONS_HINT}
+        placeholder={STANDING_INSTRUCTIONS_PLACEHOLDER}
+        rows={4}
+        autoFocus
+      />
+    </DialogForm>
   );
 }

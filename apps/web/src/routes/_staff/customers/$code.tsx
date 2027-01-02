@@ -10,7 +10,7 @@ import {
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { ArrowLeftIcon, CircleAlertIcon, SearchXIcon, ShoppingCartIcon } from "lucide-react";
+import { ArrowLeftIcon, SearchXIcon, ShoppingCartIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, EmptyMessage, Page, Panel, StatusBadge } from "@/components/app/page";
 import { RecordNav } from "@/components/app/record-nav";
@@ -45,15 +45,17 @@ import { DeliveryAddressDialog } from "@/components/customers/delivery-address-d
 import { EditCustomerDialog } from "@/components/customers/edit-customer-dialog";
 import { LogActivityDialog } from "@/components/customers/log-activity-dialog";
 import { MergeCustomerDialog, MergedNotice } from "@/components/customers/merge-customer-dialog";
+import { notLoaded } from "@/components/customers/not-loaded";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
+import { shownIf } from "@/components/customers/shown-if";
 import { StandingInstructionsPanel } from "@/components/customers/standing-instructions";
 import { TaxProblemNote } from "@/components/customers/tax-warning";
+import { signedValue } from "@/components/invoices/invoice-meta";
 import { MapLink } from "@/components/map-link";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAccess } from "@/lib/access";
-import { describeCause } from "@/lib/errors";
 import {
   formatDate,
   formatInteger,
@@ -138,15 +140,7 @@ function CustomerRecord({ code }: { readonly code: CustomerCode }) {
   return AsyncResult.builder(result)
     .onInitial(() => <RecordSkeleton />)
     .onErrorTag("CustomerNotFound", () => <NotFound code={code} />)
-    .onFailure((cause) => (
-      <Panel>
-        <EmptyMessage
-          icon={CircleAlertIcon}
-          title="Couldn't load this customer"
-          description={describeCause(cause)}
-        />
-      </Panel>
-    ))
+    .onFailure(notLoaded("this customer"))
     .onSuccess((customer) => <CustomerView customer={customer} />)
     .render();
 }
@@ -167,21 +161,12 @@ function RecordSkeleton() {
   );
 }
 
-/* -------------------------------------------------------------------------------------------- */
-/* The record                                                                                   */
-/* -------------------------------------------------------------------------------------------- */
-
 function CustomerView({ customer }: { readonly customer: Customer }) {
   const code = customer.code;
   const { canCall } = useAccess();
-  // Orders, invoices, specs and prices belong to other areas: their tabs show only to
-  // users who may read them.
+  const seeQuotes = canCall("listQuotes");
   const seeOrders = canCall("listSalesOrders");
   const seeInvoices = canCall("listInvoices");
-  const seeSpecs = canCall("listSpecs");
-  const seeSamples = canCall("pageSpecSamples");
-  const seePrices = canCall("listCustomerPrices");
-  const seeQuotes = canCall("listQuotes");
   const quotes = useAtomValue(queryIf(seeQuotes, () => customerQuotesQuery(code)));
   const orders = useAtomValue(queryIf(seeOrders, () => customerOrdersAtom(code)));
   const invoices = useAtomValue(queryIf(seeInvoices, () => customerInvoicesAtom(code)));
@@ -209,97 +194,60 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
     ? tasks.value.filter((t) => !t.completedAt).length
     : undefined;
 
-  const lists: ReadonlyArray<RecordTab> = [
-    ...(seeOrders
-      ? [
-          {
-            value: "orders",
-            label: "Orders",
-            count: count(orders),
-            content: <OrdersTab result={orders} />,
-          },
-        ]
-      : []),
-    ...(seeInvoices
-      ? [
-          {
-            value: "invoices",
-            label: "Invoices",
-            count: count(invoices),
-            content: <InvoicesTab result={invoices} />,
-          },
-        ]
-      : []),
-    ...(seeQuotes
-      ? [
-          {
-            value: "quotes",
-            label: "Quotes",
-            count: count(quotes),
-            content: <CustomerQuotes code={code} />,
-          },
-        ]
-      : []),
-    ...(seeSpecs
-      ? [{ value: "specs", label: "Items", content: <CustomerSpecs code={code} /> }]
-      : []),
-    ...(seeSamples
-      ? [{ value: "samples", label: "Samples", content: <CustomerSamples code={code} /> }]
-      : []),
-    ...(seePrices
-      ? [{ value: "prices", label: "Prices", content: <CustomerPrices code={code} /> }]
-      : []),
-    ...(canCall("pageComplaints")
-      ? [
-          {
-            value: "complaints",
-            label: "Complaints",
-            content: (
-              <ComplaintsSection
-                filter={{ customerCode: code }}
-                about={{ customerCode: code, customerName: customer.name }}
-                always
-              />
-            ),
-          },
-        ]
-      : []),
-    {
-      value: "contacts",
-      label: "Contacts",
-      count: count(contacts),
-      content: <ContactsTab result={contacts} addContact={addContact} />,
-    },
-    {
-      value: "log",
-      label: "Contact log",
-      count: count(activities),
-      content: <ContactLogTab result={activities} logActivity={logActivity} />,
-    },
-    {
-      value: "addresses",
-      label: "Delivery addresses",
-      count: count(addresses),
-      content: (
-        <AddressesTab
-          result={addresses}
-          customerCode={code}
-          addAddress={addAddress}
-          canEdit={canCall("updateDeliveryAddress")}
-        />
-      ),
-    },
-    {
-      value: "tasks",
-      label: "CRM tasks",
-      count: openTasks,
-      content: <TasksTab result={tasks} newTask={newTask} />,
-    },
+  const tab = (
+    shown: boolean,
+    value: string,
+    label: string,
+    content: ReactNode,
+    held?: number,
+  ): ReadonlyArray<RecordTab> => shownIf(shown, { value, label, content, count: held });
+  const [firstList, ...otherLists] = [
+    ...tab(seeOrders, "orders", "Orders", <OrdersTab result={orders} />, count(orders)),
+    ...tab(seeInvoices, "invoices", "Invoices", <InvoicesTab result={invoices} />, count(invoices)),
+    ...tab(seeQuotes, "quotes", "Quotes", <CustomerQuotes code={code} />, count(quotes)),
+    ...tab(canCall("listSpecs"), "specs", "Items", <CustomerSpecs code={code} />),
+    ...tab(canCall("pageSpecSamples"), "samples", "Samples", <CustomerSamples code={code} />),
+    ...tab(canCall("listCustomerPrices"), "prices", "Prices", <CustomerPrices code={code} />),
+    ...tab(
+      canCall("pageComplaints"),
+      "complaints",
+      "Complaints",
+      <ComplaintsSection
+        filter={{ customerCode: code }}
+        about={{ customerCode: code, customerName: customer.name }}
+        always
+      />,
+    ),
+    ...tab(
+      true,
+      "contacts",
+      "Contacts",
+      <ContactsTab result={contacts} action={addContact} />,
+      count(contacts),
+    ),
+    ...tab(
+      true,
+      "log",
+      "Contact log",
+      <ContactLogTab result={activities} action={logActivity} />,
+      count(activities),
+    ),
+    ...tab(
+      true,
+      "addresses",
+      "Delivery addresses",
+      <AddressesTab
+        result={addresses}
+        customerCode={code}
+        addAddress={addAddress}
+        canEdit={canCall("updateDeliveryAddress")}
+      />,
+      count(addresses),
+    ),
+    ...tab(true, "tasks", "CRM tasks", <TasksTab result={tasks} action={newTask} />, openTasks),
   ];
-
   // Details comes second, whichever lists the user may see.
-  const [firstList, ...otherLists] = lists;
-  const tabs: ReadonlyArray<RecordTab> = [
+  const tabs = [
     ...(firstList ? [firstList] : []),
     { value: "details", label: "Details", content: <CustomerDetails customer={customer} /> },
     ...otherLists,
@@ -328,7 +276,17 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
           tabs={tabs}
           notes={{
             count: customer.notes.trim() ? 1 : 0,
-            content: <NotesPanel customer={customer} />,
+            content: (
+              <Panel title="Account notes">
+                {customer.notes.trim() ? (
+                  <p className="text-[13px] leading-relaxed whitespace-pre-line">
+                    {customer.notes}
+                  </p>
+                ) : (
+                  <p className="text-muted-foreground text-sm">No notes on this account.</p>
+                )}
+              </Panel>
+            ),
           }}
         />
       </div>
@@ -405,13 +363,9 @@ function RecordHeader({
   );
 }
 
-/* -------------------------------------------------------------------------------------------- */
-/* Highlights strip                                                                             */
-/* -------------------------------------------------------------------------------------------- */
-
 /**
- * Order and invoice figures; a list is `null` when the user may not read it, and money shows
- * only with `prices.view`. Without it, the tiles count orders and invoices instead.
+ * A list is null when the user may not read it. Without `prices.view` the tiles count orders and
+ * invoices instead.
  */
 function Highlights({
   orders,
@@ -428,33 +382,18 @@ function Highlights({
   const invoiceRows = everyRow(invoices);
 
   const since = `${monthKey(todayIso(), -11)}-01`;
-  const ordered12 = orderRows
-    ? showMoney
-      ? formatMoneyCompact(orderValueByMonth(orderRows).reduce((s, m) => s + m.value, 0))
-      : formatInteger(
-          orderRows.filter((o) => o.status !== "cancelled" && o.orderDate >= since).length,
-        )
-    : undefined;
+  const ordered12 = orderRows?.filter((o) => o.status !== "cancelled" && o.orderDate >= since);
   const openOrders = orderRows?.filter((o) => o.status === "open");
-  const outstanding = openOrders
-    ? showMoney
-      ? formatMoneyCompact(openOrders.reduce((s, o) => s + inCad(o.outstandingValue, o), 0))
-      : formatInteger(openOrders.length)
-    : undefined;
   // Issued and posted, as the Invoices page counts them: one not issued yet is not billed.
-  const invoices12 = invoiceRows?.filter(
+  const invoiced12 = invoiceRows?.filter(
     (i) => (i.status === "issued" || i.status === "posted") && i.invoiceDate >= since,
   );
-  const invoiced12 = invoices12
-    ? showMoney
-      ? formatMoneyCompact(
-          invoices12.reduce(
-            (s, i) => s + (i.type === "credit_note" ? -1 : 1) * inCad(i.goodsTotal, i),
-            0,
-          ),
-        )
-      : formatInteger(invoices12.length)
-    : undefined;
+  const total = <T,>(rows: ReadonlyArray<T>, worth: (row: T) => number) =>
+    rows.reduce((sum, row) => sum + worth(row), 0);
+  const figure = <T,>(
+    rows: ReadonlyArray<T> | undefined,
+    worth: (rows: ReadonlyArray<T>) => number,
+  ) => rows && (showMoney ? formatMoneyCompact(worth(rows)) : formatInteger(rows.length));
   const lastOrder = orderRows?.[0];
   // US dollar orders and invoices are added up in C$: say so where there are any.
   const inCadNote =
@@ -466,14 +405,14 @@ function Highlights({
       {orderRows !== null && (
         <Highlight
           label={showMoney ? "Ordered, 12 months" : "Orders, 12 months"}
-          value={ordered12}
+          value={figure(ordered12, () => total(orderValueByMonth(orderRows ?? []), (m) => m.value))}
           sub={lastOrder ? `Last order ${formatDate(lastOrder.orderDate)}` : "No orders yet"}
         />
       )}
       {orderRows !== null && (
         <Highlight
           label="Open orders"
-          value={outstanding}
+          value={figure(openOrders, (rows) => total(rows, (o) => inCad(o.outstandingValue, o)))}
           sub={
             openOrders
               ? `${openOrders.length} ${openOrders.length === 1 ? "order" : "orders"} to ship`
@@ -484,7 +423,9 @@ function Highlights({
       {invoiceRows !== null && (
         <Highlight
           label={showMoney ? "Invoiced, 12 months" : "Invoices, 12 months"}
-          value={invoiced12}
+          value={figure(invoiced12, (rows) =>
+            total(rows, (i) => signedValue(i, inCad(i.goodsTotal, i)) ?? 0),
+          )}
           sub={showMoney ? "Goods, net of credits" : "Invoices and credit notes"}
         />
       )}
@@ -524,22 +465,14 @@ function Highlight({
   );
 }
 
-function NotesPanel({ customer: c }: { readonly customer: Customer }) {
-  return (
-    <Panel title="Account notes">
-      {c.notes.trim() ? (
-        <p className="text-[13px] leading-relaxed whitespace-pre-line">{c.notes}</p>
-      ) : (
-        <p className="text-muted-foreground text-sm">No notes on this account.</p>
-      )}
-    </Panel>
-  );
-}
+const placeLines = (at: Customer | DeliveryAddress) => [
+  ...at.addressLines.filter((line) => line.trim()),
+  ...formatPlace(at),
+];
 
 /**
- * Bill-to and default ship-to side by side. Goods go to the default delivery address when
- * there is one (what order entry, quote printouts and conversion pick), else to the billing
- * address.
+ * Goods go to the default delivery address when there is one, as order entry, quote printouts and
+ * conversion pick it, else to the billing address.
  */
 function AddressesPanel({
   customer: c,
@@ -550,7 +483,7 @@ function AddressesPanel({
   readonly addresses: AsyncResult.AsyncResult<ReadonlyArray<DeliveryAddress>, unknown>;
   readonly onShowAddresses: () => void;
 }) {
-  const billing = [...c.addressLines.filter((l) => l.trim()), ...formatPlace(c)];
+  const billing = placeLines(c);
   const list = AsyncResult.isSuccess(addresses) ? addresses.value : undefined;
   const shipTo = list?.find((a) => a.isDefault && a.active);
   const others = list?.filter((a) => a.active && a !== shipTo).length ?? 0;
@@ -580,9 +513,7 @@ function AddressesPanel({
               <div className="text-[13px] font-medium">
                 {shipTo.name || `Address ${shipTo.number}`}
               </div>
-              <AddressLinesOrNone
-                lines={[...shipTo.addressLines.filter((l) => l.trim()), ...formatPlace(shipTo)]}
-              />
+              <AddressLinesOrNone lines={placeLines(shipTo)} />
             </>
           ) : (
             <>

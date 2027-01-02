@@ -1,16 +1,16 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type CreditStatus,
   type Customer,
-  type HomeOrExport,
   MAX_NAME,
-  type PipelineStage,
-  regionCountryMismatch,
   regionToSave,
   UpdateCustomerInput,
 } from "@rl-one/domain";
+import { useStore } from "@tanstack/react-form";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import { PencilIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -31,7 +31,6 @@ import {
 import { submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
-import { RegionField, regionCheck } from "@/components/region-field";
 import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
@@ -48,6 +47,7 @@ import {
 } from "@/components/wide-form";
 import { useAccess } from "@/lib/access";
 import { termsHint } from "@/lib/terms-hint";
+import { useSave } from "@/lib/use-save";
 import { staffDirectoryAtom } from "@/rpc/access";
 import { queryIf } from "@/rpc/allowed";
 import {
@@ -62,25 +62,45 @@ import {
 import { companySettingsAtom } from "@/rpc/invoices";
 import { quotesKey } from "@/rpc/quotes";
 import {
-  COUNTRY_OPTIONS,
+  countriesWith,
   NO_CODE,
+  namedOptions,
   taxSuggestionHint,
   usCurrencyHint,
   useAccountCodeOptions,
   useCurrencyOptions,
   useDeliveryCodeOptions,
+  useListed,
   useTaxCodeOptions,
   useTaxSuggestion,
 } from "./code-choices";
 import {
   creditStatuses,
-  creditStatusMeta,
-  describeCustomerError,
-  failureOf,
+  creditStatusOptions,
   pipelineStageOptions,
+  sayCustomerError,
 } from "./customer-meta";
-import { restrictionLabels, restrictions } from "./delivery-address-dialog";
+import {
+  RestrictionTicks,
+  restrictionLabels,
+  restrictions,
+  restrictionTicks,
+} from "./delivery-address-dialog";
 import { followUpsToMove, MoveFollowUps } from "./move-follow-ups";
+import { openButton } from "./record-dialogs";
+import {
+  AddressText,
+  boxesFor,
+  CodeChoice,
+  choicesOf,
+  countryCheck,
+  linesOf,
+  OptionalEmail,
+  picked,
+  RegionBox,
+  upperCase,
+  valuesFrom,
+} from "./record-form";
 import {
   DRIVER_NOTE_HINT,
   DRIVER_NOTE_PLACEHOLDER,
@@ -88,42 +108,30 @@ import {
   STANDING_INSTRUCTIONS_PLACEHOLDER,
 } from "./standing-instructions";
 
-const NO_REP = "__none";
-const NO_DELIVERY_CODE = "__none";
-
-const optionalEmail = Schema.String.check(
-  Schema.isPattern(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, { message: "Enter a valid email" }),
-);
-
-/** What the form checks before it calls `updateCustomer` (the server checks again). */
 const EditCustomerForm = Schema.Struct({
   name: Schema.String.check(
     Schema.makeFilter((s: string) => s.trim() !== "", { message: "Enter a name" }),
     Schema.isMaxLength(MAX_NAME, { message: `At most ${MAX_NAME} characters` }),
   ),
-  address: Schema.String.check(
-    Schema.makeFilter((s: string) => s.split("\n").filter((l) => l.trim()).length <= 4, {
-      message: "At most 4 lines",
-    }),
-  ),
+  address: AddressText,
   city: Schema.String,
   region: Schema.String,
   country: Schema.String,
   postcode: Schema.String,
   phone: Schema.String,
   fax: Schema.String,
-  email: optionalEmail,
-  repCode: Schema.String,
+  email: OptionalEmail,
+  repCode: CodeChoice,
   status: Schema.Literals(["active", "inactive"]),
   altCode: Schema.String,
-  classificationCode: Schema.String,
-  areaCode: Schema.String,
-  marketCode: Schema.String,
-  sectorCode: Schema.String,
-  enquirySourceCode: Schema.String,
+  classificationCode: CodeChoice,
+  areaCode: CodeChoice,
+  marketCode: CodeChoice,
+  sectorCode: CodeChoice,
+  enquirySourceCode: CodeChoice,
   noFurtherContact: Schema.Boolean,
-  lapsedReasonCode: Schema.String,
-  pipelineStage: Schema.String,
+  lapsedReasonCode: CodeChoice,
+  pipelineStage: CodeChoice,
   creditStatus: Schema.Literals(creditStatuses as [CreditStatus, ...Array<CreditStatus>]),
   prepayOrders: Schema.UndefinedOr(
     Schema.Int.annotate({ message: "Enter a whole number" }).check(
@@ -149,32 +157,26 @@ const EditCustomerForm = Schema.Struct({
   carrierName: Schema.String,
   freightBillTo: Schema.String,
   freightClass: Schema.String,
-  deliveryCode: Schema.String,
+  deliveryCode: CodeChoice,
   houseAccount: Schema.Boolean,
-  itemPrefix: Schema.String.pipe(
-    Schema.check(
-      Schema.isPattern(/^([A-Za-z]{2,5})?$/, { message: "Two to five letters, like CPP" }),
-    ),
-    Schema.check(
-      Schema.makeFilter((s: string) => s.toUpperCase() !== "XXX", {
-        message: "XXX is kept for quotes with no customer",
-      }),
-    ),
+  itemPrefix: Schema.String.check(
+    Schema.isPattern(/^([A-Za-z]{2,5})?$/, { message: "Two to five letters, like CPP" }),
+    Schema.makeFilter((s: string) => s.toUpperCase() !== "XXX", {
+      message: "XXX is kept for quotes with no customer",
+    }),
   ),
   delivery: DeliveryTermsDraftSchema,
-  zoneCode: Schema.String,
-  trailer_40ft: Schema.Boolean,
-  short_vehicle: Schema.Boolean,
-  tail_lift: Schema.Boolean,
-  pallet_truck: Schema.Boolean,
-  booking_24h: Schema.Boolean,
+  zoneCode: CodeChoice,
+  ...RestrictionTicks,
   location: LocationText,
   deliveryInstructions: Schema.String,
   driverNote: Schema.String,
   notes: Schema.String,
 });
 
-/** What each group's fields do, for the "?" by its title. */
+type EditCustomerForm = typeof EditCustomerForm.Type;
+const { Text, Area, Select, Tick, Amount, Box } = boxesFor<EditCustomerForm>();
+
 const HELP = {
   account: [
     ["Status", "an inactive account is greyed out in the list. Nothing is deleted."],
@@ -251,34 +253,21 @@ const HELP = {
   ],
 } as const;
 
-/** Shown to those who may set it. */
 const HELP_HOUSE = [
   "House account",
   "holds RL's own generic items (stock items): any customer can order them, and their stock is Finish stock. Only one account can be the house account, and it never orders.",
 ] as const;
 
-/** Shown to those who may not set them. */
 const HELP_CREDIT = ["Credit status, credit limit and payment terms", "set by Accounts."] as const;
-
-/** A code select's value as `updateCustomer` takes it. */
-const codeOf = (value: string) => (value === NO_CODE ? null : value);
 
 const decodeInput = Schema.decodeUnknownSync(UpdateCustomerInput);
 
-/**
- * "Edit" on a customer's record: the whole account at once, its groups side by side in three
- * columns (two on a tablet, one on a phone). In compact view it fits a laptop's screen.
- */
+/** In compact view it fits a laptop's screen. */
 export function EditCustomerDialog({ customer }: { readonly customer: Customer }) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="h-8">
-          <PencilIcon />
-          Edit
-        </Button>
-      </DialogTrigger>
+      <DialogTrigger asChild>{openButton(PencilIcon, "Edit")}</DialogTrigger>
       <WideFormContent>
         <WideFormHeader title={`Edit ${customer.name}`}>
           Account <span className="font-mono">{customer.code}</span>
@@ -289,62 +278,46 @@ export function EditCustomerDialog({ customer }: { readonly customer: Customer }
   );
 }
 
-/** The account as the form holds it. */
-const valuesOf = (customer: Customer) => ({
-  name: customer.name,
-  address: customer.addressLines.join("\n"),
-  city: customer.city,
-  region: customer.region,
-  country: customer.country as string,
-  postcode: customer.postcode,
-  phone: customer.phone,
-  fax: customer.fax,
-  email: customer.email,
-  repCode: customer.repCode ?? NO_REP,
-  status: (customer.inactive ? "inactive" : "active") as "active" | "inactive",
-  altCode: customer.altCode,
-  classificationCode: customer.classificationCode ?? NO_CODE,
-  areaCode: customer.areaCode ?? NO_CODE,
-  marketCode: customer.marketCode ?? NO_CODE,
-  sectorCode: customer.sectorCode ?? NO_CODE,
-  enquirySourceCode: customer.enquirySourceCode ?? NO_CODE,
-  noFurtherContact: customer.sales.noFurtherContact,
-  lapsedReasonCode: customer.sales.lapsedReasonCode ?? NO_CODE,
-  pipelineStage: customer.pipelineStage ?? NO_CODE,
-  creditStatus: customer.creditStatus as CreditStatus,
-  prepayOrders: customer.prepayOrders ?? (undefined as number | undefined),
-  creditLimit: customer.creditLimit as number | undefined,
-  paymentTerms: customer.paymentTerms,
-  taxNumber: customer.taxNumber,
-  emailInvoices: customer.emailInvoices,
-  taxCode: customer.taxCode ?? "",
-  currencyCode: customer.currencyCode as string,
-  poRequired: customer.poRequired,
-  homeOrExport: customer.homeOrExport as HomeOrExport,
-  cashAccount: customer.cashAccount,
-  applyDeliveryCharge: customer.applyDeliveryCharge,
-  emailProofOfDelivery: customer.emailProofOfDelivery,
-  signedBolRequired: customer.signedBolRequired,
-  notifyBeforeShipping: customer.notifyBeforeShipping,
-  invoiceBeforeShipping: customer.invoiceBeforeShipping,
-  carrierName: customer.carrierName,
-  freightBillTo: customer.freightBillTo,
-  freightClass: customer.freightClass,
-  deliveryCode: customer.deliveryCode ?? NO_DELIVERY_CODE,
-  houseAccount: customer.houseAccount,
-  itemPrefix: customer.itemPrefix ?? "",
-  delivery: draftOf(customer),
-  zoneCode: customer.zoneCode ?? NO_CODE,
-  trailer_40ft: customer.deliveryRestrictions.includes("trailer_40ft"),
-  short_vehicle: customer.deliveryRestrictions.includes("short_vehicle"),
-  tail_lift: customer.deliveryRestrictions.includes("tail_lift"),
-  pallet_truck: customer.deliveryRestrictions.includes("pallet_truck"),
-  booking_24h: customer.deliveryRestrictions.includes("booking_24h"),
-  location: locationText(customer.location),
-  deliveryInstructions: customer.deliveryInstructions,
-  driverNote: customer.driverNote,
-  notes: customer.notes,
-});
+const withSales = (customer: Customer) => ({ ...customer, ...customer.sales });
+type Account = ReturnType<typeof withSales>;
+
+const valuesOf = (account: Account): EditCustomerForm =>
+  valuesFrom(EditCustomerForm, account, {
+    address: account.addressLines.join("\n"),
+    status: account.inactive ? "inactive" : "active",
+    prepayOrders: account.prepayOrders ?? undefined,
+    delivery: draftOf(account),
+    ...restrictionTicks(account.deliveryRestrictions),
+    location: locationText(account.location),
+  });
+
+/** Null until it has answered, and for anyone who may not ask. */
+const useIf = <A, E>(allowed: boolean, query: () => Atom.Atom<AsyncResult.AsyncResult<A, E>>) =>
+  AsyncResult.getOrElse(useAtomValue(queryIf(allowed, query)), () => null);
+
+const salesCodes = [
+  ["lapsedReasonCode", "lapsed_reason", "Lapsed reason", "Not lapsed"],
+  ["classificationCode", "classification", "Classification", "No classification"],
+  ["areaCode", "area", "Area", "No area"],
+  ["marketCode", "market", "Market", "No market"],
+  ["sectorCode", "sector", "Sector", "No sector"],
+  ["enquirySourceCode", "enquiry_source", "Enquiry source", "No enquiry source"],
+] as const;
+type SalesCodes = (typeof salesCodes)[number];
+
+/** Shown where the table has codes to choose from, or the account carries one. */
+function SalesCode({
+  name,
+  code,
+  table: [table, label, none],
+}: {
+  readonly name: SalesCodes[0];
+  readonly code: string | null;
+  readonly table: readonly [SalesCodes[1], label: string, none: string];
+}) {
+  const { offered, options } = useAccountCodeOptions(table, code, none);
+  return offered && <Select name={name} label={label} options={options} />;
+}
 
 function EditCustomerFields({
   customer,
@@ -353,132 +326,59 @@ function EditCustomerFields({
   readonly customer: Customer;
   readonly onDone: () => void;
 }) {
-  const updateCustomer = useAtomSet(updateCustomerMutation, { mode: "promiseExit" });
-  const reps = AsyncResult.getOrElse(useAtomValue(repCodesAtom), () => []);
+  const reps = useListed(repCodesAtom);
   const { can, canCall } = useAccess();
   /** Which account is the house account changes how its items sell: setup only. */
   const canSetHouse = can("setup.edit");
-  /** Credit status, credit limit and payment terms are accounting's to set. */
   const canSetCredit = can("credit.edit");
-  const suggestion = AsyncResult.getOrElse(
-    useAtomValue(
-      queryIf(canCall("suggestItemPrefix"), () => itemPrefixSuggestionAtom(customer.code)),
-    ),
-    () => null,
+  const suggestion = useIf(canCall("suggestItemPrefix"), () =>
+    itemPrefixSuggestionAtom(customer.code),
   );
   const taxCodes = useTaxCodeOptions(customer.taxCode);
   const suggestTax = useTaxSuggestion(taxCodes.options);
   const currencies = useCurrencyOptions(customer.currencyCode);
   const deliveryCodes = useDeliveryCodeOptions(customer.deliveryCode);
-  const classifications = useAccountCodeOptions(
-    "classification",
-    customer.classificationCode,
-    "No classification",
-  );
-  const areas = useAccountCodeOptions("area", customer.areaCode, "No area");
-  const markets = useAccountCodeOptions("market", customer.marketCode, "No market");
-  const sectors = useAccountCodeOptions("sector", customer.sectorCode, "No sector");
-  const sources = useAccountCodeOptions(
-    "enquiry_source",
-    customer.enquirySourceCode,
-    "No enquiry source",
-  );
-  const lapsedReasons = useAccountCodeOptions(
-    "lapsed_reason",
-    customer.sales.lapsedReasonCode,
-    "Not lapsed",
-  );
   const zones = useAccountCodeOptions("zone", customer.zoneCode, "No zone");
   /** The first orders an account put on pro forma prepays; undefined until the setting is read. */
-  const prepayDefault = AsyncResult.getOrElse(
-    useAtomValue(queryIf(canCall("getCompanySettings"), () => companySettingsAtom)),
-    () => null,
+  const prepayDefault = useIf(
+    canCall("getCompanySettings"),
+    () => companySettingsAtom,
   )?.prepayOrdersDefault;
-  const [formError, setFormError] = useState<string | null>(null);
-  const tasks = AsyncResult.getOrElse(
-    useAtomValue(queryIf(canCall("pageCrmTasks"), () => customerTasksAtom(customer.code))),
-    () => null,
-  );
-  const staff = AsyncResult.getOrElse(
-    useAtomValue(queryIf(canCall("listStaffDirectory"), () => staffDirectoryAtom)),
-    () => null,
-  );
+  const tasks = useIf(canCall("pageCrmTasks"), () => customerTasksAtom(customer.code));
+  const staff = useIf(canCall("listStaffDirectory"), () => staffDirectoryAtom);
   const [moveFollowUps, setMoveFollowUps] = useState(true);
-  /** The open follow-ups that would go to `repCode`, as chosen in the form. */
-  const movingTo = (repCode: string) =>
-    followUpsToMove({
-      tasks: tasks ?? [],
-      staff: staff ?? [],
-      oldRep: customer.repCode,
-      newRep: repCode === NO_REP ? null : repCode,
-    });
-
-  const [opened] = useState(() => valuesOf(customer));
-  const fieldsOf = (value: typeof opened) => ({
-    name: value.name.trim(),
-    addressLines: value.address
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean),
-    city: value.city.trim(),
-    region: regionToSave(value.region, value.country),
-    country: value.country,
-    postcode: value.postcode.trim().toUpperCase(),
-    phone: value.phone.trim(),
-    fax: value.fax.trim(),
-    email: value.email.trim(),
-    repCode: value.repCode === NO_REP ? null : value.repCode,
-    inactive: value.status === "inactive",
-    altCode: value.altCode.trim(),
-    classificationCode: codeOf(value.classificationCode),
-    areaCode: codeOf(value.areaCode),
-    marketCode: codeOf(value.marketCode),
-    sectorCode: codeOf(value.sectorCode),
-    enquirySourceCode: codeOf(value.enquirySourceCode),
-    noFurtherContact: value.noFurtherContact,
-    lapsedReasonCode: codeOf(value.lapsedReasonCode),
-    pipelineStage: value.pipelineStage === NO_CODE ? null : (value.pipelineStage as PipelineStage),
-    ...(canSetCredit
-      ? {
-          creditStatus: value.creditStatus,
-          prepayOrders: value.prepayOrders ?? null,
-          creditLimit: value.creditLimit ?? 0,
-          paymentTerms: value.paymentTerms.trim(),
-        }
-      : {}),
-    taxNumber: value.taxNumber.trim(),
-    emailInvoices: value.emailInvoices,
-    // Not set stays not set: the form never clears a tax code.
-    ...(value.taxCode ? { taxCode: value.taxCode } : {}),
-    currencyCode: value.currencyCode,
-    poRequired: value.poRequired,
-    homeOrExport: value.homeOrExport,
-    cashAccount: value.cashAccount,
-    applyDeliveryCharge: value.applyDeliveryCharge,
-    emailProofOfDelivery: value.emailProofOfDelivery,
-    signedBolRequired: value.signedBolRequired,
-    notifyBeforeShipping: value.notifyBeforeShipping,
-    invoiceBeforeShipping: value.invoiceBeforeShipping,
-    carrierName: value.carrierName.trim(),
-    freightBillTo: value.freightBillTo.trim(),
-    freightClass: value.freightClass.trim(),
-    deliveryCode: value.deliveryCode === NO_DELIVERY_CODE ? null : value.deliveryCode,
-    ...(canSetHouse ? { houseAccount: value.houseAccount } : {}),
-    itemPrefix: value.itemPrefix.trim() === "" ? null : value.itemPrefix.trim().toUpperCase(),
-    ...termsOf(value.delivery),
-    zoneCode: codeOf(value.zoneCode),
-    deliveryRestrictions: restrictions.filter((r) => value[r]),
-    location: locationOf(value.location),
-    deliveryInstructions: value.deliveryInstructions.trim(),
-    driverNote: value.driverNote.trim(),
-    notes: value.notes.trim(),
-  });
+  const record = useMemo(() => withSales(customer), [customer]);
+  const [opened] = useState(() => valuesOf(record));
+  const fieldsOf = (value: EditCustomerForm) => {
+    const { address, status, delivery, ...rest } = Struct.omit(value, restrictions);
+    const { taxCode, houseAccount, creditStatus, prepayOrders, creditLimit, paymentTerms, ...set } =
+      rest;
+    return {
+      ...picked(set),
+      addressLines: linesOf(address),
+      region: regionToSave(value.region, value.country),
+      postcode: value.postcode.trim().toUpperCase(),
+      inactive: status === "inactive",
+      ...(canSetCredit && {
+        creditStatus,
+        prepayOrders: prepayOrders ?? null,
+        creditLimit: creditLimit ?? 0,
+        paymentTerms: paymentTerms.trim(),
+      }),
+      // Not set stays not set: the form never clears a tax code.
+      ...(taxCode && { taxCode }),
+      ...(canSetHouse && { houseAccount }),
+      itemPrefix: value.itemPrefix.trim().toUpperCase() || null,
+      ...termsOf(delivery),
+      deliveryRestrictions: restrictions.filter((r) => value[r]),
+      location: locationOf(value.location),
+    };
+  };
 
   const form = useAppForm({
     defaultValues: opened,
     validators: { onChange: Schema.toStandardSchemaV1(EditCustomerForm) },
     onSubmit: async ({ value }) => {
-      setFormError(null);
       const before: Record<string, unknown> = fieldsOf(shared.base);
       const after = fieldsOf(value);
       const terms = Object.keys(termsOf(value.delivery));
@@ -493,8 +393,7 @@ function EditCustomerFields({
       );
       if (changed.length === 0) return onDone();
       const pin = movedPin(value, opened);
-      const moving = movingTo(value.repCode);
-      const move = differs("repCode") && moveFollowUps && moving.to !== null && moving.count > 0;
+      const move = differs("repCode") && handsOver;
       const payload = decodeInput({
         code: customer.code,
         opened: shared.changes(fieldsOf).opened,
@@ -509,31 +408,30 @@ function EditCustomerFields({
           ),
         ),
         ...pin,
-        ...(move ? { moveFollowUps: true } : {}),
+        ...(move && { moveFollowUps: true }),
       });
-      const keys = customerKeys(customer.code);
-      const exit = await updateCustomer({
-        payload,
-        reactivityKeys: [
-          keys.record,
-          customersListKey,
-          ...(move ? [keys.tasks, crmTasksKey, quotesKey] : []),
-        ],
-      });
-      if (exit._tag === "Success") {
-        toast.success("Customer saved");
-        onDone();
-        return;
-      }
-      shared.refused();
-      setFormError(describeCustomerError(failureOf(exit)));
+      if (!(await save.run(payload))) return shared.refused();
+      toast.success("Customer saved");
+      onDone();
     },
   });
-  // Where the account stands in sales is a record of its own within it.
-  const record = useMemo(() => ({ ...customer, ...customer.sales }), [customer]);
+  const values = useStore(form.store, (s) => s.values);
+  const moving = followUpsToMove({
+    tasks: tasks ?? [],
+    staff: staff ?? [],
+    oldRep: customer.repCode,
+    newRep: values.repCode === NO_CODE ? null : values.repCode,
+  });
+  const handsOver = moveFollowUps && moving.to !== null && moving.count > 0;
+  const keys = customerKeys(customer.code);
+  const save = useSave(
+    updateCustomerMutation,
+    [keys.record, customersListKey, ...(handsOver ? [keys.tasks, crmTasksKey, quotesKey] : [])],
+    sayCustomerError,
+  );
   const shared = useSharedForm(form, {
     record,
-    valuesOf: (from: typeof record | undefined) => valuesOf(from ?? customer),
+    valuesOf: (from: Account | undefined) => valuesOf(from ?? record),
     names: {
       altCode: "Alternate code",
       country: "Country",
@@ -551,430 +449,241 @@ function EditCustomerFields({
 
   return (
     <form noValidate onSubmit={submits(() => form.handleSubmit())} className={WIDE_FORM}>
-      <WideFormBody>
-        <FormColumn>
-          <FormSection title="Account and contact" help={HELP.account}>
-            <div className={THIRDS}>
-              <div className="col-span-2">
-                <form.AppField name="name">
-                  {(f) => <f.TextField label="Name" autoFocus />}
-                </form.AppField>
-              </div>
-              <form.AppField name="status">
-                {(f) => (
-                  <f.SelectField
-                    label="Status"
-                    options={[
-                      { value: "active", label: "Active" },
-                      { value: "inactive", label: "Inactive" },
-                    ]}
-                  />
-                )}
-              </form.AppField>
-            </div>
-            <div className={PAIRS}>
-              <form.AppField name="repCode">
-                {(f) => (
-                  <f.SelectField
-                    label="Rep"
-                    options={[
-                      { value: NO_REP, label: "No rep" },
-                      ...reps.map((r) => ({
-                        value: r.code,
-                        label: r.description ? `${r.description} (${r.code})` : r.code,
-                      })),
-                      // Keep a code that's no longer in the table selectable.
-                      ...(customer.repCode && !reps.some((r) => r.code === customer.repCode)
-                        ? [{ value: customer.repCode, label: customer.repCode }]
-                        : []),
-                    ]}
-                  />
-                )}
-              </form.AppField>
-              <form.Subscribe selector={(state) => state.values.repCode}>
-                {(repCode) => (
-                  <div className="order-last col-span-full empty:hidden">
-                    <MoveFollowUps
-                      {...movingTo(repCode)}
-                      checked={moveFollowUps}
-                      onChange={setMoveFollowUps}
-                    />
-                  </div>
-                )}
-              </form.Subscribe>
-              <form.AppField name="altCode">
-                {(f) => <f.TextField label="Alternate code" />}
-              </form.AppField>
-              <form.AppField name="itemPrefix">
-                {(f) => (
-                  <f.TextField
-                    label="Item letters (2 to 5)"
-                    maxLength={5}
-                    autoCapitalize="characters"
-                    placeholder={suggestion ? `e.g. ${suggestion}` : "e.g. CPP"}
-                    transform={(v) => v.toUpperCase()}
-                  />
-                )}
-              </form.AppField>
-              <form.AppField name="phone">
-                {(f) => <f.TextField label="Phone" type="tel" />}
-              </form.AppField>
-              <form.AppField name="fax">
-                {(f) => <f.TextField label="Fax" type="tel" />}
-              </form.AppField>
-              <form.AppField name="email">
-                {(f) => <f.TextField label="Email" type="email" />}
-              </form.AppField>
-            </div>
-          </FormSection>
-          <FormSection title="Billing address" help={HELP.address}>
-            <form.AppField name="address">
-              {(f) => (
-                <f.TextareaField label="Street address" placeholder="One line per row, up to 4" />
-              )}
-            </form.AppField>
-            <div className={THIRDS}>
-              <form.AppField name="city">{(f) => <f.TextField label="City" />}</form.AppField>
-              <form.AppField name="region" validators={regionCheck("country")}>
-                {() => (
-                  <form.Subscribe selector={(s) => [s.values.country, s.values.postcode] as const}>
-                    {([country, postcode]) => (
-                      <RegionField
-                        country={country}
-                        onCountry={(c) => form.setFieldValue("country", c)}
-                        postcode={postcode}
-                      />
-                    )}
-                  </form.Subscribe>
-                )}
-              </form.AppField>
-              <form.AppField name="postcode">
-                {(f) => <f.TextField label="Postcode" transform={(v) => v.toUpperCase()} />}
-              </form.AppField>
-              <form.AppField
-                name="country"
-                validators={{
-                  onChangeListenTo: ["region"],
-                  onChange: ({ value, fieldApi }) =>
-                    regionCountryMismatch(fieldApi.form.getFieldValue("region"), value) ??
-                    undefined,
-                  onSubmit: ({ value, fieldApi }) =>
-                    regionCountryMismatch(fieldApi.form.getFieldValue("region"), value) ??
-                    undefined,
-                }}
-              >
-                {(f) => (
-                  <f.SelectField
-                    label="Country"
-                    options={
-                      COUNTRY_OPTIONS.some((o) => o.value === customer.country)
-                        ? COUNTRY_OPTIONS
-                        : [...COUNTRY_OPTIONS, { value: customer.country, label: customer.country }]
-                    }
-                  />
-                )}
-              </form.AppField>
-              <div className="col-span-2">
-                <form.AppField name="location">
-                  {() => <LocationField label="Billing address on the map" />}
-                </form.AppField>
-              </div>
-            </div>
-          </FormSection>
-        </FormColumn>
-        <FormColumn>
-          <FormSection
-            title="Credit, tax and trading"
-            help={[
-              ...(canSetCredit ? [] : [HELP_CREDIT]),
-              ...HELP.trading,
-              ...(canSetHouse ? [HELP_HOUSE] : []),
-            ]}
-          >
-            <div className={THIRDS}>
-              <form.AppField
-                name="creditStatus"
-                listeners={{
-                  onChange: ({ value }) =>
-                    form.setFieldValue(
-                      "prepayOrders",
-                      value === "pro_forma" && opened.creditStatus !== "pro_forma"
-                        ? (opened.prepayOrders ?? prepayDefault)
-                        : opened.prepayOrders,
-                    ),
-                }}
-              >
-                {(f) => (
-                  <f.SelectField
-                    label="Credit status"
-                    disabled={!canSetCredit}
-                    options={creditStatuses.map((s) => ({
-                      value: s,
-                      label: creditStatusMeta[s].label,
-                    }))}
-                  />
-                )}
-              </form.AppField>
-              <form.AppField name="creditLimit">
-                {(f) => (
-                  <f.NumberField label="Credit limit" min={0} step="100" disabled={!canSetCredit} />
-                )}
-              </form.AppField>
-              <form.AppField name="paymentTerms">
-                {(f) => (
-                  <f.TextField
-                    label="Payment terms"
-                    placeholder="30 days net"
-                    disabled={!canSetCredit}
-                    description={termsHint(f.state.value)}
-                  />
-                )}
-              </form.AppField>
-            </div>
-            <AskStaff
-              kind="customerTerms"
-              recordKey={customer.code}
-              says="Changing credit status, limit or terms"
-            />
-            <form.Subscribe selector={(state) => state.values.creditStatus}>
-              {(status) =>
-                status === "pro_forma" && (
-                  <form.AppField name="prepayOrders">
-                    {(f) => (
-                      <f.NumberField
-                        label="First orders paid for before shipping"
-                        min={1}
-                        max={99}
-                        step="1"
-                        placeholder="Every order"
-                        disabled={!canSetCredit}
-                        description="How many of its first orders can't ship until a payment is recorded on them. Leave it empty for every order."
-                      />
-                    )}
-                  </form.AppField>
-                )
-              }
-            </form.Subscribe>
-            <div className={PAIRS}>
-              <form.AppField name="taxCode">
-                {(f) => (
-                  <form.Subscribe
-                    selector={({ values }) =>
-                      suggestTax({ region: values.region, country: values.country })
-                    }
-                  >
-                    {(suggestion) => (
-                      <f.SelectField
-                        label="Tax code"
-                        none={f.state.value === "" ? "Not set" : undefined}
-                        options={taxCodes.options}
-                        description={
-                          taxCodes.loaded && taxCodes.options.length === 0
-                            ? "No tax codes are set up yet: add them under Setup > Codes."
-                            : (taxSuggestionHint(suggestion, f.state.value) ??
-                              (f.state.value === ""
-                                ? "Invoices can't be issued until it is set. Pick a zero-rated code for an exempt customer."
-                                : undefined))
-                        }
-                      />
-                    )}
-                  </form.Subscribe>
-                )}
-              </form.AppField>
-              <form.AppField name="currencyCode">
-                {(f) => (
-                  <form.Subscribe selector={(s) => s.values.country}>
-                    {(country) => (
-                      <f.SelectField
-                        label="Currency"
-                        options={currencies}
-                        description={
-                          f.state.value === customer.currencyCode
-                            ? usCurrencyHint(country, f.state.value)
-                            : "New orders take the new currency; orders already entered keep theirs."
-                        }
-                      />
-                    )}
-                  </form.Subscribe>
-                )}
-              </form.AppField>
-              <form.AppField name="taxNumber">
-                {(f) => <f.TextField label="Tax number" />}
-              </form.AppField>
-              <form.AppField name="homeOrExport">
-                {(f) => (
-                  <f.SelectField
-                    label="Home or export"
-                    options={[
-                      { value: "home", label: "Home" },
-                      { value: "export", label: "Export" },
-                    ]}
-                  />
-                )}
-              </form.AppField>
-            </div>
-            <div className={PAIRS}>
-              <form.AppField name="cashAccount">
-                {(f) => <f.CheckboxField label="Cash account" />}
-              </form.AppField>
-              <form.AppField name="poRequired">
-                {(f) => <f.CheckboxField label="PO number required" />}
-              </form.AppField>
-              <form.AppField name="emailInvoices">
-                {(f) => <f.CheckboxField label="Email invoices" />}
-              </form.AppField>
-              <form.AppField name="applyDeliveryCharge">
-                {(f) => <f.CheckboxField label="Apply delivery charge" />}
-              </form.AppField>
-              {canSetHouse && (
-                <form.AppField name="houseAccount">
-                  {(f) => <f.CheckboxField label="House account" />}
-                </form.AppField>
-              )}
-            </div>
-          </FormSection>
-          <FormSection title="Sales" help={HELP.sales}>
-            <div className={THIRDS}>
-              <form.AppField name="pipelineStage">
-                {(f) => (
-                  <f.SelectField
-                    label="Stage"
-                    options={[{ value: NO_CODE, label: "None" }, ...pipelineStageOptions]}
-                  />
-                )}
-              </form.AppField>
-              {lapsedReasons.offered && (
-                <form.AppField name="lapsedReasonCode">
-                  {(f) => <f.SelectField label="Lapsed reason" options={lapsedReasons.options} />}
-                </form.AppField>
-              )}
-              {classifications.offered && (
-                <form.AppField name="classificationCode">
-                  {(f) => (
-                    <f.SelectField label="Classification" options={classifications.options} />
-                  )}
-                </form.AppField>
-              )}
-              {areas.offered && (
-                <form.AppField name="areaCode">
-                  {(f) => <f.SelectField label="Area" options={areas.options} />}
-                </form.AppField>
-              )}
-              {markets.offered && (
-                <form.AppField name="marketCode">
-                  {(f) => <f.SelectField label="Market" options={markets.options} />}
-                </form.AppField>
-              )}
-              {sectors.offered && (
-                <form.AppField name="sectorCode">
-                  {(f) => <f.SelectField label="Sector" options={sectors.options} />}
-                </form.AppField>
-              )}
-              {sources.offered && (
-                <form.AppField name="enquirySourceCode">
-                  {(f) => <f.SelectField label="Enquiry source" options={sources.options} />}
-                </form.AppField>
-              )}
-              <div className="col-span-2 self-end">
-                <form.AppField name="noFurtherContact">
-                  {(f) => <f.CheckboxField label="No further contact" className="pb-1.5" />}
-                </form.AppField>
-              </div>
-            </div>
-          </FormSection>
-        </FormColumn>
-        <FormColumn className="md:col-span-2 md:grid-cols-2 xl:col-span-1 xl:grid-cols-1">
-          <FormSection title="Delivery" help={HELP.delivery}>
-            <form.AppField name="delivery">{() => <DeliveryTermsField dense />}</form.AppField>
-            <div className={PAIRS}>
-              <form.AppField name="deliveryCode">
-                {(f) => (
-                  <f.SelectField
-                    label="Delivery code"
-                    options={[{ value: NO_DELIVERY_CODE, label: "None" }, ...deliveryCodes]}
-                  />
-                )}
-              </form.AppField>
-              {zones.offered && (
-                <form.AppField name="zoneCode">
-                  {(f) => <f.SelectField label="Zone" options={zones.options} />}
-                </form.AppField>
-              )}
-            </div>
-            <div className={PAIRS}>
-              <form.AppField name="carrierName">
-                {(f) => <f.TextField label="Usual carrier" maxLength={200} />}
-              </form.AppField>
-              <form.AppField name="freightClass">
-                {(f) => <f.TextField label="Freight class" maxLength={50} />}
-              </form.AppField>
-            </div>
-            <form.AppField name="freightBillTo">
-              {(f) => (
-                <f.TextareaField
-                  label="Bill freight to"
-                  placeholder="Third party's name, address and account number"
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="emailProofOfDelivery">
-              {(f) => <f.CheckboxField label="Email proof of delivery" />}
-            </form.AppField>
-            <form.AppField name="signedBolRequired">
-              {(f) => <f.CheckboxField label="Signed BOL required to invoice" />}
-            </form.AppField>
-            <form.AppField name="notifyBeforeShipping">
-              {(f) => <f.CheckboxField label="Notify before shipping" />}
-            </form.AppField>
-            <form.AppField name="invoiceBeforeShipping">
-              {(f) => <f.CheckboxField label="Invoice before shipping" />}
-            </form.AppField>
-            <fieldset>
-              <legend className="mb-1.5 text-sm font-medium">Delivery restrictions</legend>
+      <form.AppForm>
+        <WideFormBody>
+          <FormColumn>
+            <FormSection title="Account and contact" help={HELP.account}>
               <div className={THIRDS}>
-                {restrictions.map((r) => (
-                  <form.AppField key={r} name={r}>
-                    {(f) => <f.CheckboxField label={restrictionLabels[r]} />}
-                  </form.AppField>
-                ))}
+                <div className="col-span-2">
+                  <Text name="name" label="Name" autoFocus />
+                </div>
+                <Select
+                  name="status"
+                  label="Status"
+                  options={choicesOf({ active: "Active", inactive: "Inactive" })}
+                />
               </div>
-            </fieldset>
-          </FormSection>
-          <FormSection title="Instructions and notes" help={HELP.notes}>
-            <form.AppField name="deliveryInstructions">
-              {(f) => (
-                <f.TextareaField
-                  label="Standing instructions"
-                  placeholder={STANDING_INSTRUCTIONS_PLACEHOLDER}
+              <div className={PAIRS}>
+                <Select
+                  name="repCode"
+                  label="Rep"
+                  options={[
+                    { value: NO_CODE, label: "No rep" },
+                    ...namedOptions(reps, customer.repCode),
+                  ]}
+                />
+                <div className="order-last col-span-full empty:hidden">
+                  <MoveFollowUps {...moving} checked={moveFollowUps} onChange={setMoveFollowUps} />
+                </div>
+                <Text name="altCode" label="Alternate code" />
+                <Text
+                  name="itemPrefix"
+                  label="Item letters (2 to 5)"
+                  maxLength={5}
+                  autoCapitalize="characters"
+                  placeholder={suggestion ? `e.g. ${suggestion}` : "e.g. CPP"}
+                  transform={upperCase}
+                />
+                <Text name="phone" label="Phone" type="tel" />
+                <Text name="fax" label="Fax" type="tel" />
+                <Text name="email" label="Email" type="email" />
+              </div>
+            </FormSection>
+            <FormSection title="Billing address" help={HELP.address}>
+              <Area name="address" label="Street address" placeholder="One line per row, up to 4" />
+              <div className={THIRDS}>
+                <Text name="city" label="City" />
+                <RegionBox />
+                <Text name="postcode" label="Postcode" transform={upperCase} />
+                <Select
+                  name="country"
+                  validators={countryCheck()}
+                  label="Country"
+                  options={countriesWith(customer.country)}
+                />
+                <div className="col-span-2">
+                  <Box name="location">
+                    <LocationField label="Billing address on the map" />
+                  </Box>
+                </div>
+              </div>
+            </FormSection>
+          </FormColumn>
+          <FormColumn>
+            <FormSection
+              title="Credit, tax and trading"
+              help={[
+                ...(canSetCredit ? [] : [HELP_CREDIT]),
+                ...HELP.trading,
+                ...(canSetHouse ? [HELP_HOUSE] : []),
+              ]}
+            >
+              <div className={THIRDS}>
+                <Select
+                  name="creditStatus"
+                  listeners={{
+                    onChange: ({ value }) =>
+                      form.setFieldValue(
+                        "prepayOrders",
+                        value === "pro_forma" && opened.creditStatus !== "pro_forma"
+                          ? (opened.prepayOrders ?? prepayDefault)
+                          : opened.prepayOrders,
+                      ),
+                  }}
+                  label="Credit status"
+                  disabled={!canSetCredit}
+                  options={creditStatusOptions}
+                />
+                <Amount
+                  name="creditLimit"
+                  label="Credit limit"
+                  min={0}
+                  step="100"
+                  disabled={!canSetCredit}
+                />
+                <Text
+                  name="paymentTerms"
+                  label="Payment terms"
+                  placeholder="30 days net"
+                  disabled={!canSetCredit}
+                  hint={termsHint}
+                />
+              </div>
+              <AskStaff
+                kind="customerTerms"
+                recordKey={customer.code}
+                says="Changing credit status, limit or terms"
+              />
+              {values.creditStatus === "pro_forma" && (
+                <Amount
+                  name="prepayOrders"
+                  label="First orders paid for before shipping"
+                  min={1}
+                  max={99}
+                  step="1"
+                  placeholder="Every order"
+                  disabled={!canSetCredit}
+                  description="How many of its first orders can't ship until a payment is recorded on them. Leave it empty for every order."
                 />
               )}
-            </form.AppField>
-            <form.AppField name="driverNote">
-              {(f) => <f.TextareaField label="Driver only" placeholder={DRIVER_NOTE_PLACEHOLDER} />}
-            </form.AppField>
-            <form.AppField name="notes">
-              {(f) => <f.TextareaField label="Account notes" />}
-            </form.AppField>
-          </FormSection>
-        </FormColumn>
-      </WideFormBody>
-      <WideFormFooter
-        error={
-          shared.notice || formError ? (
-            <>
-              {shared.notice}
-              <Refusal message={formError} plain />
-            </>
-          ) : null
-        }
-      >
-        <Button variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <form.AppForm>
+              <div className={PAIRS}>
+                <Select
+                  name="taxCode"
+                  label="Tax code"
+                  none={values.taxCode === "" ? "Not set" : undefined}
+                  options={taxCodes.options}
+                  hint={(taxCode) =>
+                    taxCodes.loaded && taxCodes.options.length === 0
+                      ? "No tax codes are set up yet: add them under Setup > Codes."
+                      : (taxSuggestionHint(suggestTax(values), taxCode) ??
+                        (taxCode === ""
+                          ? "Invoices can't be issued until it is set. Pick a zero-rated code for an exempt customer."
+                          : undefined))
+                  }
+                />
+                <Select
+                  name="currencyCode"
+                  label="Currency"
+                  options={currencies}
+                  hint={(currencyCode) =>
+                    currencyCode === customer.currencyCode
+                      ? usCurrencyHint(values.country, currencyCode)
+                      : "New orders take the new currency; orders already entered keep theirs."
+                  }
+                />
+                <Text name="taxNumber" label="Tax number" />
+                <Select
+                  name="homeOrExport"
+                  label="Home or export"
+                  options={choicesOf({ home: "Home", export: "Export" })}
+                />
+              </div>
+              <div className={PAIRS}>
+                <Tick name="cashAccount" label="Cash account" />
+                <Tick name="poRequired" label="PO number required" />
+                <Tick name="emailInvoices" label="Email invoices" />
+                <Tick name="applyDeliveryCharge" label="Apply delivery charge" />
+                {canSetHouse && <Tick name="houseAccount" label="House account" />}
+              </div>
+            </FormSection>
+            <FormSection title="Sales" help={HELP.sales}>
+              <div className={THIRDS}>
+                <Select
+                  name="pipelineStage"
+                  label="Stage"
+                  options={[{ value: NO_CODE, label: "None" }, ...pipelineStageOptions]}
+                />
+                {salesCodes.map(([name, ...rest]) => (
+                  <SalesCode key={name} name={name} code={record[name]} table={rest} />
+                ))}
+                <div className="col-span-2 self-end">
+                  <Tick name="noFurtherContact" label="No further contact" className="pb-1.5" />
+                </div>
+              </div>
+            </FormSection>
+          </FormColumn>
+          <FormColumn className="md:col-span-2 md:grid-cols-2 xl:col-span-1 xl:grid-cols-1">
+            <FormSection title="Delivery" help={HELP.delivery}>
+              <Box name="delivery">
+                <DeliveryTermsField dense />
+              </Box>
+              <div className={PAIRS}>
+                <Select
+                  name="deliveryCode"
+                  label="Delivery code"
+                  options={[{ value: NO_CODE, label: "None" }, ...deliveryCodes]}
+                />
+                {zones.offered && <Select name="zoneCode" label="Zone" options={zones.options} />}
+              </div>
+              <div className={PAIRS}>
+                <Text name="carrierName" label="Usual carrier" maxLength={200} />
+                <Text name="freightClass" label="Freight class" maxLength={50} />
+              </div>
+              <Area
+                name="freightBillTo"
+                label="Bill freight to"
+                placeholder="Third party's name, address and account number"
+              />
+              <Tick name="emailProofOfDelivery" label="Email proof of delivery" />
+              <Tick name="signedBolRequired" label="Signed BOL required to invoice" />
+              <Tick name="notifyBeforeShipping" label="Notify before shipping" />
+              <Tick name="invoiceBeforeShipping" label="Invoice before shipping" />
+              <fieldset>
+                <legend className="mb-1.5 text-sm font-medium">Delivery restrictions</legend>
+                <div className={THIRDS}>
+                  {restrictions.map((r) => (
+                    <Tick key={r} name={r} label={restrictionLabels[r]} />
+                  ))}
+                </div>
+              </fieldset>
+            </FormSection>
+            <FormSection title="Instructions and notes" help={HELP.notes}>
+              <Area
+                name="deliveryInstructions"
+                label="Standing instructions"
+                placeholder={STANDING_INSTRUCTIONS_PLACEHOLDER}
+              />
+              <Area name="driverNote" label="Driver only" placeholder={DRIVER_NOTE_PLACEHOLDER} />
+              <Area name="notes" label="Account notes" />
+            </FormSection>
+          </FormColumn>
+        </WideFormBody>
+        <WideFormFooter
+          error={
+            (shared.notice || save.error) && (
+              <>
+                {shared.notice}
+                <Refusal message={save.error} plain />
+              </>
+            )
+          }
+        >
+          <Button variant="outline" onClick={onDone}>
+            Cancel
+          </Button>
           <form.SubmitButton>Save</form.SubmitButton>
-        </form.AppForm>
-      </WideFormFooter>
+        </WideFormFooter>
+      </form.AppForm>
     </form>
   );
 }
