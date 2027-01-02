@@ -17,7 +17,6 @@ export {
   DocumentSkeleton,
   PrintButton,
   PrintShell,
-  PrintStyles,
 } from "@/components/print/print-page";
 
 /**

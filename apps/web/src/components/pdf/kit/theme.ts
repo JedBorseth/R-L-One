@@ -27,7 +27,7 @@ export const gaps =
   (cssPx: number) =>
     u(tight ? cssPx * share : cssPx);
 
-/** Letter portrait with half-inch margins (`LETTER_PAGE`), in points. */
+/** Letter portrait with half-inch margins, in points. */
 export const LETTER = {
   size: "LETTER",
   width: 612,

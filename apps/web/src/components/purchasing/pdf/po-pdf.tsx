@@ -53,7 +53,7 @@ import { formatDate, formatNumber } from "@/lib/format";
 import { purchaseUnit } from "@/lib/units";
 import { type PoPdfInput, poPdfTitle } from "./po-pdf-data";
 
-/** A docket's top and bottom margin (`DOCKET_PAGE`), in points: a quarter inch. */
+/** A docket's top and bottom margin, in points: a quarter inch. */
 const DOCKET_MARGIN_Y = 18;
 const LOOK = capitalsLook();
 const SMALL = textSize(u(11), LEADING.normal);

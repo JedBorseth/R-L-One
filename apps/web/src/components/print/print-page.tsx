@@ -26,12 +26,12 @@ import { myPreferencesAtom } from "@/rpc/access";
  * something there itself, and decides for the top and the bottom apart: hence an empty box in
  * each (`none` doesn't count).
  */
-const printCss = (page: string) => `
+const PRINT_CSS = `
 @media print {
   @page {
     @top-left { content: ""; }
     @bottom-left { content: ""; }
-    ${page}
+    size: letter; margin: 0.5in;
   }
   :root, .dark {
     color-scheme: light;
@@ -72,34 +72,11 @@ const printCss = (page: string) => `
 }
 `;
 
-/** Letter portrait with half-inch margins: quotes, despatch notes, invoices. */
-export const LETTER_PAGE = "size: letter; margin: 0.5in;";
-/**
- * Job sheets: letter portrait, a quarter inch top and bottom (as near the edge as an office
- * laser prints) so the docket gets every bit of the page's height, half an inch each side.
- */
-export const DOCKET_PAGE = "size: letter; margin: 0.25in 0.5in;";
-/**
- * Labels print on US Letter from an office printer, one to a page (go-live questionnaire E6:
- * "Regular office printers"); there is no label printer.
- */
-export const LABEL_PAGE = "size: letter portrait; margin: 0.25in;";
-/**
- * How much a label drawn at 4 x 6 inches is enlarged on paper: 6.8 x 10.2 inches, inside the
- * 8 x 10.5 inches a letter page leaves within its margins.
- */
-export const LABEL_PRINT_SCALE = 1.7;
-
-export function PrintStyles({ page = LETTER_PAGE }: { readonly page?: string | undefined }) {
-  return <style>{printCss(page)}</style>;
-}
-
 /** The page around a printed document: a toolbar (screen only) and the document. */
 export function PrintShell({
   title,
   back,
   actions,
-  page,
   fileName,
   className,
   children,
@@ -109,8 +86,6 @@ export function PrintShell({
   readonly actions?: ReactNode;
   /** Classes for the page, e.g. a wider `max-w-…` for a document with a side column. */
   readonly className?: string | undefined;
-  /** `@page` rules; letter portrait by default. */
-  readonly page?: string | undefined;
   /**
    * What Save as PDF names the file (without `.pdf`): the tab title while the page is open,
    * which browsers use as the PDF's name.
@@ -126,7 +101,7 @@ export function PrintShell({
         className,
       )}
     >
-      <PrintStyles page={page} />
+      <style>{PRINT_CSS}</style>
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="max-w-full min-w-0 space-y-1">
           {back}
@@ -248,7 +223,7 @@ export function PrintSheet({
   readonly className?: string;
   /**
    * Never print on more than one page, and fill it: the sheet is laid out at the printed
-   * width of `DOCKET_PAGE` and, when it is taller than the page, printed scaled down just
+   * width of a docket and, when it is taller than the page, printed scaled down just
    * enough to fit. When it is shorter it is stretched to the page's height: parts marked
    * `grow` (write-in boxes) take the room left, and `--page-spare` says how much there was.
    */
@@ -271,7 +246,7 @@ export function PrintSheet({
   );
 }
 
-/** The printable area of a `DOCKET_PAGE`, in CSS pixels (96 per inch). */
+/** A docket's printable area in CSS pixels: a quarter inch top and bottom, half an inch each side. */
 const DOCKET_CONTENT = { width: 7.5 * 96, height: 10.5 * 96 };
 /**
  * Room left for rounding between the screen layout and the printed one: a sheet printed
@@ -421,36 +396,30 @@ export function AddressBlock({
   );
 }
 
-/** A Code 128 barcode of `value` with the value printed under it. */
+/** A Code 128 barcode of `value`. */
 export function Barcode({
   value,
   className,
-  height = 48,
-  showText = true,
 }: {
   readonly value: string;
   readonly className?: string;
-  /** Bar height in modules. */
-  readonly height?: number;
-  readonly showText?: boolean;
 }) {
   const { bars, total } = code128Bars(value);
   return (
     <figure className={cn("inline-flex flex-col items-center", className)}>
       <svg
-        viewBox={`0 0 ${total} ${height}`}
+        viewBox={`0 0 ${total} 48`}
         preserveAspectRatio="none"
         className="min-h-0 w-full flex-1"
         role="img"
         aria-label={`Barcode ${value}`}
         shapeRendering="crispEdges"
       >
-        <rect width={total} height={height} fill="#fff" />
+        <rect width={total} height={48} fill="#fff" />
         {bars.map(([x, w]) => (
-          <rect key={x} x={x} width={w} height={height} fill="#000" />
+          <rect key={x} x={x} width={w} height={48} fill="#000" />
         ))}
       </svg>
-      {showText && <figcaption className="font-mono text-xs tracking-[0.2em]">{value}</figcaption>}
     </figure>
   );
 }

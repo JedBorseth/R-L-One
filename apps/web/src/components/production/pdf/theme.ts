@@ -14,14 +14,14 @@ export const scaleOf =
   (n) =>
     n * 0.75 * zoom;
 
-/** `DOCKET_PAGE`: a quarter inch top and bottom, half an inch each side. */
+/** A docket: a quarter inch top and bottom, half an inch each side. */
 export const DOCKET_MARGIN = { vertical: 18, horizontal: 36 } as const;
 export const DOCKET_CONTENT = {
   width: LETTER.width - 2 * DOCKET_MARGIN.horizontal,
   height: LETTER.height - 2 * DOCKET_MARGIN.vertical,
 } as const;
 
-/** `LABEL_PAGE`, with the 4 × 6 inch label enlarged 1.7 times to fill it. */
+/** A label page, with the 4 × 6 inch label enlarged 1.7 times to fill it. */
 export const LABEL_MARGIN = 18;
 export const LABEL_PRINT_SCALE = 1.7;
 
