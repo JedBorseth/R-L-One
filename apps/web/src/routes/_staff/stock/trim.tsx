@@ -114,7 +114,7 @@ function TrimPage() {
       header: "In trim since",
       cell: (l) => formatDate(l.receivedAt),
       sort: (l) => l.receivedAt,
-      priority: 2,
+      priority: "phone",
     },
     ...(canRack || canUse
       ? [
@@ -167,7 +167,7 @@ function TrimPage() {
       cell: (m) => (m.source === "stock" ? qty(m.fromQuantity) : "—"),
       numeric: true,
       sort: (m) => (m.source === "stock" ? m.fromQuantity : null),
-      priority: 1,
+      priority: "phone",
     },
     {
       header: "Trim",

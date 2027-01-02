@@ -5,8 +5,10 @@ import {
   DECIDED_REST_SHEETS,
   DECIDED_STOCK_PART,
   DECIDED_STOCK_SHEETS,
+  IS_KIT,
   innerBoard,
   isSecondSheet,
+  NAMES_BOARD,
   ORDER_SHEET_LENGTH,
   ORDER_SHEET_WIDTH,
   ownBoard,
@@ -14,36 +16,29 @@ import {
 } from "./rows.ts";
 
 /**
- * What job `w`'s board costs it, for job `w` joined to its spec version `v` (null for a job with
- * no spec) and its order line `l` (null for a stock or component job): the rule in
- * docs/departures.md ("Board issued costs the job").
+ * What job `w`'s board costs it, joined to its spec version `v` and order line `l` (null for a job
+ * with none): the rule in docs/departures.md, "Board issued costs the job".
  *
- * The order line's cost price (a component or stock job's own unit cost) takes the job's board
- * at a planned cost a sheet. Finished stock booked from the job goes in at that cost price
- * plus, for each box, its sheets (the board the job needs over its quantity) times what the
- * board issued so far cost a sheet less the planned cost. So a substitute board, or the spec's
- * own board at a pallet cost other than planned, costs the job; sheets issued beyond what it
- * needs do not. A sheet of another size counts as the planned sheets its area makes.
+ * The cost price takes the board at a planned cost a sheet. Finished stock goes in at it plus, for
+ * each box, its sheets times what the board issued cost a sheet less the planned cost. So a
+ * substitute board, or a pallet cost other than planned, costs the job; sheets beyond what it needs
+ * do not. A sheet of another size counts as the planned sheets its area makes.
  *
- * The planned cost of a sheet is the spec's stock sheet's register cost, else what the spec's
- * own board issued to the job cost, else what its own board held for the job cost (trim of its
- * grade left out). With none of those, it is not known and stock goes in at the cost price.
+ * The planned cost is the stock sheet's register cost, else what the spec's own board issued to the
+ * job cost, else what its own board held for it cost (trim left out). With none, stock goes in at
+ * the cost price.
  *
- * A job a board decision put on stock sheets is planned on those sheets at what they cost, and on
- * the item's own board for whatever they leave (`DECIDED_REST_SHEETS`).
+ * A job put on stock sheets is planned on those at what they cost, and on its own board for the
+ * rest (`DECIDED_REST_SHEETS`).
  */
 
-/**
- * Part `ip` is board the job is costed with: not a laminated job's inner sleeves, nor the second
- * component's sheets when they are another size than the first's. The cost price has those.
- */
+/** Not inner sleeves, nor a second component's sheets of another size: the cost price has those. */
 const COSTED_BOARD = `ip.kind IN ${BOARD_KINDS} AND NOT ${innerBoard("ip")}
           AND NOT coalesce(${TWO_SHEETS} AND ${isSecondSheet("ip")}, false)`;
 
 /**
- * What a sheet of board part `alias` costs: the average of its free pallets that have a cost, else
- * its register cost, 0 when neither is known. Trim is kept at no cost. Offered when stock board is
- * picked for a job and charged when a pallet with no cost is issued, so both say the same.
+ * The average of its free pallets that have a cost, else its register cost, else 0. Offered when
+ * stock board is picked and charged when a pallet with no cost is issued, so both say the same.
  */
 export const STOCK_SHEET_COST = (alias: string) => `(
   CASE WHEN ${alias}.kind <> 'board' OR ${alias}.is_trim THEN 0
@@ -53,36 +48,34 @@ export const STOCK_SHEET_COST = (alias: string) => `(
             AND cpl.works_order_no IS NULL AND cpl.not_as_ordered IS NULL),
          ${alias}.sheet_cost, 0) END)`;
 
-/** The spec's own board as it was planned to be bought: not trim of its grade, which is at $0. */
+/** Not trim of its grade, which is at $0. */
 const PLANNED_BOARD = `${ownBoard("ip")} AND NOT ip.is_trim`;
 
-/** Square sixteenths of sheet part `alias`; null when its size is not known. */
+/** Square sixteenths; null when its size is not known. */
 const PART_AREA = (alias: string) =>
   `nullif(${alias}.deckle_16ths * ${alias}.chop_16ths, 0)::numeric`;
 
-/** Square sixteenths of the sheet the item itself is planned on: its stock sheet, else its order sheet. */
+/** Square sixteenths: its stock sheet, else its order sheet. */
 const ITEM_SHEET_AREA = `coalesce(
   (SELECT ${PART_AREA("sbp")} FROM parts sbp WHERE sbp.id = v.stock_board_part_id),
   nullif(${ORDER_SHEET_WIDTH} * ${ORDER_SHEET_LENGTH}, 0)::numeric)`;
 
-/** Part `ip` is the stock sheet a board decision chose for the job. */
+/** By a board decision. */
 const CHOSEN = "coalesce(ip.id = jbn.chosen_part_id, false)";
 
 /**
- * `quantity` of part `ip` in item sheets: a roll, issued in pounds, as the sheets its area makes
- * (so its edge trim counts as more sheets), and a sheet of another size by its area. Null for a
- * roll whose weight, or a sheet to compare with, is not known.
- * (36,864,000 square sixteenths of an inch are 1,000 square feet.)
+ * A roll, issued in pounds, as the sheets its area makes (so its edge trim counts as more sheets),
+ * and a sheet of another size by its area. Null when a weight or size is not known. 36,864,000
+ * square sixteenths are 1,000 square feet.
  */
 const inItemSheets = (quantity: string) => `(CASE WHEN ip.kind = 'roll'
   THEN ${quantity} / nullif(ip.lb_per_msf, 0) * 36864000 / jbn.item_area
   ELSE ${quantity} * coalesce(${PART_AREA("ip")} / jbn.item_area, 1) END)`;
 
-/** The same, as they were issued: a sheet is one sheet whatever its size. */
+/** A sheet is one sheet whatever its size. */
 const asIssued = (quantity: string) =>
   `(CASE WHEN ip.kind = 'roll' THEN ${inItemSheets(quantity)} ELSE ${quantity} END)`;
 
-/** What one sheet held for the job cost, of board part `ip` matching `which`, over `sheets`. */
 const heldCost = (which: string, sheets: string) => `(
   SELECT sum(jh.cost) / nullif(sum(jh.sheets), 0) FROM (
     SELECT ${sheets} AS sheets, hp.quantity * hp.unit_cost AS cost
@@ -91,8 +84,8 @@ const heldCost = (which: string, sheets: string) => `(
   WHERE jh.sheets IS NOT NULL)`;
 
 /**
- * One row: the job's board costing, with `applies` false when its spec names no board.
- * `planned_equivalent` and `issued_equivalent` are the sheets planned and issued in item sheets.
+ * One row; `applies` is false when the spec names no board. `planned_equivalent` and
+ * `issued_equivalent` are in item sheets.
  */
 const COSTING_ROW = `
   SELECT jbp.*,
@@ -134,10 +127,7 @@ const COSTING_ROW = `
                   WHERE cp.id = jbn.chosen_part_id)) AS chosen_cost
       FROM (
         SELECT
-          coalesce(v.id IS NOT NULL AND NOT v.bought_in
-                   AND (v.stock_board_part_id IS NOT NULL OR v.supplier_material_id IS NOT NULL)
-                   AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no),
-                   false) AS applies,
+          coalesce(${NAMES_BOARD} AND NOT ${IS_KIT}, false) AS applies,
           coalesce(l.cost_price, w.unit_cost, 0) AS base,
           jbd.part_id AS chosen_part_id,
           coalesce(jbd.sheets, 0) AS chosen_sheets,
@@ -172,14 +162,11 @@ const COSTING_ROW = `
     ) jbs
   ) jbp`;
 
-/**
- * The unit cost finished stock booked from job `w` goes in at now (with `v` and `l` as above):
- * the cost price adjusted for the board issued, never below zero.
- */
+/** The cost price adjusted for the board issued, never below zero. */
 export const JOB_STOCK_UNIT_COST = `(
   SELECT greatest(jbc.base + jbc.adjustment, 0) FROM (${COSTING_ROW}) jbc)`;
 
-/** The job's board costing as JSON (domain `JobBoardCosting`); null when no board applies. */
+/** Domain `JobBoardCosting`; null when no board applies. */
 export const JOB_BOARD_COSTING_JSON = `(
   SELECT CASE WHEN jbc.applies THEN json_build_object(
     'plannedSheets', jbc.planned_sheets::float8,

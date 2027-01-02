@@ -461,6 +461,12 @@ function MachineBody({
     timers.length > 0 &&
     job.multiOp &&
     timers.every((t) => t.multiOp && t.operationId !== job.operationId);
+  /** The controls are a running timer's, and not those to start the job open beside them. */
+  const clockShown =
+    railTimer !== null && (asking !== null || !startsBeside || railRequest !== null);
+  // Issue board, opened from the job or from the controls, which say that it has none.
+  const [issuing, setIssuing] = useState<number | null>(null);
+  if (issuing !== null && issuing !== job?.woNo) setIssuing(null);
   const openJob = (next: FloorJob) => {
     setError(null);
     const running = timers.find((t) => t.operationId === next.operationId);
@@ -675,6 +681,11 @@ function MachineBody({
                 onShowRunning={() => setPane("running")}
                 onOpen={openJob}
                 onStopped={() => onStopped(job)}
+                issue={{
+                  open: issuing === job.woNo,
+                  onOpenChange: (open) => setIssuing(open ? job.woNo : null),
+                  startShown: !clockShown,
+                }}
                 onSkip={
                   todays.length > 1 && todays.some((j) => j.operationId === job.operationId)
                     ? skip(job)
@@ -696,7 +707,7 @@ function MachineBody({
           </div>
           <SaidNotice said={said} onDismiss={clear} />
         </div>
-        {railTimer && (asking !== null || !startsBeside || railRequest !== null) ? (
+        {railTimer && clockShown ? (
           <RunningRail
             key={railTimer.id}
             timer={railTimer}
@@ -746,6 +757,7 @@ function MachineBody({
             starting={busy || locked ? starting : null}
             onOpen={openJob}
             onStart={(target, kind) => onStart(target, kind)}
+            onIssue={() => setIssuing(job?.woNo ?? null)}
           />
         )}
         {searching && <FloorSearch onClose={onSearched} onOpenJob={openNumber} />}

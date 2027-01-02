@@ -25,6 +25,7 @@ import {
 import { nothingPriced, type PoRow } from "@/components/purchasing/po-table";
 import { statusText } from "@/components/status-badge";
 import { categoryLabels, levelLabels, type StockLevel } from "@/components/stock/model";
+import { boardSize } from "@/components/stock/part-no";
 import { type CsvColumn, cents, yesNo } from "@/lib/csv";
 import { dateTimeForCsv, label } from "@/lib/format";
 
@@ -189,6 +190,7 @@ const quoteDetailColumns: ReadonlyArray<CsvColumn<QuoteSummary>> = [
 /** The stock list's rows (`StockRow`, components/stock/model.ts). */
 interface StockListRow {
   readonly partNo: string;
+  readonly part: { readonly deckle16ths: number | null; readonly chop16ths: number | null };
   readonly description: string;
   readonly category: StockCategory;
   readonly grade: string | null;
@@ -206,6 +208,7 @@ interface StockListRow {
 
 export const stockCsvColumns: ReadonlyArray<CsvColumn<StockListRow>> = [
   { header: "Part", value: (r) => r.partNo },
+  { header: "Size", value: (r) => boardSize(r.partNo, r.part.deckle16ths, r.part.chop16ths) },
   { header: "Description", value: (r) => r.description },
   { header: "Type", value: (r) => categoryLabels[r.category] },
   { header: "Grade or unit", value: (r) => r.grade },

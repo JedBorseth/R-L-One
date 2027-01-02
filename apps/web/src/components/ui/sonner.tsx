@@ -5,9 +5,11 @@ import {
   OctagonXIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Toaster as Sonner, type ToasterProps, toast } from "sonner";
+import { stillToSay } from "@/lib/is-that-right";
 import { useTheme } from "@/lib/theme";
+import { isTouchScreen, onTouchScreen } from "@/lib/touch-mark";
 import { BOX_STOPPED, type StoppedBy, stoppedText, whenPutRight } from "@/lib/unread-number";
 
 /** What the last message about a box said, in one line. */
@@ -23,22 +25,33 @@ const sayWhatStopped = (event: Event) => {
   sayError(`Check ${stopped.box} first`, {
     id: BOX_STOPPED,
     description: stopped.why,
-    position: stopped.place,
+    position: isTouchScreen() ? "top-left" : stopped.place,
   });
 };
 
 /**
  * A screen whose save was stopped at a box (`lib/pressed-button.ts`) says that it failed, and why,
  * as for any other failure. The message about the box has said it already, and goes once the box is
- * right, so the screen's own isn't shown as well.
+ * right, so the screen's own isn't shown as well. Nor is what somebody went back from
+ * (`lib/is-that-right.ts`), though other news in the same message is.
  */
 const sayError = toast.error;
 const saysItAgain = (text: unknown) =>
   said !== null && typeof text === "string" && text.includes(said);
-toast.error = (message, data) =>
-  saysItAgain(message) || saysItAgain(data?.description) ? BOX_STOPPED : sayError(message, data);
+toast.error = (message, data) => {
+  if (saysItAgain(message) || saysItAgain(data?.description)) return BOX_STOPPED;
+  const left = stillToSay(message, data?.description);
+  if (left === null) return BOX_STOPPED;
+  return sayError(left.message, data && { ...data, description: left.description });
+};
 
-const Toaster = ({ ...props }: ToasterProps) => {
+/**
+ * On a touch screen messages come up at the top, over the screen's own name: what is pressed there
+ * (Stop, Book, Confirm delivery) is at the bottom and down the side, and a tablet's other buttons are
+ * at the top right, with the way back before the name.
+ */
+const Toaster = ({ position = "bottom-right", ...props }: ToasterProps) => {
+  const touch = useSyncExternalStore(onTouchScreen, isTouchScreen, () => false);
   const { preference: theme } = useTheme();
   useEffect(() => {
     document.addEventListener(BOX_STOPPED, sayWhatStopped);
@@ -48,6 +61,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme={theme}
+      position={touch ? "top-left" : position}
+      {...(touch && { offset: { top: 12, left: 88 }, mobileOffset: 8 })}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,

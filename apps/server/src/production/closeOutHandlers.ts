@@ -6,7 +6,6 @@ import { BookingService } from "./BookingService.ts";
 import { JobCloseOutService } from "./JobCloseOut.ts";
 import { StockReceipts } from "./StockReceipts.ts";
 
-/** Close-out checks and reconciling a job; requires a `SqlClient` and the shared services. */
 export const CloseOutLive = JobCloseOutService.layer.pipe(
   Layer.provide(Layer.mergeAll(BookingService.layer, StockReceipts.layer, BoardLotRepo.layer)),
 );

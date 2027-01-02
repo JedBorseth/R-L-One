@@ -5,7 +5,7 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { BookOpenIcon, LoaderCircleIcon } from "lucide-react";
-import { memo, useCallback, useState } from "react";
+import { type KeyboardEvent, memo, useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { answersInTitle, searchHelp, useHelpIndex } from "@/components/help/help-pages";
 import { showHelp } from "@/components/help/help-store";
@@ -35,6 +35,7 @@ import {
   matchAppActions,
   matchCreates,
   matchScreens,
+  meantBy,
   parseSearch,
 } from "./command-search";
 import { allowedCreateCommands, type CreateCommand, type CreateDialogId } from "./create-commands";
@@ -199,8 +200,9 @@ interface CreateRequest {
  *
  * - Typing highlights the first row. Results coming in later never move a highlight; they
  *   take it only when nothing has it, which is when no screen matches.
- * - Results for other text than what is typed are disabled, so Enter does nothing until the
- *   right ones arrive. Each search's rows have their own keys: cmdk gives the highlight to
+ * - Results for other text than what is typed are disabled, so Enter never opens one. Pressed then,
+ *   it is kept: once the right ones arrive it opens the record it was meant for (`meantBy`), and
+ *   the line at the foot says that it will. Another key, a click or more typing takes it back. Each search's rows have their own keys: cmdk gives the highlight to
  *   rows that mount, not to ones that stop being disabled.
  * - Help pages come last of all, once the records are in: they answer a question ("how do I return
  *   goods"), and must not take Enter from a record.
@@ -240,6 +242,9 @@ const CommandMenuBody = memo(function CommandMenuBody({
   const { hits, approximate, searchKey, pending, failed } = useRecordSearch(
     isSearchable(query) ? { query, ...(kinds ? { kinds } : {}) } : null,
   );
+  /** What was typed when Enter was pressed ahead of its results. */
+  const [early, setEarly] = useState<string | null>(null);
+  const waiting = early !== null && early === search && pending;
   const sections = visibleNavSections(user);
   const allScreens = sections.flatMap((section) => section.items);
   const creates = allowedCreateCommands(user.permissions);
@@ -261,6 +266,27 @@ const CommandMenuBody = memo(function CommandMenuBody({
       rememberRecord(user.id, record);
       void recordKinds[record.kind].open(navigate, record);
     });
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (["Control", "Meta", "Shift", "Alt"].includes(event.key)) return;
+    if (event.key !== "Enter") return setEarly(null);
+    const row = event.currentTarget
+      .closest("[cmdk-root]")
+      ?.querySelector('[cmdk-item][aria-selected="true"]:not([aria-disabled="true"])');
+    if (pending && !row && !event.repeat) setEarly(search);
+  };
+  useEffect(() => {
+    if (early === null) return;
+    const takeBack = () => setEarly(null);
+    window.addEventListener("pointerdown", takeBack, true);
+    return () => window.removeEventListener("pointerdown", takeBack, true);
+  }, [early]);
+  useEffect(() => {
+    if (early === null || waiting) return;
+    setEarly(null);
+    const meant = early === search && !failed && !approximate ? meantBy(query, hits) : undefined;
+    if (meant) openRecord(meant);
+  });
   const screenRow = (item: NavItem) => (
     <CommandItem
       key={item.to}
@@ -388,6 +414,7 @@ const CommandMenuBody = memo(function CommandMenuBody({
         maxLength={100}
         value={search}
         onValueChange={setSearch}
+        onKeyDown={onKeyDown}
       />
       <CommandList className="max-h-[min(60dvh,28rem)]">
         {typed === "" ? (
@@ -458,8 +485,10 @@ const CommandMenuBody = memo(function CommandMenuBody({
         {message}
       </div>
       <div className="text-muted-foreground flex h-8 shrink-0 items-center gap-2 border-t px-3 text-xs">
-        <span className="truncate">
-          {kinds ? (
+        <span className="truncate" aria-live="polite">
+          {waiting ? (
+            "Opens as soon as it is found"
+          ) : kinds ? (
             <>
               Only{" "}
               <span className="text-foreground font-medium">

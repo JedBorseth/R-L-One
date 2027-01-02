@@ -287,7 +287,7 @@ function AdjustPalletsBody({
                   value={addLocation}
                   onChange={setAddLocation}
                   options={locations.map((l) => [l.code, l.description || l.code])}
-                  placeholder="Main warehouse"
+                  none="Main warehouse"
                   id="add-location"
                   className="w-full"
                 />
@@ -358,7 +358,7 @@ function AdjustPalletsBody({
                   r.code,
                   r.description ? `${r.code} · ${r.description}` : r.code,
                 ])}
-                placeholder="None"
+                none="None"
                 id="pallets-reason-code"
                 className="w-full"
               />

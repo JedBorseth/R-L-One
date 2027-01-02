@@ -101,7 +101,7 @@ export class SpecKit extends Schema.Class<SpecKit>("SpecKit")({
   components: Schema.Array(SpecComponent),
   /** One per kit quantity break (or a default set). */
   costs: Schema.Array(KitCostBreak),
-  /** On the kit's route, with no labour rate in Setup: `costs` counts their labour as 0. */
+  /** Machines our own steps are on with no labour rate in Setup, so `costs` counts them as 0. */
   unratedMachines: Schema.Array(Schema.String),
   /** The latest versions of kits that have this spec as a component. */
   usedIn: Schema.Array(KitUse),
@@ -203,6 +203,8 @@ export class KitProgress extends Schema.Class<KitProgress>("KitProgress")({
   assemblySteps: Schema.Int,
   /** Per kit, from the route. Null for staff without `costs.view`. */
   labourEach: Schema.NullOr(Schema.Number),
+  /** Machines our own steps are on with no labour rate in Setup, so `labourEach` counts them as 0. */
+  unratedMachines: Schema.Array(Schema.String),
   /** False when the order said to make (or buy) every component new. */
   useComponentStock: Schema.Boolean,
   components: Schema.Array(KitComponentProgress),

@@ -35,7 +35,7 @@ import { HOUSE_SPEC } from "../shared/houseAccount.ts";
 import { itemFlutes } from "../shared/itemFlutes.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
-import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { invalid, notFound } from "../shared/refusals.ts";
 import { rowsAs } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { ITEM_GAPS } from "../specs/itemGaps.ts";
@@ -53,7 +53,7 @@ import { lastOrderOf } from "./lastOrder.ts";
 import { OrderLineAmendments } from "./OrderLineAmendments.ts";
 import { OrderPriceCuts } from "./OrderPriceCuts.ts";
 import { type LinePricing, manualPrice, OrderPricing, samePrice } from "./OrderPricing.ts";
-import { type ChosenPrice, SalesOrderRepo } from "./SalesOrderRepo.ts";
+import { type ChosenPrice, orderNotOpen, SalesOrderRepo } from "./SalesOrderRepo.ts";
 
 const ItemRow = Schema.Struct({ items: Schema.Unknown });
 const readItemRows = rowsAs(ItemRow);
@@ -802,7 +802,10 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
         const key = String(input.orderNo);
         if (!order) return yield* notFound("SalesOrder", key);
         if (order.status !== "open") {
-          return yield* invalidState("SalesOrder", key, `order is ${order.status}`);
+          return yield* orderNotOpen(
+            { orderNo: input.orderNo, status: order.status },
+            "nothing can be added to it",
+          );
         }
         const before = yield* onOrder(input.orderNo);
         const lineIds = yield* place(

@@ -71,6 +71,7 @@ function PalletPricesForm({
   const save = async () => {
     setPending(true);
     setError(null);
+    const saved: Array<number> = [];
     for (const { line, price } of rows) {
       if (price === undefined || price === line.palletPrice) continue;
       const exit = await update({
@@ -88,9 +89,14 @@ function PalletPricesForm({
         // What a colleague saved is fetched, so saving again is a choice made knowing it.
         noteLiveChange();
         setOpened({});
-        setError(`Couldn't save line ${line.lineNo}: ${describeExit(exit)}`);
+        const failed =
+          saved.length === 0
+            ? `Couldn't save line ${line.lineNo}:`
+            : `Saved line${saved.length === 1 ? "" : "s"} ${saved.join(", ")}, but not line ${line.lineNo}.`;
+        setError(`${failed} ${describeExit(exit)}`);
         return;
       }
+      saved.push(line.lineNo);
     }
     setPending(false);
     toast.success(`Pallet price on order ${order.orderNo} saved`);

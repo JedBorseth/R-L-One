@@ -6,7 +6,7 @@ import { type ReactNode, useCallback, useId, useRef, useState } from "react";
 import { PdfView, useMadePdf } from "@/components/pdf/pdf-view";
 import { MarkSentButton, useDraftsToMark } from "@/components/quotes/mark-sent-button";
 import { QUOTE_TERMS_ANCHOR } from "@/components/quotes/quote-terms";
-import { quoteFileName } from "@/components/quotes/workflow/print-page";
+import { quoteFileName } from "@/components/quotes/workflow/print-rules";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";

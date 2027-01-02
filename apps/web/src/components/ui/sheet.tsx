@@ -3,7 +3,7 @@ import { Dialog as SheetPrimitive } from "radix-ui";
 import type * as React from "react";
 import { EditingLabelOverDialog } from "@/components/app/editing-label";
 import { DirtyDialogProvider, useDirtyGuard } from "@/components/confirm";
-import { keepWhereItWent } from "@/lib/settle-focus";
+import { useGiveBack } from "@/lib/give-back";
 import { cn } from "@/lib/utils";
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -55,6 +55,7 @@ function SheetContent({
   /** Unsaved changes: Escape, a click outside and × ask before closing (`useDirtyGuard`). */
   dirty?: boolean;
 }) {
+  const back = useGiveBack(onCloseAutoFocus);
   const guard = useDirtyGuard(dirty, { onOpenAutoFocus, onEscapeKeyDown, onInteractOutside });
   return (
     <SheetPortal>
@@ -75,12 +76,13 @@ function SheetContent({
         )}
         {...props}
         {...guard.contentProps}
-        onCloseAutoFocus={keepWhereItWent(onCloseAutoFocus)}
+        onCloseAutoFocus={back.onCloseAutoFocus}
       >
         <DirtyDialogProvider report={guard.report} reportSaving={guard.reportSaving}>
           {children}
         </DirtyDialogProvider>
         <SheetPrimitive.Close ref={guard.closeRef} hidden tabIndex={-1} aria-hidden />
+        {back.mark}
         {guard.reportEditing}
         {guard.discardDialog}
         {showCloseButton && (

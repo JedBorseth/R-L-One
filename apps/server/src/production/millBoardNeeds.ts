@@ -15,7 +15,6 @@ import {
   TWO_SHEETS,
 } from "./rows.ts";
 
-/** Sheets of one grade and size an open job still needs bought or issued to it. */
 const MillBoardNeed = Schema.Struct({
   woNo: Schema.Int,
   materialId: Schema.Int,
@@ -27,7 +26,7 @@ const MillBoardNeed = Schema.Struct({
 export type MillBoardNeed = typeof MillBoardNeed.Type;
 const readNeeds = rowsAs(MillBoardNeed);
 
-/** Job `w`'s board of its own grade issued so far, of its second component's sheet or not. */
+/** Of its own grade, of its second component's sheet or not. */
 const issued = (second: boolean) => `coalesce((
     SELECT sum(mi.quantity) FROM material_issues mi JOIN parts ip ON ip.id = mi.part_id
     WHERE mi.wo_no = w.wo_no AND ip.kind IN ${BOARD_KINDS} AND ip.id IS DISTINCT FROM ${DECIDED_STOCK_PART}
@@ -35,9 +34,9 @@ const issued = (second: boolean) => `coalesce((
                          AND ip.chop_16ths = ${SECOND_SHEET_CHOP}, false)), 0)`;
 
 /**
- * What each open job made from board bought for it still needs, by grade and sheet: what
- * `BOARD_NEEDS` says of jobs cut from stock sheets. Read once for a whole list, since a job names
- * a grade and a size and not a part. A laminated job's inner sleeve is not in it.
+ * What `BOARD_NEEDS` says of jobs cut from stock sheets, for those made from board bought for them.
+ * Read once for a whole list, since a job names a grade and a size, not a part. Inner sleeves are
+ * not in it.
  */
 export const millBoardNeeds = (sql: SqlClient.SqlClient) =>
   sql`

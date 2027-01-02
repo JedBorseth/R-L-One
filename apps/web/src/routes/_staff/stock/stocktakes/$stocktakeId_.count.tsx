@@ -199,11 +199,12 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
       const bay = locations.find((l) => same(l) === same(scanned));
       if (bay !== undefined && !stocktake.lines.some((l) => same(l.partNo) === same(scanned))) {
         setLocation(bay);
-        return;
+        return `Counting at ${bay}`;
       }
       setPickedId(null);
       setCode(scanned);
       qtyRef.current?.focus();
+      return `Counting ${scanned}`;
     };
   });
 

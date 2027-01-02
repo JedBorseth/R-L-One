@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { toast } from "sonner";
 import { isTouchScreen, openOnTouchScreen, SCAN_TARGET } from "@/lib/touch-screen";
 
 /** From this many boxes a form is long: Enter in one goes on to the next, and does not save. */
@@ -98,9 +99,16 @@ const isEmpty = (box: HTMLElement) => {
   return box.hasAttribute("data-placeholder") || UNPICKED.test(box.textContent?.trim() ?? "");
 };
 
+/**
+ * A drop-down that adds what is picked to a list beside it and is empty again ("Add an upgrade").
+ * Its first choice is a real one, so somebody going through the form with Enter would add it: Enter
+ * passes it by while it is closed. The arrows, Space and a click open it.
+ */
+const ADDS = "[data-adds]";
+
 /** Whether `box` says it can be left empty: `data-optional`, or the word in its label or itself. */
 const isOptional = (box: HTMLElement) =>
-  box.closest("[data-optional]") !== null ||
+  box.closest(`[data-optional], ${ADDS}`) !== null ||
   /\boptional\b/i.test(
     [
       box.getAttribute("placeholder"),
@@ -145,6 +153,10 @@ const moveOn = (root: HTMLElement, box: HTMLElement) => {
   goToMissing(root, box);
 };
 
+/** Whether Enter has somewhere to go on to from `box`. */
+const leadsOn = (root: HTMLElement, box: HTMLElement) =>
+  boxesIn(root).at(-1) !== box || saveIn(root)?.disabled === false;
+
 /** The calls sent to the server and not answered yet (`rpc-client.ts`). */
 let asked = 0;
 /** Told of each call sent. Gives what to call once it is answered. */
@@ -165,12 +177,25 @@ const IDLE_MS = 800;
 const IDLE_SAID_MS = 250;
 /** On the button while the save waits for it, which then shows it is busy (styles.css). */
 const WAITING = "data-save-waiting";
+/** How long it stays on screen that the wait was given up. */
+const GAVE_UP_MS = 10_000;
+/** Says that nothing was saved, and why where the form says it. */
+const sayGaveUp = (root: HTMLElement) => {
+  const why = root.querySelector<HTMLElement>("[data-why-not]")?.dataset.whyNot;
+  toast.error("Not saved", {
+    description: why
+      ? `${why}.`
+      : "RL One was still working something out from what you typed. Save again once it has.",
+    duration: GAVE_UP_MS,
+  });
+};
 let stopWaiting = () => {};
 
 /**
  * Presses the button that saves `root`. Greyed out, it may only be working something out from what
  * was typed just before (a new quantity's price): it shows that it is busy and is pressed as soon as
- * it can be. Any other key or click takes that back. Greyed out for good, it goes to what is missing.
+ * it can be. Any other key or click takes that back. Greyed out for good, it goes to what is missing;
+ * still waiting for an answer after `READY_MS`, it also says that it did not save.
  */
 const pressSave = (root: HTMLElement, box: HTMLElement) => {
   stopWaiting();
@@ -214,7 +239,9 @@ const pressSave = (root: HTMLElement, box: HTMLElement) => {
     const idle = root.querySelector("[data-why-not]") === null ? IDLE_MS : IDLE_SAID_MS;
     if (root.isConnected && now - from < READY_MS && now - busyAt < idle) return;
     stopWaiting();
-    if (root.isConnected) goToMissing(root, box);
+    if (!root.isConnected) return;
+    if (now - from >= READY_MS) sayGaveUp(root);
+    goToMissing(root, box);
   }, 50);
   stopWaiting = () => {
     stopWaiting = () => {};
@@ -310,9 +337,15 @@ const watchPicks = (page: Window) => {
         if (!event.repeat) pressSave(root, at);
         return;
       }
-      if (event.key === "Enter" && at === picked && !event.ctrlKey && !event.metaKey) {
+      const passes = at.matches(ADDS) && at.getAttribute("aria-expanded") !== "true";
+      if (
+        event.key === "Enter" &&
+        (at === picked || (passes && !isTouchScreen())) &&
+        !event.ctrlKey &&
+        !event.metaKey
+      ) {
         const root = formOf(at);
-        if (root === null) return;
+        if (root === null || (at !== picked && !leadsOn(root, at))) return;
         event.preventDefault();
         event.stopPropagation();
         picking = false;

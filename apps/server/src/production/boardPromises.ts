@@ -20,20 +20,17 @@ import {
 } from "./rows.ts";
 
 /**
- * Which open job each free stock sheet is promised to. A board decision (or an item that names
- * a stock sheet) puts no sheets aside: they stay free stock until they are issued. So free
- * sheets are only free to a job once the jobs promised them earlier have theirs. Board
- * decisions, the stock board picker, a job's board (`JOB_BOARD_JSON`) and the stock figures all
- * count promises from here, so they agree (docs/departures.md, "Stock sheets are promised to
- * one job at a time").
+ * Which open job each free stock sheet is promised to. A board decision puts no sheets aside: they
+ * stay free stock until issued, so they are only free to a job once the jobs promised them earlier
+ * have theirs (docs/departures.md, "Stock sheets are promised to one job at a time"). Everything
+ * that counts promises counts them from here.
  */
 
-/** Board part `alias` is the sheet of spec version `v`'s second component. */
 const isSecondSheet = (alias: string) => `(${HAS_SECOND_COMPONENT}
     AND ${alias}.deckle_16ths IS NOT DISTINCT FROM ${SECOND_SHEET_DECKLE}
     AND ${alias}.chop_16ths IS NOT DISTINCT FROM ${SECOND_SHEET_CHOP})`;
 
-/** Stock of part `p` held for the jobs `jobs` selects, and on order for them. */
+/** Held for the jobs `jobs` selects, and on order for them. */
 export const coveredFor = (jobs: string) => `(
     coalesce((SELECT sum(hp.quantity) FROM pallets hp
               WHERE hp.part_id = p.id AND hp.quantity > 0 AND hp.not_as_ordered IS NULL
@@ -42,14 +39,13 @@ export const coveredFor = (jobs: string) => `(
                 WHERE hl.part_id = p.id AND hl.status IN ('open', 'part_received')
                   AND hl.works_order_no IN (${jobs})), 0))`;
 
-/** When job `w` (spec version `v`) was given its stock sheets: see `BOARD_NEEDS`. */
+/** See `BOARD_NEEDS`. */
 const PROMISED_AT = `(CASE WHEN v.stock_board_part_id IS NULL
     THEN coalesce(${DECIDED_STOCK_AT}, w.created_at) ELSE w.created_at END)`;
 
 /**
- * The open jobs that could need board part `p`: those a board decision ever put on it, and those
- * whose spec's stock sheet is `p` or of its grade (a second component). `BOARD_NEEDS` runs per
- * part, so it looks at these alone rather than at every open job.
+ * Those a board decision ever put on `p`, and those whose stock sheet is `p` or of its grade.
+ * `BOARD_NEEDS` runs per part, so it looks at these alone.
  */
 const JOBS_MAYBE_ON = `
       SELECT mbd.wo_no FROM board_decisions mbd WHERE mbd.stock_part_id = p.id
@@ -67,17 +63,13 @@ const JOBS_MAYBE_ON = `
         AND (ksb.id = p.id OR ksb.material_id = p.material_id)`;
 
 /**
- * What each open job still needs of board part `p`, as `need`, and the sheets held or on order
- * for that job, as `covered`. A job on a stock sheet (its spec's, or the one a board decision
- * put it on) needs that sheet for its first component; its spec's second component, if any,
- * needs the board part of the stock sheet's grade at the second component's sheet size (blank
- * times number out). All the board a job was issued counts, a substitute for its first
- * component before its second; a job on rack trim, or whose material issue is marked complete,
- * needs no more.
+ * What each open job still needs of board part `p` (`need`), and the sheets held or on order for it
+ * (`covered`). A job on a stock sheet needs it for its first component; its second, if any, needs
+ * the part of that grade at its own sheet size. Board issued counts for the first component before
+ * the second; a job on rack trim, or marked complete for material, needs no more.
  *
- * `promised_at` is when the job was given the sheets: when the board decision chose them, or
- * when a job whose spec names the stock sheet was raised. It never moves with a due date, so a
- * job keeps its place in the queue for the sheets.
+ * `promised_at`: when the decision chose the sheets, or the job was raised. It never moves with a
+ * due date, so a job keeps its place in the queue.
  */
 export const BOARD_NEEDS = `
   SELECT w.wo_no, ${PROMISED_AT} AS promised_at,
@@ -120,7 +112,7 @@ export const BOARD_NEEDS = `
     AND w.status IN ('open', 'in_progress')
     AND w.board_issue_completed_at IS NULL AND NOT ${RACK_TRIM}`;
 
-/** The stock sheets open jobs are cut from: their item's, or those a board decision chose. */
+/** Their item's, or those a board decision chose. */
 const FIRST_STOCK_PARTS = `(
         SELECT ov.stock_board_part_id FROM works_orders ow
         JOIN parts op ON op.id = ow.part_id
@@ -131,10 +123,7 @@ const FIRST_STOCK_PARTS = `(
         JOIN board_decisions od ON od.wo_no = ow.wo_no
         WHERE ow.status IN ('open', 'in_progress') AND od.stock_part_id IS NOT NULL)`;
 
-/**
- * Every board part `BOARD_NEEDS` can find a need of: the stock sheets open jobs are cut from, and
- * the board of the same grade at their second component's sheet size.
- */
+/** Every part `BOARD_NEEDS` can find a need of. */
 export const JOB_STOCK_PARTS = `(
     SELECT fs.id FROM parts fs WHERE fs.id IN ${FIRST_STOCK_PARTS}
     UNION
@@ -147,10 +136,9 @@ export const JOB_STOCK_PARTS = `(
     WHERE w.status IN ('open', 'in_progress'))`;
 
 /**
- * Free sheets of board part `part`, the stock sheet open job `w` is cut from, that are promised
- * to open jobs ahead of it; 0 for a job that needs no more board. The subquery reads nothing of
- * the query around it, so Postgres works every job's figure out once for the whole statement: a
- * list of jobs on the same few sheets would otherwise work each sheet's queue out again per job.
+ * Free sheets of `part`, open job `w`'s stock sheet, promised to jobs ahead of it; 0 when it needs
+ * no more. The subquery reads nothing of the query around it, so Postgres works every job's figure
+ * out once for the statement, not once per row.
  */
 export const PROMISED_AHEAD = (part: string) => `coalesce(((
     SELECT jsonb_object_agg(q.key, q.ahead) FROM (
@@ -162,7 +150,7 @@ export const PROMISED_AHEAD = (part: string) => `coalesce(((
       WHERE p.id IN ${FIRST_STOCK_PARTS}) q
     ) ->> (${part} || '/' || w.wo_no))::float8, 0)`;
 
-/** Sheets of a board part an open job is promised and nothing is held or on order for. */
+/** With nothing held or on order for them. */
 export interface StockPromise {
   readonly partId: number;
   readonly woNo: number;
@@ -170,7 +158,7 @@ export interface StockPromise {
 }
 const readPromises = rowsOf({ partId: Schema.Int, woNo: Schema.Int, sheets: Schema.Number });
 
-/** What open jobs are promised of these board parts' free stock, first promised first. */
+/** First promised first. */
 export const stockPromises = Effect.fn("stockPromises")(function* (
   sql: SqlClient.SqlClient,
   partIds: ReadonlyArray<number>,
@@ -184,7 +172,7 @@ export const stockPromises = Effect.fn("stockPromises")(function* (
   `.pipe(readPromises);
 });
 
-/** Sheets of part `partId` promised to jobs other than `woNo` (every job when it is not given). */
+/** Every job's, without `woNo`. */
 export const promisedToOthers = (
   promises: ReadonlyArray<StockPromise>,
   partId: number,

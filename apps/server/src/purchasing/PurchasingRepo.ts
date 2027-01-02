@@ -72,7 +72,7 @@ import { actorId } from "../shared/Actor.ts";
 import { BY_CANCELLED_BOL } from "../shared/cancelledShipments.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
-import { keysetPage, type SortKey } from "../shared/Paging.ts";
+import { keysetPage, type SortKey, wordKeys } from "../shared/Paging.ts";
 import type { Payloads } from "../shared/payload.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
@@ -150,7 +150,7 @@ const poSortKeys: Record<
   ReadonlyArray<SortKey<PurchaseOrderSummary>>
 > = {
   poNo: [poNoKey],
-  supplier: [{ sql: "s.name", type: "text", value: (o) => o.supplierName }, poNoKey],
+  supplier: [...wordKeys<PurchaseOrderSummary>("s.name", (o) => o.supplierName), poNoKey],
   type: [{ sql: "po.type", type: "text", value: (o) => o.type }, poNoKey],
   orderDate: [{ sql: "po.order_date", type: "date", value: (o) => o.orderDate }, poNoKey],
 };

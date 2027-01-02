@@ -5,7 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useMemo } from "react";
 import { pdfMaker } from "@/components/pdf/kit/maker";
-import { describeQuote } from "@/components/quotes/quote-copy";
+import { describeQuote } from "@/components/quotes/pdf/describe-quote";
 import { useAccess } from "@/lib/access";
 import { contactsAtom, customerAtom, deliveryAddressesAtom, repCodesAtom } from "@/rpc/customers";
 import { companySettingsAtom } from "@/rpc/invoices";

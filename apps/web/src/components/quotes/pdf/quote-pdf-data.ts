@@ -26,13 +26,13 @@ import {
   ratesOfQuote,
   roundUnitPrice,
 } from "@rl-one/domain/quoting";
+import type { DocItem } from "@/components/quotes/pdf/describe-quote";
 import {
   addressParty,
   cadTotal,
   cadUnit,
   copyBreaks,
   customerParty,
-  type DocItem,
   itemTitleLines,
   type Party,
   printedText,
@@ -84,7 +84,7 @@ export type PdfQuote = Pick<
   | "set"
 >;
 
-/** A quote with what its engine says about it: `describeQuote(quote, ctx)` (quote-copy.ts). */
+/** A quote with what its engine says about it: `describeQuote(quote, ctx)` (describe-quote.ts). */
 export type PdfDocItem = Omit<DocItem, "quote"> & { readonly quote: PdfQuote };
 
 export interface QuotePdfInput {

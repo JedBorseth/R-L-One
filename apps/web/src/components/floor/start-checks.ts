@@ -15,6 +15,8 @@ export interface StartProblem {
   readonly who: string;
   /** It can't be started at all until this is put right. */
   readonly stops: boolean;
+  /** Its board is in and only has to be issued, which this person may do. */
+  readonly issues: boolean;
 }
 
 /** The previous step, as an operator names it. */
@@ -34,8 +36,8 @@ export const startProblems = (
   },
 ): ReadonlyArray<StartProblem> => {
   const problems: Array<StartProblem> = [];
-  const add = (key: string, text: string, who: string, stops: boolean) =>
-    problems.push({ key, text, who, stops });
+  const add = (key: string, text: string, who: string, stops: boolean, issues = false) =>
+    problems.push({ key, text, who, stops, issues });
   if (!canBook) {
     add(
       "account",
@@ -85,13 +87,13 @@ export const startProblems = (
         : state === "ordered" || state === "late"
           ? `The board for this job is not in yet${board?.dueOn ? `, due ${formatDate(board.dueOn)}` : ""}${state === "late" ? " (late)" : ""}.`
           : "The board for this job has not been issued to it.";
-    const who =
-      state === "to_order" || state === "ordered" || state === "late"
-        ? "See purchasing."
-        : canIssue
-          ? "Issue it first (Issue board, below), or see the warehouse."
-          : "See the warehouse or the office to issue it.";
-    add("board", notIn, who, true);
+    const waits = state === "to_order" || state === "ordered" || state === "late";
+    const who = waits
+      ? "See purchasing."
+      : canIssue
+        ? "Issue it here first, or see the warehouse."
+        : "See the warehouse or the office to issue it.";
+    add("board", notIn, who, true, !waits && canIssue);
   }
   const warning = bookingWarning(job.jobSheetPrinted, job.loadedQty);
   if (warning === "sheet_not_printed") {

@@ -14,7 +14,7 @@ oldest PO first, or the PO you choose, and records the PO on the issue for recal
 ## Where
 
 On the job → **Issue material**, or **Issue** on the "Material issued" row of the route. On the
-tablet: **Issue board**. Needs `production.book` or `stock.edit` (Production / Planning, Shop
+tablet: **Issue board**, which is also inside the red box that says no board is issued. Needs `production.book` or `stock.edit` (Production / Planning, Shop
 floor, Purchasing, Warehouse / Shipping, Manager, Admin).
 
 A job put on stock sheets by a [board decision](../purchasing-stock/decide-where-board-comes-from.md)
@@ -41,11 +41,14 @@ can have them issued as the decision is processed, before its docket prints.
 5. On each line, enter the **Sheets** you took. When the board in stock came on more than one
    PO, a **PO** choice shows under the line: **Oldest PO first** (the default), one PO, or **PO
    unknown**. **Split across another PO** adds a second line of the same board, to take some
-   sheets from each.
+   sheets from each. On the tablet, tap the box and type: the number in it is replaced. Tap again
+   to change one digit of it.
 6. **Damaged** and **Short**: sheets that were bad or missing (for the record).
 7. **Issue date**: today, or the day it really went out.
 8. **Notes**: what was damaged or short, or why the board was swapped.
-9. Press **Issue**.
+9. Press **Issue**. If that brings the job to more than twice the sheets it is to be issued, and more
+   than 50 over, RL One asks **Is that right?** first, for example "Job 2041 needs 9 sheets. This makes 912
+   issued." **Go back and change it** keeps what you typed; **Yes, save it** issues it.
 
 ## A sample's board
 

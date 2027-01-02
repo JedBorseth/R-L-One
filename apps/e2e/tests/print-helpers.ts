@@ -78,7 +78,10 @@ export async function createTestMachine(
 export async function newJob(
   request: APIRequestContext,
   design: Record<string, unknown> = {},
-  { palletPrice }: { readonly palletPrice?: number } = {},
+  {
+    palletPrice,
+    quantity = 1000,
+  }: { readonly palletPrice?: number; readonly quantity?: number } = {},
 ) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Print ${code}` });
@@ -109,7 +112,7 @@ export async function newJob(
     line: { worksOrderNo: number | null };
   }>(request, "createOrderFromSpec", {
     specNo: spec.specNo,
-    quantity: 1000,
+    quantity,
     price: 1.5,
     dueOn: businessDaysFromToday(10),
     customerPo: `PO-${code}`,

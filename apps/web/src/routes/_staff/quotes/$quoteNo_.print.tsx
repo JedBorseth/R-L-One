@@ -12,10 +12,9 @@ import {
   DocumentSkeleton,
   LoadQuotes,
   PrintShell,
-  printableAlone,
-  printBlockers,
   WithQuotingContext,
 } from "@/components/quotes/workflow/print-page";
+import { printableAlone, printBlockers } from "@/components/quotes/workflow/print-rules";
 import { Button } from "@/components/ui/button";
 import { recordNo } from "@/lib/record-no";
 import { customerQuotesQuery } from "@/rpc/quote-workflow";

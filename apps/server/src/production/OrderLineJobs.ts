@@ -12,16 +12,15 @@ import { type CalendarView, isOpenDay, PLANT, ProductionCalendar } from "./Calen
 import { JobSheetRepo } from "./JobSheetRepo.ts";
 import { LATE_FINISH_JSON } from "./lateSteps.ts";
 import { IN_HOUSE } from "./outworkSql.ts";
-import { MADE_QTY, ORDER_SHIPPED } from "./rows.ts";
+import { BOOKED_TO_STOCK, MADE_QTY, ORDER_SHIPPED } from "./rows.ts";
 import { NEXT_PLACE, NEXT_STARTED } from "./stepSql.ts";
 
 const LastMachine = Schema.Struct({ code: Schema.String, name: Schema.String });
 const readJobs = rowsOf({ ...OrderLineJob.fields, lastMachine: Schema.NullOr(LastMachine) });
 
 /**
- * Whether nothing can finish on the day a job is due, by the calendar planning goes by
- * (`isOpenDay`): that of the machine its last step runs on, the plant's with no step of ours.
- * `dueClosedMachine` names the machine when it alone is closed and the plant works.
+ * By the calendar planning goes by (`isOpenDay`): the last step's machine's, or the plant's with no
+ * step of ours. `dueClosedMachine` names the machine when the plant works that day.
  */
 const dueOnClosedDay = (
   view: CalendarView,
@@ -37,10 +36,8 @@ const dueOnClosedDay = (
 };
 
 /**
- * The jobs made for a sales order's lines, read from the order (`orders.view`): the order's
- * Lines panel shows where each job has got, and opens its sheet without production access.
- * A job belongs to the order when it is made for one of its lines, is split from a job that is,
- * or is a component job of a kit job that is.
+ * Read from the order (`orders.view`), without production access. A job is the order's when it is
+ * made for one of its lines, is split from such a job, or is a component job of such a kit.
  */
 export class OrderLineJobs extends Context.Service<OrderLineJobs>()(
   "rl-one/production/OrderLineJobs",
@@ -63,8 +60,7 @@ export class OrderLineJobs extends Context.Service<OrderLineJobs>()(
                  EXISTS (SELECT 1 FROM job_operations ro WHERE ro.wo_no = w.wo_no) AS "hasRoute",
                  position(${BOUGHT_TO_SIZE}::text IN w.job_notes) > 0 AS "boughtToSize",
                  ${sql.literal(MADE_QTY)} AS "madeQty",
-                 coalesce((SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = w.wo_no), 0)
-                   ::float8 AS "bookedToStockQty",
+                 ${sql.literal(BOOKED_TO_STOCK)}::float8 AS "bookedToStockQty",
                  ${sql.literal(boardState("today.d"))} AS "boardState",
                  CASE WHEN b.on_order > 0 THEN b.due_on::text END AS "boardDueOn",
                  CASE WHEN b.on_order > 0 AND ${sql.literal(BOARD_LAST_DUE_ON)} > l.due_on
@@ -97,7 +93,7 @@ export class OrderLineJobs extends Context.Service<OrderLineJobs>()(
         );
       });
 
-      /** The job's sheet, if the job is the order's; NotFound otherwise, as for no job at all. */
+      /** NotFound when the job is not the order's, as for no job at all. */
       const sheet = Effect.fn("OrderLineJobs.sheet")(function* (orderNo: number, woNo: number) {
         const [row] = yield* sql`
           SELECT 1 AS found FROM works_orders w

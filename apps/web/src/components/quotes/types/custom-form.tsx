@@ -14,13 +14,14 @@ import {
   type CustomRates as CustomRateTable,
   type CustomTooling,
   type CustomWorkCentre,
+  customBlankNow,
   customDieCut,
   customDieLayout,
   customFluteListed,
+  customOldBlank,
   customOutsOnSheet,
   customRates,
   customRatesInUse,
-  customSuggestBlank,
   type DieSheet,
   type DieSheetLayout,
   defaultBoardSpec,
@@ -37,6 +38,7 @@ import {
   readyMadeSteps,
   stockSheetOnLine,
   unitPriceText,
+  withBlankNow,
   withCustomDie,
   withNumberOut,
   withSheetSize,
@@ -165,12 +167,15 @@ function BoxSection({
   const [blankOpen, setBlankOpen] = useState(false);
   const first = inputs.board[0];
   const flute = first?.board?.flute ?? "C";
-  const blank = customSuggestBlank(inputs.style, inputs.dims, flute);
+  const blank = customBlankNow(inputs);
   const canBlank = CUSTOM_BLANK_STYLES.includes(inputs.style);
   const outs =
     blank && first && first.sheetW > 0 && first.sheetL > 0
       ? customOutsOnSheet(blank, first.sheetW, first.sheetL)
       : 0;
+  const old = customOldBlank(inputs);
+  const fresh = old && withBlankNow(inputs);
+  const freshLine = fresh?.board[0];
   const dims = (k: "L" | "W" | "D") => (v: number) => set({ dims: { ...inputs.dims, [k]: v } });
   const useBlank = () => {
     if (!blank) return;
@@ -213,6 +218,24 @@ function BoxSection({
           </span>
         )}
       </div>
+      {old && fresh && (
+        <div className="bg-warning-soft text-warning-ink flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm">
+          <span>
+            That blank is for an earlier size, style or flute. The box now makes{" "}
+            {inchesText(old.now.w)} × {inchesText(old.now.l)} in.
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => set({ blank: fresh.blank, board: fresh.board })}
+          >
+            Take the new blank
+            {freshLine &&
+              `: ${freshLine.outs} out of a ${inchesText(freshLine.sheetW)} × ${inchesText(freshLine.sheetL)} sheet`}
+          </Button>
+        </div>
+      )}
       {blankOpen && !customDieCut(inputs) && (
         <div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
           {!canBlank ? (

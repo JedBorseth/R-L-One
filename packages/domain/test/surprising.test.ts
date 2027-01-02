@@ -14,6 +14,7 @@ import {
   onRecord,
   questionOf,
   tooManyOvers,
+  tooManySheets,
   tooMuchForOneLine,
   tooMuchOnQuote,
 } from "../src/Surprising.ts";
@@ -83,6 +84,17 @@ describe("what is asked about before a line is saved", () => {
     expect(doubtfulOvers(50)).toBeNull();
     expect(doubtfulOvers(80)).toBe(
       "80% overs is a lot: 80 extra sheets for every 100 the job needs.",
+    );
+  });
+
+  it("asks about sheets past twice what the job needs and fifty more, and not before", () => {
+    // A small job's spares, and a big one's second lot.
+    expect(tooManySheets(10001, 9, 59)).toBeNull();
+    expect(tooManySheets(10001, 1_050, 2_100)).toBeNull();
+    expect(tooManySheets(10001, 9, 60)).toBe("Job 10001 needs 9 sheets. This makes 60 issued.");
+    expect(tooManySheets(10001, 1_050, 2_101)).toContain("needs 1,050 sheets");
+    expect(tooManySheets(10001, 1, 912, true)).toBe(
+      "Job 10001 needs 1 sheet. This makes 912 issued, counted in its own sheets.",
     );
   });
 

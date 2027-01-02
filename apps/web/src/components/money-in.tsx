@@ -9,9 +9,9 @@ import { formatMoneyIn } from "@/lib/format";
 export const moneyIn = (...given: Parameters<typeof formatMoneyIn>): ReactNode =>
   moneyAside(formatMoneyIn(...given));
 
-/** Money already in words ("$1,234.50 USD ($1,703.61 CAD)"), for a table's cell: see `moneyIn`. */
+/** Money already in words ("$1,234.50 USD ($1,703.61 CAD)", with "ea" after it or not), for a table's cell: see `moneyIn`. */
 export const moneyAside = (words: string): ReactNode => {
-  const [amount, inCad] = words.split(/ (?=\([^()]*\)$)/);
+  const [, amount, inCad, unit] = /^(.*?) (\([^()]*\))( \S+)?$/.exec(words) ?? [];
   if (inCad === undefined) return words;
   return (
     <>
@@ -19,6 +19,7 @@ export const moneyAside = (words: string): ReactNode => {
       <span data-aside="last" className="whitespace-nowrap">
         {inCad}
       </span>
+      {unit}
     </>
   );
 };
