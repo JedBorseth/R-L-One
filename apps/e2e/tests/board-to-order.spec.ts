@@ -1,12 +1,14 @@
 import type { Page } from "@playwright/test";
+import { boardJob, newSupplier, raisedPo, receivePo, stockBoard } from "./buying-records.ts";
 import { addDays, businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newStyle } from "./print-helpers.ts";
-import { sees, testCode } from "./quotes-helpers.ts";
-import { CARTON, closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { sees } from "./quotes-helpers.ts";
+import { closeWith, millGrade, orderedItem } from "./records.ts";
 import { choose, openDialog, openPage, pickAction, press, rowWith, says, shows } from "./screen.ts";
 import { showEveryColumn } from "./table-helpers.ts";
+import { testCode } from "./test-codes.ts";
 
 // Wide enough for a line's price and due date to be on its row: a laptop puts them in its details.
 test.use({ viewport: { width: 2200, height: 1000 } });
@@ -17,27 +19,19 @@ test.use({ viewport: { width: 2200, height: 1000 } });
  * ZZ data only.
  */
 
-async function newSupplier(rpc: Rpc, label: string) {
-  const code = testCode(10);
-  const name = `ZZ Mill ${label} ${code}`;
-  await rpc.createSupplier({ code, name });
-  return { code, name };
-}
-
 /**
- * A ZZ grade sold by two mills (A: $100/MSF under 5,000 ft², $80 from there; B: $95), and a
- * job for 700 off a spec on mill A's grade: an 18 5/16" x 46" blank two out across the deckle
- * with 1" trim, so 350 sheets of 37 5/8" x 46" (4,206.7 ft²).
+ * A grade sold by two mills (A: $100/MSF under 5,000 ft², $80 from there; B: $95), and a job for
+ * 700 of an item of mill A's (`boardJob`): 350 sheets of 37 5/8" x 46" (4,206.7 ft²).
  */
 async function jobNeedingBoard(
   rpc: Rpc,
-  /** More of the spec's design, e.g. a second component's blank. */
-  design: Record<string, unknown> = {},
+  /** More of the item's design, e.g. a second component's blank. */
+  design: Parameters<typeof boardJob>[2] = {},
 ) {
-  const millA = await newSupplier(rpc, "A");
-  const millB = await newSupplier(rpc, "B");
+  const millA = await newSupplier(rpc, "ZZ Mill A");
+  const millB = await newSupplier(rpc, "ZZ Mill B");
   const grade = await rpc.createMaterial({
-    grade: `ZZ ${testCode(8)} C`,
+    grade: `ZZ ${testCode()} C`,
     description: "ZZ e2e board",
   });
   const priceA = await rpc.upsertSupplierMaterial({
@@ -53,20 +47,7 @@ async function jobNeedingBoard(
     supplierCode: millB.code,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 95 }],
   });
-  const customer = await customerNamed(rpc, "ZZ Board");
-  const spec = await rpc.createSpec({
-    customerCode: customer,
-    description: "ZZ board carton",
-    ...CARTON,
-    blankWidth16ths: 293,
-    blankLength16ths: 736,
-    numberOutDeckle: 2,
-    trimDeckle16ths: 16,
-    supplierMaterialId: priceA.id,
-    ...design,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 700, { price: 1.5, dueIn: 10 });
+  const { woNo } = await boardJob(rpc, priceA.id, design);
   return { woNo, millA, millB, gradeId: grade.id };
 }
 
@@ -81,6 +62,23 @@ const proposal = (page: Page, woNo: number, component?: Component) =>
   page
     .getByRole("table", { name: "Board to order" })
     .getByTestId(`proposal-${tagOf(woNo, component)}`);
+
+/** Ticks a job's line, and raises the PO for the line ticked. */
+async function raiseFor(page: Page, woNo: number, mill: { name: string }) {
+  await proposal(page, woNo)
+    .getByRole("checkbox", { name: `Order board for job ${woNo}` })
+    .click();
+  await expect(page.getByText(`${mill.name}: 1 line`)).toBeVisible();
+  await press(page, "Raise board PO");
+}
+
+/** Opens the PO just raised. Returns its number. */
+async function openRaised(page: Page) {
+  const raised = page.getByRole("status").filter({ hasText: "Raised:" });
+  await expect(raised).toBeVisible();
+  await raised.getByRole("link", { name: /^PO \d+$/ }).click();
+  return raisedPo(page);
+}
 
 /** Opens a job's row to its details: the hints in full, and mill scores. */
 const openDetails = async (page: Page, woNo: number) => {
@@ -125,17 +123,10 @@ test("proposes a job's board with hints and raises the PO the buyer confirms", a
   await expect(line.getByTestId(`value-${woNo}`)).toHaveText("$400.96");
   await expect(hints).not.toContainText("minimum");
 
-  const raise = page.getByRole("button", { name: "Raise board PO" });
-  await expect(raise).toBeDisabled();
-  await line.getByRole("checkbox", { name: `Order board for job ${woNo}` }).click();
-  await expect(page.getByText(`${millA.name}: 1 line`)).toBeVisible();
-  await raise.click();
-
-  const raised = page.getByRole("status").filter({ hasText: "Raised:" });
-  await expect(raised).toBeVisible();
+  await expect(page.getByRole("button", { name: "Raise board PO" })).toBeDisabled();
+  await raiseFor(page, woNo, millA);
   await expect(proposal(page, woNo)).toHaveCount(0);
-  await raised.getByRole("link", { name: /^PO \d+$/ }).click();
-  await expect(page).toHaveURL(/\/purchasing\/\d+$/);
+  await openRaised(page);
   await page.getByRole("tab", { name: "Notes, 1" }).click({ timeout: 30_000 });
   await shows(page, `Board for job ${woNo}.`, /the supplier may ship ±10%/);
 });
@@ -146,7 +137,7 @@ test("warns that a job's board is due after the job runs, before and after it is
 }) => {
   test.setTimeout(120_000);
   const { woNo, millA } = await jobNeedingBoard(rpc);
-  const machineCode = testCode(6);
+  const machineCode = testCode("", 6);
   await rpc.createMachine({ code: machineCode, description: "ZZ late board press" });
   const operation = await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   const operations = await rpc.planOperation({
@@ -169,10 +160,8 @@ test("warns that a job's board is due after the job runs, before and after it is
   await expect(checks).toContainText("Due after the job runs");
   await expect(line).toContainText(`The job runs ${shownDate(runsOn)}, before this.`);
 
-  await line.getByRole("checkbox", { name: `Order board for job ${woNo}` }).click();
-  await press(page, "Raise board PO");
-  const raised = page.getByRole("status").filter({ hasText: "Raised:" });
-  await raised.getByRole("link", { name: /^PO \d+$/ }).click({ timeout: 30_000 });
+  await raiseFor(page, woNo, millA);
+  const poNo = await openRaised(page);
   await expect(page.getByRole("columnheader", { name: "Job runs" })).toBeVisible();
   await says(rowWith(page, String(woNo)).first(), `${shownDate(runsOn)}, before it is in`);
 
@@ -180,10 +169,11 @@ test("warns that a job's board is due after the job runs, before and after it is
   const warning = `The job runs ${shownDate(runsOn)}, before this.`;
   await pickAction(page, "Actions for line 1", "Edit");
   const edit = page.getByRole("dialog", { name: "Edit line 1" });
+  const editDue = edit.getByLabel("Due", { exact: true });
   await expect(edit).toContainText(warning);
-  await edit.getByLabel("Due", { exact: true }).fill(runsOn);
+  await editDue.fill(runsOn);
   await expect(edit).not.toContainText(warning);
-  await edit.getByLabel("Due", { exact: true }).fill(late);
+  await editDue.fill(late);
   await expect(edit).toContainText(warning);
   await press(edit, "Cancel");
 
@@ -193,7 +183,6 @@ test("warns that a job's board is due after the job runs, before and after it is
   await add.getByLabel("Job", { exact: true }).fill(String(woNo));
   await expect(add).toContainText(warning);
 
-  const poNo = new URL(page.url()).pathname.split("/").pop();
   await page.goto(`/expected-deliveries?supplier=${millA.code}`);
   const eta = await openDialog(
     page,
@@ -243,21 +232,12 @@ test("holds free sheets of a job's own size for it instead of buying them again"
 }) => {
   test.setTimeout(90_000);
   const { woNo, gradeId } = await jobNeedingBoard(rpc);
-  const leftover = await rpc.createPart({
-    kind: "board",
-    partNo: `ZZE2E-${testCode(8)}`,
-    description: "ZZ e2e leftover sheets",
-    materialId: gradeId,
+  await stockBoard(rpc, gradeId, {
     deckle16ths: 602,
     chop16ths: 736,
     // As board bought for a job is: left out, the part would be a stock sheet.
     isStockBoard: false,
-  });
-  await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: leftover.id,
-    quantityDelta: 400,
-    reasonText: "ZZ e2e leftover board",
+    quantity: 400,
   });
 
   await page.goto("/board-to-order");
@@ -282,8 +262,7 @@ test("orders a job's sheets with the item's mill scores or plain, and the PO pri
   const scores = "5.875 – 4.375 – 5.875″";
 
   await page.goto("/board-to-order");
-  const line = proposal(page, woNo);
-  await expect(line).toBeVisible();
+  await expect(proposal(page, woNo)).toBeVisible();
   const details = await openDetails(page, woNo);
   const withScores = details.getByRole("checkbox", { name: `With mill scores for job ${woNo}` });
   await expect(withScores).toBeChecked();
@@ -293,16 +272,8 @@ test("orders a job's sheets with the item's mill scores or plain, and the PO pri
   await withScores.click();
   await expect(withScores).not.toBeChecked();
   await expect(details).toContainText('the PO says "No mill scores"');
-  await line.getByRole("checkbox", { name: `Order board for job ${woNo}` }).click();
-  await expect(page.getByText(`${millA.name}: 1 line`)).toBeVisible();
-  await press(page, "Raise board PO");
-  const raised = page.getByRole("status").filter({ hasText: "Raised:" });
-  await expect(raised).toBeVisible();
-  await raised.getByRole("link", { name: /^PO \d+$/ }).click();
-  await expect(page).toHaveURL(/\/purchasing\/\d+$/);
-  const poNo = Number(new URL(page.url()).pathname.split("/").pop());
-  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
-  await page.setViewportSize({ width: 2200, height: 900 });
+  await raiseFor(page, woNo, millA);
+  const poNo = await openRaised(page);
   await expect(page.getByTestId("line-mill-scores-1")).toHaveText("No mill scores");
 
   // Still unprinted, so the line can go back to ordering with the scores.
@@ -362,19 +333,10 @@ test("proposes a laminated job's inner sleeve on its own grade", async ({ page, 
   test.setTimeout(90_000);
   // The sleeve is bought from its own mill on its own grade, cut to the outer's scores: flap,
   // depth 14 1/16", flap across the 18 5/16" blank, glue tab and four panels along its 46".
-  const sleeveMill = await newSupplier(rpc, "S");
-  const sleeveGrade = await rpc.createMaterial({
-    grade: `ZZ ${testCode(8)} B`,
-    description: "ZZ e2e sleeve board",
-  });
-  const sleevePrice = await rpc.upsertSupplierMaterial({
-    materialId: sleeveGrade.id,
-    supplierCode: sleeveMill.code,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 90 }],
-  });
+  const sleeveBoard = await millGrade(rpc, { flute: "B", pricePerMsf: 90 });
   const { woNo, millA } = await jobNeedingBoard(rpc, {
     innerSleeve: true,
-    innerSupplierMaterialId: sleevePrice.id,
+    innerSupplierMaterialId: sleeveBoard.supplierMaterialId,
     millScores16ths: [34, 225, 34],
     crossScores16ths: [20, 194, 162, 194, 166],
   });
@@ -393,11 +355,11 @@ test("proposes a laminated job's inner sleeve on its own grade", async ({ page, 
   await expect(sleeve).toContainText("× 46 in");
   await expect(sleeve.getByRole("cell", { name: "1", exact: true })).toBeVisible(); // up
   await expect(sleeve.getByLabel(`Sheets for ${name}`, { exact: true })).toHaveValue("700");
-  await says(sleeve.getByRole("combobox", { name: `Supplier for ${name}` }), sleeveMill.name);
+  await says(sleeve.getByRole("combobox", { name: `Supplier for ${name}` }), sleeveBoard.millName);
 });
 
 test("keeps a supplier's board minimum and shipping tolerance", async ({ page, rpc }) => {
-  const mill = await newSupplier(rpc, "C");
+  const mill = await newSupplier(rpc);
   await page.goto(`/suppliers/${mill.code}`);
   await expect(page.getByText("5 MSF minimum, ships ±10%")).toBeVisible();
   await rpc.updateSupplier({
@@ -415,36 +377,19 @@ test("puts a job on stock board of another grade instead of ordering it", async 
   const { woNo } = await jobNeedingBoard(rpc);
   // A stock sheet of another ZZ grade and flute, 50" x 100" with 300 free: the 18 5/16" x 46"
   // blank goes 4 up, using 67.4% of the sheet, so the 700 blanks take 175 sheets.
-  const flute = testCode(6);
+  const flute = testCode("", 6);
   await rpc.upsertFlute({ code: flute, description: "ZZ e2e flute" });
-  const otherGrade = `ZZ ${testCode(8)}`;
-  const other = await rpc.createMaterial({
-    grade: otherGrade,
-    fluteCode: flute,
-    description: "ZZ e2e other stock board",
-  });
-  const stockPartNo = `ZZE2E-${testCode(8)}`;
-  const stock = await rpc.createPart({
-    kind: "board",
-    partNo: stockPartNo,
-    description: "ZZ e2e other stock sheet",
-    materialId: other.id,
+  const { grade: otherGrade, materialId } = await millGrade(rpc, { fluteCode: flute });
+  const { partNo: stockPartNo } = await stockBoard(rpc, materialId, {
+    partNo: testCode("E2E-", 14),
     deckle16ths: 50 * 16,
     chop16ths: 100 * 16,
-    isStockBoard: true,
-  });
-  await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: stock.id,
-    quantityDelta: 300,
-    reasonText: "ZZ e2e stock board",
+    quantity: 300,
   });
 
   await page.goto("/board-to-order");
-  const line = proposal(page, woNo);
-  await expect(line).toBeVisible();
   const dialog = await openDialog(
-    line,
+    proposal(page, woNo),
     `Use stock board for job ${woNo}`,
     `Use stock board for job ${woNo}`,
   );
@@ -467,8 +412,7 @@ test("puts a job on stock board of another grade instead of ordering it", async 
   await expect(proposal(page, woNo)).toHaveCount(0);
   await page.goto("/board-decisions?view=process");
   const decided = page.getByRole("row", { name: `Board decision for job ${woNo}` });
-  await says(
-    decided.getByTestId(`decision-${woNo}`),
+  await expect(decided.getByTestId(`decision-${woNo}`)).toContainText(
     `Stock sheets: 175 of 50 × 100 in, 4 up (${stockPartNo})`,
   );
   await expect(decided).toContainText("Use up the other flute");
@@ -476,54 +420,28 @@ test("puts a job on stock board of another grade instead of ordering it", async 
 
 /** A ZZ grade at $80/MSF from its mill, with 1,500 stock sheets of 48" x 40" free. */
 async function gradeWithStockSheets(rpc: Rpc) {
-  const mill = async (pricePerMsf: number, materialId: number) => {
-    const code = testCode(10);
-    await rpc.createSupplier({ code, name: `ZZ Mill ${code}` });
-    const price = await rpc.upsertSupplierMaterial({
-      materialId,
-      supplierCode: code,
-      bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf }],
-    });
-    return { code, priceId: price.id };
-  };
-  const grade = await rpc.createMaterial({
-    grade: `ZZ ${testCode(8)} C`,
-    description: "ZZ e2e board",
-  });
-  const { code, priceId } = await mill(80, grade.id);
-  const sheet = await rpc.createPart({
-    kind: "board",
-    materialId: grade.id,
-    deckle16ths: 768,
-    chop16ths: 640,
-    isStockBoard: true,
-  });
+  const { mill, materialId, supplierMaterialId } = await millGrade(rpc, { pricePerMsf: 80 });
+  const { partId } = await stockBoard(rpc, materialId, { chop16ths: 640 });
   const po = await rpc.createPurchaseOrder({
     type: "board",
-    supplierCode: code,
-    lines: [{ partId: sheet.id, quantity: 1500, price: 36 }],
+    supplierCode: mill,
+    lines: [{ partId, quantity: 1500, price: 36 }],
   });
-  await rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[0]!.id, quantity: 1500 }] });
-  return priceId;
+  await receivePo(rpc, po, [1500]);
+  return supplierMaterialId;
 }
 
 /** A job for 1,000 boxes of `pieces` 40" x 40" blanks, one to a sheet. */
 async function jobOfPieces(rpc: Rpc, supplierMaterialId: number, pieces: number) {
-  const customerCode = await customerNamed(rpc, "ZZ Board");
   const style = await newStyle(rpc, [{ description: "Half box", quantity: pieces }]);
-  const spec = await rpc.createSpec({
-    customerCode,
+  const { woNo } = await orderedItem(rpc, "ZZ Board", {
     styleId: style.id,
-    description: `ZZ ${pieces}-piece carton`,
-    ...CARTON,
     blankWidth16ths: 640,
     blankLength16ths: 640,
     numberOutDeckle: 1,
     supplierMaterialId,
   });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { line } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
-  return line.worksOrderNo!;
+  return woNo;
 }
 
 test("offers stock sheets for a job only when there are enough for all its pieces", async ({

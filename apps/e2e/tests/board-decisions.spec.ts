@@ -1,10 +1,10 @@
 import type { Page } from "@playwright/test";
+import { boardJob, jobBoardPo, openReceipt, stockBoard } from "./buying-records.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, prints, squashed } from "./pdf-text.ts";
 import { newStyle, stubPrint } from "./print-helpers.ts";
-import { testCode } from "./quotes-helpers.ts";
-import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { closeWith, millGrade, orderItem } from "./records.ts";
 import {
   contains,
   openDialog,
@@ -16,6 +16,7 @@ import {
   says,
 } from "./screen.ts";
 import { type Finding, finish, measureSizes } from "./sideways.ts";
+import { testCode } from "./test-codes.ts";
 
 /**
  * Board sourcing decisions: the office sends a job for a decision, whoever holds
@@ -24,75 +25,41 @@ import { type Finding, finish, measureSizes } from "./sideways.ts";
  */
 
 /**
- * A ZZ grade a mill sells at $100/MSF, a 48" x 96" stock sheet of it with 500 free, and two
- * jobs for 700 off a spec on it: an 18 5/16" x 46" blank two out across a 37 5/8" x 46" sheet
- * (350 sheets), or four up on the stock sheet (175 sheets).
+ * A mill's grade at $100/MSF, a 48" x 96" stock sheet of it with 500 free, and two jobs for 700 of
+ * an item of it (`boardJob`): 350 sheets each, or four up on the stock sheet, which is 175.
  */
 async function twoJobsOnOneGrade(
   rpc: Rpc,
-  /** More of the spec's design, e.g. a second component's blank. */
-  design: Record<string, unknown> = {},
+  /** More of the item's design, e.g. a second component's blank. */
+  design: Parameters<typeof boardJob>[2] = {},
 ) {
-  const code = testCode(8);
-  const mill = { code: testCode(10), name: `ZZ Mill ${code}` };
-  await rpc.createSupplier(mill);
-  const grade = await rpc.createMaterial({
-    grade: `ZZ ${code} C`,
-    description: "ZZ e2e decision board",
+  const board = await millGrade(rpc);
+  const stock = await stockBoard(rpc, board.materialId, {
+    partNo: testCode("E2E-", 14),
+    quantity: 500,
   });
-  const price = await rpc.upsertSupplierMaterial({
-    materialId: grade.id,
-    supplierCode: mill.code,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-  });
-  const stockPartNo = `ZZE2E-${testCode(8)}`;
-  const stock = await rpc.createPart({
-    kind: "board",
-    partNo: stockPartNo,
-    description: "ZZ e2e stock sheet",
-    materialId: grade.id,
-    deckle16ths: 48 * 16,
-    chop16ths: 96 * 16,
-    isStockBoard: true,
-  });
-  await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: stock.id,
-    quantityDelta: 500,
-    reasonText: "ZZ e2e board decision",
-  });
-  await rpc.createCustomer({ code, name: `ZZ Decision ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ decision carton",
-    ...CARTON,
-    blankWidth16ths: 293,
-    blankLength16ths: 736,
-    numberOutDeckle: 2,
-    trimDeckle16ths: 16,
-    supplierMaterialId: price.id,
-    ...design,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const job = async () => {
-    const { woNo } = await orderItem(rpc, spec.specNo, 700, { price: 1.5, dueIn: 10 });
-    return woNo;
-  };
-  return {
-    mill,
-    stockPartNo,
-    stockSheet: `ZZ ${code} C · 48 × 96 in`,
-    stockPartId: stock.id,
-    grade: `ZZ ${code} C`,
-    materialId: grade.id,
-    stockJob: await job(),
-    orderJob: await job(),
-  };
+  const { specNo, woNo: stockJob } = await boardJob(rpc, board.supplierMaterialId, design);
+  const { woNo: orderJob } = await orderItem(rpc, specNo, 700, { price: 1.5 });
+  return { ...board, stockPartNo: stock.partNo, stockPartId: stock.partId, stockJob, orderJob };
 }
 
 /** A job's row on Board decisions. */
 const decisionRow = (page: Page, woNo: number) =>
   page.getByRole("row", { name: `Board decision for job ${woNo}` });
+
+/** Opens "Decide" on a job's row. */
+const openDecide = (page: Page, woNo: number) =>
+  openDialog(decisionRow(page, woNo), "Decide", `Board for job ${woNo}`, { timeout: 30_000 });
+
+/** What is decided for a job, on its row. */
+const decided = (page: Page, woNo: number) =>
+  decisionRow(page, woNo).getByTestId(`decision-${woNo}`);
+
+/** A job's docket, without the spaces. */
+async function docketOf(page: Page, woNo: number) {
+  await page.goto(`/production/${woNo}/print`);
+  return squashed((await downloadPdf(page)).text);
+}
 
 /** The decision on the job's own page. */
 const decisionOnJob = (page: Page, woNo: number) =>
@@ -103,7 +70,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   rpc,
 }) => {
   test.setTimeout(120_000);
-  const { mill, stockPartNo, stockSheet, stockJob, orderJob } = await twoJobsOnOneGrade(rpc);
+  const { millName, grade, stockPartNo, stockJob, orderJob } = await twoJobsOnOneGrade(rpc);
   await stubPrint(page);
 
   // The office sends the first job from its page, the second through the API.
@@ -123,9 +90,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
 
   // The decider: stock sheets for the first job.
   await openPage(page, "/board-decisions?view=decide", "Board decisions");
-  const first = decisionRow(page, stockJob);
-  await expect(first).toBeVisible();
-  let decide = await openDialog(first, "Decide", `Board for job ${stockJob}`);
+  let decide = await openDecide(page, stockJob);
   await decide.getByRole("radio", { name: "Use stock sheets" }).click();
   // The picker starts on the best sheet of the item's own board, with the % of it used.
   await expect(decide.getByRole("radio", { name: `Stock sheet ${stockPartNo}` })).toBeChecked();
@@ -138,27 +103,26 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   await expect(row).not.toContainText("Not the item's board");
   await expect(decide).toContainText("% used is the area of the blanks cut from one sheet");
   await expect(decide.getByTestId("chosen-stock-sheet")).toHaveText(
-    `${stockSheet}: 4 up, 73.1% of the sheet used, 175 sheets`,
+    `${grade} · 48 × 96 in: 4 up, 73.1% of the sheet used, 175 sheets`,
   );
   await expect(decide.getByLabel("Sheets to use")).toHaveValue("175");
   await closeWith(decide, "Use stock sheets");
 
   // An order for the second, from the mill, with a few sheets over.
-  const second = decisionRow(page, orderJob);
-  decide = await openDialog(second, "Decide", `Board for job ${orderJob}`);
+  decide = await openDecide(page, orderJob);
+  const sheets = decide.getByLabel("Sheets", { exact: true });
   await expect(decide.getByRole("radio", { name: "Order board" })).toBeChecked();
-  await expect(decide.getByRole("combobox", { name: "Supplier" })).toContainText(mill.name);
-  await expect(decide.getByLabel("Sheets", { exact: true })).toHaveValue("350");
-  await decide.getByLabel("Sheets", { exact: true }).fill("360");
+  await expect(decide.getByRole("combobox", { name: "Supplier" })).toContainText(millName);
+  await expect(sheets).toHaveValue("350");
+  await sheets.fill("360");
   await decide.getByLabel("Note for the office (optional)").fill("Ten spare for set-up");
   await closeWith(decide, "Order board");
 
   // The office processes both: the order raises the board PO.
   await page.goto("/board-decisions?view=process");
   const ordered = decisionRow(page, orderJob);
-  await says(
-    ordered.getByTestId(`decision-${orderJob}`),
-    `Order 360 sheets of 37.625 × 46 in, 2 up, from ${mill.name}`,
+  await expect(decided(page, orderJob)).toContainText(
+    `Order 360 sheets of 37.625 × 46 in, 2 up, from ${millName}`,
   );
   await expect(ordered).toContainText("Ten spare for set-up");
   // What the list is read for shows whole at every width, on two lines if it must.
@@ -166,7 +130,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
     await page.setViewportSize({ width, height: 900 });
     await expect
       .poll(() =>
-        ordered.getByTestId(`decision-${orderJob}`).evaluate((el) => {
+        decided(page, orderJob).evaluate((el) => {
           const cell = el.closest("td") as HTMLElement;
           const text = el.getBoundingClientRect();
           return getComputedStyle(cell).overflowX === "hidden"
@@ -183,12 +147,14 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   await expect(ordered).toHaveCount(0);
 
   // The stock decision prints the job sheet with the stock sheet on it.
-  const fromStock = decisionRow(page, stockJob);
-  await says(
-    fromStock.getByTestId(`decision-${stockJob}`),
+  await expect(decided(page, stockJob)).toContainText(
     `Stock sheets: 175 of 48 × 96 in, 4 up (${stockPartNo})`,
   );
-  const process = await openDialog(fromStock, "Process and print", `Process job ${stockJob}`);
+  const process = await openDialog(
+    decisionRow(page, stockJob),
+    "Process and print",
+    `Process job ${stockJob}`,
+  );
   await press(process, "Print docket without issuing");
   await expect(page).toHaveURL(new RegExp(`/production/${stockJob}/print$`));
   // The part code as Inter sets it: its "x" between figures prints as "×".
@@ -232,9 +198,11 @@ test("keeps what too few stock sheets leave short on Board to order", async ({ p
     page.getByTestId(`stock-decided-${stockJob}`),
     `35 stock sheets of ${stockPartNo} are decided for this job and make 140.`,
   );
-  await page.goto(`/production/${stockJob}/print`);
-  const sheet = squashed((await downloadPdf(page)).text);
-  prints(sheet, "Sheets needed 35 (4 out)", "And its own board 280 sheets of");
+  prints(
+    await docketOf(page, stockJob),
+    "Sheets needed 35 (4 out)",
+    "And its own board 280 sheets of",
+  );
 });
 
 test("counts a partition's sheets from its pieces and shows the working", async ({ page, rpc }) => {
@@ -261,21 +229,14 @@ test("counts a partition's sheets from its pieces and shows the working", async 
   const working = "6 partitions a sheet (3 rows of 2 long + 4 short). 700 ÷ 6 = 117 sheets";
   await rpc.sendForBoardDecision({ woNo: orderJob });
   await page.goto("/board-decisions?view=decide");
-  const decide = await openDialog(
-    decisionRow(page, orderJob),
-    "Decide",
-    `Board for job ${orderJob}`,
-    { timeout: 30_000 },
-  );
+  const decide = await openDecide(page, orderJob);
   await expect(decide.getByTestId("partition-working")).toHaveText(working);
   await expect(decide.getByLabel("Sheets", { exact: true })).toHaveValue("117");
-  await page.goto(`/production/${orderJob}/print`);
-  expect(squashed((await downloadPdf(page)).text)).toContain(squashed(working));
+  expect(await docketOf(page, orderJob)).toContain(squashed(working));
 
   // Too few stock sheets for the other job: the top box and the Board box give the same sheets.
   await rpc.useStockBoardForJob({ woNo: stockJob, stockPartId, sheets: 20 });
-  await page.goto(`/production/${stockJob}/print`);
-  const docket = squashed((await downloadPdf(page)).text);
+  const docket = await docketOf(page, stockJob);
   const [, rest] =
     /20sheetsmake\d+of700\.Theother\d+÷6=(\d+)sheetsofitsownboard/.exec(docket) ?? [];
   contains(
@@ -292,10 +253,12 @@ test("issues a stock decision's board before its docket prints", async ({ page, 
   await rpc.useStockBoardForJob({ woNo: stockJob, stockPartId, sheets: 175 });
 
   await page.goto("/board-decisions?view=process");
-  const row = decisionRow(page, stockJob);
-  const process = await openDialog(row, "Process and print", `Process job ${stockJob}`, {
-    timeout: 30_000,
-  });
+  const process = await openDialog(
+    decisionRow(page, stockJob),
+    "Process and print",
+    `Process job ${stockJob}`,
+    { timeout: 30_000 },
+  );
   // The 175 sheets the job needs and the usual 5%, from the one lot there is.
   const quantity = process.getByLabel("Sheets to issue");
   await expect(quantity).toHaveValue("184");
@@ -333,8 +296,7 @@ test("a finished job keeps the stock sheets it was cut from", async ({ page, rpc
   await says(board, "Processed", `Stock sheets: 175 of 48 × 96 in, 4 up (${stockPartNo})`);
 
   // Its docket still says what was run.
-  await page.goto(`/production/${stockJob}/print`);
-  const docket = squashed((await downloadPdf(page)).text);
+  const docket = await docketOf(page, stockJob);
   prints(docket, "Sheets needed 175 (4 out)", "Issued 175");
 });
 
@@ -348,7 +310,7 @@ test("shows stock sheets promised to another job, and orders the second componen
     { description: "Box", quantity: 1 },
     { description: "Insert", quantity: 1 },
   ]);
-  const { mill, stockPartNo, stockPartId, stockJob, orderJob } = await twoJobsOnOneGrade(rpc, {
+  const { millName, stockPartNo, stockPartId, stockJob, orderJob } = await twoJobsOnOneGrade(rpc, {
     styleId: style.id,
     blank2Width16ths: 200,
     blank2Length16ths: 300,
@@ -360,11 +322,7 @@ test("shows stock sheets promised to another job, and orders the second componen
 
   // 400 of the 500 sheets are the first job's: 100 are left for this one.
   await page.goto("/board-decisions?view=decide");
-  const decide = await openDialog(
-    decisionRow(page, orderJob),
-    "Decide",
-    `Board for job ${orderJob}`,
-  );
+  const decide = await openDecide(page, orderJob);
   await decide.getByRole("radio", { name: "Use stock sheets" }).click();
   await expect(decide.getByRole("columnheader", { name: "Promised" })).toBeVisible();
   const sheet = decide.getByTestId(`stock-sheet-${stockPartNo}`);
@@ -373,19 +331,15 @@ test("shows stock sheets promised to another job, and orders the second componen
   // The insert is named, and ordered on the same PO unless the decider unticks it.
   await decide.getByRole("radio", { name: "Order board" }).click();
   const others = decide.getByRole("region", { name: "The job's other components" });
-  await says(others, "Component 2: 117 sheets of 37.5 × 37.5 in", `117 to order from ${mill.name}`);
+  await says(others, "Component 2: 117 sheets of 37.5 × 37.5 in", `117 to order from ${millName}`);
   await expect(
     others.getByRole("checkbox", { name: "Order this too when the office processes it" }),
   ).toBeChecked();
   await closeWith(decide, "Order board");
 
   await page.goto("/board-decisions?view=process");
-  const ordered = decisionRow(page, orderJob);
-  await says(
-    ordered.getByTestId(`decision-${orderJob}`),
-    "its other components' board is ordered too",
-  );
-  await closeWith(ordered, "Raise board PO");
+  await expect(decided(page, orderJob)).toContainText("its other components' board is ordered too");
+  await closeWith(decisionRow(page, orderJob), "Raise board PO");
   await page.goto(`/production/${orderJob}`);
   await says(
     decisionOnJob(page, orderJob).getByRole("list", {
@@ -455,14 +409,14 @@ test("puts a second job's board on the supplier's open PO, and prints only the P
 }) => {
   test.setTimeout(120_000);
   const { mill, stockJob: firstJob, orderJob: secondJob } = await twoJobsOnOneGrade(rpc);
-  const decided = async (woNo: number) => {
+  const decideToOrder = async (woNo: number) => {
     const { id } = await rpc.sendForBoardDecision({ woNo });
-    await rpc.decideBoardSourcing({ id, choice: "order", supplierCode: mill.code, sheets: 350 });
+    await rpc.decideBoardSourcing({ id, choice: "order", supplierCode: mill, sheets: 350 });
     return id;
   };
-  const { purchaseOrder } = await rpc.processBoardDecision({ id: await decided(firstJob) });
+  const { purchaseOrder } = await rpc.processBoardDecision({ id: await decideToOrder(firstJob) });
   const { poNo } = purchaseOrder!;
-  await decided(secondJob);
+  await decideToOrder(secondJob);
 
   await page.goto("/board-decisions?view=process");
   const row = decisionRow(page, secondJob);
@@ -474,7 +428,7 @@ test("puts a second job's board on the supplier's open PO, and prints only the P
   await expect(row).toHaveCount(0);
 
   // The one PO has both jobs, and can be ticked to print without the rest of the tab.
-  await page.goto(`/purchasing/board-orders?tab=job&supplier=${mill.code}`);
+  await page.goto(`/purchasing/board-orders?tab=job&supplier=${mill}`);
   const order = rowWith(page, String(poNo));
   await says(order, String(firstJob), String(secondJob));
   await order.getByRole("checkbox", { name: `Select PO ${poNo}` }).check();
@@ -488,10 +442,7 @@ test("warns on the order of late board, and sets aside board of the wrong size u
 }) => {
   test.setTimeout(120_000);
   const { mill, orderJob: woNo } = await twoJobsOnOneGrade(rpc);
-  const [po] = await rpc.raiseJobBoardPurchaseOrders({
-    lines: [{ worksOrderNo: woNo, component: 1, supplierCode: mill.code, quantity: 350 }],
-  });
-  const { poNo, lines } = po!;
+  const { poNo, lines } = await jobBoardPo(rpc, woNo, mill);
   // The order line is due in 10 working days, the board now in 15.
   const late = businessDaysFromToday(15);
   await rpc.setExpectedDeliveryEta({
@@ -502,13 +453,11 @@ test("warns on the order of late board, and sets aside board of the wrong size u
   });
   const { orderNo } = await rpc.getWorksOrder({ woNo });
   await page.goto(`/orders/${orderNo}`);
-  await says(
-    page.getByTestId("board-after-due"),
+  await expect(page.getByTestId("board-after-due")).toContainText(
     `but the board for ${woNo} is expected ${shownDate(late)}`,
   );
 
-  await page.goto(`/purchasing/${poNo}`);
-  const receive = await openDialog(page, "Receive goods", "Receive goods", { timeout: 30_000 });
+  const receive = await openReceipt(page, poNo);
   await press(receive, "Receive all");
   await expect(receive).toContainText("350 sheets");
   await receive.getByLabel("Not what was ordered on line 1").fill("ZZ came 36 x 46");
@@ -535,12 +484,8 @@ test("shows a custom sheet jobs are short of the same on Board to order and Boar
   test.setTimeout(90_000);
   const { grade, materialId, stockPartId, orderJob } = await twoJobsOnOneGrade(rpc);
   // The size both jobs' blanks are bought as: 350 sheets each, none on hand or on order.
-  const customNo = `ZZE2E-${testCode(8)}`;
-  const custom = await rpc.createPart({
-    kind: "board",
-    partNo: customNo,
-    description: "ZZ e2e custom sheet",
-    materialId,
+  const { partId: customId, partNo: customNo } = await stockBoard(rpc, materialId, {
+    partNo: testCode("E2E-", 14),
     deckle16ths: 602,
     chop16ths: 736,
     isStockBoard: false,
@@ -555,9 +500,9 @@ test("shows a custom sheet jobs are short of the same on Board to order and Boar
 
   await page.goto(`/stock/board?q=${encodeURIComponent(grade)}`);
   await expect(page.getByTestId(`board-${stockPartId}`)).toBeVisible();
-  await expect(page.getByTestId(`board-${custom.id}`)).toHaveCount(0);
+  await expect(page.getByTestId(`board-${customId}`)).toHaveCount(0);
   await page.getByRole("checkbox", { name: "Include custom sheets" }).click();
-  const row = page.getByTestId(`board-${custom.id}`);
+  const row = page.getByTestId(`board-${customId}`);
   await expect(row.getByRole("cell", { name: "700", exact: true })).toBeVisible();
   await expect(row.getByRole("cell", { name: "-700", exact: true })).toBeVisible();
   // It is bought for its jobs, on Board to order, not ticked here as stock.
@@ -578,14 +523,10 @@ test("receives a whole delivery at once and issues its board to the jobs", async
   const { mill, stockJob, orderJob } = await twoJobsOnOneGrade(rpc);
   const jobs = [stockJob, orderJob];
   // A PO for each job: one delivery brings both.
-  for (const woNo of jobs) {
-    await rpc.raiseJobBoardPurchaseOrders({
-      lines: [{ worksOrderNo: woNo, component: 1, supplierCode: mill.code, quantity: 350 }],
-    });
-  }
+  for (const woNo of jobs) await jobBoardPo(rpc, woNo, mill);
   // The warehouse's tablet: the jobs the board goes to are on it, not under "Show them".
   await page.setViewportSize({ width: 1180, height: 820 });
-  await page.goto(`/goods-in/by-supplier?supplier=${mill.code}`);
+  await page.goto(`/goods-in/by-supplier?supplier=${mill}`);
   const quantities = page.getByLabel(/^Quantity received for PO/);
   await expect(quantities).toHaveCount(2);
   for (const woNo of jobs) {
@@ -610,11 +551,8 @@ test("receives a whole delivery at once and issues its board to the jobs", async
 test("issues a job's board to it as it is received, when asked", async ({ page, rpc }) => {
   test.setTimeout(90_000);
   const { mill, orderJob: woNo } = await twoJobsOnOneGrade(rpc);
-  const [po] = await rpc.raiseJobBoardPurchaseOrders({
-    lines: [{ worksOrderNo: woNo, component: 1, supplierCode: mill.code, quantity: 350 }],
-  });
-  await page.goto(`/purchasing/${po?.poNo}`);
-  const receive = await openDialog(page, "Receive goods", "Receive goods", { timeout: 30_000 });
+  const { poNo } = await jobBoardPo(rpc, woNo, mill);
+  const receive = await openReceipt(page, poNo);
   await press(receive, "Receive all");
   // Nobody has asked for it yet, so it starts off.
   const issue = receive.getByRole("checkbox", { name: "Issue the board to its job now" });
