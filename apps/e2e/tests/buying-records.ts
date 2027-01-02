@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { sql } from "./db.ts";
 import type { Rpc } from "./fixtures.ts";
 import {
@@ -10,7 +10,7 @@ import {
   orderItem,
   TWO_OUT,
 } from "./records.ts";
-import { choose, openDialog } from "./screen.ts";
+import { choose, openDialog, openPage, rowWith } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /** Made-up suppliers, board, stock and purchase orders for the browser tests. ZZ data only. */
@@ -38,6 +38,14 @@ export async function dieToOrder(rpc: Rpc, design: Parameters<typeof approvedIte
     [specNo],
   );
   return specNo;
+}
+
+/** Opens Purchase orders. Returns its search box: once that shows, the page is interactive. */
+export async function openPurchaseOrders(page: Page) {
+  await page.goto("/purchasing");
+  const search = page.getByPlaceholder("Search PO, supplier, job, grade, size…");
+  await expect(search).toBeVisible();
+  return search;
 }
 
 /** The title of a PO's page: its number and its status. */
@@ -189,6 +197,28 @@ export async function openReceipt(page: Page, poNo: number) {
   const dialog = await openDialog(page, "Receive goods", "Receive goods", { timeout: 30_000 });
   await expect(dialog).toBeVisible();
   return dialog;
+}
+
+/** Opens Inventory. Returns its search box, which only the browser renders. */
+export async function openStock(page: Page) {
+  await openPage(page, "/stock", "Inventory");
+  const search = page.getByPlaceholder("Search parts…");
+  await expect(search).toBeVisible();
+  return search;
+}
+
+/** Opens Inventory and a part on it, beside the list. Returns the part's sheet. */
+export async function openPartSheet(page: Page, partNo: string) {
+  await (await openStock(page)).fill(partNo);
+  await rowWith(page, partNo).click();
+  return page.getByRole("dialog", { name: partNo });
+}
+
+/** Finds a part by its number in a form's picker, and picks it. */
+export async function pickPart(form: Locator, label: string, partNo: string) {
+  await form.getByRole("combobox", { name: label, exact: true }).click();
+  await form.page().getByPlaceholder("Search part no. or description…").fill(partNo);
+  await form.page().getByRole("option", { name: partNo }).click();
 }
 
 /** Opens "New stocktake" on the stocktakes and chooses the location to count. Returns the dialog. */

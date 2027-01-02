@@ -1,11 +1,21 @@
-import { readFile } from "node:fs/promises";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { newSupplier, receivePo, sundryPo } from "./buying-records.ts";
 import { openCommandMenu } from "./command-menu.ts";
 import { addDays, businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { sees, testCode } from "./quotes-helpers.ts";
 import { addCode, closeWith, newTaxCode } from "./records.ts";
-import { choose, contains, fillIn, openDialog, openPage, press, rowWith, says } from "./screen.ts";
+import {
+  choose,
+  contains,
+  fillIn,
+  openDialog,
+  openPage,
+  press,
+  rowWith,
+  savedFile,
+  says,
+} from "./screen.ts";
 
 /**
  * Supplier returns (PCKt001err and report PCKp062), supplier invoice matching (PCKt017), the
@@ -13,35 +23,13 @@ import { choose, contains, fillIn, openDialog, openPage, press, rowWith, says } 
  * ZZ data only.
  */
 
-interface Received {
-  readonly supplierCode: string;
-  readonly poNo: number;
-  readonly grnNo: number;
-}
-
-/** A new supplier, a sundry PO of 10 at 2.50 from it, and a receipt of all 10. */
-async function receivedPo(rpc: Rpc): Promise<Received> {
-  const supplierCode = testCode(10);
-  await rpc.createSupplier({ code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
-  const po = await rpc.createPurchaseOrder({
-    type: "sundry",
-    supplierCode,
-    lines: [
-      {
-        description: "ZZ stretch wrap",
-        quantity: 10,
-        unitCode: "EAC",
-        price: 2.5,
-        dueOn: businessDaysFromToday(3),
-      },
-    ],
-  });
-  const grn = await rpc.receiveGoods({
-    poNo: po.poNo,
-    supplierAdviceNo: "ZZADV-9",
-    lines: [{ poLineId: po.lines[0]!.id, quantity: 10 }],
-  });
-  return { supplierCode, poNo: po.poNo, grnNo: grn.grnNo };
+/** A sundry PO of 10 at 2.50 from a supplier of its own, and a receipt of all 10. */
+async function receivedPo(rpc: Rpc) {
+  const po = await sundryPo(rpc, [
+    { description: "ZZ stretch wrap", quantity: 10, price: 2.5, dueOn: businessDaysFromToday(3) },
+  ]);
+  const { grnNo } = await receivePo(rpc, po, [10], { supplierAdviceNo: "ZZADV-9" });
+  return { supplierCode: po.code, supplierName: po.name, poNo: po.poNo, grnNo };
 }
 
 /**
@@ -56,37 +44,52 @@ async function openDate(rpc: Rpc) {
   return addDays(from, 400);
 }
 
-/** The bills and credits are dated far ahead (`openDate`), which is asked about. */
-const sayYes = (page: Page) => page.getByRole("button", { name: "Yes, save it" }).click();
+/** Saves a bill or credit note dated far ahead (`openDate`), which is asked about: it opens. */
+async function saveDated(page: Page, scope: Page | Locator, button: string, title: string) {
+  await press(scope, button);
+  await press(page, "Yes, save it");
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+}
 
-test("returns goods to the supplier from the receipt, and the PO line is expected again", async ({
-  page,
-  rpc,
-}) => {
-  const r = await receivedPo(rpc);
-  await page.goto(`/goods-in/${r.grnNo}`);
-  await expect(page.getByRole("heading", { name: `Goods received note ${r.grnNo}` })).toBeVisible();
+const allocate = (page: Page, invoiceNo: string) =>
+  saveDated(page, page, "Allocate invoice", `Supplier invoice ${invoiceNo}`);
+
+/** The tick of a receipt's line 1, on a new bill. */
+const receiptTick = (page: Page, grnNo: number) =>
+  page.getByRole("checkbox", { name: `Allocate GRN ${grnNo} line 1` });
+
+/** Opens "Return to supplier" on a receipt's line 1. */
+async function openReturn(page: Page, grnNo: number) {
+  await page.goto(`/goods-in/${grnNo}`);
   // The returns list loads in the browser: once it shows, the page is interactive.
   await expect(
     page.getByText("Nothing from this receipt has gone back to the supplier."),
   ).toBeVisible();
   const dialog = await openDialog(page, "Return PO line 1 to supplier", "Return to supplier");
   await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+test("returns goods to the supplier from the receipt, and the PO line is expected again", async ({
+  page,
+  rpc,
+}) => {
+  const r = await receivedPo(rpc);
+  const dialog = await openReturn(page, r.grnNo);
+  await expect(page.getByRole("heading", { name: `Goods received note ${r.grnNo}` })).toBeVisible();
   await fillIn(dialog, { "Quantity returned": "4", Reason: "ZZ wrong gauge" });
   await dialog.getByRole("checkbox", { name: "The supplier sends them again" }).click();
   await closeWith(dialog, "Return goods");
 
   const returned = rowWith(page, "ZZ wrong gauge");
-  await expect(returned).toBeVisible();
   await expect(returned).toContainText("To be sent again");
 
   // Its returns note goes back to the supplier with the goods.
   await returned.getByRole("link", { name: /^Returns note \d+$/ }).click();
   const note = page.getByRole("article", { name: /^Returns note \d+$/ });
-  await expect(note).toBeVisible();
   await says(
     note,
-    `ZZ Supplier ${r.supplierCode}`,
+    r.supplierName,
     `${r.poNo} line 1`,
     "ZZADV-9",
     "ZZ wrong gauge",
@@ -98,9 +101,7 @@ test("returns goods to the supplier from the receipt, and the PO line is expecte
 
   // The Supplier returns report lists it.
   await openPage(page, `/reports/supplier-returns?supplier=${r.supplierCode}`, "Supplier returns");
-  const row = rowWith(page, "ZZ wrong gauge");
-  await expect(row).toBeVisible();
-  await says(row, `${r.poNo}/1`, "$10.00");
+  await says(rowWith(page, "ZZ wrong gauge"), `${r.poNo}/1`, "$10.00");
 
   // Recorded by mistake: cancelled on the receipt, and off the report.
   await page.goto(`/goods-in/${r.grnNo}`);
@@ -128,7 +129,7 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
     "Allocate supplier invoice",
   );
   // The receipts render in the browser only: once they show, the page is interactive.
-  const tick = page.getByRole("checkbox", { name: `Allocate GRN ${r.grnNo} line 1` });
+  const tick = receiptTick(page, r.grnNo);
   await expect(tick).toBeVisible();
   await fillIn(page, {
     "Supplier invoice no.": invoiceNo,
@@ -143,10 +144,7 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   await fillIn(page, { "Charge description, 1": "ZZ delivery", "Charge value, 1": "15" });
   await expect(page.getByTestId("allocation-totals")).toContainText("$25.40");
   await page.getByRole("checkbox", { name: "Accept the difference from the PO prices" }).click();
-  await press(page, "Allocate invoice");
-  await sayYes(page);
-
-  await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible();
+  await allocate(page, invoiceNo);
   await says(page.getByRole("navigation", { name: "breadcrumb" }), `Invoice ${invoiceNo}`);
   // Neither line was given an account: accounting is told before it keys the invoice.
   await expect(page.getByRole("note").filter({ hasText: "no expense account" })).toBeVisible();
@@ -158,10 +156,10 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   await expect(rowWith(page, invoiceNo)).toBeVisible();
   const exporting = await openDialog(page, "Export CSV", "Export supplier invoices");
   await expect(exporting.getByLabel("Note these as given to accounting")).toBeChecked();
-  const downloading = page.waitForEvent("download");
-  await press(exporting, "Download CSV");
-  const csv = await readFile(await (await downloading).path(), "utf8");
-  const rows = csv.trim().split(/\r?\n/);
+  const { lines: rows } = await savedFile(
+    page,
+    exporting.getByRole("button", { name: "Download CSV" }),
+  );
   expect(rows).toHaveLength(3);
   expect(rows[0]).toContain("Invoiced Value");
   expect(rows[1]).toContain("ZZ stretch wrap");
@@ -172,7 +170,7 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   await input.fill(invoiceNo);
   await says(
     menu.getByRole("group", { name: "Supplier invoices" }).getByRole("option"),
-    `ZZ Supplier ${r.supplierCode}`,
+    r.supplierName,
   );
 
   // 6 of the receipt are still waiting for an invoice.
@@ -181,14 +179,11 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
     `/reports/unallocated-purchase-receipts?supplier=${r.supplierCode}&asOf=${invoiceDate}`,
     "Unmatched receipts and supplier invoices",
   );
-  const waiting = rowWith(page, `${r.poNo}/1`);
-  await expect(waiting).toBeVisible();
-  await expect(waiting).toContainText("$15.00");
+  await expect(rowWith(page, `${r.poNo}/1`)).toContainText("$15.00");
 
   // The 40 cents over the PO price and the delivery charge, with the supplier's total.
   await page.goto(`/reports/supplier-price-differences?supplier=${r.supplierCode}`);
-  const over = rowWith(page, `${r.poNo}/1`);
-  await expect(over).toContainText("$0.40");
+  await expect(rowWith(page, `${r.poNo}/1`)).toContainText("$0.40");
   await expect(rowWith(page, "ZZ delivery")).toContainText("$15.00");
   // The Canadian total stays in view, whatever else is left out to fit.
   await expect(page.getByRole("columnheader", { name: "Difference (CAD)" })).toBeVisible();
@@ -205,7 +200,6 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   await bookRow.getByRole("link", { name: invoiceNo }).click();
   await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible();
   const postDialog = await openDialog(page, "Mark posted", `Mark invoice ${invoiceNo} posted?`);
-  await expect(postDialog).toBeVisible();
   await postDialog.getByLabel("Accounting reference").fill("ZZQBO-7");
   await press(postDialog, "Mark posted");
   await expect(page.getByText(/reference ZZQBO-7/)).toBeVisible();
@@ -253,11 +247,11 @@ test("keys a bill to its accounts, corrects it, and posts it with another by due
     if (!(await option.isVisible())) await picker.click({ timeout: 1000 });
     await page
       .getByPlaceholder("Search supplier name or code…")
-      .fill(`ZZ Supplier ${r.supplierCode}`, { timeout: 1000 });
+      .fill(r.supplierName, { timeout: 1000 });
     await expect(option).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 30_000 });
   await option.click();
-  await expect(picker).toContainText(`ZZ Supplier ${r.supplierCode}`);
+  await expect(picker).toContainText(r.supplierName);
 
   // Terms fill the due date; the supplier's account and the charge's fill the lines.
   const invoiceNo = `ZZBILL-${testCode(8)}`;
@@ -265,22 +259,19 @@ test("keys a bill to its accounts, corrects it, and posts it with another by due
   const invoiceDate = await openDate(rpc);
   await page.getByLabel("Invoice date").fill(invoiceDate);
   await expect(page.getByLabel("Due date")).toHaveValue(shownDate(addDays(invoiceDate, 30)));
-  await page.getByRole("checkbox", { name: `Allocate GRN ${r.grnNo} line 1` }).click();
+  await receiptTick(page, r.grnNo).click();
   await expect(page.getByLabel(`Expense account, GRN ${r.grnNo} line 1`)).toHaveValue("ZZ5000");
   await press(page, "Add charge");
   await choose(page, "Charge type, 1", `ZZ freight ${chargeCode}`);
   await expect(page.getByLabel("Charge description, 1")).toHaveValue(`ZZ freight ${chargeCode}`);
   await expect(page.getByLabel("Expense account, charge 1")).toHaveValue("ZZ5400");
   await page.getByLabel("Charge value, 1").fill("15");
-  await press(page, "Allocate invoice");
-  await sayYes(page);
-  await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible();
+  await allocate(page, invoiceNo);
 
   // A mistyped number and account are corrected, not keyed again.
   const edit = await openDialog(page, "Edit", `Edit supplier invoice ${invoiceNo}`, {
     exact: true,
   });
-  await expect(edit).toBeVisible();
   await fillIn(edit, {
     "Supplier invoice no.": `${invoiceNo}A`,
     "Expense account, line 1": "ZZ5100",
@@ -311,10 +302,8 @@ test("keys a bill to its accounts, corrects it, and posts it with another by due
   await expect(bar).toContainText("2 selected");
   const post = await openDialog(bar, "Mark posted", "Mark 2 supplier invoices posted?");
   await post.getByLabel("Accounting reference").fill("ZZBATCH-1");
-  const downloading = page.waitForEvent("download");
-  await press(post, "Mark posted");
-  const csv = await readFile(await (await downloading).path(), "utf8");
-  contains(csv, "ZZ5100", "ZZ5400");
+  const file = await savedFile(page, post.getByRole("button", { name: "Mark posted" }));
+  contains(file.text, "ZZ5100", "ZZ5400");
   await expect(post).toBeHidden();
   await expect(bar).toHaveCount(0);
   await expect(rowWith(page, "Posted")).toHaveCount(2);
@@ -338,16 +327,14 @@ test("bills a PO's charge and its duty with tax, and records the supplier's cred
   const bill = page.getByRole("button", { name: `Bill ZZ tariff on PO ${r.poNo}` });
   await expect(bill).toBeVisible();
   await fillIn(page, { "Supplier invoice no.": invoiceNo, "Invoice date": invoiceDate });
-  await page.getByRole("checkbox", { name: `Allocate GRN ${r.grnNo} line 1` }).click();
+  await receiptTick(page, r.grnNo).click();
   await bill.click();
   await expect(page.getByLabel("Charge value, 1")).toHaveValue("5.00");
   await press(page, "Add tax");
   await choose(page, "Tax code, 1", new RegExp(`^${taxCode}`));
   // 25.00 of goods and the 5.00, and a tenth of both.
   await expect(page.getByTestId("allocation-totals")).toContainText("$33.00");
-  await press(page, "Allocate invoice");
-  await sayYes(page);
-  await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible();
+  await allocate(page, invoiceNo);
 
   // What accounting checks its keying against, with the line on no account to look at.
   await page.goto(`/supplier-invoices?supplier=${r.supplierCode}`);
@@ -363,7 +350,6 @@ test("bills a PO's charge and its duty with tax, and records the supplier's cred
   // The list has a Record credit note button too: wait for the invoice's own.
   await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible();
   const credit = await openDialog(page, "Record credit note", /^Record a supplier's credit note/);
-  await expect(credit).toBeVisible();
   const creditNo = `ZZCR-${testCode(8)}`;
   await fillIn(credit, {
     "Credit note no.": creditNo,
@@ -371,54 +357,36 @@ test("bills a PO's charge and its duty with tax, and records the supplier's cred
     "Credit description, 1": "ZZ price correction",
     "Credit value, 1": "4",
   });
-  await press(credit, "Record credit note");
-  await sayYes(page);
-  await expect(
-    page.getByRole("heading", { name: `Supplier credit note ${creditNo}` }),
-  ).toBeVisible();
+  await saveDated(page, credit, "Record credit note", `Supplier credit note ${creditNo}`);
   await says(rowWith(page, "ZZ price correction"), "-$4.00");
   await expect(page.getByText("Corrects invoice")).toBeVisible();
 
   // A broker bills duty on the PO: it is on the PO's page, and in what the goods landed at.
-  const broker = testCode(10);
-  await rpc.createSupplier({ code: broker, name: `ZZ Broker ${broker}` });
+  const broker = await newSupplier(rpc, "ZZ Broker");
   await rpc.allocatePurchaseInvoice({
-    supplierCode: broker,
+    supplierCode: broker.code,
     invoiceNo: "ZZDUTY-1",
     invoiceDate,
     receipts: [],
     charges: [{ description: "ZZ duty", value: 7, poNo: r.poNo }],
   });
   await page.goto(`/purchasing/${r.poNo}`);
-  const charges = page.getByTestId("po-charges");
-  await says(charges, "ZZ tariff", "ZZ duty");
+  await says(page.getByTestId("po-charges"), "ZZ tariff", "ZZ duty");
   await expect(page.getByTestId("po-landed")).toContainText("$37.00");
   await page.goto(`/reports/landed-costs?supplier=${r.supplierCode}`);
-  const row = rowWith(page, "ZZ duty");
-  await says(row, "$25.00", "$37.00");
+  await says(rowWith(page, "ZZ duty"), "$25.00", "$37.00");
 
   // A US dollar PO with no exchange rate has no landed cost in Canadian dollars.
-  const us = testCode(10);
-  await rpc.createSupplier({ code: us, name: `ZZ US Supplier ${us}` });
-  const { poNo: usPo } = await rpc.createPurchaseOrder({
-    type: "sundry",
-    supplierCode: us,
-    currencyCode: "USD",
-    lines: [
-      {
-        description: "ZZ liner",
-        quantity: 10,
-        unitCode: "EAC",
-        price: 2.5,
-        dueOn: businessDaysFromToday(3),
-      },
-    ],
-  });
+  const us = await sundryPo(
+    rpc,
+    [{ description: "ZZ liner", quantity: 10, price: 2.5, dueOn: businessDaysFromToday(3) }],
+    { currencyCode: "USD" },
+  );
   await rpc.setPurchaseOrderCharges({
-    poNo: usPo,
+    poNo: us.poNo,
     charges: [{ description: "ZZ US tariff", value: 5 }],
   });
-  await page.goto(`/reports/landed-costs?supplier=${us}`);
+  await page.goto(`/reports/landed-costs?supplier=${us.code}`);
   await expect(rowWith(page, "ZZ US tariff")).toContainText("No rate");
   await expect(
     page.getByText(/^1 purchase order, or a charge on it, is in another currency/),
@@ -437,12 +405,7 @@ test("asks for the credit note when goods already billed go back", async ({ page
     receipts: [{ grnLineId: receipt!.grnLineId, nominal: "ZZ5000" }],
   });
 
-  await page.goto(`/goods-in/${r.grnNo}`);
-  await expect(
-    page.getByText("Nothing from this receipt has gone back to the supplier."),
-  ).toBeVisible();
-  const returning = await openDialog(page, "Return PO line 1 to supplier", "Return to supplier");
-  await expect(returning).toBeVisible();
+  const returning = await openReturn(page, r.grnNo);
   await fillIn(returning, { "Quantity returned": "4", Reason: "ZZ crushed" });
   await press(returning, "Return goods");
 
@@ -462,11 +425,7 @@ test("asks for the credit note when goods already billed go back", async ({ page
   await press(returned, /^Record the credit note for return \d+$/);
   const creditNo = `ZZCN-${testCode(8)}`;
   await fillIn(credit, { "Credit note no.": creditNo, "Credit note date": invoiceDate });
-  await press(credit, "Record credit note");
-  await sayYes(page);
-  await expect(
-    page.getByRole("heading", { name: `Supplier credit note ${creditNo}` }),
-  ).toBeVisible();
+  await saveDated(page, credit, "Record credit note", `Supplier credit note ${creditNo}`);
   await page.goto(`/goods-in/${r.grnNo}`);
   await expect(returned).toContainText("settled");
 });
@@ -503,7 +462,6 @@ test("lists a supplier invoice changed since accounting had it, until QuickBooks
 
   await page.goto(`/supplier-invoices/${id}`);
   const corrected = page.getByRole("button", { name: "Corrected in QuickBooks" });
-  await expect(corrected).toBeVisible();
   await corrected.click();
   await expect(corrected).toHaveCount(0);
 });
@@ -538,7 +496,7 @@ test("leaves out a retired tax code the supplier still has, and says so", async 
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/supplier-invoices/new?supplier=${r.supplierCode}`);
-  const tick = page.getByRole("checkbox", { name: `Allocate GRN ${r.grnNo} line 1` });
+  const tick = receiptTick(page, r.grnNo);
   await expect(tick).toBeVisible();
   // What the bill is matched by stays on a laptop's screen.
   await sees(page, "columnheader", "Part", "Description");
@@ -551,7 +509,5 @@ test("leaves out a retired tax code the supplier still has, and says so", async 
 
   await choose(page, "Tax code, 1", new RegExp(`^${taxCode}`));
   await expect(page.getByTestId("allocation-totals")).toContainText("$27.50");
-  await press(page, "Allocate invoice");
-  await sayYes(page);
-  await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible();
+  await allocate(page, invoiceNo);
 });

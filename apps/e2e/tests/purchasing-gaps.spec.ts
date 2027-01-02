@@ -6,6 +6,7 @@ import {
   jobBoardPo,
   newSupplier,
   openPo,
+  openPurchaseOrders,
   openReceipt,
   poHeading,
   receivePo,
@@ -88,8 +89,7 @@ test("orders stock sheets on a board PO raised by hand", async ({ page, rpc }) =
   const { millName, materialId } = await millGrade(rpc, { flute: "B" });
   const { partNo } = await stockBoard(rpc, materialId);
 
-  await page.goto("/purchasing");
-  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
+  await openPurchaseOrders(page);
   let dialog = await openDialog(page, "New PO", "New purchase order", { exact: true });
   await choose(dialog, "Type", "Board (stock sheets)");
   await choose(dialog, "Supplier", new RegExp(millName));

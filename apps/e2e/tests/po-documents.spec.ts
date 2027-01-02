@@ -1,9 +1,17 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import {
+  boardPo,
+  newSupplier,
+  openPo,
+  openPurchaseOrders,
+  poHeading,
+  sundryPo,
+} from "./buying-records.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { testCode } from "./print-helpers.ts";
-import { CARTON, closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { createTestMachine } from "./print-helpers.ts";
+import { CARTON, closeWith, customerNamed, orderedItem, orderItem } from "./records.ts";
 import { choose, contains, fillIn, openDialog, press, rowWith, says } from "./screen.ts";
 
 /**
@@ -14,68 +22,48 @@ import { choose, contains, fillIn, openDialog, press, rowWith, says } from "./sc
  * PO (WIPm007). ZZ data only.
  */
 
-async function newSupplier(rpc: Rpc) {
-  const code = testCode("", 10);
-  const name = `ZZ Mill ${code}`;
-  await rpc.createSupplier({ code, name, poEmail: "orders@zz.example" });
-  return { code, name };
+const poEmail = "orders@zz.example";
+
+/** Opens "New quote request" on Supplier quote requests, for a supplier. Returns the dialog. */
+async function newRequest(page: Page, supplierCode: string) {
+  await page.goto("/purchasing/supplier-requests");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Supplier quote requests");
+  const create = page.getByRole("dialog", { name: "New quote request" });
+  // The page is server-rendered: retry until the click lands after hydration.
+  await expect(async () => {
+    if (!(await create.isVisible())) await press(page, "New request");
+    await expect(create).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  await choose(create, "Supplier", new RegExp(supplierCode));
+  return create;
 }
 
-/** A ZZ grade the supplier sells at $100/MSF, and a 48" x 96" stock sheet of it. */
-async function sheetFor(rpc: Rpc, supplierCode: string) {
-  const grade = await rpc.createMaterial({
-    grade: `ZZ ${testCode("", 8)} B`,
-    description: "ZZ e2e board",
-  });
-  await rpc.upsertSupplierMaterial({
-    materialId: grade.id,
-    supplierCode,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-  });
-  return rpc.createPart({
-    kind: "board",
-    materialId: grade.id,
-    deckle16ths: 768,
-    chop16ths: 1536,
-    isStockBoard: true,
-  });
-}
-
-const boardPo = (
-  rpc: Rpc,
-  supplierCode: string,
-  partId: number,
-  extra: Record<string, unknown> = {},
-) =>
-  rpc.createPurchaseOrder({
-    type: "board",
-    supplierCode,
-    lines: [{ partId, quantity: 120, price: 100 }],
-    ...extra,
-  });
-
-async function openPo(page: Page, poNo: number) {
-  await page.goto(`/purchasing/${poNo}`);
-  await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible();
+/** Makes the request typed in, which opens. Returns its document. */
+async function makeRequest(page: Page, create: Locator) {
+  await press(create, "Make request");
+  await expect(page).toHaveURL(/\/purchasing\/supplier-requests\/\d+$/);
+  return page.getByRole("article", { name: /^Quote request \d+$/ });
 }
 
 test("prints a supplier's board orders in one run, locks them, and unlocks one", async ({
   page,
   rpc,
 }) => {
-  const supplier = await newSupplier(rpc);
-  const sheet = await sheetFor(rpc, supplier.code);
-  const first = await boardPo(rpc, supplier.code, sheet.id);
-  const second = await boardPo(rpc, supplier.code, sheet.id);
+  const first = await boardPo(rpc, [120]);
+  const second = await rpc.createPurchaseOrder({
+    type: "board",
+    supplierCode: first.mill,
+    lines: [{ partId: first.partId, quantity: 120 }],
+  });
 
-  await page.goto(`/purchasing/print?supplier=${supplier.code}`);
+  await page.goto(`/purchasing/print?supplier=${first.mill}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("2 orders to print");
   const tick = (poNo: number) => page.getByRole("checkbox", { name: `Print PO ${poNo}` });
   // One PDF, each order starting a page of its own.
   const both = await downloadPdf(page);
   contains(
     both.text,
-    supplier.name,
+    first.millName,
     `Please quote PO ${first.poNo} on`,
     `Please quote PO ${second.poNo} on`,
     "120 sheets",
@@ -104,7 +92,7 @@ test("prints a supplier's board orders in one run, locks them, and unlocks one",
   await openPo(page, first.poNo);
   const locked = page.getByRole("status", { name: "Locked" });
   await expect(locked).toContainText("so it is locked");
-  await says(page.getByRole("heading", { name: new RegExp(`^PO ${first.poNo}`) }), "Printed");
+  await expect(poHeading(page, first.poNo)).toContainText("Printed");
   await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeHidden();
   const dialog = await openDialog(locked, "Unlock", `Unlock PO ${first.poNo}?`);
   await closeWith(dialog, "Unlock PO");
@@ -112,7 +100,7 @@ test("prints a supplier's board orders in one run, locks them, and unlocks one",
   await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
 
   // Unlocked, it is back in the batch of orders not printed.
-  await page.goto(`/purchasing/print?supplier=${supplier.code}`);
+  await page.goto(`/purchasing/print?supplier=${first.mill}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("1 order to print");
   await expect(tick(first.poNo)).toBeVisible();
 });
@@ -121,16 +109,13 @@ test("changes a PO's supplier until it is sent, then says it changed since", asy
   page,
   rpc,
 }) => {
-  const first = await newSupplier(rpc);
   const second = await newSupplier(rpc);
-  const po = await rpc.createPurchaseOrder({
-    type: "sundry",
-    supplierCode: first.code,
-    lines: [{ description: "ZZ tape", quantity: 10, unitCode: "CAS", price: 61.255 }],
-  });
-  await openPo(page, po.poNo);
+  const { poNo, lines } = await sundryPo(rpc, [
+    { description: "ZZ tape", quantity: 10, unitCode: "CAS", price: 61.255 },
+  ]);
+  await openPo(page, poNo);
   const heading = page.getByRole("heading", { level: 1 });
-  const edit = await openDialog(page, "Edit", `Edit PO ${po.poNo}`, { exact: true });
+  const edit = await openDialog(page, "Edit", `Edit PO ${poNo}`, { exact: true });
   await edit.getByRole("combobox", { name: "Supplier" }).click();
   await page.getByPlaceholder("Search supplier name or code…").fill(second.code);
   await page.getByRole("option", { name: second.name }).click();
@@ -139,91 +124,72 @@ test("changes a PO's supplier until it is sent, then says it changed since", asy
   await expect(page.getByRole("link", { name: second.name }).first()).toBeVisible();
 
   // The supplier reads units and prices as we do.
-  await page.goto(`/purchasing/${po.poNo}/print`);
-  const { text } = await downloadPdf(page);
-  contains(text, second.name, "10 cases", "$61.255 per case", "Prices are before tax.");
+  await page.goto(`/purchasing/${poNo}/print`);
+  contains(
+    (await downloadPdf(page)).text,
+    second.name,
+    "10 cases",
+    "$61.255 per case",
+    "Prices are before tax.",
+  );
 
   // Sent, unlocked and changed: the supplier has the old quantity.
-  await rpc.recordPurchaseOrderSent({ poNo: po.poNo, method: "phone" });
-  await rpc.unlockPurchaseOrder({ poNo: po.poNo });
-  await openPo(page, po.poNo);
+  await rpc.recordPurchaseOrderSent({ poNo, method: "phone" });
+  await rpc.unlockPurchaseOrder({ poNo });
+  await openPo(page, poNo);
   await expect(heading).toContainText("Sent");
   await expect(heading).not.toContainText("Changed since sent");
   await press(page, "Edit", { exact: true });
   await expect(edit.getByRole("textbox", { name: "Notes" })).toBeVisible();
   await expect(edit.getByRole("combobox", { name: "Supplier" })).toHaveCount(0);
   await press(edit, "Cancel");
-  await rpc.updatePurchaseOrderLine({ id: po.lines[0]!.id, quantity: 15 });
-  await openPo(page, po.poNo);
+  await rpc.updatePurchaseOrderLine({ id: lines[0]!.id, quantity: 15 });
+  await openPo(page, poNo);
   await expect(heading).toContainText("Changed since sent");
   await says(
     page.getByRole("status", { name: "Changed since sent" }),
     `${second.name} still has the old one`,
   );
-  await page.goto("/purchasing");
-  await page.getByPlaceholder("Search PO, supplier, job, grade, size…").fill(String(po.poNo));
-  await says(rowWith(page, String(po.poNo)), "Changed since sent");
+  await (await openPurchaseOrders(page)).fill(String(poNo));
+  await says(rowWith(page, String(poNo)), "Changed since sent");
 });
 
 test("lists PO lines to chase, late ones first", async ({ page, rpc }) => {
-  const supplier = await newSupplier(rpc);
-  const late = await rpc.createPurchaseOrder({
-    type: "sundry",
-    supplierCode: supplier.code,
-    lines: [
-      { description: "ZZ late tape", quantity: 5, dueOn: "2026-01-05" },
-      { description: "ZZ far-off glue", quantity: 5, dueOn: businessDaysFromToday(40) },
-    ],
-  });
-  await page.goto(`/purchasing/chase?supplier=${supplier.code}`);
+  const { code, poNo } = await sundryPo(rpc, [
+    { description: "ZZ late tape", quantity: 5, dueOn: "2026-01-05" },
+    { description: "ZZ far-off glue", quantity: 5, dueOn: businessDaysFromToday(40) },
+  ]);
+  await page.goto(`/purchasing/chase?supplier=${code}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("PO chase list");
-  const row = rowWith(page, "ZZ late tape");
-  await says(row, `${late.poNo}/1`, "days late");
+  await says(rowWith(page, "ZZ late tape"), `${poNo}/1`, "days late");
   await expect(rowWith(page, "ZZ far-off glue")).toHaveCount(0);
   await expect(page.getByTestId("chase-totals")).toHaveText("1 line · 1 overdue");
 });
 
 test("deletes old board orders nothing needs, keeping them on record", async ({ page, rpc }) => {
-  const supplier = await newSupplier(rpc);
-  const sheet = await sheetFor(rpc, supplier.code);
-  const old = await boardPo(rpc, supplier.code, sheet.id, { orderDate: "2001-01-10" });
+  const { poNo } = await boardPo(rpc, [120], { orderDate: "2001-01-10" });
 
   await page.goto("/purchasing/delete-board-orders?before=2001-01-20");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Delete board orders");
-  const row = rowWith(page, `${old.poNo}/1`);
-  await expect(row).toBeVisible();
+  await expect(rowWith(page, `${poNo}/1`)).toBeVisible();
   const dialog = await openDialog(page, /^Delete \d+ lines?$/);
   await closeWith(dialog, "Delete lines");
   await expect(page.getByText("No old board orders in this range")).toBeVisible();
-  const after = await rpc.getPurchaseOrder({ poNo: old.poNo });
-  expect(after.lines[0]?.status).toBe("cancelled");
+  expect((await rpc.getPurchaseOrder({ poNo })).lines[0]?.status).toBe("cancelled");
 });
 
 test("asks a supplier for a quote, marks it sent and enters the prices back", async ({
   page,
   rpc,
 }) => {
-  const supplier = await newSupplier(rpc);
-  await page.goto("/purchasing/supplier-requests");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Supplier quote requests");
-  const create = page.getByRole("dialog", { name: "New quote request" });
-  // The page is server-rendered: retry until the click lands after hydration.
-  await expect(async () => {
-    if (!(await create.isVisible())) {
-      await press(page, "New request");
-    }
-    await expect(create).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 30_000 });
-  await choose(create, "Supplier", new RegExp(supplier.code));
+  const supplier = await newSupplier(rpc, "ZZ Mill", { poEmail });
+  const create = await newRequest(page, supplier.code);
   await fillIn(create, { Description: "ZZ printed tray", Quantities: "1000, 5000" });
-  await press(create, "Make request");
-  await expect(page).toHaveURL(/\/purchasing\/supplier-requests\/\d+$/);
-
-  const doc = page.getByRole("article", { name: /^Quote request \d+$/ });
+  const doc = await makeRequest(page, create);
   await says(doc, "ZZ printed tray", "5,000", supplier.name);
 
   const sent = await openDialog(page, "Mark as sent", /^Mark request \d+ as sent$/);
-  await expect(sent.getByLabel("To")).toHaveValue("orders@zz.example");
+  await expect(sent.getByLabel("To")).toHaveValue(poEmail);
   await closeWith(sent, "Mark as sent");
   await expect(page.getByText(/^Sent .* by email to orders@zz\.example/)).toBeVisible();
 
@@ -240,28 +206,14 @@ test("asks a supplier to price a kit list of items, each at its own quantities",
   rpc,
 }) => {
   const supplier = await newSupplier(rpc);
-  await page.goto("/purchasing/supplier-requests");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Supplier quote requests");
-  const create = page.getByRole("dialog", { name: "New quote request" });
-  await expect(async () => {
-    if (!(await create.isVisible())) {
-      await press(page, "New request");
-    }
-    await expect(create).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 30_000 });
-  await choose(create, "Supplier", new RegExp(supplier.code));
+  const create = await newRequest(page, supplier.code);
   await fillIn(create, { Description: "ZZ shipper", Quantities: "1000" });
   await press(create, "Add item");
   const second = create.getByRole("group", { name: "Item 2" });
   await fillIn(second, { Description: "ZZ foam insert", Quantities: "500, 2000" });
-  await press(create, "Make request");
-  await expect(page).toHaveURL(/\/purchasing\/supplier-requests\/\d+$/);
-
-  const doc = page.getByRole("article", { name: /^Quote request \d+$/ });
-  const first = doc.getByRole("region", { name: "Item 1" });
-  await says(first, "ZZ shipper", "1,000");
-  const insert = doc.getByRole("region", { name: "Item 2" });
-  await says(insert, "ZZ foam insert", "500", "2,000");
+  const doc = await makeRequest(page, create);
+  await says(doc.getByRole("region", { name: "Item 1" }), "ZZ shipper", "1,000");
+  await says(doc.getByRole("region", { name: "Item 2" }), "ZZ foam insert", "500", "2,000");
 
   // The supplier's prices are entered item by item.
   const reply = page.getByRole("form", { name: "Supplier's reply" });
@@ -278,19 +230,16 @@ test("asks a supplier to price a kit list of items, each at its own quantities",
 
   // The list shows the first item and how many more.
   await page.goto("/purchasing/supplier-requests?closed=true");
-  const row = rowWith(page, supplier.code);
-  await says(row, "ZZ shipper and 1 more", "2 items");
+  await says(rowWith(page, supplier.code), "ZZ shipper and 1 more", "2 items");
 });
 
 test("finds a supplier's quote requests by an item they price", async ({ page, rpc }) => {
   const supplier = await newSupplier(rpc);
   const customer = await customerNamed(rpc, "ZZ Kit Buyer");
-  const spec = await rpc.createSpec({
+  const { specNo } = await rpc.createSpec({
     customerCode: customer,
     description: "ZZ kit insert",
-    length16ths: 192,
-    width16ths: 160,
-    depth16ths: 64,
+    ...CARTON,
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
@@ -299,7 +248,7 @@ test("finds a supplier's quote requests by an item they price", async ({ page, r
     supplierCode: supplier.code,
     items: [
       { description: "ZZ kit lid", breaks: [{ quantity: 1000 }] },
-      { specNo: spec.specNo, breaks: [{ quantity: 1000 }] },
+      { specNo, breaks: [{ quantity: 1000 }] },
     ],
   });
   await rpc.createSupplierRequest({
@@ -311,7 +260,7 @@ test("finds a supplier's quote requests by an item they price", async ({ page, r
   await page.goto(`/purchasing/supplier-requests?supplier=${supplier.code}`);
   const rows = rowWith(page, supplier.code);
   await expect(rows).toHaveCount(2);
-  await page.getByLabel("Item no.").fill(spec.specNo.toLowerCase());
+  await page.getByLabel("Item no.").fill(specNo.toLowerCase());
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("ZZ kit lid and 1 more");
   // Text that is not an item number finds nothing, rather than every request.
@@ -334,30 +283,16 @@ test("keeps the lead times with the document numbers; 0 proposes no dates", asyn
 
 test("calls a job's outwork off against the supplier's blanket PO", async ({ page, rpc }) => {
   test.slow();
-  const code = testCode();
-  const printer = `ZP${code.slice(-4)}`;
-  const supplierCode = `${code}S`;
-  const supplierName = `ZZ Printers ${code}`;
-  await rpc.createCustomer({ code, name: `ZZ Blanket ${code}` });
-  await rpc.createSupplier({ code: supplierCode, name: supplierName });
-  await rpc.createMachine({ code: printer, description: "ZZ press" });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ printed carton",
-    ...CARTON,
+  const printer = await createTestMachine(rpc, { description: "ZZ press" });
+  const { code: supplierCode, name: supplierName } = await newSupplier(rpc, "ZZ Printers");
+  const { specNo, woNo: firstJob } = await orderedItem(rpc, "ZZ Blanket", {
     route: [{ seq: 10, machineCode: printer }],
   });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 1000, priceEach: 2 }]);
-  const job = async () => {
-    const created = await orderItem(rpc, spec.specNo, 1000, { price: 2, dueIn: 20 });
-    return created.line.worksOrderNo!;
-  };
-  const firstJob = await job();
-  const secondJob = await job();
-  const firstStep = await rpc.getWorksOrder({ woNo: firstJob });
+  const { woNo: secondJob } = await orderItem(rpc, specNo, 1000);
+  const { operations } = await rpc.getWorksOrder({ woNo: firstJob });
   // The blanket: the first job's printing, on a PO of its own, named on the contract.
   const blanket = await rpc.raiseOutworkOrder({
-    operationId: firstStep.operations.find((o) => o.seq === 10)!.id,
+    operationId: operations.find((o) => o.seq === 10)!.id,
     outsideProcessCode: "PRINT",
     supplierCode,
     quantity: 1000,
@@ -385,6 +320,5 @@ test("calls a job's outwork off against the supplier's blanket PO", async ({ pag
   await raise.getByLabel("Due back").fill(businessDaysFromToday(6));
   await closeWith(raise, "Raise purchase order");
   await expect(page.getByText(`Called off on PO ${blanket.poNo}`)).toBeVisible();
-  const after = await rpc.getPurchaseOrder({ poNo: blanket.poNo });
-  expect(after.lines).toHaveLength(2);
+  expect((await rpc.getPurchaseOrder({ poNo: blanket.poNo })).lines).toHaveLength(2);
 });

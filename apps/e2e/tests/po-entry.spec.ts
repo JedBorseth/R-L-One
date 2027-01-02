@@ -1,54 +1,57 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { boughtInItem, newSupplier, openPurchaseOrders, raisedPo } from "./buying-records.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { addCode, closeWith, orderItem, priceAndApprove } from "./records.ts";
-import { contains, fillIn, openDialog, pickAction, press, rowWith, says, shows } from "./screen.ts";
+import { addCode, closeWith } from "./records.ts";
+import {
+  choose,
+  contains,
+  fillIn,
+  openDialog,
+  pickAction,
+  press,
+  rowWith,
+  says,
+  shows,
+} from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
-/** Opens "New PO" on the purchase orders page and raises the header. */
-async function raisePo(
-  page: Page,
-  options: {
-    type?: RegExp;
-    supplierName: string;
-    rate?: string;
-    salesOrder?: string;
-    orderDate?: string;
-  },
-) {
-  await page.goto("/purchasing");
-  // The list renders in the browser only: once it shows, the page is interactive.
-  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
+/** Opens "New PO" on Purchase orders, for a supplier. Returns the dialog. */
+async function newPo(page: Page, supplierName: string, type?: RegExp) {
+  await openPurchaseOrders(page);
   const dialog = await openDialog(page, "New PO", "New purchase order", { exact: true });
-  await expect(dialog).toBeVisible();
-  if (options.type) {
-    await dialog.getByLabel("Type").click();
-    await page.getByRole("option", { name: options.type }).click();
-  }
-  await dialog.getByLabel("Supplier").click();
-  await page.getByRole("option", { name: new RegExp(options.supplierName) }).click();
-  if (options.rate) await dialog.getByLabel(/Exchange rate/).fill(options.rate);
-  if (options.salesOrder) await dialog.getByLabel("Sales order").fill(options.salesOrder);
-  if (options.orderDate) await dialog.getByLabel("Order date").fill(options.orderDate);
+  if (type) await choose(dialog, "Type", type);
+  await choose(dialog, "Supplier", new RegExp(supplierName));
+  return dialog;
+}
+
+/** Raises the PO typed in, which opens. Returns its number. */
+async function raise(page: Page, dialog: Locator) {
   await press(dialog, "Raise PO");
-  await expect(page).toHaveURL(/\/purchasing\/\d+$/);
-  await expect(page.getByRole("heading", { name: /^PO \d+/ })).toBeVisible();
+  return raisedPo(page);
+}
+
+/** Picks a product by its number in a dialog. */
+async function pickProduct(dialog: Locator, partNo: string) {
+  await dialog.getByLabel("Product").fill(partNo);
+  await press(dialog, new RegExp(partNo.replace(".", "\\.")));
 }
 
 test("raises a sundry PO on screen, codes its lines and prices them locally", async ({
   page,
   rpc,
 }) => {
-  const code = testCode("S");
-  const name = `ZZ Import Sundries ${code}`;
-  await rpc.createSupplier({ code, name, currencyCode: "USD" });
+  const { code, name } = await newSupplier(rpc, "ZZ Import Sundries", { currencyCode: "USD" });
   await rpc.updateSupplier({ code, defaultNominal: "5100-ZZ" });
 
+  let dialog = await newPo(page, name);
+  await dialog.getByLabel(/Exchange rate/).fill("1.25");
   // Keyed after the event: the PO carries the day the order was placed.
-  await raisePo(page, { supplierName: name, rate: "1.25", orderDate: "2026-11-02" });
+  await dialog.getByLabel("Order date").fill("2026-11-02");
+  await raise(page, dialog);
   await shows(page, "1.25 CAD per USD", "Ordered 11/02/26");
 
-  let dialog = await openDialog(page, "Add line", "Add line");
+  dialog = await openDialog(page, "Add line", "Add line");
   await fillIn(dialog, { Description: "ZZ safety gloves", Quantity: "10" });
   // Its two boxes are linked at the PO's rate: typing in either fills in the other.
   const price = dialog.getByLabel(/^Price/);
@@ -81,27 +84,14 @@ test("raises a sundry PO on screen, codes its lines and prices them locally", as
 
 test("ties a sundry PO to the sales order it is bought for", async ({ page, rpc }) => {
   test.setTimeout(90_000);
-  const customer = testCode("C");
-  await rpc.createCustomer({ code: customer, name: `ZZ Sundry Buyer ${customer}` });
-  const spec = await rpc.createSpec({
-    customerCode: customer,
-    description: "ZZ bought-in tray",
-    length16ths: 192,
-    width16ths: 160,
-    depth16ths: 64,
-    boughtIn: true,
-    boughtInType: "receive_to_stock",
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 2 }]);
-  const { order } = await orderItem(rpc, spec.specNo, 100, { price: 2, dueIn: 15 });
-  const supplier = testCode("S");
-  const name = `ZZ Packing Supplies ${supplier}`;
-  await rpc.createSupplier({ code: supplier, name });
+  const { orderNo } = await boughtInItem(rpc);
+  const { name } = await newSupplier(rpc, "ZZ Packing Supplies");
 
   // The old system's Manual Order box: the order is named as the PO is raised.
-  await raisePo(page, { supplierName: name, salesOrder: String(order.orderNo) });
-  const poNo = Number(page.url().split("/").pop());
-  const orderLink = page.locator(`a[href="/orders/${order.orderNo}"]`);
+  const dialog = await newPo(page, name);
+  await dialog.getByLabel("Sales order").fill(String(orderNo));
+  const poNo = await raise(page, dialog);
+  const orderLink = page.locator(`a[href="/orders/${orderNo}"]`);
   await expect(page.getByText("Sales order", { exact: true })).toBeVisible();
   await expect(orderLink.first()).toBeVisible();
 
@@ -111,14 +101,13 @@ test("ties a sundry PO to the sales order it is bought for", async ({ page, rpc 
   await closeWith(line, "Add line");
 
   // The order lists what was bought for it.
-  await page.goto(`/orders/${order.orderNo}`);
-  const bought = page.getByTestId("order-purchase-lines");
-  await says(bought, `PO ${poNo}`, "ZZ corner protectors");
+  await page.goto(`/orders/${orderNo}`);
+  await says(page.getByTestId("order-purchase-lines"), `PO ${poNo}`, "ZZ corner protectors");
 
   // Edit checks the order exists, and blank takes the PO off it.
   await page.goto(`/purchasing/${poNo}`);
   const edit = await openDialog(page, "Edit", `Edit PO ${poNo}`, { exact: true, timeout: 30_000 });
-  await expect(edit.getByLabel("Sales order")).toHaveValue(String(order.orderNo));
+  await expect(edit.getByLabel("Sales order")).toHaveValue(String(orderNo));
   await edit.getByLabel("Sales order").fill("999999999");
   await press(edit, "Save");
   await expect(edit.getByRole("alert")).toContainText("999999999 was not found");
@@ -133,9 +122,7 @@ test("puts standard notes on a new PO and an existing one, and prints them", asy
   rpc,
 }) => {
   test.setTimeout(90_000);
-  const supplier = testCode("N");
-  const name = `ZZ Notes Supplier ${supplier}`;
-  await rpc.createSupplier({ code: supplier, name });
+  const { name } = await newSupplier(rpc);
   const pallets = testCode("A");
   const partials = testCode("B");
   await addCode(
@@ -146,20 +133,14 @@ test("puts standard notes on a new PO and an existing one, and prints them", asy
   );
   await addCode(rpc, "standard_po_note", partials, "ZZ no partial shipments");
   try {
-    await page.goto("/purchasing");
-    await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
-    const dialog = await openDialog(page, "New PO", "New purchase order", { exact: true });
-    await dialog.getByLabel("Supplier").click();
-    await page.getByRole("option", { name: new RegExp(name) }).click();
+    const dialog = await newPo(page, name);
     // A standard note goes after what is already typed, on its own line.
     await dialog.getByLabel("Notes").fill("ZZ typed first");
     await pickAction(dialog, "Add standard note", new RegExp(pallets));
     await expect(dialog.getByLabel("Notes")).toHaveValue(
       "ZZ typed first\nZZ deliver on 48 x 40 pallets\nZZ call before delivery",
     );
-    await press(dialog, "Raise PO");
-    await expect(page).toHaveURL(/\/purchasing\/\d+$/);
-    const poNo = Number(page.url().split("/").pop());
+    const poNo = await raise(page, dialog);
 
     // Another, on the PO once raised.
     const edit = await openDialog(page, "Edit", `Edit PO ${poNo}`, {
@@ -174,9 +155,8 @@ test("puts standard notes on a new PO and an existing one, and prints them", asy
 
     // The PO keeps the text, and prints it.
     await page.goto(`/purchasing/${poNo}/print`);
-    const document = (await downloadPdf(page)).text;
     contains(
-      document,
+      (await downloadPdf(page)).text,
       "ZZ typed first",
       "ZZ deliver on 48 x 40 pallets",
       "ZZ no partial shipments",
@@ -193,41 +173,22 @@ test("prices a bought-in product for a supplier and orders it on a stocked-produ
   page,
   rpc,
 }) => {
-  const customer = testCode("C");
-  await rpc.createCustomer({ code: customer, name: `ZZ Bought In ${customer}` });
-  const spec = await rpc.createSpec({
-    customerCode: customer,
-    description: "ZZ bought-in tray",
-    length16ths: 192,
-    width16ths: 160,
-    depth16ths: 64,
-    boughtIn: true,
-    boughtInType: "receive_to_stock",
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 2 }]);
-  // The finished part is made with the spec's first order.
-  await orderItem(rpc, spec.specNo, 100, { price: 2, dueIn: 15 });
-  const partNo = spec.specNo;
-
-  const supplier = testCode("S");
-  const name = `ZZ Tray Maker ${supplier}`;
-  await rpc.createSupplier({ code: supplier, name });
+  const { specNo: partNo } = await boughtInItem(rpc);
+  const { code: supplier, name } = await newSupplier(rpc, "ZZ Tray Maker");
 
   // A price on file for the product, entered on the supplier's page.
   await page.goto(`/suppliers/${supplier}`);
   await page.getByRole("tab", { name: "Product prices" }).click({ timeout: 30_000 });
   let dialog = await openDialog(page, "Add price", "Add product price");
-  await dialog.getByLabel("Product").fill(partNo);
-  await press(dialog, new RegExp(partNo.replace(".", "\\.")));
+  await pickProduct(dialog, partNo);
   await dialog.getByLabel(/^Price/).fill("0.85");
   await fillIn(dialog, { "Pack size": "25", "Supplier ref": "ZZ-TRAY-1" });
   await closeWith(dialog, "Save price");
   await expect(page.getByRole("cell", { name: "ZZ-TRAY-1", exact: true })).toBeVisible();
 
-  await raisePo(page, { type: /^Stocked products/, supplierName: name });
+  await raise(page, await newPo(page, name, /^Stocked products/));
   dialog = await openDialog(page, "Add line", "Add line");
-  await dialog.getByLabel("Product").fill(partNo);
-  await press(dialog, new RegExp(partNo.replace(".", "\\.")));
+  await pickProduct(dialog, partNo);
   // Price, pack size and ref come from the price on file.
   await expect(dialog.getByLabel(/^Price/)).toHaveValue("0.85");
   await expect(dialog.getByLabel("Pack size")).toHaveValue("25");
@@ -236,6 +197,5 @@ test("prices a bought-in product for a supplier and orders it on a stocked-produ
   await closeWith(dialog, "Add line");
   // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
   await page.setViewportSize({ width: 2200, height: 900 });
-  const row = rowWith(page, partNo);
-  await says(row, "ZZ-TRAY-1", "Packs of 25", "$850.00");
+  await says(rowWith(page, partNo), "ZZ-TRAY-1", "Packs of 25", "$850.00");
 });
