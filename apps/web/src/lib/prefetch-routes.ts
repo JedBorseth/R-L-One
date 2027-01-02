@@ -40,7 +40,9 @@ import {
   invoiceSummaryAtom,
   orderDepositsAtom,
 } from "@/rpc/invoices";
-import { itemFlagsAtom } from "@/rpc/item-flags";
+import { itemFlagsAtom, specFlagsAtom } from "@/rpc/item-flags";
+import { itemRebuildQuery } from "@/rpc/item-rebuild";
+import { outdatedOrderLinesQuery } from "@/rpc/item-versions";
 import { kitProgressQuery, orderKitsQuery } from "@/rpc/kits";
 import {
   orderBookFirstPage,
@@ -70,12 +72,12 @@ import {
   supplierPurchaseOrdersAtom,
 } from "@/rpc/purchasing";
 import { jobBoardStatusQuery } from "@/rpc/queues";
-import { customerQuotesQuery } from "@/rpc/quote-workflow";
+import { customerQuotesQuery, specSourceQuoteQuery } from "@/rpc/quote-workflow";
 import { quoteListFirstPage, quoteQuery, quoteSummaryQuery } from "@/rpc/quotes";
 import { exchangeRatesAtom } from "@/rpc/quoting-setup";
 import { recordTabCountsQuery } from "@/rpc/record-tabs";
 import { jobRollsAtom } from "@/rpc/roll-stock";
-import { specQuery } from "@/rpc/specs";
+import { specQuery, specSummaryQuery } from "@/rpc/specs";
 import {
   minimumStockAtom,
   openPalletCountsAtom,
@@ -260,6 +262,20 @@ const panelQueries: Queries = {
     complaints({ despatchNo: n }),
     ...tabQueries("despatch", n),
   ]),
+  "/specs/$specNo": ({ specNo = "", v }, { canCall }) => {
+    const itemNo = specNo.toUpperCase();
+    if (!isItemNo(itemNo)) return [];
+    return [
+      specSummaryQuery(itemNo, false),
+      specSourceQuoteQuery(itemNo),
+      canCall("startItemRebuild") && itemRebuildQuery(itemNo, positive(v)),
+      specFlagsAtom(itemNo),
+      itemFlagsAtom,
+      outdatedOrderLinesQuery({ specNo: itemNo }),
+      exchangeRatesAtom,
+      ...tabQueries("spec", itemNo),
+    ];
+  },
   "/stock/$partId": byNumber("partId", (n) => [partStocktakesAtom(n, 50)]),
 };
 

@@ -2,12 +2,12 @@ import { NO_ORDERING, type Quote, QuoteBreak, QuoteCopy, QuoteSet } from "@rl-on
 import { makeQuotingContext, quoteEngine, runQuote } from "@rl-one/domain/quoting";
 import { describe, expect, it } from "vitest";
 import { formatBreakTotalIn } from "../src/components/quotes/break-total.ts";
+import { describeQuote } from "../src/components/quotes/pdf/describe-quote.ts";
 import {
   groupedBySet,
   type PdfDocItem,
   termsOf,
 } from "../src/components/quotes/pdf/quote-pdf-data.ts";
-import { describeQuote } from "../src/components/quotes/quote-copy.ts";
 import { type QuoteTextInput, quotesText, quoteText } from "../src/components/quotes/quote-text.ts";
 
 const copy = {

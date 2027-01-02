@@ -599,7 +599,9 @@ A figure or a price that can be in US dollars always shows Canadian dollars too
 - **Its queries, on the way there.** `pageQueries` in `lib/prefetch-routes.ts` lists what each page
   reads first. Hovering a link starts them (`prefetchOn`, as in `components/links.tsx`), and so
   does going to the page, however that is done. Build the query there exactly as the page does, or
-  it is asked for twice.
+  it is asked for twice. `panelQueries` beside it lists what a record's panels read, for those that
+  need only its number: going to the page starts them with the record, so they come in one trip to the
+  server and not two. A panel that needs something off the record still waits for it.
 - **The contract without the quoting engine.** Every page loads all of `RlOneRpcs`. A rule that
   needs `packages/domain/src/quoting` goes in a file the contract does not import
   (`apps/web/test/entry-chunk.test.ts` checks).

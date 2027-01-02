@@ -140,7 +140,7 @@ export function MovePalletDialog({
   /** Left out, the dialog asks for a pallet's number, and for the next once it is moved. */
   readonly pallets?: ReadonlyArray<MovePalletTarget> | null;
   /** The pallet whose tag was scanned to open it: asked about first, with no `pallets`. */
-  readonly startWith?: number | null;
+  readonly startWith?: number | null | undefined;
   /** On the forklift's own screen: sized for gloves. */
   readonly touch?: boolean;
   readonly onMoved?: () => void;
