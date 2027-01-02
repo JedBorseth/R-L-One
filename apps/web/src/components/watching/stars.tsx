@@ -1,4 +1,4 @@
-import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { CommentKind } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -66,7 +66,7 @@ export function useStarred(): (row: StarRow) => boolean {
 
 /** Watches some records, or stops: true once saved. A failure says why and puts the stars back. */
 export function useSetStars() {
-  const [, setClicked] = useAtom(clickedAtom);
+  const setClicked = useAtomSet(clickedAtom);
   const save = useAtomSet(setRecordWatchMutation, { mode: "promiseExit" });
   return async (records: ReadonlyArray<Watched>, watching: boolean): Promise<boolean> => {
     const keys = records.map(keyOf);

@@ -1,12 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { SamplePackingSlip } from "@rl-one/domain";
-import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowLeftIcon } from "lucide-react";
 import { useMemo } from "react";
 import { PdfView, useMadePdf } from "@/components/pdf/pdf-view";
-import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
+import { BackLink } from "@/components/print/back-link";
+import { NoDocument } from "@/components/print/no-document";
 import { makePackingSlipPdf, packingSlipTitle } from "@/components/specs/pdf/make-packing-slip-pdf";
 import { describeCause } from "@/lib/errors";
 import { date } from "@/lib/format";
@@ -21,33 +21,16 @@ export const Route = createFileRoute("/_staff/samples_/$id/packing-slip")({
 
 const TITLE = "Packing slip";
 
-const back = (
-  <Link
-    to="/samples"
-    className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm"
-  >
-    <ArrowLeftIcon className="size-3.5" />
-    Samples
-  </Link>
-);
+const back = <BackLink to="/samples">Samples</BackLink>;
 
 function PackingSlipPage() {
   const { id } = Route.useParams();
   const no = recordNo(id);
   if (!Number.isInteger(no) || no <= 0) {
-    return (
-      <PrintShell title={TITLE} back={back}>
-        <PrintNotice title="Can't print" reasons={["There is no such sample."]} />
-      </PrintShell>
-    );
+    return <NoDocument title={TITLE} back={back} why="There is no such sample." />;
   }
-  const loading = (
-    <PrintShell title={TITLE} back={back}>
-      <DocumentSkeleton />
-    </PrintShell>
-  );
   return (
-    <ClientOnly fallback={loading}>
+    <ClientOnly fallback={<NoDocument title={TITLE} back={back} />}>
       <PackingSlip id={no} />
     </ClientOnly>
   );
@@ -56,14 +39,9 @@ function PackingSlipPage() {
 function PackingSlip({ id }: { readonly id: number }) {
   const result = useAtomValue(samplePackingSlipQuery(id));
   if (AsyncResult.isSuccess(result)) return <SlipLoaded slip={result.value} />;
+  const refused = AsyncResult.isFailure(result) && !Cause.hasInterruptsOnly(result.cause);
   return (
-    <PrintShell title={TITLE} back={back}>
-      {AsyncResult.isFailure(result) && !Cause.hasInterruptsOnly(result.cause) ? (
-        <PrintNotice title="Can't print" reasons={[describeCause(result.cause)]} />
-      ) : (
-        <DocumentSkeleton />
-      )}
-    </PrintShell>
+    <NoDocument title={TITLE} back={back} why={refused ? describeCause(result.cause) : undefined} />
   );
 }
 

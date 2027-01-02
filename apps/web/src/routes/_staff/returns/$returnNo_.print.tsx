@@ -4,15 +4,14 @@ import {
   CUSTOMER_RETURN_REASON_LABELS,
   type CustomerReturn,
 } from "@rl-one/domain";
-import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowLeftIcon } from "lucide-react";
+import { BackLink } from "@/components/print/back-link";
+import { NoDocument } from "@/components/print/no-document";
 import {
-  DocumentSkeleton,
   FactList,
   Letterhead,
   PrintButton,
-  PrintNotice,
   PrintSheet,
   PrintShell,
   SectionHeading,
@@ -30,18 +29,12 @@ export const Route = createFileRoute("/_staff/returns/$returnNo_/print")({
 });
 
 function BackToReturn({ returnNo }: { readonly returnNo: number | null }) {
-  const className =
-    "text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm";
   return returnNo === null ? (
-    <Link to="/returns" className={className}>
-      <ArrowLeftIcon className="size-3.5" />
-      Customer returns
-    </Link>
+    <BackLink to="/returns">Customer returns</BackLink>
   ) : (
-    <Link to="/returns/$returnNo" params={{ returnNo: String(returnNo) }} className={className}>
-      <ArrowLeftIcon className="size-3.5" />
+    <BackLink to="/returns/$returnNo" params={{ returnNo: String(returnNo) }}>
       Return {returnNo}
-    </Link>
+    </BackLink>
   );
 }
 
@@ -50,18 +43,16 @@ function ReturnsNotePrintPage() {
   const no = recordNo(returnNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
-      <PrintShell title="Returns note" back={<BackToReturn returnNo={null} />}>
-        <PrintNotice title="Can't print" reasons={[`"${returnNo}" is not a return number.`]} />
-      </PrintShell>
+      <NoDocument
+        title="Returns note"
+        back={<BackToReturn returnNo={null} />}
+        why={`"${returnNo}" is not a return number.`}
+      />
     );
   }
   return (
     <ClientOnly
-      fallback={
-        <PrintShell title={`Return ${no}`} back={<BackToReturn returnNo={no} />}>
-          <DocumentSkeleton />
-        </PrintShell>
-      }
+      fallback={<NoDocument title={`Return ${no}`} back={<BackToReturn returnNo={no} />} />}
     >
       <ReturnsNotePrint returnNo={no} />
     </ClientOnly>
@@ -72,26 +63,15 @@ function ReturnsNotePrint({ returnNo }: { readonly returnNo: number }) {
   const result = useAtomValue(customerReturnAtom(returnNo));
   const title = `Return ${returnNo}`;
   const back = <BackToReturn returnNo={returnNo} />;
-  if (AsyncResult.isFailure(result)) {
+  const r = AsyncResult.isSuccess(result) ? result.value : null;
+  if (r === null || r.cancelledAt !== null) {
+    const why = r ? "is cancelled" : AsyncResult.isFailure(result) ? "was not found" : null;
     return (
-      <PrintShell title={title} back={back}>
-        <PrintNotice title="Can't print" reasons={[`Return ${returnNo} was not found.`]} />
-      </PrintShell>
-    );
-  }
-  if (!AsyncResult.isSuccess(result)) {
-    return (
-      <PrintShell title={title} back={back}>
-        <DocumentSkeleton />
-      </PrintShell>
-    );
-  }
-  const r = result.value;
-  if (r.cancelledAt !== null) {
-    return (
-      <PrintShell title={title} back={back}>
-        <PrintNotice title="Can't print" reasons={[`Return ${returnNo} is cancelled.`]} />
-      </PrintShell>
+      <NoDocument
+        title={title}
+        back={back}
+        why={why === null ? undefined : `Return ${returnNo} ${why}.`}
+      />
     );
   }
   const restocked = r.lines.filter((l) => l.palletId !== null);

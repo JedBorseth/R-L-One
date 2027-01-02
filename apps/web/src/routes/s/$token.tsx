@@ -11,7 +11,6 @@ import type { OrderStatusPage } from "@/server/order-status-backend";
 
 type OrderStatusOrder = (typeof OrderStatusView.Encoded)["orders"][number];
 type OrderStatusLine = OrderStatusOrder["lines"][number];
-type OrderStatusCallOff = OrderStatusLine["callOffs"][number];
 
 const UNAVAILABLE: OrderStatusPage = { state: "unavailable" };
 
@@ -32,15 +31,10 @@ const PortalRequests = preloadable<{ readonly token: string }>(
 );
 
 /**
- * The customer's order-status page (docs/auth.md, "Customer pages"): outside the staff
- * layout, no sign-in, opened by the token in the link staff sent. Minimal:
- * order number, their PO, and for each line their part number, what was ordered and shipped (by
- * BOL, with the signed proof), its progress and the ETA, and, on a customer's link that takes them, their quote and order requests.
- *
- * The order is in the page's HTML, so it shows on a slow phone before any JavaScript arrives,
- * and without it. The browser then only counts the view and adds the requests. A token
- * that doesn't open a page, for whatever reason, gets the same neutral
- * message. Kept out of search engines, and the token is not sent on as a referrer.
+ * The customer's order-status page (docs/auth.md, "Customer pages"): no sign-in, opened by the
+ * token in the link staff sent, and the same neutral message for any token that opens nothing.
+ * The order is in the page's HTML, so it shows on a slow phone before any JavaScript arrives, and
+ * without it. The browser then only counts the view and adds the requests.
  */
 export const Route = createFileRoute("/s/$token")({
   head: () => ({
@@ -108,8 +102,25 @@ function StatusView({ token }: { readonly token: string }) {
     if (open) countOrderStatusPageView({ data: token }).catch(() => {});
   }, [open, token]);
 
-  if (page.state === "invalid") return <NotValid />;
-  if (page.state === "unavailable") return <Unavailable token={token} />;
+  if (page.state === "invalid") {
+    return (
+      <Notice title="This link is no longer valid">
+        It may have expired or been replaced. Please ask your R&amp;L Packaging representative for a
+        new one.
+      </Notice>
+    );
+  }
+  if (page.state === "unavailable") {
+    // A link, so it reloads the page without JavaScript too.
+    return (
+      <Notice title="We couldn't load this page">
+        Please check your connection and try again in a moment.{" "}
+        <a className="text-foreground underline underline-offset-4" href={`/s/${token}`}>
+          Try again
+        </a>
+      </Notice>
+    );
+  }
   const { view } = page;
   return (
     <div className="flex flex-col gap-6">
@@ -131,27 +142,6 @@ function Requests({ token }: { readonly token: string }) {
   return running ? <PortalRequests token={token} /> : null;
 }
 
-/** The server couldn't read the order. The link reloads the page, with or without JavaScript. */
-function Unavailable({ token }: { readonly token: string }) {
-  return (
-    <Notice title="We couldn't load this page">
-      Please check your connection and try again in a moment.{" "}
-      <a className="text-foreground underline underline-offset-4" href={`/s/${token}`}>
-        Try again
-      </a>
-    </Notice>
-  );
-}
-
-function NotValid() {
-  return (
-    <Notice title="This link is no longer valid">
-      It may have expired or been replaced. Please ask your R&amp;L Packaging representative for a
-      new one.
-    </Notice>
-  );
-}
-
 function Notice({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   return (
     <section className="bg-card shadow-card rounded-xl p-6" role="status">
@@ -161,26 +151,17 @@ function Notice({ title, children }: { readonly title: string; readonly children
   );
 }
 
-const progressLabel: Record<OrderProgress, string> = {
-  received: "Order received",
-  on_order: "On order",
-  waiting_materials: "Waiting for materials",
-  scheduled: "Scheduled",
-  in_production: "In production",
-  ready: "Ready to ship",
-  part_shipped: "Part shipped",
-  shipped: "Shipped",
-};
-
-const progressClass: Record<OrderProgress, string> = {
-  received: "bg-muted text-muted-foreground",
-  on_order: "bg-info-soft text-info-ink",
-  waiting_materials: "bg-muted text-muted-foreground",
-  scheduled: "bg-info-soft text-info-ink",
-  in_production: "bg-info-soft text-info-ink",
-  ready: "bg-brand-soft text-foreground",
-  part_shipped: "bg-warning-soft text-warning-ink",
-  shipped: "bg-success-soft text-success-ink",
+const MUTED = "bg-muted text-muted-foreground";
+const INFO = "bg-info-soft text-info-ink";
+const PROGRESS: Record<OrderProgress, readonly [label: string, className: string]> = {
+  received: ["Order received", MUTED],
+  on_order: ["On order", INFO],
+  waiting_materials: ["Waiting for materials", MUTED],
+  scheduled: ["Scheduled", INFO],
+  in_production: ["In production", INFO],
+  ready: ["Ready to ship", "bg-brand-soft text-foreground"],
+  part_shipped: ["Part shipped", "bg-warning-soft text-warning-ink"],
+  shipped: ["Shipped", "bg-success-soft text-success-ink"],
 };
 
 function OrderCard({ order, token }: { readonly order: OrderStatusOrder; readonly token: string }) {
@@ -232,14 +213,15 @@ const etaText = (eta: string | null, ready: boolean) =>
   eta ? date(eta) : ready ? "Soon" : "To be confirmed";
 
 function ProgressPill({ progress }: { readonly progress: OrderProgress }) {
+  const [label, className] = PROGRESS[progress];
   return (
     <span
       className={cn(
         "inline-flex h-[22px] items-center rounded-full px-2 text-xs font-medium",
-        progressClass[progress],
+        className,
       )}
     >
-      {progressLabel[progress]}
+      {label}
     </span>
   );
 }
@@ -254,30 +236,26 @@ function CallOffs({ line }: { readonly line: OrderStatusLine }) {
       aria-label={`Deliveries of item ${line.lineNo}`}
     >
       {line.callOffs.map((c) => (
-        <CallOffRow key={c.seq} callOff={c} />
+        <li key={c.seq} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+          <span className="font-medium tabular">{qty(c.quantity)}</span>
+          {c.reference && <span className="text-muted-foreground">{c.reference}</span>}
+          <ProgressPill progress={c.progress} />
+          {c.progress === "part_shipped" && (
+            <span className="text-muted-foreground text-xs tabular">
+              {qty(c.despatchedQty)} shipped
+            </span>
+          )}
+          <span className="ml-auto tabular">
+            {c.progress === "shipped"
+              ? `Due ${date(c.dueOn)}`
+              : etaText(c.eta, c.progress === "ready")}
+          </span>
+        </li>
       ))}
       {line.progress !== "shipped" && rest > 0 && (
         <li className="text-muted-foreground py-2 tabular">{qty(rest)} not yet scheduled</li>
       )}
     </ul>
-  );
-}
-
-function CallOffRow({ callOff: c }: { readonly callOff: OrderStatusCallOff }) {
-  return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-      <span className="font-medium tabular">{qty(c.quantity)}</span>
-      {c.reference && <span className="text-muted-foreground">{c.reference}</span>}
-      <ProgressPill progress={c.progress} />
-      {c.progress === "part_shipped" && (
-        <span className="text-muted-foreground text-xs tabular">
-          {qty(c.despatchedQty)} shipped
-        </span>
-      )}
-      <span className="ml-auto tabular">
-        {c.progress === "shipped" ? `Due ${date(c.dueOn)}` : etaText(c.eta, c.progress === "ready")}
-      </span>
-    </li>
   );
 }
 

@@ -1,10 +1,6 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { STAFF_ASKS, type StaffAsk } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CheckIcon } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
@@ -12,6 +8,8 @@ import { fillColumn, OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { useLoaded } from "@/lib/use-loaded";
+import { useSave } from "@/lib/use-save";
 import { askKeys, closeStaffAskMutation, staffAsksQuery } from "@/rpc/asks";
 
 const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
@@ -48,7 +46,7 @@ const columns: ReadonlyArray<Column<StaffAsk>> = [
  * nothing. Hidden while there are none.
  */
 export function AskedOfYou() {
-  const asks = AsyncResult.getOrElse(useAtomValue(staffAsksQuery), () => []);
+  const asks = useLoaded(staffAsksQuery) ?? [];
   if (asks.length === 0) return null;
   return (
     <Panel title="Asked of you" description="Colleagues need these from your role">
@@ -58,22 +56,17 @@ export function AskedOfYou() {
 }
 
 function DoneButton({ ask }: { readonly ask: StaffAsk }) {
-  const close = useAtomSet(closeStaffAskMutation, { mode: "promiseExit" });
-  const [busy, setBusy] = useState(false);
+  const close = useSave(closeStaffAskMutation, askKeys, (exit) => {
+    toast.error("Couldn't take it off the list", { description: describeExit(exit) });
+    return null;
+  });
   return (
     <Button
       size="sm"
       variant="ghost"
-      disabled={busy}
+      disabled={close.busy}
       aria-label={`Take ${ask.label} off the list`}
-      onClick={async () => {
-        setBusy(true);
-        const exit = await close({ payload: { id: ask.id }, reactivityKeys: askKeys });
-        setBusy(false);
-        if (Exit.isFailure(exit)) {
-          toast.error("Couldn't take it off the list", { description: describeExit(exit) });
-        }
-      }}
+      onClick={() => void close.run({ id: ask.id })}
     >
       <CheckIcon />
       Done

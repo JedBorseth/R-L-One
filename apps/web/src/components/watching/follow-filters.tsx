@@ -1,6 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
 import { Code } from "@rl-one/domain";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useMyRepCode } from "@/components/customers/rep-label";
 import { CheckboxFilter, SelectFilter } from "@/components/filters";
@@ -12,6 +10,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { given } from "@/lib/given";
+import { useLoaded } from "@/lib/use-loaded";
 import { cn } from "@/lib/utils";
 import { repCodesAtom } from "@/rpc/customers";
 import { StarMark } from "./stars";
@@ -34,14 +34,12 @@ export interface FollowSearch {
 const isCode = Schema.is(Code);
 
 /** What a list's RPC is asked for these filters (`FollowFilters` in the domain). */
-export const followPayload = ({ rep, starred }: FollowSearch) => ({
-  ...(rep === MY_CUSTOMERS
-    ? { myCustomers: true }
-    : rep !== undefined && isCode(rep)
-      ? { repCode: rep }
-      : {}),
-  ...(starred ? { starredOnly: true } : {}),
-});
+export const followPayload = ({ rep, starred }: FollowSearch) =>
+  given({
+    myCustomers: rep === MY_CUSTOMERS || undefined,
+    repCode: rep !== undefined && rep !== MY_CUSTOMERS && isCode(rep) ? rep : undefined,
+    starredOnly: starred || undefined,
+  });
 
 /** Whether either filter is on. */
 export const isFollowing = ({ rep, starred }: FollowSearch) =>
@@ -50,8 +48,7 @@ export const isFollowing = ({ rep, starred }: FollowSearch) =>
 /** The choices of the Rep filter, "Everyone" aside. */
 const useRepOptions = (value: string | undefined): ReadonlyArray<readonly [string, string]> => {
   const linked = !!useMyRepCode();
-  const codes = AsyncResult.getOrElse(useAtomValue(repCodesAtom), () => []);
-  const reps = codes
+  const reps = (useLoaded(repCodesAtom) ?? [])
     .filter((c) => c.active || c.code === value)
     .map((c) => [c.code, c.description || c.code] as const);
   return [
@@ -64,15 +61,9 @@ const useRepOptions = (value: string | undefined): ReadonlyArray<readonly [strin
   ];
 };
 
-/** How the filters read on paper: "Everyone", "My customers", a rep's name. */
 /** The rep filter's choice as words: the rep's name, or "Everyone". */
 export function useRepName(rep: string | undefined): string {
-  const options = useRepOptions(rep);
-  return options.find(([value]) => value === rep)?.[1] ?? "Everyone";
-}
-
-export function RepName({ rep }: { readonly rep: string | undefined }) {
-  return <>{useRepName(rep)}</>;
+  return useRepOptions(rep).find(([value]) => value === rep)?.[1] ?? "Everyone";
 }
 
 interface FollowFilterProps {
@@ -88,12 +79,11 @@ export function RepFilter({
   readonly value: string | undefined;
   readonly onChange: (rep: string | undefined) => void;
 }) {
-  const options = useRepOptions(value);
   return (
     <SelectFilter
       label="Rep"
       value={value}
-      options={options}
+      options={useRepOptions(value)}
       allLabel="Everyone"
       onChange={onChange}
     />

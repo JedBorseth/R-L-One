@@ -12,7 +12,9 @@ import { toast } from "sonner";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { AskStaff } from "@/components/asks/ask-staff";
 import { ComplaintsSection, RaiseComplaintButton } from "@/components/complaints/complaints";
+import { useDialogs } from "@/components/customers/record-dialogs";
 import { type Column, DataTable } from "@/components/data-table";
+import { columnIf } from "@/components/data-table/column-if";
 import { ReturnCredit, useSaveNoCredit } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
 import { KeepOpen } from "@/components/keep-open";
@@ -37,18 +39,11 @@ import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { customerReturnAtom } from "@/rpc/customer-returns";
 
-const NoCreditDialog = openedLater(() =>
-  import("@/components/despatch/customer-return-dialogs").then((m) => m.NoCreditDialog),
-);
-const MakeAgainDialog = openedLater(() =>
-  import("@/components/despatch/customer-return-dialogs").then((m) => m.MakeAgainDialog),
-);
-const CreditReturnDialog = openedLater(() =>
-  import("@/components/despatch/customer-return-dialogs").then((m) => m.CreditReturnDialog),
-);
-const CancelCustomerReturnDialog = openedLater(() =>
-  import("@/components/despatch/customer-return-dialogs").then((m) => m.CancelCustomerReturnDialog),
-);
+const dialogs = () => import("@/components/despatch/customer-return-dialogs");
+const NoCreditDialog = openedLater(() => dialogs().then((m) => m.NoCreditDialog));
+const MakeAgainDialog = openedLater(() => dialogs().then((m) => m.MakeAgainDialog));
+const CreditReturnDialog = openedLater(() => dialogs().then((m) => m.CreditReturnDialog));
+const CancelReturnDialog = openedLater(() => dialogs().then((m) => m.CancelCustomerReturnDialog));
 
 export const Route = createFileRoute("/_staff/returns/$returnNo")({
   validateSearch: searchParams(recordTab),
@@ -83,16 +78,11 @@ const lineColumns = (costs: boolean): ReadonlyArray<Column<CustomerReturnLine>> 
       ),
   },
   { header: "Pallet", cell: (l) => (l.palletId ? `#${l.palletId}` : "—"), className: "font-mono" },
-  ...(costs
-    ? [
-        {
-          header: "Unit cost",
-          cell: (l: CustomerReturnLine) => money(l.unitCost),
-          numeric: true,
-        },
-        { header: "Value", cell: (l: CustomerReturnLine) => money(l.value), numeric: true },
-      ]
-    : []),
+  ...columnIf<CustomerReturnLine>(
+    costs,
+    { header: "Unit cost", cell: (l) => money(l.unitCost), numeric: true },
+    { header: "Value", cell: (l) => money(l.value), numeric: true },
+  ),
 ];
 
 function CustomerReturnPage() {
@@ -114,11 +104,8 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
   const mayCredit = canCall("creditCustomerReturn");
   const mayCancel = canCall("cancelCustomerReturn");
   const mayRemake = canCall("makeReturnReplacements");
-  const [remaking, setRemaking] = useState(false);
-  const [crediting, setCrediting] = useState(false);
   const mayWaive = canCall("setCustomerReturnNoCredit");
-  const [waiving, setWaiving] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
+  const { show, opens } = useDialogs<"waive" | "remake" | "credit" | "cancel">();
   return (
     <QueryView
       atom={customerReturnAtom(returnNo)}
@@ -148,30 +135,30 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
                     }}
                   />
                 )}
-                <KeepOpen when={mayWaive} open={waiving}>
-                  <NoCreditDialog ret={r} open={waiving} onOpenChange={setWaiving} />
+                <KeepOpen when={mayWaive} {...opens("waive")}>
+                  <NoCreditDialog ret={r} {...opens("waive")} />
                 </KeepOpen>
                 {mayCancel && live && (
-                  <Button variant="outline" onClick={() => setCancelling(true)}>
+                  <Button variant="outline" onClick={() => show("cancel")}>
                     <Undo2Icon />
                     Cancel return
                   </Button>
                 )}
                 {mayWaive && returnToCredit(r) && (
-                  <Button variant="outline" onClick={() => setWaiving(true)}>
+                  <Button variant="outline" onClick={() => show("waive")}>
                     No credit needed…
                   </Button>
                 )}
                 {mayWaive && r.noCredit && <CreditAfterAllButton ret={r} />}
                 {mayRemake && toReplace && (
-                  <Button variant="outline" onClick={() => setRemaking(true)}>
+                  <Button variant="outline" onClick={() => show("remake")}>
                     <HammerIcon />
                     Make them again
                   </Button>
                 )}
                 {/* Goods already off the invoice would be credited twice. */}
                 {mayCredit && live && !credited && !r.noCredit?.takenOffInvoiceNo && (
-                  <Button variant="outline" onClick={() => setCrediting(true)}>
+                  <Button variant="outline" onClick={() => show("credit")}>
                     <ReceiptTextIcon />
                     Credit the return
                   </Button>
@@ -187,28 +174,28 @@ function CustomerReturnView({ returnNo }: { readonly returnNo: number }) {
               </div>
             }
           >
-            <KeepOpen when={mayRemake} open={remaking}>
-              <MakeAgainDialog ret={r} open={remaking} onOpenChange={setRemaking} />
+            <KeepOpen when={mayRemake} {...opens("remake")}>
+              <MakeAgainDialog ret={r} {...opens("remake")} />
             </KeepOpen>
-            <KeepOpen when={mayCredit} open={crediting}>
-              <CreditReturnDialog ret={r} open={crediting} onOpenChange={setCrediting} />
+            <KeepOpen when={mayCredit} {...opens("credit")}>
+              <CreditReturnDialog ret={r} {...opens("credit")} />
             </KeepOpen>
-            <KeepOpen when={mayCancel && live} open={cancelling}>
-              <CancelCustomerReturnDialog ret={r} open={cancelling} onOpenChange={setCancelling} />
+            <KeepOpen when={mayCancel && live} {...opens("cancel")}>
+              <CancelReturnDialog ret={r} {...opens("cancel")} />
             </KeepOpen>
             {returnToCredit(r) && (
-              <ReportWarning>
-                The customer has not been credited for these goods yet.
-                {r.reopenLines &&
-                  " They ship again on a new BOL, which bills them again: check that the customer is not billed twice."}
-              </ReportWarning>
-            )}
-            {returnToCredit(r) && (
-              <AskStaff
-                kind="creditReturn"
-                recordKey={String(r.returnNo)}
-                says="Crediting a return"
-              />
+              <>
+                <ReportWarning>
+                  The customer has not been credited for these goods yet.
+                  {r.reopenLines &&
+                    " They ship again on a new BOL, which bills them again: check that the customer is not billed twice."}
+                </ReportWarning>
+                <AskStaff
+                  kind="creditReturn"
+                  recordKey={String(r.returnNo)}
+                  says="Crediting a return"
+                />
+              </>
             )}
             <RecordTabs
               kind="customerReturn"

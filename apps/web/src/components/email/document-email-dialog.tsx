@@ -96,14 +96,15 @@ export function DocumentEmailDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
+  const several = form.step && form.step.of > 1 ? form.step : undefined;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={form.pdf ? "sm:max-w-5xl" : "sm:max-w-lg"}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          {form.step && form.step.of > 1 && (
+          {several && (
             <p className="text-muted-foreground text-sm font-medium">
-              Email {form.step.at} of {form.step.of}
+              Email {several.at} of {several.of}
             </p>
           )}
           <DialogDescription>{description}</DialogDescription>
@@ -111,6 +112,7 @@ export function DocumentEmailDialog({
         {open && (
           <EmailForm
             {...form}
+            several={several}
             onClose={() => onOpenChange(false)}
             onSent={() => (form.step ? form.step.next(true) : onOpenChange(false))}
           />
@@ -155,11 +157,15 @@ function EmailForm({
   options,
   blocked = null,
   copyable = false,
-  step,
+  several,
   send,
   onClose,
   onSent,
-}: Props & { readonly onClose: () => void; readonly onSent: () => void }) {
+}: Props & {
+  readonly several: EmailStep | undefined;
+  readonly onClose: () => void;
+  readonly onSent: () => void;
+}) {
   const ids = { to: useId(), subject: useId(), body: useId() };
   const result = useAtomValue(documentEmailingAtom(document, numbers, customerCode));
   const emailing = AsyncResult.isSuccess(result) ? result.value : null;
@@ -198,10 +204,7 @@ function EmailForm({
           : body.trim() === ""
             ? "The email has no text"
             : null;
-    if (problem !== null) {
-      toast.error(problem);
-      return;
-    }
+    if (problem !== null) return void toast.error(problem);
     setPending(true);
     setNotSent(null);
     const bytes =
@@ -218,11 +221,8 @@ function EmailForm({
       toast.error(`Couldn't email ${name}`, { description: describeExit(exit) ?? undefined });
       return;
     }
-    if (exit.value.outcome !== "sent") {
-      // Nothing went out, so nothing was recorded as sent: say why and stay open.
-      setNotSent(exit.value);
-      return;
-    }
+    // Nothing went out, so nothing was recorded as sent: say why and stay open.
+    if (exit.value.outcome !== "sent") return setNotSent(exit.value);
     toast.success(`Emailed ${name}`, { description: exit.value.detail || undefined });
     onSent();
   };
@@ -292,30 +292,19 @@ function EmailForm({
         {pdf && <PdfPreview pdf={pdf} fileName={pdfName} name={name} />}
       </div>
       {linked.length > 0 && (
-        <Alert>
-          <LinkIcon />
-          <AlertTitle>Too big to attach, so it goes as a link</AlertTitle>
-          <AlertDescription>
-            The email has a link to download {linked.join(", ")}. It works for {EMAIL_LINK_DAYS}{" "}
-            days, for anyone who has it.
-          </AlertDescription>
-        </Alert>
+        <Note icon={<LinkIcon />} title="Too big to attach, so it goes as a link">
+          The email has a link to download {linked.join(", ")}. It works for {EMAIL_LINK_DAYS} days,
+          for anyone who has it.
+        </Note>
       )}
-      {stopped !== null && (
-        <Alert>
-          <MailWarningIcon />
-          <AlertTitle>Can't email it yet</AlertTitle>
-          <AlertDescription>{stopped}</AlertDescription>
-        </Alert>
-      )}
+      {stopped !== null && <Note title="Can't email it yet">{stopped}</Note>}
       {notSent !== null && (
-        <Alert variant={notSent.outcome === "failed" ? "destructive" : "default"}>
-          <MailWarningIcon />
-          <AlertTitle>{notSent.outcome === "failed" ? "Couldn't send" : "Not sent"}</AlertTitle>
-          <AlertDescription>
-            {notSent.detail || "The email didn't go out."} Nothing was recorded as sent.
-          </AlertDescription>
-        </Alert>
+        <Note
+          variant={notSent.outcome === "failed" ? "destructive" : "default"}
+          title={notSent.outcome === "failed" ? "Couldn't send" : "Not sent"}
+        >
+          {notSent.detail || "The email didn't go out."} Nothing was recorded as sent.
+        </Note>
       )}
       <DialogFooter className="gap-2 sm:justify-between">
         {copyable ? (
@@ -328,10 +317,10 @@ function EmailForm({
         )}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose} disabled={pending}>
-            {step && step.of > 1 ? "Stop here" : "Cancel"}
+            {several ? "Stop here" : "Cancel"}
           </Button>
-          {step && step.of > 1 && (
-            <Button variant="outline" onClick={() => step.next(false)} disabled={pending}>
+          {several && (
+            <Button variant="outline" onClick={() => several.next(false)} disabled={pending}>
               Skip
             </Button>
           )}
@@ -350,6 +339,26 @@ function EmailForm({
         </div>
       </DialogFooter>
     </form>
+  );
+}
+
+function Note({
+  icon = <MailWarningIcon />,
+  title,
+  children,
+  variant = "default",
+}: {
+  readonly icon?: ReactNode;
+  readonly title: string;
+  readonly children: ReactNode;
+  readonly variant?: "default" | "destructive";
+}) {
+  return (
+    <Alert variant={variant}>
+      {icon}
+      <AlertTitle>{title}</AlertTitle>
+      <AlertDescription>{children}</AlertDescription>
+    </Alert>
   );
 }
 

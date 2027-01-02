@@ -1,9 +1,8 @@
-import { useAtomValue } from "@effect/atom-react";
-import { COMMENT_KIND_LABELS, type CommentKind, type RecordWatch } from "@rl-one/domain";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { COMMENT_KIND_LABELS, type CommentKind } from "@rl-one/domain";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useLoaded } from "@/lib/use-loaded";
 import { cn } from "@/lib/utils";
 import { recordWatchQuery } from "@/rpc/watching";
 import { StarMark, useSetStars } from "./stars";
@@ -14,9 +13,6 @@ interface WatchedRecordProps {
   readonly recordKey: string;
   readonly className?: string;
 }
-
-const useRecordWatch = (kind: CommentKind, recordKey: string): RecordWatch | undefined =>
-  AsyncResult.getOrElse(useAtomValue(recordWatchQuery(kind, recordKey)), () => undefined);
 
 /** "you, ZZ One, ZZ Two and 3 others". */
 const listNames = (names: ReadonlyArray<string>) => {
@@ -43,7 +39,7 @@ export function WatchButton({
   /** Shows only the star on a phone, where it shares a narrow row. */
   readonly iconOnPhone?: boolean;
 }) {
-  const watch = useRecordWatch(kind, recordKey);
+  const watch = useLoaded(recordWatchQuery(kind, recordKey));
   const [saving, setSaving] = useState<boolean | null>(null);
   const throughOrderNo = watch?.throughOrderNo ?? null;
   const own = watch?.watching ?? false;
@@ -55,16 +51,13 @@ export function WatchButton({
 
   const toggle = async () => {
     setSaving(!watching);
-    const record = { kind, key: recordKey };
     await setStars(
-      watching
-        ? [
-            ...(own ? [record] : []),
-            ...(throughOrderNo === null
-              ? []
-              : [{ kind: "salesOrder" as const, key: String(throughOrderNo) }]),
-          ]
-        : [record],
+      [
+        ...(own || !watching ? [{ kind, key: recordKey }] : []),
+        ...(watching && throughOrderNo !== null
+          ? [{ kind: "salesOrder" as const, key: String(throughOrderNo) }]
+          : []),
+      ],
       !watching,
     );
     setSaving(null);
@@ -81,7 +74,7 @@ export function WatchButton({
             !watching && "text-muted-foreground",
             className,
           )}
-          disabled={watch === undefined || saving !== null}
+          disabled={watch === null || saving !== null}
           onClick={() => void toggle()}
         >
           <StarMark on={watching} />
@@ -103,7 +96,7 @@ export function WatchButton({
 
 /** Who watches a record, in words; nothing while nobody does. */
 export function WatcherNames({ kind, recordKey, className }: WatchedRecordProps) {
-  const watch = useRecordWatch(kind, recordKey);
+  const watch = useLoaded(recordWatchQuery(kind, recordKey));
   const names = [
     ...(watch?.watching ? ["you"] : []),
     ...(watch?.others.map((person) => person.name || person.email) ?? []),

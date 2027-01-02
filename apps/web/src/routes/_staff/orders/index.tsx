@@ -33,7 +33,6 @@ import { Sparkline } from "@/components/charts/sparkline";
 import { RepLabel, useMyRepCode, useRepNames } from "@/components/customers/rep-label";
 import {
   DataTable,
-  DataTableColumnHeader,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
@@ -42,6 +41,7 @@ import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
+import { titled } from "@/components/data-table/titled";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { useMayEmail } from "@/components/email/email-access";
 import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
@@ -80,9 +80,10 @@ import {
   todayIso,
   weekAhead,
 } from "@/lib/format";
+import { given } from "@/lib/given";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { useRememberRecordList } from "@/lib/record-list";
-import { code, onlyParams } from "@/lib/search-params";
+import { code, literal, onlyParams } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { orderBookPaging, orderBookSummaryQuery } from "@/rpc/orders";
@@ -92,54 +93,46 @@ import { orderBookPaging, orderBookSummaryQuery } from "@/rpc/orders";
  * orders whose acknowledgement was never sent, or changed since. `taken`: every order but the
  * cancelled ones, as the figures of orders taken count them; `all` has those too.
  */
-const views = ["open", "week", "acknowledge", "taken", "all"] as const;
-type View = (typeof views)[number];
-// Not bare numbers: the router would parse `?range=90` into a number. Today, this week
-// and this month are what the dashboard's "Orders taken" figures link to.
-const ranges = ["today", "week", "month", "30d", "90d", "12m", "all"] as const;
-type Range = (typeof ranges)[number];
-
-const rangeLabel: Record<Range, string> = {
-  today: "Today",
-  week: "This week",
-  month: "This month",
-  "30d": "Last 30 days",
-  "90d": "Last 90 days",
-  "12m": "Last 12 months",
-  all: "Any time",
+const viewLabel = {
+  open: "Open",
+  week: "Due this week",
+  acknowledge: "To acknowledge",
+  taken: "Orders taken",
+  all: "All orders",
 };
+type View = keyof typeof viewLabel;
 
-/** How an empty list names the range: "placed today", "placed in the last 30 days". */
-const rangePhrase: Record<Exclude<Range, "all">, string> = {
-  today: "today",
-  week: "this week",
-  month: "this month",
-  "30d": "in the last 30 days",
-  "90d": "in the last 90 days",
-  "12m": "in the last 12 months",
-};
+const iso = (value: string) => value as IsoDate;
 
-/** The orders dates a range covers. Weeks start on Monday; the calendar ones end today. */
-const rangeDates = (
-  range: Exclude<Range, "all">,
-  today: string,
-): { readonly fromDate: IsoDate; readonly toDate?: IsoDate } => {
-  switch (range) {
-    case "today":
-      return { fromDate: iso(today), toDate: iso(today) };
-    case "week": {
-      const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
-      return { fromDate: iso(addDays(today, -((weekday + 6) % 7))), toDate: iso(today) };
-    }
-    case "month":
-      return { fromDate: iso(`${today.slice(0, 8)}01`), toDate: iso(today) };
-    case "30d":
-      return { fromDate: iso(addDays(today, -30)) };
-    case "90d":
-      return { fromDate: iso(addDays(today, -90)) };
-    case "12m":
-      return { fromDate: iso(addDays(today, -365)) };
-  }
+/**
+ * Each range as the filter shows it, and as an empty list says it. Not bare numbers: the router
+ * would parse `?range=90` into a number. Today, this week and this month are what the dashboard's
+ * "Orders taken" figures link to.
+ */
+const ranges = {
+  today: ["Today", "today"],
+  week: ["This week", "this week"],
+  month: ["This month", "this month"],
+  "30d": ["Last 30 days", "in the last 30 days"],
+  "90d": ["Last 90 days", "in the last 90 days"],
+  "12m": ["Last 12 months", "in the last 12 months"],
+} as const;
+type Range = keyof typeof ranges;
+const rangeNames = Object.keys(ranges) as ReadonlyArray<Range>;
+
+/** The order dates a range covers. Weeks start on Monday; the calendar ones end today. */
+const rangeDates = (range: Range, today: string) => {
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+  const from = {
+    today,
+    week: addDays(today, -((weekday + 6) % 7)),
+    month: `${today.slice(0, 8)}01`,
+    "30d": addDays(today, -30),
+    "90d": addDays(today, -90),
+    "12m": addDays(today, -365),
+  }[range];
+  const calendar = range === "today" || range === "week" || range === "month";
+  return { fromDate: iso(from), ...(calendar ? { toDate: iso(today) } : {}) };
 };
 
 /**
@@ -160,20 +153,25 @@ interface OrdersSearch extends TableSearch {
 export const Route = createFileRoute("/_staff/orders/")({
   validateSearch: onlyParams((search: Record<string, unknown>): OrdersSearch => {
     const rep = code(search.rep);
+    const view = literal(Object.keys(viewLabel) as ReadonlyArray<View>)(search.view);
     return {
       ...tableSearch(search),
-      ...(search.starred === true ? { starred: true } : {}),
-      ...(views.includes(search.view as View) && search.view !== "open"
-        ? { view: search.view as View }
-        : {}),
-      ...(ranges.includes(search.range as Range) && search.range !== "all"
-        ? { range: search.range as Range }
-        : {}),
-      ...(rep !== undefined && REP_PARAM.test(rep) ? { rep } : {}),
+      ...given({
+        starred: search.starred === true || undefined,
+        view: view === "open" ? undefined : view,
+        range: literal(rangeNames)(search.range),
+        rep: rep !== undefined && REP_PARAM.test(rep) ? rep : undefined,
+      }),
     };
   }),
   component: OrdersPage,
 });
+
+const bookLoading = (
+  <Panel>
+    <DataTableSkeleton columns={7} />
+  </Panel>
+);
 
 function OrdersPage() {
   const { can, canCall } = useAccess();
@@ -208,24 +206,12 @@ function OrdersPage() {
           <OrderStats />
         </ClientOnly>
       </PageFigures>
-      <ClientOnly
-        fallback={
-          <Panel>
-            <DataTableSkeleton columns={7} />
-          </Panel>
-        }
-      >
+      <ClientOnly fallback={bookLoading}>
         <OrderBook />
       </ClientOnly>
     </Page>
   );
 }
-
-/* ------------------------------------------------------------------------------------------ */
-/* Stat tiles                                                                                 */
-/* ------------------------------------------------------------------------------------------ */
-
-const iso = (value: string) => value as IsoDate;
 
 function OrderStats() {
   const prices = useAccess().can("prices.view");
@@ -242,17 +228,8 @@ function OrderStats() {
   // As many days of last month as this one has had: part of a month against all of one says nothing.
   const lastMonth = summary?.lastMonthToDate;
 
-  const monthDelta =
-    thisMonth !== undefined && lastMonth !== undefined && lastMonth > 0
-      ? (() => {
-          const change = (thisMonth - lastMonth) / lastMonth;
-          return {
-            value: `${change > 0 ? "+" : ""}${formatPercent(change)}`,
-            trend:
-              change > 0 ? ("up" as const) : change < 0 ? ("down" as const) : ("flat" as const),
-          };
-        })()
-      : undefined;
+  const change = thisMonth !== undefined && lastMonth ? (thisMonth - lastMonth) / lastMonth : null;
+  const sameDays = `in the same days of ${formatMonth(monthKey(today, -1))}`;
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -281,16 +258,16 @@ function OrderStats() {
         link={{ to: "/orders", search: { view: "taken", range: "month", rep: "all" } }}
         icon={CalendarPlusIcon}
         value={thisMonth !== undefined ? formatInteger(thisMonth) : <ValueSkeleton />}
-        delta={monthDelta}
-        {...(monthDelta && lastMonth !== undefined
-          ? {
-              deltaLabel: `vs ${formatInteger(lastMonth)} in the same days of ${formatMonth(monthKey(today, -1))}`,
-            }
-          : {})}
-        footer={
-          months &&
-          !monthDelta && <span>none in the same days of {formatMonth(monthKey(today, -1))}</span>
-        }
+        {...(change === null
+          ? { footer: months && <span>none {sameDays}</span> }
+          : {
+              delta: {
+                value: `${change > 0 ? "+" : ""}${formatPercent(change)}`,
+                trend:
+                  change > 0 ? ("up" as const) : change < 0 ? ("down" as const) : ("flat" as const),
+              },
+              deltaLabel: `vs ${formatInteger(lastMonth ?? 0)} ${sameDays}`,
+            })}
         chart={
           months && (
             <Sparkline
@@ -350,18 +327,14 @@ function StatsSkeleton() {
   );
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Order book table                                                                           */
-/* ------------------------------------------------------------------------------------------ */
-
 const acknowledgementLabel: Record<AcknowledgementState, string> = {
   not_sent: "Not sent",
   sent: "Sent",
   changed: "Changed since sent",
 };
-const acknowledgementOptions = (["not_sent", "sent", "changed"] as const).map((value) => ({
+const acknowledgementOptions = Object.entries(acknowledgementLabel).map(([value, label]) => ({
   value,
-  label: acknowledgementLabel[value],
+  label,
 }));
 
 function AcknowledgementBadge({ state }: { readonly state: AcknowledgementState }) {
@@ -380,28 +353,31 @@ const priceFlagOptions: ReadonlyArray<{ readonly value: OrderPriceFlag; readonly
     { value: "unpaid", label: "Waiting for payment" },
   ];
 
-const priceFlagsOf = (order: SalesOrderSummary): ReadonlyArray<OrderPriceFlag> => [
-  ...(order.priceHeld ? (["held"] as const) : []),
-  ...(order.prepaymentDue ? (["unpaid"] as const) : []),
-  ...(order.typedPriceLines > 0 ? (["typed"] as const) : []),
-];
+/**
+ * Prices to look at, each with what its badge says: a dispute holding the order's invoices, a
+ * payment to come first, or lines typed by hand.
+ */
+const priceFlagsOf = (order: SalesOrderSummary) => {
+  const flags: Array<readonly [OrderPriceFlag, string]> = [];
+  if (order.priceHeld) flags.push(["held", "Price hold"]);
+  if (order.prepaymentDue) flags.push(["unpaid", order.partPaid ? "Part paid" : "To be paid"]);
+  if (order.typedPriceLines > 0)
+    flags.push(["typed", order.lineCount > 1 ? `${order.typedPriceLines} typed` : "Price typed"]);
+  return flags;
+};
 
-/** Prices to look at: a dispute holding the order's invoices, or lines typed by hand. */
+const dash = <span className="text-muted-foreground/50">—</span>;
+
 function PriceFlagBadges({ order }: { readonly order: SalesOrderSummary }) {
-  if (!order.priceHeld && !order.prepaymentDue && order.typedPriceLines === 0) {
-    return <span className="text-muted-foreground/50">—</span>;
-  }
+  const flags = priceFlagsOf(order);
+  if (flags.length === 0) return dash;
   return (
     <span className="inline-flex gap-1.5">
-      {order.priceHeld && <StatusBadge tone="warning">Price hold</StatusBadge>}
-      {order.prepaymentDue && (
-        <StatusBadge tone="warning">{order.partPaid ? "Part paid" : "To be paid"}</StatusBadge>
-      )}
-      {order.typedPriceLines > 0 && (
-        <StatusBadge tone="neutral">
-          {order.lineCount > 1 ? `${order.typedPriceLines} typed` : "Price typed"}
+      {flags.map(([flag, says]) => (
+        <StatusBadge key={flag} tone={flag === "typed" ? "neutral" : "warning"}>
+          {says}
         </StatusBadge>
-      )}
+      ))}
     </span>
   );
 }
@@ -419,47 +395,41 @@ const columns = columnHelper.columns([
     meta: { cellClassName: "w-9 pr-0" },
   }),
   columnHelper.accessor("customerPo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
+    ...titled("Customer PO"),
     cell: (info) =>
       info.getValue() ? (
         <span className={cn(oneLineRoom, "max-w-36 font-medium")}>{info.getValue()}</span>
       ) : (
-        <span className="text-muted-foreground/50">—</span>
+        dash
       ),
-    meta: { label: "Customer PO" },
   }),
   columnHelper.accessor("orderNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
+    ...titled("Order"),
     cell: (info) => <Code className="text-muted-foreground">{info.getValue()}</Code>,
-    meta: { label: "Order" },
   }),
   columnHelper.accessor("customerName", {
     id: "customer",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
+    ...titled("Customer", { facet: {} }),
     cell: (info) => <NameAndCode name={info.getValue()} code={info.row.original.customerCode} />,
     filterFn: "oneOf",
-    meta: { label: "Customer", facet: {} },
   }),
   columnHelper.accessor((row) => row.repCode ?? "", {
     id: "rep",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Rep" />,
+    ...titled("Rep", { priority: 2 }),
     cell: (info) => <RepLabel code={info.row.original.repCode} />,
-    meta: { priority: 2, label: "Rep" },
   }),
   columnHelper.accessor("orderDate", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
+    ...titled("Ordered", { priority: 2 }),
     cell: (info) => (
       <span className="text-muted-foreground tabular">{formatDate(info.getValue())}</span>
     ),
-    meta: { priority: 2, label: "Ordered" },
   }),
   columnHelper.accessor("nextDueOn", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Next due" />,
+    ...titled("Next due"),
     cell: (info) => <DueCell due={info.getValue()} />,
-    meta: { label: "Next due" },
   }),
   columnHelper.accessor("status", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    ...titled("Status", { priority: "phone", facet: { options: orderStatusOptions } }),
     cell: (info) => (
       <span className="inline-flex gap-1.5">
         <OrderStatusBadge
@@ -472,53 +442,52 @@ const columns = columnHelper.columns([
       </span>
     ),
     filterFn: "oneOf",
-    meta: { priority: "phone", label: "Status", facet: { options: orderStatusOptions } },
   }),
   columnHelper.accessor("stage", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Production" />,
+    ...titled("Production", { priority: 1, facet: { options: orderStageOptions } }),
     cell: (info) => <OrderStageBadge stage={info.getValue()} />,
     filterFn: "oneOf",
-    meta: { priority: 1, label: "Production", facet: { options: orderStageOptions } },
   }),
   columnHelper.accessor("acknowledgement", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Acknowledgement" />,
+    ...titled("Acknowledgement", { priority: 2, facet: { options: acknowledgementOptions } }),
     cell: (info) =>
       // A cancelled order shows it only when the customer had one: they are told of that too.
       info.row.original.status === "complete" ||
       (info.row.original.status === "cancelled" && info.getValue() === "not_sent") ? (
-        <span className="text-muted-foreground/50">—</span>
+        dash
       ) : (
         <AcknowledgementBadge state={info.getValue()} />
       ),
     filterFn: "oneOf",
-    meta: { priority: 2, label: "Acknowledgement", facet: { options: acknowledgementOptions } },
   }),
-  columnHelper.accessor((row) => priceFlagsOf(row).join(" "), {
-    id: "priceFlags",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Price check" />,
-    cell: (info) => <PriceFlagBadges order={info.row.original} />,
-    filterFn: "oneOf",
-    meta: { priority: 2, label: "Price check", facet: { options: priceFlagOptions } },
-  }),
+  columnHelper.accessor(
+    (row) =>
+      priceFlagsOf(row)
+        .map(([flag]) => flag)
+        .join(" "),
+    {
+      id: "priceFlags",
+      ...titled("Price check", { priority: 2, facet: { options: priceFlagOptions } }),
+      cell: (info) => <PriceFlagBadges order={info.row.original} />,
+      filterFn: "oneOf",
+    },
+  ),
   columnHelper.accessor("lineCount", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,
+    ...titled("Lines", { priority: 2, align: "right" }),
     cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
-    meta: { priority: 2, label: "Lines", align: "right" },
   }),
   columnHelper.accessor("orderValue", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
+    ...titled("Value", { priority: 2, align: "right" }),
     cell: (info) => moneyIn(info.getValue(), info.row.original),
-    meta: { priority: 2, label: "Value", align: "right" },
   }),
   columnHelper.accessor("outstandingValue", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Outstanding" />,
+    ...titled("Outstanding", { priority: "phone", align: "right" }),
     cell: (info) =>
       (info.getValue() ?? 0) > 0 ? (
         <span className="font-medium">{moneyIn(info.getValue(), info.row.original)}</span>
       ) : (
-        <span className="text-muted-foreground/50">—</span>
+        dash
       ),
-    meta: { priority: "phone", label: "Outstanding", align: "right" },
   }),
 ]);
 
@@ -553,7 +522,7 @@ const pickColumn = (
 const isLate = (due: string | null) => due !== null && daysBetween(todayIso(), due) < 0;
 
 function DueCell({ due }: { readonly due: string | null }) {
-  if (due === null) return <span className="text-muted-foreground/50">—</span>;
+  if (due === null) return dash;
   const late = isLate(due);
   return (
     <span className="inline-flex items-baseline gap-1.5 tabular">
@@ -576,31 +545,17 @@ const serverSorts: ReadonlyArray<string> = salesOrderSorts;
 /** Waits for the user's own rep before the first page, so a rep's list opens on theirs. */
 function OrderBook() {
   const myRep = useMyRepCode();
-  if (myRep === undefined) {
-    return (
-      <Panel>
-        <DataTableSkeleton columns={7} />
-      </Panel>
-    );
-  }
-  return <OrderBookOf myRep={myRep} />;
+  return myRep === undefined ? bookLoading : <OrderBookOf myRep={myRep} />;
 }
 
 function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const view: View = search.view ?? "open";
-  const range: Range = search.range ?? "all";
+  const { view = "open", range } = search;
   const repNames = useRepNames();
   const defaultRep: RepChoice = myRep ? "mine" : "all";
   // Someone not (or no longer) a rep sees everyone's for "mine".
   const rep: RepChoice = search.rep === "mine" && !myRep ? "all" : (search.rep ?? defaultRep);
-  const repCodes = useMemo(
-    () =>
-      rep === "all" ? undefined : rep === "mine" ? [myRep ?? ""] : rep === "none" ? [""] : [rep],
-    [rep, myRep],
-  );
-  const repName = (code: string) => repNames.get(code) ?? code;
   const whose =
     rep === "all"
       ? ""
@@ -608,22 +563,24 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
         ? " of yours"
         : rep === "none"
           ? " for customers with no rep"
-          : ` for ${repName(rep)}`;
+          : ` for ${repNames.get(rep) ?? rep}`;
+  const placed = range ? ` placed ${ranges[range][1]}` : "";
   const query = useServerListQuery();
-
   const today = useToday();
 
   const payload = useMemo((): PagedPayload<"pageSalesOrders"> => {
     const { status, acknowledgement, stage, priceFlags } = query.filters;
     return {
-      ...(view === "open" ? { status: "open" as const } : {}),
-      ...(view === "week" ? { status: "open" as const, dueBy: iso(weekAhead(today)) } : {}),
+      ...(view === "open" || view === "week" ? { status: "open" } : {}),
+      ...(view === "week" ? { dueBy: iso(weekAhead(today)) } : {}),
       ...(view === "acknowledge" ? { awaitingAcknowledgement: true } : {}),
       ...(view === "taken" ? { taken: true } : {}),
-      ...(repCodes ? { repCodes } : {}),
+      ...(rep === "all"
+        ? {}
+        : { repCodes: [rep === "mine" ? (myRep ?? "") : rep === "none" ? "" : rep] }),
       ...(stage ? { stages: stage as ReadonlyArray<OrderStage> } : {}),
       ...(priceFlags ? { priceFlags: priceFlags as ReadonlyArray<OrderPriceFlag> } : {}),
-      ...(range === "all" ? {} : rangeDates(range, today)),
+      ...(range ? rangeDates(range, today) : {}),
       ...(search.starred ? { starredOnly: true } : {}),
       ...(query.search ? { search: query.search } : {}),
       ...(status ? { statuses: status as ReadonlyArray<SalesOrderStatus> } : {}),
@@ -634,7 +591,7 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
         ? { sort: query.sort as { by: (typeof salesOrderSorts)[number]; desc: boolean } }
         : {}),
     };
-  }, [view, range, query, repCodes, search.starred, today]);
+  }, [view, range, query, rep, myRep, search.starred, today]);
 
   const prices = useAccess().can("prices.view");
   const mayEmail = useMayEmail("acknowledgement");
@@ -657,47 +614,32 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
   const filtered =
     query.search !== undefined || Object.keys(query.filters).length > 0 || search.starred === true;
 
-  const setView = (next: string) =>
-    navigate({
-      search: ({ view: _, ...s }) => (next === "open" ? s : { ...s, view: next as View }),
-      replace: true,
-    });
-  const setRep = (next: string) =>
-    navigate({
-      search: ({ rep: _, ...s }) => (next === defaultRep ? s : { ...s, rep: next as RepChoice }),
-      replace: true,
-    });
-  const setRange = (next: string) =>
-    navigate({
-      search: ({ range: _, ...s }) => (next === "all" ? s : { ...s, range: next as Range }),
-      replace: true,
-    });
+  /** Puts a choice in the address; what the list opens with is left out of it. */
+  const choose = (choice: { readonly [K in keyof OrdersSearch]?: OrdersSearch[K] | undefined }) =>
+    navigate({ search: (prev) => given({ ...prev, ...choice }), replace: true });
 
   return (
     <Panel contentClassName="space-y-4">
       <ListHead className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Tabs value={view} onValueChange={setView} className="max-w-full min-w-0">
+          <Tabs
+            value={view}
+            onValueChange={(next) => choose({ view: next === "open" ? undefined : (next as View) })}
+            className="max-w-full min-w-0"
+          >
             <TabsList className="h-8 max-w-full justify-start overflow-x-auto [scrollbar-width:none]">
-              <TabsTrigger value="open" className="px-3 text-[13px]">
-                Open
-              </TabsTrigger>
-              <TabsTrigger value="week" className="px-3 text-[13px]">
-                Due this week
-              </TabsTrigger>
-              <TabsTrigger value="acknowledge" className="px-3 text-[13px]">
-                To acknowledge
-              </TabsTrigger>
-              <TabsTrigger value="taken" className="px-3 text-[13px]">
-                Orders taken
-              </TabsTrigger>
-              <TabsTrigger value="all" className="px-3 text-[13px]">
-                All orders
-              </TabsTrigger>
+              {Object.entries(viewLabel).map(([value, label]) => (
+                <TabsTrigger key={value} value={value} className="px-3 text-[13px]">
+                  {label}
+                </TabsTrigger>
+              ))}
             </TabsList>
           </Tabs>
           <div className="flex flex-wrap items-center gap-2">
-            <Select value={rep} onValueChange={setRep}>
+            <Select
+              value={rep}
+              onValueChange={(next) => choose({ rep: next === defaultRep ? undefined : next })}
+            >
               <SelectTrigger size="sm" className="h-8 w-[12rem]" aria-label="Whose orders">
                 <SelectValue />
               </SelectTrigger>
@@ -718,23 +660,24 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
             </Select>
             <StarredOnly
               starred={search.starred === true}
-              onChange={(starred) =>
-                navigate({
-                  search: ({ starred: _, ...s }) => (starred ? { ...s, starred } : s),
-                  replace: true,
-                })
-              }
+              onChange={(starred) => choose({ starred })}
             />
-            <Select value={range} onValueChange={setRange}>
+            <Select
+              value={range ?? "all"}
+              onValueChange={(next) =>
+                choose({ range: next === "all" ? undefined : (next as Range) })
+              }
+            >
               <SelectTrigger size="sm" className="h-8 w-[9.5rem]" aria-label="Order date range">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="end">
-                {ranges.map((r) => (
+                {rangeNames.map((r) => (
                   <SelectItem key={r} value={r}>
-                    {rangeLabel[r]}
+                    {ranges[r][0]}
                   </SelectItem>
                 ))}
+                <SelectItem value="all">Any time</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -780,10 +723,10 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
                       : view === "acknowledge"
                         ? `Every open order's acknowledgement${whose} has been sent, and none has changed since.`
                         : view === "week"
-                          ? `No open orders${whose} due by ${formatDate(weekAhead(todayIso()))}${range === "all" ? "" : ` placed ${rangePhrase[range]}`}.`
+                          ? `No open orders${whose} due by ${formatDate(weekAhead(todayIso()))}${placed}.`
                           : view === "open"
-                            ? `No open orders${whose}${range === "all" ? "" : ` placed ${rangePhrase[range]}`}.`
-                            : `No orders${whose} placed ${range === "all" ? "yet" : rangePhrase[range]}.${view === "taken" ? " Cancelled ones are under All orders." : ""}`
+                            ? `No open orders${whose}${placed}.`
+                            : `No orders${whose}${placed || " placed yet"}.${view === "taken" ? " Cancelled ones are under All orders." : ""}`
                   }
                 />
               }

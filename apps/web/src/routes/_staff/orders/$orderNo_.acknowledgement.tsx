@@ -1,7 +1,6 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { OrderAcknowledgement } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, CheckIcon, CopyIcon, PlusIcon, SendIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
@@ -12,14 +11,16 @@ import { EmailAcknowledgementsButton } from "@/components/orders/email-acknowled
 import { acknowledgementsTitle } from "@/components/orders/pdf/make-acknowledgement-pdf";
 import { useAcknowledgementPdf } from "@/components/orders/pdf/use-acknowledgement-pdf";
 import { PdfView } from "@/components/pdf/pdf-view";
+import { BackLink } from "@/components/print/back-link";
 import { CustomerCopyOnly } from "@/components/print/customer-copy";
-import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
+import { NoDocument } from "@/components/print/no-document";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
 import { recordNo } from "@/lib/record-no";
 import { endOn } from "@/lib/sentence";
+import { useSave } from "@/lib/use-save";
 import {
   markAcknowledgementSentAtom,
   orderAcknowledgementQuery,
@@ -36,18 +37,12 @@ export const Route = createFileRoute("/_staff/orders/$orderNo_/acknowledgement")
 });
 
 function BackToOrder({ orderNo }: { readonly orderNo: number | null }) {
-  const className =
-    "text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm";
   return orderNo === null ? (
-    <Link to="/orders" className={className}>
-      <ArrowLeftIcon className="size-3.5" />
-      Order book
-    </Link>
+    <BackLink to="/orders">Order book</BackLink>
   ) : (
-    <Link to="/orders/$orderNo" params={{ orderNo: String(orderNo) }} className={className}>
-      <ArrowLeftIcon className="size-3.5" />
+    <BackLink to="/orders/$orderNo" params={{ orderNo: String(orderNo) }}>
       Order {orderNo}
-    </Link>
+    </BackLink>
   );
 }
 
@@ -56,48 +51,36 @@ function AcknowledgementPage() {
   const no = recordNo(orderNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
-      <PrintShell title="Order acknowledgement" back={<BackToOrder orderNo={null} />}>
-        <PrintNotice title="Can't print" reasons={[`"${orderNo}" is not an order number.`]} />
-      </PrintShell>
+      <NoDocument
+        title="Order acknowledgement"
+        back={<BackToOrder orderNo={null} />}
+        why={`"${orderNo}" is not an order number.`}
+      />
     );
   }
+  const title = `Order acknowledgement ${no}`;
+  const back = <BackToOrder orderNo={no} />;
   return (
-    <CustomerCopyOnly title={`Order acknowledgement ${no}`} back={<BackToOrder orderNo={no} />}>
-      <ClientOnly
-        fallback={
-          <PrintShell title={`Order acknowledgement ${no}`} back={<BackToOrder orderNo={no} />}>
-            <DocumentSkeleton />
-          </PrintShell>
-        }
-      >
-        <AcknowledgementPrint orderNo={no} />
+    <CustomerCopyOnly title={title} back={back}>
+      <ClientOnly fallback={<NoDocument title={title} back={back} />}>
+        <AcknowledgementPrint orderNo={no} title={title} back={back} />
       </ClientOnly>
     </CustomerCopyOnly>
   );
 }
 
-function AcknowledgementPrint({ orderNo }: { readonly orderNo: number }) {
+function AcknowledgementPrint({
+  orderNo,
+  ...page
+}: {
+  readonly orderNo: number;
+  readonly title: string;
+  readonly back: ReactNode;
+}) {
   const result = useAtomValue(orderAcknowledgementQuery(orderNo));
-  const title = `Order acknowledgement ${orderNo}`;
-  const back = <BackToOrder orderNo={orderNo} />;
-  if (AsyncResult.isFailure(result)) {
-    return (
-      <PrintShell title={title} back={back}>
-        <PrintNotice
-          title="Can't print"
-          reasons={[`Order ${orderNo} was not found, or couldn't be loaded.`]}
-        />
-      </PrintShell>
-    );
-  }
-  if (!AsyncResult.isSuccess(result)) {
-    return (
-      <PrintShell title={title} back={back}>
-        <DocumentSkeleton />
-      </PrintShell>
-    );
-  }
-  return <AcknowledgementLoaded ack={result.value} title={title} back={back} />;
+  if (AsyncResult.isSuccess(result)) return <AcknowledgementLoaded ack={result.value} {...page} />;
+  const why = `Order ${orderNo} was not found, or couldn't be loaded.`;
+  return <NoDocument {...page} why={AsyncResult.isFailure(result) ? why : undefined} />;
 }
 
 function AcknowledgementLoaded({
@@ -111,6 +94,7 @@ function AcknowledgementLoaded({
 }) {
   const acks = useMemo(() => [ack], [ack]);
   const pdf = useAcknowledgementPdf(acks);
+  const changes = changeTexts(ack);
   const emails = useDocumentEmails("acknowledgement", ack.orderNo);
   return (
     <PdfView
@@ -134,9 +118,9 @@ function AcknowledgementLoaded({
         {ack.changedSinceSent && " The order has changed since: send the customer this one."}
         {!ack.customerPo && " The customer's PO is missing: it asks them for it."}
       </p>
-      {ack.changedSinceSent && changeTexts(ack).length > 0 && (
+      {ack.changedSinceSent && changes.length > 0 && (
         <ul aria-label="Changed since sent" className="list-disc pl-5 text-sm">
-          {changeTexts(ack).map((change) => (
+          {changes.map((change) => (
             <li key={change}>{change}</li>
           ))}
         </ul>
@@ -229,26 +213,19 @@ function CopyTextButton({ ack }: { readonly ack: OrderAcknowledgement }) {
 }
 
 function MarkSentButton({ ack }: { readonly ack: OrderAcknowledgement }) {
-  const mark = useAtomSet(markAcknowledgementSentAtom, { mode: "promiseExit" });
-  const [pending, setPending] = useState(false);
+  const mark = useSave(markAcknowledgementSentAtom, [salesOrdersKey], (exit) => {
+    toast.error("Couldn't mark it sent", { description: describeExit(exit) });
+    return null;
+  });
   const { canCall } = useAccess();
   if (!canCall("markOrderAcknowledgementSent")) return null;
   return (
     <Button
       variant={ack.ackSentAt ? "outline" : "default"}
-      disabled={pending}
+      disabled={mark.busy}
       onClick={async () => {
-        setPending(true);
-        const exit = await mark({
-          payload: { orderNo: ack.orderNo },
-          reactivityKeys: [salesOrdersKey],
-        });
-        setPending(false);
-        if (Exit.isSuccess(exit)) {
+        if (await mark.run({ orderNo: ack.orderNo }))
           toast.success(`Acknowledgement for order ${ack.orderNo} marked sent`);
-          return;
-        }
-        toast.error("Couldn't mark it sent", { description: describeExit(exit) });
       }}
     >
       <SendIcon />
