@@ -1,7 +1,7 @@
 import type { StyleBlankLayout, StyleDimsMode } from "../Estimating.ts";
 import type { BoardSpec, QuoteTypeId } from "../Quote.ts";
 import { defaultBoardSpec, gradeLabel, isHexBoard } from "./board.ts";
-import { applyMinimumPerBreak, priceBreaks, r2 } from "./common.ts";
+import { applyMinimumPerBreak, listIf, priceBreaks, r2 } from "./common.ts";
 import { fluteWall, parseStockGrade, STOCK_FLUTES } from "./stock-grades.ts";
 import type { DieSheet } from "./types/boxes/die-sheet.ts";
 import { BOX_STYLES, type BoxStyle } from "./types/boxes/geometry.ts";
@@ -19,12 +19,10 @@ import type {
 } from "./types.ts";
 
 /**
- * Costing a spec made without a quote (OrderlineBOX PCKt001 costs every spec from its style,
- * board and route). RL One costs it the way a quote is costed: the spec's design becomes the
- * box quote engine's inputs (a port of rl-erp's boxpad.js), staff adjust the priced choices on
- * the same form a quote uses (board grade, liner and upgrades, print, gluing, extras, margin),
- * and the engine's blank, scores and price per break go back on the spec
- * (docs/quoting.md, "Costing a spec").
+ * Costing a spec made without a quote, the way a quote is costed: the spec's design becomes the
+ * box quote engine's inputs, staff adjust the priced choices on the quote's own form, and the
+ * engine's blank, scores and price per break go back on the spec (docs/quoting.md, "Costing a
+ * spec").
  */
 
 /** What a spec's design says, in inches, for the starting inputs. */
@@ -50,11 +48,11 @@ export interface SpecCostingFacts {
   readonly colourNames?: ReadonlyArray<string>;
   readonly dieRef: string;
   readonly numberUp: number;
-  /** The ordered sheet, inches; 0 when none is recorded. */
   /** The number out across the sheet and along it, when `numberUp` is their product. */
   readonly numberOut?: readonly [across: number, along: number];
   /** The die's finished size and trim, inches; 0 when the item has none. */
   readonly dieSize?: SpecDieSize;
+  /** The ordered sheet, inches; 0 when none is recorded. */
   readonly sheetWidthIn: number;
   readonly sheetLengthIn: number;
   /** That sheet is a stock size the blanks are cut from. */
@@ -64,30 +62,27 @@ export interface SpecCostingFacts {
   readonly quantities: ReadonlyArray<number>;
 }
 
+const TYPE_OF_LAYOUT: Readonly<Record<StyleBlankLayout, readonly [BoxStyleId, FlapStyle]>> = {
+  rsc: ["slotted", "RSC"],
+  hsc: ["slotted", "HSC"],
+  fol: ["slotted", "FOL"],
+  sleeve: ["slotted", "SLEEVE"],
+  tray: ["tray", "RSC"],
+  wrap: ["wrap", "RSC"],
+  pad: ["pad", "RSC"],
+  die_cut: ["diecut", "RSC"],
+};
+
 /** The quote type and flaps a style's FEFCO layout is costed as. */
 export const quoteTypeOfLayout = (
   layout: StyleBlankLayout | null,
   dimsMode: StyleDimsMode,
 ): { readonly type: BoxStyleId; readonly flaps: FlapStyle } => {
-  if (dimsMode === "manual" || layout === null) return { type: "specialty", flaps: "RSC" };
-  switch (layout) {
-    case "rsc":
-      return { type: "slotted", flaps: "RSC" };
-    case "hsc":
-      return { type: "slotted", flaps: "HSC" };
-    case "fol":
-      return { type: "slotted", flaps: "FOL" };
-    case "sleeve":
-      return { type: "slotted", flaps: "SLEEVE" };
-    case "tray":
-      return { type: "tray", flaps: "RSC" };
-    case "wrap":
-      return { type: "wrap", flaps: "RSC" };
-    case "pad":
-      return { type: "pad", flaps: "RSC" };
-    case "die_cut":
-      return { type: "diecut", flaps: "RSC" };
-  }
+  const [type, flaps] =
+    dimsMode === "manual" || layout === null
+      ? (["specialty", "RSC"] as const)
+      : TYPE_OF_LAYOUT[layout];
+  return { type, flaps };
 };
 
 /** A sheet size written after a grade: "ECT 44 C-28.7500 x66.2500", "ECT 32 B 48x80". */
@@ -102,11 +97,7 @@ const SHEET_SIZE = /[\s-]+\d+(?:\.\d+)?\s*"?\s*[x×]\s*\d+(?:\.\d+)?\s*"?\s*$/i;
 export const boardOfItem = (
   item: Pick<SpecCostingFacts, "grade" | "gradeFlute" | "fluteCode" | "bookCode">,
   what = "board",
-): {
-  readonly board: BoardSpec;
-  readonly read: boolean;
-  readonly notes: ReadonlyArray<string>;
-} => {
+): { readonly board: BoardSpec; readonly notes: ReadonlyArray<string> } => {
   const { grade } = item;
   const parsed = grade
     ? (parseStockGrade(grade, item.gradeFlute) ??
@@ -132,18 +123,17 @@ export const boardOfItem = (
       `The item's ${what} is "${grade}", which does not read as a price-book grade. ${board.flute} flute ${gradeLabel(board.grade)} is filled in and is not the item's: pick the same board as the item's, or add it as a board that isn't listed.`,
     );
   }
-  if (boardFlute !== null && styleFlute !== null && boardFlute !== styleFlute) {
-    // Hex is no flute, so a style's never agrees with it.
-    if (parsed === null || !isHexBoard(parsed)) {
-      notes.push(
-        `The item's ${what} is ${boardFlute} flute but its style is ${styleFlute} flute: ${boardFlute}, the board's, is filled in. Check it.`,
-      );
-    }
+  // Hex is no flute, so a style's never agrees with it.
+  const hex = parsed !== null && isHexBoard(parsed);
+  if (boardFlute !== null && styleFlute !== null && boardFlute !== styleFlute && !hex) {
+    notes.push(
+      `The item's ${what} is ${boardFlute} flute but its style is ${styleFlute} flute: ${boardFlute}, the board's, is filled in. Check it.`,
+    );
   }
-  return { board, read: parsed !== null, notes };
+  return { board, notes };
 };
 
-const DIE_CUTTER_KEYS = ["rotary", "jumbo", "flatbed"] as const;
+export const DIE_CUTTER_KEYS = ["rotary", "jumbo", "flatbed"] as const;
 
 /**
  * The quote type's machines (its rate rows) the route's steps run on, one row per route
@@ -241,36 +231,29 @@ export const seedSpecCosting = (
   ctx: QuotingContext,
   as?: BoxStyleId,
 ): {
-  readonly quoteType: QuoteTypeId;
+  readonly quoteType: BoxStyleId;
   readonly inputs: BaseInputs;
   readonly notes: ReadonlyArray<string>;
 } => {
   const notes: Array<string> = [];
   const styled = quoteTypeOfLayout(facts.blankLayout, facts.dimsMode);
   const type = as ?? styled.type;
-  const { flaps } = styled;
   const routed = routeMachines(type, facts, boxesRatesOf(ctx).machines);
-  const machines =
-    as === undefined
-      ? routed
-      : startingMachines(
-          (engines[type].defaults(ctx) as unknown as BoxesInputs).machines,
-          routed,
-          facts.printed,
-        );
+  const unrouted = Object.keys(routed).length === 0;
+  const cutter = type === "diecut" ? DIE_CUTTER_KEYS.find((k) => routed[k]) : undefined;
+  let machines = routed;
   if (as !== undefined) {
-    const steps = Object.keys(routed).length;
-    const cutter = type !== "diecut" || DIE_CUTTER_KEYS.some((k) => routed[k]);
-    if (steps === 0 || !cutter) {
+    const usual = (engines[type].defaults(ctx) as unknown as BoxesInputs).machines;
+    machines = startingMachines(usual, routed, facts.printed);
+    if (unrouted || (type === "diecut" && !cutter))
       notes.push(
         `The item's route ${
-          steps === 0 ? "names no machine this quote prices" : "has no die cutter"
+          unrouted ? "names no machine this quote prices" : "has no die cutter"
         }, so a new quote's machines are ticked: check them.`,
       );
-    }
   } else if (facts.routeMachineCodes.length === 0) {
     notes.push("The item has no route, so no machine is ticked: tick the machines that make it.");
-  } else if (Object.keys(machines).length === 0) {
+  } else if (unrouted) {
     notes.push(
       "No step of the route runs on a machine the quoting rates name, so no machine is ticked: tick the machines that make it.",
     );
@@ -283,14 +266,12 @@ export const seedSpecCosting = (
   }
   const up = Math.max(1, Math.round(facts.numberUp) || 1);
   const sheet = facts.sheetWidthIn > 0 && facts.sheetLengthIn > 0;
-  const cutter = DIE_CUTTER_KEYS.find((k) => routed[k]);
-  const dieSheet = type === "diecut" ? dieSheetOfItem(facts, up) : null;
   const raw: Record<string, unknown> = {
     columns: {
       mode: "qty",
       values: facts.quantities.length > 0 ? [...facts.quantities] : [1000],
     },
-    flaps,
+    flaps: styled.flaps,
     dimsAre: "ID",
     // A keyed blank (manual dims, flat die cut) is the piece the engine lays out.
     L: flat ? facts.blankLengthIn : facts.lengthIn,
@@ -323,7 +304,7 @@ export const seedSpecCosting = (
           dcShape: "flat",
           dcPrinted: facts.printed,
           ...(cutter ? { dcMachine: cutter } : {}),
-          ...(dieSheet ? { dieSheet } : {}),
+          dieSheet: dieSheetOfItem(facts, up),
         }
       : {}),
     die: { cost: 0, number: facts.dieRef },
@@ -335,7 +316,7 @@ export const seedSpecCosting = (
  * Score parts in inches to sixteenths, each score placed on the running total so the parts
  * add up to the blank (as a won quote's spec), dropping parts that round to nothing.
  */
-export const scoreParts16ths = (inches: ReadonlyArray<number>): ReadonlyArray<number> => {
+const scoreParts16ths = (inches: ReadonlyArray<number>): ReadonlyArray<number> => {
   const out: Array<number> = [];
   let at = 0;
   let placed = 0;
@@ -352,7 +333,7 @@ export const sixteenths = (inches: number) =>
   Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : 0;
 
 /** The blank, scores and glue flap the engine works out, in sixteenths. */
-export interface SpecGeometry {
+interface SpecGeometry {
   readonly blankWidth16ths: number;
   readonly blankLength16ths: number;
   /** Empty when the engine lays out no scores (pads, die cut, keyed blanks). */
@@ -377,7 +358,7 @@ export const geometryOfDraft = (draft: SpecDraft): SpecGeometry => {
 };
 
 /** One quantity break as the engine costs it: cost per 1000 and price each, CAD. */
-export interface SpecBreakCost {
+interface SpecBreakCost {
   readonly quantity: number;
   readonly costPer1000: number;
   /** The engine's selling price each, as a quote of it (`priceBreaks`). */
@@ -385,7 +366,7 @@ export interface SpecBreakCost {
 }
 
 /** A spec costed by the engine: the result, the geometry and the breaks. */
-export interface SpecCostingRun {
+interface SpecCostingRun {
   readonly result: CalcResult;
   readonly geometry: SpecGeometry | null;
   readonly breaks: ReadonlyArray<SpecBreakCost>;
@@ -407,34 +388,23 @@ export const runSpecCosting = (
   const geometry = first ? geometryOfDraft(engine.toSpec(inputs, first, ctx)) : null;
   const priced = priceBreaks(result, {});
   const breaks = result.columns.flatMap((c, i) =>
-    c.qty > 0 && Number.isFinite(c.costPerPc)
-      ? [
-          {
-            quantity: Math.round(c.qty),
-            costPer1000: r2(c.costPerPc * 1000),
-            priceEach: priced[i]!.unitPrice,
-          },
-        ]
-      : [],
+    listIf(c.qty > 0 && Number.isFinite(c.costPerPc), {
+      quantity: Math.round(c.qty),
+      costPer1000: r2(c.costPerPc * 1000),
+      priceEach: priced[i]!.unitPrice,
+    }),
   );
   return { result, geometry, breaks };
 };
 
-const BOX_TYPES: ReadonlyArray<QuoteTypeId> = [
-  "slotted",
-  "pad",
-  "tray",
-  "wrap",
-  "specialty",
-  "diecut",
-];
+export const isBoxType = (type: QuoteTypeId): type is BoxStyleId => type in BOX_STYLES;
 
 /**
  * Whether costing an item as `type` also works out its blank and scores. The other types (a
  * partition, a laminated box, a kit, a custom job) give the item its costs and prices only:
  * what they are made of is changed on the item.
  */
-export const costingSetsBlank = (type: QuoteTypeId): boolean => BOX_TYPES.includes(type);
+export const costingSetsBlank = (type: QuoteTypeId): boolean => isBoxType(type);
 
 /**
  * A won quote's inputs as its item keeps them: priced at the quantities the item carries, each
@@ -458,26 +428,11 @@ export const costingInputsOf = (
   };
 };
 
-/** The engine inputs' quantities, for laying the price table out. */
-export const costingQuantities = (inputs: BaseInputs): ReadonlyArray<number> =>
-  inputs.columns.mode === "qty" ? inputs.columns.values : [];
-
-export type { BoxesInputs };
-
-// ---------------------------------------------------------------------------------------
-// Edit item: the blank and scores the quote would work out
-
 /** What an item's blank is worked out from: its style and sizes, inches. */
-export interface SpecBlankFacts {
-  readonly blankLayout: StyleBlankLayout | null;
-  readonly dimsMode: StyleDimsMode;
-  /** The style's flute. */
-  readonly fluteCode: string | null;
-  readonly lengthIn: number;
-  readonly widthIn: number;
-  readonly depthIn: number;
-  readonly glueFlapIn: number;
-}
+type SpecBlankFacts = Pick<
+  SpecCostingFacts,
+  "blankLayout" | "dimsMode" | "fluteCode" | "lengthIn" | "widthIn" | "depthIn" | "glueFlapIn"
+>;
 
 /**
  * The blank and scores a quote for the same box works out, sixteenths. `blank` is null when
@@ -535,15 +490,9 @@ export const specBlankOf = (
   }
   const seed = seedSpecCosting(
     {
-      blankLayout: layout,
-      dimsMode: facts.dimsMode,
-      lengthIn: facts.lengthIn,
-      widthIn: facts.widthIn,
-      depthIn: facts.depthIn,
-      glueFlapIn: facts.glueFlapIn,
+      ...facts,
       blankWidthIn: 0,
       blankLengthIn: 0,
-      fluteCode: facts.fluteCode,
       grade: null,
       gradeFlute: null,
       bookCode: null,

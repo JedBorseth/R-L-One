@@ -1,11 +1,13 @@
-import type { StyleBlankLayout, StyleDimsMode } from "../Estimating.ts";
+import type { StyleBlankLayout } from "../Estimating.ts";
 import type { SpecPartition } from "../PartitionPieces.ts";
 import type { QuoteTypeId } from "../Quote.ts";
-import { inchesText, num, round16 } from "./common.ts";
+import { inchesText, listIf, num, round16 } from "./common.ts";
 import {
   boardOfItem,
+  DIE_CUTTER_KEYS,
   dieSheetOfItem,
   GEOMETRY_COLUMN,
+  isBoxType,
   quoteTypeOfLayout,
   routeMachines,
   type SpecCostingFacts,
@@ -83,15 +85,10 @@ const LAYOUT_OF_NUMBER: Readonly<Record<string, StyleBlankLayout>> = {
 export const layoutOfStyle = (style: {
   readonly styleNo: string | null;
   readonly blankLayout: StyleBlankLayout | null;
-}): StyleBlankLayout | null =>
-  style.blankLayout ??
-  LAYOUT_OF_NUMBER[
-    (style.styleNo ?? "")
-      .trim()
-      .toUpperCase()
-      .replace(/^0+(?=\d)/, "")
-  ] ??
-  null;
+}): StyleBlankLayout | null => {
+  const no = (style.styleNo ?? "").trim().toUpperCase();
+  return style.blankLayout ?? LAYOUT_OF_NUMBER[no.replace(/^0+(?=\d)/, "")] ?? null;
+};
 
 /** The item with its style read by number where Setup keeps the style as keyed by hand. */
 const withLayout = (facts: ItemRebuildFacts): ItemRebuildFacts => {
@@ -101,11 +98,9 @@ const withLayout = (facts: ItemRebuildFacts): ItemRebuildFacts => {
     : {
         ...facts,
         blankLayout,
-        dimsMode: facts.dimsMode === "manual" ? LAID_OUT : facts.dimsMode,
+        dimsMode: facts.dimsMode === "manual" ? "calculated" : facts.dimsMode,
       };
 };
-/** Any way of entering sizes but by hand. */
-const LAID_OUT: StyleDimsMode = "calculated";
 
 const PARTITION_WORDS = /\b(partitions?|dividers?|cells?)\b/i;
 
@@ -138,17 +133,16 @@ export const rebuildTypeOf = (
   if (facts.innerSleeve) return "lamination";
   // A pad ticked as die cut with no die to cut it on is a pad.
   if (facts.dieCut && !(layout === "pad" && facts.dieRef.trim() === "")) return "diecut";
-  return quoteTypeOfLayout(layout, LAID_OUT).type;
+  return quoteTypeOfLayout(layout, "calculated").type;
 };
 
-/** A partition's cells as somebody wrote them: how many, and each way when they said. */
-export interface NamedCells {
-  readonly cells: number;
-  readonly by: readonly [number, number] | null;
-}
-
-/** "12 cell", "6pk", "3 x 4 cells", "24 Cell - 4 x 6"; null when the words name no count. */
-export const cellsNamed = (words: ReadonlyArray<string>): NamedCells | null => {
+/**
+ * A partition's cells as somebody wrote them, how many and each way when they said: "12 cell",
+ * "6pk", "3 x 4 cells", "24 Cell - 4 x 6". null when the words name no count.
+ */
+export const cellsNamed = (
+  words: ReadonlyArray<string>,
+): { readonly cells: number; readonly by: readonly [number, number] | null } | null => {
   for (const text of words) {
     const counted = /(\d{1,3})\s*-?\s*(?:cells?|pks?|packs?)\b/i.exec(text);
     const by = /(\d{1,2})\s*[x×]\s*(\d{1,2})(?![\d.])/i.exec(text);
@@ -188,19 +182,14 @@ const seedPartition = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingCo
   const named = facts.partition ? cellsNamed([facts.partition.cells]) : cellsNamed(facts.words);
   const across = (c: PartitionCell) => [c.long + 1, c.short + 1] as const;
   const listed = R.cells.filter((c) => !c.pad && across(c)[0] * across(c)[1] === named?.cells);
-  const pair = named === null ? null : (named.by ?? squarest(named.cells));
-  const same = (c: PartitionCell) =>
-    pair !== null && Math.min(...across(c)) === Math.min(...pair) && listed.includes(c);
-  const cell = listed.find(same) ?? (named?.by ? undefined : listed[0]);
-  const cells =
-    named === null || pair === null
-      ? { cellType: "custom", custom: { ...d.custom, long: 0, short: 0 } }
-      : cell
-        ? { cellType: cell.name }
-        : {
-            cellType: "custom",
-            custom: { ...d.custom, long: Math.min(...pair) - 1, short: Math.max(...pair) - 1 },
-          };
+  const pair = named && (named.by ?? squarest(named.cells));
+  const cell =
+    listed.find((c) => pair && Math.min(...across(c)) === Math.min(...pair)) ??
+    (named?.by ? undefined : listed[0]);
+  const [fewer, more] = pair ? [Math.min(...pair), Math.max(...pair)] : [1, 1];
+  const cells = cell
+    ? { cellType: cell.name }
+    : { cellType: "custom", custom: { ...d.custom, long: fewer - 1, short: more - 1 } };
   if (named === null) {
     notes.push(
       "The item does not say how many cells it has: enter the cells. It can't be applied without them.",
@@ -225,7 +214,7 @@ const seedPartition = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingCo
   const method = corrugated && !facts.dieCut ? "slotted" : "diecut";
   const cutter = PARTITION_DIE_CUTTERS.find((k) => {
     const code = R.machines[k]?.machineCode;
-    return code != null && facts.routeMachineCodes.includes(code);
+    return code && facts.routeMachineCodes.includes(code);
   });
   const raw: Record<string, unknown> = {
     ...d,
@@ -255,14 +244,15 @@ const seedPartition = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingCo
       ...(facts.bundleQty > 0 ? { bundleQty: facts.bundleQty } : {}),
     },
   };
-  const first = engines.partition.normalize(raw, ctx) as unknown as PartitionInputs;
+  const inputs = engines.partition.normalize(raw, ctx);
+  const first = inputs as unknown as PartitionInputs;
   if (facts.partition !== null || named === null) {
     if (named === null && facts.lengthIn > 0) {
       notes.push(
         `The size is the item's, ${first.L} × ${first.W} × ${first.H}: if that is one cell, enter the whole partition's.`,
       );
     }
-    return { inputs: first as unknown as BaseInputs, notes };
+    return { inputs, notes };
   }
 
   // Old items hold the size of one cell; a quote is for the whole partition.
@@ -275,7 +265,7 @@ const seedPartition = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingCo
     notes.push(
       `The item's size, ${first.L} × ${first.W} × ${first.H}, is taken as the whole partition's. Check it.`,
     );
-    return { inputs: first as unknown as BaseInputs, notes };
+    return { inputs, notes };
   }
   const { cal } = partitionCellSize(first, g, R, ctx);
   const whole = {
@@ -291,13 +281,11 @@ const seedPartition = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingCo
 
 const seedLamination = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingContext) => {
   const d = engines.lamination.defaults(ctx) as unknown as LaminationInputs;
-  const notes: Array<string> = [];
   const outer = boardOfItem(facts, "outer board");
   const inner = boardOfItem(
     { grade: facts.innerGrade, gradeFlute: facts.innerFlute, fluteCode: null, bookCode: null },
     "inner board",
   );
-  notes.push(...outer.notes, ...inner.notes);
   const boxed = facts.lengthIn > 0 && facts.widthIn > 0 && facts.depthIn > 0;
   const { type, flaps } = quoteTypeOfLayout(facts.blankLayout, facts.dimsMode);
   return {
@@ -330,7 +318,7 @@ const seedLamination = (facts: ItemRebuildFacts, engines: Engines, ctx: QuotingC
       },
       ctx,
     ),
-    notes,
+    notes: [...outer.notes, ...inner.notes],
   };
 };
 
@@ -348,18 +336,13 @@ const customStepsOfItem = (
   const plain = (code: string | null | undefined) => (code ?? "").trim().toUpperCase();
   const centreOf = (op: CustomOp) => R.workcenters.find((w) => w.key === op.workcenterId);
   const has = new Set(ops.map((op) => plain(centreOf(op)?.machineCode)));
-  const left = [...new Set(facts.routeMachineCodes.map(plain))].flatMap((code) => {
-    const centre =
-      code === "" || has.has(code)
-        ? undefined
-        : R.workcenters.find((w) => plain(w.machineCode) === code);
-    return centre ? [centre] : [];
-  });
+  const left = [...new Set(facts.routeMachineCodes.map(plain))]
+    .filter((code) => code !== "" && !has.has(code))
+    .flatMap((code) => R.workcenters.find((w) => plain(w.machineCode) === code) ?? []);
   const added = left.map((w) => w.name);
   const named = ops.map((op) => {
-    if (centreOf(op) !== undefined) return op;
-    const centre = left.shift();
-    if (centre === undefined) return op;
+    const centre = centreOf(op) ? undefined : left.shift();
+    if (!centre) return op;
     const fresh = newCustomOp(R, centre.key);
     return {
       ...op,
@@ -400,12 +383,12 @@ const seedOther = (
         };
       }
       case "custom": {
-        const { board: lines } = d as unknown as CustomInputs;
+        const { board: lines, ops } = d as unknown as CustomInputs;
         return {
           style: facts.styleText || "Custom",
           dims: { L: facts.lengthIn, W: facts.widthIn, D: facts.depthIn },
           blank: w > 0 && l > 0 ? { w, l } : null,
-          ops: customStepsOfItem((d as unknown as CustomInputs).ops, facts, ctx).ops,
+          ops: customStepsOfItem(ops, facts, ctx).ops,
           ...(facts.dieRef ? { dieRef: facts.dieRef } : {}),
           board: lines.map((line, i) =>
             i === 0
@@ -478,12 +461,9 @@ export const seedItemRebuild = (
       ? seedPartition(facts, engines, ctx)
       : type === "lamination"
         ? seedLamination(facts, engines, ctx)
-        : type === "sheeter" ||
-            type === "custom_lamination" ||
-            type === "custom" ||
-            type === "kitting"
-          ? seedOther(type, facts, engines, ctx)
-          : seedBox(type, facts, engines, ctx);
+        : isBoxType(type)
+          ? seedBox(type, facts, engines, ctx)
+          : seedOther(type, facts, engines, ctx);
   const quantities = [...new Set(facts.quantities.filter((q) => num(q) > 0))].sort((a, b) => a - b);
   const { small } = seed.inputs.columns;
   return {
@@ -500,17 +480,17 @@ export const seedItemRebuild = (
     ),
     notes: [
       ...seed.notes,
-      ...(quantities.length === 0
-        ? ["The item has no price breaks: a new quote's quantities are filled in."]
-        : []),
-      ...(facts.handHoles && type !== "kitting"
-        ? ["The item has hand holes: tick them on the quote, or it loses them."]
-        : []),
+      ...listIf(
+        quantities.length === 0,
+        "The item has no price breaks: a new quote's quantities are filled in.",
+      ),
+      ...listIf(
+        facts.handHoles && type !== "kitting",
+        "The item has hand holes: tick them on the quote, or it loses them.",
+      ),
     ],
   };
 };
-
-const isBoxType = (type: QuoteTypeId): type is BoxStyleId => type in BOX_STYLES;
 
 /**
  * An item's saved costing as the item is now. People correct an item after it was costed (a trim,
@@ -525,17 +505,18 @@ export const costingAsItemIs = (
   engines: Engines,
   ctx: QuotingContext,
 ): { readonly inputs: BaseInputs; readonly notes: ReadonlyArray<string> } => {
+  const asCosted = { inputs: costed, notes: [] };
   if (type === "custom") {
     // The style and the machines are the item's, whatever words the old costing had for them.
     const was = costed as unknown as CustomInputs;
     const { ops, added } = customStepsOfItem(was.ops, item, ctx);
     const style = item.styleText.trim() || was.style;
     const changes = [
-      ...(style === was.style ? [] : [`style ${was.style} → ${style}`]),
-      ...(added.length === 0 ? [] : [`machines from its route: ${added.join(", ")}`]),
+      ...listIf(style !== was.style, `style ${was.style} → ${style}`),
+      ...listIf(added.length > 0, `machines from its route: ${added.join(", ")}`),
     ];
     return changes.length === 0
-      ? { inputs: costed, notes: [] }
+      ? asCosted
       : {
           inputs: engines.custom.normalize({ ...was, style, ops }, ctx),
           notes: [
@@ -544,17 +525,17 @@ export const costingAsItemIs = (
         };
   }
   const was = costed as unknown as BoxesInputs;
-  if (!isBoxType(type) || was.rollStock) return { inputs: costed, notes: [] };
+  if (!isBoxType(type) || was.rollStock) return asCosted;
   const facts = withLayout(item);
   const engine = engines[type];
   const quoted = engine.toSpec(costed, GEOMETRY_COLUMN, ctx);
   const changes: Array<string> = [];
-  const size = (...v: ReadonlyArray<number>) => v.map((x) => inchesText(x)).join(" × ");
+  const size = (...v: ReadonlyArray<number>) => v.map(inchesText).join(" × ");
   /** Both sizes are known and are not the same, whichever way round. */
   const differs = (a: readonly [number, number], b: readonly [number, number]) => {
     const [aw, al, bw, bl] = [...a, ...b].map(sixteenths) as [number, number, number, number];
-    if (Math.min(aw, al, bw, bl) <= 0) return false;
-    return !((aw === bw && al === bl) || (aw === bl && al === bw));
+    const same = (aw === bw && al === bl) || (aw === bl && al === bw);
+    return Math.min(aw, al, bw, bl) > 0 && !same;
   };
   let next: BoxesInputs = was;
 
@@ -626,13 +607,11 @@ export const costingAsItemIs = (
           sheetW: sheet[0],
           sheetL: sheet[1],
           up,
-          ...(facts.sheetFromStock ? { stock: true as const } : {}),
+          ...(facts.sheetFromStock ? { stock: true } : {}),
         },
         ...more,
       ],
-      ...(BOX_STYLES[type].padSheet
-        ? { padSheet: { ...next.padSheet, mode: "manual" as const } }
-        : {}),
+      ...(BOX_STYLES[type].padSheet ? { padSheet: { ...next.padSheet, mode: "manual" } } : {}),
     };
   }
 
@@ -644,15 +623,14 @@ export const costingAsItemIs = (
       .filter((key) => was.machines[key])
       .map(codeOf),
   );
-  const added = Object.keys(routeMachines(type, facts, rows)).filter((key) => {
-    const code = codeOf(key);
-    return code !== null && !has.has(code);
-  });
+  const added = Object.keys(routeMachines(type, facts, rows)).filter(
+    (key) => !has.has(codeOf(key)),
+  );
   if (added.length > 0) {
     changes.push(
       `steps + ${added.map((k) => rows.find((r) => r.key === k)?.label ?? k).join(", ")}`,
     );
-    const cutter = added.find((k) => k === "rotary" || k === "jumbo" || k === "flatbed");
+    const cutter = type === "diecut" && DIE_CUTTER_KEYS.find((k) => added.includes(k));
     next = {
       ...next,
       machines: startingMachines(
@@ -660,13 +638,11 @@ export const costingAsItemIs = (
         Object.fromEntries(added.map((key) => [key, true])),
         facts.printed,
       ),
-      ...(type === "diecut" && (cutter === "rotary" || cutter === "jumbo" || cutter === "flatbed")
-        ? { dcMachine: cutter }
-        : {}),
+      ...(cutter ? { dcMachine: cutter } : {}),
     };
   }
   return changes.length === 0
-    ? { inputs: costed, notes: [] }
+    ? asCosted
     : {
         inputs: engine.normalize(next, ctx),
         notes: [
