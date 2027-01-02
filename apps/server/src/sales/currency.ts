@@ -22,6 +22,12 @@ export interface SaleCurrency {
 
 export const HOME: SaleCurrency = { code: HOME_CURRENCY, rate: null };
 
+/** What an order, or a line read with its order, is priced in. */
+export const currencyOf = (order: {
+  readonly currencyCode: string;
+  readonly exchangeRate: number | null;
+}): SaleCurrency => ({ code: order.currencyCode, rate: order.exchangeRate });
+
 /** True when prices in Canadian dollars must be converted to price in `currency`. */
 export const isForeign = (
   currency: SaleCurrency | undefined,

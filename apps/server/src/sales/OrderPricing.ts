@@ -12,10 +12,11 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { atOnce } from "../shared/atOnce.ts";
 import { raisedFromSql } from "../shared/PriceToCome.ts";
+import { rowsOf } from "../shared/rows.ts";
 import { amountIn, isForeign, piecePriceIn, type SaleCurrency } from "./currency.ts";
 
 /** A price as it stood on a date (`price_on`), and the price row it came from. */
-const PricedRow = Schema.Struct({
+const pricedRow = {
   price: Schema.Number,
   increaseId: Schema.NullOr(Schema.Int),
   increaseName: Schema.NullOr(Schema.String),
@@ -43,18 +44,18 @@ const PricedRow = Schema.Struct({
    * paid once, not a price agreed for every quantity.
    */
   startedByOrder: Schema.Boolean,
-});
-export type PricedRow = typeof PricedRow.Type;
-const decodePriced = Schema.decodeUnknownEffect(Schema.Array(PricedRow));
+};
+const readPriced = rowsOf(pricedRow);
+type PricedRow = Effect.Success<ReturnType<typeof readPriced>>[number];
 
-const MinimumRow = Schema.Struct({
+const readMinimums = rowsOf({
   quantity: Schema.Number,
   minOrderValue: Schema.NullOr(Schema.Number),
 });
-const decodeMinimums = Schema.decodeUnknownEffect(Schema.Array(MinimumRow));
-const decodeNumbers = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ value: Schema.NullOr(Schema.Number) })),
-);
+const readNumbers = rowsOf({ value: Schema.NullOr(Schema.Number) });
+/** The one number a query answers, as `value`; null for none. */
+const numberOf = <E, R>(query: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
+  Effect.map(readNumbers(query), ([row]) => row?.value ?? null);
 
 /** How a line is priced: the price, where it came from and the increase it carries. */
 export interface LinePricing {
@@ -88,6 +89,7 @@ export const manualPrice = (price: number): LinePricing => ({
 
 /** Which of an item's breaks to look for, against a quantity. */
 type BreakMatch = "exact" | "atOrBelow" | "above";
+type BandMatch = "at" | "above" | "started";
 
 const roundTo = (n: number, decimals: number) => Math.round(n * 10 ** decimals) / 10 ** decimals;
 
@@ -125,32 +127,39 @@ const inCurrency = (row: PricedRow, currency: SaleCurrency | undefined): PricedR
   };
 };
 
-/** A break or band (per piece) as a line's price per its unit. */
+/** A break or band (per piece) as the line's price per its unit, in its currency. */
 const pricedFrom = (
-  row: PricedRow,
+  onFile: PricedRow | undefined,
   source: "break" | "band",
   per: number,
-  quantity: number,
-): PriceOnFile => ({
-  price: toUnitPrice(row.price, per, quantity),
-  source,
-  increaseId: row.increaseId,
-  beforePrice:
-    row.increaseId === null || row.beforePrice === null
-      ? null
-      : toUnitPrice(row.beforePrice, per, quantity),
-  toCome:
-    row.currentFrom === null || row.current === row.price
-      ? null
-      : { price: toUnitPrice(row.current, per, quantity), from: row.currentFrom as IsoDate },
-  row,
-});
+  { quantity, currency }: PriceQuery,
+): PriceOnFile | null => {
+  const row = onFile && inCurrency(onFile, currency);
+  if (!row) return null;
+  return {
+    price: toUnitPrice(row.price, per, quantity),
+    source,
+    increaseId: row.increaseId,
+    beforePrice:
+      row.increaseId === null || row.beforePrice === null
+        ? null
+        : toUnitPrice(row.beforePrice, per, quantity),
+    toCome:
+      row.currentFrom === null || row.current === row.price
+        ? null
+        : { price: toUnitPrice(row.current, per, quantity), from: row.currentFrom as IsoDate },
+    row,
+  };
+};
 
-/** A minimum order value a line was taken below, and who accepted that. */
-export interface AcceptedMinimum {
-  readonly minOrderValue: number;
-  readonly acceptedBy: string;
-}
+/** What break or band `b` was at on `d.on_date` (`PricedRow`), by its `price_on` key. */
+const PRICED_COLUMNS = (target: "spec_break" | "customer_band", key: string, sub: string) => `
+  p.price::float8 AS price, p.increase_id AS "increaseId",
+  (SELECT name FROM price_increases WHERE id = p.increase_id) AS "increaseName",
+  p.before_price::float8 AS "beforePrice", b.price_each::float8 AS current,
+  ${raisedFromSql(target, key, sub, "d.on_date")} AS "currentFrom", ${key} AS key, ${sub} AS sub`;
+const PRICED_ON = (target: "spec_break" | "customer_band", key: string, sub: string) =>
+  `CROSS JOIN LATERAL price_on('${target}', ${key}, ${sub}, b.price_each, d.on_date) p`;
 
 /** Whose price, for how many, and as of when. */
 export interface PriceQuery {
@@ -192,55 +201,43 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
 
-    const first = (rows: ReadonlyArray<PricedRow>) => rows[0] ?? null;
-
     /** How many one price covers (`unit_per`); an unknown unit counts as each. */
     const perValue = (priceUnitCode: string) =>
       sql`SELECT unit_per(${priceUnitCode})::float8 AS value`.pipe(
-        Effect.flatMap(decodeNumbers),
-        Effect.map((rows) => rows[0]?.value ?? 1),
-        Effect.orDie,
+        numberOf,
+        Effect.map((per) => per ?? 1),
       );
 
-    const breakAt = (
-      specVersionId: number,
-      quantity: number,
-      asOf: string | null,
+    // Each of these prices the line at the break or band of `at` pieces: its own quantity, or all
+    // the order takes. A lot price is still the line's own quantity's.
+    const breakPrice = Effect.fn("OrderPricing.breakPrice")(function* (
+      query: PriceQuery,
+      per: number,
+      at: number,
       match: BreakMatch,
-    ) =>
-      sql`
-          SELECT p.price::float8 AS price, p.increase_id AS "increaseId",
-                 (SELECT name FROM price_increases WHERE id = p.increase_id) AS "increaseName",
-                 p.before_price::float8 AS "beforePrice", b.price_each::float8 AS current,
-                 ${sql.literal(raisedFromSql("spec_break", "b.spec_version_id", "b.seq", "d.on_date"))}
-                   AS "currentFrom",
-                 b.spec_version_id AS key, b.seq AS sub, b.quantity::float8 AS "fromQuantity",
+    ) {
+      if (query.specVersionId === null) return null;
+      const [row] = yield* sql`
+          SELECT ${sql.literal(PRICED_COLUMNS("spec_break", "b.spec_version_id", "b.seq"))},
+                 b.quantity::float8 AS "fromQuantity",
                  NULL::int AS "addressId", NULL::int AS "addressNumber", NULL AS "addressName",
                  'CAD' AS "currencyCode", false AS "startedByOrder"
           FROM spec_qty_breaks b
-          CROSS JOIN (SELECT coalesce(${asOf}::date, current_date) AS on_date) d
-          CROSS JOIN LATERAL price_on('spec_break', b.spec_version_id, b.seq, b.price_each,
-                                      d.on_date) p
-          WHERE b.spec_version_id = ${specVersionId} AND b.price_each IS NOT NULL
+          CROSS JOIN (SELECT coalesce(${query.asOf}::date, current_date) AS on_date) d
+          ${sql.literal(PRICED_ON("spec_break", "b.spec_version_id", "b.seq"))}
+          WHERE b.spec_version_id = ${query.specVersionId} AND b.price_each IS NOT NULL
             AND p.price > 0
-            AND ${
-              match === "exact"
-                ? sql`b.quantity = ${quantity}`
-                : match === "atOrBelow"
-                  ? sql`b.quantity <= ${quantity}`
-                  : sql`b.quantity > ${quantity}`
-            }
-          ORDER BY ${match === "above" ? sql`b.quantity` : sql`b.quantity DESC`}, b.seq LIMIT 1
-        `.pipe(Effect.flatMap(decodePriced), Effect.map(first), Effect.orDie);
+            AND b.quantity ${sql.literal({ exact: "=", atOrBelow: "<=", above: ">" }[match])} ${at}
+          ORDER BY b.quantity ${sql.literal(match === "above" ? "" : "DESC")}, b.seq LIMIT 1
+        `.pipe(readPriced);
+      return pricedFrom(row, "break", per, query);
+    });
 
     /**
-     * The band `query.quantity` falls in, or the first one past it (`above`), of the lists
-     * staff have set; `started` looks in the one the item's first order started instead.
+     * The band `at` falls in, or the first one past it (`above`), of the lists staff have set;
+     * `started` looks in the one the item's first order started instead.
      */
-    const band = (
-      query: PriceQuery & { readonly partId: number },
-      which: "at" | "above" | "started" = "at",
-    ) => {
+    const band = (query: PriceQuery, at: number, which: BandMatch) => {
       const above = which === "above";
       // The customer's list in the sale's currency first. In another currency, else a
       // Canadian dollar one (converted); a Canadian dollar sale (or one at no rate, from
@@ -248,55 +245,38 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
       const foreign = isForeign(query.currency) ? query.currency.code : null;
       const own = query.currency?.code ?? null;
       return sql`
-          SELECT p.price::float8 AS price, p.increase_id AS "increaseId",
-                 (SELECT name FROM price_increases WHERE id = p.increase_id) AS "increaseName",
-                 p.before_price::float8 AS "beforePrice", b.price_each::float8 AS current,
-                 ${sql.literal(raisedFromSql("customer_band", "cp.id", "b.from_qty", "d.on_date"))}
-                   AS "currentFrom",
-                 cp.id AS key, b.from_qty AS sub, b.from_qty::float8 AS "fromQuantity",
+          SELECT ${sql.literal(PRICED_COLUMNS("customer_band", "cp.id", "b.from_qty"))},
+                 b.from_qty::float8 AS "fromQuantity",
                  da.id AS "addressId", da.number AS "addressNumber", da.name AS "addressName",
                  cp.currency_code AS "currencyCode", cp.started_by_order AS "startedByOrder"
           FROM customer_prices cp
           JOIN customer_price_bands b ON b.customer_price_id = cp.id
           LEFT JOIN delivery_addresses da ON da.id = cp.delivery_address_id
           CROSS JOIN (SELECT coalesce(${query.asOf}::date, current_date) AS on_date) d
-          CROSS JOIN LATERAL price_on('customer_band', cp.id, b.from_qty, b.price_each,
-                                      d.on_date) p
+          ${sql.literal(PRICED_ON("customer_band", "cp.id", "b.from_qty"))}
           WHERE cp.customer_code = ${query.customerCode} AND cp.part_id = ${query.partId}
             AND cp.live AND cp.started_by_order = ${which === "started"}
             AND (cp.delivery_address_id IS NULL
                  OR cp.delivery_address_id = ${query.deliveryAddressId}::int)
-            AND ${above ? sql`b.from_qty > ${query.quantity}` : sql`b.from_qty <= ${query.quantity}`}
+            AND b.from_qty ${sql.literal(above ? ">" : "<=")} ${at}
             AND p.price > 0
             ${foreign === null ? sql`` : sql`AND cp.currency_code IN (${foreign}, 'CAD')`}
           ORDER BY cp.delivery_address_id IS NULL,
                    ${own === null ? sql`` : sql`cp.currency_code <> ${own},`}
-                   ${above ? sql`b.from_qty` : sql`b.from_qty DESC`}, cp.id
+                   b.from_qty ${sql.literal(above ? "" : "DESC")}, cp.id
           LIMIT 1
-        `.pipe(Effect.flatMap(decodePriced), Effect.map(first), Effect.orDie);
+        `.pipe(readPriced);
     };
-
-    // Each prices the line at the break or band of `at` pieces: its own quantity, or all the
-    // order takes. A lot price is still the line's own quantity's.
-    const bandPrice = (
+    const bandPrice = Effect.fn("OrderPricing.bandPrice")(function* (
       query: PriceQuery,
       per: number,
       at: number,
-      which: "at" | "above" | "started" = "at",
-    ) =>
-      query.partId === null
-        ? Effect.succeed(null)
-        : band({ ...query, quantity: at, partId: query.partId }, which).pipe(
-            Effect.map((row) => (row && inCurrency(row, query.currency)) ?? null),
-            Effect.map((row) => row && pricedFrom(row, "band", per, query.quantity)),
-          );
-    const breakPrice = (query: PriceQuery, per: number, at: number, match: BreakMatch) =>
-      query.specVersionId === null
-        ? Effect.succeed(null)
-        : breakAt(query.specVersionId, at, query.asOf, match).pipe(
-            Effect.map((row) => (row && inCurrency(row, query.currency)) ?? null),
-            Effect.map((row) => row && pricedFrom(row, "break", per, query.quantity)),
-          );
+      which: BandMatch = "at",
+    ) {
+      if (query.partId === null) return null;
+      const [row] = yield* band(query, at, which);
+      return pricedFrom(row, "band", per, query);
+    });
 
     /**
      * A foreign-currency account's own list in that currency, priced; null for a Canadian
@@ -308,12 +288,9 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
       per: number,
       at: number,
     ) {
-      const currency = query.currency;
-      if (!isForeign(currency) || query.partId === null) return null;
-      const own = yield* band({ ...query, quantity: at, partId: query.partId });
-      return own !== null && own.currencyCode === currency.code
-        ? pricedFrom(own, "band", per, query.quantity)
-        : null;
+      if (!isForeign(query.currency) || query.partId === null) return null;
+      const [own] = yield* band(query, at, "at");
+      return own?.currencyCode === query.currency.code ? pricedFrom(own, "band", per, query) : null;
     });
 
     /** The quantities that may price a line: all the order takes of the item, then its own. */
@@ -332,8 +309,9 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
     /**
      * When no break is quoted for `at` pieces and no list staff set covers them: the break
      * below, else the first break or band past them, whichever starts nearer (of two the same,
-     * the break). An item with no break takes its first order's price, whatever the quantity.
-     * With `quotedOnly` only that last one. Null when the item has no price.
+     * the break). An item with no break takes its first order's price, whatever the quantity:
+     * with one, that would put what one order paid on every other quantity. With `quotedOnly`
+     * only that last one.
      */
     const nearest = Effect.fn("OrderPricing.nearest")(function* (
       query: PriceQuery,
@@ -355,16 +333,11 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
 
     /**
      * The price: the spec's break quoted for exactly the quantity, else the customer's band,
-     * from the deliver-to list of the delivery address if it has one that applies, else from
-     * the default list (go-live questionnaire Q2 and S6, 2026-12-14). When neither prices the
-     * quantity, the nearest price on file: the highest break below it, else (below the first
-     * break) the first break's or band's, whose `row.fromQuantity` is then above the quantity
-     * (docs/departures.md, "A quantity between or below the breaks takes the nearest price").
-     * The list a first order started, unless staff have set it since, prices a line only when
-     * the item has no break: it would put what one order paid on every other quantity.
-     * Null only when the item has no price at all; a $0 break or band counts as none, so a price
-     * nobody filled in is never proposed. Per the query's price unit; the row keeps the price
-     * per piece.
+     * from the delivery address's list if one applies, else the default list (go-live
+     * questionnaire Q2 and S6). When neither prices the quantity, the `nearest` price on file,
+     * whose `row.fromQuantity` may be above it (docs/departures.md, "A quantity between or below
+     * the breaks takes the nearest price"). Null only when the item has no price at all; a $0
+     * break or band counts as none, so a price nobody filled in is never proposed.
      *
      * The quantity is `orderQuantity`. The line's own prices it when it is cheaper: sharing the
      * order never costs a line its own break.
@@ -372,8 +345,9 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
     const price = Effect.fn("OrderPricing.price")(function* (query: PriceQuery) {
       const per = yield* perValue(query.priceUnitCode);
       const quantities = quantitiesOf(query);
-      const priced = yield* Effect.forEach(quantities, (at) =>
-        Effect.gen(function* () {
+      const priced = yield* Effect.forEach(
+        quantities,
+        Effect.fnUntraced(function* (at) {
           return (
             (yield* ownListPrice(query, per, at)) ??
             (yield* breakPrice(query, per, at, "exact")) ??
@@ -436,20 +410,22 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
       return { price, source, increaseId, beforePrice, toCome, row: null } satisfies LinePricing;
     });
 
+    /** Sorts breaks by the one a quantity falls in: the highest at or below it, else the smallest. */
+    const closestTo = (quantity: number) =>
+      sql`(quantity <= ${quantity}) DESC,
+          CASE WHEN quantity <= ${quantity} THEN -quantity ELSE quantity END`;
+
     /**
-     * The minimum order value of the break a quantity falls in: the highest at or below it,
-     * else the smallest (go-live questionnaire Q6), in the sale's currency (a break's own is
+     * The minimum order value of the break a quantity falls in (go-live questionnaire Q6), in the sale's currency (a break's own is
      * in Canadian dollars). Null when that break has none.
      */
     const minimum = (specVersionId: number, quantity: number, currency: SaleCurrency) =>
       sql`
           SELECT quantity::float8 AS quantity, min_order_value::float8 AS "minOrderValue"
           FROM spec_qty_breaks WHERE spec_version_id = ${specVersionId}
-          ORDER BY (quantity <= ${quantity}) DESC,
-                   CASE WHEN quantity <= ${quantity} THEN -quantity ELSE quantity END
-          LIMIT 1
+          ORDER BY ${closestTo(quantity)} LIMIT 1
         `.pipe(
-        Effect.flatMap(decodeMinimums),
+        readMinimums,
         Effect.map(([row]) =>
           !row || row.minOrderValue === null
             ? null
@@ -458,7 +434,6 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
                 minOrderValue: amountIn(row.minOrderValue, currency),
               },
         ),
-        Effect.orDie,
       );
 
     /**
@@ -475,17 +450,17 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
           SELECT round(priced_value(${quantity}::numeric, ${price}::numeric, ${priceUnitCode})
                        * ${orderQuantity}::numeric / nullif(${quantity}::numeric, 0), 2)::float8 AS value
         `.pipe(
-        Effect.flatMap(decodeNumbers),
-        Effect.map((rows) => rows[0]?.value ?? 0),
-        Effect.orDie,
+        numberOf,
+        Effect.map((worth) => worth ?? 0),
       );
 
     /**
      * Refuses a line worth less than the minimum order value, unless `accept`; then returns
-     * the minimum and who accepted it, to keep on the line. Null when the line meets it.
+     * the minimum and who accepted it, to keep on the line. Null when the line meets it, and
+     * for a part without a spec.
      */
     const checkMinimum = Effect.fn("OrderPricing.checkMinimum")(function* (line: {
-      readonly specVersionId: number;
+      readonly specVersionId: number | null;
       readonly quantity: number;
       readonly orderQuantity?: number;
       readonly price: number;
@@ -493,6 +468,7 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
       readonly currency: SaleCurrency;
       readonly accept: boolean;
     }) {
+      if (line.specVersionId === null) return null;
       const together = line.orderQuantity ?? line.quantity;
       const found = yield* minimum(line.specVersionId, together, line.currency);
       if (!found) return null;
@@ -509,6 +485,12 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
       return { minOrderValue: found.minOrderValue, acceptedBy: yield* actorId };
     });
 
+    /** `checkMinimum` for a line someone has accepted already. */
+    const acceptedMinimum = (line: Omit<Parameters<typeof checkMinimum>[0], "accept">) =>
+      checkMinimum({ ...line, accept: true }).pipe(
+        Effect.catchTag("BelowMinimumOrderValue", Effect.die),
+      );
+
     /**
      * Cost per each at a quantity, in Canadian dollars: the spec's costed break at or below
      * it, else the smallest above it. Null when the spec has no costed break.
@@ -517,14 +499,8 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
       sql`
           SELECT (total_cost_per_1000 / 1000)::float8 AS value FROM spec_qty_breaks
           WHERE spec_version_id = ${specVersionId} AND total_cost_per_1000 IS NOT NULL
-          ORDER BY (quantity <= ${quantity}) DESC,
-                   CASE WHEN quantity <= ${quantity} THEN -quantity ELSE quantity END
-          LIMIT 1
-        `.pipe(
-        Effect.flatMap(decodeNumbers),
-        Effect.map((rows) => rows[0]?.value ?? null),
-        Effect.orDie,
-      );
+          ORDER BY ${closestTo(quantity)} LIMIT 1
+        `.pipe(numberOf);
 
     /**
      * A line's price per its unit as the price per piece a price list holds. A price on file
@@ -545,6 +521,7 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
       given,
       minimum,
       checkMinimum,
+      acceptedMinimum,
       value,
       piecePrice,
       cost,
