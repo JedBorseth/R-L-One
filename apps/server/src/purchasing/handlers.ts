@@ -1,10 +1,4 @@
-import {
-  BackToBackOrder,
-  CurrentUser,
-  Forbidden,
-  type IsoDate,
-  PurchasingRpcs,
-} from "@rl-one/domain";
+import { BackToBackOrder, CurrentUser, type IsoDate, PurchasingRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -30,6 +24,7 @@ import {
   blankPurchasablePart,
   blankSummary,
   blankSupplierPartPrice,
+  needs,
   orderFor,
   visibleOrder,
   visibleOrders,
@@ -52,7 +47,6 @@ export const PurchasingServices = Layer.mergeAll(
   Layer.provide(QuoteRepo.layer.pipe(Layer.provide(QuotingSetupRepo.layer))),
 );
 
-/** The order book's filters for old board orders nothing needs (`listStaleBoardOrderLines`). */
 const staleBoardOrders = (input: {
   readonly orderedBefore: IsoDate;
   readonly customerFrom?: string;
@@ -64,7 +58,6 @@ const staleBoardOrders = (input: {
   sortBy: "ordered" as const,
 });
 
-/** Back-to-back orders enter a sales order too, through order entry. */
 const BackToBackLive = BackToBackOrders.layer.pipe(
   Layer.provide(OrderEntryLive),
   Layer.provide(Layer.merge(SalesOrderLive, CallOffRepo.layer)),
@@ -92,27 +85,16 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
         offsetPage(repo.listPurchaseOrderLines, input).pipe(withCosts(eachRowOf(blankBookLine))),
       setPurchaseOrderLineAcknowledged: (input) =>
         repo.setLineAcknowledged(input).pipe(withCosts(blankBookLine)),
-      // An expected value is a cost: only staff who can see costs may enter one.
       setPurchaseOrderLineExpectedValue: (input) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          if (!user.can("costs.view")) return yield* new Forbidden({ permission: "costs.view" });
-          return yield* repo.setLineExpectedValue(input);
-        }),
+        Effect.andThen(needs("costs.view"), () => repo.setLineExpectedValue(input)),
       getPurchaseOrder: ({ poNo }) => repo.getPurchaseOrder(poNo).pipe(visibleOrder),
       createPurchaseOrder: (input) =>
         ask(null, repo.createPurchaseOrder(input), (po) => [po.poNo]).pipe(visibleOrder),
       updatePurchaseOrder: (input) => repo.updatePurchaseOrder(input).pipe(visibleOrder),
-      // A charge is a cost: only staff who can see costs may enter one.
       setPurchaseOrderCharges: ({ poNo, charges, opened }) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          if (!user.can("costs.view")) return yield* new Forbidden({ permission: "costs.view" });
-          return orderFor(
-            user,
-            yield* ask(poNo, repo.setPurchaseOrderCharges(poNo, charges, opened), () => [poNo]),
-          );
-        }),
+        Effect.andThen(needs("costs.view"), () =>
+          ask(poNo, repo.setPurchaseOrderCharges(poNo, charges, opened), () => [poNo]),
+        ).pipe(visibleOrder),
       addPurchaseOrderLine: ({ poNo, line }) =>
         ask(poNo, repo.addPurchaseOrderLine(poNo, line), () => [poNo]).pipe(withCosts(blankLine)),
       updatePurchaseOrderLine: (input) =>
@@ -134,7 +116,7 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
           if (received === "cancel_receipts" && !(yield* CurrentUser).can("goods.receive")) {
             const order = yield* repo.getPurchaseOrder(poNo);
             if (order.receipts.some((r) => r.cancelledAt === null && !r.directToCustomer)) {
-              return yield* new Forbidden({ permission: "goods.receive" });
+              yield* needs("goods.receive");
             }
           }
           return yield* repo.cancelPurchaseOrder(poNo, received);
@@ -167,25 +149,21 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
       deleteSupplierPartPrice: ({ id }) => partPrices.remove(id),
       // Goods receipts carry quantities only.
       receiveGoods: (input) =>
-        Effect.gen(function* () {
-          // Without `goods.receive`, only what the supplier delivered to the customer: no stock.
-          if (input.directToCustomer !== true && !(yield* CurrentUser).can("goods.receive")) {
-            return yield* new Forbidden({ permission: "goods.receive" });
-          }
-          return yield* repo.receiveGoods(input);
-        }),
+        // Without `goods.receive`, only what the supplier delivered to the customer: no stock.
+        Effect.andThen(input.directToCustomer ? Effect.void : needs("goods.receive"), () =>
+          repo.receiveGoods(input),
+        ),
       receiveSupplierDelivery: (input) => repo.receiveSupplierDelivery(input),
       // The sales order it makes needs order entry's permission as well.
       enterBackToBackOrder: (input) =>
         Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          if (!user.can("orders.edit")) return yield* new Forbidden({ permission: "orders.edit" });
+          yield* needs("orders.edit");
           const made = yield* ask(null, backToBack.enter(input), (order) => [
             order.purchaseOrder.poNo,
           ]);
           return new BackToBackOrder({
             ...made,
-            purchaseOrder: orderFor(user, made.purchaseOrder),
+            purchaseOrder: orderFor(yield* CurrentUser, made.purchaseOrder),
           });
         }),
       listGoodsReceipts: (input) => repo.listGoodsReceipts(input),
@@ -197,9 +175,7 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
           // Without `goods.receive`, only what it may record: goods the customer has.
           if (!(yield* CurrentUser).can("goods.receive")) {
             const receipt = yield* repo.getGoodsReceipt(input.grnNo);
-            if (!receipt.directToCustomer) {
-              return yield* new Forbidden({ permission: "goods.receive" });
-            }
+            if (!receipt.directToCustomer) yield* needs("goods.receive");
           }
           return yield* repo.cancelGoodsReceipt(input);
         }),

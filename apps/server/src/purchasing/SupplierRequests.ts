@@ -1,13 +1,11 @@
 import {
   Code,
-  type IsoDate,
   inchesText,
   MAX_REQUEST_SUPPLIERS,
-  type PurchaseOrderSendMethod,
   SupplierRequest,
   type SupplierRequestBreakInput,
   type SupplierRequestItemInput,
-  type SupplierRequestStatus,
+  type SupplierRequestRpcs,
   type ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -15,15 +13,18 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { columnsOf } from "../customers/sqlHelpers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { runAfterCommit } from "../shared/afterCommit.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import type { Payloads } from "./payload.ts";
 import { SupplierRequestNotices } from "./SupplierRequestNotices.ts";
+import { given } from "./sqlParts.ts";
 
-const decodeRequests = Schema.decodeUnknownEffect(Schema.Array(SupplierRequest));
+const readRequests = rowsAs(SupplierRequest);
 const readSpecs = rowsOf({ id: Schema.Int, description: Schema.String });
 const readGrades = rowsOf({ grade: Schema.String });
 const readSuppliers = rowsOf({ code: Schema.String, inactive: Schema.Boolean });
@@ -34,38 +35,7 @@ const readState = rowsOf({
   seqs: Schema.Array(Schema.Int),
 });
 
-export interface ListSupplierRequestsInput {
-  readonly supplierCode?: string;
-  readonly specNo?: string;
-  readonly quoteNo?: number;
-  readonly groupNo?: number;
-  readonly status?: SupplierRequestStatus;
-  readonly includeClosed?: boolean;
-}
-
-export interface CreateSupplierRequestInput {
-  readonly supplierCode: string;
-  readonly otherSuppliers?: ReadonlyArray<string>;
-  readonly specNo?: string;
-  readonly description?: string;
-  readonly notes?: string;
-  readonly replyBy?: IsoDate;
-  readonly quoteNo?: number;
-  readonly breaks?: ReadonlyArray<SupplierRequestBreakInput>;
-  readonly items?: ReadonlyArray<SupplierRequestItemInput>;
-}
-
-export interface UpdateSupplierRequestInput {
-  readonly requestNo: number;
-  readonly description?: string;
-  readonly notes?: string;
-  readonly replyBy?: IsoDate | null;
-  readonly breaks?: ReadonlyArray<SupplierRequestBreakInput>;
-  readonly items?: ReadonlyArray<SupplierRequestItemInput>;
-  readonly otherDrafts?: boolean;
-}
-
-/** A kit list line checked against the specs: what goes in the table. */
+type Sent = Payloads<typeof SupplierRequestRpcs>;
 interface ResolvedItem {
   readonly specId: number | null;
   readonly description: string;
@@ -86,10 +56,9 @@ const STATUS = `(CASE WHEN r.cancelled_at IS NOT NULL THEN 'cancelled'
                       WHEN r.sent_at IS NOT NULL THEN 'sent' ELSE 'draft' END)`;
 
 /**
- * Supplier quote requests (domain SupplierRequest.ts; OrderlineBOX PCKt001dq, its kit list
- * PCKt001dk, and PCKp023): asking a supplier to price one or more items at some quantities,
- * recording how the request went and the prices that came back. The request row keeps its
- * first item's spec and description, so a request reads the same with one item or several.
+ * Supplier quote requests (domain SupplierRequest.ts; OrderlineBOX PCKt001dq, PCKt001dk, PCKp023).
+ * The request row keeps its first item's spec and description, so a request reads the same with one
+ * item or several.
  */
 export class SupplierRequests extends Context.Service<SupplierRequests>()(
   "rl-one/purchasing/SupplierRequests",
@@ -149,50 +118,32 @@ export class SupplierRequests extends Context.Service<SupplierRequests>()(
         LEFT JOIN specs sp ON sp.id = r.spec_id
         LEFT JOIN quotes q ON q.id = r.quote_id
       `;
-      const decode = (rows: ReadonlyArray<unknown>) =>
-        decodeRequests(
-          rows.map((row) => {
-            const r = row as Record<string, unknown>;
-            const json = (value: unknown) =>
-              typeof value === "string" ? JSON.parse(value) : value;
-            return { ...r, items: json(r.items), breaks: json(r.breaks) };
-          }),
-        ).pipe(Effect.orDie);
 
       const list = Effect.fn("SupplierRequests.list")(function* (
-        input: ListSupplierRequestsInput & PageBounds,
+        input: Sent["listSupplierRequests"] & PageBounds,
       ) {
-        const where = [
-          ...(input.supplierCode ? [sql`r.supplier_code = ${input.supplierCode}`] : []),
-          ...(input.specNo
-            ? [
-                sql`EXISTS (SELECT 1 FROM supplier_request_items i JOIN specs x ON x.id = i.spec_id
-                            WHERE i.request_no = r.request_no AND x.item_no = ${input.specNo})`,
-              ]
-            : []),
-          ...(input.quoteNo ? [sql`q.quote_no = ${input.quoteNo}`] : []),
-          ...(input.groupNo
-            ? [sql`(r.group_no = ${input.groupNo} OR r.request_no = ${input.groupNo})`]
-            : []),
-          ...(input.status ? [sql`${sql.literal(STATUS)} = ${input.status}`] : []),
-          ...(input.includeClosed || input.status
-            ? []
-            : [sql`r.cancelled_at IS NULL AND r.replied_on IS NULL`]),
-        ];
-        const rows = yield* sql`
+        const where = given(
+          input.supplierCode && sql`r.supplier_code = ${input.supplierCode}`,
+          input.specNo &&
+            sql`EXISTS (SELECT 1 FROM supplier_request_items i JOIN specs x ON x.id = i.spec_id
+                        WHERE i.request_no = r.request_no AND x.item_no = ${input.specNo})`,
+          input.quoteNo && sql`q.quote_no = ${input.quoteNo}`,
+          input.groupNo && sql`(r.group_no = ${input.groupNo} OR r.request_no = ${input.groupNo})`,
+          input.status && sql`${sql.literal(STATUS)} = ${input.status}`,
+          !input.includeClosed &&
+            !input.status &&
+            sql`r.cancelled_at IS NULL AND r.replied_on IS NULL`,
+        );
+        return yield* sql`
           ${select} WHERE ${sql.and(where)} ORDER BY r.request_no DESC
           LIMIT ${input.limit ?? 500} OFFSET ${input.offset ?? 0}
-        `.pipe(Effect.orDie);
-        return yield* decode(rows);
+        `.pipe(readRequests);
       });
-
       const get = Effect.fn("SupplierRequests.get")(function* (requestNo: number) {
-        const rows = yield* sql`${select} WHERE r.request_no = ${requestNo}`.pipe(Effect.orDie);
-        const [request] = yield* decode(rows);
-        if (!request) {
-          return yield* notFound("SupplierRequest", requestNo);
-        }
-        return request;
+        const [request] = yield* sql`${select} WHERE r.request_no = ${requestNo}`.pipe(
+          readRequests,
+        );
+        return request ?? (yield* notFound("SupplierRequest", requestNo));
       });
 
       /** Locks a request and says where it stands. */
@@ -205,15 +156,20 @@ export class SupplierRequests extends Context.Service<SupplierRequests>()(
                        WHERE b.request_no = r.request_no ORDER BY b.seq) AS seqs
           FROM supplier_requests r WHERE r.request_no = ${requestNo} FOR UPDATE
         `.pipe(readState);
-        if (!row) {
-          return yield* notFound("SupplierRequest", requestNo);
-        }
-        return row;
+        return row ?? (yield* notFound("SupplierRequest", requestNo));
       });
       const refuse = (requestNo: number, message: string) =>
         invalidState("SupplierRequest", requestNo, message);
 
-      /** Checks each item's spec and says what it is; the description defaults to the spec's. */
+      const checkUnits = Effect.fn("SupplierRequests.checkUnits")(function* (
+        breaks: ReadonlyArray<SupplierRequestBreakInput>,
+      ) {
+        for (const b of breaks) {
+          yield* references.check("unitCode", "unit", b.unitCode ?? "EAC");
+          yield* references.check("priceUnitCode", "unit", b.priceUnitCode);
+        }
+      });
+
       const resolveItems = Effect.fn("SupplierRequests.resolveItems")(function* (
         items: ReadonlyArray<SupplierRequestItemInput>,
       ) {
@@ -238,9 +194,7 @@ export class SupplierRequests extends Context.Service<SupplierRequests>()(
             const [material] = yield* sql`
               SELECT grade FROM materials WHERE id = ${board.materialId}
             `.pipe(readGrades);
-            if (!material) {
-              return yield* notFound("Material", board.materialId);
-            }
+            if (!material) return yield* notFound("Material", board.materialId);
             boardText = `${material.grade} sheets, ${inchesText(board.width16ths / 16)}″ × ${inchesText(board.length16ths / 16)}″`;
           }
           const description = (item.description ?? "").trim() || spec?.description || boardText;
@@ -251,15 +205,11 @@ export class SupplierRequests extends Context.Service<SupplierRequests>()(
                 : `Say what item ${index + 1} is: an item number or a description`,
             );
           }
-          for (const b of item.breaks) {
-            yield* references.check("unitCode", "unit", b.unitCode ?? "EAC");
-            yield* references.check("priceUnitCode", "unit", b.priceUnitCode);
-          }
+          yield* checkUnits(item.breaks);
           resolved.push({
             specId: spec?.id ?? null,
             description,
             board: board ?? null,
-            // Board is bought per MSF, however many sheets are asked for.
             breaks: item.breaks.map((b) =>
               board && b.priceUnitCode === undefined && b.unitCode === undefined
                 ? { ...b, priceUnitCode: BOARD_PRICE_UNIT }
@@ -270,17 +220,29 @@ export class SupplierRequests extends Context.Service<SupplierRequests>()(
         return resolved;
       });
 
-      /** Replaces a request's kit list and quantities; the request row keeps the first item. */
+      /** Adds an item's quantities, numbered on from `after`. */
+      const insertBreaks = Effect.fn("SupplierRequests.insertBreaks")(function* (
+        requestNo: number,
+        itemSeq: number,
+        breaks: ReadonlyArray<SupplierRequestBreakInput>,
+        after = 0,
+      ) {
+        for (const [index, b] of breaks.entries()) {
+          yield* sql`
+            INSERT INTO supplier_request_breaks
+              (request_no, seq, item_seq, quantity, unit_code, price_unit_code)
+            VALUES (${requestNo}, ${after + index + 1}, ${itemSeq}, ${b.quantity},
+                    ${b.unitCode ?? "EAC"}, ${priceUnitOf(b)})
+          `;
+        }
+      });
+
       const writeItems = Effect.fn("SupplierRequests.writeItems")(function* (
         requestNo: number,
         items: ReadonlyArray<ResolvedItem>,
       ) {
-        yield* sql`DELETE FROM supplier_request_breaks WHERE request_no = ${requestNo}`.pipe(
-          Effect.orDie,
-        );
-        yield* sql`DELETE FROM supplier_request_items WHERE request_no = ${requestNo}`.pipe(
-          Effect.orDie,
-        );
+        yield* sql`DELETE FROM supplier_request_breaks WHERE request_no = ${requestNo}`;
+        yield* sql`DELETE FROM supplier_request_items WHERE request_no = ${requestNo}`;
         let seq = 0;
         for (const [index, item] of items.entries()) {
           yield* sql`
@@ -293,63 +255,43 @@ export class SupplierRequests extends Context.Service<SupplierRequests>()(
               width_16ths: item.board?.width16ths ?? null,
               length_16ths: item.board?.length16ths ?? null,
             })}
-          `.pipe(Effect.orDie);
-          for (const b of item.breaks) {
-            seq += 1;
-            yield* sql`
-              INSERT INTO supplier_request_breaks
-                (request_no, seq, item_seq, quantity, unit_code, price_unit_code)
-              VALUES (${requestNo}, ${seq}, ${index + 1}, ${b.quantity}, ${b.unitCode ?? "EAC"},
-                      ${priceUnitOf(b)})
-            `.pipe(Effect.orDie);
-          }
+          `;
+          yield* insertBreaks(requestNo, index + 1, item.breaks, seq);
+          seq += item.breaks.length;
         }
         const first = items[0]!;
         yield* sql`
           UPDATE supplier_requests SET spec_id = ${first.specId}, description = ${first.description}
           WHERE request_no = ${requestNo}
-        `.pipe(Effect.orDie);
+        `;
       });
 
       /** One item given as `specNo`, `description` and `breaks`, or a kit list as `items`. */
-      const itemsOf = (input: {
-        readonly specNo?: string;
-        readonly description?: string;
-        readonly breaks?: ReadonlyArray<SupplierRequestBreakInput>;
-        readonly items?: ReadonlyArray<SupplierRequestItemInput>;
-      }): Effect.Effect<ReadonlyArray<SupplierRequestItemInput>, ValidationFailed> => {
-        if (input.items !== undefined) {
-          if (
-            input.specNo !== undefined ||
-            input.description !== undefined ||
-            input.breaks !== undefined
-          ) {
-            return Effect.fail(
-              invalid("Give the items to price, or one item's quantities, not both"),
-            );
-          }
-          return Effect.succeed(input.items);
+      const itemsOf = ({
+        specNo,
+        description,
+        breaks,
+        items,
+      }: Sent["createSupplierRequest"]): Effect.Effect<
+        ReadonlyArray<SupplierRequestItemInput>,
+        ValidationFailed
+      > => {
+        if (items !== undefined) {
+          return (specNo ?? description ?? breaks) === undefined
+            ? Effect.succeed(items)
+            : Effect.fail(invalid("Give the items to price, or one item's quantities, not both"));
         }
-        if (input.breaks === undefined) {
-          return Effect.fail(invalid("Enter at least one quantity"));
-        }
-        return Effect.succeed([
-          {
-            ...(input.specNo !== undefined ? { specNo: input.specNo } : {}),
-            ...(input.description !== undefined ? { description: input.description } : {}),
-            breaks: input.breaks,
-          },
-        ]);
+        return breaks === undefined
+          ? Effect.fail(invalid("Enter at least one quantity"))
+          : Effect.succeed([
+              { ...(specNo && { specNo }), ...(description && { description }), breaks },
+            ]);
       };
-
-      /** Every supplier is there, still bought from, and named once. */
       const checkSuppliers = Effect.fn("SupplierRequests.checkSuppliers")(function* (
         codes: ReadonlyArray<string>,
       ) {
         const twice = codes.find((code, i) => codes.indexOf(code) !== i);
-        if (twice !== undefined) {
-          return yield* invalid(`Supplier ${twice} is named twice`);
-        }
+        if (twice !== undefined) return yield* invalid(`Supplier ${twice} is named twice`);
         const known = yield* sql`
           SELECT code, inactive FROM suppliers WHERE code IN ${sql.in(codes)}
         `.pipe(readSuppliers);
@@ -366,49 +308,40 @@ export class SupplierRequests extends Context.Service<SupplierRequests>()(
         }
       });
 
-      const insertRequest = Effect.fn("SupplierRequests.insertRequest")(function* (
-        row: Record<string, unknown>,
-        items: ReadonlyArray<ResolvedItem>,
+      /** A draft for each, in the same group. */
+      const askOthers = Effect.fn("SupplierRequests.askOthers")(function* (
+        requestNo: number,
+        supplierCodes: ReadonlyArray<string>,
       ) {
-        const [made] = yield* sql`
-          INSERT INTO supplier_requests ${sql.insert(row)} RETURNING request_no AS "requestNo"
-        `.pipe(readRequestNos);
-        yield* writeItems(made!.requestNo, items);
-        return made!.requestNo;
-      });
-
-      /** Asks more suppliers for the same things: a draft for each, in the same group. */
-      const askOthers = Effect.fn("SupplierRequests.askOthers")(
-        function* (requestNo: number, supplierCodes: ReadonlyArray<string>) {
-          // The whole group, so two people adding to it don't ask a supplier twice.
-          const from = yield* get(requestNo);
-          const groupNo = from.groupNo ?? requestNo;
-          yield* lock(groupNo);
-          if (from.status === "cancelled") {
-            return yield* refuse(requestNo, `Request ${requestNo} is cancelled`);
-          }
-          yield* checkSuppliers(supplierCodes);
-          const asked = yield* list({ groupNo, includeClosed: true });
-          const again = asked.find(
-            (r) => r.status !== "cancelled" && supplierCodes.includes(r.supplierCode),
+        // The whole group, so two people adding to it don't ask a supplier twice.
+        const from = yield* get(requestNo);
+        const groupNo = from.groupNo ?? requestNo;
+        yield* lock(groupNo);
+        if (from.status === "cancelled") {
+          return yield* refuse(requestNo, `Request ${requestNo} is cancelled`);
+        }
+        yield* checkSuppliers(supplierCodes);
+        const asked = yield* list({ groupNo, includeClosed: true });
+        const again = asked.find(
+          (r) => r.status !== "cancelled" && supplierCodes.includes(r.supplierCode),
+        );
+        if (again) {
+          return yield* invalid(
+            `${again.supplierName} has already been asked, on request ${again.requestNo}`,
           );
-          if (again) {
-            return yield* invalid(
-              `${again.supplierName} has already been asked, on request ${again.requestNo}`,
-            );
-          }
-          const open = asked.filter((r) => r.status !== "cancelled").length;
-          if (open + supplierCodes.length > MAX_REQUEST_SUPPLIERS) {
-            return yield* invalid(
-              `At most ${MAX_REQUEST_SUPPLIERS} suppliers can be asked for the same prices`,
-            );
-          }
-          yield* sql`
+        }
+        const open = asked.filter((r) => r.status !== "cancelled").length;
+        if (open + supplierCodes.length > MAX_REQUEST_SUPPLIERS) {
+          return yield* invalid(
+            `At most ${MAX_REQUEST_SUPPLIERS} suppliers can be asked for the same prices`,
+          );
+        }
+        yield* sql`
             UPDATE supplier_requests SET group_no = ${groupNo} WHERE request_no = ${groupNo}
-          `.pipe(Effect.orDie);
-          const made: Array<SupplierRequest> = [];
-          for (const supplierCode of supplierCodes) {
-            const [row] = yield* sql`
+          `;
+        const made: Array<SupplierRequest> = [];
+        for (const supplierCode of supplierCodes) {
+          const [row] = yield* sql`
               INSERT INTO supplier_requests
                 (supplier_code, spec_id, description, notes, reply_by, quote_id, created_by, group_no)
               SELECT ${supplierCode}, spec_id, description, notes,
@@ -417,75 +350,67 @@ export class SupplierRequests extends Context.Service<SupplierRequests>()(
               FROM supplier_requests WHERE request_no = ${requestNo}
               RETURNING request_no AS "requestNo"
             `.pipe(readRequestNos);
-            yield* sql`
+          yield* sql`
               INSERT INTO supplier_request_items
                 (request_no, seq, spec_id, description, material_id, width_16ths, length_16ths)
               SELECT ${row!.requestNo}, seq, spec_id, description, material_id, width_16ths,
                      length_16ths
               FROM supplier_request_items WHERE request_no = ${requestNo}
-            `.pipe(Effect.orDie);
-            yield* sql`
+            `;
+          yield* sql`
               INSERT INTO supplier_request_breaks
                 (request_no, seq, item_seq, quantity, unit_code, price_unit_code)
               SELECT ${row!.requestNo}, seq, item_seq, quantity, unit_code, price_unit_code
               FROM supplier_request_breaks WHERE request_no = ${requestNo}
-            `.pipe(Effect.orDie);
-            made.push(yield* get(row!.requestNo).pipe(Effect.orDie));
-          }
-          return made;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+            `;
+          made.push(yield* get(row!.requestNo).pipe(Effect.orDie));
+        }
+        return made;
+      }, atomic(sql));
 
-      const create = Effect.fn("SupplierRequests.create")(
-        function* (input: CreateSupplierRequestInput) {
-          const suppliers = [input.supplierCode, ...(input.otherSuppliers ?? [])];
-          yield* checkSuppliers(suppliers);
-          const { quoteNo } = input;
-          const [quote] =
-            quoteNo === undefined
-              ? []
-              : yield* sql`SELECT id FROM quotes WHERE quote_no = ${quoteNo}`.pipe(
-                  Effect.flatMap(
-                    Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int }))),
-                  ),
-                  Effect.orDie,
-                );
-          if (quoteNo !== undefined && !quote) {
-            return yield* notFound("Quote", quoteNo);
-          }
-          const items = yield* resolveItems(yield* itemsOf(input));
-          const made: Array<number> = [];
-          for (const supplierCode of suppliers) {
-            const requestNo = yield* insertRequest(
-              {
-                supplier_code: supplierCode,
-                spec_id: items[0]!.specId,
-                description: items[0]!.description,
-                notes: (input.notes ?? "").trim(),
-                reply_by: input.replyBy ?? null,
-                quote_id: quote?.id ?? null,
-                created_by: yield* actorId,
-              },
-              items,
-            );
-            made.push(requestNo);
-          }
-          if (suppliers.length > 1) {
-            yield* sql`
+      const create = Effect.fn("SupplierRequests.create")(function* (
+        input: Sent["createSupplierRequest"],
+      ) {
+        const suppliers = [input.supplierCode, ...(input.otherSuppliers ?? [])];
+        yield* checkSuppliers(suppliers);
+        const { quoteNo } = input;
+        const [quote] =
+          quoteNo === undefined
+            ? []
+            : yield* sql`SELECT id FROM quotes WHERE quote_no = ${quoteNo}`.pipe(
+                rowsOf({ id: Schema.Int }),
+              );
+        if (quoteNo !== undefined && !quote) {
+          return yield* notFound("Quote", quoteNo);
+        }
+        const items = yield* resolveItems(yield* itemsOf(input));
+        const made: Array<number> = [];
+        for (const supplierCode of suppliers) {
+          const [row] = yield* sql`
+            INSERT INTO supplier_requests ${sql.insert({
+              supplier_code: supplierCode,
+              spec_id: items[0]!.specId,
+              description: items[0]!.description,
+              notes: (input.notes ?? "").trim(),
+              reply_by: input.replyBy ?? null,
+              quote_id: quote?.id ?? null,
+              created_by: yield* actorId,
+            })} RETURNING request_no AS "requestNo"
+          `.pipe(readRequestNos);
+          yield* writeItems(row!.requestNo, items);
+          made.push(row!.requestNo);
+        }
+        if (suppliers.length > 1) {
+          yield* sql`
               UPDATE supplier_requests SET group_no = ${made[0]!}
               WHERE request_no IN ${sql.in(made)}
-            `.pipe(Effect.orDie);
-          }
-          return yield* get(made[0]!).pipe(Effect.orDie);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+            `;
+        }
+        return yield* get(made[0]!).pipe(Effect.orDie);
+      }, atomic(sql));
 
       const updateOne = Effect.fn("SupplierRequests.updateOne")(function* (
-        input: Omit<UpdateSupplierRequestInput, "otherDrafts">,
+        input: Sent["updateSupplierRequest"],
       ) {
         const state = yield* lock(input.requestNo);
         if (state.status !== "draft") {
@@ -506,14 +431,12 @@ export class SupplierRequests extends Context.Service<SupplierRequests>()(
         if (input.description !== undefined && input.description.trim() === "") {
           return yield* invalid("Say what the supplier is to price");
         }
-        const patch: Record<string, unknown> = {};
-        if (input.notes !== undefined) patch.notes = input.notes.trim();
-        if (input.replyBy !== undefined) patch.reply_by = input.replyBy;
+        const patch = columnsOf({ notes: input.notes?.trim(), replyBy: input.replyBy });
         if (Object.keys(patch).length > 0) {
           yield* sql`
               UPDATE supplier_requests SET ${sql.update(patch)}
               WHERE request_no = ${input.requestNo}
-            `.pipe(Effect.orDie);
+            `;
         }
         if (input.items !== undefined) {
           yield* writeItems(input.requestNo, yield* resolveItems(input.items));
@@ -524,78 +447,53 @@ export class SupplierRequests extends Context.Service<SupplierRequests>()(
           yield* sql`
               UPDATE supplier_request_items SET description = ${description}
               WHERE request_no = ${input.requestNo} AND seq = 1
-            `.pipe(Effect.orDie);
+            `;
           yield* sql`
               UPDATE supplier_requests SET description = ${description}
               WHERE request_no = ${input.requestNo}
-            `.pipe(Effect.orDie);
+            `;
         }
         if (input.breaks !== undefined) {
-          for (const b of input.breaks) {
-            yield* references.check("unitCode", "unit", b.unitCode ?? "EAC");
-            yield* references.check("priceUnitCode", "unit", b.priceUnitCode);
-          }
-          yield* sql`DELETE FROM supplier_request_breaks WHERE request_no = ${input.requestNo}`.pipe(
-            Effect.orDie,
-          );
-          for (const [index, b] of input.breaks.entries()) {
-            yield* sql`
-                INSERT INTO supplier_request_breaks
-                  (request_no, seq, item_seq, quantity, unit_code, price_unit_code)
-                VALUES (${input.requestNo}, ${index + 1}, 1, ${b.quantity}, ${b.unitCode ?? "EAC"},
-                        ${priceUnitOf(b)})
-              `.pipe(Effect.orDie);
-          }
+          yield* checkUnits(input.breaks);
+          yield* sql`DELETE FROM supplier_request_breaks WHERE request_no = ${input.requestNo}`;
+          yield* insertBreaks(input.requestNo, 1, input.breaks);
         }
         return yield* get(input.requestNo).pipe(Effect.orDie);
       });
 
-      const update = Effect.fn("SupplierRequests.update")(
-        function* ({ otherDrafts, ...input }: UpdateSupplierRequestInput) {
-          const saved = yield* updateOne(input);
-          if (otherDrafts && saved.groupNo !== null) {
-            const drafts = yield* list({ groupNo: saved.groupNo, status: "draft" });
-            for (const draft of drafts) {
-              if (draft.requestNo !== input.requestNo) {
-                yield* updateOne({ ...input, requestNo: draft.requestNo });
-              }
+      const update = Effect.fn("SupplierRequests.update")(function* (
+        input: Sent["updateSupplierRequest"],
+      ) {
+        const saved = yield* updateOne(input);
+        if (input.otherDrafts && saved.groupNo !== null) {
+          const drafts = yield* list({ groupNo: saved.groupNo, status: "draft" });
+          for (const draft of drafts) {
+            if (draft.requestNo !== input.requestNo) {
+              yield* updateOne({ ...input, requestNo: draft.requestNo });
             }
           }
-          return saved;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+        }
+        return saved;
+      }, atomic(sql));
 
-      const recordSent = Effect.fn("SupplierRequests.recordSent")(
-        function* (input: {
-          readonly requestNo: number;
-          readonly method: PurchaseOrderSendMethod;
-          readonly sentTo?: string;
-        }) {
-          const state = yield* lock(input.requestNo);
-          if (state.status === "cancelled" || state.status === "replied") {
-            return yield* refuse(input.requestNo, `Request ${input.requestNo} is ${state.status}`);
-          }
-          yield* sql`
+      const recordSent = Effect.fn("SupplierRequests.recordSent")(function* (
+        input: Sent["recordSupplierRequestSent"],
+      ) {
+        const state = yield* lock(input.requestNo);
+        if (state.status === "cancelled" || state.status === "replied") {
+          return yield* refuse(input.requestNo, `Request ${input.requestNo} is ${state.status}`);
+        }
+        yield* sql`
             UPDATE supplier_requests
             SET sent_at = now(), sent_by = ${yield* actorId}, sent_method = ${input.method},
                 sent_to = ${input.sentTo?.trim() ?? ""}
             WHERE request_no = ${input.requestNo}
-          `.pipe(Effect.orDie);
-          return yield* get(input.requestNo).pipe(Effect.orDie);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `;
+        return yield* get(input.requestNo).pipe(Effect.orDie);
+      }, atomic(sql));
 
       const recordReply = Effect.fn("SupplierRequests.recordReply")(
-        function* (input: {
-          readonly requestNo: number;
-          readonly repliedOn?: IsoDate;
-          readonly prices: ReadonlyArray<{ readonly seq: number; readonly price: number }>;
-          readonly note?: string;
-        }) {
+        function* (input: Sent["recordSupplierRequestReply"]) {
           const state = yield* lock(input.requestNo);
           if (state.status === "cancelled") {
             return yield* refuse(input.requestNo, `Request ${input.requestNo} is cancelled`);
@@ -612,42 +510,37 @@ export class SupplierRequests extends Context.Service<SupplierRequests>()(
             UPDATE supplier_request_breaks SET price = NULL
             WHERE request_no = ${input.requestNo}
               AND seq NOT IN ${sql.in(input.prices.map((p) => p.seq))}
-          `.pipe(Effect.orDie);
+          `;
           for (const p of input.prices) {
             yield* sql`
               UPDATE supplier_request_breaks SET price = ${p.price}
               WHERE request_no = ${input.requestNo} AND seq = ${p.seq}
-            `.pipe(Effect.orDie);
+            `;
           }
           yield* sql`
             UPDATE supplier_requests
             SET replied_on = coalesce(${input.repliedOn ?? null}::date, current_date),
                 reply_note = ${input.note?.trim() ?? ""}
             WHERE request_no = ${input.requestNo}
-          `.pipe(Effect.orDie);
+          `;
           // Correcting a price is no news.
           if (state.status !== "replied") yield* notices.replied(input.requestNo);
           return yield* get(input.requestNo).pipe(Effect.orDie);
         },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
+        atomic(sql),
         runAfterCommit,
       );
 
-      const cancel = Effect.fn("SupplierRequests.cancel")(
-        function* (requestNo: number) {
-          const state = yield* lock(requestNo);
-          if (state.status === "cancelled") {
-            return yield* refuse(requestNo, `Request ${requestNo} is already cancelled`);
-          }
-          yield* sql`
+      const cancel = Effect.fn("SupplierRequests.cancel")(function* (requestNo: number) {
+        const state = yield* lock(requestNo);
+        if (state.status === "cancelled") {
+          return yield* refuse(requestNo, `Request ${requestNo} is already cancelled`);
+        }
+        yield* sql`
             UPDATE supplier_requests SET cancelled_at = now() WHERE request_no = ${requestNo}
-          `.pipe(Effect.orDie);
-          return yield* get(requestNo).pipe(Effect.orDie);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `;
+        return yield* get(requestNo).pipe(Effect.orDie);
+      }, atomic(sql));
 
       return {
         list,

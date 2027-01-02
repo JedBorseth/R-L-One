@@ -1,42 +1,25 @@
-import { PurchasablePart, SupplierPartPrice } from "@rl-one/domain";
+import { PurchasablePart, type PurchasingRpcs, SupplierPartPrice } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { partFound } from "../customers/sqlHelpers.ts";
+import { columnsOf, pageOf, partFound } from "../customers/sqlHelpers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import { References } from "../shared/References.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
+import type { Payloads } from "./payload.ts";
+import { given, requireRecord } from "./sqlParts.ts";
 
 const readPurchasable = rowsAs(PurchasablePart);
-const decodePrices = Schema.decodeUnknownEffect(Schema.Array(SupplierPartPrice));
+const readPrices = rowsAs(SupplierPartPrice);
 const readIds = rowsOf({ id: Schema.Int });
 const readUnits = rowsOf({ unitCode: Schema.String });
 
-type Page = { readonly limit?: number; readonly offset?: number };
-const pageOf = (input: Page, fallback = 100) => ({
-  limit: Math.min(input.limit ?? fallback, 500),
-  offset: input.offset ?? 0,
-});
-
-export interface UpsertSupplierPartPriceInput {
-  readonly supplierCode: string;
-  readonly partId: number;
-  readonly price: number;
-  readonly unitCode?: string;
-  readonly packSize?: number | null;
-  readonly supplierRef?: string;
-  readonly opened?: Readonly<Record<string, unknown>>;
-}
-
-/**
- * Bought-in products (finished parts whose spec version is bought in to receive to stock, and
- * stocked "Other" parts: tape, wrap and the like) and what each supplier charges for them. A stocked-product PO line defaults its price,
- * unit, pack size and supplier ref from here.
- */
+type Sent = Payloads<typeof PurchasingRpcs>;
+/** What each supplier charges for a bought-in product: what a stocked-product PO line starts from. */
 export class SupplierPartPrices extends Context.Service<SupplierPartPrices>()(
   "rl-one/purchasing/SupplierPartPrices",
   {
@@ -65,18 +48,13 @@ export class SupplierPartPrices extends Context.Service<SupplierPartPrices>()(
         JOIN parts p ON p.id = spp.part_id
       `;
 
-      const ensureSupplier = Effect.fn("SupplierPartPrices.ensureSupplier")(function* (
-        code: string,
-      ) {
-        const rows = yield* sql`SELECT code FROM suppliers WHERE code = ${code}`.pipe(Effect.orDie);
-        if (rows.length === 0) return yield* notFound("Supplier", code);
-      });
-
+      const requireSupplier = (code: string) =>
+        requireRecord(sql, "Supplier", ["suppliers", "code"], code);
       const purchasable = Effect.fn("SupplierPartPrices.purchasable")(function* (
-        input: { readonly supplierCode: string; readonly search?: string } & Page,
+        input: Sent["listPurchasableParts"],
       ) {
-        yield* ensureSupplier(input.supplierCode);
-        const { limit, offset } = pageOf(input, 50);
+        yield* requireSupplier(input.supplierCode);
+        const { limit, offset } = pageOf({ limit: 50, ...input });
         const search = input.search?.trim();
         return yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", p.description,
@@ -97,41 +75,35 @@ export class SupplierPartPrices extends Context.Service<SupplierPartPrices>()(
       });
 
       const list = Effect.fn("SupplierPartPrices.list")(function* (
-        input: { readonly supplierCode?: string; readonly partId?: number } & Page,
+        input: Sent["listSupplierPartPrices"],
       ) {
         const { limit, offset } = pageOf(input);
-        const where = [
-          ...(input.supplierCode ? [sql`spp.supplier_code = ${input.supplierCode}`] : []),
-          ...(input.partId !== undefined ? [sql`spp.part_id = ${input.partId}`] : []),
-        ];
+        const where = given(
+          input.supplierCode && sql`spp.supplier_code = ${input.supplierCode}`,
+          input.partId !== undefined && sql`spp.part_id = ${input.partId}`,
+        );
         return yield* sql`
           ${selectPrice} WHERE ${sql.and(where)}
           ORDER BY p.part_no, spp.supplier_code LIMIT ${limit} OFFSET ${offset}
-        `.pipe(Effect.flatMap(decodePrices), Effect.orDie);
+        `.pipe(readPrices);
       });
 
       const findPrice = (id: number) =>
         sql`${selectPrice} WHERE spp.id = ${id}`.pipe(
-          Effect.flatMap(decodePrices),
+          readPrices,
           Effect.map((rows) => rows[0]),
-          Effect.orDie,
         );
 
       const upsert = Effect.fn("SupplierPartPrices.upsert")(function* (
-        input: UpsertSupplierPartPriceInput,
+        input: Sent["upsertSupplierPartPrice"],
       ) {
-        yield* ensureSupplier(input.supplierCode);
+        yield* requireSupplier(input.supplierCode);
         const [part] = yield* sql`
           SELECT p.unit_code AS "unitCode" ${boughtInFrom}
           WHERE ${boughtInWhere} AND p.id = ${input.partId}
         `.pipe(readUnits);
         if (!part) {
-          const exists = yield* sql`SELECT id FROM parts WHERE id = ${input.partId}`.pipe(
-            Effect.orDie,
-          );
-          if (exists.length === 0) {
-            return yield* notFound("Part", input.partId);
-          }
+          yield* requireRecord(sql, "Part", ["parts", "id"], input.partId);
           return yield* invalid(
             "Only bought-in products (bought in to receive to stock) and other stocked parts take a supplier price",
           );
@@ -148,18 +120,15 @@ export class SupplierPartPrices extends Context.Service<SupplierPartPrices>()(
         }
         const unitCode = input.unitCode ?? part.unitCode;
         yield* references.check("unitCode", "unit", unitCode);
-        const row = {
-          supplier_code: input.supplierCode,
-          part_id: input.partId,
+        const changes = {
           price: input.price,
           unit_code: unitCode,
           updated_by: yield* actorId,
-          ...(input.packSize === undefined ? {} : { pack_size: input.packSize }),
-          ...(input.supplierRef === undefined ? {} : { supplier_ref: input.supplierRef.trim() }),
+          ...columnsOf({ packSize: input.packSize, supplierRef: input.supplierRef?.trim() }),
         };
-        const { supplier_code: _s, part_id: _p, ...changes } = row;
         const [saved] = yield* sql`
-          INSERT INTO supplier_part_prices ${sql.insert(row)}
+          INSERT INTO supplier_part_prices
+            ${sql.insert({ supplier_code: input.supplierCode, part_id: input.partId, ...changes })}
           ON CONFLICT (supplier_code, part_id)
           DO UPDATE SET ${sql.update(changes)}, updated_at = now()
           RETURNING id
