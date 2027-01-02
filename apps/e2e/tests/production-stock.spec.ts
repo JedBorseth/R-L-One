@@ -1,32 +1,17 @@
-import type { APIRequestContext, Page } from "@playwright/test";
-import { businessDaysFromToday, businessToday } from "./dates.ts";
-import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
-import { newJob, testCode } from "./print-helpers.ts";
-import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import { expect, test } from "./fixtures.ts";
+import { boardJob, jobOf, jobToBook, openJob, openOnJob, palletLines, planToday } from "./jobs.ts";
+import { newJob } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 import { choose, isRefused, openDialog, press, rowWith, says } from "./screen.ts";
+import { openOnTablet } from "./tablet.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
-const getJob = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
-
-/** An operator to book with. */
-async function operator(rpc: Rpc, code: string) {
-  const operatorCode = `ZZOP${code.slice(-4)}`;
-  const name = `ZZ Operator ${code}`;
-  await addCode(rpc, "operator", operatorCode, name);
-  return { operatorCode, name };
-}
-
-async function openJob(page: Page, woNo: number) {
-  await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
-}
-
 test("scrolls, searches and filters the job list on the server", async ({ page, rpc }) => {
   const { code, woNo } = await newJob(rpc);
-  const { partId } = await getJob(rpc, woNo);
+  const { partId } = await jobOf(rpc, woNo);
   // 51 jobs for stock of the same part: with the order's job, more than loads at a time.
   const stockJobs: Array<number> = [];
   for (let batch = 0; batch < 51; batch += 17) {
@@ -75,15 +60,13 @@ test("lists a finished job to book to stock, prompts for it, and books uneven pa
   rpc,
 }) => {
   // An order for 1,000 whose spec puts 250 on a pallet.
-  const { code, woNo } = await newJob(rpc);
-  const { name } = await operator(rpc, code);
+  const { code, woNo, operator } = await jobToBook(rpc);
   await openJob(page, woNo);
 
   // Booking the whole quantity on the last step finishes the job and asks for its stock in
   // the same dialog; 0 leaves it to be booked later.
-  await page.getByRole("button", { name: "Book production" }).first().click();
-  const book = page.getByRole("dialog");
-  await choose(book, "Operator", name);
+  const book = await openOnJob(page, "Book production");
+  await choose(book, "Operator", operator);
   await book.getByRole("spinbutton", { name: "Good" }).fill("1000");
   const toStock = book.getByRole("spinbutton", { name: "Quantity to stock" });
   await expect(toStock).toHaveValue("1000");
@@ -105,10 +88,7 @@ test("lists a finished job to book to stock, prompts for it, and books uneven pa
   // make them what they really are.
   const stock = page.getByRole("dialog");
   await stock.getByRole("spinbutton", { name: "Quantity" }).fill("600");
-  const pallets = (line: number) =>
-    stock.getByRole("spinbutton", { name: `No. pallets, line ${line}`, exact: true });
-  const each = (line: number) =>
-    stock.getByRole("spinbutton", { name: `Qty per pallet, line ${line}`, exact: true });
+  const { pallets, each } = palletLines(stock);
   await expect(pallets(1)).toHaveValue("2");
   await expect(each(1)).toHaveValue("250");
   await expect(pallets(2)).toHaveValue("1");
@@ -126,15 +106,14 @@ test("lists a finished job to book to stock, prompts for it, and books uneven pa
   await closeWith(stock, "Book to stock");
   await expect(waiting).toContainText("400 made");
 
-  const job = await getJob(rpc, woNo);
+  const job = await jobOf(rpc, woNo);
   expect(job.pallets.map((p) => p.producedQty)).toEqual([250, 250, 90, 10]);
 });
 
 test("asks why before booking more to stock than the job made", async ({ page, rpc }) => {
   const { woNo } = await newJob(rpc);
   await openJob(page, woNo);
-  await page.getByRole("button", { name: "Book to stock" }).first().click();
-  const stock = page.getByRole("dialog");
+  const stock = await openOnJob(page, "Book to stock");
   await stock.getByRole("spinbutton", { name: "Quantity" }).fill("500");
   await says(stock.getByRole("status"), "Nothing has been booked off the last machine yet.");
   await isRefused(stock, "Book to stock", "Say why this stock is going in.");
@@ -142,7 +121,7 @@ test("asks why before booking more to stock than the job made", async ({ page, r
   await closeWith(stock, "Book to stock");
   const received = page.getByRole("table").filter({ hasText: "Reason given" });
   await expect(received).toContainText("ZZ counted on the floor");
-  const [receipt] = (await getJob(rpc, woNo)).receipts;
+  const [receipt] = (await jobOf(rpc, woNo)).receipts;
   expect(receipt).toMatchObject({ quantity: 500, reason: "ZZ counted on the floor" });
 });
 
@@ -151,7 +130,7 @@ test("reverses an untouched stock receipt, and refuses one whose pallet has move
   rpc,
 }) => {
   const { woNo } = await newJob(rpc);
-  const { partId } = await getJob(rpc, woNo);
+  const { partId } = await jobOf(rpc, woNo);
   await rpc.bookToStock({ woNo, quantity: 100, reason: "ZZ test" });
   const moved = await rpc.bookToStock({ woNo, quantity: 200, reason: "ZZ test" });
   // Ten off the second receipt's pallet: it is no longer as the receipt left it.
@@ -178,13 +157,13 @@ test("reverses an untouched stock receipt, and refuses one whose pallet has move
   await expect(reverse.getByRole("alert")).toContainText(
     `Pallet ${moved.palletIds[0]} has been moved, split, allocated, adjusted or counted`,
   );
-  const job = await getJob(rpc, woNo);
+  const job = await jobOf(rpc, woNo);
   expect(job.receipts.map((r) => r.quantity).sort((a, b) => a - b)).toEqual([-100, 100, 200]);
 });
 
 test("raises a job for stock from Production", async ({ page, rpc }) => {
   const { woNo } = await newJob(rpc);
-  const { partNo } = await getJob(rpc, woNo);
+  const { partNo } = await jobOf(rpc, woNo);
   await page.goto("/production");
   // The job list renders in the browser only: once its row count shows, React has hydrated.
   await expect(page.getByTestId("list-count")).toBeVisible();
@@ -200,89 +179,25 @@ test("raises a job for stock from Production", async ({ page, rpc }) => {
   await expect(page.getByRole("main")).toContainText("Stock job");
   await page.getByRole("tab", { name: "Notes, 1" }).click();
   await expect(page.getByText("ZZ top up the shelf")).toBeVisible();
-  const job = await getJob(rpc, stockWoNo);
+  const job = await jobOf(rpc, stockWoNo);
   expect(job).toMatchObject({ partNo, status: "open" });
 });
 
 test.describe("at the tablet", () => {
   test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true });
 
-  /** Plans an operation for today, or the machine's last working day before it. */
-  async function planToday(request: APIRequestContext, operationId: number) {
-    const today = businessToday();
-    for (let back = 0; back < 10; back++) {
-      const day = new Date(`${today}T00:00:00Z`);
-      day.setUTCDate(day.getUTCDate() - back);
-      const operations = await rpcOf(request).planOperation({
-        operationId,
-        plannedOn: day.toISOString().slice(0, 10),
-      });
-      const plannedOn = operations.find((o) => o.id === operationId)?.plannedOn;
-      if (plannedOn && plannedOn <= today) return;
-    }
-    throw new Error("the machine has no working day to plan on");
-  }
-
-  /**
-   * An order for 100 of a spec cut from a stock sheet, 60 to a pallet, planned on a made-up
-   * machine today; a pallet of 300 sheets in stock; and an operator.
-   */
-  async function boardJob(request: APIRequestContext) {
-    const code = testCode();
-    const material = await rpcOf(request).createMaterial({
-      grade: `${code}B`,
-      description: "ZZ e2e tablet board",
-    });
-    const sheet = await rpcOf(request).createPart({
-      kind: "board",
-      materialId: material.id,
-      deckle16ths: 480,
-      chop16ths: 960,
-      sheetCost: 1.25,
-    });
-    const pallet = await rpcOf(request).adjustStock({
-      confirmSharedStock: true,
-      partId: sheet.id,
-      quantityDelta: 300,
-      reasonText: "ZZ e2e board",
-    });
-    await rpcOf(request).createCustomer({ code, name: `ZZ Tablet ${code}` });
-    const spec = await rpcOf(request).createSpec({
-      customerCode: code,
-      description: "ZZ tablet carton",
-      ...CARTON,
-      stockBoardPartId: sheet.id,
-      palletQty: 60,
-    });
-    await priceAndApprove(rpcOf(request), spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-    const { woNo } = await orderItem(rpcOf(request), spec.specNo, 100, { price: 1.5, dueIn: 10 });
-    const machineCode = `ZZ${code.slice(-4)}`;
-    await rpcOf(request).createMachine({ code: machineCode, description: "ZZ tablet press" });
-    const operation = await rpcOf(request).addJobOperation({ woNo, seq: 10, machineCode });
-    await planToday(request, operation.id);
-    const { operatorCode } = await operator(rpcOf(request), code);
-    return {
-      woNo,
-      machineCode,
-      operationId: operation.id,
-      operatorCode,
-      palletId: pallet.id,
-      sheetNo: sheet.partNo,
-    };
-  }
-
   test("issues board, books stock off a finished job and prints its labels", async ({
     page,
-    request,
     rpc,
   }) => {
     test.slow();
-    const { woNo, machineCode, operationId, operatorCode } = await boardJob(request);
+    const job = await boardJob(rpc, "ZZ Tablet", { palletQty: 60 });
+    const { woNo, machineCode, operationId, operatorCode } = job;
+    await planToday(rpc, operationId);
     await page.goto(`/floor?machine=${machineCode}`);
     // The first visit to the tablet compiles the page on a cold dev server.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
-    await page.getByRole("region", { name: "To run now" }).getByRole("button").first().click();
-    const job = page.getByRole("article", { name: `Job ${woNo}` });
+    const shown = await openOnTablet(page, woNo);
     const controls = page.getByRole("complementary", { name: "Controls" });
     await expect(controls).toContainText("Issue it here first");
 
@@ -294,7 +209,7 @@ test.describe("at the tablet", () => {
     await press(issue, "Issue", { exact: true });
     await expect(issue).toBeHidden();
     // Stock board is to be issued with 5% more (105): beyond that is over.
-    await expect(job).toContainText("100 needed + 5% = 105 sheets · 120 issued · 15 over");
+    await expect(shown).toContainText("100 needed + 5% = 105 sheets · 120 issued · 15 over");
     await expect(controls.getByRole("button", { name: "Start run" })).toBeVisible();
 
     // The run finishes the job; what is left at the machine is its stock and labels.
@@ -307,12 +222,9 @@ test.describe("at the tablet", () => {
     await expect(finished).toContainText("100 to book to stock");
     const stock = await openDialog(finished, "Book to stock");
     await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("100");
-    await expect(stock.getByRole("spinbutton", { name: "Qty per pallet, line 1" })).toHaveValue(
-      "60",
-    );
-    await expect(stock.getByRole("spinbutton", { name: "Qty per pallet, line 2" })).toHaveValue(
-      "40",
-    );
+    const { each } = palletLines(stock);
+    await expect(each(1)).toHaveValue("60");
+    await expect(each(2)).toHaveValue("40");
     // The last of the job: the close-out checks ask for a reason when something is off.
     await expect(stock.getByRole("checkbox", { name: /The last of the job/ })).toBeChecked();
     await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ checked on the floor");
@@ -321,7 +233,7 @@ test.describe("at the tablet", () => {
 
     await finished.getByRole("link", { name: "Print labels" }).click();
     await expect(page).toHaveURL(new RegExp(`/production/${woNo}/labels`));
-    expect((await getJob(rpc, woNo)).pallets.map((p) => p.producedQty)).toEqual([60, 40]);
+    expect((await jobOf(rpc, woNo)).pallets.map((p) => p.producedQty)).toEqual([60, 40]);
     // The way back is to this machine's screen, not the office's job page.
     await page.getByRole("link", { name: "Back to the machine" }).click();
     await expect(page).toHaveURL(/\/floor$/);

@@ -1,8 +1,9 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
-import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
-import { createTestMachine, newJob, printCount, stubPrint, testCode } from "./print-helpers.ts";
+import { downloadPdf, pdfSaying, prints, squashed } from "./pdf-text.ts";
+import { createTestMachine, newJob, printCount, stubPrint } from "./print-helpers.ts";
 import { choose, contains, press } from "./screen.ts";
+import { testCode } from "./test-codes.ts";
 
 test("prints a label for each pallet a job made", async ({ page, rpc }) => {
   const { code, woNo } = await newJob(rpc);
@@ -26,9 +27,16 @@ test("prints a label for each pallet a job made", async ({ page, rpc }) => {
     [612, 792],
   ]);
   const label = squashed(labels.pages[0] ?? "");
-  contains(label, squashed(`ZZ Print ${code}`), `PO-${code}`, String(woNo), "QUANTITYONPALLET250");
-  contains(label, "PALLET1of2", squashed("465 × 318 × 267 mm"));
-  expect(squashed(labels.pages[1] ?? "")).toContain("QUANTITYONPALLET150");
+  prints(
+    label,
+    `ZZ Print ${code}`,
+    `PO-${code}`,
+    String(woNo),
+    "QUANTITYONPALLET250",
+    "PALLET1of2",
+    "465 × 318 × 267 mm",
+  );
+  prints(labels.pages[1] ?? "", "QUANTITYONPALLET150");
 
   // Leave the second pallet out and print two copies of the first.
   await page.getByRole("checkbox", { name: new RegExp(`Pallet ${second}`) }).click();
@@ -68,11 +76,11 @@ test("prints blind labels without RL Packaging's logo or its own references", as
   }
   expect(blind).not.toMatch(/R&L|RL Packaging/);
   // The customer's own details and the quantity stay.
-  contains(squashed(blind), squashed(`ZZ Print ${code}`), `PO-${code}`, "QUANTITYONPALLET250");
+  prints(blind, `ZZ Print ${code}`, `PO-${code}`, "QUANTITYONPALLET250");
 
   // The choice survives a reload, so a blind run can be reprinted from its link.
   await page.reload();
-  expect(squashed(await blindText())).toContain(squashed(`ZZ Print ${code}`));
+  prints(await blindText(), `ZZ Print ${code}`);
   await press(page, "Print 1 label");
   expect(await printCount(page)).toBe(1);
 });
@@ -99,7 +107,7 @@ test("prints supplier labels, and labels with a blank address to write in", asyn
   await stubPrint(page);
   await page.goto(`/production/${woNo}/labels`);
   const before = await downloadPdf(page);
-  expect(squashed(before.text)).toContain(squashed(`ZZ Print ${code}`));
+  prints(before.text, `ZZ Print ${code}`);
   expect(before.text).not.toMatch(/\bSUPPLIER\b/);
   // The ruled line to write an address on is captioned "DELIVER TO".
   expect(before.text).not.toContain("DELIVER TO");
@@ -107,7 +115,7 @@ test("prints supplier labels, and labels with a blank address to write in", asyn
   await choose(page, "Supplier label", `PO ${po.poNo} · ZZ Supplier ${supplier}`);
   await expect(page).toHaveURL(new RegExp(`supplier=${po.poNo}`));
   const supplied = await pdfSaying(page, `SUPPLIER ZZ Supplier ${supplier}`);
-  expect(squashed(supplied.text)).toContain(`R&LPO${po.poNo}`);
+  prints(supplied.text, `R&LPO${po.poNo}`);
 
   await page.getByRole("checkbox", { name: "Blank address", exact: true }).click();
   await expect(page).toHaveURL(/blankAddress=true/);
@@ -119,7 +127,7 @@ test("prints supplier labels, and labels with a blank address to write in", asyn
   // Both options survive a reload, so the run can be reprinted from its link.
   await page.reload();
   const reloaded = await pdfSaying(page, "DELIVER TO");
-  expect(squashed(reloaded.text)).toContain(squashed(`SUPPLIER ZZ Supplier ${supplier}`));
+  prints(reloaded.text, `SUPPLIER ZZ Supplier ${supplier}`);
   await press(page, "Print 1 label");
   expect(await printCount(page)).toBe(1);
 });

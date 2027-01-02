@@ -1,3 +1,4 @@
+import { jobOf, jobOn } from "./jobs.ts";
 /**
  * A job's page laid out as the old system's Job Status screen (PCKt024): the item and customer
  * facts in two columns, then one table with material in, a row per machine step and book to
@@ -8,7 +9,6 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 import { says } from "./screen.ts";
 
 // Wide enough for every column of the job status table: a narrower screen leaves some out.
@@ -30,17 +30,9 @@ async function shortCodeMachine(rpc: Rpc) {
  * of them `onPress` when given.
  */
 async function newJob(rpc: Rpc, onPress?: string) {
-  const code = await customerNamed(rpc, "ZZ Job Status");
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ job status carton",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
   const pressCode = onPress ?? (await createTestMachine(rpc, { description: "ZZ status press" }));
+  const { code, woNo } = await jobOn(rpc, pressCode, "ZZ Job Status");
   const gluer = await createTestMachine(rpc, { description: "ZZ status gluer" });
-  await rpc.addJobOperation({ woNo, seq: 10, machineCode: pressCode });
   await rpc.addJobOperation({ woNo, seq: 20, machineCode: gluer });
   return { code, woNo, pressCode, gluer };
 }
@@ -110,7 +102,7 @@ test("keeps which step is next on a late job, on the office's smaller screens", 
   // A three-letter machine code, as the plant's are, and one of six, the longest there is.
   const jobs = [await newJob(rpc, await shortCodeMachine(rpc)), await newJob(rpc)];
   for (const { woNo } of jobs) {
-    const { operations } = await rpc.getWorksOrder({ woNo });
+    const { operations } = await jobOf(rpc, woNo);
     for (const [i, { id }] of operations.entries()) {
       await rpc.planOperation({ operationId: id, plannedOn: businessDaysFromToday(40 + i) });
     }

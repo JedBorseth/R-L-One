@@ -1,52 +1,15 @@
-import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { addCode, CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
-import { openPage, rowWith, says } from "./screen.ts";
+import { bookedJob } from "./jobs.ts";
+import { openPage, rowLinking, rowWith, says } from "./screen.ts";
 
-/**
- * A job for a ZZ customer on a made-up machine (crew 2, 1000 an hour, labour 80 an hour),
- * with one booking today: 500 good and 50 scrap (damaged by R&L) in 0.5 h setup and 0.6 h
- * run, and half an hour down for machine issues.
- */
-async function bookedLosses(rpc: Rpc) {
-  const code = await customerNamed(rpc, "ZZ Losses");
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ losses carton",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
-  const machineCode = `ZZ${code.slice(-4)}`;
-  await rpc.createMachine({
-    code: machineCode,
-    description: "ZZ losses press",
-    operators: 2,
-    runSpeed: 1000,
-    setupMinutes: 30,
-    labourRate: 80,
-  });
-  const operation = await rpc.addJobOperation({ woNo, seq: 10, machineCode });
-  const operatorCode = `ZZOP${code.slice(-4)}`;
-  await addCode(rpc, "operator", operatorCode, `ZZ Operator ${code}`);
-  await rpc.bookProduction({
-    operationId: operation.id,
-    operatorCode,
-    goodQty: 500,
+/** `bookedJob`, with 50 scrap too (damaged by R&L) and half an hour down for machine issues. */
+const bookedLosses = (rpc: Rpc) =>
+  bookedJob(rpc, "ZZ Losses", {
     scrapQty: 50,
     wasteReasonCode: "RL",
-    setupHours: 0.5,
-    runHours: 0.6,
     downHours: 0.5,
     downtimeReasonCode: "MACHINE",
   });
-  return { woNo, machineCode };
-}
-
-const jobRow = (page: Page, woNo: number) =>
-  page
-    .getByRole("row")
-    .filter({ has: page.getByRole("link", { name: String(woNo), exact: true }) });
 
 test("downtime lists down hours by reason, with their cost only for those who see costs", async ({
   page,
@@ -55,8 +18,8 @@ test("downtime lists down hours by reason, with their cost only for those who se
 }) => {
   const { woNo, machineCode } = await bookedLosses(rpc);
   await openPage(page, `/reports/downtime?machine=${machineCode}`, "Downtime");
-  await expect(jobRow(page, woNo)).toContainText("Machine issues");
-  const row = jobRow(page, woNo);
+  await expect(rowLinking(page, woNo)).toContainText("Machine issues");
+  const row = rowLinking(page, woNo);
   await expect(page.getByRole("columnheader", { name: "Customer PO" })).toBeVisible();
   await expect(row).toContainText("0.50");
   // Half an hour of a crew of 2 at 80 an hour.
@@ -66,10 +29,9 @@ test("downtime lists down hours by reason, with their cost only for those who se
   // Production planners book and plan, but see no costs.
   const planner = await pageAs(["production"]);
   await planner.goto(`/reports/downtime?machine=${machineCode}`);
-  await expect(jobRow(planner, woNo)).toContainText("0.50");
+  await expect(rowLinking(planner, woNo)).toContainText("0.50");
   await expect(planner.getByRole("columnheader", { name: "Cost" })).toHaveCount(0);
   await expect(planner.getByText("$80.00")).toHaveCount(0);
-  await planner.context().close();
 });
 
 test("waste shows each machine's scrap rate and the scrap by reason", async ({ page, rpc }) => {
@@ -78,13 +40,13 @@ test("waste shows each machine's scrap rate and the scrap by reason", async ({ p
   // 50 scrap of 550 made.
   const machine = rowWith(page.getByRole("table", { name: "Scrap by machine" }), machineCode);
   await expect(machine.first()).toContainText("9.1%");
-  await expect(jobRow(page, woNo)).toContainText("Damaged by R&L");
+  await expect(rowLinking(page, woNo)).toContainText("Damaged by R&L");
 });
 
 test("OEE by machine multiplies availability, performance and quality", async ({ page, rpc }) => {
   const { machineCode } = await bookedLosses(rpc);
   await openPage(page, `/reports/oee?machine=${machineCode}`, "OEE by machine");
-  const row = rowWith(page.getByRole("table", { name: "OEE by machine" }), "ZZ losses press");
+  const row = rowWith(page.getByRole("table", { name: "OEE by machine" }), "ZZ Losses press");
   // 550 at 1000 an hour is 0.55 h against 0.6 h run; 500 good of 550.
   await says(row, "91.7%", "90.9%");
   await expect(page.getByText(/Plant OEE/)).toBeVisible();

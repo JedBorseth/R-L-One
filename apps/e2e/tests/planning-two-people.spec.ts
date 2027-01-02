@@ -1,7 +1,8 @@
-import type { Page } from "@playwright/test";
-import { addDays, businessDaysFromToday, shownDate as shown } from "./dates.ts";
+import { addDays, mondayOf, shownDate as shown } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { createTestMachine, newJob, testCode } from "./print-helpers.ts";
+import { firstStep, jobOf } from "./jobs.ts";
+import { CATCH_UP, laneCard, laneOf, pickOnCard, plannedJob, rowOf } from "./plan-board.ts";
+import { createTestMachine, testCode } from "./print-helpers.ts";
 import { addCode } from "./records.ts";
 import { pickAction, press, rowWith } from "./screen.ts";
 
@@ -11,11 +12,6 @@ import { pickAction, press, rowWith } from "./screen.ts";
  * colleague is the same user over the API. Made-up ZZ data only.
  */
 test.use({ viewport: { width: 1440, height: 900 } });
-
-/** Without Neon Realtime a screen asks every ten seconds whether anything changed. */
-const CATCH_UP = { timeout: 30_000 };
-
-const stepOf = async (rpc: Rpc, woNo: number) => (await rpc.getWorksOrder({ woNo })).operations[0]!;
 
 /** Two machines for the same work, with setups of their own. */
 async function twoMachines(rpc: Rpc) {
@@ -36,29 +32,6 @@ async function twoMachines(rpc: Rpc) {
   return { down, spare };
 }
 
-/**
- * A job with one step, planned on `machineCode` on `on`, or the next day it is open. The day it
- * landed on is read back: other days in a test are counted from that one, a week apart, so no
- * weekend or holiday brings two of them together.
- */
-async function plannedJob(rpc: Rpc, machineCode: string, on = businessDaysFromToday(3)) {
-  const { woNo } = await newJob(rpc);
-  const { id: operationId } = await stepOf(rpc, woNo);
-  await rpc.updateJobOperation({ operationId, machineCode });
-  await rpc.planOperation({ operationId, plannedOn: on });
-  const { plannedOn } = await stepOf(rpc, woNo);
-  return { woNo, operationId, plannedOn: plannedOn! };
-}
-
-const lane = (page: Page, machineCode: string) =>
-  page.locator(`section[data-lane="${machineCode}"]`);
-
-const card = (page: Page, machineCode: string, woNo: number) =>
-  lane(page, machineCode).getByRole("button", {
-    name: `Job ${woNo} on ${machineCode}`,
-    exact: false,
-  });
-
 test("a machine down for a day: its steps move in a few clicks, what comes in stays, and Undo puts them back", async ({
   page,
   rpc,
@@ -70,7 +43,7 @@ test("a machine down for a day: its steps move in a few clicks, what comes in st
   const later = await plannedJob(rpc, down, addDays(first.plannedOn, 7));
 
   await page.goto("/planning");
-  await press(lane(page, down), `Move ${down}'s steps on ${shown(first.plannedOn)}`);
+  await press(laneOf(page, down), `Move ${down}'s steps on ${shown(first.plannedOn)}`);
   const dialog = page.getByRole("dialog", { name: "Move steps" });
   const tick = (woNo: number) => dialog.getByRole("checkbox", { name: `Tick job ${woNo} step` });
   await expect(tick(first.woNo)).toBeChecked();
@@ -87,15 +60,15 @@ test("a machine down for a day: its steps move in a few clicks, what comes in st
   await page.getByRole("option", { name: new RegExp(`^${spare} `) }).click();
   await press(dialog, "Move 2 steps");
   await expect(dialog).toHaveCount(0);
-  await expect(card(page, spare, first.woNo)).toBeVisible(CATCH_UP);
-  await expect(card(page, spare, second.woNo)).toBeVisible();
-  await expect(card(page, down, arrived.woNo)).toBeVisible();
-  await expect(card(page, down, later.woNo)).toBeVisible();
+  await expect(laneCard(page, spare, first.woNo)).toBeVisible(CATCH_UP);
+  await expect(laneCard(page, spare, second.woNo)).toBeVisible();
+  await expect(laneCard(page, down, arrived.woNo)).toBeVisible();
+  await expect(laneCard(page, down, later.woNo)).toBeVisible();
 
   await press(page, "Undo");
   await expect(page.getByText("2 steps are back where they were")).toBeVisible();
-  await expect(card(page, down, first.woNo)).toBeVisible(CATCH_UP);
-  expect(await stepOf(rpc, first.woNo)).toMatchObject({
+  await expect(laneCard(page, down, first.woNo)).toBeVisible(CATCH_UP);
+  expect(await firstStep(rpc, first.woNo)).toMatchObject({
     machineCode: down,
     plannedOn: first.plannedOn,
     setupMinutes: 30,
@@ -111,24 +84,21 @@ test("a setup typed for one machine is not saved on the one a colleague moved th
   const { woNo, operationId } = await plannedJob(rpc, down);
 
   await page.goto(`/production/${woNo}`);
-  const openStep = async () => {
-    await pickAction(page, `Change step 10 (${down})`, /^Edit step/);
-    return page.getByRole("dialog", { name: "Edit step 10" });
-  };
-  const dialog = await openStep();
+  await pickAction(page, `Change step 10 (${down})`, /^Edit step/);
+  const dialog = page.getByRole("dialog", { name: "Edit step 10" });
   await dialog.getByLabel("Setup (min)").fill("47");
   await rpc.updateJobOperation({ operationId, machineCode: spare });
   const notice = dialog.getByRole("alert").filter({ hasText: "Someone else moved this step" });
   await expect(notice).toContainText(`from ${down} to ${spare}`, CATCH_UP);
   await expect(dialog.getByRole("button", { name: "Save step" })).toHaveCount(0);
-  expect((await stepOf(rpc, woNo)).setupMinutes).toBe(45);
+  expect((await firstStep(rpc, woNo)).setupMinutes).toBe(45);
 
   // Meant for that one too: it is said, then saved there.
   await press(notice, `Use what I typed on ${spare}`);
   await expect(dialog.getByLabel("Setup (min)")).toHaveValue("47");
   await press(dialog, "Save step");
   await expect(dialog).toHaveCount(0);
-  expect(await stepOf(rpc, woNo)).toMatchObject({ machineCode: spare, setupMinutes: 47 });
+  expect(await firstStep(rpc, woNo)).toMatchObject({ machineCode: spare, setupMinutes: 47 });
 });
 
 test("job notes and a day two people change at once are asked about, not written over", async ({
@@ -138,7 +108,7 @@ test("job notes and a day two people change at once are asked about, not written
   test.slow();
   const { down } = await twoMachines(rpc);
   const { woNo, operationId, plannedOn } = await plannedJob(rpc, down);
-  const notes = async () => (await rpc.getWorksOrder({ woNo })).jobNotes;
+  const notes = async () => (await jobOf(rpc, woNo)).jobNotes;
 
   await page.goto(`/production/${woNo}`);
   await pickAction(page, "More actions", "Edit job");
@@ -155,19 +125,18 @@ test("job notes and a day two people change at once are asked about, not written
   expect(await notes()).toBe("ZZ theirs, and mine");
 
   await page.goto("/planning");
-  await card(page, down, woNo).hover();
-  await pickAction(lane(page, down), `Actions: job ${woNo}`, "Change day…");
+  await pickOnCard(page, down, woNo, "Change day…");
   const dialog = page.getByRole("dialog", { name: `Plan job ${woNo} on ${down}` });
   await dialog.getByLabel("Day", { exact: true }).fill(addDays(plannedOn, 14));
   await rpc.planOperation({ operationId, plannedOn: addDays(plannedOn, 7) });
-  const theirs = (await stepOf(rpc, woNo)).plannedOn!;
+  const theirs = (await firstStep(rpc, woNo)).plannedOn!;
   expect(theirs).not.toBe(plannedOn);
   const moved = dialog.getByRole("alert").filter({ hasText: "Someone else moved this step" });
   await expect(moved).toContainText(shown(theirs), CATCH_UP);
   await expect(dialog.getByRole("button", { name: /^Plan on/ })).toBeDisabled();
   await press(moved, "Leave it there");
   await expect(dialog).toHaveCount(0);
-  expect((await stepOf(rpc, woNo)).plannedOn).toBe(theirs);
+  expect((await firstStep(rpc, woNo)).plannedOn).toBe(theirs);
 });
 
 test("a job is put first on its day, and the week shows every working day with its headings", async ({
@@ -179,26 +148,20 @@ test("a job is put first on its day, and the week shows every working day with i
   const first = await plannedJob(rpc, down);
   const rush = await plannedJob(rpc, down, first.plannedOn);
   await page.goto("/planning");
-  await card(page, down, rush.woNo).hover();
-  await pickAction(lane(page, down), `Actions: job ${rush.woNo}`, "Run first");
+  await pickOnCard(page, down, rush.woNo, "Run first");
   await expect(page.getByText(`Job ${rush.woNo} planned on ${down}`)).toBeVisible();
-  const order = async () => {
-    const { operations } = await rpc.machineSchedule({
-      machineCode: down,
-      from: first.plannedOn,
-      to: first.plannedOn,
-    });
-    return operations.map((o) => o.woNo);
-  };
+  const { plannedOn: day } = first;
+  const order = async () =>
+    (await rpc.machineSchedule({ machineCode: down, from: day, to: day })).operations.map(
+      (o) => o.woNo,
+    );
   await expect.poll(order).toEqual([rush.woNo, first.woNo]);
 
-  const monday = new Date(`${first.plannedOn}T00:00:00Z`);
-  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
-  await page.goto(`/planning?layout=calendar&all=true&week=${monday.toISOString().slice(0, 10)}`);
+  await page.goto(`/planning?layout=calendar&all=true&week=${mondayOf(first.plannedOn)}`);
   const board = page.locator('[data-scroll-x="planning-board"]');
   const friday = board.getByRole("columnheader", { name: /^Fri/ });
   await expect(friday).toBeVisible();
-  await board.locator(`tr[data-machine="${down}"]`).scrollIntoViewIfNeeded();
+  await rowOf(page, down).scrollIntoViewIfNeeded();
   await expect(friday).toBeInViewport({ ratio: 0.99 });
   const box = (await board.boundingBox())!;
   const heading = (await friday.boundingBox())!;
@@ -221,8 +184,7 @@ test("a closed day says where the job goes before it is planned there", async ({
   });
 
   await page.goto("/planning");
-  await card(page, down, woNo).hover();
-  await pickAction(lane(page, down), `Actions: job ${woNo}`, "Change day…");
+  await pickOnCard(page, down, woNo, "Change day…");
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Day", { exact: true }).fill(closed);
   await expect(
@@ -233,5 +195,5 @@ test("a closed day says where the job goes before it is planned there", async ({
   const said = (await plan.textContent())!.slice(-8);
   await plan.click();
   await expect(dialog).toHaveCount(0);
-  await expect.poll(async () => shown((await stepOf(rpc, woNo)).plannedOn!)).toBe(said);
+  await expect.poll(async () => shown((await firstStep(rpc, woNo)).plannedOn!)).toBe(said);
 });

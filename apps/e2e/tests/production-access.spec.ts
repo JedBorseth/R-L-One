@@ -1,33 +1,18 @@
-import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { nextMonday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { jobOn } from "./jobs.ts";
+import { findUnplanned, planDrawer, rowOf } from "./plan-board.ts";
+import { createTestMachine } from "./print-helpers.ts";
 import { openPage } from "./screen.ts";
 
 // Wide enough for the planning week and its drawer side by side.
 test.use({ viewport: { width: 1800, height: 1000 } });
 
-/** An admin raises a ZZ order line's works order with one unplanned operation on a new machine. */
+/** A job whose one step, on a machine of its own, is planned on no day. */
 async function newJob(rpc: Rpc) {
-  const code = await customerNamed(rpc, "ZZ Access");
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ access carton",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
-  const machineCode = `ZZ${code.slice(-4)}`;
-  await rpc.createMachine({ code: machineCode, description: "ZZ access press" });
-  await rpc.addJobOperation({ woNo, seq: 10, machineCode });
-  return { woNo, machineCode };
+  const machineCode = await createTestMachine(rpc, { description: "ZZ access press" });
+  return jobOn(rpc, machineCode, "ZZ Access");
 }
-
-/** Monday of next week. */
-const nextMonday = () => {
-  const today = new Date(`${businessToday()}T00:00:00Z`);
-  const dow = today.getUTCDay();
-  return businessDaysFromToday(dow === 0 ? 1 : 8 - dow);
-};
 
 test("the shop floor books jobs but can't change the route or the plan", async ({
   rpc,
@@ -50,13 +35,10 @@ test("the shop floor books jobs but can't change the route or the plan", async (
 
   // The board is there to read: no dragging, crew picker or crew copying.
   await openPage(page, `/planning?layout=calendar&week=${nextMonday()}&all=true`, "Planning");
-  const drawer = page.getByRole("complementary", { name: "Planning drawer" });
-  await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(woNo));
-  await expect(
-    drawer.getByRole("button", { name: `Unscheduled job ${woNo}`, exact: false }),
-  ).toHaveAttribute("aria-disabled", "true");
-  await expect(page.locator(`tr[data-machine="${machineCode}"]`)).toBeVisible();
+  await expect(await findUnplanned(page, woNo)).toHaveAttribute("aria-disabled", "true");
+  await expect(rowOf(page, machineCode)).toBeVisible();
   await expect(page.getByRole("button", { name: `Crew for ${machineCode}` })).toHaveCount(0);
+  const drawer = planDrawer(page);
   await drawer.getByRole("tab", { name: "Crew" }).click();
   await expect(drawer.getByRole("button", { name: "Copy last week" })).toHaveCount(0);
 });

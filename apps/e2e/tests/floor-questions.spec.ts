@@ -1,9 +1,11 @@
 import type { Page } from "@playwright/test";
 import { fillMoment } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { createTestMachine, newJob } from "./print-helpers.ts";
-import { addCode, closeWith } from "./records.ts";
+import { clockOn, jobOf, jobToBook, openOnJob } from "./jobs.ts";
+import { createTestMachine } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 import { choose, contains, openDialog, press, says } from "./screen.ts";
+import { runningTimer } from "./tablet.ts";
 
 /**
  * What the machine's tablet asks before it books something that can't be right: a count past
@@ -13,21 +15,16 @@ import { choose, contains, openDialog, press, says } from "./screen.ts";
 test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true });
 test.describe.configure({ timeout: 120_000 });
 
-const jobOf = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
-
 /** A job for 1,000 over two machines, with an operator and a running clock on one of them. */
 async function onTheClock(
   rpc: Rpc,
   { kind, second = false }: { readonly kind: "setup" | "run"; readonly second?: boolean },
 ) {
-  const job = await newJob(rpc);
+  const job = await jobToBook(rpc);
   const next = await createTestMachine(rpc, { description: "ZZ test gluer" });
   await rpc.addJobOperation({ woNo: job.woNo, seq: 20, machineCode: next });
-  const operatorCode = `ZZOP${job.code.slice(-4)}`;
-  const operator = `ZZ Operator ${job.code}`;
-  await addCode(rpc, "operator", operatorCode, operator);
-  const { operations } = await jobOf(rpc, job.woNo);
-  const [first, last] = operations;
+  const { operatorCode } = job;
+  const [first, last] = (await jobOf(rpc, job.woNo)).operations;
   if (second) {
     await rpc.bookProduction({
       operationId: first!.id,
@@ -43,7 +40,7 @@ async function onTheClock(
     kind,
     operatorCode,
   });
-  return { ...job, first: first!, step, timer, operator, operatorCode };
+  return { ...job, first: first!, step, timer };
 }
 
 const openTablet = (page: Page, machineCode: string) => page.goto(`/floor?machine=${machineCode}`);
@@ -106,7 +103,7 @@ test("a setup clock left running is asked about before its time is booked", asyn
   await dialog.getByRole("textbox", { name: "Hours" }).tap();
   await dialog.getByRole("button", { name: "0", exact: true }).tap();
   await closeWith(dialog, "Book 45 min");
-  const panel = page.getByRole("region", { name: "Running timer" });
+  const panel = runningTimer(page);
   await expect(panel.getByRole("heading")).toHaveText("Run");
   await expect(page.getByRole("timer")).toHaveText(/^00:\d\d$/);
   const { bookings } = await jobOf(rpc, woNo);
@@ -144,7 +141,7 @@ test("the office is asked before a clock is made, or booked, far too long", asyn
 }) => {
   const { woNo, step } = await onTheClock(rpc, { kind: "setup" });
   await page.goto(`/production/${woNo}`);
-  const row = page.getByRole("listitem", { name: `${step.machineCode}, job ${woNo}` });
+  const row = clockOn(page, step.machineCode, woNo);
   const dialog = page.getByRole("dialog");
   const question = dialog.getByRole("alert");
 
@@ -207,7 +204,7 @@ test("a start put back over hours already booked there is asked about", async ({
     operatorCode,
   });
   await page.goto(`/production/${woNo}`);
-  const row = page.getByRole("listitem", { name: `${step.machineCode}, job ${woNo}` });
+  const row = clockOn(page, step.machineCode, woNo);
   const dialog = page.getByRole("dialog");
   await press(row, "Correct", { timeout: 30_000 });
   await fillMoment(dialog, "Started at", typed(hoursAgo(1.5)));
@@ -223,12 +220,10 @@ test("work made before its job was raised, or for more than a day, is asked abou
   page,
   rpc,
 }) => {
-  const { woNo, code } = await newJob(rpc);
-  await addCode(rpc, "operator", `ZZOP${code.slice(-4)}`, `ZZ Operator ${code}`);
+  const { woNo, operator } = await jobToBook(rpc);
   await page.goto(`/production/${woNo}`);
-  await page.getByRole("button", { name: "Book production" }).first().click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog");
-  await choose(dialog, "Operator", `ZZ Operator ${code}`);
+  const dialog = await openOnJob(page, "Book production");
+  await choose(dialog, "Operator", operator);
   await dialog.getByRole("spinbutton", { name: "Good" }).fill("10");
   // A part of the run: nothing goes to stock with it.
   await dialog.getByRole("checkbox", { name: "Operation complete" }).click();

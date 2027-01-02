@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { newJob } from "./print-helpers.ts";
+import { shippedJob } from "./shipping-helpers.ts";
 
 /**
  * A document the browser prints (the HTML ones not yet made as PDFs, apps/web/src/components/
@@ -11,17 +11,7 @@ test("prints without the browser's own date, title, address and page count", asy
   page,
   rpc,
 }) => {
-  const { code, woNo } = await newJob(rpc);
-  await rpc.bookToStock({ woNo, quantity: 100 });
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  const { despatchNo } = await rpc.createDespatch({
-    customerCode: code,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
-  });
-  const despatch = await rpc.getDespatch({ despatchNo });
-  const despatchLineId = despatch.lines[0]?.id;
-  if (despatchLineId === undefined) throw new Error("the BOL has no line");
+  const { despatchNo, bolLineId: despatchLineId } = await shippedJob(rpc, 100);
   const { returnNo } = await rpc.recordCustomerReturn({
     despatchNo,
     reason: "damaged",

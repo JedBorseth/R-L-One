@@ -61,7 +61,7 @@ export const manualInvoice = (
 ) => rpc.createManualInvoice({ customerCode, ...more, lines });
 
 /** Issues an invoice or a credit note. */
-export const issue = (rpc: Rpc, invoiceNo: number) =>
+export const issue = (rpc: Rpc, invoiceNo: number | null) =>
   rpc.issueInvoices({ invoiceNos: [invoiceNo] });
 
 /** A credit note for `quantity` of one line of an invoice, for goods the customer kept. */

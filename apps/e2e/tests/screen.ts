@@ -12,6 +12,10 @@ const pageOf = (scope: Scope) => ("page" in scope ? scope.page() : scope);
 export const rowWith = (scope: Scope, text: Name) =>
   scope.getByRole("row").filter({ hasText: text });
 
+/** The table row of a job, an order or a PO: the one that links to its number. */
+export const rowLinking = (page: Page, no: number) =>
+  page.getByRole("row").filter({ has: page.getByRole("link", { name: String(no), exact: true }) });
+
 /** The panel of a page with this heading; `exact` when another heading starts the same. */
 export const panelNamed = (page: Page, heading: Name, { exact = false } = {}) =>
   page.locator("section").filter({ has: page.getByRole("heading", { name: heading, exact }) });

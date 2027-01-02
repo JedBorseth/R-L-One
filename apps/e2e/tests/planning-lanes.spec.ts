@@ -1,72 +1,19 @@
-import type { Locator, Page } from "@playwright/test";
 import { addDays, businessDaysFromToday, shownDate } from "./dates.ts";
-import { drop } from "./drag.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { dragOver, planSettled } from "./drag.ts";
+import { expect, test } from "./fixtures.ts";
+import { jobOf, jobOn, planStep } from "./jobs.ts";
 import { downloadPdf } from "./pdf-text.ts";
+import { cardIn, findUnplanned, jobsIn, laneOf, pickOnCard } from "./plan-board.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
-import { contains, pickAction, press, says } from "./screen.ts";
+import { contains, press, says } from "./screen.ts";
 
 test.use({ viewport: { width: 1800, height: 1100 } });
-
-/** A ZZ customer's job with one step on `machineCode`, unplanned (in the drawer). */
-async function newJob(rpc: Rpc, machineCode: string) {
-  const code = await customerNamed(rpc, "ZZ Lanes");
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ lanes carton",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 20 });
-  await rpc.addJobOperation({ woNo, seq: 10, machineCode });
-  return woNo;
-}
-
-/**
- * Drags with the mouse in small steps, once the board has settled. The target is scrolled into
- * view first: with many machines its lane is off to the side of the board. The card is let go
- * only once the board announces it is over `over` (what a screen reader hears): the board
- * catches up with the pointer a render later, and a release before then drops the card on
- * whatever it was over last. The target's box is read again on each try, in case the lanes
- * have moved since.
- */
-async function drag(page: Page, source: Locator, target: Locator, over: string) {
-  await expect(page.getByRole("region", { name: "Planning board" })).toHaveAttribute(
-    "aria-busy",
-    "false",
-  );
-  await target.scrollIntoViewIfNeeded();
-  await source.scrollIntoViewIfNeeded();
-  const from = await source.boundingBox();
-  if (!from) throw new Error("drag source is not visible");
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  // Past the 5px the board needs to pick a card up.
-  await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 4 });
-  const announced = page.locator('[id^="DndLiveRegion-"]').filter({ hasText: `is over ${over}.` });
-  await expect(async () => {
-    const to = await target.boundingBox();
-    if (!to) throw new Error("drop target is not visible");
-    await page.mouse.move(to.x + to.width / 2, to.y + Math.min(to.height / 2, 24), { steps: 8 });
-    await expect(announced).toHaveCount(1, { timeout: 1_000 });
-  }).toPass({ timeout: 15_000 });
-  await drop(page);
-}
-
-/** Cards in a lane, top to bottom, as job numbers. */
-const jobsIn = async (lane: Locator) =>
-  (await lane
-    .locator('[data-operation] > [aria-roledescription="draggable"]')
-    .evaluateAll((els) =>
-      els.map((el) => /Job (\d+)/.exec(el.getAttribute("aria-label") ?? "")?.[1] ?? ""),
-    )) as ReadonlyArray<string>;
 
 test("plans jobs in a machine's lane, asking for the day", async ({ page, rpc }) => {
   test.setTimeout(120_000);
   const machineCode = await createTestMachine(rpc, { description: "ZZ lanes press" });
-  const first = await newJob(rpc, machineCode);
-  const second = await newJob(rpc, machineCode);
+  const { woNo: first } = await jobOn(rpc, machineCode, "ZZ Lanes", { dueIn: 20 });
+  const { woNo: second } = await jobOn(rpc, machineCode, "ZZ Lanes", { dueIn: 20 });
   // The day asked for may be one the line is closed (a weekend, a holiday): the job then goes
   // on the line's next working day, so the day it landed on is read back from the lane.
   const asked = businessDaysFromToday(3);
@@ -74,20 +21,13 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, rpc })
   // The lanes are the planning page's default layout.
   await page.goto("/planning");
   await expect(page.getByRole("radio", { name: "Lanes" })).toHaveAttribute("aria-checked", "true");
-  const lane = page.locator(`section[data-lane="${machineCode}"]`);
+  const lane = laneOf(page, machineCode);
   await expect(lane).toBeVisible();
   await expect(lane.getByText("Nothing planned. Drop a job here.")).toBeVisible();
-  const drawer = page.getByRole("complementary", { name: "Planning drawer" });
-  const search = drawer.getByRole("textbox", { name: "Search unscheduled" });
 
   // Dropped in the lane: the day is asked for.
-  await search.fill(String(first));
-  await drag(
-    page,
-    drawer.getByRole("button", { name: `Unscheduled job ${first}` }),
-    lane,
-    `the end of ${machineCode}'s lane`,
-  );
+  await planSettled(page);
+  await dragOver(await findUnplanned(page, first), lane, `the end of ${machineCode}'s lane`, 24);
   const dialog = page.getByRole("dialog", { name: `Plan job ${first} on ${machineCode}` });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Day").fill(asked);
@@ -95,10 +35,7 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, rpc })
   await expect(page.getByText(`Job ${first} planned on ${machineCode}`)).toBeVisible();
   await expect.poll(() => jobsIn(lane)).toEqual([String(first)]);
   // Read the day once the board holds the server's plan, not the move it showed at once.
-  await expect(page.getByRole("region", { name: "Planning board" })).toHaveAttribute(
-    "aria-busy",
-    "false",
-  );
+  await planSettled(page);
   const days = lane.locator("[data-lane-day]");
   await expect(days).toHaveCount(1);
   const day = await days.getAttribute("data-lane-day");
@@ -108,12 +45,13 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, rpc })
   const later = addDays(day, 2);
 
   // Dropped on a card: its day is suggested, and it runs before that card.
-  await search.fill(String(second));
-  await drag(
-    page,
-    drawer.getByRole("button", { name: `Unscheduled job ${second}` }),
-    lane.getByRole("button", { name: `Job ${first} on ${machineCode}`, exact: false }),
+  const unplanned = await findUnplanned(page, second);
+  await planSettled(page);
+  await dragOver(
+    unplanned,
+    cardIn(lane, machineCode, first),
     `${machineCode}'s lane, before another job`,
+    24,
   );
   const again = page.getByRole("dialog", { name: `Plan job ${second} on ${machineCode}` });
   await expect(again.getByLabel("Day")).toHaveValue(shownDate(day));
@@ -121,8 +59,7 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, rpc })
   await expect.poll(() => jobsIn(lane)).toEqual([String(second), String(first)]);
 
   // A card's menu changes its day; the lane stays in day order.
-  await lane.getByRole("button", { name: `Job ${second} on ${machineCode}`, exact: false }).hover();
-  await pickAction(lane, `Actions: job ${second}`, "Change day…");
+  await pickOnCard(page, machineCode, second, "Change day…");
   const change = page.getByRole("dialog", { name: `Plan job ${second} on ${machineCode}` });
   await change.getByLabel("Day").fill(later);
   await press(change, /^Plan on /);
@@ -142,7 +79,7 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, rpc })
   // Saved: the plan survives a reload, and the calendar shows the same.
   await page.reload();
   await expect
-    .poll(() => jobsIn(page.locator(`section[data-lane="${machineCode}"]`)))
+    .poll(() => jobsIn(laneOf(page, machineCode)))
     .toEqual([String(first), String(second)]);
   await page.getByRole("radio", { name: "Calendar" }).click();
   await expect(page).toHaveURL(/layout=calendar/);
@@ -153,24 +90,17 @@ test("says which later steps a move takes with it, and undoes it", async ({ page
   test.setTimeout(120_000);
   const first = await createTestMachine(rpc, { description: "ZZ first press" });
   const second = await createTestMachine(rpc, { description: "ZZ second press" });
-  const woNo = await newJob(rpc, first);
+  const { woNo } = await jobOn(rpc, first, "ZZ Lanes", { dueIn: 20 });
   await rpc.addJobOperation({ woNo, seq: 20, machineCode: second });
-  const { operations, dueOn } = await rpc.getWorksOrder({ woNo });
-  const planned = async () =>
-    (await rpc.getWorksOrder({ woNo })).operations.map((o) => o.plannedOn);
+  const { operations, dueOn } = await jobOf(rpc, woNo);
+  const planned = async () => (await jobOf(rpc, woNo)).operations.map((o) => o.plannedOn);
   for (const [i, op] of operations.entries()) {
-    await rpc.planOperation({
-      operationId: op.id,
-      plannedOn: businessDaysFromToday(3 + i),
-      pushLater: false,
-    });
+    await planStep(rpc, op.id, businessDaysFromToday(3 + i), false);
   }
   const before = await planned();
 
   await page.goto("/planning");
-  const lane = page.locator(`section[data-lane="${first}"]`);
-  await lane.getByRole("button", { name: `Job ${woNo} on ${first}`, exact: false }).hover();
-  await pickAction(lane, `Actions: job ${woNo}`, "Change day…");
+  await pickOnCard(page, first, woNo, "Change day…");
   const dialog = page.getByRole("dialog", { name: `Plan job ${woNo} on ${first}` });
   // On the day it is due, its second step can only run after: said in the dialog.
   await dialog.getByLabel("Day").fill(dueOn);
@@ -189,12 +119,9 @@ test("says which later steps a move takes with it, and undoes it", async ({ page
 test("prints overdue jobs first on today's work-to list", async ({ page, rpc }) => {
   test.setTimeout(120_000);
   const machineCode = await createTestMachine(rpc, { description: "ZZ overdue press" });
-  const late = await newJob(rpc, machineCode);
-  const { operations } = await rpc.getWorksOrder({ woNo: late });
-  await rpc.planOperation({
-    operationId: operations[0]?.id,
-    plannedOn: addDays(businessDaysFromToday(0), -10),
-  });
+  const overdue = businessDaysFromToday(-10);
+  const { woNo: late, operationId } = await jobOn(rpc, machineCode, "ZZ Lanes", { dueIn: 20 });
+  await rpc.planOperation({ operationId, plannedOn: overdue });
   await page.goto(`/planning/work-to?machine=${machineCode}`);
   const { text } = await downloadPdf(page);
   contains(text, String(late), "Overdue: planned");

@@ -1,72 +1,17 @@
-import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
-import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { expect, test } from "./fixtures.ts";
+import { boardJob, openJob } from "./jobs.ts";
+import { closeWith } from "./records.ts";
 import { isRefused, openDialog, pickAction, rowWith, says } from "./screen.ts";
-import { testCode } from "./test-codes.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
-
-/**
- * An order for 100 of a ZZ spec cut from a stock sheet, its job routed over one made-up
- * machine, a pallet of that sheet in stock, and an operator to book with.
- */
-async function boardJob(rpc: Rpc) {
-  const code = testCode();
-  const material = await rpc.createMaterial({
-    grade: `${code}B`,
-    description: "ZZ e2e lifecycle board",
-  });
-  const sheet = await rpc.createPart({
-    kind: "board",
-    materialId: material.id,
-    deckle16ths: 480,
-    chop16ths: 960,
-    sheetCost: 1.25,
-  });
-  const pallet = await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: sheet.id,
-    quantityDelta: 300,
-    reasonText: "ZZ e2e board",
-  });
-  await rpc.createCustomer({ code, name: `ZZ Lifecycle ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ lifecycle carton",
-    ...CARTON,
-    stockBoardPartId: sheet.id,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 100, { price: 1.5, dueIn: 10 });
-  const machineCode = `ZZ${code.slice(-4)}`;
-  await rpc.createMachine({ code: machineCode, description: "ZZ test press" });
-  const operation = await rpc.addJobOperation({ woNo, seq: 10, machineCode });
-  const operator = `ZZOP${code.slice(-4)}`;
-  await addCode(rpc, "operator", operator, `ZZ Operator ${code}`);
-  return {
-    woNo,
-    machineCode,
-    operationId: operation.id,
-    palletId: pallet.id,
-    sheetNo: sheet.partNo,
-    operator,
-  };
-}
-
-async function openJob(page: Page, woNo: number) {
-  await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
-  // The skeleton has the heading too; a cold dev server can take a while to load the job.
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
-}
 
 test("asks why before completing a job with no board issued, and reopens it", async ({
   page,
   rpc,
 }) => {
-  const { woNo, palletId } = await boardJob(rpc);
+  const { woNo, palletId } = await boardJob(rpc, "ZZ Lifecycle");
   await openJob(page, woNo);
   const heading = page.getByRole("heading", { name: `Job ${woNo}` });
 
@@ -93,9 +38,10 @@ test("asks why before completing a job with no board issued, and reopens it", as
 });
 
 test("edits a booking, returns board to stock and edits the job", async ({ page, rpc }) => {
-  const { woNo, machineCode, operationId, palletId, sheetNo, operator } = await boardJob(rpc);
+  const job = await boardJob(rpc, "ZZ Lifecycle");
+  const { woNo, machineCode, operationId, palletId, sheetNo, operatorCode } = job;
   await rpc.issueMaterial({ woNo, palletId, quantity: 120 });
-  await rpc.bookProduction({ operationId, goodQty: 60, scrapQty: 2, operatorCode: operator });
+  await rpc.bookProduction({ operationId, goodQty: 60, scrapQty: 2, operatorCode });
   await openJob(page, woNo);
 
   // The booking said 60; it was 50.
@@ -121,13 +67,13 @@ test("edits a booking, returns board to stock and edits the job", async ({ page,
 
   // The customer wants 120, a day later, with a note for the floor.
   await pickAction(page, "More actions", "Edit job");
-  const job = page.getByRole("dialog");
-  await expect(job.getByRole("heading", { name: "Edit job" })).toBeVisible();
-  await expect(job.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("100");
-  await job.getByRole("spinbutton", { name: "Quantity" }).fill("120");
-  await job.getByLabel("Due").fill(businessDaysFromToday(11));
-  await job.getByRole("textbox", { name: "Job notes" }).fill("ZZ run 120 for the customer");
-  await closeWith(job, "Save");
+  const change = page.getByRole("dialog");
+  await expect(change.getByRole("heading", { name: "Edit job" })).toBeVisible();
+  await expect(change.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("100");
+  await change.getByRole("spinbutton", { name: "Quantity" }).fill("120");
+  await change.getByLabel("Due").fill(businessDaysFromToday(11));
+  await change.getByRole("textbox", { name: "Job notes" }).fill("ZZ run 120 for the customer");
+  await closeWith(change, "Save");
   // The step not yet complete now plans for 120.
   const step = page
     .getByRole("table", { name: "Job status" })

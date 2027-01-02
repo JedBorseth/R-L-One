@@ -1,28 +1,10 @@
 import { businessDaysFromToday } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { expect, test } from "./fixtures.ts";
+import { jobOn } from "./jobs.ts";
 import { drawnRow } from "./long-table.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import { testCode } from "./quotes-helpers.ts";
-import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { closeWith } from "./records.ts";
 import { choose, fillIn, openDialog, pickAction, press } from "./screen.ts";
-
-/**
- * A ZZ customer's order line whose works order runs one step on `machineCode`. The spec is an
- * 18 5/16 x 12 1/2 x 10 1/2 inch box, so its panels are 18 5/16" and 12 1/2".
- */
-async function newJob(rpc: Rpc, machineCode: string) {
-  const code = testCode(8);
-  await rpc.createCustomer({ code, name: `ZZ Limits ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ limits carton",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 15 });
-  await rpc.addJobOperation({ woNo, seq: 10, machineCode });
-  return woNo;
-}
 
 test("keeps a machine's panel limits, extra crew, day start and tooling", async ({ page, rpc }) => {
   const code = await createTestMachine(rpc, { description: "ZZ limits slotter" });
@@ -40,13 +22,18 @@ test("keeps a machine's panel limits, extra crew, day start and tooling", async 
   await expect(page.getByText(`${code}'s standards carried over`)).toBeVisible();
 
   await press(row, `Edit ${code}`);
-  await expect(dialog.getByLabel("Panel to")).toHaveValue("40.5");
-  await expect(dialog.getByLabel("Cut length to")).toHaveValue("100");
-  await expect(dialog.getByLabel("Extra operators")).toHaveValue("1");
-  await expect(dialog.getByLabel("On sheets wider than")).toHaveValue("50");
-  await expect(dialog.getByLabel("Day starts")).toHaveValue("06:00");
-  await expect(dialog.getByLabel("Most knives")).toHaveValue("12");
-  await expect(dialog.getByLabel("Largest order quantity")).toHaveValue("50000");
+  const kept = {
+    "Panel to": "40.5",
+    "Cut length to": "100",
+    "Extra operators": "1",
+    "On sheets wider than": "50",
+    "Day starts": "06:00",
+    "Most knives": "12",
+    "Largest order quantity": "50000",
+  };
+  for (const [label, value] of Object.entries(kept)) {
+    await expect(dialog.getByLabel(label)).toHaveValue(value);
+  }
   await expect(dialog.getByLabel("Slit scorer")).toBeChecked();
 });
 
@@ -68,7 +55,8 @@ test("checks a machine's limits when a step moves and offers one the job fits", 
     description: "ZZ roomy slotter",
     planningResourceCode: resource,
   });
-  const woNo = await newJob(rpc, resource);
+  // The box is 18 5/16 x 12 1/2 x 10 1/2 in, so its panels are 18 5/16" and 12 1/2".
+  const { woNo } = await jobOn(rpc, resource, "ZZ Limits");
 
   await page.goto(`/production/${woNo}`);
   const route = page.getByRole("table", { name: "Job status" });
@@ -86,7 +74,7 @@ test("checks a machine's limits when a step moves and offers one the job fits", 
 
 test("re-plans a job's dates and cancels it from the job screen", async ({ page, rpc }) => {
   const machineCode = await createTestMachine(rpc, { description: "ZZ replan press" });
-  const woNo = await newJob(rpc, machineCode);
+  const { woNo } = await jobOn(rpc, machineCode, "ZZ Limits");
 
   await page.goto(`/production/${woNo}`);
   await expect(page.getByText("No date yet")).toBeVisible();

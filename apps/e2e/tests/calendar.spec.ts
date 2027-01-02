@@ -1,18 +1,26 @@
-import { expect, test } from "./fixtures.ts";
-import { testCode } from "./quotes-helpers.ts";
+import type { Page } from "@playwright/test";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { createTestMachine } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
 import { choose, fillIn, openDialog, press, rowWith, says } from "./screen.ts";
 
-test("sets, changes and removes a machine's day", async ({ page, rpc }) => {
-  // A ZZ machine and a day far ahead, so the plant's real calendar is never touched.
-  const code = testCode(6);
-  await rpc.createMachine({ code, description: "ZZ calendar machine" });
+/**
+ * The production calendar of a ZZ machine, in a year far ahead, so the plant's real calendar is
+ * never touched.
+ */
+async function machineCalendar(page: Page, rpc: Rpc) {
+  const code = await createTestMachine(rpc, { description: "ZZ calendar machine" });
   const year = 2090 + Math.floor(Math.random() * 9);
-  const day = `${year}-03-${String(10 + Math.floor(Math.random() * 18)).padStart(2, "0")}`;
-
-  await page.goto(`/setup/calendar?machine=${code}&from=${year}-01-01&to=${year}-12-31`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Production calendar");
+  const path = `/setup/calendar?machine=${code}&from=${year}-01-01&to=${year}-12-31`;
+  await page.goto(path);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  return { code, year, path };
+}
+
+test("sets, changes and removes a machine's day", async ({ page, rpc }) => {
+  const { code, year, path } = await machineCalendar(page, rpc);
+  const day = `${year}-03-${String(10 + Math.floor(Math.random() * 18)).padStart(2, "0")}`;
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Production calendar");
 
   const dialog = await openDialog(page, "Set a day");
   await expect(dialog.getByLabel("For")).toContainText(code);
@@ -26,7 +34,7 @@ test("sets, changes and removes a machine's day", async ({ page, rpc }) => {
   // With no machine typed the list has every machine's days, not only the plant's.
   await page.goto(`/setup/calendar?from=${year}-01-01&to=${year}-12-31`);
   await expect(row).toContainText(code);
-  await page.goto(`/setup/calendar?machine=${code}&from=${year}-01-01&to=${year}-12-31`);
+  await page.goto(path);
 
   await press(row, "Change");
   await fillIn(dialog, { Hours: "4.5", Note: "ZZ short day" });
@@ -43,11 +51,7 @@ test("sets, changes and removes a machine's day", async ({ page, rpc }) => {
 });
 
 test("gives a machine its own Monday and marks a day as catch-up", async ({ page, rpc }) => {
-  const code = testCode(6);
-  await rpc.createMachine({ code, description: "ZZ ten-hour Mondays" });
-  const year = 2090 + Math.floor(Math.random() * 9);
-  await page.goto(`/setup/calendar?machine=${code}&from=${year}-01-01&to=${year}-12-31`);
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  const { code, year } = await machineCalendar(page, rpc);
 
   // The company week: Monday catch-up, Tuesday to Friday 9.5 hours, weekends closed.
   const monday = rowWith(page, "Monday");
@@ -80,11 +84,7 @@ test("sets a range of days, clears it, and copies a machine's calendar to every 
   page,
   rpc,
 }) => {
-  const code = testCode(6);
-  await rpc.createMachine({ code, description: "ZZ range machine" });
-  const year = 2090 + Math.floor(Math.random() * 9);
-  await page.goto(`/setup/calendar?machine=${code}&from=${year}-01-01&to=${year}-12-31`);
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  const { code, year } = await machineCalendar(page, rpc);
 
   // Short Fridays through March.
   const dialog = await openDialog(page, "Set a range");

@@ -1,8 +1,8 @@
-import type { Page } from "@playwright/test";
-import { expect, type Rpc, test } from "./fixtures.ts";
-import { newJob } from "./print-helpers.ts";
-import { addCode, closeWith } from "./records.ts";
-import { isRefused, openDialog, press } from "./screen.ts";
+import { expect, test } from "./fixtures.ts";
+import { addToBatch, jobOf, jobToBook } from "./jobs.ts";
+import { loseFirstAnswer } from "./lost-answer.ts";
+import { closeWith } from "./records.ts";
+import { isRefused, openDialog } from "./screen.ts";
 
 /**
  * Counts typed on the shop floor and in the office are booked once and never lost: a dropped
@@ -12,47 +12,10 @@ import { isRefused, openDialog, press } from "./screen.ts";
 test.use({ viewport: { width: 1440, height: 900 } });
 test.describe.configure({ timeout: 120_000 });
 
-const RPC = /\/rpc\/?(\?.*)?$/;
-
-const jobOf = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
-
-/** A job for 1,000 with an operator to book it with. */
-async function jobToBook(rpc: Rpc) {
-  const job = await newJob(rpc);
-  const operatorCode = `ZZOP${job.code.slice(-4)}`;
-  const operator = `ZZ Operator ${job.code}`;
-  await addCode(rpc, "operator", operatorCode, operator);
-  const operationId = (await jobOf(rpc, job.woNo)).operations[0]!.id;
-  return { ...job, operationId, operatorCode, operator };
-}
-
-/** Lets the first call of `tag` reach the server, then loses its answer. */
-async function loseAnswer(page: Page, tag: string) {
-  let lost = false;
-  await page.route(RPC, async (route) => {
-    if (lost || !route.request().postData()?.includes(`"${tag}"`)) return route.fallback();
-    lost = true;
-    await route.fetch();
-    await route.abort("connectionreset");
-  });
-}
-
-/** The batch page with the job's line on it. The page is typed on again until React has it. */
-async function batchLine(page: Page, woNo: number) {
-  await page.goto("/bookings/batch");
-  await expect(async () => {
-    await page.getByLabel("Job no.").fill(String(woNo));
-    await press(page, "Add job");
-    await expect(page.getByRole("textbox", { name: `Good, job ${woNo} step 10` })).toBeVisible({
-      timeout: 3_000,
-    });
-  }).toPass({ timeout: 30_000 });
-  return page.getByRole("textbox", { name: `Good, job ${woNo} step 10` });
-}
-
 test("a batch pressed again after a lost answer is booked once", async ({ page, rpc }) => {
   const { woNo, operator } = await jobToBook(rpc);
-  const good = await batchLine(page, woNo);
+  await page.goto("/bookings/batch");
+  const good = await addToBatch(page, woNo);
   await page.getByRole("combobox", { name: "Operator", exact: true }).click();
   await page.getByRole("option", { name: operator }).click();
 
@@ -65,7 +28,7 @@ test("a batch pressed again after a lost answer is booked once", async ({ page, 
   await expect(good).not.toHaveAttribute("aria-invalid", "true");
   await page.getByRole("checkbox", { name: `Complete, job ${woNo} step 10` }).click();
 
-  await loseAnswer(page, "bookProductionBatch");
+  await loseFirstAnswer(page, "bookProductionBatch");
   const book = page.getByRole("button", { name: "Book 1 line" });
   await book.click();
   await expect.poll(async () => (await jobOf(rpc, woNo)).bookings.length).toBe(1);
@@ -78,7 +41,8 @@ test("a batch pressed again after a lost answer is booked once", async ({ page, 
 
 test("leaving a batch with a line filled in asks first", async ({ page, rpc }) => {
   const { woNo } = await jobToBook(rpc);
-  const good = await batchLine(page, woNo);
+  await page.goto("/bookings/batch");
+  const good = await addToBatch(page, woNo);
   await good.fill("400");
   await page.getByRole("link", { name: `${woNo}`, exact: true }).click();
   await expect(page.getByText("Some lines are filled in but not booked.")).toBeVisible();

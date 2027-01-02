@@ -21,12 +21,12 @@ export const addDays = (iso: string, days: number) => {
  */
 export const businessDaysFromToday = (days: number) => addDays(businessToday(), days);
 
+/** The Monday of the week `iso` is in. */
+export const mondayOf = (iso: string) =>
+  addDays(iso, -((new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7));
+
 /** The first Monday after today, in Vancouver. */
-export const nextMonday = () => {
-  const today = businessToday();
-  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
-  return addDays(today, weekday === 0 ? 1 : 8 - weekday);
-};
+export const nextMonday = () => addDays(mondayOf(businessToday()), 7);
 
 /** A date as RL One shows it, MM/DD/YY: "2026-12-11" → "12/11/26". */
 export const shownDate = (iso: string) =>

@@ -1,33 +1,16 @@
 import { drop } from "./drag.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { jobOn, openOnJob, operatorFor } from "./jobs.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import {
-  addCode,
-  CARTON,
-  closeWith,
-  customerNamed,
-  orderItem,
-  priceAndApprove,
-} from "./records.ts";
+import { addCode, closeWith } from "./records.ts";
 import { choose, openDialog, pickAction, press, rowWith, says } from "./screen.ts";
 import { showEveryColumn } from "./table-helpers.ts";
 
-/** A ZZ customer with an approved spec and an order line, which raises a works order. */
+/** A job for 1,000 on a machine of its own, and an operator: every booking names one. */
 async function newJob(rpc: Rpc) {
-  const code = await customerNamed(rpc, "ZZ Production");
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ production carton",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
-  // A made-up machine for the job's one operation.
   const machineCode = await createTestMachine(rpc, { description: "ZZ test press" });
-  await rpc.addJobOperation({ woNo, seq: 10, machineCode });
-  // Every booking names an operator.
-  await addCode(rpc, "operator", `ZZOP${code.slice(-4)}`, `ZZ Operator ${code}`);
-  return { code, woNo, machineCode };
+  const job = await jobOn(rpc, machineCode, "ZZ Production");
+  return { ...job, ...(await operatorFor(rpc, job.code)) };
 }
 
 test("lists outstanding jobs and opens one", async ({ page, rpc }) => {
@@ -57,7 +40,7 @@ test("lists outstanding jobs and opens one", async ({ page, rpc }) => {
 });
 
 test("books production, then to stock, and marks the job sheet printed", async ({ page, rpc }) => {
-  const { code, woNo, machineCode } = await newJob(rpc);
+  const { operator, woNo, machineCode } = await newJob(rpc);
   await page.goto(`/production/${woNo}`);
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
   await expect(page.getByText("Nothing booked yet")).toBeVisible();
@@ -70,11 +53,9 @@ test("books production, then to stock, and marks the job sheet printed", async (
   await expect(page.getByRole("menuitem", { name: "Mark sheet printed" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
-  await page.getByRole("button", { name: "Book production" }).first().click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "Book production" })).toBeVisible();
+  const dialog = await openOnJob(page, "Book production");
   await expect(dialog.getByRole("combobox", { name: "Operation" })).toContainText(machineCode);
-  await choose(dialog, "Operator", `ZZ Operator ${code}`);
+  await choose(dialog, "Operator", operator);
   await dialog.getByRole("spinbutton", { name: "Good" }).fill("250");
   await dialog.getByRole("spinbutton", { name: "Run hours" }).fill("0.5");
   // A partial run: the box starts ticked, says how short it is, and is unticked by hand.
@@ -97,9 +78,7 @@ test("books production, then to stock, and marks the job sheet printed", async (
 
   // What came off the machine goes to stock.
   await expect(page.getByText("250 made and not booked to stock yet.")).toBeVisible();
-  await page.getByRole("button", { name: "Book to stock" }).first().click();
-  const stock = page.getByRole("dialog");
-  await expect(stock.getByRole("heading", { name: "Book to stock" })).toBeVisible();
+  const stock = await openOnJob(page, "Book to stock");
   await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("250");
   await closeWith(stock, "Book to stock");
   await expect(page.getByText("25%")).toBeVisible();
@@ -112,7 +91,7 @@ test("a booking completes the operation by default, but not one for time only", 
   rpc,
 }) => {
   test.slow();
-  const { code, woNo } = await newJob(rpc);
+  const { operator, woNo } = await newJob(rpc);
   await page.goto(`/production/${woNo}`);
   // A cold dev server can take a while to load the job.
   await expect(page.getByText("Nothing booked yet")).toBeVisible();
@@ -120,9 +99,9 @@ test("a booking completes the operation by default, but not one for time only", 
   const dialog = page.getByRole("dialog", { name: "Book production" });
   const complete = dialog.getByRole("checkbox", { name: "Operation complete" });
   const open = async () => {
-    await page.getByRole("button", { name: "Book production" }).first().click();
+    await openOnJob(page, "Book production");
     await expect(complete).toBeChecked();
-    await choose(dialog, "Operator", `ZZ Operator ${code}`);
+    await choose(dialog, "Operator", operator);
   };
 
   // Setup time with nothing made leaves the step open.
@@ -319,11 +298,10 @@ test("explains a move when someone else changed the route", async ({ page, rpc }
 });
 
 test("explains a booking the server refuses", async ({ page, rpc }) => {
-  const { code, woNo } = await newJob(rpc);
+  const { operator, woNo } = await newJob(rpc);
   await page.goto(`/production/${woNo}`);
-  await page.getByRole("button", { name: "Book production" }).first().click();
-  const dialog = page.getByRole("dialog");
-  await choose(dialog, "Operator", `ZZ Operator ${code}`);
+  const dialog = await openOnJob(page, "Book production");
+  await choose(dialog, "Operator", operator);
   // Nothing good, scrapped or timed: the server rejects an empty booking.
   await dialog.getByRole("spinbutton", { name: "Good" }).fill("0");
   await press(dialog, "Book");

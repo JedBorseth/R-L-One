@@ -1,6 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { openOnJob, operatorFor } from "./jobs.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
-import { addCode, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { approvedItem, closeWith, orderItem } from "./records.ts";
 import { choose, press, rowWith, says } from "./screen.ts";
 
 /**
@@ -58,9 +59,7 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 50 }],
   });
   await rpc.createCustomer({ code, name: `ZZ Roll customer ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ chipboard pad",
+  const specNo = await approvedItem(rpc, code, "ZZ chipboard pad", {
     length16ths: 480,
     width16ths: 384,
     depth16ths: 32,
@@ -71,14 +70,12 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
     numberOutDeckle: 1,
     numberOutChop: 1,
     supplierMaterialId: price.id,
+    breaks: [{ quantity: 1000, priceEach: 0.5 }],
   });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 1000, priceEach: 0.5 }]);
-  const created = await orderItem(rpc, spec.specNo, 1000, { price: 0.5, dueIn: 10 });
-  const woNo = created.line.worksOrderNo!;
+  const { woNo } = await orderItem(rpc, specNo, 1000, { price: 0.5 });
   const machineCode = await createTestMachine(rpc, { description: "ZZ test sheeter" });
   await rpc.addJobOperation({ woNo, seq: 10, machineCode });
-  const operatorCode = `ZZOP${code.slice(-4)}`;
-  await addCode(rpc, "operator", operatorCode, `ZZ Operator ${code}`);
+  const { operator } = await operatorFor(rpc, code);
 
   // Planning the job: the 48" roll wastes least and the feet fill in at 1,250.
   await page.goto(`/production/${woNo}`);
@@ -107,9 +104,7 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
   await says(row, "1,300 lin ft", "typed");
 
   // Booking the run: the planned feet fill in to confirm or change; 1,280 were used.
-  await page.getByRole("button", { name: "Book production" }).first().click();
-  const book = page.getByRole("dialog");
-  await expect(book.getByRole("heading", { name: "Book production" })).toBeVisible();
+  const book = await openOnJob(page, "Book production");
   const used = book.getByLabel(`Linear feet used off roll #${roll48.palletId}`);
   await expect(used).toHaveValue("1300");
   await used.fill("1280");
@@ -119,7 +114,7 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
   await expect(complete).toBeChecked();
   await complete.click();
   await expect(complete).not.toBeChecked();
-  await choose(book, "Operator", `ZZ Operator ${code}`);
+  await choose(book, "Operator", operator);
   await press(book, "Book", { exact: true });
   await expect(book).toBeHidden();
   await expect(panel).toContainText(`Used 1,280 lin ft off 48" roll #${roll48.palletId}`);

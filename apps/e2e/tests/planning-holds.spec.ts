@@ -1,9 +1,10 @@
-import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
-import { createTestMachine, newJob, testCode } from "./print-helpers.ts";
+import { planSettled } from "./drag.ts";
+import { expect, test } from "./fixtures.ts";
+import { CATCH_UP, laneCard, laneOf, pickOnCard, plannedJob } from "./plan-board.ts";
+import { createTestMachine, testCode } from "./print-helpers.ts";
 import { addCode } from "./records.ts";
-import { openDialog, pickAction, press } from "./screen.ts";
+import { openDialog, press } from "./screen.ts";
 
 /**
  * What stops a job running, on the planning board: a hold with its reason, machines with no run
@@ -11,32 +12,6 @@ import { openDialog, pickAction, press } from "./screen.ts";
  * over a card scrolls, a card held for a moment is picked up. Made-up ZZ data only.
  */
 test.use({ viewport: { width: 1600, height: 1000 } });
-
-/** Without Neon Realtime a screen asks every ten seconds whether anything changed. */
-const CATCH_UP = { timeout: 30_000 };
-
-/** A job whose one step is on `machineCode`, planned a few days out. */
-async function plannedJob(rpc: Rpc, machineCode: string, operationCode?: string) {
-  const { woNo } = await newJob(rpc);
-  const job = await rpc.getWorksOrder({ woNo });
-  const operationId = job.operations[0]!.id;
-  await rpc.updateJobOperation({
-    operationId,
-    machineCode,
-    ...(operationCode === undefined ? {} : { operationCode }),
-  });
-  await rpc.planOperation({ operationId, plannedOn: businessDaysFromToday(3) });
-  return { woNo, operationId };
-}
-
-const lane = (page: Page, machineCode: string) =>
-  page.locator(`section[data-lane="${machineCode}"]`);
-
-const card = (page: Page, machineCode: string, woNo: number) =>
-  lane(page, machineCode).getByRole("button", {
-    name: `Job ${woNo} on ${machineCode}`,
-    exact: false,
-  });
 
 test("a job put on hold says why on the board, drops out of the ready ones, and is released", async ({
   page,
@@ -51,34 +26,29 @@ test("a job put on hold says why on the board, drops out of the ready ones, and 
   const ready = await plannedJob(rpc, machineCode);
   // Its second step waits for the first, so it can't run yet.
   const next = await createTestMachine(rpc, { description: "ZZ hold gluer", runSpeed: 1000 });
-  await rpc.addJobOperation({ woNo: ready.woNo, seq: 20, machineCode: next });
-  const job = await rpc.getWorksOrder({ woNo: ready.woNo });
-  await rpc.planOperation({
-    operationId: job.operations[1]!.id,
-    plannedOn: businessDaysFromToday(4),
-  });
+  const waits = await rpc.addJobOperation({ woNo: ready.woNo, seq: 20, machineCode: next });
+  await rpc.planOperation({ operationId: waits.id, plannedOn: businessDaysFromToday(4) });
 
   await page.goto("/planning");
-  await expect(card(page, next, ready.woNo)).toBeVisible();
+  await expect(laneCard(page, next, ready.woNo)).toBeVisible();
   // The card's details go with its menu: left up over the next card, they took the press meant
   // to pick that one up.
   const details = page.locator('[data-slot="tooltip-content"]');
-  await card(page, machineCode, held.woNo).hover();
+  await laneCard(page, machineCode, held.woNo).hover();
   await expect(details).toContainText(`Job ${held.woNo}`);
-  await press(lane(page, machineCode), `Actions: job ${held.woNo}`);
+  await press(laneOf(page, machineCode), `Actions: job ${held.woNo}`);
   await expect(page.getByRole("menuitem", { name: "Put job on hold…" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(details).toHaveCount(0);
 
-  await card(page, machineCode, held.woNo).hover();
-  await pickAction(lane(page, machineCode), `Actions: job ${held.woNo}`, "Put job on hold…");
+  await pickOnCard(page, machineCode, held.woNo, "Put job on hold…");
   const dialog = page.getByRole("dialog", { name: "Put job on hold" });
   await expect(dialog.getByRole("button", { name: "Put on hold" })).toBeDisabled();
   await dialog.getByLabel("Reason").fill("ZZ waiting for the customer's artwork");
   await press(dialog, "Put on hold");
   await expect(dialog).toHaveCount(0);
-  await expect(card(page, machineCode, held.woNo)).toContainText(
+  await expect(laneCard(page, machineCode, held.woNo)).toContainText(
     "ZZ waiting for the customer's artwork",
     CATCH_UP,
   );
@@ -86,11 +56,11 @@ test("a job put on hold says why on the board, drops out of the ready ones, and 
   // Only what can run: the held job goes, the other stays.
   await page.getByRole("checkbox", { name: "Ready to run only" }).click();
   await expect(page).toHaveURL(/ready=true/);
-  await expect(card(page, machineCode, held.woNo)).toHaveCount(0, CATCH_UP);
-  await expect(card(page, machineCode, ready.woNo)).toBeVisible();
-  await expect(card(page, next, ready.woNo)).toHaveCount(0);
+  await expect(laneCard(page, machineCode, held.woNo)).toHaveCount(0, CATCH_UP);
+  await expect(laneCard(page, machineCode, ready.woNo)).toBeVisible();
+  await expect(laneCard(page, next, ready.woNo)).toHaveCount(0);
   await press(page.getByRole("status", { name: "Jobs hidden" }), "Show every job");
-  await expect(card(page, machineCode, held.woNo)).toBeVisible();
+  await expect(laneCard(page, machineCode, held.woNo)).toBeVisible();
 
   // Its page says so too, and releases it.
   await page.goto(`/production/${held.woNo}`);
@@ -108,8 +78,8 @@ test("a machine with no run speed is flagged on the plan, with the way to set it
   const { woNo } = await plannedJob(rpc, machineCode);
 
   await page.goto("/planning");
-  await expect(card(page, machineCode, woNo)).toContainText("No speed set");
-  await lane(page, machineCode)
+  await expect(laneCard(page, machineCode, woNo)).toContainText("No speed set");
+  await laneOf(page, machineCode)
     .getByRole("link", { name: `Set the speed of ${machineCode}` })
     .click();
   await expect(page).toHaveURL(/\/setup\/machines\?.*edit=/);
@@ -122,8 +92,8 @@ test("a machine with no run speed is flagged on the plan, with the way to set it
 
   // The step took the speed, so its run counts.
   await page.goto("/planning");
-  await expect(card(page, machineCode, woNo)).toBeVisible();
-  await expect(card(page, machineCode, woNo)).not.toContainText("No speed set");
+  await expect(laneCard(page, machineCode, woNo)).toBeVisible();
+  await expect(laneCard(page, machineCode, woNo)).not.toContainText("No speed set");
 });
 
 test("moves every step of one machine to another in one go", async ({ page, rpc }) => {
@@ -133,12 +103,12 @@ test("moves every step of one machine to another in one go", async ({ page, rpc 
   await addCode(rpc, "operation_code", operationCode, `ZZ Printing ${operationCode}`);
   const broken = await createTestMachine(rpc, { description: "ZZ broken press", operationCode });
   const spare = await createTestMachine(rpc, { description: "ZZ spare press", operationCode });
-  const first = await plannedJob(rpc, broken, operationCode);
-  const second = await plannedJob(rpc, broken, operationCode);
-  const stays = await plannedJob(rpc, broken, operationCode);
+  const first = await plannedJob(rpc, broken);
+  const second = await plannedJob(rpc, broken);
+  const stays = await plannedJob(rpc, broken);
 
   await page.goto("/planning");
-  await expect(card(page, broken, first.woNo)).toBeVisible();
+  await expect(laneCard(page, broken, first.woNo)).toBeVisible();
   const dialog = await openDialog(page, "Move steps", "Move steps");
   await dialog.getByLabel("On machine").click();
   await page.getByRole("option", { name: new RegExp(`^${broken} `) }).click();
@@ -152,10 +122,10 @@ test("moves every step of one machine to another in one go", async ({ page, rpc 
   await press(dialog, "Move 2 steps");
   await expect(dialog).toHaveCount(0);
 
-  await expect(card(page, spare, first.woNo)).toBeVisible(CATCH_UP);
-  await expect(card(page, spare, second.woNo)).toBeVisible();
-  await expect(card(page, broken, stays.woNo)).toBeVisible();
-  await expect(card(page, broken, first.woNo)).toHaveCount(0);
+  await expect(laneCard(page, spare, first.woNo)).toBeVisible(CATCH_UP);
+  await expect(laneCard(page, spare, second.woNo)).toBeVisible();
+  await expect(laneCard(page, broken, stays.woNo)).toBeVisible();
+  await expect(laneCard(page, broken, first.woNo)).toHaveCount(0);
 });
 
 test.describe("on a tablet", () => {
@@ -168,12 +138,9 @@ test.describe("on a tablet", () => {
     const machineCode = await createTestMachine(rpc, { description: "ZZ touch press" });
     const { woNo } = await plannedJob(rpc, machineCode);
     await page.goto("/planning");
-    const target = card(page, machineCode, woNo);
+    const target = laneCard(page, machineCode, woNo);
     await expect(target).toBeVisible();
-    await expect(page.getByRole("region", { name: "Planning board" })).toHaveAttribute(
-      "aria-busy",
-      "false",
-    );
+    await planSettled(page);
     const middle = async () => {
       const box = await target.boundingBox();
       if (!box) throw new Error("the card is not on the screen");

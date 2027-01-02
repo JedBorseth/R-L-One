@@ -1,35 +1,17 @@
 import type { Page } from "@playwright/test";
-import { businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { jobOf, planToday } from "./jobs.ts";
 import { downloadPdf } from "./pdf-text.ts";
+import { CATCH_UP, cardIn, rowOf } from "./plan-board.ts";
 import { createTestMachine, newJob } from "./print-helpers.ts";
 import { contains, press } from "./screen.ts";
+import { toRun } from "./tablet.ts";
 
 /**
  * A job of several steps shows on every machine it runs on: each place says which step it is and
  * whether it is the one to run now, and moves on by itself when the step before it is finished.
  */
 test.use({ viewport: { width: 1600, height: 1000 } });
-
-/** Without Neon Realtime a screen asks every ten seconds whether anything changed. */
-const CATCH_UP = { timeout: 30_000 };
-
-/** Plans a step for today, or the last day before it that its machine worked. */
-async function planToday(rpc: Rpc, operationId: number) {
-  const today = businessToday();
-  for (let back = 0; back < 10; back++) {
-    const day = new Date(`${today}T00:00:00Z`);
-    day.setUTCDate(day.getUTCDate() - back);
-    const operations = await rpc.planOperation({
-      operationId,
-      plannedOn: day.toISOString().slice(0, 10),
-      pushLater: false,
-    });
-    const plannedOn = operations.find((o) => o.id === operationId)?.plannedOn;
-    if (plannedOn && plannedOn <= today) return plannedOn;
-  }
-  throw new Error("the machine has no working day to plan on");
-}
 
 /** A job over three made-up machines, every step planned for today. */
 async function threeStepJob(rpc: Rpc) {
@@ -40,18 +22,15 @@ async function threeStepJob(rpc: Rpc) {
     await rpc.addJobOperation({ woNo, seq, machineCode: next });
     machines.push(next);
   }
-  const job = await rpc.getWorksOrder({ woNo });
-  const ops = job.operations.map((o) => o.id);
+  const ops = (await jobOf(rpc, woNo)).operations.map((o) => o.id);
   let day = "";
-  for (const id of ops) day = await planToday(rpc, id);
+  for (const id of ops) day = await planToday(rpc, id, false);
   return { woNo, machines, ops, day };
 }
 
 /** The job's card on a machine's row of the planning board. */
 const card = (page: Page, machineCode: string, woNo: number) =>
-  page
-    .locator(`tr[data-machine="${machineCode}"]`)
-    .getByRole("button", { name: `Job ${woNo} on ${machineCode}`, exact: false });
+  cardIn(rowOf(page, machineCode), machineCode, woNo);
 
 test("the planning board marks the current step and moves on when it is finished", async ({
   page,
@@ -92,9 +71,7 @@ test("the tablet says which step the machine has, and when it is its turn", asyn
   const [a, b] = machines as [string, string, string];
 
   await page.goto(`/floor?machine=${b}`);
-  const job = page
-    .getByRole("region", { name: "To run now" })
-    .getByRole("button", { name: String(woNo) });
+  const job = toRun(page).getByRole("button", { name: String(woNo) });
   await expect(job).toContainText(`Step 2 of 3, after step 1, ${a}`);
   // It can still be opened, to get ready for it.
   await job.click();

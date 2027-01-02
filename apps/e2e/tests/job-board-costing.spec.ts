@@ -1,6 +1,7 @@
-import { expect, type Rpc, test } from "./fixtures.ts";
-import { boardName, testCode } from "./print-helpers.ts";
-import { CARTON, orderItem, priceAndApprove } from "./records.ts";
+import { expect, test } from "./fixtures.ts";
+import { openOnJob } from "./jobs.ts";
+import { boardName } from "./print-helpers.ts";
+import { orderedItem, stockSheet } from "./records.ts";
 import { choose, press, says } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
@@ -12,42 +13,16 @@ test.describe.configure({ timeout: 120_000 });
  * the board planned against the board issued.
  */
 
-/** A ZZ stock sheet at `sheetCost` with a pallet of `quantity` in stock at that cost. */
-async function stockSheet(rpc: Rpc, code: string, sheetCost: number) {
-  const material = await rpc.createMaterial({ grade: code, description: "ZZ e2e costing board" });
-  const sheet = await rpc.createPart({
-    kind: "board",
-    materialId: material.id,
-    deckle16ths: 480,
-    chop16ths: 960,
-    sheetCost,
-  });
-  const pallet = await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: sheet.id,
-    quantityDelta: 200,
-    reasonText: "ZZ e2e board",
-  });
-  return { partId: sheet.id, partNo: sheet.partNo, palletId: pallet.id };
-}
-
 test("costs a job's stock with the substitute board issued to it", async ({ page, rpc }) => {
-  const code = testCode();
   // The item's own sheet at 1.25 a sheet, and a dearer sheet to stand in for it.
-  const own = await stockSheet(rpc, `${code}A`, 1.25);
-  const other = await stockSheet(rpc, `${code}S`, 2.05);
-  await rpc.createCustomer({ code, name: `ZZ Costing ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ costing carton",
-    ...CARTON,
-    stockBoardPartId: own.partId,
-  });
+  const own = await stockSheet(rpc, { quantity: 200 });
+  const other = await stockSheet(rpc, { quantity: 200, sheetCost: 2.05 });
   // One up, so a box takes a sheet; costed at 0.90 each.
-  await priceAndApprove(rpc, spec.specNo, [
-    { quantity: 100, totalCostPer1000: 900, priceEach: 1.5 },
-  ]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 100, { price: 1.5, dueIn: 10 });
+  const { woNo } = await orderedItem(rpc, "ZZ Costing", {
+    quantity: 100,
+    stockBoardPartId: own.partId,
+    breaks: [{ quantity: 100, totalCostPer1000: 900, priceEach: 1.5 }],
+  });
   await rpc.issueMaterial({ woNo, palletId: own.palletId, quantity: 50 });
 
   await page.goto(`/production/${woNo}`);
@@ -58,9 +33,7 @@ test("costs a job's stock with the substitute board issued to it", async ({ page
   await says(costing.getByTestId("board-stock-cost"), "$0.90 each", "the cost price");
 
   // The rest of the board is a substitute, issued at its own pallet cost.
-  await page.getByRole("button", { name: "Issue material" }).first().click();
-  const issue = page.getByRole("dialog", { name: "Issue material" });
-  await expect(issue.getByRole("heading", { name: "Issue material" })).toBeVisible();
+  const issue = await openOnJob(page, "Issue material");
   // Swapping the first line's board for another makes it a substitute, shown on the line.
   await choose(issue, "Board 1", boardName(other.partNo));
   await expect(issue.getByText("Substitute", { exact: true })).toBeVisible();

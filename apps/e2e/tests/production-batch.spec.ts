@@ -1,11 +1,12 @@
-import type { Locator, Page } from "@playwright/test";
-import { businessDaysFromToday, businessToday } from "./dates.ts";
-import { drop } from "./drag.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { businessDaysFromToday, businessToday, nextMonday } from "./dates.ts";
+import { dragOnPlan } from "./drag.ts";
+import { expect, test } from "./fixtures.ts";
+import { addToBatch, jobOf, jobToBook, openJob, planStep } from "./jobs.ts";
 import { drawnRow } from "./long-table.ts";
-import { downloadPdf, squashed } from "./pdf-text.ts";
-import { createTestMachine, newJob, stubPrint } from "./print-helpers.ts";
-import { addCode, closeWith } from "./records.ts";
+import { prints } from "./pdf-text.ts";
+import { cardIn, findUnplanned, rowOf } from "./plan-board.ts";
+import { createTestMachine, jobSheet, newJob, stubPrint } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 import { choose, fillIn, openDialog, openPage, press, says, shows } from "./screen.ts";
 
 /**
@@ -16,54 +17,29 @@ import { choose, fillIn, openDialog, openPage, press, says, shows } from "./scre
 test.use({ viewport: { width: 1800, height: 1000 } });
 test.describe.configure({ timeout: 120_000 });
 
-/** An operator to book with, named after the job's customer. */
-async function operatorFor(rpc: Rpc, code: string) {
-  const operatorCode = `ZZOP${code.slice(-4)}`;
-  const operator = `ZZ Operator ${code}`;
-  await addCode(rpc, "operator", operatorCode, operator);
-  return { operatorCode, operator };
-}
-
-const firstOperation = async (rpc: Rpc, woNo: number) => {
-  const job = await rpc.getWorksOrder({ woNo });
-  return job.operations[0]!.id;
-};
-
-const jobOf = (rpc: Rpc, woNo: number) => rpc.getWorksOrder({ woNo });
-
 test("books several jobs in one batch and keeps the line it refused", async ({ page, rpc }) => {
-  const first = await newJob(rpc);
+  const first = await jobToBook(rpc);
   const second = await newJob(rpc);
-  const { operator } = await operatorFor(rpc, first.code);
 
   await openPage(page, "/bookings/batch", "Batch bookings");
-  // The page renders on the server first: until React hydrates, typing is lost. Adding a job
-  // twice adds its lines once, so the first add is simply tried again.
-  for (const woNo of [first.woNo, second.woNo]) {
-    await expect(async () => {
-      await page.getByLabel("Job no.").fill(String(woNo));
-      await press(page, "Add job");
-      await expect(page.getByRole("textbox", { name: `Good, job ${woNo} step 10` })).toBeVisible({
-        timeout: 3_000,
-      });
-    }).toPass({ timeout: 30_000 });
-  }
+  const good = await addToBatch(page, first.woNo);
+  const other = await addToBatch(page, second.woNo);
   // A line ticks itself complete once it has a good quantity, not for hours alone.
   const complete = page.getByRole("checkbox", { name: `Complete, job ${first.woNo} step 10` });
   await page.getByRole("textbox", { name: `Run hours, job ${first.woNo} step 10` }).fill("1.5");
   await expect(complete).not.toBeChecked();
-  await page.getByRole("textbox", { name: `Good, job ${first.woNo} step 10` }).fill("400");
+  await good.fill("400");
   await expect(complete).toBeChecked();
   const short = page.getByText("600 short of the 1,000 planned.");
   await expect(short).toBeVisible();
   // A partial run is unticked.
   await complete.click();
   await expect(short).toBeHidden();
-  await page.getByRole("textbox", { name: `Good, job ${second.woNo} step 10` }).fill("200");
+  await other.fill("200");
   // Every booking names its operator: the batch's, unless a line picks another.
   await expect(page.getByRole("button", { name: "Book 2 lines" })).toBeDisabled();
   await page.getByRole("combobox", { name: "Operator", exact: true }).click();
-  await page.getByRole("option", { name: operator }).click();
+  await page.getByRole("option", { name: first.operator }).click();
 
   // Yesterday's paper, typed in today: tomorrow's can't have been made yet.
   const book = page.getByRole("button", { name: "Book 2 lines" });
@@ -81,22 +57,19 @@ test("books several jobs in one batch and keeps the line it refused", async ({ p
   expect((await made(yesterday)).map((b) => b.goodQty)).toEqual([400]);
   expect(await made(businessToday())).toEqual([]);
   const lines = page.getByRole("table", { name: "Batch lines" });
-  await expect(lines.getByRole("textbox", { name: `Good, job ${first.woNo} step 10` })).toHaveCount(
-    0,
-  );
+  await expect(good).toHaveCount(0);
   const refused = lines.locator("[data-line]").filter({ hasText: String(second.woNo) });
   await expect(refused.getByRole("alert")).toBeVisible();
   await expect(refused.getByRole("textbox", { name: /^Good/ })).toHaveValue("200");
 
-  const booked = await jobOf(rpc, first.woNo);
-  expect(booked.operations[0]!.bookedQty).toBe(400);
-  expect(booked.status).toBe("in_progress");
+  expect(await jobOf(rpc, first.woNo)).toMatchObject({
+    operations: [{ bookedQty: 400 }],
+    status: "in_progress",
+  });
 
   // The rest of it, left ticked, completes the step and its job.
   await press(page, `Remove job ${second.woNo} step 10`);
-  await page.getByLabel("Job no.").fill(String(first.woNo));
-  await press(page, "Add job");
-  await page.getByRole("textbox", { name: `Good, job ${first.woNo} step 10` }).fill("550");
+  await (await addToBatch(page, first.woNo)).fill("550");
   await expect(complete).toBeChecked();
   await expect(page.getByText("50 short of the 1,000 planned.")).toBeVisible();
   await press(page, "Book 1 line");
@@ -105,15 +78,11 @@ test("books several jobs in one batch and keeps the line it refused", async ({ p
 });
 
 test("amends a stock receipt, and its pallet with it", async ({ page, rpc }) => {
-  const { code, woNo } = await newJob(rpc);
-  const { operatorCode } = await operatorFor(rpc, code);
-  const operationId = await firstOperation(rpc, woNo);
+  const { woNo, operationId, operatorCode } = await jobToBook(rpc);
   await rpc.bookProduction({ operationId, goodQty: 1000, operatorCode });
   await rpc.bookToStock({ woNo, quantity: 1000 });
 
-  await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
+  await openJob(page, woNo);
   const dialog = await openDialog(page, "Amend receipt of 1,000");
   await fillIn(dialog, { "Quantity it should be": "940", Reason: "ZZ recount on the pallet" });
   await closeWith(dialog, "Amend receipt");
@@ -145,10 +114,7 @@ test("lists a spec's documents and reminds the job sheet of them", async ({ page
   await expect(page.getByRole("tab", { name: "Documents, 1" })).toBeVisible();
 
   await stubPrint(page);
-  await page.goto(`/production/${woNo}/print`);
-  expect(squashed((await downloadPdf(page)).text)).toContain(
-    squashed("See documents: ZZ artwork v2 (check the colours)"),
-  );
+  prints((await jobSheet(page, woNo)).text, "See documents: ZZ artwork v2 (check the colours)");
 });
 
 test("keeps a machine's alternates in order with their sheet widths", async ({ page, rpc }) => {
@@ -168,50 +134,19 @@ test("keeps a machine's alternates in order with their sheet widths", async ({ p
   await expect(dialog.getByLabel("Alternate 1 width to")).toHaveValue("60.5");
 });
 
-/** Monday of next week, so every day on the board is in the future. */
-const nextMonday = () => {
-  const today = new Date(`${businessToday()}T00:00:00Z`);
-  const dow = today.getUTCDay();
-  return businessDaysFromToday(dow === 0 ? 1 : 8 - dow);
-};
-
-/** Drags with the mouse in small steps, once the board has settled. */
-async function drag(page: Page, source: Locator, target: Locator) {
-  await expect(page.getByRole("region", { name: "Planning board" })).toHaveAttribute(
-    "aria-busy",
-    "false",
-  );
-  await target.scrollIntoViewIfNeeded();
-  await source.scrollIntoViewIfNeeded();
-  const from = await source.boundingBox();
-  if (!from) throw new Error("drag source is not visible");
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 4 });
-  const to = await target.boundingBox();
-  if (!to) throw new Error("drop target is not visible");
-  await page.mouse.move(to.x + to.width / 2, to.y + Math.min(to.height / 2, 28), { steps: 12 });
-  await drop(page);
-}
-
 test("tries a move as a what-if, discards it, then saves it", async ({ page, rpc }) => {
   const { woNo, machineCode } = await newJob(rpc);
   await openPage(page, `/planning?layout=calendar&week=${nextMonday()}`, "Planning");
-  const drawer = page.getByRole("complementary", { name: "Planning drawer" });
-  const row = page.locator(`tr[data-machine="${machineCode}"]`);
+  const row = rowOf(page, machineCode);
   await expect(row).toBeVisible();
   const cell = row.locator("td[data-day]").filter({ hasNotText: "Closed" }).nth(1);
-  const card = cell.getByRole("button", { name: `Job ${woNo} on ${machineCode}`, exact: false });
+  const card = cardIn(cell, machineCode, woNo);
 
   await press(page, "What if");
   const banner = page.getByRole("status", { name: "What-if" });
   await expect(banner).toContainText("nothing is saved");
-  await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(woNo));
-  await drag(
-    page,
-    drawer.getByRole("button", { name: `Unscheduled job ${woNo}`, exact: false }),
-    cell,
-  );
+  const unplanned = await findUnplanned(page, woNo);
+  await dragOnPlan(unplanned, cell);
   await expect(banner).toContainText("1 move shown, not saved.");
   await expect(card).toBeVisible();
 
@@ -219,11 +154,7 @@ test("tries a move as a what-if, discards it, then saves it", async ({ page, rpc
   await expect(card).toHaveCount(0);
 
   await press(page, "What if");
-  await drag(
-    page,
-    drawer.getByRole("button", { name: `Unscheduled job ${woNo}`, exact: false }),
-    cell,
-  );
+  await dragOnPlan(unplanned, cell);
   await expect(banner).toContainText("1 move shown");
   await press(banner, "Save moves");
   await expect(page.getByText("Saved 1 move to the plan")).toBeVisible();
@@ -233,18 +164,11 @@ test("tries a move as a what-if, discards it, then saves it", async ({ page, rpc
 });
 
 test("moves a job's late step out of arrears", async ({ page, rpc }) => {
-  const { woNo } = await newJob(rpc);
-  const operationId = await firstOperation(rpc, woNo);
+  const { woNo, operationId } = await jobToBook(rpc);
   const today = businessToday();
   // Planned on a working day before today: it is in arrears.
   for (let back = 3; back < 14; back++) {
-    const operations = await rpc.planOperation({
-      operationId,
-      plannedOn: businessDaysFromToday(-back),
-      pushLater: false,
-    });
-    const plannedOn = operations.find((o) => o.id === operationId)?.plannedOn;
-    if (plannedOn && plannedOn < today) break;
+    if ((await planStep(rpc, operationId, businessDaysFromToday(-back), false)) < today) break;
   }
 
   await page.goto("/planning?layout=calendar");

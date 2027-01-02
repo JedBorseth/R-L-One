@@ -1,8 +1,9 @@
-import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
+import { addDays, businessDaysFromToday, businessToday, nextMonday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { downloadPdf, squashed } from "./pdf-text.ts";
-import { millBoard, newJob, testCode } from "./print-helpers.ts";
-import { choose, contains, openPage, press, rowWith, says } from "./screen.ts";
+import { jobToBook, planStep } from "./jobs.ts";
+import { downloadPdf, prints } from "./pdf-text.ts";
+import { millBoard, testCode } from "./print-helpers.ts";
+import { choose, contains, openPage, rowWith, savedFile, says } from "./screen.ts";
 
 /**
  * Each job's board on the planning screens (OrderlineBOX PCKe026, PCKe012, PCKt020,
@@ -12,29 +13,14 @@ import { choose, contains, openPage, press, rowWith, says } from "./screen.ts";
 test.use({ viewport: { width: 1800, height: 1000 } });
 
 /** A job on mill board still to order, for a spec with the customer's reference `ref`. */
-async function boardJob(rpc: Rpc) {
+async function unboughtJob(rpc: Rpc) {
   const ref = `ZZ-REF-${testCode()}`;
-  const job = await newJob(rpc, { customerRef: ref, supplierMaterialId: await millBoard(rpc) });
-  const details = await rpc.getWorksOrder({ woNo: job.woNo });
-  return { ...job, ref, operationId: details.operations[0]!.id };
+  const job = await jobToBook(rpc, { customerRef: ref, supplierMaterialId: await millBoard(rpc) });
+  return { ...job, ref };
 }
-
-/** Plans an operation on or after `day`; the server moves it on to a working day. */
-async function plan(rpc: Rpc, operationId: number, day: string) {
-  const operations = await rpc.planOperation({ operationId, plannedOn: day });
-  const plannedOn = operations.find((o) => o.id === operationId)?.plannedOn;
-  if (!plannedOn) throw new Error("the operation was not planned");
-  return plannedOn;
-}
-
-/** Monday of next week. */
-const nextMonday = () => {
-  const dow = new Date(`${businessToday()}T00:00:00Z`).getUTCDay();
-  return businessDaysFromToday(dow === 0 ? 1 : 8 - dow);
-};
 
 test("the production plan shows each job's board, route and order line", async ({ page, rpc }) => {
-  const job = await boardJob(rpc);
+  const job = await unboughtJob(rpc);
   await openPage(page, `/production/plan?to=${businessDaysFromToday(30)}`, "Production plan");
 
   const table = page.getByRole("table", { name: "Production plan" });
@@ -51,17 +37,15 @@ test("the production plan shows each job's board, route and order line", async (
   await expect(rowWith(table, String(job.woNo))).toHaveCount(0);
 
   // Export.
-  const download = page.waitForEvent("download");
-  await press(page, "Download CSV");
-  expect((await download).suggestedFilename()).toMatch(/^production-plan-to-.*\.csv$/);
+  expect((await savedFile(page, "Download CSV")).name).toMatch(/^production-plan-to-.*\.csv$/);
 });
 
 test("the production plan narrows to one customer and to one sales order", async ({
   page,
   rpc,
 }) => {
-  const a = await boardJob(rpc);
-  const b = await boardJob(rpc);
+  const a = await unboughtJob(rpc);
+  const b = await unboughtJob(rpc);
   await page.goto(`/production/plan?to=${businessDaysFromToday(30)}&customer=${a.code}`);
   const table = page.getByRole("table", { name: "Production plan" });
   const rowOf = (woNo: number) => rowWith(table, String(woNo));
@@ -97,14 +81,10 @@ test("the planning board flags short board, shows ten days, prints the work-to l
   rpc,
 }) => {
   test.setTimeout(60_000);
-  const job = await boardJob(rpc);
+  const job = await unboughtJob(rpc);
   // A day in the week after next: only the ten-day board shows it.
   const monday = nextMonday();
-  const later = await plan(
-    rpc,
-    job.operationId,
-    new Date(new Date(`${monday}T00:00:00Z`).getTime() + 8 * 86_400_000).toISOString().slice(0, 10),
-  );
+  const later = await planStep(rpc, job.operationId, addDays(monday, 8));
 
   await openPage(page, `/planning?layout=calendar&week=${monday}`, "Planning");
   const card = page.getByRole("button", {
@@ -118,9 +98,7 @@ test("the planning board flags short board, shows ten days, prints the work-to l
   await expect(card.getByRole("img", { name: "Board short" })).toBeVisible();
 
   // The board as CSV.
-  const download = page.waitForEvent("download");
-  await press(page, "CSV", { exact: true });
-  expect((await download).suggestedFilename()).toMatch(/^planning-.*\.csv$/);
+  expect((await savedFile(page, "CSV", { exact: true })).name).toMatch(/^planning-.*\.csv$/);
 
   // The day's work-to list, from the day's heading.
   await page.locator(`a[aria-label^="Print the work-to list"][href*="day=${later}"]`).click();
@@ -132,8 +110,8 @@ test("the planning board flags short board, shows ten days, prints the work-to l
 });
 
 test("the tablet's work-to list shows each job's board and where it is", async ({ page, rpc }) => {
-  const job = await boardJob(rpc);
-  await plan(rpc, job.operationId, businessToday());
+  const job = await unboughtJob(rpc);
+  await planStep(rpc, job.operationId, businessToday());
   await page.goto(`/floor?machine=${job.machineCode}`);
   const card = page.getByRole("button").filter({ hasText: String(job.woNo) });
   await expect(card.first()).toContainText(/Board ZZ .* C · To order/);
@@ -144,7 +122,7 @@ test("outstanding job sheets show the customer's reference and print the jobs pi
   page,
   rpc,
 }) => {
-  const job = await boardJob(rpc);
+  const job = await unboughtJob(rpc);
   // Wide enough for the reference columns, left out of a narrower window.
   await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto(`/production?list=to-print&q=${job.code}`);
@@ -159,5 +137,5 @@ test("outstanding job sheets show the customer's reference and print the jobs pi
   await page.getByRole("link", { name: "Print 1 picked" }).click();
   // One job number alone is written as a quoted string (`%22...%22`); the route reads both.
   await expect(page).toHaveURL(new RegExp(`/production/print\\?wos=(%22)?${job.woNo}(%22)?$`));
-  expect(squashed((await downloadPdf(page)).text)).toContain(`Jobno.${job.woNo}`);
+  prints((await downloadPdf(page)).text, `Jobno.${job.woNo}`);
 });

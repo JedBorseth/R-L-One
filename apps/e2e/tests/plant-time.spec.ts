@@ -1,7 +1,7 @@
 import { fillMoment } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
-import { newJob } from "./print-helpers.ts";
-import { addCode, closeWith } from "./records.ts";
+import { jobOf, jobToBook } from "./jobs.ts";
+import { closeWith } from "./records.ts";
 import { openDialog, press, rowWith } from "./screen.ts";
 
 /**
@@ -22,12 +22,8 @@ const shown = (at: Date) => {
 };
 
 test("a device in another time zone shows and takes the plant's times", async ({ page, rpc }) => {
-  const { code, woNo, machineCode } = await newJob(rpc);
-  const operatorCode = `ZZOP${code.slice(-4)}`;
-  await addCode(rpc, "operator", operatorCode, `ZZ Operator ${code}`);
-  const job = () => rpc.getWorksOrder({ woNo });
-  const step = (await job()).operations[0]!;
-  await rpc.startTimer({ machineCode, operationId: step.id, kind: "run", operatorCode });
+  const { woNo, machineCode, operationId, operatorCode } = await jobToBook(rpc);
+  await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
 
   // The run really started three hours ago: typed as the clock on the wall said then.
   await page.goto(`/production/${woNo}`);
@@ -48,7 +44,7 @@ test("a device in another time zone shows and takes the plant's times", async ({
   await dialog.getByRole("checkbox", { name: "Operation complete" }).click();
   await closeWith(dialog, "Stop and book");
   // Started before the plant's midnight and stopped after it, each day has its own booking.
-  const { bookings } = await job();
+  const { bookings } = await jobOf(rpc, woNo);
   const booking = bookings.find((b) => b.goodQty === 40);
   expect(new Date(booking!.bookedAt)).toEqual(stopped);
   expect(bookings.reduce((sum, b) => sum + b.runHours, 0)).toBeCloseTo(1.5, 2);

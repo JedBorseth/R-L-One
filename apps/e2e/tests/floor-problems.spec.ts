@@ -1,9 +1,9 @@
 import { signIn } from "./auth.ts";
-import { businessToday } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
-import { newJob, testCode } from "./print-helpers.ts";
-import { addCode } from "./records.ts";
-import { press, says } from "./screen.ts";
+import { expect, test } from "./fixtures.ts";
+import { jobForToday } from "./jobs.ts";
+import { testCode } from "./print-helpers.ts";
+import { panelNamed, photo, press, says } from "./screen.ts";
+import { runningTimer, toRun } from "./tablet.ts";
 
 /**
  * Problems from the shop floor (Trello card 118): with a machine's problems off its tablet is
@@ -15,28 +15,6 @@ import { press, says } from "./screen.ts";
 test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true });
 test.describe.configure({ timeout: 180_000 });
 
-/** A 1 x 1 PNG: a photo the server accepts as a picture. */
-const PHOTO = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
-  "base64",
-);
-
-/** Plans an operation for today, or the last day the machine worked (see floor.spec.ts). */
-async function planToday(rpc: Rpc, operationId: number) {
-  const today = businessToday();
-  for (let back = 0; back < 10; back++) {
-    const day = new Date(`${today}T00:00:00Z`);
-    day.setUTCDate(day.getUTCDate() - back);
-    const operations = await rpc.planOperation({
-      operationId,
-      plannedOn: day.toISOString().slice(0, 10),
-    });
-    const plannedOn = operations.find((o) => o.id === operationId)?.plannedOn;
-    if (plannedOn && plannedOn <= today) return;
-  }
-  throw new Error("the machine has no working day to plan on");
-}
-
 test("an operator reports a board problem with a photo and the buyer answers it", async ({
   page,
   context,
@@ -44,13 +22,7 @@ test("an operator reports a board problem with a photo and the buyer answers it"
   rpc,
 }) => {
   test.slow();
-  const job = await newJob(rpc);
-  const { woNo, machineCode } = job;
-  const details = await rpc.getWorksOrder({ woNo });
-  const operationId = details.operations.find((o) => o.machineCode === machineCode)!.id;
-  await planToday(rpc, operationId);
-  const operatorCode = `ZZOP${job.code.slice(-4)}`;
-  await addCode(rpc, "operator", operatorCode, `ZZ Operator ${job.code}`);
+  const { woNo, machineCode, operationId, operatorCode } = await jobForToday(rpc);
 
   // A buyer, signed in once so they can be picked.
   const buyerEmail = `zz-e2e-buyer-${testCode("", 8).toLowerCase()}@rlpackaging.ca`;
@@ -62,7 +34,7 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     // Off: the job on the machine's tablet has no Problem button.
     await page.goto(`/floor?machine=${machineCode}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
-    await page.getByRole("region", { name: "To run now" }).getByText(String(woNo)).first().click();
+    await toRun(page).getByText(String(woNo)).first().click();
     const tablet = page.getByRole("article", { name: `Job ${woNo}` });
     await expect(tablet.getByRole("region", { name: "What to make" })).toBeVisible();
     await expect(tablet.getByRole("region", { name: "Problems", exact: true })).toHaveCount(0);
@@ -92,7 +64,7 @@ test("an operator reports a board problem with a photo and the buyer answers it"
 
     // The operator taps Problem while the run is on the clock: the job is filled in already.
     await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
-    const clock = page.getByRole("region", { name: "Running timer" });
+    const clock = runningTimer(page);
     await expect(clock.getByRole("heading")).toHaveText("Run");
     const problems = tablet.getByRole("region", { name: "Problems", exact: true });
     await press(problems, "Problem", { exact: true, timeout: 30_000 });
@@ -100,9 +72,7 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     await expect(dialog).toContainText(String(woNo));
     await press(dialog, /^Board/);
     await press(dialog, "Stopped", { exact: true });
-    await dialog
-      .getByLabel("Photo of the problem")
-      .setInputFiles({ name: "problem.png", mimeType: "image/png", buffer: PHOTO });
+    await dialog.getByLabel("Photo of the problem").setInputFiles(photo("problem.png"));
     await expect(dialog.getByRole("img", { name: "What will be sent" })).toBeVisible();
     await press(dialog, "Send to the office");
     // The machine stopped: the run's clock is not left counting the breakdown.
@@ -137,13 +107,11 @@ test("an operator reports a board problem with a photo and the buyer answers it"
 
     // The problem and its photo are on the job's page.
     await page.goto(`/production/${woNo}`);
-    const onJob = page.locator("section[data-slot=panel]").filter({
-      has: page.getByRole("heading", { name: "Problems from the shop floor" }),
-    });
+    const onJob = panelNamed(page, "Problems from the shop floor");
     await expect(onJob.getByRole("cell", { name: "Board", exact: true })).toBeVisible();
     await expect(onJob.getByRole("cell", { name: "Machine stopped", exact: true })).toBeVisible();
-    const photo = onJob.getByRole("link", { name: "Photo" });
-    const href = await photo.getAttribute("href");
+    const sent = onJob.getByRole("link", { name: "Photo" });
+    const href = await sent.getAttribute("href");
     expect(href).toBeTruthy();
     const opened = await page.request.get(href!);
     expect(opened.status()).toBe(200);

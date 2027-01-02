@@ -94,6 +94,11 @@ export function between(text: string, start: string, end: string): string {
  */
 export const squashed = (text: string) => text.replace(/\s+/g, "");
 
+/** What a PDF prints, spaces aside (as `squashed`): each of these. */
+export function prints(text: string | undefined, ...parts: ReadonlyArray<string>) {
+  for (const part of parts) expect(squashed(text ?? "")).toContain(squashed(part));
+}
+
 /**
  * The PDF the page offers once it says `expected` (squashed, as `squashed`): after a setting
  * changes, the page makes the PDF again, and the one before may still be offered for a moment.

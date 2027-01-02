@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
-import { createTestMachine, newJob } from "./print-helpers.ts";
+import { jobOf, jobToBook, openJob, openOnJob, palletLines } from "./jobs.ts";
+import { createTestMachine } from "./print-helpers.ts";
 import { addCode } from "./records.ts";
 import { choose, press, says } from "./screen.ts";
 
@@ -11,28 +12,16 @@ test("books the last step and its goods into stock in one go, on a two-line pall
   rpc,
 }) => {
   // An order for 1,000 whose spec puts 250 on a pallet, on one machine.
-  const { code, woNo } = await newJob(rpc);
-  const operator = `ZZ Operator ${code}`;
-  await addCode(rpc, "operator", `ZZOP${code.slice(-4)}`, operator);
+  const { code, woNo, operator } = await jobToBook(rpc);
   // Two warehouses, so the one chosen is not the default (the first warehouse there is
   // becomes the default, and a pallet in the default one is saved with none).
-  for (const suffix of ["A", "B"]) {
-    await addCode(
-      rpc,
-      "warehouse",
-      `ZZW${code.slice(-4)}${suffix}`,
-      `ZZ Warehouse ${code} ${suffix}`,
-    );
-  }
   const warehouseCode = `ZZW${code.slice(-4)}B`;
   const warehouse = `ZZ Warehouse ${code} B`;
+  await addCode(rpc, "warehouse", `ZZW${code.slice(-4)}A`, `ZZ Warehouse ${code} A`);
+  await addCode(rpc, "warehouse", warehouseCode, warehouse);
 
-  await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
-
-  await page.getByRole("button", { name: "Book production" }).first().click();
-  const book = page.getByRole("dialog", { name: "Book production" });
+  await openJob(page, woNo);
+  const book = await openOnJob(page, "Book production");
   await choose(book, "Operator", operator);
   await book.getByRole("spinbutton", { name: "Good" }).fill("1000");
   // A full booking: Operation complete stays ticked, so the goods go into stock with it.
@@ -41,10 +30,7 @@ test("books the last step and its goods into stock in one go, on a two-line pall
   await expect(stock.getByRole("spinbutton", { name: "Quantity to stock" })).toHaveValue("1000");
 
   // The pallet breakdown starts at full pallets of the spec's 250: one line of 4 × 250.
-  const pallets = (line: number) =>
-    stock.getByRole("spinbutton", { name: `No. pallets, line ${line}`, exact: true });
-  const each = (line: number) =>
-    stock.getByRole("spinbutton", { name: `Qty per pallet, line ${line}`, exact: true });
+  const { pallets, each } = palletLines(stock);
   const total = stock.getByTestId("pallet-total");
   await expect(pallets(1)).toHaveValue("4");
   await expect(each(1)).toHaveValue("250");
@@ -77,9 +63,8 @@ test("books the last step and its goods into stock in one go, on a two-line pall
   await press(book, "Book", { exact: true });
   await expect(page).toHaveURL(new RegExp(`/production/${woNo}/labels`));
 
-  const job = await rpc.getWorksOrder({ woNo });
-  expect(job.status).toBe("complete");
-  expect(job.bookedToStockQty).toBe(1000);
+  const job = await jobOf(rpc, woNo);
+  expect(job).toMatchObject({ status: "complete", bookedToStockQty: 1000 });
   expect(job.pallets.map((p) => p.producedQty)).toEqual([250, 250, 250, 125, 125]);
   const inStock = await rpc.listPallets({ worksOrderNo: woNo });
   expect(inStock).toHaveLength(5);
@@ -87,14 +72,11 @@ test("books the last step and its goods into stock in one go, on a two-line pall
 });
 
 test("books the steps run together with the last one in the same go", async ({ page, rpc }) => {
-  const { code, woNo } = await newJob(rpc);
+  const { woNo, operator } = await jobToBook(rpc);
   const second = await createTestMachine(rpc, { description: "ZZ in-line gluer" });
   await rpc.addJobOperation({ woNo, seq: 20, machineCode: second });
-  const operator = `ZZ Operator ${code}`;
-  await addCode(rpc, "operator", `ZZOP${code.slice(-4)}`, operator);
   await page.goto(`/production/${woNo}`);
-  await page.getByRole("button", { name: "Book production" }).first().click({ timeout: 30_000 });
-  const book = page.getByRole("dialog", { name: "Book production" });
+  const book = await openOnJob(page, "Book production");
   // The first step has none before it to run with.
   const together = book.getByRole("group", { name: "Run together with it" });
   await expect(together).toHaveCount(0);
@@ -109,7 +91,7 @@ test("books the steps run together with the last one in the same go", async ({ p
   await press(book, "Book", { exact: true });
   await expect(book).toBeHidden();
 
-  const job = await rpc.getWorksOrder({ woNo });
+  const job = await jobOf(rpc, woNo);
   expect(job.operations.map((o) => [o.seq, o.bookedQty])).toEqual([
     [10, 1000],
     [20, 1000],

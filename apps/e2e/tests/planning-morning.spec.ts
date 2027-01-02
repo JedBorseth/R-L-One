@@ -1,10 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
-import { businessDaysFromToday, shownDate } from "./dates.ts";
+import { addDays, businessDaysFromToday, mondayOf, shownDate } from "./dates.ts";
 import { drop } from "./drag.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { firstStep, jobToBook, planStep } from "./jobs.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
-import { addCode, closeWith } from "./records.ts";
+import { closeWith } from "./records.ts";
 import { contains, pickAction, press, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -16,30 +17,16 @@ import { testCode } from "./test-codes.ts";
  */
 test.use({ viewport: { width: 1400, height: 1000 } });
 
-const mondayOf = (iso: string) => {
-  const day = new Date(`${iso}T00:00:00Z`);
-  const dow = day.getUTCDay();
-  day.setUTCDate(day.getUTCDate() + (dow === 0 ? -6 : 1 - dow));
-  return day.toISOString().slice(0, 10);
-};
-
 /** A job planned a few days out on a made-up machine, and an operator crewed on it. */
 async function crewedJob(rpc: Rpc) {
-  const job = await newJob(rpc);
-  const details = await rpc.getWorksOrder({ woNo: job.woNo });
-  const operationId = details.operations[0]!.id;
-  const operations = await rpc.planOperation({ operationId, plannedOn: businessDaysFromToday(3) });
-  const day = operations.find((o) => o.id === operationId)?.plannedOn;
-  if (!day) throw new Error("the operation was not planned");
-  const operatorCode = `ZZOP${job.code.slice(-4)}`;
-  const operator = `ZZ Morning ${job.code}`;
-  await addCode(rpc, "operator", operatorCode, operator);
+  const job = await jobToBook(rpc);
+  const day = await planStep(rpc, job.operationId, businessDaysFromToday(3));
   await rpc.setMachineCrew({
     weekOf: mondayOf(day),
     machineCode: job.machineCode,
-    operatorCodes: [operatorCode],
+    operatorCodes: [job.operatorCode],
   });
-  return { ...job, day, operator };
+  return { ...job, day };
 }
 
 /** A job due tomorrow and planned on no day: one of the jobs due soon. */
@@ -47,10 +34,8 @@ async function dueSoonJob(rpc: Rpc) {
   const job = await newJob(rpc);
   const dueOn = businessDaysFromToday(1);
   await rpc.updateWorksOrder({ woNo: job.woNo, dueOn });
-  const details = await rpc.getWorksOrder({ woNo: job.woNo });
-  for (const op of details.operations) {
-    if (op.plannedOn !== null) await rpc.unplanOperation({ operationId: op.id });
-  }
+  const { id: operationId, plannedOn } = await firstStep(rpc, job.woNo);
+  if (plannedOn !== null) await rpc.unplanOperation({ operationId });
   return { ...job, dueOn };
 }
 
@@ -65,22 +50,11 @@ async function drag(page: Page, handle: Locator, target: Locator) {
   await drop(page);
 }
 
-/** Drags the machine on one line onto another line's machine. */
-const dragMachine = (page: Page, from: Locator, to: Locator) =>
-  drag(
-    page,
-    from.getByRole("button", { name: /^Move / }),
-    to.getByRole("combobox", { name: "Machine" }),
-  );
+/** The machine on a person's line. */
+const machineOf = (rows: Locator) => rows.getByRole("combobox", { name: "Machine" });
 
 /** The jobs on a person's first line. */
 const jobsOf = (rows: Locator) => rows.getByRole("cell", { name: /^Jobs for / }).first();
-
-const nextDay = (iso: string) => {
-  const day = new Date(`${iso}T00:00:00Z`);
-  day.setUTCDate(day.getUTCDate() + 1);
-  return day.toISOString().slice(0, 10);
-};
 
 test("plans the day from the crew and run order, keeps it, and starts the next from it", async ({
   page,
@@ -88,7 +62,7 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
 }) => {
   const job = await crewedJob(rpc);
   const due = await dueSoonJob(rpc);
-  const after = nextDay(job.day);
+  const after = addDays(job.day, 1);
   // A retry may find sheets kept by the try before.
   await rpc.clearDailyTasks({ day: job.day });
   await rpc.clearDailyTasks({ day: after });
@@ -101,7 +75,7 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   await page.goto(`/planning/morning?day=${job.day}`);
   const sheet = page.getByRole("table", { name: "Who does what" });
   const person = sheet.getByRole("rowgroup", { name: job.operator });
-  await expect(person.getByRole("combobox", { name: "Machine" })).toHaveValue(job.machineCode);
+  await expect(machineOf(person)).toHaveValue(job.machineCode);
   // The run order: job number, item, due date, routing and quantity.
   const run = jobsOf(person);
   await says(run, String(job.woNo), job.machineCode, "1,000");
@@ -111,10 +85,10 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   const helper = `ZZ Helper ${job.code}`;
   await sheet.getByRole("combobox", { name: "Employee" }).last().fill(helper);
   const helperRows = sheet.getByRole("rowgroup", { name: helper });
-  await dragMachine(page, person, helperRows);
-  await expect(helperRows.getByRole("combobox", { name: "Machine" })).toHaveValue(job.machineCode);
+  await drag(page, person.getByRole("button", { name: /^Move / }), machineOf(helperRows));
+  await expect(machineOf(helperRows)).toHaveValue(job.machineCode);
   await expect(jobsOf(helperRows)).toContainText(String(job.woNo));
-  await expect(person.getByRole("combobox", { name: "Machine" })).toHaveValue("");
+  await expect(machineOf(person)).toHaveValue("");
 
   // A temp, named Temp 1, 2, … until somebody knows their name.
   await press(page, "Add temp");
@@ -146,7 +120,7 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   await expect(card).toHaveCount(0);
 
   // Free text anywhere, a note on a line and things to keep on track.
-  await person.getByRole("combobox", { name: "Machine" }).fill("Yard");
+  await machineOf(person).fill("Yard");
   await press(person, `Type the order for ${job.operator}`);
   await person.getByRole("textbox", { name: "Order" }).fill("Sweep the yard first");
   await helperRows.getByRole("textbox", { name: "Note" }).fill("+1 temp");
@@ -160,9 +134,9 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
 
   // Kept for the day.
   await page.reload();
-  await expect(person.getByRole("combobox", { name: "Machine" })).toHaveValue("Yard");
+  await expect(machineOf(person)).toHaveValue("Yard");
   await expect(person.getByRole("textbox", { name: "Order" })).toHaveValue("Sweep the yard first");
-  await expect(helperRows.getByRole("combobox", { name: "Machine" })).toHaveValue(job.machineCode);
+  await expect(machineOf(helperRows)).toHaveValue(job.machineCode);
   await expect(helperRows.getByRole("textbox", { name: "Note" })).toHaveValue("+1 temp");
   await expect(jobsOf(helperRows)).toContainText(String(due.woNo));
   await expect(tempRows).toHaveCount(1);
@@ -180,7 +154,7 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   // The next day starts from it: the same people and temps; notes and jobs put on lines cleared.
   await page.goto(`/planning/morning?day=${after}`);
   await expect(page.getByText(`Started from the sheet for ${shownDate(job.day)}`)).toBeVisible();
-  await expect(helperRows.getByRole("combobox", { name: "Machine" })).toHaveValue(job.machineCode);
+  await expect(machineOf(helperRows)).toHaveValue(job.machineCode);
   await expect(helperRows.getByRole("textbox", { name: "Note" })).toHaveValue("");
   await expect(jobsOf(helperRows)).not.toContainText(String(due.woNo));
   await expect(tempRows).toHaveCount(1);
@@ -191,7 +165,7 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   const ask = page.getByRole("alertdialog");
   await closeWith(ask, "Start again");
   await expect(helperRows).toHaveCount(0);
-  await expect(person.getByRole("combobox", { name: "Machine" })).toHaveValue(job.machineCode);
+  await expect(machineOf(person)).toHaveValue(job.machineCode);
 });
 
 test("keeps a change made while the Day box is half typed", async ({ page, rpc }) => {
@@ -204,10 +178,7 @@ test("keeps a change made while the Day box is half typed", async ({ page, rpc }
   for (const name of people) {
     await press(page, "Add someone");
     await sheet.getByRole("combobox", { name: "Employee" }).last().fill(name);
-    await sheet
-      .getByRole("rowgroup", { name })
-      .getByRole("combobox", { name: "Machine" })
-      .fill("Yard");
+    await machineOf(sheet.getByRole("rowgroup", { name })).fill("Yard");
   }
   const [stays, goes] = people.map((name) => sheet.getByRole("rowgroup", { name }));
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
@@ -222,7 +193,7 @@ test("keeps a change made while the Day box is half typed", async ({ page, rpc }
   await expect(page.getByText("Check Day first")).toBeHidden();
 
   // The date finished, the page goes to that day; the change is still there on the way back.
-  const other = nextDay(day);
+  const other = addDays(day, 1);
   await box.fill(shownDate(other));
   await box.press("Enter");
   await expect(page).toHaveURL(new RegExp(other));

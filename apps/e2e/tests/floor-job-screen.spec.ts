@@ -1,10 +1,10 @@
-import type { Page } from "@playwright/test";
-import { businessToday } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
-import { downloadPdf, squashed } from "./pdf-text.ts";
-import { createTestMachine, newJob, printCount, stubPrint } from "./print-helpers.ts";
-import { closeWith } from "./records.ts";
+import { expect, test } from "./fixtures.ts";
+import { jobForToday } from "./jobs.ts";
+import { downloadPdf, prints, squashed } from "./pdf-text.ts";
+import { createTestMachine, jobSheet, printCount, stubPrint } from "./print-helpers.ts";
+import { closeWith, stockSheet } from "./records.ts";
 import { contains, openDialog, press, rowWith, says } from "./screen.ts";
+import { attachCad, openOnTablet, toRun } from "./tablet.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -16,38 +16,6 @@ import { testCode } from "./test-codes.ts";
 test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true });
 test.describe.configure({ timeout: 120_000 });
 
-/** Plans an operation for today, or the last day the machine worked (see floor.spec.ts). */
-async function planToday(rpc: Rpc, operationId: number) {
-  const today = businessToday();
-  for (let back = 0; back < 10; back++) {
-    const day = new Date(`${today}T00:00:00Z`);
-    day.setUTCDate(day.getUTCDate() - back);
-    const operations = await rpc.planOperation({
-      operationId,
-      plannedOn: day.toISOString().slice(0, 10),
-    });
-    const plannedOn = operations.find((o) => o.id === operationId)?.plannedOn;
-    if (plannedOn && plannedOn <= today) return;
-  }
-  throw new Error("the machine has no working day to plan on");
-}
-
-const firstOperation = async (rpc: Rpc, woNo: number) => {
-  const details = await rpc.getWorksOrder({ woNo });
-  return details.operations[0]!.id;
-};
-
-const toRun = (page: Page) => page.getByRole("region", { name: "To run now" });
-
-const openJob = async (page: Page, woNo: number) => {
-  await toRun(page)
-    .getByRole("button")
-    .filter({ hasText: String(woNo) })
-    .first()
-    .click();
-  await expect(page.getByRole("article", { name: `Job ${woNo}` })).toBeVisible();
-};
-
 test("shows the job's details, its route, the CAD, the die, its flags and notes for next time", async ({
   page,
   request,
@@ -56,7 +24,7 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
   const suffix = testCode("", 8).slice(-5);
   const dieRef = `ZZD${suffix}`;
   const flag = testCode("F", 10);
-  const { code, specNo, woNo, machineCode } = await newJob(rpc, {
+  const { code, specNo, woNo, machineCode } = await jobForToday(rpc, {
     dieCut: true,
     dieRef,
     printed: true,
@@ -66,18 +34,10 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
   });
   const next = await createTestMachine(rpc, { description: "ZZ test folder" });
   await rpc.addJobOperation({ woNo, seq: 20, machineCode: next });
-  await planToday(rpc, await firstOperation(rpc, woNo));
   await rpc.createTooling({ kind: "die", number: dieRef, location: "ZZ rack 7" });
   // The plate is on the register (so its ink shows), with nowhere recorded to keep it.
   await rpc.createTooling({ kind: "plate", number: `ZZP${suffix}`, colours: ["Black"] });
-  const upload = await request.post(
-    `/files/attachments?kind=spec&key=${specNo}&fileName=${code}-cad.pdf`,
-    {
-      data: Buffer.from("%PDF-1.4\n% ZZ test CAD\n"),
-      headers: { "content-type": "application/pdf" },
-    },
-  );
-  expect(upload.status(), await upload.text()).toBeLessThan(300);
+  await attachCad(request, specNo, `${code}-cad.pdf`);
   const saved = await rpc.saveItemFlag({ name: flag, colour: "teal" });
   await rpc.setSpecFlags({ specNo, flagIds: [saved.id] });
 
@@ -85,8 +45,7 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
     await page.goto(`/floor?machine=${machineCode}`);
     // The queue shows the item's flag beside the job.
     await expect(toRun(page).getByRole("img", { name: flag })).toBeVisible();
-    await openJob(page, woNo);
-    const job = page.getByRole("article", { name: `Job ${woNo}` });
+    const job = await openOnTablet(page, woNo);
 
     // Always the same five: job, item, customer PO, customer and due date.
     const details = job.getByRole("definition");
@@ -122,7 +81,7 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
     await press(dialog, `${machineCode} only`);
     await closeWith(dialog, "Save note");
     await page.reload();
-    await openJob(page, woNo);
+    await openOnTablet(page, woNo);
     const note = page.getByTestId("run-note").filter({ hasText: "ZZ feed the sheets" });
     await expect(note).toBeVisible();
     await press(note, "Change or remove the note");
@@ -130,8 +89,7 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
     await expect(page.getByTestId("run-note")).toHaveCount(0);
 
     // The job sheet names the flag too, and so does the despatch office's list.
-    await page.goto(`/production/${woNo}/print`);
-    expect(squashed((await downloadPdf(page)).text)).toContain(squashed(flag));
+    prints((await jobSheet(page, woNo)).text, flag);
     await page.goto(`/despatch/requirements?customer=${code}`);
     const row = rowWith(page, `PO-${code}`);
     await expect(row.getByRole("img", { name: flag })).toBeVisible();
@@ -144,10 +102,9 @@ test("a job with no die, plate or ink shows none, and says why it can't start", 
   page,
   rpc,
 }) => {
-  const { woNo, machineCode } = await newJob(rpc);
-  await planToday(rpc, await firstOperation(rpc, woNo));
+  const { woNo, machineCode } = await jobForToday(rpc);
   await page.goto(`/floor?machine=${machineCode}`);
-  await openJob(page, woNo);
+  await openOnTablet(page, woNo);
   await expect(page.getByRole("region", { name: "Die and plates" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Ink" })).toHaveCount(0);
   await says(page.getByRole("navigation", { name: "Where the job goes" }), "Last step");
@@ -160,16 +117,10 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   rpc,
 }) => {
   await stubPrint(page);
-  const first = await newJob(rpc);
-  const machineCode = first.machineCode;
-  const second = await newJob(rpc);
-  await rpc.updateJobOperation({
-    operationId: await firstOperation(rpc, second.woNo),
-    machineCode,
-  });
-  for (const job of [first, second]) {
-    await planToday(rpc, await firstOperation(rpc, job.woNo));
-  }
+  const first = await jobForToday(rpc);
+  const { machineCode } = first;
+  const second = await jobForToday(rpc);
+  await rpc.updateJobOperation({ operationId: second.operationId, machineCode });
 
   await page.goto(`/floor?machine=${machineCode}`);
   const list = toRun(page);
@@ -187,24 +138,19 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   await closeWith(arrange, "Save order");
 
   // The office sees the new order: it is saved, not only on this tablet.
-  const machine = await rpc.floorMachine({ machineCode });
-  expect(machine.jobs.map((j) => j.woNo)).toEqual([bottom, top]);
+  const order = async () => (await rpc.floorMachine({ machineCode })).jobs.map((j) => j.woNo);
+  expect(await order()).toEqual([bottom, top]);
   await page.reload();
 
   // Skip for now sends the open job to the end of the day; the next two show as up next.
-  await openJob(page, bottom);
+  await openOnTablet(page, bottom);
   await expect(page.getByRole("region", { name: "Up next" })).toContainText(String(top));
   await press(page, /Skip for now/);
-  await expect
-    .poll(async () => {
-      const after = await rpc.floorMachine({ machineCode });
-      return after.jobs.map((j) => j.woNo);
-    })
-    .toEqual([top, bottom]);
+  await expect.poll(order).toEqual([top, bottom]);
 
   // Production tags: one per pallet, a label only.
   await page.goto(`/floor?machine=${machineCode}`);
-  await openJob(page, top);
+  await openOnTablet(page, top);
   const tags = await openDialog(page, /Print production tag/, "Print production tags");
   await expect(tags).toContainText("changes no stock");
   await press(tags, "One pallet more");
@@ -222,36 +168,21 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   await expect(page).toHaveURL(/\/floor/);
 
   // The job sheet from the job screen: straight to the print dialog, then back.
-  await openJob(page, top);
+  await openOnTablet(page, top);
   await press(page, /Print job sheet/);
   await expect(page).toHaveURL(new RegExp(`/production/${top}/print\\?from=floor`));
-  expect(squashed((await downloadPdf(page)).text)).toContain(`Jobno.${top}`);
+  prints((await downloadPdf(page)).text, `Jobno.${top}`);
   await expect.poll(() => printCount(page)).toBeGreaterThan(1);
   await expect(page.getByRole("link", { name: "Back to the machine" })).toBeVisible();
 });
 
 test("returns board left over at the machine to stock", async ({ page, rpc }) => {
-  const code = testCode();
-  const material = await rpc.createMaterial({ grade: `${code}B`, description: "ZZ return board" });
-  const sheet = await rpc.createPart({
-    kind: "board",
-    materialId: material.id,
-    deckle16ths: 480,
-    chop16ths: 960,
-    sheetCost: 1.25,
-  });
-  await rpc.adjustStock({
-    partId: sheet.id,
-    quantityDelta: 600,
-    reasonText: "ZZ e2e board",
-    confirmSharedStock: true,
-  });
-  const { woNo, machineCode } = await newJob(rpc, { stockBoardPartId: sheet.id });
-  await planToday(rpc, await firstOperation(rpc, woNo));
-  await rpc.issueMaterial({ woNo, partId: sheet.id, quantity: 200 });
+  const sheet = await stockSheet(rpc, { quantity: 600 });
+  const { woNo, machineCode } = await jobForToday(rpc, { stockBoardPartId: sheet.partId });
+  await rpc.issueMaterial({ woNo, partId: sheet.partId, quantity: 200 });
 
   await page.goto(`/floor?machine=${machineCode}`);
-  await openJob(page, woNo);
+  await openOnTablet(page, woNo);
   const dialog = await openDialog(page, "Return board", "Return to stock");
   await dialog.getByLabel("Sheets returned").fill("50");
   await press(dialog, "Return to stock");

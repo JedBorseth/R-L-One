@@ -1,72 +1,26 @@
-import { readFile } from "node:fs/promises";
-import type { Page } from "@playwright/test";
-import { expect, type Rpc, test } from "./fixtures.ts";
-import { addCode, CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
-import { contains, openPage, press, rowWith, says } from "./screen.ts";
+import { expect, test } from "./fixtures.ts";
+import { bookedJob } from "./jobs.ts";
+import { contains, openPage, rowLinking, rowWith, savedFile, says } from "./screen.ts";
 
-/**
- * A job for a ZZ customer on a made-up machine (crew 2, 1000 an hour, 30 minutes setup,
- * labour 80 an hour), with one booking today: 500 good in half an hour of setup and 0.6
- * hours of running. Standard time is 0.5 h setup and 0.5 h run.
- */
-async function bookedJob(rpc: Rpc) {
-  const code = await customerNamed(rpc, "ZZ Reports");
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ report carton",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
-  const machineCode = `ZZ${code.slice(-4)}`;
-  await rpc.createMachine({
-    code: machineCode,
-    description: "ZZ report press",
-    operators: 2,
-    runSpeed: 1000,
-    setupMinutes: 30,
-    labourRate: 80,
-  });
-  const operation = await rpc.addJobOperation({ woNo, seq: 10, machineCode });
-  // Every booking names its operator (go-live questionnaire P5).
-  const operatorCode = `ZZOP${code.slice(-4)}`;
-  await addCode(rpc, "operator", operatorCode, `ZZ Operator ${code}`);
-  await rpc.bookProduction({
-    operationId: operation.id,
-    operatorCode,
-    goodQty: 500,
-    setupHours: 0.5,
-    runHours: 0.6,
-  });
-  return { code, woNo, machineCode };
-}
-
-/** The report's row for a job. */
-const jobRow = (page: Page, woNo: number) =>
-  page
-    .getByRole("row")
-    .filter({ has: page.getByRole("link", { name: String(woNo), exact: true }) });
+// `bookedJob`: standard time is 0.5 h setup and 0.5 h run, against 0.5 h and 0.6 h booked.
 
 test("the production report lists today's booking and downloads it as CSV", async ({
   page,
   rpc,
 }) => {
-  const { code, woNo, machineCode } = await bookedJob(rpc);
+  const { code, woNo, machineCode } = await bookedJob(rpc, "ZZ Reports");
   await openPage(page, `/reports/production?machine=${machineCode}`, "Production report");
 
-  const row = jobRow(page, woNo);
+  const row = rowLinking(page, woNo);
   await says(row, machineCode, `ZZ Reports ${code}`);
   // Setup, run and down hours, good, scrap and good per run hour.
   await says(row, "0.50", "0.60", "833");
   await expect(rowWith(page, /^Total/)).toContainText("500");
   await expect(page.getByRole("button", { name: "Print" })).toBeEnabled();
 
-  const downloading = page.waitForEvent("download");
-  await press(page, "Download CSV");
-  const download = await downloading;
-  expect(download.suggestedFilename()).toMatch(/^production-report-.*\.csv$/);
-  const csv = await readFile((await download.path())!, "utf8");
-  const [header, ...lines] = csv.replace(/^﻿/, "").trim().split("\r\n");
+  const csv = await savedFile(page, "Download CSV");
+  expect(csv.name).toMatch(/^production-report-.*\.csv$/);
+  const [header, ...lines] = csv.lines;
   expect(header).toBe(
     "Date,Operator,Crew,Machine,Job,Op,Customer PO,Order,Item,Customer ref,Customer,Setup h,Run h,Down h,Good,Scrap,Good per run h,Sq ft",
   );
@@ -74,16 +28,17 @@ test("the production report lists today's booking and downloads it as CSV", asyn
 });
 
 test("production efficiency sets standard time against time booked", async ({ page, rpc }) => {
-  const { woNo, machineCode } = await bookedJob(rpc);
-  await page.goto(`/reports/production-efficiency?machine=${machineCode}`);
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Production efficiency" }),
-  ).toBeVisible();
+  const { woNo, machineCode } = await bookedJob(rpc, "ZZ Reports");
+  await openPage(
+    page,
+    `/reports/production-efficiency?machine=${machineCode}`,
+    "Production efficiency",
+  );
 
   // The machine's heading says how many hours it had and how much of them were used.
-  await expect(page.getByRole("cell", { name: /ZZ report press · .* h available/ })).toBeVisible();
+  await expect(page.getByRole("cell", { name: /ZZ Reports press · .* h available/ })).toBeVisible();
   // 0.5 h setup + 0.5 h run allowed, 1.1 h booked.
-  const row = jobRow(page, woNo);
+  const row = rowLinking(page, woNo);
   await expect(row).toContainText("90.9%");
 });
 
@@ -92,7 +47,7 @@ test("the dashboard's efficiency is the report's total for the same days", async
   rpc,
 }) => {
   test.slow();
-  await bookedJob(rpc);
+  await bookedJob(rpc, "ZZ Reports");
   // Other tests book time too: try again when one did between the two readings.
   await expect(async () => {
     await page.goto("/");
@@ -113,24 +68,27 @@ test("production valuation values crew hours at the machine's labour rate", asyn
   page,
   rpc,
 }) => {
-  const { woNo, machineCode } = await bookedJob(rpc);
-  await page.goto(`/reports/production-valuation?machine=${machineCode}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Production valuation" })).toBeVisible();
+  const { woNo, machineCode } = await bookedJob(rpc, "ZZ Reports");
+  await openPage(
+    page,
+    `/reports/production-valuation?machine=${machineCode}`,
+    "Production valuation",
+  );
 
   // Setup at one person (0.5 h), run at the crew of 2 (1 h): 1.5 h at 80.
-  const row = jobRow(page, woNo);
+  const row = rowLinking(page, woNo);
   await says(row, "1.50", "$120.00");
 
   await page.getByLabel("Full crew in setup").check();
   await expect(page).toHaveURL(/fullCrew=true/);
-  await expect(jobRow(page, woNo)).toContainText("$160.00");
+  await expect(rowLinking(page, woNo)).toContainText("$160.00");
 });
 
 test("a completed job's margin is on its page and in gross profit by job, with a CSV", async ({
   page,
   rpc,
 }) => {
-  const { code, woNo } = await bookedJob(rpc);
+  const { code, woNo } = await bookedJob(rpc, "ZZ Reports");
   // Setup 0.5 h for one person, 0.6 h running for the crew of 2, at 80: 136.00 of labour.
   await page.goto(`/production/${woNo}`);
   const margin = page.getByTestId("job-margin");
@@ -138,14 +96,11 @@ test("a completed job's margin is on its page and in gross profit by job, with a
 
   await rpc.completeWorksOrder({ woNo, reason: "ZZ e2e margin" });
   await openPage(page, `/reports/job-profit?customer=${code}`, "Gross profit by job");
-  const row = jobRow(page, woNo);
+  const row = rowLinking(page, woNo);
   await says(row, "$1,500.00", "$1,364.00", "90.9%");
   // No board was issued to it: the report says its margin reads too high.
   await expect(row).toContainText("No material booked");
   await expect(page.getByText(/^1 job looks\s+short of costs/)).toBeVisible();
 
-  const download = page.waitForEvent("download");
-  await press(page, "Download CSV");
-  const csv = await readFile(await (await download).path(), "utf8");
-  contains(csv, "Gross profit", String(woNo));
+  contains((await savedFile(page, "Download CSV")).text, "Gross profit", String(woNo));
 });

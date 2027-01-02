@@ -1,73 +1,20 @@
-import type { Page } from "@playwright/test";
-import { expect, type Rpc, test } from "./fixtures.ts";
-import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { expect, test } from "./fixtures.ts";
+import { boardJob, openJob, openOnJob } from "./jobs.ts";
+import { closeWith } from "./records.ts";
 import { choose, openDialog, press, rowWith, says } from "./screen.ts";
-import { testCode } from "./test-codes.ts";
+import { shipLine } from "./shipping-helpers.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
-
-/**
- * An order for 100 of a ZZ spec cut from a stock sheet, its job routed over one made-up
- * machine, a pallet of that sheet in stock, and an operator to book with.
- */
-async function boardJob(rpc: Rpc) {
-  const code = testCode();
-  const material = await rpc.createMaterial({
-    grade: `${code}B`,
-    description: "ZZ e2e booking board",
-  });
-  const sheet = await rpc.createPart({
-    kind: "board",
-    materialId: material.id,
-    deckle16ths: 480,
-    chop16ths: 960,
-    sheetCost: 1.25,
-  });
-  const pallet = await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: sheet.id,
-    quantityDelta: 300,
-    reasonText: "ZZ e2e board",
-  });
-  await rpc.createCustomer({ code, name: `ZZ Bookings ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ booking carton",
-    ...CARTON,
-    stockBoardPartId: sheet.id,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const created = await orderItem(rpc, spec.specNo, 100, { price: 1.5, dueIn: 10 });
-  const { woNo } = created;
-  const machineCode = `ZZ${code.slice(-4)}`;
-  await rpc.createMachine({ code: machineCode, description: "ZZ test press" });
-  await rpc.addJobOperation({ woNo, seq: 10, machineCode });
-  const operator = `ZZOP${code.slice(-4)}`;
-  await addCode(rpc, "operator", operator, `ZZ Operator ${code}`);
-  return {
-    code,
-    woNo,
-    lineId: created.line.id,
-    machineCode,
-    palletId: pallet.id,
-    sheetNo: sheet.partNo,
-    operator,
-  };
-}
-
-async function openJob(page: Page, woNo: number) {
-  await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
-  // The skeleton has the heading too; a cold dev server can take a while to load the job.
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
-}
 
 test("issues board before booking, books with an operator and reason, and frees the overs", async ({
   page,
   rpc,
 }) => {
-  const { code, woNo, lineId, machineCode, sheetNo, operator } = await boardJob(rpc);
+  const { code, woNo, lineId, machineCode, sheetNo, operatorCode, operator } = await boardJob(
+    rpc,
+    "ZZ Bookings",
+  );
   await openJob(page, woNo);
 
   // No booking until the board is issued.
@@ -89,14 +36,12 @@ test("issues board before booking, books with an operator and reason, and frees 
   await says(issues, "120", "ZZ crushed corner");
 
   // Every booking names the operator; a waste reason is offered once there is scrap.
-  await page.getByRole("button", { name: "Book production" }).first().click();
-  const book = page.getByRole("dialog");
-  await expect(book.getByRole("heading", { name: "Book production" })).toBeVisible();
+  const book = await openOnJob(page, "Book production");
   await book.getByRole("spinbutton", { name: "Good" }).fill("100");
   await book.getByRole("spinbutton", { name: "Scrap" }).fill("4");
   await choose(book, "Waste reason", "Damaged by R&L");
   await expect(book.getByRole("button", { name: "Book" })).toBeDisabled();
-  await choose(book, "Operator", `ZZ Operator ${code}`);
+  await choose(book, "Operator", operator);
 
   // The good quantity reaches the plan on the last operation, so booking it completes the job
   // and puts its finished stock in with the same Book.
@@ -108,8 +53,8 @@ test("issues board before booking, books with an operator and reason, and frees 
   await press(book, "Book", { exact: true });
   await expect(book).toBeHidden();
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toContainText("Complete");
-  const booking = rowWith(page, machineCode).filter({ hasText: operator }).first();
-  await says(booking, "Waste: RL", operator);
+  const booking = rowWith(page, machineCode).filter({ hasText: operatorCode }).first();
+  await says(booking, "Waste: RL", operatorCode);
   await expect(page.getByRole("table").filter({ hasText: "106" }).first()).toBeVisible();
 
   // The order still needs its 100, so there is nothing to close out yet.
@@ -118,10 +63,7 @@ test("issues board before booking, books with an operator and reason, and frees 
   await expect(page.getByRole("button", { name: "Close out" })).toHaveCount(0);
 
   // Once they have shipped, the 6 over are anybody's: there is nothing to close out.
-  await rpc.createDespatch({
-    customerCode: code,
-    lines: [{ salesOrderLineId: lineId, quantity: 100 }],
-  });
+  await shipLine(rpc, code, lineId, 100);
   await openJob(page, woNo);
   await expect(page.getByRole("heading", { name: "Leftover stock" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Stock", exact: true }).first()).toBeVisible();
@@ -134,13 +76,10 @@ test("completing a job still open after its order shipped writes its overs off b
   page,
   rpc,
 }) => {
-  const { code, woNo, lineId, palletId } = await boardJob(rpc);
+  const { code, woNo, lineId, palletId } = await boardJob(rpc, "ZZ Bookings");
   await rpc.issueMaterial({ woNo, palletId, quantity: 120 });
   await rpc.bookToStock({ woNo, quantity: 106, reason: "ZZ overs counted on the pallet" });
-  await rpc.createDespatch({
-    customerCode: code,
-    lines: [{ salesOrderLineId: lineId, quantity: 100 }],
-  });
+  await shipLine(rpc, code, lineId, 100);
   await openJob(page, woNo);
   const shipped = page.getByRole("status").filter({ hasText: "has shipped in full" });
   const complete = await openDialog(shipped, "Complete job");

@@ -1,7 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { pdfSaying } from "./pdf-text.ts";
 import { testCode } from "./quotes-helpers.ts";
-import { CARTON, orderItem, priceAndApprove } from "./records.ts";
+import { addStock, millGrade, orderedItem, TWO_OUT } from "./records.ts";
 
 /**
  * The MSF of a job's board, on its page and its printed job sheet, while its board is still to
@@ -13,46 +13,19 @@ import { CARTON, orderItem, priceAndApprove } from "./records.ts";
  * a spec on it: an 18 5/16" x 46" blank two out across a 37 5/8" x 46" sheet (350 sheets).
  */
 async function jobOnMillBoard(rpc: Rpc) {
-  const code = testCode(8);
-  const mill = { code: testCode(10), name: `ZZ Mill ${code}` };
-  await rpc.createSupplier(mill);
-  const grade = await rpc.createMaterial({
-    grade: `ZZ ${code} C`,
-    description: "ZZ e2e MSF board",
-  });
-  const price = await rpc.upsertSupplierMaterial({
-    materialId: grade.id,
-    supplierCode: mill.code,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-  });
+  const { materialId, supplierMaterialId } = await millGrade(rpc);
   const stock = await rpc.createPart({
     kind: "board",
-    partNo: `ZZE2E-${testCode(8)}`,
+    partNo: `ZZE2E-${testCode()}`,
     description: "ZZ e2e stock sheet",
-    materialId: grade.id,
+    materialId,
     deckle16ths: 48 * 16,
     chop16ths: 96 * 16,
     isStockBoard: true,
   });
-  await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: stock.id,
-    quantityDelta: 500,
-    reasonText: "ZZ e2e job sheet MSF",
-  });
-  await rpc.createCustomer({ code, name: `ZZ MSF ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ MSF carton",
-    ...CARTON,
-    blankWidth16ths: 293,
-    blankLength16ths: 736,
-    numberOutDeckle: 2,
-    trimDeckle16ths: 16,
-    supplierMaterialId: price.id,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 700, { price: 1.5, dueIn: 10 });
+  await addStock(rpc, stock.id, 500);
+  const item = { ...TWO_OUT, supplierMaterialId };
+  const { woNo } = await orderedItem(rpc, "ZZ MSF", { quantity: 700, ...item });
   return { woNo, stockPartId: stock.id };
 }
 

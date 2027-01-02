@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { Rpc } from "./fixtures.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { CARTON, customerNamed, millGrade, orderItem } from "./records.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -84,6 +85,12 @@ export async function newJob(
   const { id: lineId, lineNo } = created.line;
   const ref = `${orderNo}/${lineNo}`;
   return { code, specNo: spec.specNo, orderNo, lineId, ref, woNo, machineCode };
+}
+
+/** Opens a job's sheet and reads its PDF. */
+export async function jobSheet(page: Page, woNo: number) {
+  await page.goto(`/production/${woNo}/print`);
+  return downloadPdf(page);
 }
 
 /**

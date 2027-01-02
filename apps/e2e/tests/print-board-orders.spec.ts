@@ -1,9 +1,8 @@
-import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { stubPrint, testCode } from "./print-helpers.ts";
-import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
-import { contains, press, says } from "./screen.ts";
+import { stubPrint } from "./print-helpers.ts";
+import { millGrade, orderedItem, TWO_OUT } from "./records.ts";
+import { contains, press, rowLinking, says } from "./screen.ts";
 
 /**
  * Print board orders (Trello cards 67 and 68; OrderlineBOX Board Orders, `PCKp005`): board
@@ -17,45 +16,18 @@ import { contains, press, says } from "./screen.ts";
  * sheets are 3.84 MSF), and a job for a carton of that grade.
  */
 async function boardAndJob(rpc: Rpc) {
-  const supplierCode = testCode("", 10);
-  const supplierName = `ZZ Mill ${supplierCode}`;
-  await rpc.createSupplier({ code: supplierCode, name: supplierName });
-  const grade = await rpc.createMaterial({
-    grade: `ZZ ${testCode("", 8)} B`,
-    description: "ZZ e2e board",
-  });
-  const price = await rpc.upsertSupplierMaterial({
-    materialId: grade.id,
-    supplierCode,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-  });
+  const { mill, millName, materialId, supplierMaterialId } = await millGrade(rpc, { flute: "B" });
   const sheet = await rpc.createPart({
     kind: "board",
-    materialId: grade.id,
+    materialId,
     deckle16ths: 768,
     chop16ths: 1536,
     isStockBoard: true,
   });
-  const customer = await customerNamed(rpc, "ZZ Print");
-  const spec = await rpc.createSpec({
-    customerCode: customer,
-    description: "ZZ board order carton",
-    ...CARTON,
-    blankWidth16ths: 293,
-    blankLength16ths: 736,
-    numberOutDeckle: 2,
-    trimDeckle16ths: 16,
-    supplierMaterialId: price.id,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 700, { price: 1.5, dueIn: 10 });
-  return { supplierCode, supplierName, sheet, woNo };
+  const item = { ...TWO_OUT, supplierMaterialId };
+  const { woNo } = await orderedItem(rpc, "ZZ Print", { quantity: 700, ...item });
+  return { supplierCode: mill, supplierName: millName, sheet, woNo };
 }
-
-const row = (page: Page, poNo: number) =>
-  page
-    .getByRole("row")
-    .filter({ has: page.getByRole("link", { name: String(poNo), exact: true }) });
 
 test("lists board orders to print on a stock board tab and a job orders tab", async ({
   page,
@@ -85,17 +57,17 @@ test("lists board orders to print on a stock board tab and a job orders tab", as
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Print board orders");
 
   // Job orders: the job's board, with its job; the stock order is not here.
-  await says(row(page, job.poNo), supplierName, String(woNo));
-  await expect(row(page, stock.poNo)).toHaveCount(0);
+  await says(rowLinking(page, job.poNo), supplierName, String(woNo));
+  await expect(rowLinking(page, stock.poNo)).toHaveCount(0);
 
   // Stock board: the stock order, 120 sheets of 32 ft² = 3.84 MSF.
   await page.getByRole("tab", { name: /^Stock board/ }).click();
   await expect(page).toHaveURL(/tab=stock/);
-  await expect(row(page, stock.poNo)).toContainText("3.84");
-  await expect(row(page, job.poNo)).toHaveCount(0);
+  await expect(rowLinking(page, stock.poNo)).toContainText("3.84");
+  await expect(rowLinking(page, job.poNo)).toHaveCount(0);
 
   // Print one: the PO gives the sheet in inches and the MSF, never mm or ft² a sheet.
-  await row(page, stock.poNo)
+  await rowLinking(page, stock.poNo)
     .getByRole("link", { name: `Print PO ${stock.poNo}` })
     .click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("1 order to print");
@@ -113,14 +85,14 @@ test("lists board orders to print on a stock board tab and a job orders tab", as
   await page.goto("/purchasing/board-orders");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Print board orders");
   await expect(page.getByTestId("board-orders-count-stock")).toBeVisible();
-  await expect(row(page, stock.poNo)).toHaveCount(0);
+  await expect(rowLinking(page, stock.poNo)).toHaveCount(0);
   await press(page, "Recently printed");
-  await expect(row(page, stock.poNo)).toBeVisible();
+  await expect(rowLinking(page, stock.poNo)).toBeVisible();
 
   // Marked printed from the list (sent another way), the job order leaves its tab too.
   await page.getByRole("tab", { name: /^Job orders/ }).click();
   await press(page, "To print");
-  await press(row(page, job.poNo), `Mark PO ${job.poNo} printed`);
+  await press(rowLinking(page, job.poNo), `Mark PO ${job.poNo} printed`);
   await expect(page.getByText(`PO ${job.poNo} marked printed and locked`)).toBeVisible();
-  await expect(row(page, job.poNo)).toHaveCount(0);
+  await expect(rowLinking(page, job.poNo)).toHaveCount(0);
 });

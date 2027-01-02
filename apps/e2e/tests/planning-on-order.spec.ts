@@ -1,9 +1,9 @@
 import type { Page } from "@playwright/test";
-import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { businessDaysFromToday, nextMonday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { CATCH_UP, cardIn, rowOf } from "./plan-board.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import { testCode } from "./quotes-helpers.ts";
-import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { millGrade, orderedItem, TWO_OUT } from "./records.ts";
 import { linksTo, press, rowWith, says } from "./screen.ts";
 
 /**
@@ -14,44 +14,18 @@ import { linksTo, press, rowWith, says } from "./screen.ts";
 // Wide enough for the whole week and the drawer side by side.
 test.use({ viewport: { width: 1800, height: 1000 } });
 
-/** The browser asks for changes every ten seconds here (docs/live-updates.md). */
-const CATCH_UP = { timeout: 30_000 };
-
-/** Monday of next week, so every day on the board is in the future. */
-const nextMonday = () => {
-  const dow = new Date(`${businessToday()}T00:00:00Z`).getUTCDay();
-  return businessDaysFromToday(dow === 0 ? 1 : 8 - dow);
-};
-
 /**
  * A ZZ job for 700 boxes on a ZZ mill's board (350 sheets of 37 5/8" x 46"), its one step
  * planned next week on its own machine, and a PO for the sheets due the week after that.
  */
 async function jobAheadOfItsBoard(rpc: Rpc) {
-  const mill = testCode(10);
-  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
-  const grade = await rpc.createMaterial({
-    grade: `ZZ ${testCode(8)} C`,
-    description: "ZZ e2e board",
+  const { mill, millName, supplierMaterialId } = await millGrade(rpc);
+  const { code: customer, woNo } = await orderedItem(rpc, "ZZ On order", {
+    quantity: 700,
+    dueIn: 30,
+    ...TWO_OUT,
+    supplierMaterialId,
   });
-  const price = await rpc.upsertSupplierMaterial({
-    materialId: grade.id,
-    supplierCode: mill,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-  });
-  const customer = await customerNamed(rpc, "ZZ On order");
-  const spec = await rpc.createSpec({
-    customerCode: customer,
-    description: "ZZ on order carton",
-    ...CARTON,
-    blankWidth16ths: 293,
-    blankLength16ths: 736,
-    numberOutDeckle: 2,
-    trimDeckle16ths: 16,
-    supplierMaterialId: price.id,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 700, { price: 1.5, dueIn: 30 });
   const machineCode = await createTestMachine(rpc, { description: "ZZ on order press" });
   const operation = await rpc.addJobOperation({
     woNo,
@@ -75,7 +49,7 @@ async function jobAheadOfItsBoard(rpc: Rpc) {
   if (!po) throw new Error("no PO was raised");
   const receive = (quantity: number) =>
     rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[0]!.id, quantity }] });
-  return { woNo, machineCode, mill, customer, week, poNo: po.poNo, receive };
+  return { woNo, machineCode, millName, customer, week, poNo: po.poNo, receive };
 }
 
 const onOrderTab = (page: Page) => page.getByRole("tab", { name: /^On order/ });
@@ -100,7 +74,7 @@ test("lists stock on order until it has all come in", async ({ page, rpc }) => {
   const line = await findLine(page, job.woNo);
   await expect(line).toHaveCount(1);
   await expect(line.getByRole("link", { name: String(job.poNo) })).toBeVisible();
-  await says(line, `ZZ Mill ${job.mill}`, "37.625 × 46", `ZZ On order ${job.customer}`);
+  await says(line, job.millName, "37.625 × 46", `ZZ On order ${job.customer}`);
   await says(line, "350 sheets", job.machineCode, "Runs before its stock");
   await linksTo(line, String(job.woNo), new RegExp(`/production/${job.woNo}`), { exact: true });
 
@@ -125,8 +99,8 @@ test("hides jobs waiting for stock from the board, and brings them back once it 
   const job = await jobAheadOfItsBoard(rpc);
 
   await page.goto(`/planning?layout=calendar&week=${job.week}`);
-  const row = page.locator(`tr[data-machine="${job.machineCode}"]`);
-  const card = row.getByRole("button", { name: `Job ${job.woNo} on ${job.machineCode}` });
+  const row = rowOf(page, job.machineCode);
+  const card = cardIn(row, job.machineCode, job.woNo);
   const hide = page.getByRole("checkbox", { name: "Hide jobs waiting for stock" });
   const notice = page.getByRole("status", { name: "Jobs hidden" });
 

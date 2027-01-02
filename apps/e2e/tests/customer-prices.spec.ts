@@ -43,7 +43,8 @@ const openPrices = (page: Page, code: string) =>
   openPage(page, `/prices?customer=${code}`, "Customer prices");
 
 /** Opens the dialog that edits the prices of a row's part. */
-const editPrices = (row: Locator, partNo: string) => editPrices(row, partNo);
+const editPrices = (row: Locator, partNo: string) =>
+  openDialog(row, `Edit prices for ${partNo}`, `Edit prices for ${partNo}`);
 
 test("edits a customer's price bands and records why in the history", async ({ page, rpc }) => {
   const { code, partNo } = await newPriceList(rpc);

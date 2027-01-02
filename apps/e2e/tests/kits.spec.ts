@@ -1,63 +1,35 @@
+import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { downloadPdf, squashed } from "./pdf-text.ts";
+import { palletLines } from "./jobs.ts";
+import { prints, squashed } from "./pdf-text.ts";
+import { jobSheet } from "./print-helpers.ts";
 import {
   addCode,
-  CARTON,
+  approvedItem,
   closeWith,
   customerNamed,
   orderItem,
-  priceAndApprove,
+  stockSheet,
 } from "./records.ts";
-import { choose, contains, openDialog, pickAction, press, rowWith, says, shows } from "./screen.ts";
+import { choose, openDialog, pickAction, press, rowWith, says, shows } from "./screen.ts";
 
-/** A made-up stock sheet with 500 on a pallet. */
-async function stockSheet(rpc: Rpc, code: string) {
-  const grade = await rpc.createMaterial({ grade: `ZZ${code} 32ECT`, description: "ZZ kit board" });
-  const sheet = await rpc.createPart({
-    kind: "board",
-    materialId: grade.id,
-    deckle16ths: 480,
-    chop16ths: 960,
-    sheetCost: 1.25,
-  });
-  const pallet = await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: sheet.id,
-    quantityDelta: 500,
-    reasonText: "ZZ e2e board",
-  });
-  return { partId: sheet.id, palletId: pallet.id };
-}
-
-/** An approved, costed spec (500 at 1.20 each) for the customer, made from a stock sheet. */
-async function componentSpec(
-  rpc: Rpc,
-  code: string,
-  description: string,
-  stockBoardPartId?: number,
-) {
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description,
-    ...CARTON,
-    ...(stockBoardPartId === undefined ? {} : { stockBoardPartId }),
-  });
-  await priceAndApprove(rpc, spec.specNo, [
-    { quantity: 500, totalCostPer1000: 1200, priceEach: 2 },
-  ]);
-  return spec.specNo;
-}
+/** The Kit components panel of an item or of a kit's job. */
+const kitComponents = (page: Page) => page.locator("section").filter({ hasText: "Kit components" });
 
 /**
- * A ZZ customer with a box and a pad spec, and a pending kit spec whose route is one
+ * A ZZ customer with a box and a pad spec, costed at 1.20 each, and a pending kit spec whose route is one
  * hand-assembly step on a made-up work centre (a crew of 4, 200 kits an hour). The box is
  * made from a stock sheet; the pad needs no board.
  */
 async function newKit(rpc: Rpc) {
   const code = await customerNamed(rpc, "ZZ Kits");
-  const board = await stockSheet(rpc, code);
-  const box = await componentSpec(rpc, code, "ZZ kit box", board.partId);
-  const pad = await componentSpec(rpc, code, "ZZ kit pad");
+  const board = await stockSheet(rpc, { quantity: 500 });
+  const breaks = [{ quantity: 500, totalCostPer1000: 1200, priceEach: 2 }];
+  const box = await approvedItem(rpc, code, "ZZ kit box", {
+    breaks,
+    stockBoardPartId: board.partId,
+  });
+  const pad = await approvedItem(rpc, code, "ZZ kit pad", { breaks });
   const machineCode = `ZZ${code.slice(-4)}`;
   await rpc.createMachine({
     code: machineCode,
@@ -88,7 +60,7 @@ test("enters a kit's components on its item, orders it, and assembles it", async
 
   // Components are entered on the spec screen.
   await page.goto(`/specs/${kit}`);
-  const panel = page.locator("section").filter({ hasText: "Kit components" });
+  const panel = kitComponents(page);
   await expect(panel.getByText("Not a kit")).toBeVisible();
   const dialog = await openDialog(panel, "Add components");
   await dialog.getByRole("textbox", { name: "Component 1 item" }).fill(String(box));
@@ -107,8 +79,7 @@ test("enters a kit's components on its item, orders it, and assembles it", async
 
   // Ordering the kit raises the kit job and a job for each component.
   await rpc.setSpecStatus({ specNo: kit, status: "approved" });
-  const created = await orderItem(rpc, kit, 100, { price: 9, dueIn: 10 });
-  const kitWoNo = created.line.worksOrderNo!;
+  const { orderNo, woNo: kitWoNo } = await orderItem(rpc, kit, 100, { price: 9 });
   const progress = await rpc.getKitProgress({ woNo: kitWoNo });
   const [boxJob, padJob] = progress!.components.map((c) => c.jobs[0]!.woNo);
 
@@ -121,7 +92,7 @@ test("enters a kit's components on its item, orders it, and assembles it", async
   await rpc.bookToStock({ woNo: padJob, quantity: 200 });
 
   await page.goto(`/production/${kitWoNo}`);
-  const kitPanel = page.locator("section").filter({ hasText: "Kit components" });
+  const kitPanel = kitComponents(page);
   await says(kitPanel, "0 of 100 kits assembled", "100 ready to assemble");
   await expect(kitPanel.getByRole("link", { name: String(padJob) })).toBeVisible();
 
@@ -134,10 +105,7 @@ test("enters a kit's components on its item, orders it, and assembles it", async
   await choose(assemble, "Crew lead", crewLead);
   // Full pallets of the kit's 30 and a part pallet for the rest, not four of 25; each can be
   // changed, and they must add up to the kits.
-  const pallets = (line: number) =>
-    assemble.getByRole("spinbutton", { name: `No. pallets, line ${line}`, exact: true });
-  const each = (line: number) =>
-    assemble.getByRole("spinbutton", { name: `Qty per pallet, line ${line}`, exact: true });
+  const { pallets, each } = palletLines(assemble);
   await expect(pallets(1)).toHaveValue("3");
   await expect(each(1)).toHaveValue("30");
   await expect(pallets(2)).toHaveValue("1");
@@ -157,7 +125,7 @@ test("enters a kit's components on its item, orders it, and assembles it", async
   // A component job links back to its kit, and the order shows the kit's progress.
   await page.goto(`/production/${padJob}`);
   await expect(page.getByRole("link", { name: `Open kit job ${kitWoNo}` })).toBeVisible();
-  await page.goto(`/orders/${created.order.orderNo}`);
+  await page.goto(`/orders/${orderNo}`);
   await expect(page.getByText("Kit on line 1")).toBeVisible();
 });
 
@@ -182,7 +150,7 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   // Wide enough for every column of the components.
   await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto(`/specs/${kit}`);
-  const panel = page.locator("section").filter({ hasText: "Kit components" });
+  const panel = kitComponents(page);
   const dialog = await openDialog(panel, "Add components");
   await dialog.getByRole("textbox", { name: "Component 1 item" }).fill(String(box));
   await press(dialog, "Add bought-in part");
@@ -199,12 +167,12 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   await says(foam.filter({ hasText: partNo }), "Bought in", "$0.25");
 
   await rpc.setSpecStatus({ specNo: kit, status: "approved" });
-  const created = await orderItem(rpc, kit, 100, { price: 9, useComponentStock: false, dueIn: 10 });
-  const kitWoNo = created.line.worksOrderNo!;
+  const terms = { price: 9, useComponentStock: false };
+  const { woNo: kitWoNo } = await orderItem(rpc, kit, 100, terms);
 
   // Its shortfall is proposed to the buyer, who confirms the PO.
   await page.goto(`/production/${kitWoNo}`);
-  const kitPanel = page.locator("section").filter({ hasText: "Kit components" });
+  const kitPanel = kitComponents(page);
   await expect(kitPanel).toContainText("every component made new, none from stock");
   const foamRow = rowWith(kitPanel, partNo);
   await expect(foamRow).toContainText("200 to order");
@@ -221,10 +189,9 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   await expect(foamRow).toContainText("0/200 in");
 
   // Its job sheet lists what goes into each kit, and where it comes from.
-  await page.goto(`/production/${kitWoNo}/print`);
-  const sheet = squashed((await downloadPdf(page)).text);
+  const sheet = squashed((await jobSheet(page, kitWoNo)).text);
   // The sheet prints its headings in capitals.
-  contains(sheet, squashed("KIT COMPONENTS"), squashed(partNo));
+  prints(sheet, "KIT COMPONENTS", partNo);
   expect(sheet).toMatch(/PO\d+/);
 });
 
@@ -251,8 +218,8 @@ test("proposes a kit's bought-in part on its minimum order, overs and set-up", a
     ],
   });
   await rpc.setSpecStatus({ specNo: kit, status: "approved" });
-  const created = await orderItem(rpc, kit, 100, { price: 9, useComponentStock: false, dueIn: 10 });
-  const what = `${partNo} on job ${created.line.worksOrderNo}`;
+  const { woNo } = await orderItem(rpc, kit, 100, { price: 9, useComponentStock: false });
+  const what = `${partNo} on job ${woNo}`;
 
   // Wide enough for the buying terms, which a narrower screen leaves out to fit.
   await page.setViewportSize({ width: 2200, height: 1000 });
@@ -283,10 +250,10 @@ test("amending a kit line changes its components and keeps it on the history", a
     ],
   });
   await rpc.setSpecStatus({ specNo: kit, status: "approved" });
-  const created = await orderItem(rpc, kit, 100, { price: 9, dueIn: 10 });
+  const { orderNo } = await orderItem(rpc, kit, 100, { price: 9 });
 
   // The dialog lists what each component will do.
-  await page.goto(`/orders/${created.order.orderNo}`);
+  await page.goto(`/orders/${orderNo}`);
   await pickAction(page, "Actions for line 1", /^Amend quantity/);
   const amend = page.getByRole("dialog");
   await amend.getByRole("textbox", { name: "Quantity" }).fill("150");
