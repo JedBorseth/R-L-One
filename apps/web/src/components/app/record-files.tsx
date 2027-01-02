@@ -4,6 +4,7 @@ import {
   ATTACHMENT_KIND_ACCESS,
   ATTACHMENT_MAX_BYTES,
   type Attachment,
+  type AttachmentDrawing,
   type AttachmentKind,
   attachmentFileType,
   attachmentPreview,
@@ -29,13 +30,13 @@ import {
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
-import { type DragEvent, type FormEvent, type ReactNode, useRef, useState } from "react";
+import { type ChangeEvent, type DragEvent, type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DrawingBadge, drawingNames, hasCadExtension } from "@/components/app/drawing-badge";
 import { Panel } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { ConfirmDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
@@ -52,9 +53,10 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
+import { toastRefusal } from "@/lib/toast-refusal";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import {
   attachmentsKey,
@@ -64,33 +66,13 @@ import {
   uploadAttachmentFile,
 } from "@/rpc/attachments";
 
-/**
- * The Files panel on a record page (docs/attachments.md): drawings, artwork, customer POs,
- * photos and PDFs kept with the record. Staff who may change the record's files upload them
- * (a button, or dropped on the panel), rename them, add a note and delete them; everyone who
- * may see them opens or downloads them. Hidden from staff who may not see the kind's files.
- *
- * An item's original quote files (`originalQuote`, Trello card 115) have a panel of their own,
- * shown only to staff who see prices and contacts (`canViewOriginalQuotes`); the item's
- * Files panel leaves them out.
- */
-export function RecordFiles({
-  kind,
-  recordKey,
-  className,
-  onUploaded,
-  title,
-  description,
-  poLines,
-  originalQuote = false,
-}: {
+interface RecordFilesProps {
   readonly kind: AttachmentKind;
   /** The key the record's page address has: a code, an item number or a document number. */
   readonly recordKey: string;
   /** A tooling PO's lines, to say which one a file goes with (Trello card 114). */
   readonly poLines?: ReadonlyArray<PoLineChoice> | undefined;
   readonly className?: string;
-  /** The panel's heading; "Files" when left out. */
   readonly title?: ReactNode;
   /** What the panel keeps; a line naming the kind of record when left out. */
   readonly description?: ReactNode;
@@ -98,35 +80,36 @@ export function RecordFiles({
   readonly onUploaded?: (() => void) | undefined;
   /** The item's original quote files instead of its other files. */
   readonly originalQuote?: boolean;
-}) {
+}
+
+/**
+ * The Files panel on a record page (docs/attachments.md): staff who may change the record's files
+ * upload, rename and delete them; everyone who may see them opens or downloads them.
+ *
+ * An item's original quote files (`originalQuote`, Trello card 115) have a panel of their own, for
+ * staff who see prices and contacts; the item's Files panel leaves them out.
+ */
+export function RecordFiles(props: RecordFilesProps) {
+  const { kind, originalQuote } = props;
   const { can } = useAccess();
   if (!canViewAttachments(kind, can)) return null;
   if (originalQuote && !canViewOriginalQuotes(can)) return null;
+  const canEdit = canEditAttachments(kind, can);
   return (
     <FilesPanel
-      kind={kind}
-      recordKey={recordKey}
-      canEdit={canEditAttachments(kind, can)}
+      {...props}
+      canEdit={canEdit}
       canAdd={
-        canEditAttachments(kind, can) ||
+        canEdit ||
         (!originalQuote && ADD_ONLY_KINDS.includes(kind) && canUploadAttachments(kind, can))
       }
-      className={className}
-      onUploaded={onUploaded}
-      title={title}
-      description={description}
-      poLines={poLines}
-      originalQuote={originalQuote}
     />
   );
 }
 
 /**
- * The kinds of record whose add-only permission (`AttachmentKindAccess.upload`) puts Upload on
- * this panel: whoever keeps dies and plates adds an item's CAD and drawings here, and whoever
- * receives goods adds the delivery slip and photos of damage. The outside designer adds the drawing
- * a design request asked for. A job's is
- * for the last-off and problem photos, which have their own buttons.
+ * The kinds whose add-only permission (`AttachmentKindAccess.upload`) puts Upload on this panel.
+ * A job's is for the last-off and problem photos, which have their own buttons.
  */
 const ADD_ONLY_KINDS: ReadonlyArray<AttachmentKind> = [
   "spec",
@@ -165,24 +148,11 @@ function FilesPanel({
   canAdd,
   className,
   onUploaded,
-  title,
-  description,
+  title = "Files",
+  description = `Drawings, artwork, POs, photos and other files kept with this ${ATTACHMENT_KIND_ACCESS[kind].label}`,
   poLines,
-  originalQuote,
-}: {
-  readonly kind: AttachmentKind;
-  readonly recordKey: string;
-  /** May change and remove the files already here. */
-  readonly canEdit: boolean;
-  /** May add files: everyone who can edit, and those who may only add (`ADD_ONLY_KINDS`). */
-  readonly canAdd: boolean;
-  readonly poLines?: ReadonlyArray<PoLineChoice> | undefined;
-  readonly className?: string | undefined;
-  readonly onUploaded?: (() => void) | undefined;
-  readonly title?: ReactNode;
-  readonly description?: ReactNode;
-  readonly originalQuote: boolean;
-}) {
+  originalQuote = false,
+}: RecordFilesProps & { readonly canEdit: boolean; readonly canAdd: boolean }) {
   const files = attachmentsQuery(kind, recordKey);
   const refresh = useAtomRefresh(files);
   const input = useRef<HTMLInputElement>(null);
@@ -195,9 +165,7 @@ function FilesPanel({
   } | null>(null);
   const [errors, setErrors] = useState<ReadonlyArray<string>>([]);
   const [dragging, setDragging] = useState(false);
-  const label = ATTACHMENT_KIND_ACCESS[kind].label;
   // Where a die's CAD or a plate's artwork is kept, files can carry a revision and approval.
-  // An item's original quote files are kept apart from its drawings.
   const drawings = !originalQuote && DRAWING_KINDS.includes(kind);
 
   const send = async (files: ReadonlyArray<File>) => {
@@ -243,6 +211,12 @@ function FilesPanel({
     if (saved > 0) toast.success(saved === 1 ? "File uploaded" : `${saved} files uploaded`);
   };
 
+  const picker = {
+    type: "file",
+    className: "sr-only",
+    tabIndex: -1,
+    onChange: (e: ChangeEvent<HTMLInputElement>) => void send(Array.from(e.target.files ?? [])),
+  } as const;
   const dropProps = canAdd
     ? {
         onDragOver: (e: DragEvent) => {
@@ -265,10 +239,8 @@ function FilesPanel({
   return (
     <div {...dropProps} className={cn("relative rounded-xl", className)}>
       <Panel
-        title={title ?? "Files"}
-        description={
-          description ?? `Drawings, artwork, POs, photos and other files kept with this ${label}`
-        }
+        title={title}
+        description={description}
         action={
           canAdd && (
             <div className="flex flex-wrap items-center gap-2">
@@ -298,28 +270,22 @@ function FilesPanel({
         }
       >
         {canAdd && (
-          <input
-            ref={input}
-            type="file"
-            multiple
-            accept={ATTACHMENT_ACCEPT}
-            className="sr-only"
-            aria-label={originalQuote ? "Upload original quote" : "Files to upload"}
-            tabIndex={-1}
-            onChange={(e) => void send(Array.from(e.target.files ?? []))}
-          />
-        )}
-        {canAdd && (
-          <input
-            ref={camera}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="sr-only"
-            aria-label={originalQuote ? "Photo of original quote" : "Photo to upload"}
-            tabIndex={-1}
-            onChange={(e) => void send(Array.from(e.target.files ?? []))}
-          />
+          <>
+            <input
+              {...picker}
+              ref={input}
+              multiple
+              accept={ATTACHMENT_ACCEPT}
+              aria-label={originalQuote ? "Upload original quote" : "Files to upload"}
+            />
+            <input
+              {...picker}
+              ref={camera}
+              accept="image/*"
+              capture="environment"
+              aria-label={originalQuote ? "Photo of original quote" : "Photo to upload"}
+            />
+          </>
         )}
         <div className="space-y-3">
           {progress && (
@@ -381,10 +347,21 @@ function FilesPanel({
   );
 }
 
-function FileTypeIcon({ contentType }: { readonly contentType: string }) {
-  const preview = attachmentPreview(contentType);
-  const Icon = preview === "image" ? FileImageIcon : preview === "pdf" ? FileTextIcon : FileIcon;
-  return <Icon className="text-muted-foreground mt-0.5 size-5 shrink-0" />;
+/** A small button at the end of a file's row that shows an icon, and says what it does to which file. */
+function RowButton({
+  label,
+  onClick,
+  children,
+}: {
+  readonly label: string;
+  readonly onClick: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Button variant="ghost" size="icon" className="size-7" aria-label={label} onClick={onClick}>
+      {children}
+    </Button>
+  );
 }
 
 function FileRow({
@@ -399,27 +376,21 @@ function FileRow({
   readonly poLines: ReadonlyArray<PoLineChoice> | undefined;
 }) {
   const remove = useAtomSet(deleteAttachmentMutation, { mode: "promiseExit" });
-  const update = useAtomSet(updateAttachmentMutation, { mode: "promiseExit" });
-  const [approving, setApproving] = useState(false);
+  const approval = useSave(updateAttachmentMutation, [attachmentsKey], toastRefusal);
   const line = poLines?.find((l) => l.id === file.poLineId);
   const approve = async () => {
-    setApproving(true);
-    const exit = await update({
-      payload: { id: file.id, approved: true },
-      reactivityKeys: [attachmentsKey],
-    });
-    setApproving(false);
-    if (Exit.isSuccess(exit)) toast.success(`${file.fileName} approved: it is the current one`);
-    else toast.error(describeExit(exit));
+    const saved = await approval.run({ id: file.id, approved: true });
+    if (saved) toast.success(`${file.fileName} approved: it is the current one`);
   };
   const [viewing, setViewing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const previewable = attachmentPreview(file.contentType) !== null;
+  const preview = attachmentPreview(file.contentType);
+  const Icon = preview === "image" ? FileImageIcon : preview === "pdf" ? FileTextIcon : FileIcon;
 
   return (
     <li className="flex flex-wrap items-start gap-3 py-2.5 first:pt-0 last:pb-0">
-      <FileTypeIcon contentType={file.contentType} />
+      <Icon className="text-muted-foreground mt-0.5 size-5 shrink-0" />
       <div className="min-w-0 flex-1 text-sm">
         <p
           className={cn(
@@ -450,16 +421,10 @@ function FileRow({
         {file.note && <p className="mt-0.5 whitespace-pre-wrap">{file.note}</p>}
       </div>
       <div className="flex shrink-0 gap-1">
-        {previewable && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7"
-            aria-label={`Open ${file.fileName}`}
-            onClick={() => setViewing(true)}
-          >
+        {preview && (
+          <RowButton label={`Open ${file.fileName}`} onClick={() => setViewing(true)}>
             <EyeIcon />
-          </Button>
+          </RowButton>
         )}
         <Button asChild variant="ghost" size="icon" className="size-7">
           <a
@@ -475,38 +440,26 @@ function FileRow({
             variant="outline"
             size="sm"
             className="h-7"
-            disabled={approving}
+            disabled={approval.busy}
             aria-label={`Approve ${file.fileName}`}
             onClick={() => void approve()}
           >
-            {approving ? <Loader2Icon className="animate-spin" /> : <CheckIcon />}
+            {approval.busy ? <Loader2Icon className="animate-spin" /> : <CheckIcon />}
             Approve
           </Button>
         )}
         {canEdit && (
           <>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7"
-              aria-label={`Rename ${file.fileName}`}
-              onClick={() => setEditing(true)}
-            >
+            <RowButton label={`Rename ${file.fileName}`} onClick={() => setEditing(true)}>
               <PencilIcon />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7"
-              aria-label={`Delete ${file.fileName}`}
-              onClick={() => setDeleting(true)}
-            >
+            </RowButton>
+            <RowButton label={`Delete ${file.fileName}`} onClick={() => setDeleting(true)}>
               <Trash2Icon />
-            </Button>
+            </RowButton>
           </>
         )}
       </div>
-      {previewable && (
+      {preview && (
         <Dialog open={viewing} onOpenChange={setViewing}>
           <DialogContent className="sm:max-w-3xl">
             <DialogHeader>
@@ -522,18 +475,20 @@ function FileRow({
       )}
       {canEdit && (
         <>
-          <Dialog open={editing} onOpenChange={setEditing}>
-            <DialogContent className="sm:max-w-lg">
-              {editing && (
-                <EditFileForm
-                  file={file}
-                  drawings={drawings}
-                  poLines={poLines}
-                  onDone={() => setEditing(false)}
-                />
-              )}
-            </DialogContent>
-          </Dialog>
+          <DialogFor
+            on={editing ? file : null}
+            onClose={() => setEditing(false)}
+            className="sm:max-w-lg"
+          >
+            {() => (
+              <EditFileForm
+                file={file}
+                drawings={drawings}
+                poLines={poLines}
+                onDone={() => setEditing(false)}
+              />
+            )}
+          </DialogFor>
           <ConfirmDialog
             open={deleting}
             onOpenChange={setDeleting}
@@ -560,7 +515,6 @@ function FileViewer({ file }: { readonly file: Attachment }) {
   const [state, setState] = useState<"loading" | "shown" | "failed">("loading");
   const url = attachmentUrl(file.id);
   const onLoad = () => setState("shown");
-  const onError = () => setState("failed");
   return (
     <>
       {state === "failed" ? (
@@ -580,7 +534,7 @@ function FileViewer({ file }: { readonly file: Attachment }) {
               src={url}
               alt={file.fileName}
               onLoad={onLoad}
-              onError={onError}
+              onError={() => setState("failed")}
               className="max-h-[60vh] min-h-24 w-full rounded-md border object-contain"
             />
           )}
@@ -598,7 +552,6 @@ function FileViewer({ file }: { readonly file: Attachment }) {
   );
 }
 
-const NOT_A_DRAWING = "none";
 const WHOLE_PO = "whole";
 
 function EditFileForm({
@@ -612,52 +565,37 @@ function EditFileForm({
   readonly poLines: ReadonlyArray<PoLineChoice> | undefined;
   readonly onDone: () => void;
 }) {
-  const update = useAtomSet(updateAttachmentMutation, { mode: "promiseExit" });
+  const save = useSave(updateAttachmentMutation, [attachmentsKey]);
   const [fileName, setFileName] = useState(file.fileName);
   const [note, setNote] = useState(file.note);
-  const [drawing, setDrawing] = useState<string>(file.drawing ?? NOT_A_DRAWING);
+  const [drawing, setDrawing] = useState<AttachmentDrawing | "none">(file.drawing ?? "none");
   const [revision, setRevision] = useState(file.revision);
   const [approved, setApproved] = useState(file.approvedAt !== null);
   const [poLine, setPoLine] = useState(file.poLineId === null ? WHOLE_PO : String(file.poLineId));
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (fileName.trim() === "") {
-      setError("Give the file a name.");
-      return;
-    }
-    setSaving(true);
-    const isDrawing = drawing !== NOT_A_DRAWING;
-    const exit = await update({
-      payload: {
-        id: file.id,
-        fileName: fileName.trim(),
-        note,
-        ...(drawings
-          ? {
-              drawing: isDrawing ? (drawing as "cad" | "artwork") : null,
-              ...(isDrawing ? { revision: revision.trim() } : {}),
-              // Approving again would make it the latest approved: only a change is sent.
-              ...(isDrawing && approved !== (file.approvedAt !== null) ? { approved } : {}),
-            }
-          : {}),
-        ...(poLines && poLines.length > 0
-          ? { poLineId: poLine === WHOLE_PO ? null : Number(poLine) }
-          : {}),
-      },
-      reactivityKeys: [attachmentsKey],
+  const submit = async () => {
+    if (fileName.trim() === "") return save.refuse("Give the file a name.");
+    const isDrawing = drawing !== "none";
+    const saved = await save.run({
+      id: file.id,
+      fileName: fileName.trim(),
+      note,
+      ...(drawings && {
+        drawing: isDrawing ? drawing : null,
+        ...(isDrawing && { revision: revision.trim() }),
+        // Approving again would make it the latest approved: only a change is sent.
+        ...(isDrawing && approved !== (file.approvedAt !== null) && { approved }),
+      }),
+      ...(poLines &&
+        poLines.length > 0 && { poLineId: poLine === WHOLE_PO ? null : Number(poLine) }),
     });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success("File saved");
-      onDone();
-    } else setError(describeExit(exit));
+    if (!saved) return;
+    toast.success("File saved");
+    onDone();
   };
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="grid gap-4">
+    <form onSubmit={submits(submit)} className="grid gap-4">
       <DialogHead title={drawings ? "Change file" : "Rename or add a note"}>
         {file.updatedAt
           ? `Last changed by ${file.updatedBy ?? "someone"} on ${endOn(dateTime(file.updatedAt))}`
@@ -685,7 +623,7 @@ function EditFileForm({
               value={drawing}
               onChange={setDrawing}
               options={[
-                [NOT_A_DRAWING, "Another file"],
+                ["none", "Another file"],
                 ["cad", <>{drawingNames.cad} (die)</>],
                 ["artwork", <>{drawingNames.artwork} (plates)</>],
               ]}
@@ -693,28 +631,28 @@ function EditFileForm({
               className="w-full"
             />
           </FieldBox>
-          {drawing !== NOT_A_DRAWING && (
-            <InputField
-              id={`file-revision-${file.id}`}
-              label="Revision"
-              value={revision}
-              maxLength={20}
-              placeholder="e.g. B"
-              onValue={setRevision}
-            />
-          )}
-          {drawing !== NOT_A_DRAWING && (
-            <div className="flex items-center gap-2 text-sm sm:col-span-2">
-              <Checkbox
-                id={`file-approved-${file.id}`}
-                checked={approved}
-                onCheckedChange={(v) => setApproved(v === true)}
+          {drawing !== "none" && (
+            <>
+              <InputField
+                id={`file-revision-${file.id}`}
+                label="Revision"
+                value={revision}
+                maxLength={20}
+                placeholder="e.g. B"
+                onValue={setRevision}
               />
-              <label htmlFor={`file-approved-${file.id}`}>
-                Approved: the latest approved {drawingNames[drawing as "cad" | "artwork"]} is the
-                current one, and older ones are marked old
-              </label>
-            </div>
+              <div className="flex items-center gap-2 text-sm sm:col-span-2">
+                <Checkbox
+                  id={`file-approved-${file.id}`}
+                  checked={approved}
+                  onCheckedChange={(v) => setApproved(v === true)}
+                />
+                <label htmlFor={`file-approved-${file.id}`}>
+                  Approved: the latest approved {drawingNames[drawing]} is the current one, and
+                  older ones are marked old
+                </label>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -732,8 +670,8 @@ function EditFileForm({
           />
         </FieldBox>
       )}
-      <Refusal message={error} />
-      <DialogButtons onCancel={onDone} save="Save" disabled={saving} />
+      <Refusal message={save.error} />
+      <DialogButtons onCancel={onDone} save="Save" disabled={save.busy} />
     </form>
   );
 }

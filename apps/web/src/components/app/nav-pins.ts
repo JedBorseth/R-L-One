@@ -1,40 +1,27 @@
-import { createIsomorphicFn } from "@tanstack/react-start";
-import { getCookie } from "@tanstack/react-start/server";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { readCookie, writeCookie } from "@/lib/cookies";
 import { type NavItem, type NavSection, navSections } from "./nav";
 
 /**
  * The screens someone has pinned to the top of the sidebar, by route, in the order they
- * pinned them. A cookie rather than local storage, like the folded groups (`nav-folds.ts`),
- * so the server renders the sidebar as they left it and nothing jumps on load.
+ * pinned them. In a cookie, so the server renders the sidebar as they left it.
  */
 const NavPins = Schema.Array(Schema.String);
 export type NavPins = typeof NavPins.Type;
 
 const NAV_PINS_COOKIE = "rl-one-nav-pins";
-const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 
 /** The section pinned screens join, after its first entry (the dashboard). */
 export const PINNED_SECTION = "Overview";
 
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(NavPins));
 
-const readCookie = createIsomorphicFn()
-  .server(() => getCookie(NAV_PINS_COOKIE))
-  .client(() => {
-    const prefix = `${NAV_PINS_COOKIE}=`;
-    const found = document.cookie.split("; ").find((part) => part.startsWith(prefix));
-    return found && decodeURIComponent(found.slice(prefix.length));
-  });
+export const readNavPins = (): NavPins =>
+  Option.getOrElse(decode(readCookie(NAV_PINS_COOKIE)), () => []);
 
-export const readNavPins = (): NavPins => Option.getOrElse(decode(readCookie()), () => []);
-
-export const rememberNavPins = (pins: NavPins): void => {
-  const value = encodeURIComponent(JSON.stringify(pins));
-  // biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API isn't in every browser staff use.
-  document.cookie = `${NAV_PINS_COOKIE}=${value}; Path=/; Max-Age=${ONE_YEAR_SECONDS}; SameSite=Lax`;
-};
+export const rememberNavPins = (pins: NavPins): void =>
+  writeCookie(NAV_PINS_COOKIE, JSON.stringify(pins));
 
 /** `pins` with `to` added at the end, or taken out if it is there. */
 export const togglePin = (pins: NavPins, to: string): NavPins =>
@@ -45,9 +32,9 @@ export const pinnable = ({ to }: Pick<NavItem, "to">): boolean =>
   !navSections.some((s) => s.label === PINNED_SECTION && s.items.some((i) => i.to === to));
 
 /**
- * The sidebar's `sections` with each pinned screen moved out of its own section (and
- * sub-group) to just after the dashboard, in pin order. A pin for a screen that isn't in `sections` (one this user
- * can't open, or that has since gone) is left out; a group left empty drops out.
+ * The sidebar's `sections` with each pinned screen moved out of its own section (and sub-group)
+ * to just after the dashboard, in pin order. A pin for a screen this user can't open, or that
+ * has since gone, is left out; a section left empty drops out.
  */
 export const withPins = (
   sections: ReadonlyArray<NavSection>,
@@ -56,21 +43,18 @@ export const withPins = (
   const top = sections.find((s) => s.label === PINNED_SECTION);
   if (top === undefined) return sections;
   const candidates = sections.flatMap((s) => (s === top ? [] : s.items));
-  // Out of its sub-group too: at the top, each pinned screen is listed on its own.
   const pinned = pins.flatMap((to) =>
     candidates.filter((item) => item.to === to).map(({ group: _, ...item }) => item),
   );
   if (pinned.length === 0) return sections;
-  const isPinned = (item: NavItem) => pinned.some((pin) => pin.to === item.to);
   return sections
-    .map((section) =>
-      section === top
-        ? {
-            ...section,
-            items: [...section.items.slice(0, 1), ...pinned, ...section.items.slice(1)],
-          }
-        : { ...section, items: section.items.filter((item) => !isPinned(item)) },
-    )
+    .map((section) => ({
+      ...section,
+      items:
+        section === top
+          ? section.items.toSpliced(1, 0, ...pinned)
+          : section.items.filter((item) => !pins.includes(item.to)),
+    }))
     .filter((section) => section.items.length > 0);
 };
 

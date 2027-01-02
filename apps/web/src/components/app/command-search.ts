@@ -1,45 +1,48 @@
 import type { SearchHit, SearchKind } from "@rl-one/domain";
 
-/**
- * What the ⌘K menu makes of the text typed into it: which screens and actions it names, in what order,
- * and what to ask the server for. Pure, so the rules are unit tested
- * (`apps/web/test/command-search.test.ts`).
+/*
+ * What the ⌘K menu makes of the text typed into it: which screens and actions it names, in what
+ * order, and what to ask the server for.
  */
 
 /**
  * Words that narrow the search when more text follows them ("inv 1042"). A one-letter one
  * only counts before a number, so "o ring" still looks for an O-ring.
  */
-const kindPrefixes: ReadonlyMap<string, ReadonlyArray<SearchKind>> = new Map(
-  (
-    [
-      [["o", "so", "order"], ["order"]],
-      [["j", "wo", "job"], ["job"]],
-      [["q", "quote"], ["quote"]],
-      [["s", "spec", "item"], ["spec"]],
-      [["po"], ["purchase_order"]],
-      [
-        ["inv", "invoice"],
-        ["invoice", "supplier_invoice"],
-      ],
-      [["d", "dn", "despatch", "bol"], ["despatch"]],
-      [["grn"], ["goods_receipt"]],
-      [["c", "customer"], ["customer"]],
-      [["sup", "supplier"], ["supplier"]],
-      [["part"], ["part"]],
-      [["pallet"], ["pallet"]],
-      [["contact"], ["contact", "supplier_contact"]],
-      [
-        ["trip", "rt"],
-        ["trip", "collection_trip"],
-      ],
-      [["return"], ["customer_return", "supplier_return"]],
-      [["sample"], ["sample"]],
-      [["request"], ["customer_request", "quote_request", "supplier_request"]],
-      [["complaint"], ["complaint"]],
-    ] satisfies ReadonlyArray<readonly [ReadonlyArray<string>, ReadonlyArray<SearchKind>]>
-  ).flatMap(([prefixes, kinds]) => prefixes.map((prefix) => [prefix, kinds] as const)),
-);
+const kindPrefixes: ReadonlyMap<string, ReadonlyArray<SearchKind>> = new Map([
+  ["o", ["order"]],
+  ["so", ["order"]],
+  ["order", ["order"]],
+  ["j", ["job"]],
+  ["wo", ["job"]],
+  ["job", ["job"]],
+  ["q", ["quote"]],
+  ["quote", ["quote"]],
+  ["s", ["spec"]],
+  ["spec", ["spec"]],
+  ["item", ["spec"]],
+  ["po", ["purchase_order"]],
+  ["inv", ["invoice", "supplier_invoice"]],
+  ["invoice", ["invoice", "supplier_invoice"]],
+  ["d", ["despatch"]],
+  ["dn", ["despatch"]],
+  ["despatch", ["despatch"]],
+  ["bol", ["despatch"]],
+  ["grn", ["goods_receipt"]],
+  ["c", ["customer"]],
+  ["customer", ["customer"]],
+  ["sup", ["supplier"]],
+  ["supplier", ["supplier"]],
+  ["part", ["part"]],
+  ["pallet", ["pallet"]],
+  ["contact", ["contact", "supplier_contact"]],
+  ["trip", ["trip", "collection_trip"]],
+  ["rt", ["trip", "collection_trip"]],
+  ["return", ["customer_return", "supplier_return"]],
+  ["sample", ["sample"]],
+  ["request", ["customer_request", "quote_request", "supplier_request"]],
+  ["complaint", ["complaint"]],
+]);
 
 export interface ParsedSearch {
   /** Everything typed, tidied: what the screens are matched against. */
@@ -99,7 +102,7 @@ export interface MenuEntry {
   readonly title: string;
   /** Extra words it is found by. */
   readonly keywords?: ReadonlyArray<string>;
-  /** Short names that mean this entry: typed whole, they count as its title. */
+  /** Short names that mean this entry and no other ("po"): typed whole, they count as its title. */
   readonly aliases?: ReadonlyArray<string>;
 }
 
@@ -123,21 +126,18 @@ const rankOf = (typed: ReadonlyArray<string>, screen: MenuEntry): number | null 
   return typed.every(startsOneOf(all)) ? 3 : null;
 };
 
+/** The entries `typed` names, in groups: those that match best first. */
 const ranked = <E extends MenuEntry>(typed: string, entries: ReadonlyArray<E>) => {
   const words = wordsOf(typed);
-  return entries
-    .flatMap((entry) => {
-      const rank = rankOf(words, entry);
-      return rank === null ? [] : [{ entry, rank }];
-    })
-    .sort((a, b) => a.rank - b.rank);
+  const found = entries.map((entry) => ({ entry, rank: rankOf(words, entry) }));
+  return [0, 1, 2, 3].map((rank) => found.flatMap((f) => (f.rank === rank ? [f.entry] : [])));
 };
 
 /** The screens `typed` names, best match first; equally good ones keep their given order. */
 export const matchScreens = <S extends MenuEntry>(
   typed: string,
   screens: ReadonlyArray<S>,
-): ReadonlyArray<S> => ranked(typed, screens).map(({ entry }) => entry);
+): ReadonlyArray<S> => ranked(typed, screens).flat();
 
 /** The "New …" actions `typed` names, ordered as screens are. "Add" and "create" mean "new". */
 export const matchCreates = <C extends MenuEntry>(
@@ -154,22 +154,15 @@ export const matchAppActions = <A extends MenuEntry>(
   typed: string,
   actions: ReadonlyArray<A>,
 ): { readonly named: ReadonlyArray<A>; readonly others: ReadonlyArray<A> } => {
-  const found = ranked(typed, actions);
-  return {
-    named: found.filter(({ rank }) => rank === 0).map(({ entry }) => entry),
-    others: found.filter(({ rank }) => rank > 0).map(({ entry }) => entry),
-  };
+  const [named = [], ...others] = ranked(typed, actions);
+  return { named, others: others.flat() };
 };
 
 /** The hits under one heading per kind, both in the order the server sent them. */
 export const groupByKind = (
   hits: ReadonlyArray<SearchHit>,
-): ReadonlyArray<readonly [SearchKind, ReadonlyArray<SearchHit>]> => {
-  const groups = new Map<SearchKind, Array<SearchHit>>();
-  for (const hit of hits) {
-    const group = groups.get(hit.kind);
-    if (group) group.push(hit);
-    else groups.set(hit.kind, [hit]);
-  }
-  return [...groups];
-};
+): ReadonlyArray<readonly [SearchKind, ReadonlyArray<SearchHit>]> =>
+  [...new Set(hits.map((hit) => hit.kind))].map((kind) => [
+    kind,
+    hits.filter((hit) => hit.kind === kind),
+  ]);

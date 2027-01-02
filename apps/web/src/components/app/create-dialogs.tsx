@@ -1,16 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useNavigate } from "@tanstack/react-router";
+import { type UseNavigateResult, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type ComponentType, useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { NotEditingThisPage } from "@/lib/editing";
 import { preloadable } from "@/lib/preloadable";
 import { stockPartsAtom } from "@/rpc/stock";
 import type { CreateDialogId } from "./create-commands";
 
-/**
+/*
  * The create forms the ⌘K menu opens over whatever screen is showing: the same dialogs the
- * screens' own "New …" buttons open. Each is its own chunk, fetched when it is first asked for
- * (`preloadable`: no Suspense, so the form appears as soon as its chunk is in).
+ * screens' own "New …" buttons open, each fetched when it is first asked for.
  */
 
 interface DialogProps {
@@ -82,113 +81,83 @@ const ToolingDialog = preloadable(() =>
  * Each form by id. One that doesn't open its new record itself is told to here; a sample, a
  * task or a tool has no page of its own, so its toast is the end of it.
  */
-const dialogs: { readonly [Id in CreateDialogId]: ComponentType<DialogProps> } = {
-  spec: NewSpecDialog,
+const dialogs: {
+  readonly [Id in CreateDialogId]: (
+    dialog: DialogProps,
+    navigate: UseNavigateResult<string>,
+  ) => ReactNode;
+} = {
+  spec: (dialog) => <NewSpecDialog {...dialog} />,
   sample: ({ open, onOpenChange }) => <NewSampleDialog open={open} onOpenChange={onOpenChange} />,
-  customer: function Customer({ open, onOpenChange }) {
-    const navigate = useNavigate();
-    return (
-      <NewCustomerDialog
-        open={open}
-        onOpenChange={onOpenChange}
-        onCreated={({ code }) => void navigate({ to: "/customers/$code", params: { code } })}
-      />
-    );
-  },
-  "crm-task": ({ open, onOpenChange }) => (
-    <NewCrmTaskDialog open={open} onOpenChange={onOpenChange} />
+  customer: (dialog, navigate) => (
+    <NewCustomerDialog
+      {...dialog}
+      onCreated={({ code }) => void navigate({ to: "/customers/$code", params: { code } })}
+    />
   ),
-  "purchase-order": NewPurchaseOrderDialog,
-  "roll-po": NewRollPoDialog,
-  supplier: function NewSupplier({ open, onOpenChange }) {
-    const navigate = useNavigate();
-    return (
-      <NewSupplierDialog
-        open={open}
-        onOpenChange={onOpenChange}
-        onCreated={({ code }) => void navigate({ to: "/suppliers/$code", params: { code } })}
-      />
-    );
-  },
-  "stock-job": NewStockJobDialog,
-  "manual-invoice": function ManualInvoice({ open, onOpenChange }) {
-    const navigate = useNavigate();
-    return (
-      <ManualInvoiceDialog
-        open={open}
-        onOpenChange={onOpenChange}
-        onCreated={(invoice) => {
-          onOpenChange(false);
-          void navigate({ to: "/invoices", search: { invoice } });
-        }}
-      />
-    );
-  },
-  "credit-on-account": function CreditOnAccount({ open, onOpenChange }) {
-    const navigate = useNavigate();
-    return (
-      <CreditOnAccountDialog
-        open={open}
-        onOpenChange={onOpenChange}
-        onCreated={(invoice) => {
-          onOpenChange(false);
-          void navigate({ to: "/invoices", search: { invoice } });
-        }}
-      />
-    );
-  },
-  part: function NewPart({ open, onOpenChange }) {
-    const navigate = useNavigate();
-    return (
-      <PartFormDialog
-        mode={open ? { kind: "new" } : null}
-        onOpenChange={onOpenChange}
-        onCreated={(part) =>
-          void navigate({ to: "/stock/$partId", params: { partId: String(part.id) } })
-        }
-      />
-    );
-  },
-  "adjust-stock": AdjustStockDialog,
-  stocktake: NewStocktakeDialog,
-  "customer-increase": function CustomerIncrease({ open, onOpenChange }) {
-    const navigate = useNavigate();
-    return (
-      <NewCustomerIncreaseDialog
-        open={open}
-        onOpenChange={onOpenChange}
-        onCreated={({ id }) =>
-          void navigate({ to: "/price-increases/$id", params: { id: String(id) } })
-        }
-      />
-    );
-  },
-  "supplier-increase": function SupplierIncrease({ open, onOpenChange }) {
-    const navigate = useNavigate();
-    return (
-      <SupplierIncreaseDialog
-        open={open}
-        onOpenChange={onOpenChange}
-        onSaved={({ id }) =>
-          void navigate({ to: "/price-increases/$id", params: { id: String(id) } })
-        }
-      />
-    );
-  },
-  die: ({ open, onOpenChange }) => (
-    <ToolingDialog kind="die" tool={null} open={open} onOpenChange={onOpenChange} />
+  "crm-task": (dialog) => <NewCrmTaskDialog {...dialog} />,
+  "purchase-order": (dialog) => <NewPurchaseOrderDialog {...dialog} />,
+  "roll-po": (dialog) => <NewRollPoDialog {...dialog} />,
+  supplier: ({ open, onOpenChange }, navigate) => (
+    <NewSupplierDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      onCreated={({ code }) => void navigate({ to: "/suppliers/$code", params: { code } })}
+    />
   ),
-  plate: ({ open, onOpenChange }) => (
-    <ToolingDialog kind="plate" tool={null} open={open} onOpenChange={onOpenChange} />
+  "stock-job": (dialog) => <NewStockJobDialog {...dialog} />,
+  "manual-invoice": (dialog, navigate) => (
+    <ManualInvoiceDialog
+      {...dialog}
+      onCreated={(invoice) => {
+        dialog.onOpenChange(false);
+        void navigate({ to: "/invoices", search: { invoice } });
+      }}
+    />
   ),
+  "credit-on-account": (dialog, navigate) => (
+    <CreditOnAccountDialog
+      {...dialog}
+      onCreated={(invoice) => {
+        dialog.onOpenChange(false);
+        void navigate({ to: "/invoices", search: { invoice } });
+      }}
+    />
+  ),
+  part: ({ open, onOpenChange }, navigate) => (
+    <PartFormDialog
+      mode={open ? { kind: "new" } : null}
+      onOpenChange={onOpenChange}
+      onCreated={({ id }) =>
+        void navigate({ to: "/stock/$partId", params: { partId: String(id) } })
+      }
+    />
+  ),
+  "adjust-stock": (dialog) => <AdjustStockDialog {...dialog} />,
+  stocktake: (dialog) => <NewStocktakeDialog {...dialog} />,
+  "customer-increase": (dialog, navigate) => (
+    <NewCustomerIncreaseDialog
+      {...dialog}
+      onCreated={({ id }) =>
+        void navigate({ to: "/price-increases/$id", params: { id: String(id) } })
+      }
+    />
+  ),
+  "supplier-increase": ({ open, onOpenChange }, navigate) => (
+    <SupplierIncreaseDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      onSaved={({ id }) =>
+        void navigate({ to: "/price-increases/$id", params: { id: String(id) } })
+      }
+    />
+  ),
+  die: (dialog) => <ToolingDialog kind="die" tool={null} {...dialog} />,
+  plate: (dialog) => <ToolingDialog kind="plate" tool={null} {...dialog} />,
 };
 
-export function CreateDialog({ id, ...props }: DialogProps & { readonly id: CreateDialogId }) {
-  const Dialog = dialogs[id];
+export function CreateDialog({ id, ...dialog }: DialogProps & { readonly id: CreateDialogId }) {
+  const navigate = useNavigate();
   // It makes something new over whatever page is showing, which nobody is editing.
-  return (
-    <NotEditingThisPage>
-      <Dialog {...props} />
-    </NotEditingThisPage>
-  );
+  return <NotEditingThisPage key={id}>{dialogs[id](dialog, navigate)}</NotEditingThisPage>;
 }

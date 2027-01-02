@@ -138,7 +138,7 @@ export const appActionsFor = (
     title: "Rain boxes",
     icon: PackageIcon,
     run: { do: "celebrate", celebration: "boxes" },
-    keywords: ["celebrate", "party", "fun", "cardboard", "box rain"],
+    keywords: ["celebrate", "party", "fun", "cardboard"],
     aliases: ["box rain", "rain boxes", "make it rain"],
   },
   {

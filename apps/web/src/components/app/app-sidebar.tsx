@@ -91,10 +91,23 @@ import {
 } from "./nav-pins";
 import { showNotificationSettings } from "./notification-settings-store";
 
-/**
- * Memoised, like the header: it redraws when the page or its own state changes, not every
- * time the staff layout around it does.
- */
+const themes = [
+  ["light", SunIcon, "Light"],
+  ["dark", MoonIcon, "Dark"],
+  ["system", MonitorIcon, "System"],
+] as const;
+
+/** What every row of the sidebar needs of the whole. */
+interface NavState {
+  /** The entry shown as open. */
+  readonly activeTo: string | undefined;
+  readonly pins: NavPins;
+  readonly onTogglePin: (to: string) => void;
+  readonly folds: NavFolds;
+  readonly onFold: (key: string, open: boolean) => void;
+}
+
+/** Memoised, like the header, so it doesn't redraw every time the staff layout around it does. */
 export const AppSidebar = memo(function AppSidebar({
   user,
   onSearch,
@@ -107,11 +120,9 @@ export const AppSidebar = memo(function AppSidebar({
   const { email, name } = user;
   const appName = useLoaderData({ from: rootRouteId });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const active = navItemFor(pathname);
   const { preference, setPreference } = useTheme();
   const { compact, setCompact } = useCompactView();
   const displayName = name || email.split("@")[0] || email;
-  const isAdmin = user.roles.includes("admin");
   // On a phone the sidebar is a sheet over the page: close it once a screen is picked.
   const { setOpenMobile } = useSidebar();
   useEffect(() => setOpenMobile(false), [pathname, setOpenMobile]);
@@ -129,7 +140,13 @@ export const AppSidebar = memo(function AppSidebar({
     setFolds(next);
     rememberNavFolds(next);
   };
-  const onFold = (key: string, open: boolean) => changeFolds({ ...readNavFolds(), [key]: open });
+  const state: NavState = {
+    activeTo: sidebarActiveTo(navItemFor(pathname), pins),
+    pins,
+    onTogglePin,
+    folds,
+    onFold: (key, open) => changeFolds({ ...readNavFolds(), [key]: open }),
+  };
   const allFolds = navFolds(sections);
   const anyOpen = anyFoldOpen(folds, allFolds);
   const foldAllLabel = anyOpen ? "Collapse all sections" : "Expand all sections";
@@ -190,15 +207,7 @@ export const AppSidebar = memo(function AppSidebar({
       <SidebarContent className="gap-0">
         <nav aria-label="Main">
           {sections.map((section) => (
-            <NavSectionGroup
-              key={section.label}
-              section={section}
-              activeTo={sidebarActiveTo(active, pins)}
-              pins={pins}
-              onTogglePin={onTogglePin}
-              folds={folds}
-              onFold={onFold}
-            />
+            <NavSectionGroup key={section.label} section={section} state={state} />
           ))}
         </nav>
       </SidebarContent>
@@ -244,15 +253,11 @@ export const AppSidebar = memo(function AppSidebar({
                   value={preference}
                   onValueChange={(v) => setPreference(v as ThemePreference)}
                 >
-                  <DropdownMenuRadioItem value="light">
-                    <SunIcon /> Light
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="dark">
-                    <MoonIcon /> Dark
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="system">
-                    <MonitorIcon /> System
-                  </DropdownMenuRadioItem>
+                  {themes.map(([theme, Icon, label]) => (
+                    <DropdownMenuRadioItem key={theme} value={theme}>
+                      <Icon /> {label}
+                    </DropdownMenuRadioItem>
+                  ))}
                 </DropdownMenuRadioGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuCheckboxItem checked={compact} onCheckedChange={setCompact}>
@@ -274,7 +279,7 @@ export const AppSidebar = memo(function AppSidebar({
                 >
                   <BellIcon /> Notification settings
                 </DropdownMenuItem>
-                {isAdmin && (
+                {user.roles.includes("admin") && (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuSub>
@@ -313,25 +318,16 @@ export const AppSidebar = memo(function AppSidebar({
 
 function NavSectionGroup({
   section,
-  activeTo,
-  pins,
-  onTogglePin,
-  folds,
-  onFold,
+  state,
 }: {
   readonly section: NavSection;
-  readonly activeTo: string | undefined;
-  readonly pins: NavPins;
-  readonly onTogglePin: (to: string) => void;
-  readonly folds: NavFolds;
-  readonly onFold: (key: string, open: boolean) => void;
+  readonly state: NavState;
 }) {
   const foldable = sectionFolds(section);
   const open =
-    !foldable || isFoldOpen(folds, { key: section.label, startsOpen: !section.startsFolded });
+    !foldable || isFoldOpen(state.folds, { key: section.label, startsOpen: !section.startsFolded });
   // Folded, a group still shows the screen you are on.
-  const items = open ? section.items : section.items.filter((item) => item.to === activeTo);
-  const toggle = () => onFold(section.label, !open);
+  const items = open ? section.items : section.items.filter((item) => item.to === state.activeTo);
   return (
     <SidebarGroup className="compact:py-0.5 py-1.5">
       {foldable && (
@@ -340,7 +336,11 @@ function NavSectionGroup({
           // Hidden on the icon rail, where it would otherwise lie unseen over the icon above.
           className="text-muted-foreground/80 hover:text-foreground h-7 text-[11px] font-medium tracking-wide uppercase group-data-[collapsible=icon]:invisible"
         >
-          <button type="button" aria-expanded={open} onClick={toggle}>
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => state.onFold(section.label, !open)}
+          >
             {section.label}
             <ChevronRightIcon
               className={cn("ml-auto size-3.5 transition-transform", open && "rotate-90")}
@@ -352,24 +352,14 @@ function NavSectionGroup({
         <SidebarMenu className="gap-0.5">
           {navRows(items).map((row) =>
             row._tag === "Item" ? (
-              <NavScreen
-                key={row.item.to}
-                item={row.item}
-                activeTo={activeTo}
-                pins={pins}
-                onTogglePin={onTogglePin}
-              />
+              <NavScreen key={row.item.to} item={row.item} state={state} />
             ) : (
               <NavSubGroup
                 key={row.group.label}
                 section={section.label}
                 group={row.group}
                 items={row.items}
-                activeTo={activeTo}
-                pins={pins}
-                onTogglePin={onTogglePin}
-                folds={folds}
-                onFold={onFold}
+                state={state}
               />
             ),
           )}
@@ -380,18 +370,8 @@ function NavSectionGroup({
 }
 
 /** A screen listed on its own in a section. */
-function NavScreen({
-  item,
-  activeTo,
-  pins,
-  onTogglePin,
-}: {
-  readonly item: NavItem;
-  readonly activeTo: string | undefined;
-  readonly pins: NavPins;
-  readonly onTogglePin: (to: string) => void;
-}) {
-  const isActive = activeTo === item.to;
+function NavScreen({ item, state }: { readonly item: NavItem; readonly state: NavState }) {
+  const isActive = state.activeTo === item.to;
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
@@ -410,8 +390,7 @@ function NavScreen({
       </SidebarMenuButton>
       <PinButton
         item={item}
-        pins={pins}
-        onTogglePin={onTogglePin}
+        state={state}
         className="group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 compact:top-1"
       />
     </SidebarMenuItem>
@@ -419,36 +398,27 @@ function NavScreen({
 }
 
 /**
- * A sub-group of a section's screens. It starts folded and is remembered like the sections;
- * folded, it still shows the screen you are on. On the icon rail, where nothing can unfold,
- * its icon opens a menu of its screens.
+ * A sub-group of a section's screens. Folded, it still shows the screen you are on. On the icon
+ * rail, where nothing can unfold, its icon opens a menu of its screens.
  */
 function NavSubGroup({
   section,
   group,
   items,
-  activeTo,
-  pins,
-  onTogglePin,
-  folds,
-  onFold,
+  state,
 }: {
   readonly section: string;
   readonly group: NavGroup;
   readonly items: ReadonlyArray<NavItem>;
-  readonly activeTo: string | undefined;
-  readonly pins: NavPins;
-  readonly onTogglePin: (to: string) => void;
-  readonly folds: NavFolds;
-  readonly onFold: (key: string, open: boolean) => void;
+  readonly state: NavState;
 }) {
-  const { state, isMobile } = useSidebar();
+  const { state: sidebar, isMobile } = useSidebar();
   const foldKey = subGroupFoldKey(section, group.label);
-  const open = isFoldOpen(folds, { key: foldKey, startsOpen: false });
-  const holdsActive = items.some((item) => item.to === activeTo);
-  const toggle = () => onFold(foldKey, !open);
+  const open = isFoldOpen(state.folds, { key: foldKey, startsOpen: false });
+  const active = items.filter((item) => item.to === state.activeTo);
 
-  if (state === "collapsed" && !isMobile) {
+  if (sidebar === "collapsed" && !isMobile) {
+    const holdsActive = active.length > 0;
     return (
       <SidebarMenuItem>
         <DropdownMenu>
@@ -479,12 +449,12 @@ function NavSubGroup({
     );
   }
 
-  const shown = open ? items : items.filter((item) => item.to === activeTo);
+  const shown = open ? items : active;
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         aria-expanded={open}
-        onClick={toggle}
+        onClick={() => state.onFold(foldKey, !open)}
         wrap
         className="text-muted-foreground hover:text-foreground compact:min-h-7 compact:py-[5px] gap-1.5 font-[450] group-has-data-[sidebar=menu-action]/menu-item:pr-2"
       >
@@ -496,30 +466,26 @@ function NavSubGroup({
       </SidebarMenuButton>
       {shown.length > 0 && (
         <SidebarMenuSub className="mr-0 gap-0.5 pr-0">
-          {shown.map((item) => {
-            const isActive = activeTo === item.to;
-            return (
-              <SidebarMenuSubItem key={item.to}>
-                <SidebarMenuSubButton
-                  asChild
-                  isActive={isActive}
-                  wrap
-                  // `peer/menu-button` lets the pin button match the row's colour.
-                  className="peer/menu-button data-[active=true]:bg-background data-[active=true]:shadow-card group-has-data-[sidebar=menu-action]/menu-sub-item:pr-7 md:group-has-data-[sidebar=menu-action]/menu-sub-item:pr-2 font-[450] data-[active=true]:font-medium"
-                >
-                  <Link to={item.to} {...prefetchOn(item.to)}>
-                    <span>{item.title}</span>
-                  </Link>
-                </SidebarMenuSubButton>
-                <PinButton
-                  item={item}
-                  pins={pins}
-                  onTogglePin={onTogglePin}
-                  className="group-focus-within/menu-sub-item:opacity-100 group-hover/menu-sub-item:opacity-100 top-1"
-                />
-              </SidebarMenuSubItem>
-            );
-          })}
+          {shown.map((item) => (
+            <SidebarMenuSubItem key={item.to}>
+              <SidebarMenuSubButton
+                asChild
+                isActive={state.activeTo === item.to}
+                wrap
+                // `peer/menu-button` lets the pin button match the row's colour.
+                className="peer/menu-button data-[active=true]:bg-background data-[active=true]:shadow-card group-has-data-[sidebar=menu-action]/menu-sub-item:pr-7 md:group-has-data-[sidebar=menu-action]/menu-sub-item:pr-2 font-[450] data-[active=true]:font-medium"
+              >
+                <Link to={item.to} {...prefetchOn(item.to)}>
+                  <span>{item.title}</span>
+                </Link>
+              </SidebarMenuSubButton>
+              <PinButton
+                item={item}
+                state={state}
+                className="group-focus-within/menu-sub-item:opacity-100 group-hover/menu-sub-item:opacity-100 top-1"
+              />
+            </SidebarMenuSubItem>
+          ))}
         </SidebarMenuSub>
       )}
     </SidebarMenuItem>
@@ -533,16 +499,14 @@ function NavSubGroup({
  */
 function PinButton({
   item,
-  pins,
-  onTogglePin,
+  state,
   className,
 }: {
   readonly item: NavItem;
-  readonly pins: NavPins;
-  readonly onTogglePin: (to: string) => void;
+  readonly state: NavState;
   readonly className: string;
 }) {
-  const isPinned = pins.includes(item.to);
+  const isPinned = state.pins.includes(item.to);
   if (!isPinned && !pinnable(item)) return null;
   return (
     <SidebarMenuAction
@@ -550,7 +514,7 @@ function PinButton({
       // ("Print", "Location") wherever the sidebar is shown. The item says which.
       aria-label={isPinned ? "Unpin" : "Pin"}
       title={isPinned ? `Unpin ${item.title}` : `Pin ${item.title} to the top`}
-      onClick={() => onTogglePin(item.to)}
+      onClick={() => state.onTogglePin(item.to)}
       className={cn(
         "text-muted-foreground data-[state=open]:opacity-100 md:opacity-0",
         "md:bg-sidebar-accent md:shadow-[-6px_0_6px_var(--sidebar-accent)] md:peer-data-[active=true]/menu-button:bg-background md:peer-data-[active=true]/menu-button:shadow-[-6px_0_6px_var(--background)]",

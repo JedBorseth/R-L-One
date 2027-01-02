@@ -5,7 +5,7 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { BookOpenIcon, LoaderCircleIcon } from "lucide-react";
-import { type KeyboardEvent, memo, useCallback, useEffect, useState } from "react";
+import { type KeyboardEvent, memo, type ReactNode, useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { answersInTitle, searchHelp, useHelpIndex } from "@/components/help/help-pages";
 import { showHelp } from "@/components/help/help-store";
@@ -67,10 +67,7 @@ const noSearch = Atom.make(AsyncResult.initial<GlobalSearchResult, never>());
 function useRecordSearch(wanted: GlobalSearchInput | null) {
   const settled = useSettled(wanted, 120);
   const result = useAtomValue(settled ? globalSearchAtom(settled) : noSearch);
-  const [shown, setShown] = useState<{
-    readonly key: string;
-    readonly value: GlobalSearchResult;
-  } | null>(null);
+  const [shown, setShown] = useState<{ key: string; value: GlobalSearchResult } | null>(null);
 
   const key = wanted && JSON.stringify(wanted);
   const settledKey = settled && JSON.stringify(settled);
@@ -93,10 +90,7 @@ function useRecordSearch(wanted: GlobalSearchInput | null) {
   };
 }
 
-/**
- * A record's date. A sales order has two, so each is named: the day it was ordered, and the day it
- * is next due while something is left to ship. A job's is the day it is due.
- */
+/** A record's date. A sales order has two: the day it was ordered, and when what is left is next due. */
 const dateNote = (
   kind: SearchKind,
   { date, dueOn }: Partial<Pick<SearchHit, "date" | "dueOn">>,
@@ -141,7 +135,6 @@ function RecordRow({
   );
 }
 
-/** Puts the address of the page behind the menu on the clipboard. */
 const copyLink = async () => {
   try {
     await navigator.clipboard.writeText(window.location.href);
@@ -151,7 +144,6 @@ const copyLink = async () => {
   }
 };
 
-/** Carries out one of the app's own actions. */
 function useAppAction(onSignOut: () => void, onSave: () => void) {
   const { setPreference } = useTheme();
   const { toggleSidebar } = useSidebar();
@@ -182,6 +174,17 @@ function useAppAction(onSignOut: () => void, onSave: () => void) {
   };
 }
 
+/** Rows under a heading; nothing when there are none. */
+function Group({
+  heading,
+  rows,
+}: {
+  readonly heading: string;
+  readonly rows: ReadonlyArray<ReactNode>;
+}) {
+  return rows.length > 0 && <CommandGroup heading={heading}>{rows}</CommandGroup>;
+}
+
 /** A create form to open, and the customer to start it for. */
 interface CreateRequest {
   readonly id: CreateDialogId;
@@ -189,25 +192,19 @@ interface CreateRequest {
 }
 
 /**
- * The menu inside the open dialog, so closing it forgets what was typed.
+ * The menu inside the open dialog, so closing it forgets what was typed. Opened empty, it starts
+ * with what this user uses most (`menu-usage.ts`); those rows leave their own groups.
  *
- * Opened empty, it starts with what this user uses most (`menu-usage.ts`). Those rows move up
- * from their own groups, so nothing is listed twice.
+ * The highlight is cmdk's own, and these rules keep Enter predictable:
  *
- * Once something is typed, screens always come first, then the "New …" actions: every one that
- * matches is listed above every record, whenever the records arrive. The highlight is cmdk's
- * own, and these rules keep Enter predictable:
- *
- * - Typing highlights the first row. Results coming in later never move a highlight; they
- *   take it only when nothing has it, which is when no screen matches.
- * - Results for other text than what is typed are disabled, so Enter never opens one. Pressed then,
- *   it is kept: once the right ones arrive it opens the record it was meant for (`meantBy`), and
- *   the line at the foot says that it will. Another key, a click or more typing takes it back. Each search's rows have their own keys: cmdk gives the highlight to
- *   rows that mount, not to ones that stop being disabled.
- * - Help pages come last of all, once the records are in: they answer a question ("how do I return
- *   goods"), and must not take Enter from a record.
- * - The app's own actions (theme, sign out) come after records, so they wait for a search to
- *   finish. Otherwise one could take the highlight from the first record. One typed in full
+ * - Typing highlights the first row. Screens, then "New …" actions, are listed above every
+ *   record, so results coming in later take the highlight only when nothing has it.
+ * - Results for other text than what is typed are disabled. An Enter pressed then is kept: once
+ *   the right ones arrive it opens the record it was meant for (`meantBy`). Another key, a click
+ *   or more typing takes it back. Each search's rows have their own keys: cmdk gives the
+ *   highlight to rows that mount, not to ones that stop being disabled.
+ * - Help pages and the app's own actions (theme, sign out) come after the records and wait for
+ *   them, or one could take the highlight from the first record. An action typed in full
  *   ("logout") is certain, so it goes with the "New …" actions.
  */
 const CommandMenuBody = memo(function CommandMenuBody({
@@ -225,7 +222,7 @@ const CommandMenuBody = memo(function CommandMenuBody({
 }) {
   const navigate = useNavigate();
   const runAppAction = useAppAction(onSignOut, onSave);
-  /** The customer whose page is behind the menu. */
+  // The customer whose page is behind the menu.
   const customerCode = useMatch({
     from: "/_staff/customers/$code",
     shouldThrow: false,
@@ -299,8 +296,8 @@ const CommandMenuBody = memo(function CommandMenuBody({
   );
 
   const createRow = (command: CreateCommand) => {
-    const customer = command.takesCustomer ? customerCode : undefined;
-    const { opens } = command;
+    const { opens, takesCustomer } = command;
+    const customer = takesCustomer ? customerCode : undefined;
     return (
       <CommandItem
         key={command.title}
@@ -325,9 +322,8 @@ const CommandMenuBody = memo(function CommandMenuBody({
       value={appActionId(action)}
       onSelect={() =>
         run(() => {
-          // These never become favourites: opening the menu and pressing Enter must not sign
-          // anyone out, or reload the page as another role. Confetti, Save and the like would
-          // only take the place of something useful.
+          // Never favourites: opening the menu and pressing Enter must not sign anyone out or
+          // reload the page as another role, nor throw confetti.
           if (!["sign-out", "preview", "celebrate", "save"].includes(action.run.do)) {
             recordUse(user.id, appActionId(action));
           }
@@ -341,7 +337,7 @@ const CommandMenuBody = memo(function CommandMenuBody({
     </CommandItem>
   );
 
-  /** This user's favourites, but for the screen they are already on. */
+  // This user's favourites, but for the screen they are already on.
   const mostUsed = habits
     .flatMap((id) => {
       const screen = allScreens.find((item) => screenId(item) === id);
@@ -355,7 +351,6 @@ const CommandMenuBody = memo(function CommandMenuBody({
   /** The entries of one of the groups below "Most used", without those listed there. */
   const others = <E,>(entries: ReadonlyArray<E>, idOf: (entry: E) => string) =>
     entries.filter((entry) => !mostUsed.some(({ id }) => id === idOf(entry)));
-  const otherCreates = others(creates, createId);
   const appRows =
     typed === ""
       ? others(appActions, appActionId).filter((action) => !action.searchOnly)
@@ -372,29 +367,27 @@ const CommandMenuBody = memo(function CommandMenuBody({
 
   // A task named in full comes before the records that only share a word with it.
   const helpFirst = helpFound[0] !== undefined && answersInTitle(helpFound[0], typed);
-  const helpGroup = helpFound.length > 0 && (
-    <CommandGroup heading="Help">
-      {helpFound.map((page) => (
+  const helpGroup = (
+    <Group
+      heading="Help"
+      rows={helpFound.map(({ path, title }) => (
         <CommandItem
-          key={page.path}
-          value={`help ${page.path}`}
-          onSelect={() => run(() => showHelp({ at: "page", path: page.path }))}
+          key={path}
+          value={`help ${path}`}
+          onSelect={() => run(() => showHelp({ at: "page", path }))}
         >
           <BookOpenIcon />
-          {page.title}
+          {title}
         </CommandItem>
       ))}
-    </CommandGroup>
+    />
   );
 
   const nothingListed =
     typed !== "" &&
-    screens.length === 0 &&
-    matchedCreates.length === 0 &&
-    matchedApp.named.length === 0 &&
-    hits.length === 0 &&
-    helpFound.length === 0 &&
-    appRows.length === 0;
+    [screens, matchedCreates, matchedApp.named, hits, helpFound, appRows].every(
+      (rows) => rows.length === 0,
+    );
   useCountEmptySearch("command menu", nothingListed && !pending && !failed && isSearchable(query));
   const message = failed
     ? "Couldn't search records. Screens and actions still work."
@@ -419,50 +412,36 @@ const CommandMenuBody = memo(function CommandMenuBody({
       <CommandList className="max-h-[min(60dvh,28rem)]">
         {typed === "" ? (
           <>
-            {mostUsed.length > 0 && (
-              <CommandGroup heading="Most used">{mostUsed.map(({ row }) => row)}</CommandGroup>
-            )}
-            {recents.length > 0 && (
-              <CommandGroup heading="Recent">
-                {recents.map((record) => (
-                  <RecordRow
-                    key={`${record.kind} ${record.key}`}
-                    value={`recent ${record.kind} ${record.key}`}
-                    record={record}
-                    onSelect={() => openRecord(record)}
-                  />
-                ))}
-              </CommandGroup>
-            )}
-            {otherCreates.length > 0 && (
-              <CommandGroup heading="Actions">{otherCreates.map(createRow)}</CommandGroup>
-            )}
-            {sections.map(({ label, items }) => {
-              const otherScreens = others(items, screenId);
-              return (
-                otherScreens.length > 0 && (
-                  <CommandGroup key={label} heading={label}>
-                    {otherScreens.map(screenRow)}
-                  </CommandGroup>
-                )
-              );
-            })}
+            <Group heading="Most used" rows={mostUsed.map(({ row }) => row)} />
+            <Group
+              heading="Recent"
+              rows={recents.map((record) => (
+                <RecordRow
+                  key={`${record.kind} ${record.key}`}
+                  value={`recent ${record.kind} ${record.key}`}
+                  record={record}
+                  onSelect={() => openRecord(record)}
+                />
+              ))}
+            />
+            <Group heading="Actions" rows={others(creates, createId).map(createRow)} />
+            {sections.map(({ label, items }) => (
+              <Group key={label} heading={label} rows={others(items, screenId).map(screenRow)} />
+            ))}
           </>
         ) : (
           <>
-            {screens.length > 0 && (
-              <CommandGroup heading="Screens">{screens.map(screenRow)}</CommandGroup>
-            )}
-            {matchedCreates.length + matchedApp.named.length > 0 && (
-              <CommandGroup heading="Actions">
-                {matchedCreates.map(createRow)}
-                {matchedApp.named.map(appRow)}
-              </CommandGroup>
-            )}
+            <Group heading="Screens" rows={screens.map(screenRow)} />
+            <Group
+              heading="Actions"
+              rows={[...matchedCreates.map(createRow), ...matchedApp.named.map(appRow)]}
+            />
             {helpFirst && helpGroup}
             {groups.map(([heading, found]) => (
-              <CommandGroup key={heading} heading={heading}>
-                {found.map((hit) => (
+              <Group
+                key={heading}
+                heading={heading}
+                rows={found.map((hit) => (
                   <RecordRow
                     key={`${searchKey} ${hit.kind} ${hit.key}`}
                     value={`${hit.kind} ${hit.key}`}
@@ -471,11 +450,11 @@ const CommandMenuBody = memo(function CommandMenuBody({
                     onSelect={() => openRecord(hit)}
                   />
                 ))}
-              </CommandGroup>
+              />
             ))}
           </>
         )}
-        {appRows.length > 0 && <CommandGroup heading="RL One">{appRows.map(appRow)}</CommandGroup>}
+        <Group heading="RL One" rows={appRows.map(appRow)} />
         {!helpFirst && helpGroup}
       </CommandList>
       <div
@@ -505,10 +484,7 @@ const CommandMenuBody = memo(function CommandMenuBody({
   );
 });
 
-/**
- * The ⌘K dialog: go to any staff screen, find a record by number, name or reference, start a
- * new one, or run one of the app's own actions. Loaded lazily by `CommandMenu`.
- */
+/** The ⌘K dialog: go to a screen, find a record, start a new one, or run one of the app's actions. */
 export default function CommandMenuDialog({
   open,
   onOpenChange,

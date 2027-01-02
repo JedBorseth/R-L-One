@@ -4,9 +4,8 @@ import { readCookie, writeCookie } from "@/lib/cookies";
 import { type NavSection, navRows } from "./nav";
 
 /**
- * Which sidebar groups someone has opened or folded, by section label (and, for a sub-group,
- * `Section › Sub-group`). A cookie rather than local storage, so the server renders the
- * sidebar as they left it and nothing jumps on load.
+ * Which sidebar groups someone has opened (true) or folded, by section label (and, for a
+ * sub-group, `Section › Sub-group`). In a cookie, so the server renders the sidebar as they left it.
  */
 const NavFolds = Schema.Record(Schema.String, Schema.Boolean);
 export type NavFolds = typeof NavFolds.Type;
@@ -15,7 +14,6 @@ const NAV_FOLDS_COOKIE = "rl-one-nav-folds";
 
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(NavFolds));
 
-/** True for a group left open, false for one left folded; a group never touched is absent. */
 export const readNavFolds = (): NavFolds =>
   Option.getOrElse(decode(readCookie(NAV_FOLDS_COOKIE)), () => ({}));
 
@@ -26,10 +24,8 @@ export const rememberNavFolds = (folds: NavFolds): void =>
 export const sectionFolds = (section: Pick<NavSection, "label">): boolean =>
   section.label !== "Overview";
 
-/** How a sub-group is remembered: by its section and its own label. */
 export const subGroupFoldKey = (section: string, group: string): string => `${section} › ${group}`;
 
-/** A group in the sidebar that folds: a section, or a sub-group inside one. */
 export interface NavFold {
   readonly key: string;
   /** Open until someone folds it. */
@@ -62,16 +58,10 @@ export const isFoldOpen = (folds: NavFolds, fold: Pick<NavFold, "key" | "startsO
  * Whether anything in the sidebar can be seen open: a section, or a sub-group of an open
  * section (one left open inside a folded section is out of sight, so it doesn't count).
  */
-export const anyFoldOpen = (folds: NavFolds, all: ReadonlyArray<NavFold>): boolean =>
-  all.some(
-    (fold) =>
-      isFoldOpen(folds, fold) &&
-      (fold.within === undefined ||
-        isFoldOpen(
-          folds,
-          all.find((f) => f.key === fold.within) ?? { key: fold.within, startsOpen: true },
-        )),
-  );
+export const anyFoldOpen = (folds: NavFolds, all: ReadonlyArray<NavFold>): boolean => {
+  const open = new Set(all.filter((fold) => isFoldOpen(folds, fold)).map((fold) => fold.key));
+  return all.some(({ key, within }) => open.has(key) && (within === undefined || open.has(within)));
+};
 
 /** `folds` with every group in `all` opened, or every one folded. */
 export const setAllFolds = (
