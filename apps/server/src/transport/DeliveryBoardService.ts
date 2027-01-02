@@ -43,7 +43,7 @@ import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { type BoardPlace, CollectionTripService } from "./CollectionTripService.ts";
 import { toCollectSql } from "./collectionSql.ts";
 import { leftBefore } from "./earlierDays.ts";
@@ -793,38 +793,36 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
       ) {
         const spot = yield* spotOf(input);
         const { tripNo, courierTripId, date } = spot;
-        yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const line = yield* lockLine(input.salesOrderLineId);
-              const name = `Order ${line.orderNo}/${line.lineNo}`;
-              if (!line.open)
-                return yield* invalidState("Order line", name, `${name} has nothing left to ship`);
-              if (tripNo !== null) {
-                const [trip] = yield* sql<{ tripDate: string; kind: string }>`
+        yield* Effect.gen(function* () {
+          const line = yield* lockLine(input.salesOrderLineId);
+          const name = `Order ${line.orderNo}/${line.lineNo}`;
+          if (!line.open)
+            return yield* invalidState("Order line", name, `${name} has nothing left to ship`);
+          if (tripNo !== null) {
+            const [trip] = yield* sql<{ tripDate: string; kind: string }>`
                   SELECT trip_date::text AS "tripDate", kind FROM trips WHERE trip_no = ${tripNo}
-                `.pipe(Effect.orDie);
-                if (trip?.kind !== "delivery") return yield* notFound("Trip", tripLabel(tripNo));
-                if (trip.tripDate !== date)
-                  return yield* invalid(`${tripLabel(tripNo)} goes on another day`);
-              }
-              if (courierTripId !== null) {
-                const [courier] = yield* sql<{ tripDate: string }>`
+                `;
+            if (trip?.kind !== "delivery") return yield* notFound("Trip", tripLabel(tripNo));
+            if (trip.tripDate !== date)
+              return yield* invalid(`${tripLabel(tripNo)} goes on another day`);
+          }
+          if (courierTripId !== null) {
+            const [courier] = yield* sql<{ tripDate: string }>`
                   SELECT trip_date::text AS "tripDate" FROM delivery_courier_trips
                   WHERE id = ${courierTripId}
-                `.pipe(Effect.orDie);
-                if (!courier) return yield* notFound("Courier trip", courierTripId);
-                if (courier.tripDate !== date)
-                  return yield* invalid("That courier trip goes on another day");
-              }
-              // Where it was: a card that stays in its spot keeps its place in the lane.
-              const [before] = yield* sql<{
-                lane: string | null;
-                planDate: string | null;
-                courierTripId: number | null;
-                sortOrder: number | null;
-                tripNo: number | null;
-              }>`
+                `;
+            if (!courier) return yield* notFound("Courier trip", courierTripId);
+            if (courier.tripDate !== date)
+              return yield* invalid("That courier trip goes on another day");
+          }
+          // Where it was: a card that stays in its spot keeps its place in the lane.
+          const [before] = yield* sql<{
+            lane: string | null;
+            planDate: string | null;
+            courierTripId: number | null;
+            sortOrder: number | null;
+            tripNo: number | null;
+          }>`
                 SELECT pl.lane, pl.plan_date::text AS "planDate",
                        pl.courier_trip_id AS "courierTripId", pl.sort_order AS "sortOrder",
                        (SELECT tol.trip_no FROM trip_order_lines tol
@@ -833,22 +831,22 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
                 LEFT JOIN delivery_board_places pl
                   ON pl.sales_order_line_id = ${input.salesOrderLineId}
                  AND pl.call_off_seq = ${seqOf(input.callOffSeq)}
-              `.pipe(Effect.orDie);
-              const stays =
-                (before?.tripNo ?? null) === tripNo &&
-                (tripNo !== null ||
-                  ((before?.lane ?? "unscheduled") === spot.lane &&
-                    (before?.planDate ?? null) === date &&
-                    (before?.courierTripId ?? null) === courierTripId));
-              // Last in its new lane; in Unscheduled, among the cards nobody has ordered.
-              const sortOrder = stays
-                ? (before?.sortOrder ?? null)
-                : tripNo !== null || spot.lane === "unscheduled"
-                  ? null
-                  : (yield* laneMax(spot)) + 1;
-              // On the trip, or off whatever trip it was on (refused if that one has left).
-              yield* trips.planLines({ tripNo, salesOrderLineIds: [input.salesOrderLineId] });
-              yield* sql`
+              `;
+          const stays =
+            (before?.tripNo ?? null) === tripNo &&
+            (tripNo !== null ||
+              ((before?.lane ?? "unscheduled") === spot.lane &&
+                (before?.planDate ?? null) === date &&
+                (before?.courierTripId ?? null) === courierTripId));
+          // Last in its new lane; in Unscheduled, among the cards nobody has ordered.
+          const sortOrder = stays
+            ? (before?.sortOrder ?? null)
+            : tripNo !== null || spot.lane === "unscheduled"
+              ? null
+              : (yield* laneMax(spot)) + 1;
+          // On the trip, or off whatever trip it was on (refused if that one has left).
+          yield* trips.planLines({ tripNo, salesOrderLineIds: [input.salesOrderLineId] });
+          yield* sql`
                 INSERT INTO delivery_board_places
                   (sales_order_line_id, call_off_seq, lane, plan_date, courier_trip_id,
                    sort_order, updated_by)
@@ -859,13 +857,11 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
                     courier_trip_id = excluded.courier_trip_id,
                     sort_order = excluded.sort_order,
                     updated_by = excluded.updated_by, updated_at = now()
-              `.pipe(Effect.orDie);
-              // Dropped among the lane's cards: where it was let go.
-              if (input.order !== undefined) yield* arrange(spot, input.order, userId);
-              yield* forgetBare(input.salesOrderLineId, input.callOffSeq);
-            }),
-          )
-          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+              `;
+          // Dropped among the lane's cards: where it was let go.
+          if (input.order !== undefined) yield* arrange(spot, input.order, userId);
+          yield* forgetBare(input.salesOrderLineId, input.callOffSeq);
+        }).pipe(atomic(sql));
       });
 
       const order = Effect.fn("DeliveryBoardService.order")(function* (
@@ -873,9 +869,7 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
         userId: string,
       ) {
         const spot = yield* spotOf(input);
-        yield* sql
-          .withTransaction(arrange(spot, input.items, userId))
-          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+        yield* arrange(spot, input.items, userId).pipe(atomic(sql));
       });
 
       /** A place that says nothing (Unscheduled, in no order) is no place. */
@@ -891,40 +885,38 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
       ) {
         const tagIds = [...new Set(input.add)];
         const seq = seqOf(input.callOffSeq);
-        yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              yield* lockLine(input.salesOrderLineId);
-              if (tagIds.length > 0) {
-                const found = yield* sql<{ id: number }>`
+        yield* Effect.gen(function* () {
+          yield* lockLine(input.salesOrderLineId);
+          if (tagIds.length > 0) {
+            const found = yield* sql<{ id: number }>`
                   SELECT id FROM delivery_board_tags WHERE id IN ${sql.in(tagIds)}
-                `.pipe(Effect.orDie);
-                const missing = tagIds.find((id) => !found.some((t) => t.id === id));
-                if (missing !== undefined) return yield* notFound("Tag", missing);
-              }
-              const [was] = yield* sql<{ blind: boolean }>`
+                `;
+            const missing = tagIds.find((id) => !found.some((t) => t.id === id));
+            if (missing !== undefined) return yield* notFound("Tag", missing);
+          }
+          const [was] = yield* sql<{ blind: boolean }>`
                 SELECT EXISTS (SELECT 1 FROM delivery_board_card_tags ct
                                JOIN delivery_board_tags t ON t.id = ct.tag_id AND t.blind
                                WHERE ct.sales_order_line_id = ${input.salesOrderLineId}
                                  AND ct.call_off_seq = ${seq}) AS blind
-              `.pipe(Effect.orDie);
-              if (input.remove.length > 0)
-                yield* sql`
+              `;
+          if (input.remove.length > 0)
+            yield* sql`
                   DELETE FROM delivery_board_card_tags
                   WHERE sales_order_line_id = ${input.salesOrderLineId} AND call_off_seq = ${seq}
                     AND tag_id IN ${sql.in(input.remove)}
-                `.pipe(Effect.orDie);
-              for (const tagId of tagIds) {
-                yield* sql`
+                `;
+          for (const tagId of tagIds) {
+            yield* sql`
                   INSERT INTO delivery_board_card_tags (sales_order_line_id, call_off_seq, tag_id)
                   VALUES (${input.salesOrderLineId}, ${seq}, ${tagId})
                   ON CONFLICT DO NOTHING
-                `.pipe(Effect.orDie);
-              }
-              // Tagged blind after its BOL was drafted: the draft goes blind too, and what was
-              // printed of it shows our name, so it is to print again.
-              if (tagIds.length > 0 && was?.blind !== true)
-                yield* sql`
+                `;
+          }
+          // Tagged blind after its BOL was drafted: the draft goes blind too, and what was
+          // printed of it shows our name, so it is to print again.
+          if (tagIds.length > 0 && was?.blind !== true)
+            yield* sql`
                   UPDATE draft_despatches dd
                   SET blind = true, printed_at = NULL, printed_by = NULL
                   WHERE dd.status = 'open' AND NOT dd.blind
@@ -937,10 +929,8 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
                                 WHERE ddl.draft_no = dd.draft_no
                                   AND ddl.sales_order_line_id = ${input.salesOrderLineId}
                                   AND (NOT ddl.call_off_named OR coalesce(co.seq, 0) = ${seq}))
-                `.pipe(Effect.orDie);
-            }),
-          )
-          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+                `;
+        }).pipe(atomic(sql));
       });
 
       const setAppointment = Effect.fn("DeliveryBoardService.setAppointment")(function* (
@@ -959,18 +949,16 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
             return yield* invalid("The window must end after it starts");
         }
         const seq = seqOf(input.callOffSeq);
-        yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              yield* lockLine(input.salesOrderLineId);
-              if (appointment === null) {
-                yield* sql`
+        yield* Effect.gen(function* () {
+          yield* lockLine(input.salesOrderLineId);
+          if (appointment === null) {
+            yield* sql`
                   DELETE FROM delivery_board_appointments
                   WHERE sales_order_line_id = ${input.salesOrderLineId} AND call_off_seq = ${seq}
-                `.pipe(Effect.orDie);
-                return;
-              }
-              yield* sql`
+                `;
+            return;
+          }
+          yield* sql`
                 INSERT INTO delivery_board_appointments
                   (sales_order_line_id, call_off_seq, starts_at, ends_at, note, updated_by)
                 VALUES (${input.salesOrderLineId}, ${seq}, ${appointment.from}::time,
@@ -978,10 +966,8 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
                 ON CONFLICT (sales_order_line_id, call_off_seq) DO UPDATE
                 SET starts_at = excluded.starts_at, ends_at = excluded.ends_at,
                     note = excluded.note, updated_by = excluded.updated_by, updated_at = now()
-              `.pipe(Effect.orDie);
-            }),
-          )
-          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+              `;
+        }).pipe(atomic(sql));
       });
 
       const saveTag = Effect.fn("DeliveryBoardService.saveTag")(function* (
@@ -1111,13 +1097,11 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
           `.pipe(Effect.orDie);
           return yield* oneNote(Number(made!.id));
         }
-        return yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const before = yield* lockNote(noteId);
-              // Somewhere else: at the top there; where it was, it keeps its place.
-              const stays = sameSpot(before, spot);
-              yield* sql`
+        return yield* Effect.gen(function* () {
+          const before = yield* lockNote(noteId);
+          // Somewhere else: at the top there; where it was, it keeps its place.
+          const stays = sameSpot(before, spot);
+          yield* sql`
                 UPDATE delivery_board_notes
                 SET lane = ${spot.lane}, note_date = ${spot.date}, trip_no = ${spot.tripNo},
                     courier_trip_id = ${spot.courierTripId},
@@ -1125,11 +1109,9 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
                     colour = coalesce(${input.colour ?? null}::text, colour), body = ${input.body},
                     updated_at = now()
                 WHERE id = ${noteId}
-              `.pipe(Effect.orDie);
-              return yield* oneNote(noteId);
-            }),
-          )
-          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+              `;
+          return yield* oneNote(noteId);
+        }).pipe(atomic(sql));
       });
 
       /** Put a note somewhere on the board, among the cards there (Trello card 81). */
@@ -1138,23 +1120,19 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
         userId: string,
       ) {
         const spot = yield* noteSpot(input);
-        yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const before = yield* lockNote(input.noteId);
-              if (!sameSpot(before, spot))
-                yield* sql`
+        yield* Effect.gen(function* () {
+          const before = yield* lockNote(input.noteId);
+          if (!sameSpot(before, spot))
+            yield* sql`
                   UPDATE delivery_board_notes
                   SET lane = ${spot.lane}, note_date = ${spot.date}, trip_no = ${spot.tripNo},
                       courier_trip_id = ${spot.courierTripId}, sort_order = NULL,
                       updated_at = now()
                   WHERE id = ${input.noteId}
-                `.pipe(Effect.orDie);
-              // Dropped among the cards there: where it was let go.
-              if (input.order !== undefined) yield* arrange(spot, input.order, userId);
-            }),
-          )
-          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+                `;
+          // Dropped among the cards there: where it was let go.
+          if (input.order !== undefined) yield* arrange(spot, input.order, userId);
+        }).pipe(atomic(sql));
       });
 
       const deleteNote = Effect.fn("DeliveryBoardService.deleteNote")(function* (noteId: number) {
@@ -1312,22 +1290,20 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
                 longitude: input.location?.lng ?? null,
               }),
         };
-        const stopId = yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              if (input.stopId !== undefined) {
-                const stop = yield* lockStop(input.stopId);
-                if (stop.kind === "collect")
-                  return yield* invalid("A PO pickup's lines change on its trip's page");
-                yield* sql`
+        const stopId = yield* Effect.gen(function* () {
+          if (input.stopId !== undefined) {
+            const stop = yield* lockStop(input.stopId);
+            if (stop.kind === "collect")
+              return yield* invalid("A PO pickup's lines change on its trip's page");
+            yield* sql`
                   UPDATE trip_pickups SET ${sql.update(details)}, updated_at = now()
                   WHERE id = ${input.stopId}
-                `.pipe(Effect.orDie);
-                return input.stopId;
-              }
-              const place = yield* placeOf(input);
-              // Made waiting in its lane (a trip's day), then put on the trip.
-              const [row] = yield* sql<{ id: number }>`
+                `;
+            return input.stopId;
+          }
+          const place = yield* placeOf(input);
+          // Made waiting in its lane (a trip's day), then put on the trip.
+          const [row] = yield* sql<{ id: number }>`
                 INSERT INTO trip_pickups ${sql.insert({
                   ...details,
                   lane: place.lane,
@@ -1335,15 +1311,13 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
                   created_by: userId,
                 })}
                 RETURNING id
-              `.pipe(Effect.orDie);
-              const id = Number(row!.id);
-              if (place.tripNo !== null)
-                yield* placeQuick(id, { tripNo: null, tripStatus: null }, place);
-              else yield* toLaneEnd([id], place);
-              return id;
-            }),
-          )
-          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+              `;
+          const id = Number(row!.id);
+          if (place.tripNo !== null)
+            yield* placeQuick(id, { tripNo: null, tripStatus: null }, place);
+          else yield* toLaneEnd([id], place);
+          return id;
+        }).pipe(atomic(sql));
         return yield* oneStop(stopId);
       });
 
@@ -1352,30 +1326,26 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
         userId: string,
       ) {
         const place = yield* placeOf(input);
-        const ids = yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              if (place.tripNo !== null) yield* checkTrip(place.tripNo, place.date);
-              const made = yield* collections.addPoPickups(
-                input.poLineIds,
-                place,
-                input.notes ?? "",
-                userId,
-              );
-              // A PO pickup already in the lane keeps its place; a new one goes last.
-              const fresh = yield* sql<{ id: number }>`
+        const ids = yield* Effect.gen(function* () {
+          if (place.tripNo !== null) yield* checkTrip(place.tripNo, place.date);
+          const made = yield* collections.addPoPickups(
+            input.poLineIds,
+            place,
+            input.notes ?? "",
+            userId,
+          );
+          // A PO pickup already in the lane keeps its place; a new one goes last.
+          const fresh = yield* sql<{ id: number }>`
                 SELECT id FROM trip_pickups
                 WHERE id IN ${sql.in([...made])} AND trip_no IS NULL AND sort_order IS NULL
                 ORDER BY id
-              `.pipe(Effect.orDie);
-              yield* toLaneEnd(
-                fresh.map((r) => Number(r.id)),
-                place,
-              );
-              return made;
-            }),
-          )
-          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+              `;
+          yield* toLaneEnd(
+            fresh.map((r) => Number(r.id)),
+            place,
+          );
+          return made;
+        }).pipe(atomic(sql));
         return yield* stopsWhere(sql`p.id IN ${sql.in([...ids])}`);
       });
 
@@ -1384,46 +1354,37 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
         userId: string,
       ) {
         const place = yield* placeOf(input);
-        yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const stop = yield* lockStop(input.stopId);
-              if (place.tripNo !== null && place.tripNo !== stop.tripNo)
-                yield* checkTrip(place.tripNo, place.date);
-              const [before] = yield* sql<{ lane: string | null; planDate: string | null }>`
+        yield* Effect.gen(function* () {
+          const stop = yield* lockStop(input.stopId);
+          if (place.tripNo !== null && place.tripNo !== stop.tripNo)
+            yield* checkTrip(place.tripNo, place.date);
+          const [before] = yield* sql<{ lane: string | null; planDate: string | null }>`
                 SELECT lane, plan_date::text AS "planDate" FROM trip_pickups WHERE id = ${input.stopId}
-              `.pipe(Effect.orDie);
-              if (stop.kind === "collect") yield* collections.placePickup(input.stopId, place);
-              else yield* placeQuick(input.stopId, stop, place);
-              // A stop that stays in its lane keeps its place there; one that comes in goes last.
-              const stays =
-                stop.tripNo === place.tripNo &&
-                (place.tripNo !== null ||
-                  (before?.lane === place.lane && (before?.planDate ?? null) === place.date));
-              if (!stays) yield* toLaneEnd([input.stopId], place);
-              // Dropped among the lane's cards: where it was let go.
-              const spot = stopSpot(place);
-              if (input.order !== undefined && spot !== null)
-                yield* arrange(spot, input.order, userId);
-            }),
-          )
-          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+              `;
+          if (stop.kind === "collect") yield* collections.placePickup(input.stopId, place);
+          else yield* placeQuick(input.stopId, stop, place);
+          // A stop that stays in its lane keeps its place there; one that comes in goes last.
+          const stays =
+            stop.tripNo === place.tripNo &&
+            (place.tripNo !== null ||
+              (before?.lane === place.lane && (before?.planDate ?? null) === place.date));
+          if (!stays) yield* toLaneEnd([input.stopId], place);
+          // Dropped among the lane's cards: where it was let go.
+          const spot = stopSpot(place);
+          if (input.order !== undefined && spot !== null) yield* arrange(spot, input.order, userId);
+        }).pipe(atomic(sql));
       });
 
       const deleteStop = Effect.fn("DeliveryBoardService.deleteStop")(function* (stopId: number) {
-        yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const stop = yield* lockStop(stopId);
-              if (stop.kind === "collect") return yield* collections.deletePickup(stopId);
-              if (stop.tripNo !== null) {
-                if (stop.tripStatus !== "planned") return yield* leftState(stop.tripNo);
-                yield* touchTrip(stop.tripNo);
-              }
-              yield* sql`DELETE FROM trip_pickups WHERE id = ${stopId}`.pipe(Effect.orDie);
-            }),
-          )
-          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+        yield* Effect.gen(function* () {
+          const stop = yield* lockStop(stopId);
+          if (stop.kind === "collect") return yield* collections.deletePickup(stopId);
+          if (stop.tripNo !== null) {
+            if (stop.tripStatus !== "planned") return yield* leftState(stop.tripNo);
+            yield* touchTrip(stop.tripNo);
+          }
+          yield* sql`DELETE FROM trip_pickups WHERE id = ${stopId}`;
+        }).pipe(atomic(sql));
       });
 
       const setStopDone = Effect.fn("DeliveryBoardService.setStopDone")(function* (

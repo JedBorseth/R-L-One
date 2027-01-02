@@ -18,7 +18,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { collectEmptyPallets } from "../shared/EmptyPalletUse.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { DeliveryFollowUps } from "./DeliveryFollowUps.ts";
 
@@ -341,14 +341,12 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
         const receiverName = outcome === "not_delivered" ? "" : input.receiverName.trim();
         const note = input.note.trim();
         const reason = input.reason?.trim() ?? "";
-        yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const [despatch] = yield* sql`
+        yield* Effect.gen(function* () {
+          const [despatch] = yield* sql`
                 SELECT status FROM despatch_notes WHERE despatch_no = ${despatchNo} FOR UPDATE
               `.pipe(readStatus);
-              if (!despatch) return yield* notFound("Despatch", despatchNo);
-              const [was] = yield* sql`
+          if (!despatch) return yield* notFound("Despatch", despatchNo);
+          const [was] = yield* sql`
                 SELECT NULL::int AS "historyId", trip_no AS "tripNo", outcome,
                        receiver_name AS "receiverName", note, recorded_by AS "recordedBy",
                        short_lines AS "shortLines", empty_pallets AS "emptyPallets",
@@ -366,63 +364,58 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
                   ORDER BY id DESC LIMIT 1
                 ) h
               `.pipe(readStanding);
-              if (!user.can("despatch.edit")) {
-                if (!was || was.tripNo === null || was.recordedBy !== user.id)
-                  return yield* new Forbidden({ permission: "despatch.edit" });
-                yield* mayDrive(was.tripNo);
-                if (!was.recent)
-                  return yield* refuse(
-                    despatchNo,
-                    `It was recorded more than ${DRIVER_CHANGE_MINUTES} minutes ago: ask the office to change it`,
-                  );
-              }
-              if (despatch.status !== "confirmed")
-                return yield* refuse(despatchNo, "The shipment is cancelled");
-              if (!was)
-                return yield* refuse(
-                  despatchNo,
-                  `No delivery is recorded for BOL ${despatchNo} yet`,
-                );
-              if (receiverNeeded(outcome) && receiverName === "")
-                return yield* invalid("Enter who received the load");
-              if (outcome !== "delivered" && note === "")
-                return yield* invalid(
-                  outcome === "not_delivered"
-                    ? "Say why it was not delivered"
-                    : "Say what was wrong with the load",
-                );
-              // Counts left out stay as they were; nobody is there to count for one that never
-              // arrived, and short lines go with the outcome.
-              const counts =
-                outcome === "not_delivered"
-                  ? NOTHING_COUNTED
-                  : yield* checkCounts(despatchNo, outcome, {
-                      shortLines: input.shortLines ?? (outcome === "short" ? was.shortLines : []),
-                      emptyPallets: input.emptyPallets ?? was.emptyPallets,
-                    });
-              if (
-                was.outcome === outcome &&
-                was.receiverName === receiverName &&
-                was.note === note &&
-                sameShortLines(was, counts) &&
-                samePallets(was, counts)
-              )
-                return;
-              yield* collectEmptyPallets(
-                sql,
-                ledger,
+          if (!user.can("despatch.edit")) {
+            if (!was || was.tripNo === null || was.recordedBy !== user.id)
+              return yield* new Forbidden({ permission: "despatch.edit" });
+            yield* mayDrive(was.tripNo);
+            if (!was.recent)
+              return yield* refuse(
                 despatchNo,
-                was.emptyPallets,
-                counts.emptyPallets,
+                `It was recorded more than ${DRIVER_CHANGE_MINUTES} minutes ago: ask the office to change it`,
               );
-              yield* rewrite(was, { ...input, receiverName, note, reason }, counts, user.id);
-              // A wording fixed leaves what was decided about the problem alone.
-              if (was.outcome !== outcome || !sameShortLines(was, counts))
-                yield* followUps.reopen(despatchNo);
-              if (was.outcome !== outcome) yield* followUps.tellOfProblem(despatchNo);
-            }),
+          }
+          if (despatch.status !== "confirmed")
+            return yield* refuse(despatchNo, "The shipment is cancelled");
+          if (!was)
+            return yield* refuse(despatchNo, `No delivery is recorded for BOL ${despatchNo} yet`);
+          if (receiverNeeded(outcome) && receiverName === "")
+            return yield* invalid("Enter who received the load");
+          if (outcome !== "delivered" && note === "")
+            return yield* invalid(
+              outcome === "not_delivered"
+                ? "Say why it was not delivered"
+                : "Say what was wrong with the load",
+            );
+          // Counts left out stay as they were; nobody is there to count for one that never
+          // arrived, and short lines go with the outcome.
+          const counts =
+            outcome === "not_delivered"
+              ? NOTHING_COUNTED
+              : yield* checkCounts(despatchNo, outcome, {
+                  shortLines: input.shortLines ?? (outcome === "short" ? was.shortLines : []),
+                  emptyPallets: input.emptyPallets ?? was.emptyPallets,
+                });
+          if (
+            was.outcome === outcome &&
+            was.receiverName === receiverName &&
+            was.note === note &&
+            sameShortLines(was, counts) &&
+            samePallets(was, counts)
           )
-          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+            return;
+          yield* collectEmptyPallets(
+            sql,
+            ledger,
+            despatchNo,
+            was.emptyPallets,
+            counts.emptyPallets,
+          );
+          yield* rewrite(was, { ...input, receiverName, note, reason }, counts, user.id);
+          // A wording fixed leaves what was decided about the problem alone.
+          if (was.outcome !== outcome || !sameShortLines(was, counts))
+            yield* followUps.reopen(despatchNo);
+          if (was.outcome !== outcome) yield* followUps.tellOfProblem(despatchNo);
+        }).pipe(atomic(sql));
       });
 
       /** Writes the corrected record over what stood (`was`), which is kept in the history. */

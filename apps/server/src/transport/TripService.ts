@@ -58,7 +58,7 @@ import { orderInstructionsSql, ordersOnBol } from "../shared/orderInstructions.t
 import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { OWED_BOARD_MARKS } from "./boardMarks.ts";
 import { CollectionTripService, type TripPickupRow } from "./CollectionTripService.ts";
@@ -878,161 +878,140 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
       const truck = yield* activeTruck(input.truckCode);
       const driverCode = input.driverCode === undefined ? truck.usualDriverCode : input.driverCode;
       if (input.driverCode) yield* activeDriver(input.driverCode);
-      const tripNo = yield* sql
-        .withTransaction(
-          Effect.gen(function* () {
-            const tripNo = yield* insertTrip({
-              tripDate: input.tripDate,
-              truckCode: truck.code,
-              driverCode,
-              departAt: input.departAt ?? null,
-              notes: input.notes?.trim() ?? "",
-            });
-            if (input.despatchNos && input.despatchNos.length > 0) {
-              yield* writeStops(
-                tripNo,
-                input.despatchNos.map((despatchNo) => ({ despatchNo })),
-              );
-            }
-            return tripNo;
-          }),
-        )
-        .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+      const tripNo = yield* Effect.gen(function* () {
+        const tripNo = yield* insertTrip({
+          tripDate: input.tripDate,
+          truckCode: truck.code,
+          driverCode,
+          departAt: input.departAt ?? null,
+          notes: input.notes?.trim() ?? "",
+        });
+        if (input.despatchNos && input.despatchNos.length > 0) {
+          yield* writeStops(
+            tripNo,
+            input.despatchNos.map((despatchNo) => ({ despatchNo })),
+          );
+        }
+        return tripNo;
+      }).pipe(atomic(sql));
       return yield* get(tripNo).pipe(Effect.orDie);
     });
 
     const update = Effect.fn("TripService.update")(function* (input: UpdateTripPayload) {
       if (input.truckCode !== undefined) yield* activeTruck(input.truckCode);
       if (input.driverCode) yield* activeDriver(input.driverCode);
-      yield* sql
-        .withTransaction(
-          Effect.gen(function* () {
-            const row = yield* lockTrip(input.tripNo);
-            if (row.status !== "planned")
-              return yield* tripState(
-                row.tripNo,
-                "The trip has left: put it back to planned to change it",
-              );
-            const columns = {
-              ...(input.truckCode === undefined ? {} : { truck_code: input.truckCode }),
-              ...(input.driverCode === undefined ? {} : { driver_code: input.driverCode }),
-              ...(input.departAt === undefined ? {} : { depart_at: input.departAt }),
-              ...(input.notes === undefined ? {} : { notes: input.notes.trim() }),
-            };
-            if (Object.keys(columns).length > 0) {
-              yield* sql`
+      yield* Effect.gen(function* () {
+        const row = yield* lockTrip(input.tripNo);
+        if (row.status !== "planned")
+          return yield* tripState(
+            row.tripNo,
+            "The trip has left: put it back to planned to change it",
+          );
+        const columns = {
+          ...(input.truckCode === undefined ? {} : { truck_code: input.truckCode }),
+          ...(input.driverCode === undefined ? {} : { driver_code: input.driverCode }),
+          ...(input.departAt === undefined ? {} : { depart_at: input.departAt }),
+          ...(input.notes === undefined ? {} : { notes: input.notes.trim() }),
+        };
+        if (Object.keys(columns).length > 0) {
+          yield* sql`
                   UPDATE trips SET ${sql.update(columns)}, updated_at = now()
                   WHERE trip_no = ${input.tripNo}
-                `.pipe(Effect.orDie);
-            }
-          }),
-        )
-        .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+                `;
+        }
+      }).pipe(atomic(sql));
       return yield* get(input.tripNo).pipe(Effect.orDie);
     });
 
     const setStops = Effect.fn("TripService.setStops")(function* (input: SetTripStopsPayload) {
-      yield* sql
-        .withTransaction(
-          Effect.gen(function* () {
-            const row = yield* lockTrip(input.tripNo);
-            if (row.status !== "planned")
-              return yield* tripState(
-                row.tripNo,
-                "The trip has left: put it back to planned to change its stops",
-              );
-            if (input.seen !== undefined) {
-              const now = (yield* readOrder(sql, input.tripNo)).flatMap((o) =>
-                o.kind === "stop" ? [o.despatchNo] : [],
-              );
-              if (now.join() !== input.seen.join())
-                return yield* tripState(
-                  row.tripNo,
-                  "Someone else has just changed its stops. Look at the trip again, then make your change",
-                );
-            }
-            yield* writeStops(input.tripNo, input.stops, input.pickups);
-            yield* touch(input.tripNo);
-          }),
-        )
-        .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+      yield* Effect.gen(function* () {
+        const row = yield* lockTrip(input.tripNo);
+        if (row.status !== "planned")
+          return yield* tripState(
+            row.tripNo,
+            "The trip has left: put it back to planned to change its stops",
+          );
+        if (input.seen !== undefined) {
+          const now = (yield* readOrder(sql, input.tripNo)).flatMap((o) =>
+            o.kind === "stop" ? [o.despatchNo] : [],
+          );
+          if (now.join() !== input.seen.join())
+            return yield* tripState(
+              row.tripNo,
+              "Someone else has just changed its stops. Look at the trip again, then make your change",
+            );
+        }
+        yield* writeStops(input.tripNo, input.stops, input.pickups);
+        yield* touch(input.tripNo);
+      }).pipe(atomic(sql));
       return yield* get(input.tripNo).pipe(Effect.orDie);
     });
 
     const addStops = Effect.fn("TripService.addStops")(function* (input: AddTripStopsPayload) {
-      yield* sql
-        .withTransaction(
-          Effect.gen(function* () {
-            const row = yield* lockTrip(input.tripNo);
-            if (row.status !== "planned")
-              return yield* tripState(
-                row.tripNo,
-                "The trip has left: put it back to planned to change its stops",
-              );
-            // Read with the trip locked, so two people adding at once both get theirs on.
-            const on = (yield* readOrder(sql, input.tripNo)).flatMap((o) =>
-              o.kind === "stop" ? [o.despatchNo] : [],
-            );
-            const added = [...new Set(input.despatchNos)].filter((no) => !on.includes(no));
-            if (added.length === 0) return;
-            yield* writeStops(
-              input.tripNo,
-              [...on, ...added].map((despatchNo) => ({ despatchNo })),
-            );
-            yield* touch(input.tripNo);
-          }),
-        )
-        .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+      yield* Effect.gen(function* () {
+        const row = yield* lockTrip(input.tripNo);
+        if (row.status !== "planned")
+          return yield* tripState(
+            row.tripNo,
+            "The trip has left: put it back to planned to change its stops",
+          );
+        // Read with the trip locked, so two people adding at once both get theirs on.
+        const on = (yield* readOrder(sql, input.tripNo)).flatMap((o) =>
+          o.kind === "stop" ? [o.despatchNo] : [],
+        );
+        const added = [...new Set(input.despatchNos)].filter((no) => !on.includes(no));
+        if (added.length === 0) return;
+        yield* writeStops(
+          input.tripNo,
+          [...on, ...added].map((despatchNo) => ({ despatchNo })),
+        );
+        yield* touch(input.tripNo);
+      }).pipe(atomic(sql));
       return yield* get(input.tripNo).pipe(Effect.orDie);
     });
 
     const moveStop = Effect.fn("TripService.moveStop")(function* (input: MoveTripStopPayload) {
-      yield* sql
-        .withTransaction(
-          Effect.gen(function* () {
-            const [bol] = yield* sql<{ tripNo: number | null }>`
+      yield* Effect.gen(function* () {
+        const [bol] = yield* sql<{ tripNo: number | null }>`
                 SELECT ts.trip_no AS "tripNo" FROM despatch_notes d
                 LEFT JOIN trip_stops ts ON ts.despatch_no = d.despatch_no
                                        AND ts.not_delivered_id IS NULL
                 WHERE d.despatch_no = ${input.despatchNo}
                 FOR UPDATE OF d
-              `.pipe(Effect.orDie);
-            if (!bol) return yield* notFound("Despatch", input.despatchNo);
-            if (bol.tripNo === input.tripNo) return;
-            // Both trips, always the lower number first, so two moves can't wait on each other.
-            const nos = [bol.tripNo, input.tripNo].filter((no) => no !== null);
-            const rows = new Map<number, TripRow>();
-            for (const no of nos.sort((a, b) => a - b)) rows.set(no, yield* lockTrip(no));
-            for (const row of rows.values())
-              if (row.status !== "planned")
-                return yield* tripState(
-                  row.tripNo,
-                  `${tripLabel(row.tripNo)} has left: put it back to planned to change its stops`,
-                );
-            for (const no of nos) {
-              const stops = (yield* stopNos(no)).filter((n) => n !== input.despatchNo);
-              yield* no === input.tripNo
-                ? Effect.void
-                : writeStops(
-                    no,
-                    stops.map((despatchNo) => ({ despatchNo })),
-                  ).pipe(Effect.andThen(touch(no)));
-            }
-            if (input.tripNo !== null) {
-              const stops = [...(yield* stopNos(input.tripNo)), input.despatchNo];
-              yield* writeStops(
-                input.tripNo,
+              `;
+        if (!bol) return yield* notFound("Despatch", input.despatchNo);
+        if (bol.tripNo === input.tripNo) return;
+        // Both trips, always the lower number first, so two moves can't wait on each other.
+        const nos = [bol.tripNo, input.tripNo].filter((no) => no !== null);
+        const rows = new Map<number, TripRow>();
+        for (const no of nos.sort((a, b) => a - b)) rows.set(no, yield* lockTrip(no));
+        for (const row of rows.values())
+          if (row.status !== "planned")
+            return yield* tripState(
+              row.tripNo,
+              `${tripLabel(row.tripNo)} has left: put it back to planned to change its stops`,
+            );
+        for (const no of nos) {
+          const stops = (yield* stopNos(no)).filter((n) => n !== input.despatchNo);
+          yield* no === input.tripNo
+            ? Effect.void
+            : writeStops(
+                no,
                 stops.map((despatchNo) => ({ despatchNo })),
-              );
-              yield* touch(input.tripNo);
-            }
-          }),
-        )
-        .pipe(
-          Effect.catchTag("SqlError", (e) => Effect.die(e)),
-          // Its stops as they are, one moved: nothing typed that could be wrong.
-          Effect.catchTag("ValidationFailed", (e) => Effect.die(e)),
-        );
+              ).pipe(Effect.andThen(touch(no)));
+        }
+        if (input.tripNo !== null) {
+          const stops = [...(yield* stopNos(input.tripNo)), input.despatchNo];
+          yield* writeStops(
+            input.tripNo,
+            stops.map((despatchNo) => ({ despatchNo })),
+          );
+          yield* touch(input.tripNo);
+        }
+      }).pipe(
+        atomic(sql),
+        Effect.catchTag("ValidationFailed", (e) => Effect.die(e)),
+      );
     });
 
     /** The truck did not leave after all, so its BOLs go where their address says now. */
@@ -1060,36 +1039,33 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
       status: TripStatus,
     ) {
       const by = yield* actorId;
-      yield* sql
-        .withTransaction(
-          Effect.gen(function* () {
-            const row = yield* lockTrip(tripNo);
-            if (row.status === status) return;
-            if (!MOVES[row.status].includes(status))
-              return yield* tripState(tripNo, `A ${row.status} trip can't be marked ${status}`);
-            if (status === "planned") {
-              const [delivered] = yield* sql`
+      yield* Effect.gen(function* () {
+        const row = yield* lockTrip(tripNo);
+        if (row.status === status) return;
+        if (!MOVES[row.status].includes(status))
+          return yield* tripState(tripNo, `A ${row.status} trip can't be marked ${status}`);
+        if (status === "planned") {
+          const [delivered] = yield* sql`
                   SELECT count(*)::int AS n FROM trip_stops ts
                   WHERE ts.trip_no = ${tripNo} AND ${sql.literal(STOP_DONE)}
-                `.pipe(Effect.orDie);
-              if (Number(delivered?.n ?? 0) > 0)
-                return yield* tripState(tripNo, "Deliveries are recorded on it, so it stays out");
-              const [collected] = yield* sql`
+                `;
+          if (Number(delivered?.n ?? 0) > 0)
+            return yield* tripState(tripNo, "Deliveries are recorded on it, so it stays out");
+          const [collected] = yield* sql`
                   SELECT count(*)::int AS n FROM trip_collections
                   WHERE trip_no = ${tripNo} AND collected_qty IS NOT NULL
-                `.pipe(Effect.orDie);
-              if (Number(collected?.n ?? 0) > 0)
-                return yield* tripState(tripNo, "Collections are recorded on it, so it stays out");
-            }
-            if (status === "dispatched" && row.status === "planned") {
-              const [stops] = yield* sql`
+                `;
+          if (Number(collected?.n ?? 0) > 0)
+            return yield* tripState(tripNo, "Collections are recorded on it, so it stays out");
+        }
+        if (status === "dispatched" && row.status === "planned") {
+          const [stops] = yield* sql`
                   SELECT ((SELECT count(*) FROM trip_stops WHERE trip_no = ${tripNo})
                           + (SELECT count(*) FROM trip_pickups WHERE trip_no = ${tripNo}))::int AS n
-                `.pipe(Effect.orDie);
-              if (Number(stops?.n ?? 0) === 0)
-                return yield* tripState(tripNo, "The trip has no stops");
-            }
-            yield* sql`
+                `;
+          if (Number(stops?.n ?? 0) === 0) return yield* tripState(tripNo, "The trip has no stops");
+        }
+        yield* sql`
                 UPDATE trips
                 SET status = ${status},
                     dispatched_at = CASE WHEN ${status} = 'planned' THEN NULL
@@ -1099,23 +1075,21 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
                     done_at = CASE WHEN ${status} = 'done' THEN now() ELSE NULL END,
                     updated_at = now()
                 WHERE trip_no = ${tripNo}
-              `.pipe(Effect.orDie);
-            if (status === "planned") yield* followAddressesAgain(tripNo);
-            // Done: the order lines planned on it that did not ship go back to unplanned,
-            // as OrderlineBOX's Complete releases items not despatched.
-            // Its collection stops' lines are collected, as a collection trip's are.
-            if (status === "done") {
-              yield* sql`DELETE FROM trip_order_lines WHERE trip_no = ${tripNo}`.pipe(Effect.orDie);
-              yield* collections.finishCollections(tripNo, by);
-              // Back at the plant: its quick stops were made.
-              yield* sql`
+              `;
+        if (status === "planned") yield* followAddressesAgain(tripNo);
+        // Done: the order lines planned on it that did not ship go back to unplanned,
+        // as OrderlineBOX's Complete releases items not despatched.
+        // Its collection stops' lines are collected, as a collection trip's are.
+        if (status === "done") {
+          yield* sql`DELETE FROM trip_order_lines WHERE trip_no = ${tripNo}`;
+          yield* collections.finishCollections(tripNo, by);
+          // Back at the plant: its quick stops were made.
+          yield* sql`
                   UPDATE trip_pickups SET done_at = now(), done_by = ${by}
                   WHERE trip_no = ${tripNo} AND kind <> 'collect' AND done_at IS NULL
-                `.pipe(Effect.orDie);
-            }
-          }),
-        )
-        .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+                `;
+        }
+      }).pipe(atomic(sql));
       return yield* get(tripNo).pipe(Effect.orDie);
     });
 
@@ -1159,18 +1133,14 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
       }).pipe(Effect.orDie);
 
     const remove = Effect.fn("TripService.remove")(function* (tripNo: number) {
-      yield* sql
-        .withTransaction(
-          Effect.gen(function* () {
-            const row = yield* lockTrip(tripNo);
-            if (row.status !== "planned")
-              return yield* tripState(tripNo, "Only a planned trip can be deleted");
-            yield* releaseBoardStops(tripNo, row.tripDate);
-            yield* noteOffTrip(tripNo, yield* stopNos(tripNo));
-            yield* sql`DELETE FROM trips WHERE trip_no = ${tripNo}`.pipe(Effect.orDie);
-          }),
-        )
-        .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+      yield* Effect.gen(function* () {
+        const row = yield* lockTrip(tripNo);
+        if (row.status !== "planned")
+          return yield* tripState(tripNo, "Only a planned trip can be deleted");
+        yield* releaseBoardStops(tripNo, row.tripDate);
+        yield* noteOffTrip(tripNo, yield* stopNos(tripNo));
+        yield* sql`DELETE FROM trips WHERE trip_no = ${tripNo}`;
+      }).pipe(atomic(sql));
     });
 
     /** The day's plan; with `apply`, saved inside the caller's transaction. */
@@ -1391,16 +1361,13 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
       // Used, it is worked out and saved in one transaction with the day's planned trips
       // locked, so an order line planned onto one meanwhile is kept, not deleted with it.
       return yield* input.apply === true
-        ? sql
-            .withTransaction(
-              holdNumbers(sql, "trip").pipe(
-                Effect.andThen(
-                  tripRows(sql`r.trip_date = ${input.date}::date AND r.status = 'planned'`, true),
-                ),
-                Effect.andThen(planDay(input)),
-              ),
-            )
-            .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)))
+        ? holdNumbers(sql, "trip").pipe(
+            Effect.andThen(
+              tripRows(sql`r.trip_date = ${input.date}::date AND r.status = 'planned'`, true),
+            ),
+            Effect.andThen(planDay(input)),
+            atomic(sql),
+          )
         : planDay(input);
     });
 
@@ -1476,25 +1443,23 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
 
     const planLines = Effect.fn("TripService.planLines")(function* (input: PlanOrderLinesPayload) {
       const ids = [...new Set(input.salesOrderLineIds)];
-      yield* sql
-        .withTransaction(
-          Effect.gen(function* () {
-            if (input.tripNo !== null) {
-              const row = yield* lockTrip(input.tripNo);
-              if (row.status !== "planned")
-                return yield* tripState(
-                  row.tripNo,
-                  "The trip has left: put it back to planned to plan lines onto it",
-                );
-            }
-            const lines = yield* sql<{
-              id: number;
-              orderNo: number;
-              lineNo: number;
-              open: boolean;
-              tripNo: number | null;
-              tripStatus: string | null;
-            }>`
+      yield* Effect.gen(function* () {
+        if (input.tripNo !== null) {
+          const row = yield* lockTrip(input.tripNo);
+          if (row.status !== "planned")
+            return yield* tripState(
+              row.tripNo,
+              "The trip has left: put it back to planned to plan lines onto it",
+            );
+        }
+        const lines = yield* sql<{
+          id: number;
+          orderNo: number;
+          lineNo: number;
+          open: boolean;
+          tripNo: number | null;
+          tripStatus: string | null;
+        }>`
                 SELECT sol.id, sol.order_no AS "orderNo", sol.line_no AS "lineNo",
                        (sol.status = 'open' AND sol.quantity > sol.despatched_qty) AS open,
                        tol.trip_no AS "tripNo", tr.status AS "tripStatus"
@@ -1503,43 +1468,41 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
                 LEFT JOIN trips tr ON tr.trip_no = tol.trip_no
                 WHERE sol.id IN ${sql.in(ids)}
                 FOR UPDATE OF sol
-              `.pipe(Effect.orDie);
-            const byId = new Map(lines.map((l) => [l.id, l]));
-            for (const id of ids) {
-              const line = byId.get(id);
-              if (!line) return yield* notFound("Order line", id);
-              const name = `Order ${line.orderNo}/${line.lineNo}`;
-              if (line.tripNo !== null && line.tripNo === input.tripNo) continue;
-              if (line.tripNo !== null && line.tripStatus !== "planned")
-                return yield* invalidState(
-                  "Order line",
-                  name,
-                  `${name} is on ${tripLabel(line.tripNo)}, which has left`,
-                );
-              if (input.tripNo !== null && !line.open)
-                return yield* invalidState("Order line", name, `${name} has nothing left to ship`);
-            }
-            const moving = ids.filter((id) => byId.get(id)!.tripNo !== input.tripNo);
-            if (moving.length === 0) return;
-            yield* sql`
+              `;
+        const byId = new Map(lines.map((l) => [l.id, l]));
+        for (const id of ids) {
+          const line = byId.get(id);
+          if (!line) return yield* notFound("Order line", id);
+          const name = `Order ${line.orderNo}/${line.lineNo}`;
+          if (line.tripNo !== null && line.tripNo === input.tripNo) continue;
+          if (line.tripNo !== null && line.tripStatus !== "planned")
+            return yield* invalidState(
+              "Order line",
+              name,
+              `${name} is on ${tripLabel(line.tripNo)}, which has left`,
+            );
+          if (input.tripNo !== null && !line.open)
+            return yield* invalidState("Order line", name, `${name} has nothing left to ship`);
+        }
+        const moving = ids.filter((id) => byId.get(id)!.tripNo !== input.tripNo);
+        if (moving.length === 0) return;
+        yield* sql`
                 DELETE FROM trip_order_lines WHERE sales_order_line_id IN ${sql.in(moving)}
-              `.pipe(Effect.orDie);
-            if (input.tripNo === null) return;
-            const [last] = yield* sql<{ seq: number }>`
+              `;
+        if (input.tripNo === null) return;
+        const [last] = yield* sql<{ seq: number }>`
                 SELECT coalesce(max(seq), 0)::int AS seq FROM trip_order_lines
                 WHERE trip_no = ${input.tripNo}
-              `.pipe(Effect.orDie);
-            let seq = last?.seq ?? 0;
-            for (const id of moving) {
-              yield* sql`
+              `;
+        let seq = last?.seq ?? 0;
+        for (const id of moving) {
+          yield* sql`
                   INSERT INTO trip_order_lines (trip_no, sales_order_line_id, seq)
                   VALUES (${input.tripNo}, ${id}, ${++seq})
-                `.pipe(Effect.orDie);
-            }
-            yield* touch(input.tripNo);
-          }),
-        )
-        .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+                `;
+        }
+        yield* touch(input.tripNo);
+      }).pipe(atomic(sql));
     });
 
     /**

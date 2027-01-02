@@ -20,7 +20,7 @@ import { canOpen, type StaffRow, staffWhere } from "../notifications/recipients.
 import { withoutContacts } from "../shared/Contacts.ts";
 import { findRecords } from "../shared/recordNames.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsOf } from "../shared/rows.ts";
+import { atomic, rowsOf } from "../shared/rows.ts";
 import { DELIVERY_PROBLEM } from "./deliveryProblems.ts";
 
 const readProblems = rowsOf({
@@ -173,70 +173,68 @@ export class DeliveryFollowUps extends Context.Service<DeliveryFollowUps>()(
       });
 
       /** `resolveDeliveryProblem`: nothing more is needed (`note`), or open again (null). */
-      const resolve = Effect.fn("DeliveryFollowUps.resolve")(
-        function* (despatchNo: number, note: string | null) {
-          const user = yield* CurrentUser;
-          yield* head(despatchNo);
-          if (note === null) return yield* reopen(despatchNo);
-          const why = note.trim();
-          if (why === "") return yield* invalid("Say why nothing more is needed");
-          const problem = yield* problemOf(despatchNo);
-          if (problem === null)
-            return yield* refuse(despatchNo, `BOL ${despatchNo} has no delivery problem`);
-          if (problem.returnsToCredit.length > 0)
-            return yield* refuse(
-              despatchNo,
-              `Return ${problem.returnsToCredit.join(", ")} is not credited yet: credit it, or mark it as needing no credit`,
-            );
-          if (problem.handled !== null && problem.handled !== "no_action")
-            return yield* refuse(
-              despatchNo,
-              `${DEALT_WITH_BY[problem.handled]} deals with it already`,
-            );
-          yield* sql`
+      const resolve = Effect.fn("DeliveryFollowUps.resolve")(function* (
+        despatchNo: number,
+        note: string | null,
+      ) {
+        const user = yield* CurrentUser;
+        yield* head(despatchNo);
+        if (note === null) return yield* reopen(despatchNo);
+        const why = note.trim();
+        if (why === "") return yield* invalid("Say why nothing more is needed");
+        const problem = yield* problemOf(despatchNo);
+        if (problem === null)
+          return yield* refuse(despatchNo, `BOL ${despatchNo} has no delivery problem`);
+        if (problem.returnsToCredit.length > 0)
+          return yield* refuse(
+            despatchNo,
+            `Return ${problem.returnsToCredit.join(", ")} is not credited yet: credit it, or mark it as needing no credit`,
+          );
+        if (problem.handled !== null && problem.handled !== "no_action")
+          return yield* refuse(
+            despatchNo,
+            `${DEALT_WITH_BY[problem.handled]} deals with it already`,
+          );
+        yield* sql`
             INSERT INTO delivery_problem_resolutions (despatch_no, note, resolved_by)
             VALUES (${despatchNo}, ${why}, ${user.id})
             ON CONFLICT (despatch_no) DO UPDATE SET
               note = excluded.note, resolved_by = excluded.resolved_by, resolved_at = now()
-          `.pipe(Effect.orDie);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", (e) => Effect.die(e)),
-      );
+          `;
+      }, atomic(sql));
 
       /** `setReadyForPickup`: the first time it is ready, the people above and watchers are told. */
-      const setReady = Effect.fn("DeliveryFollowUps.setReady")(
-        function* (despatchNo: number, ready: boolean) {
-          const user = yield* CurrentUser;
-          const bol = yield* head(despatchNo);
-          if (ready === bol.ready) return;
-          if (!ready) {
-            yield* sql`
+      const setReady = Effect.fn("DeliveryFollowUps.setReady")(function* (
+        despatchNo: number,
+        ready: boolean,
+      ) {
+        const user = yield* CurrentUser;
+        const bol = yield* head(despatchNo);
+        if (ready === bol.ready) return;
+        if (!ready) {
+          yield* sql`
               UPDATE despatch_notes SET ready_for_pickup_at = NULL, ready_for_pickup_by = NULL
               WHERE despatch_no = ${despatchNo}
-            `.pipe(Effect.orDie);
-            return;
-          }
-          if (bol.status !== "confirmed")
-            return yield* refuse(despatchNo, "The shipment is cancelled");
-          if (bol.deliveryMethod !== "pickup")
-            return yield* refuse(despatchNo, `BOL ${despatchNo} is not a customer pickup`);
-          if (bol.delivered)
-            return yield* refuse(despatchNo, `BOL ${despatchNo} was picked up already`);
-          yield* sql`
+            `;
+          return;
+        }
+        if (bol.status !== "confirmed")
+          return yield* refuse(despatchNo, "The shipment is cancelled");
+        if (bol.deliveryMethod !== "pickup")
+          return yield* refuse(despatchNo, `BOL ${despatchNo} is not a customer pickup`);
+        if (bol.delivered)
+          return yield* refuse(despatchNo, `BOL ${despatchNo} was picked up already`);
+        yield* sql`
             UPDATE despatch_notes SET ready_for_pickup_at = now(), ready_for_pickup_by = ${user.id}
             WHERE despatch_no = ${despatchNo}
-          `.pipe(Effect.orDie);
-          const { concerned, watching } = yield* peopleOf(despatchNo);
-          const people = [...concerned, ...watching];
-          yield* tell(user, people.length === 0 ? yield* orderDesk : people, despatchNo, {
-            kind: "change",
-            excerpt: "Ready for pickup: tell the customer",
-          });
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", (e) => Effect.die(e)),
-      );
+          `;
+        const { concerned, watching } = yield* peopleOf(despatchNo);
+        const people = [...concerned, ...watching];
+        yield* tell(user, people.length === 0 ? yield* orderDesk : people, despatchNo, {
+          kind: "change",
+          excerpt: "Ready for pickup: tell the customer",
+        });
+      }, atomic(sql));
 
       return { tellOfProblem, reopen, resolve, setReady };
     }),

@@ -27,7 +27,7 @@ import {
 import { shippedOut } from "../production/shippedOut.ts";
 import { actorId } from "../shared/Actor.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { FloorRepo } from "./FloorRepo.ts";
 
 /** Steps that are not a machine: issuing material and booking to stock. */
@@ -315,7 +315,7 @@ export class SheetRequests extends Context.Service<SheetRequests>()("rl-one/floo
         }
         yield* set(userId).pipe(Effect.orDie);
         return yield* one(id);
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      }).pipe(atomic(sql));
 
     const cancel = (id: number) =>
       move(

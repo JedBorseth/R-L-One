@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { invalid } from "../shared/refusals.ts";
+import { atomic } from "../shared/rows.ts";
 
 const decodeSettings = Schema.decodeUnknownEffect(Schema.Array(CompanySettings));
 
@@ -34,24 +35,25 @@ export class CompanyRepo extends Context.Service<CompanyRepo>()("rl-one/company/
       Effect.withSpan("CompanyRepo.get"),
     );
 
-    const update = Effect.fn("CompanyRepo.update")(
-      function* (changes: UpdateCompanySettingsPayload) {
-        yield* sql`SELECT 1 FROM company_settings FOR UPDATE`;
-        const input = { ...(yield* get), ...changes };
-        const name = input.name.trim();
-        if (name === "") {
-          return yield* invalid("The company needs a name");
-        }
-        const names = input.taxRegistrations.map((r) => r.name.trim().toUpperCase());
-        if (new Set(names).size !== names.length) {
-          return yield* invalid("Each tax registration needs its own name");
-        }
-        const registrations = input.taxRegistrations.map((r) => ({
-          name: r.name.trim(),
-          number: r.number.trim(),
-        }));
-        const updatedBy = yield* actorId;
-        yield* sql`
+    const update = Effect.fn("CompanyRepo.update")(function* (
+      changes: UpdateCompanySettingsPayload,
+    ) {
+      yield* sql`SELECT 1 FROM company_settings FOR UPDATE`;
+      const input = { ...(yield* get), ...changes };
+      const name = input.name.trim();
+      if (name === "") {
+        return yield* invalid("The company needs a name");
+      }
+      const names = input.taxRegistrations.map((r) => r.name.trim().toUpperCase());
+      if (new Set(names).size !== names.length) {
+        return yield* invalid("Each tax registration needs its own name");
+      }
+      const registrations = input.taxRegistrations.map((r) => ({
+        name: r.name.trim(),
+        number: r.number.trim(),
+      }));
+      const updatedBy = yield* actorId;
+      yield* sql`
             UPDATE company_settings SET
               name = ${name},
               address_lines = ${input.addressLines.map((l) => l.trim()).filter((l) => l !== "")},
@@ -69,11 +71,8 @@ export class CompanyRepo extends Context.Service<CompanyRepo>()("rl-one/company/
               prepay_orders_default = ${input.prepayOrdersDefault},
               updated_at = now(), updated_by = ${updatedBy}
           `;
-        return yield* get;
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+      return yield* get;
+    }, atomic(sql));
 
     return { get, update };
   }),

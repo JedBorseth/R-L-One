@@ -30,7 +30,7 @@ import { boardNameSql } from "../shared/boardName.ts";
 import { jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 
 const readSends = rowsAs(OutworkSend);
@@ -490,48 +490,47 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
       Effect.catchTag(["SqlError", "NotLatestSpecVersion"], Effect.die),
     );
 
-    const send = Effect.fn("OutworkRepo.send")(
-      function* (input: RecordOutworkSendInput) {
-        const read = (where: ReturnType<typeof sql.and>) =>
-          sql`SELECT ${sql.literal(SEND_COLUMNS)} FROM outwork_sends os WHERE ${where}`.pipe(
-            readSends,
-          );
-        const [line] = yield* sql`
+    const send = Effect.fn("OutworkRepo.send")(function* (input: RecordOutworkSendInput) {
+      const read = (where: ReturnType<typeof sql.and>) =>
+        sql`SELECT ${sql.literal(SEND_COLUMNS)} FROM outwork_sends os WHERE ${where}`.pipe(
+          readSends,
+        );
+      const [line] = yield* sql`
             SELECT pol.id, pol.status, pol.works_order_no AS "woNo",
                    (pol.job_operation_id IS NOT NULL OR po.type = 'back_to_back') AS outwork
             FROM purchase_order_lines pol JOIN purchase_orders po ON po.po_no = pol.po_no
             WHERE pol.id = ${input.poLineId}
             FOR UPDATE OF pol
           `.pipe(readPoLines);
-        if (!line) {
-          return yield* notFound("PurchaseOrderLine", input.poLineId);
-        }
-        if (input.idempotencyKey !== undefined) {
-          const [existing] = yield* read(
-            sql.and([sql`os.idempotency_key = ${input.idempotencyKey}`]),
-          );
-          if (existing) return existing;
-        }
-        if (!line.outwork) {
-          return yield* invalid("nothing is sent out against this line: it is not outwork");
-        }
-        if (line.status === "complete" || line.status === "cancelled") {
-          return yield* invalidState("PurchaseOrderLine", line.id, `The line is ${line.status}`);
-        }
-        if (input.quantity === 0) {
-          return yield* invalid("enter the quantity sent");
-        }
-        // Summed after the lock: summed in the locking statement, a take-back committed while
-        // it waited would be missed and two could take back more than was sent.
-        const [sent] = yield* sql`
+      if (!line) {
+        return yield* notFound("PurchaseOrderLine", input.poLineId);
+      }
+      if (input.idempotencyKey !== undefined) {
+        const [existing] = yield* read(
+          sql.and([sql`os.idempotency_key = ${input.idempotencyKey}`]),
+        );
+        if (existing) return existing;
+      }
+      if (!line.outwork) {
+        return yield* invalid("nothing is sent out against this line: it is not outwork");
+      }
+      if (line.status === "complete" || line.status === "cancelled") {
+        return yield* invalidState("PurchaseOrderLine", line.id, `The line is ${line.status}`);
+      }
+      if (input.quantity === 0) {
+        return yield* invalid("enter the quantity sent");
+      }
+      // Summed after the lock: summed in the locking statement, a take-back committed while
+      // it waited would be missed and two could take back more than was sent.
+      const [sent] = yield* sql`
             SELECT coalesce(sum(quantity), 0)::float8 AS qty FROM outwork_sends
             WHERE po_line_id = ${line.id}
           `.pipe(readSent);
-        const sentQty = sent?.qty ?? 0;
-        if (sentQty + input.quantity < 0) {
-          return yield* invalid(`only ${sentQty} was sent, so no more than that can be taken back`);
-        }
-        const inserted = yield* sql<{ id: number }>`
+      const sentQty = sent?.qty ?? 0;
+      if (sentQty + input.quantity < 0) {
+        return yield* invalid(`only ${sentQty} was sent, so no more than that can be taken back`);
+      }
+      const inserted = yield* sql<{ id: number }>`
             INSERT INTO outwork_sends (po_line_id, quantity, sent_on, notes, idempotency_key,
                                        created_by)
             VALUES (${line.id}, ${input.quantity},
@@ -540,13 +539,10 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
                     ${yield* actorId})
             RETURNING id
           `;
-        if (line.woNo !== null && input.quantity > 0) yield* startJob(sql, line.woNo);
-        const [row] = yield* read(sql.and([sql`os.id = ${inserted[0]!.id}`]));
-        return row!;
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+      if (line.woNo !== null && input.quantity > 0) yield* startJob(sql, line.woNo);
+      const [row] = yield* read(sql.and([sql`os.id = ${inserted[0]!.id}`]));
+      return row!;
+    }, atomic(sql));
 
     return { list, raiseStep, raiseLine, send };
   }),

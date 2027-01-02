@@ -27,7 +27,7 @@ import { HAND_WORK } from "../production/rows.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { FloorRepo } from "./FloorRepo.ts";
 import { OperatorAccounts } from "./OperatorAccounts.ts";
 
@@ -375,7 +375,7 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
           downtimeReasonCode: input.downtimeReasonCode,
           multiOp: step!.multiOp,
         });
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      }).pipe(atomic(sql));
       return yield* Effect.orDie(floor.timer(id));
     });
 
@@ -593,7 +593,7 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
           helperCodes: timer.helperCodes.filter((code) => code !== nextOperator),
         });
         return { booking: booked, nextId };
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      }).pipe(atomic(sql));
       return new StoppedTimer({
         timer: yield* Effect.orDie(floor.timer(input.timerId)),
         booking: done.booking,
@@ -688,7 +688,7 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
                 started_at = ${input.startedAt ?? timer.startedAt}
             WHERE id = ${timer.id}
           `;
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      }).pipe(atomic(sql));
       return yield* Effect.orDie(floor.timer(input.timerId));
     });
 
@@ -705,7 +705,7 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
         yield* sql`
             UPDATE production_timers SET helper_codes = ${codes} WHERE id = ${timer.id}
           `;
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      }).pipe(atomic(sql));
       return yield* Effect.orDie(floor.timer(input.timerId));
     });
 
@@ -714,7 +714,7 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
         const timer = yield* lockRunning(id);
         yield* close(timer, timer.now, { held: false, key: undefined });
         yield* sql`UPDATE production_timers SET discarded = true WHERE id = ${timer.id}`;
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      }).pipe(atomic(sql));
       return yield* Effect.orDie(floor.timer(id));
     });
 
@@ -738,7 +738,7 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
               paused_by: yield* actorId,
             })}
           `;
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      }).pipe(atomic(sql));
       return yield* Effect.orDie(floor.timer(input.timerId));
     });
 
@@ -752,7 +752,7 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
             SET ended_at = greatest(${timer.now}, started_at), resumed_by = ${yield* actorId}
             WHERE timer_id = ${id} AND ended_at IS NULL
           `;
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      }).pipe(atomic(sql));
       return yield* Effect.orDie(floor.timer(id));
     });
 
@@ -779,7 +779,7 @@ export class TimerService extends Context.Service<TimerService>()("rl-one/floor/
           clockDays({ ...timer, stoppedAt, pauses: yield* pausesOf([timer.id]) }),
         );
         yield* close(timer, stoppedAt, { held: true, key: input.idempotencyKey });
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      }).pipe(atomic(sql));
       return yield* Effect.orDie(floor.timer(input.timerId));
     });
 

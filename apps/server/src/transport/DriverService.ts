@@ -23,7 +23,7 @@ import { Mailer } from "../mail/Mailer.ts";
 import { afterCommit } from "../shared/afterCommit.ts";
 import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsOf } from "../shared/rows.ts";
+import { atomic, rowsOf } from "../shared/rows.ts";
 import { CollectionTripService } from "./CollectionTripService.ts";
 import { DeliveryRecords, receiptName } from "./DeliveryRecords.ts";
 import { STOP_DONE } from "./stopDeliveries.ts";
@@ -244,43 +244,41 @@ export class DriverService extends Context.Service<DriverService>()(
           return yield* invalid("The customer's copy of the receipt is not a JPEG image");
 
         // False for a delivery sent again from the phone's queue: it changes nothing.
-        const recorded = yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const trip = yield* head(input.tripNo, true);
-              if (!trip) return yield* notFound("Trip", tripLabel(input.tripNo));
-              yield* mayDrive(trip.driverCode);
-              // A retry of a delivery already recorded changes nothing.
-              if (yield* records.seen(input.idempotencyKey)) return false;
-              if (!(yield* onTrip(input.tripNo, input.despatchNo)))
-                return yield* notOnTrip(input.tripNo, input.despatchNo);
+        const recorded = yield* Effect.gen(function* () {
+          const trip = yield* head(input.tripNo, true);
+          if (!trip) return yield* notFound("Trip", tripLabel(input.tripNo));
+          yield* mayDrive(trip.driverCode);
+          // A retry of a delivery already recorded changes nothing.
+          if (yield* records.seen(input.idempotencyKey)) return false;
+          if (!(yield* onTrip(input.tripNo, input.despatchNo)))
+            return yield* notOnTrip(input.tripNo, input.despatchNo);
 
-              yield* records.sign({
-                despatchNo: input.despatchNo,
-                tripNo: input.tripNo,
-                outcome: input.outcome,
-                receiverName,
-                note,
-                shortLines: input.shortLines,
-                emptyPallets: input.emptyPallets,
-                location: input.location,
-                capturedAt: happenedAt(input),
-                recordedBy: user.id,
-                idempotencyKey: input.idempotencyKey,
-              });
+          yield* records.sign({
+            despatchNo: input.despatchNo,
+            tripNo: input.tripNo,
+            outcome: input.outcome,
+            receiverName,
+            note,
+            shortLines: input.shortLines,
+            emptyPallets: input.emptyPallets,
+            location: input.location,
+            capturedAt: happenedAt(input),
+            recordedBy: user.id,
+            idempotencyKey: input.idempotencyKey,
+          });
 
-              yield* keepProof(input.despatchNo, input.receipt, user.id);
+          yield* keepProof(input.despatchNo, input.receipt, user.id);
 
-              // The customer's copy (signature, no photo) is what the customer may be emailed. A
-              // delivery recorded again without one (from an older phone) leaves none, so an old
-              // signature is never sent for a new delivery.
-              if (customerCopy === undefined) {
-                yield* sql`
+          // The customer's copy (signature, no photo) is what the customer may be emailed. A
+          // delivery recorded again without one (from an older phone) leaves none, so an old
+          // signature is never sent for a new delivery.
+          if (customerCopy === undefined) {
+            yield* sql`
                   DELETE FROM delivery_customer_copies WHERE despatch_no = ${input.despatchNo}
-                `.pipe(Effect.orDie);
-              } else {
-                const copy = yield* keepBytes("proofs", customerCopy);
-                yield* sql`
+                `;
+          } else {
+            const copy = yield* keepBytes("proofs", customerCopy);
+            yield* sql`
                   INSERT INTO delivery_customer_copies (despatch_no, size_bytes, content,
                                                         storage_key)
                   VALUES (${input.despatchNo}, ${customerCopy.length}, ${copy.content},
@@ -289,13 +287,11 @@ export class DriverService extends Context.Service<DriverService>()(
                     size_bytes = excluded.size_bytes, content = excluded.content,
                     storage_key = excluded.storage_key, created_at = now()
                 `.pipe(Effect.orDie, forgetOnError(copy));
-              }
+          }
 
-              yield* stopDone(input.tripNo);
-              return true;
-            }),
-          )
-          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+          yield* stopDone(input.tripNo);
+          return true;
+        }).pipe(atomic(sql));
         // Once it is saved, and after the phone has its answer, the customer may be emailed
         // their copy (an all-good delivery to a customer switched on). A mail that fails never
         // undoes the delivery.
@@ -318,28 +314,24 @@ export class DriverService extends Context.Service<DriverService>()(
         const user = yield* CurrentUser;
         const reason = input.reason.trim();
         if (reason === "") return yield* invalid("Say why it was not delivered");
-        yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const trip = yield* head(input.tripNo, true);
-              if (!trip) return yield* notFound("Trip", tripLabel(input.tripNo));
-              yield* mayDrive(trip.driverCode);
-              if (yield* records.seen(input.idempotencyKey)) return;
-              if (!(yield* onTrip(input.tripNo, input.despatchNo)))
-                return yield* notOnTrip(input.tripNo, input.despatchNo);
-              yield* records.fail({
-                despatchNo: input.despatchNo,
-                tripNo: input.tripNo,
-                reason,
-                location: input.location,
-                capturedAt: happenedAt(input),
-                recordedBy: user.id,
-                idempotencyKey: input.idempotencyKey,
-              });
-              yield* stopDone(input.tripNo);
-            }),
-          )
-          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+        yield* Effect.gen(function* () {
+          const trip = yield* head(input.tripNo, true);
+          if (!trip) return yield* notFound("Trip", tripLabel(input.tripNo));
+          yield* mayDrive(trip.driverCode);
+          if (yield* records.seen(input.idempotencyKey)) return;
+          if (!(yield* onTrip(input.tripNo, input.despatchNo)))
+            return yield* notOnTrip(input.tripNo, input.despatchNo);
+          yield* records.fail({
+            despatchNo: input.despatchNo,
+            tripNo: input.tripNo,
+            reason,
+            location: input.location,
+            capturedAt: happenedAt(input),
+            recordedBy: user.id,
+            idempotencyKey: input.idempotencyKey,
+          });
+          yield* stopDone(input.tripNo);
+        }).pipe(atomic(sql));
         return yield* trips.get(input.tripNo).pipe(Effect.orDie);
       });
 
@@ -350,60 +342,57 @@ export class DriverService extends Context.Service<DriverService>()(
         const user = yield* CurrentUser;
         const reason = input.reason.trim();
         if (reason === "") return yield* invalid("Say why it can't finish the trip");
-        return yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const trip = yield* head(input.tripNo, true);
-              const refuse = (message: string) =>
-                invalidState("Trip", tripLabel(input.tripNo), message);
-              if (!trip) return yield* notFound("Trip", tripLabel(input.tripNo));
-              if (trip.status !== "dispatched")
-                return yield* refuse("Only a truck that is out has a load to move to another");
-              const left = yield* sql`
+        return yield* Effect.gen(function* () {
+          const trip = yield* head(input.tripNo, true);
+          const refuse = (message: string) =>
+            invalidState("Trip", tripLabel(input.tripNo), message);
+          if (!trip) return yield* notFound("Trip", tripLabel(input.tripNo));
+          if (trip.status !== "dispatched")
+            return yield* refuse("Only a truck that is out has a load to move to another");
+          const left = yield* sql`
                 SELECT ts.despatch_no AS "despatchNo" FROM trip_stops ts
                 WHERE ts.trip_no = ${input.tripNo} AND NOT ${sql.literal(STOP_DONE)}
                 ORDER BY ts.seq
               `.pipe(readNos);
-              if (left.length === 0) return yield* refuse("Every delivery on it is recorded");
-              const despatchNos = left.map((s) => s.despatchNo);
-              const capturedAt = new Date();
-              for (const despatchNo of despatchNos) {
-                yield* onTrip(input.tripNo, despatchNo);
-                yield* records.fail({
-                  despatchNo,
-                  tripNo: input.tripNo,
-                  reason,
-                  location: null,
-                  capturedAt,
-                  recordedBy: user.id,
-                  idempotencyKey: null,
-                });
-              }
-              yield* stopDone(input.tripNo);
-              if ("tripNo" in input.to)
-                return yield* trips.addStops({ tripNo: input.to.tripNo, despatchNos });
-              // A truck that left on an earlier day breaks down today: another takes its load today.
-              const { tripDate } = yield* trips.get(input.tripNo);
-              const gone = tripDate < businessDate();
-              return yield* trips.create({
-                tripDate: gone ? businessDate() : tripDate,
-                ...input.to,
-                despatchNos,
-              });
-            }),
-          )
-          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+          if (left.length === 0) return yield* refuse("Every delivery on it is recorded");
+          const despatchNos = left.map((s) => s.despatchNo);
+          const capturedAt = new Date();
+          for (const despatchNo of despatchNos) {
+            yield* onTrip(input.tripNo, despatchNo);
+            yield* records.fail({
+              despatchNo,
+              tripNo: input.tripNo,
+              reason,
+              location: null,
+              capturedAt,
+              recordedBy: user.id,
+              idempotencyKey: null,
+            });
+          }
+          yield* stopDone(input.tripNo);
+          if ("tripNo" in input.to)
+            return yield* trips.addStops({ tripNo: input.to.tripNo, despatchNos });
+          // A truck that left on an earlier day breaks down today: another takes its load today.
+          const { tripDate } = yield* trips.get(input.tripNo);
+          const gone = tripDate < businessDate();
+          return yield* trips.create({
+            tripDate: gone ? businessDate() : tripDate,
+            ...input.to,
+            despatchNos,
+          });
+        }).pipe(atomic(sql));
       });
 
       /** What became of a BOL that went on none of our trips, entered by despatch staff. */
-      const recordWithoutTrip = Effect.fn("DriverService.recordWithoutTrip")(
-        function* (input: RecordDeliveryWithoutTripPayload) {
-          const user = yield* CurrentUser;
-          const { despatchNo, outcome, receipt, capturedAt } = input;
-          const receiverName = input.receiverName.trim();
-          const note = input.note.trim();
-          const refuse = (message: string) => invalidState("Despatch", despatchNo, message);
-          const [bol] = yield* sql`
+      const recordWithoutTrip = Effect.fn("DriverService.recordWithoutTrip")(function* (
+        input: RecordDeliveryWithoutTripPayload,
+      ) {
+        const user = yield* CurrentUser;
+        const { despatchNo, outcome, receipt, capturedAt } = input;
+        const receiverName = input.receiverName.trim();
+        const note = input.note.trim();
+        const refuse = (message: string) => invalidState("Despatch", despatchNo, message);
+        const [bol] = yield* sql`
             SELECT d.status, ${sql.literal(ON_OUR_TRUCK("d"))} AS "onOurTruck",
                    (SELECT ts.trip_no FROM trip_stops ts
                     WHERE ts.despatch_no = d.despatch_no AND ts.not_delivered_id IS NULL)
@@ -413,60 +402,57 @@ export class DriverService extends Context.Service<DriverService>()(
             FROM despatch_notes d WHERE d.despatch_no = ${despatchNo}
             FOR UPDATE
           `.pipe(readBols);
-          if (!bol) return yield* notFound("Despatch", despatchNo);
-          if (yield* records.seen(input.idempotencyKey)) return;
-          if (bol.status !== "confirmed") return yield* refuse("The shipment is cancelled");
-          if (bol.delivered)
-            return yield* refuse(
-              `A delivery is recorded for BOL ${despatchNo} already: change it instead`,
-            );
-          if (bol.tripNo !== null)
-            return yield* refuse(
-              `BOL ${despatchNo} is on ${tripLabel(bol.tripNo)}: record its delivery there`,
-            );
-          if (bol.onOurTruck)
-            return yield* refuse(
-              `BOL ${despatchNo} goes on our own truck: put it on a trip, or change how it goes`,
-            );
-          if (capturedAt.getTime() > Date.now() + CLOCK_SLACK)
-            return yield* invalid("The delivery can't be in the future");
-          if (outcome === "not_delivered") {
-            if (note === "") return yield* invalid("Say why it was not delivered");
-            yield* records.fail({
-              despatchNo,
-              tripNo: null,
-              reason: note,
-              location: null,
-              capturedAt,
-              recordedBy: user.id,
-              idempotencyKey: input.idempotencyKey,
-            });
-            return;
-          }
-          if (receiverNeeded(outcome) && receiverName === "")
-            return yield* invalid("Enter who received the load");
-          if (outcome !== "delivered" && note === "")
-            return yield* invalid("Say what was wrong with the load");
-          if (receipt !== undefined && !isJpeg(receipt))
-            return yield* invalid("The receipt is not a JPEG image");
-          yield* records.sign({
+        if (!bol) return yield* notFound("Despatch", despatchNo);
+        if (yield* records.seen(input.idempotencyKey)) return;
+        if (bol.status !== "confirmed") return yield* refuse("The shipment is cancelled");
+        if (bol.delivered)
+          return yield* refuse(
+            `A delivery is recorded for BOL ${despatchNo} already: change it instead`,
+          );
+        if (bol.tripNo !== null)
+          return yield* refuse(
+            `BOL ${despatchNo} is on ${tripLabel(bol.tripNo)}: record its delivery there`,
+          );
+        if (bol.onOurTruck)
+          return yield* refuse(
+            `BOL ${despatchNo} goes on our own truck: put it on a trip, or change how it goes`,
+          );
+        if (capturedAt.getTime() > Date.now() + CLOCK_SLACK)
+          return yield* invalid("The delivery can't be in the future");
+        if (outcome === "not_delivered") {
+          if (note === "") return yield* invalid("Say why it was not delivered");
+          yield* records.fail({
             despatchNo,
             tripNo: null,
-            outcome,
-            receiverName,
-            note,
-            shortLines: input.shortLines,
-            emptyPallets: input.emptyPallets,
+            reason: note,
             location: null,
             capturedAt,
             recordedBy: user.id,
             idempotencyKey: input.idempotencyKey,
           });
-          if (receipt !== undefined) yield* keepProof(despatchNo, receipt, user.id);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", (e) => Effect.die(e)),
-      );
+          return;
+        }
+        if (receiverNeeded(outcome) && receiverName === "")
+          return yield* invalid("Enter who received the load");
+        if (outcome !== "delivered" && note === "")
+          return yield* invalid("Say what was wrong with the load");
+        if (receipt !== undefined && !isJpeg(receipt))
+          return yield* invalid("The receipt is not a JPEG image");
+        yield* records.sign({
+          despatchNo,
+          tripNo: null,
+          outcome,
+          receiverName,
+          note,
+          shortLines: input.shortLines,
+          emptyPallets: input.emptyPallets,
+          location: null,
+          capturedAt,
+          recordedBy: user.id,
+          idempotencyKey: input.idempotencyKey,
+        });
+        if (receipt !== undefined) yield* keepProof(despatchNo, receipt, user.id);
+      }, atomic(sql));
 
       /** Despatch staff correct any delivery; a driver their own, soon after (`DeliveryRecords`). */
       const changeDelivery = (input: ChangeDeliveryPayload) =>
@@ -514,21 +500,19 @@ export class DriverService extends Context.Service<DriverService>()(
         if (!trip) return yield* notFound("Trip", tripLabel(tripNo));
         yield* mayDrive(trip.driverCode);
         const user = yield* CurrentUser;
-        yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              yield* head(tripNo, true);
-              const rows = yield* sql`
+        yield* Effect.gen(function* () {
+          yield* head(tripNo, true);
+          const rows = yield* sql`
                 UPDATE trip_pickups
                 SET done_at = CASE WHEN ${done} THEN coalesce(done_at, now()) END,
                     done_by = CASE WHEN ${done} THEN coalesce(done_by, ${user.id}) END,
                     updated_at = now()
                 WHERE id = ${pickupId} AND trip_no = ${tripNo} AND kind <> 'collect'
                 RETURNING id
-              `.pipe(Effect.orDie);
-              if (rows.length === 0)
-                return yield* notFound("Quick stop", `${tripLabel(tripNo)} ${pickupId}`);
-              const [left] = yield* sql<{ n: number }>`
+              `;
+          if (rows.length === 0)
+            return yield* notFound("Quick stop", `${tripLabel(tripNo)} ${pickupId}`);
+          const [left] = yield* sql<{ n: number }>`
                 SELECT ((SELECT count(*) FROM trip_collections
                          WHERE trip_no = ${tripNo} AND collected_qty IS NULL)
                         + (SELECT count(*) FROM trip_stops ts
@@ -536,19 +520,17 @@ export class DriverService extends Context.Service<DriverService>()(
                         + (SELECT count(*) FROM trip_pickups
                            WHERE trip_no = ${tripNo} AND kind <> 'collect'
                              AND done_at IS NULL))::int AS n
-              `.pipe(Effect.orDie);
-              const allDone = Number(left?.n ?? 0) === 0;
-              yield* sql`
+              `;
+          const allDone = Number(left?.n ?? 0) === 0;
+          yield* sql`
                 UPDATE trips
                 SET status = CASE WHEN ${allDone} THEN 'done' ELSE 'dispatched' END,
                     dispatched_at = coalesce(dispatched_at, now()),
                     done_at = CASE WHEN ${allDone} THEN coalesce(done_at, now()) END,
                     updated_at = now()
                 WHERE trip_no = ${tripNo}
-              `.pipe(Effect.orDie);
-            }),
-          )
-          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+              `;
+        }).pipe(atomic(sql));
         return yield* trips.get(tripNo).pipe(Effect.orDie);
       });
 

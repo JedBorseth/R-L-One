@@ -6,7 +6,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { actorEmail, actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { invalidState } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs } from "../shared/rows.ts";
 
 const readOperators = rowsAs(FloorOperator);
 const readAccounts = rowsAs(OperatorAccount);
@@ -92,7 +92,7 @@ export class OperatorAccounts extends Context.Service<OperatorAccounts>()(
           if (!(yield* insert(operatorCode, email))) {
             return yield* inUse(operatorCode, `${email} is already linked to another operator`);
           }
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        }).pipe(atomic(sql));
         return yield* list;
       });
 

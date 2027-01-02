@@ -21,6 +21,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern } from "../customers/sqlHelpers.ts";
 import { decodeRows, toColumns } from "../estimating/sqlSupport.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { atomic } from "../shared/rows.ts";
 import { checkDieType } from "./DieTypeRepo.ts";
 import { lockToolingNumber } from "./toolingLines.ts";
 import {
@@ -88,8 +89,7 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
     const decodeTooling = decodeJsonRows(Tooling);
     const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
 
-    const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
+    const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(atomic(sql));
 
     // Whether spec version `v` names tool `t`: its die or plate reference, trimmed and
     // matched case-insensitively.

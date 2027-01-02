@@ -29,7 +29,7 @@ import {
 import { shippedOut } from "../production/shippedOut.ts";
 import { PREVIOUS_OPERATION_JOIN } from "../production/stepSql.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { heldSecondsOn, netSecondsOf, pausedSecondsOf } from "./timerSql.ts";
 
 const readTimers = rowsAs(ProductionTimer);
@@ -387,8 +387,8 @@ export class FloorRepo extends Context.Service<FloorRepo>()("rl-one/floor/FloorR
             FROM unnest(${changed.map((r) => r.id)}::int[],
                         ${changed.map((r) => r.place)}::int[]) AS x(id, place)
             WHERE o.id = x.id
-          `.pipe(Effect.orDie);
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+          `;
+      }).pipe(atomic(sql));
     });
 
     return {

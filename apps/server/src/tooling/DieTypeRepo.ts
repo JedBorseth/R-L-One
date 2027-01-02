@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows } from "../estimating/sqlSupport.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
-import { rowsOf } from "../shared/rows.ts";
+import { atomic, rowsOf } from "../shared/rows.ts";
 
 /**
  * Die types (Setup > Die types; Trello card 88): Flatbed, 66" Rotary, Pioneer and whatever
@@ -70,45 +70,39 @@ export class DieTypeRepo extends Context.Service<DieTypeRepo>()("rl-one/tooling/
       readonly name: string;
     }) {
       const name = input.name.trim();
-      return yield* sql
-        .withTransaction(
-          Effect.gen(function* () {
-            yield* sql`LOCK TABLE die_types IN SHARE ROW EXCLUSIVE MODE`;
-            const clash = yield* sql`
+      return yield* Effect.gen(function* () {
+        yield* sql`LOCK TABLE die_types IN SHARE ROW EXCLUSIVE MODE`;
+        const clash = yield* sql`
                 SELECT code FROM die_types
                 WHERE upper(name) = upper(${name}) AND code <> ${input.code ?? ""}
               `;
-            if (clash.length > 0) {
-              return yield* new AlreadyExists({ entity: "Die type", key: name });
-            }
-            if (input.code !== undefined) {
-              const updated = yield* sql`
+        if (clash.length > 0) {
+          return yield* new AlreadyExists({ entity: "Die type", key: name });
+        }
+        if (input.code !== undefined) {
+          const updated = yield* sql`
                   UPDATE die_types SET name = ${name}, updated_at = now()
                   WHERE code = ${input.code} RETURNING code
                 `;
-              if (updated.length === 0) {
-                return yield* notFound("Die type", input.code);
-              }
-              return input.code;
-            }
-            const taken = new Set(
-              (yield* sql`SELECT code FROM die_types`).map((r) => String(r.code)),
-            );
-            const base = codeFrom(name);
-            let code = base;
-            for (let n = 2; taken.has(code); n++) code = `${base}_${n}`;
-            yield* sql`
+          if (updated.length === 0) {
+            return yield* notFound("Die type", input.code);
+          }
+          return input.code;
+        }
+        const taken = new Set((yield* sql`SELECT code FROM die_types`).map((r) => String(r.code)));
+        const base = codeFrom(name);
+        let code = base;
+        for (let n = 2; taken.has(code); n++) code = `${base}_${n}`;
+        yield* sql`
                 INSERT INTO die_types (code, name, sort_order)
                 VALUES (${code}, ${name},
                         (SELECT coalesce(max(sort_order), 0) + 1 FROM die_types))
               `;
-            return code;
-          }),
-        )
-        .pipe(
-          Effect.catchTag("SqlError", Effect.die),
-          Effect.flatMap((code) => get(code).pipe(Effect.orDie)),
-        );
+        return code;
+      }).pipe(
+        atomic(sql),
+        Effect.flatMap((code) => get(code).pipe(Effect.orDie)),
+      );
     });
 
     const setRetired = Effect.fn("DieTypeRepo.setRetired")(function* (input: {

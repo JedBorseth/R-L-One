@@ -28,7 +28,7 @@ import { canOpen, staffWhere } from "../notifications/recipients.ts";
 import { BOARD_KINDS } from "../production/rows.ts";
 import { actorId } from "../shared/Actor.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { FloorRepo } from "./FloorRepo.ts";
 
 const name = (alias: string) => `coalesce(nullif(${alias}.name, ''), ${alias}.email)`;
@@ -327,8 +327,8 @@ export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floo
                 reply = ${reply === "" ? sql`reply` : reply},
                 replied_by = ${reply === "" ? sql`replied_by` : userId}
             WHERE id = ${id}
-          `.pipe(Effect.orDie);
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+          `;
+      }).pipe(atomic(sql));
       return yield* one(id);
     });
 

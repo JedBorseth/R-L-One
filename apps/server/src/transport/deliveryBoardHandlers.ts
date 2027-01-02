@@ -69,22 +69,11 @@ export const DeliveryBoardHandlers = DeliveryBoardRpcs.toLayer(
           const user = yield* CurrentUser;
           return boardFor(user, yield* service.board({ ...input, viewerId: user.id }));
         }),
-      moveDeliveryCard: (input) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          return yield* service.move(input, user.id);
-        }),
-      orderDeliveryLane: (input) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          return yield* service.order(input, user.id);
-        }),
+      moveDeliveryCard: (input) => CurrentUser.use((user) => service.move(input, user.id)),
+      orderDeliveryLane: (input) => CurrentUser.use((user) => service.order(input, user.id)),
       setDeliveryCardTags: (input) => service.setTags(input),
       setDeliveryCardAppointment: (input) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          return yield* service.setAppointment(input, user.id);
-        }),
+        CurrentUser.use((user) => service.setAppointment(input, user.id)),
       listDeliveryTags: () => service.tags(),
       saveDeliveryTag: (input) => service.saveTag(input),
       deleteDeliveryTag: ({ tagId }) => service.deleteTag(tagId),
@@ -93,11 +82,7 @@ export const DeliveryBoardHandlers = DeliveryBoardRpcs.toLayer(
           const user = yield* CurrentUser;
           return noteFor(user, yield* service.saveNote(input, user.id));
         }),
-      moveDeliveryNote: (input) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          return yield* service.moveNote(input, user.id);
-        }),
+      moveDeliveryNote: (input) => CurrentUser.use((user) => service.moveNote(input, user.id)),
       deleteDeliveryNote: ({ noteId }) => service.deleteNote(noteId),
       saveQuickStop: (input) =>
         Effect.gen(function* () {
@@ -109,22 +94,12 @@ export const DeliveryBoardHandlers = DeliveryBoardRpcs.toLayer(
           const user = yield* CurrentUser;
           return (yield* service.addPoPickup(input, user.id)).map((s) => stopFor(user, s));
         }),
-      moveBoardStop: (input) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          return yield* service.moveStop(input, user.id);
-        }),
+      moveBoardStop: (input) => CurrentUser.use((user) => service.moveStop(input, user.id)),
       deleteBoardStop: ({ stopId }) => service.deleteStop(stopId),
       setBoardStopDone: ({ stopId, done }) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          return yield* service.setStopDone(stopId, done, user.id);
-        }),
+        CurrentUser.use((user) => service.setStopDone(stopId, done, user.id)),
       saveCourierTrip: (input) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          return yield* service.saveCourierTrip(input, user.id);
-        }),
+        CurrentUser.use((user) => service.saveCourierTrip(input, user.id)),
       deleteCourierTrip: ({ courierTripId }) => service.deleteCourierTrip(courierTripId),
     };
   }),
