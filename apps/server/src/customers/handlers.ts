@@ -1,11 +1,9 @@
 import {
   type CompleteCrmTaskInput,
   type CreateCustomerInput,
+  type CrmTask,
   CrmTaskCompletion,
-  CurrentUser,
   CustomerRpcs,
-  Forbidden,
-  type StaffUser,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -14,9 +12,11 @@ import { RouteOps } from "../estimating/RouteOps.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
+import { shownBy } from "../shared/Contacts.ts";
 import { ItemNumbers } from "../shared/index.ts";
 import { offsetPage, onRows } from "../shared/Paging.ts";
-import { invalid } from "../shared/refusals.ts";
+import { invalid, needs } from "../shared/refusals.ts";
+import { atomic } from "../shared/rows.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 import { ActivityRepo } from "./ActivityRepo.ts";
 import { ContactRepo } from "./ContactRepo.ts";
@@ -31,32 +31,14 @@ import {
   redactLoggedActivity,
 } from "./redact.ts";
 
-/** Runs `effect` and blanks what the caller may not see with `redact`. */
-const visible =
-  <A>(redact: (user: StaffUser, a: A) => A) =>
-  <E, R>(effect: Effect.Effect<A, E, R>) =>
-    Effect.gen(function* () {
-      const result = yield* effect;
-      return redact(yield* CurrentUser, result);
-    });
-
-const each =
-  <A>(redact: (user: StaffUser, a: A) => A) =>
-  (user: StaffUser, rows: ReadonlyArray<A>): ReadonlyArray<A> =>
-    rows.map((row) => redact(user, row));
-
-/**
- * An account's credit status, prepaid orders, credit limit and terms are accounting's to set
- * (`credit.edit`); sales keep the rest of the account (docs/departures.md, "Fixed roles, not
- * security groups").
- */
+/** Accounting's to set (`credit.edit`); sales keep the rest of the account. */
 const CREDIT_FIELDS = ["creditStatus", "prepayOrders", "creditLimit", "paymentTerms"] as const;
 
-const mayKeepCredit = Effect.gen(function* () {
-  if (!(yield* CurrentUser).can("credit.edit")) {
-    return yield* new Forbidden({ permission: "credit.edit" });
-  }
-});
+const mayKeepCredit = needs("credit.edit");
+
+const seenTasks = shownBy((user, rows: ReadonlyArray<CrmTask>) =>
+  rows.map((row) => redactCrmTask(user, row)),
+);
 
 /** "Zoe Anne Zed" as a contact's forename and surname: the last word is the surname. */
 const nameParts = (name: string) => {
@@ -64,8 +46,7 @@ const nameParts = (name: string) => {
   return { surname: words.at(-1)!, forename: words.slice(0, -1).join(" ") };
 };
 
-/** Customer, contact, delivery address and CRM task persistence. Requires `References`. */
-export const CustomerReposLive = Layer.mergeAll(
+const CustomerReposLive = Layer.mergeAll(
   ContactRepo.layer,
   DeliveryAddressRepo.layer,
   ActivityRepo.layer,
@@ -86,9 +67,7 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
     const sql = yield* SqlClient.SqlClient;
 
     /**
-     * Completes a task and, with `specStatus`, sets its spec live or dead in the same
-     * transaction (OrderlineBOX's completion actions E and B), or, with `quoteStatus`, marks
-     * its quote lost. Either changes more than the task, so it also needs `estimating.edit`.
+     * `specStatus` or `quoteStatus` changes more than the task, so it also needs `estimating.edit`.
      */
     const completeTask = Effect.fn("CustomerHandlers.completeCrmTask")(function* (
       input: CompleteCrmTaskInput,
@@ -102,9 +81,7 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
         }
         return yield* tasks.complete(input);
       }
-      if (!(yield* CurrentUser).can("estimating.edit")) {
-        return yield* new Forbidden({ permission: "estimating.edit" });
-      }
+      yield* needs("estimating.edit");
       return yield* Effect.gen(function* () {
         const done = yield* tasks.complete(input);
         if (quoteStatus !== undefined) {
@@ -130,55 +107,51 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
           ...(lostReasonCode === undefined ? {} : { lostReasonCode }),
         });
         return new CrmTaskCompletion({ ...done, specStatus: spec.status });
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      }).pipe(atomic(sql));
     });
 
     /**
-     * Opens the account and, with `shipTo`, its default delivery address and, with `buyer`, its
-     * first contact, in one transaction: either all of them exist afterwards or none does.
+     * With `shipTo` its default delivery address, and with `buyer` its first contact: all or none.
      */
-    const createCustomer = Effect.fn("CustomerHandlers.createCustomer")(function* (
-      input: CreateCustomerInput,
-    ) {
-      const { shipTo, buyer, ...account } = input;
-      return yield* Effect.gen(function* () {
-        const customer = yield* customers.create(account);
-        if (shipTo) {
-          yield* addresses
-            .create({ customerCode: customer.code, ...shipTo, isDefault: true })
-            .pipe(Effect.catchTag("CustomerNotFound", Effect.die));
-        }
-        if (buyer) {
-          const { name, ...details } = buyer;
-          yield* contacts
-            .create({
-              customerCode: customer.code,
-              ...nameParts(name),
-              jobTitle: "Buyer",
-              ...details,
-            })
-            .pipe(Effect.catchTag("CustomerNotFound", Effect.die));
-        }
-        return customer;
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-    });
+    const createCustomer = Effect.fn("CustomerHandlers.createCustomer")(function* ({
+      shipTo,
+      buyer,
+      ...account
+    }: CreateCustomerInput) {
+      const customer = yield* customers.create(account);
+      if (shipTo) {
+        yield* addresses
+          .create({ customerCode: customer.code, ...shipTo, isDefault: true })
+          .pipe(Effect.catchTag("CustomerNotFound", Effect.die));
+      }
+      if (buyer) {
+        const { name, ...details } = buyer;
+        yield* contacts
+          .create({
+            customerCode: customer.code,
+            ...nameParts(name),
+            jobTitle: "Buyer",
+            ...details,
+          })
+          .pipe(Effect.catchTag("CustomerNotFound", Effect.die));
+      }
+      return customer;
+    }, atomic(sql));
 
     return {
       listCustomers: (input) => customers.list(input),
       pageCustomers: (input) => customers.page(input),
       customerListSummary: () => customers.summary(),
-      getCustomer: ({ code }) => customers.get(code).pipe(visible(redactCustomer)),
+      getCustomer: ({ code }) => customers.get(code).pipe(shownBy(redactCustomer)),
       createCustomer: (input) =>
         Effect.gen(function* () {
           if (CREDIT_FIELDS.some((field) => input[field] !== undefined)) yield* mayKeepCredit;
           return yield* createCustomer(input);
-        }).pipe(visible(redactCustomer)),
+        }).pipe(shownBy(redactCustomer)),
       updateCustomer: (input) =>
         Effect.gen(function* () {
           // Which account is the house account changes how its items sell: setup only.
-          if (input.houseAccount !== undefined && !(yield* CurrentUser).can("setup.edit")) {
-            return yield* new Forbidden({ permission: "setup.edit" });
-          }
+          if (input.houseAccount !== undefined) yield* needs("setup.edit");
           // A form sends the credit fields it opened with: only a change needs the permission.
           if (CREDIT_FIELDS.some((field) => input[field] !== undefined)) {
             const current = yield* customers.get(input.code);
@@ -196,13 +169,13 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
             const customer = yield* customers.update(input);
             yield* tasks.moveToRep(customer.code, repCode);
             return customer;
-          }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-        }).pipe(visible(redactCustomer)),
-      renameCustomer: (input) => customers.rename(input).pipe(visible(redactCustomer)),
+          }).pipe(atomic(sql));
+        }).pipe(shownBy(redactCustomer)),
+      renameCustomer: (input) => customers.rename(input).pipe(shownBy(redactCustomer)),
       previewCustomerMerge: (input) => merging.preview(input),
-      mergeCustomers: (input) => merging.merge(input).pipe(visible(redactCustomer)),
-      convertProspect: (input) => customers.convertProspect(input).pipe(visible(redactCustomer)),
-      recordOnboardingCheck: (input) => customers.recordCheck(input).pipe(visible(redactCustomer)),
+      mergeCustomers: (input) => merging.merge(input).pipe(shownBy(redactCustomer)),
+      convertProspect: (input) => customers.convertProspect(input).pipe(shownBy(redactCustomer)),
+      recordOnboardingCheck: (input) => customers.recordCheck(input).pipe(shownBy(redactCustomer)),
       suggestItemPrefix: ({ code }) => itemNumbers.previewPrefix(code),
 
       listContacts: (input) => contacts.list(input),
@@ -215,13 +188,13 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
       updateDeliveryAddress: (input) => addresses.update(input),
 
       listCustomerActivities: (input) => activities.list(input),
-      logCustomerActivity: (input) => activities.log(input).pipe(visible(redactLoggedActivity)),
+      logCustomerActivity: (input) => activities.log(input).pipe(shownBy(redactLoggedActivity)),
 
-      listCrmTasks: (input) => tasks.list(input).pipe(visible(each(redactCrmTask))),
-      pageCrmTasks: (input) => onRows(offsetPage(tasks.list, input), visible(each(redactCrmTask))),
-      createCrmTask: (input) => tasks.create(input).pipe(visible(redactCrmTask)),
-      updateCrmTask: (input) => tasks.update(input).pipe(visible(redactCrmTask)),
-      completeCrmTask: (input) => completeTask(input).pipe(visible(redactCrmTaskCompletion)),
+      listCrmTasks: (input) => tasks.list(input).pipe(seenTasks),
+      pageCrmTasks: (input) => onRows(offsetPage(tasks.list, input), seenTasks),
+      createCrmTask: (input) => tasks.create(input).pipe(shownBy(redactCrmTask)),
+      updateCrmTask: (input) => tasks.update(input).pipe(shownBy(redactCrmTask)),
+      completeCrmTask: (input) => completeTask(input).pipe(shownBy(redactCrmTaskCompletion)),
       deleteCrmTask: ({ id }) => tasks.remove(id),
     };
   }),

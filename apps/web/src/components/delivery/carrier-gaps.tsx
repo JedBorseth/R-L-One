@@ -9,32 +9,28 @@ export interface CarrierFacts {
   readonly freightBillTo: string;
 }
 
-/** What a carrier or whoever pays the freight would look for on the BOL and not find, and the box. */
-const gapsOf = (d: CarrierFacts): ReadonlyArray<readonly [gap: string, fix: string]> => {
+/**
+ * What a carrier or whoever pays the freight would look for on the BOL and not find, and the box.
+ * `where`: the screen that has those boxes, when this one doesn't.
+ */
+export const carrierGaps = (d: CarrierFacts, where = ""): ReadonlyArray<string> => {
+  const byCarrier = d.deliveryMethod === "carrier";
   const thirdParty = d.freightTerms === "third_party";
-  if (d.deliveryMethod !== "carrier") {
-    return thirdParty
-      ? [["Freight is billed to a third party, but no carrier takes it.", "Change one of them"]]
-      : [];
-  }
   return [
-    ...(d.haulier.trim() === ""
-      ? [["No carrier is named, so the BOL prints without one.", "Fill in Carrier"] as const]
-      : []),
-    ...(thirdParty && d.freightBillTo.trim() === ""
-      ? [
-          [
-            "Freight is billed to a third party, but the BOL doesn't say who.",
-            "Fill in Bill freight to",
-          ] as const,
-        ]
-      : []),
-  ];
+    thirdParty &&
+      !byCarrier &&
+      "Freight is billed to a third party, but no carrier takes it. Change one of them",
+    byCarrier &&
+      d.haulier.trim() === "" &&
+      "No carrier is named, so the BOL prints without one. Fill in Carrier",
+    byCarrier &&
+      thirdParty &&
+      d.freightBillTo.trim() === "" &&
+      "Freight is billed to a third party, but the BOL doesn't say who. Fill in Bill freight to",
+  ]
+    .filter((gap) => gap !== false)
+    .map((gap) => `${gap}${where && ` ${where}`}.`);
 };
-
-/** `where`: the screen that has those boxes, when this one doesn't. */
-export const carrierGaps = (d: CarrierFacts, where = ""): ReadonlyArray<string> =>
-  gapsOf(d).map(([gap, fix]) => `${gap} ${fix}${where && ` ${where}`}.`);
 
 /** Says what is missing before it is saved; it can be saved all the same. */
 export function CarrierGapsWarning({

@@ -1,6 +1,7 @@
 import {
   BUSINESS_TIME_ZONE,
   businessDate,
+  CallOff,
   type CreateStatusLinkInput,
   IsoDate,
   OrderStatusCallOff,
@@ -9,19 +10,18 @@ import {
   OrderStatusProof,
   OrderStatusShipment,
   OrderStatusView,
-  PositiveInt,
   ProofContentType,
   SalesOrderStatus,
   StatusLink,
   StatusLinkCreated,
   StatusLinkInvalid,
   type StatusLinkScope,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import { readBytes } from "../files/FileStorage.ts";
 import { addDays, type CalendarView, ProductionCalendar } from "../production/Calendar.ts";
@@ -32,28 +32,30 @@ import { actorId } from "../shared/Actor.ts";
 import { atOnce } from "../shared/atOnce.ts";
 import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 import { FREE_STOCK_READY } from "../shared/freeStock.ts";
-import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
-import { invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { jsonRows } from "../shared/JsonRows.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr, requireRecord } from "../shared/sqlParts.ts";
 import { LINE_STAGE_JOINS } from "../summaries/lineStageSql.ts";
 import { IS_DRIVERS_RECEIPT } from "../transport/DeliveryRecords.ts";
+import { LINK_OPENS, openLink } from "./openLink.ts";
 import { describeLine, latest, plannedReadyOn } from "./progress.ts";
 import { hashToken, isTokenShaped, newToken, TOKEN_HINT_LENGTH } from "./token.ts";
 
 /** Days of dated calendar rows read past the last planned day; further out, the week alone. */
 const LOOK_AHEAD = 240;
 
-/** The most orders a customer-wide link lists. */
 const MAX_ORDERS = 200;
 
-/** A link with its state and the names of who created and revoked it (`sl`). */
+const LINK_STATE = `
+  CASE WHEN sl.revoked_at IS NOT NULL THEN 'revoked'
+       WHEN sl.expires_on < current_date THEN 'expired' ELSE 'active' END`;
+
 const linkSelect = `
   SELECT sl.id, sl.customer_code AS "customerCode", sl.order_no AS "orderNo",
          coalesce(so.customer_po, '') AS "customerPo",
          sl.token_hint AS "tokenHint", sl.expires_on::text AS "expiresOn",
-         CASE WHEN sl.revoked_at IS NOT NULL THEN 'revoked'
-              WHEN sl.expires_on < current_date THEN 'expired'
-              ELSE 'active' END AS state,
+         ${LINK_STATE} AS state,
          sl.created_at AS "createdAt",
          coalesce(nullif(cu.name, ''), cu.email) AS "createdBy",
          sl.revoked_at AS "revokedAt",
@@ -67,7 +69,6 @@ const linkSelect = `
 
 const readLinks = rowsAs(StatusLink);
 const readOrderRef = rowsOf({ customerCode: Schema.String, status: SalesOrderStatus });
-const readCodes = rowsOf({ code: Schema.String });
 const readReplaceable = rowsOf({
   customerCode: Schema.String,
   orderNo: Schema.NullOr(Schema.Int),
@@ -77,12 +78,6 @@ const readReplaceable = rowsOf({
   orderStatus: Schema.NullOr(SalesOrderStatus),
 });
 const readIds = rowsOf({ id: Schema.Int });
-const readGrant = rowsOf({
-  customerCode: Schema.String,
-  orderNo: Schema.NullOr(Schema.Int),
-  allowRequests: Schema.Boolean,
-});
-
 const LineRow = Schema.Struct({
   lineNo: Schema.Int,
   description: Schema.String,
@@ -107,35 +102,26 @@ const LineRow = Schema.Struct({
   dueBackOn: Schema.NullOr(IsoDate),
   stockOnHand: Schema.Number,
   callOffs: Schema.Array(
-    Schema.Struct({
-      seq: PositiveInt,
-      dueOn: IsoDate,
-      quantity: Schema.Number,
-      reference: Schema.String,
-      despatchedQty: Schema.Number,
-    }),
+    Schema.Struct(
+      Struct.pick(CallOff.fields, ["seq", "dueOn", "quantity", "reference", "despatchedQty"]),
+    ),
   ),
   shipments: Schema.Array(OrderStatusShipment),
-});
-const OrderRow = Schema.Struct({
-  orderNo: Schema.Int,
-  customerPo: Schema.String,
-  orderDate: IsoDate,
-  status: SalesOrderStatus,
-  lines: Schema.Unknown,
 });
 const readProof = rowsOf({
   contentType: ProofContentType,
   storageKey: Schema.NullOr(Schema.String),
   content: Schema.NullOr(Schema.Uint8Array),
 });
-const readOrders = rowsAs(OrderRow);
-const decodeLines = decodeJsonRows(LineRow);
+const readOrders = rowsOf({
+  orderNo: Schema.Int,
+  customerPo: Schema.String,
+  orderDate: IsoDate,
+  status: SalesOrderStatus,
+  lines: Schema.Array(LineRow),
+});
 
-/**
- * Order line `l` (item `p` at version `v`, job `wo`) is goods we buy, not make: a bought-in
- * item, a product with no item of its own and no job, or one whose whole quantity a PO buys.
- */
+/** Goods we buy, not make: bought in, with no item and no job, or a PO buys the whole quantity. */
 const BOUGHT_IN = `(coalesce(v.bought_in, false)
   OR (p.spec_version_id IS NULL AND wo.wo_no IS NULL)
   OR EXISTS (SELECT 1 FROM purchase_order_lines bl JOIN purchase_orders bo ON bo.po_no = bl.po_no
@@ -146,15 +132,11 @@ const BOUGHT_IN = `(coalesce(v.bought_in, false)
 const TAKEN = "sd.outcome <> 'refused'";
 
 /**
- * Uploaded proof `sp` may be opened by the customer: staff said so, and it is not our driver's
- * own receipt, which has the photo and the driver's note.
+ * Staff said so, and it is not our driver's own receipt, which has the photo and the driver's note.
  */
 const SHOWN_SCAN = `sp.customer_may_see AND NOT (${IS_DRIVERS_RECEIPT("sp")})`;
 
-/**
- * The order-status page's query: each order's lines that are not cancelled, with what the
- * progress and ETA rules need. It selects nothing priced, no notes and no staff names.
- */
+/** Selects nothing priced, no notes and no staff names. */
 const linesJson = jsonRows(
   `SELECT l.line_no AS "lineNo",
           coalesce(nullif(l.description, ''), nullif(p.description, ''), '') AS description,
@@ -217,8 +199,6 @@ const linesJson = jsonRows(
   `x."lineNo"`,
 );
 
-const invalid = new StatusLinkInvalid();
-
 /** Order-status links: staff manage them; the token opens the customer's read-only page. */
 export class StatusLinkRepo extends Context.Service<StatusLinkRepo>()(
   "rl-one/status-links/StatusLinkRepo",
@@ -230,14 +210,12 @@ export class StatusLinkRepo extends Context.Service<StatusLinkRepo>()(
       const one = (id: number) =>
         sql`${sql.literal(linkSelect)} WHERE sl.id = ${id}`.pipe(
           readLinks,
-          Effect.map((rows) => rows[0]),
+          oneOr(notFound("StatusLink", id)),
         );
 
       const checkScope = (scope: StatusLinkScope) =>
         (scope.orderNo === undefined) === (scope.customerCode === undefined)
-          ? Effect.fail(
-              new ValidationFailed({ message: "Give either an order number or a customer code" }),
-            )
+          ? Effect.fail(invalid("Give either an order number or a customer code"))
           : Effect.void;
 
       /** A new link with a fresh token; the token is returned here and never stored. */
@@ -247,18 +225,20 @@ export class StatusLinkRepo extends Context.Service<StatusLinkRepo>()(
         readonly expiresOn: string | null;
         readonly allowRequests: boolean;
       }) {
-        const by = yield* actorId;
         const token = newToken();
-        const tokenHash = yield* hashToken(token);
         const [row] = yield* sql`
-          INSERT INTO status_links (token_hash, token_hint, customer_code, order_no, expires_on,
-                                    created_by, allow_requests)
-          VALUES (${tokenHash}, ${token.slice(0, TOKEN_HINT_LENGTH)}, ${link.customerCode},
-                  ${link.orderNo}, ${link.expiresOn}, ${by}, ${link.allowRequests})
+          INSERT INTO status_links ${sql.insert({
+            token_hash: yield* hashToken(token),
+            token_hint: token.slice(0, TOKEN_HINT_LENGTH),
+            customer_code: link.customerCode,
+            order_no: link.orderNo,
+            expires_on: link.expiresOn,
+            created_by: yield* actorId,
+            allow_requests: link.allowRequests,
+          })}
           RETURNING id
         `.pipe(readIds);
-        const created = yield* one(row!.id);
-        return new StatusLinkCreated({ link: created!, token });
+        return new StatusLinkCreated({ link: yield* Effect.orDie(one(row!.id)), token });
       });
 
       const list = Effect.fn("StatusLinkRepo.list")(function* (scope: StatusLinkScope) {
@@ -274,91 +254,60 @@ export class StatusLinkRepo extends Context.Service<StatusLinkRepo>()(
 
       const create = Effect.fn("StatusLinkRepo.create")(function* (input: CreateStatusLinkInput) {
         yield* checkScope(input);
-        if (input.expiresOn !== undefined && input.expiresOn < businessDate()) {
-          return yield* new ValidationFailed({ message: "The expiry date has passed" });
+        const { orderNo, expiresOn = null, allowRequests = false } = input;
+        if (expiresOn !== null && expiresOn < businessDate()) {
+          return yield* invalid("The expiry date has passed");
         }
-        if (input.allowRequests === true && input.orderNo !== undefined) {
-          return yield* new ValidationFailed({
-            message: "Only a customer's link can take quote and order requests",
-          });
+        if (allowRequests && orderNo !== undefined) {
+          return yield* invalid("Only a customer's link can take quote and order requests");
         }
-        let customerCode: string;
-        if (input.orderNo !== undefined) {
-          const [order] = yield* sql`
+        let customerCode: string = input.customerCode ?? "";
+        if (orderNo === undefined) {
+          yield* requireRecord(sql, "Customer", ["customers", "code"], customerCode);
+        } else {
+          const order = yield* sql`
             SELECT customer_code AS "customerCode", status FROM sales_orders
-            WHERE order_no = ${input.orderNo}
-          `.pipe(readOrderRef);
-          if (!order) {
-            return yield* notFound("SalesOrder", input.orderNo);
-          }
+            WHERE order_no = ${orderNo}
+          `.pipe(readOrderRef, oneOr(notFound("SalesOrder", orderNo)));
           if (order.status === "cancelled") {
-            return yield* invalidState("SalesOrder", input.orderNo, "the order is cancelled");
+            return yield* invalidState("SalesOrder", orderNo, "the order is cancelled");
           }
           customerCode = order.customerCode;
-        } else {
-          const [customer] = yield* sql`
-            SELECT code FROM customers WHERE code = ${input.customerCode!}
-          `.pipe(readCodes);
-          if (!customer) {
-            return yield* notFound("Customer", input.customerCode!);
-          }
-          customerCode = customer.code;
         }
-
-        return yield* insert({
-          customerCode,
-          orderNo: input.orderNo ?? null,
-          expiresOn: input.expiresOn ?? null,
-          allowRequests: input.allowRequests ?? false,
-        });
+        return yield* insert({ customerCode, orderNo: orderNo ?? null, expiresOn, allowRequests });
       });
 
-      /** Revokes an active link and creates its successor (same scope and expiry) together. */
       const replace = Effect.fn("StatusLinkRepo.replace")(function* (id: number) {
-        const by = yield* actorId;
-        return yield* Effect.gen(function* () {
-          // The old link is locked, so two people replacing it at once make one new link.
-          const [old] = yield* sql`
+        // The old link is locked, so two people replacing it at once make one new link.
+        const old = yield* sql`
             SELECT sl.customer_code AS "customerCode", sl.order_no AS "orderNo",
                    sl.expires_on::text AS "expiresOn", sl.allow_requests AS "allowRequests",
-                   CASE WHEN sl.revoked_at IS NOT NULL THEN 'revoked'
-                        WHEN sl.expires_on < current_date THEN 'expired'
-                        ELSE 'active' END AS state,
+                   ${sql.literal(LINK_STATE)} AS state,
                    so.status AS "orderStatus"
             FROM status_links sl
             LEFT JOIN sales_orders so ON so.order_no = sl.order_no
             WHERE sl.id = ${id}
             FOR UPDATE OF sl
-          `.pipe(readReplaceable);
-          if (!old) return yield* notFound("StatusLink", id);
-          if (old.state !== "active") {
-            return yield* invalidState("StatusLink", id, `link is already ${old.state}`);
-          }
-          if (old.orderStatus === "cancelled") {
-            return yield* invalidState("SalesOrder", old.orderNo, "order is cancelled");
-          }
-          yield* sql`
-            UPDATE status_links SET revoked_at = now(), revoked_by = ${by} WHERE id = ${id}
-          `.pipe(Effect.orDie);
-          return yield* insert(old);
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-      });
+          `.pipe(readReplaceable, oneOr(notFound("StatusLink", id)));
+        if (old.state !== "active") {
+          return yield* invalidState("StatusLink", id, `link is already ${old.state}`);
+        }
+        if (old.orderStatus === "cancelled") {
+          return yield* invalidState("SalesOrder", old.orderNo, "order is cancelled");
+        }
+        yield* sql`
+          UPDATE status_links SET revoked_at = now(), revoked_by = ${yield* actorId} WHERE id = ${id}
+        `.pipe(Effect.orDie);
+        return yield* insert(old);
+      }, atomic(sql));
 
       const revoke = Effect.fn("StatusLinkRepo.revoke")(function* (id: number) {
-        const by = yield* actorId;
         yield* sql`
-          UPDATE status_links SET revoked_at = now(), revoked_by = ${by}
+          UPDATE status_links SET revoked_at = now(), revoked_by = ${yield* actorId}
           WHERE id = ${id} AND revoked_at IS NULL
         `.pipe(Effect.orDie);
-        const link = yield* one(id);
-        if (!link) return yield* notFound("StatusLink", id);
-        return link;
+        return yield* one(id);
       });
-
-      /** The link still opens its page: neither revoked nor past its last day. */
-      const opens = sql.literal(
-        "revoked_at IS NULL AND (expires_on IS NULL OR expires_on >= current_date)",
-      );
 
       /** Counts one view of the link; nothing for a token that doesn't open a page. */
       const countView = Effect.fn("StatusLinkRepo.countView")(function* (token: string) {
@@ -366,24 +315,14 @@ export class StatusLinkRepo extends Context.Service<StatusLinkRepo>()(
         const tokenHash = yield* hashToken(token);
         yield* sql`
           UPDATE status_links SET last_viewed_at = now(), view_count = view_count + 1
-          WHERE token_hash = ${tokenHash} AND ${opens}
+          WHERE token_hash = ${tokenHash} AND ${sql.literal(LINK_OPENS)}
         `.pipe(Effect.orDie);
       });
 
-      /** What `token` opens, and the orders `so` it shows. */
       const grantOf = Effect.fn("StatusLinkRepo.grantOf")(function* (token: string) {
-        if (!isTokenShaped(token)) return yield* invalid;
-        const tokenHash = yield* hashToken(token);
-        // A revoked or expired link matches nothing, exactly like an unknown one.
-        const [grant] = yield* sql`
-          SELECT customer_code AS "customerCode", order_no AS "orderNo",
-                 allow_requests AS "allowRequests"
-          FROM status_links WHERE token_hash = ${tokenHash} AND ${opens}
-        `.pipe(readGrant);
-        if (!grant) return yield* invalid;
-
-        // Every order is also filtered by the link's customer, so a link can only ever read
-        // its own customer's orders.
+        const grant = yield* openLink(sql, token);
+        // Always filtered by the link's customer, so a link only ever reads its own customer's
+        // orders.
         const where =
           grant.orderNo !== null
             ? sql`so.customer_code = ${grant.customerCode} AND so.order_no = ${grant.orderNo}`
@@ -391,14 +330,12 @@ export class StatusLinkRepo extends Context.Service<StatusLinkRepo>()(
         return { grant, where };
       });
 
-      /** The customer's copy of a signed delivery on one of the link's orders. */
       const proof = Effect.fn("StatusLinkRepo.proof")(function* (
         token: string,
         despatchNo: number,
       ) {
         const { where } = yield* grantOf(token);
-        // Our driver's delivery comes first: the customer's copy of it, never the receipt kept
-        // for staff. A scan is only read when staff let the customer see it.
+        // Our driver's delivery first: the customer's copy, never the receipt kept for staff.
         const [file] = yield* sql`
           SELECT f."contentType", f."storageKey", f.content
           FROM (
@@ -422,7 +359,7 @@ export class StatusLinkRepo extends Context.Service<StatusLinkRepo>()(
         const data = file ? yield* readBytes(file) : undefined;
         return file && data
           ? new OrderStatusProof({ contentType: file.contentType, data })
-          : yield* invalid;
+          : yield* new StatusLinkInvalid();
       });
 
       /** The customer's page for `token`; one neutral error for any token that doesn't open it. */
@@ -439,36 +376,28 @@ export class StatusLinkRepo extends Context.Service<StatusLinkRepo>()(
         `.pipe(readOrders);
 
         const today = businessDate();
-        const decoded = [];
-        for (const row of rows) decoded.push({ ...row, lines: yield* decodeLines(row.lines) });
-
         // When each planned job should be ready, on its machine's working calendar.
-        const planned = decoded
+        const planned = rows
           .flatMap((row) => row.lines)
-          .flatMap((l) => (l.lastOp?.plannedOn ? [{ ...l.lastOp, day: l.lastOp.plannedOn }] : []));
-        const days = planned.map((op) => op.day).sort();
-        const first = days[0];
-        const last = days[days.length - 1];
+          .flatMap((l) => (l.lastOp?.plannedOn ? [{ ...l.lastOp, day: l.lastOp.plannedOn }] : []))
+          .sort((a, b) => (a.day < b.day ? -1 : 1));
+        const [first, last] = [planned[0], planned.at(-1)];
         const machines = [...new Set(planned.map((op) => op.machineCode))];
         const [view, { bufferDays }] = yield* atOnce([
-          first !== undefined && last !== undefined
-            ? calendar.view(machines, first, addDays(last, LOOK_AHEAD))
+          first && last
+            ? calendar.view(machines, first.day, addDays(last.day, LOOK_AHEAD))
             : Effect.succeed<CalendarView | null>(null),
           calendar.settings(),
         ]);
 
-        const orders: Array<OrderStatusOrder> = [];
-        for (const row of decoded) {
-          orders.push(
+        const orders = rows.map(
+          (row) =>
             new OrderStatusOrder({
-              orderNo: row.orderNo,
-              customerPo: row.customerPo,
-              orderDate: row.orderDate,
-              status: row.status,
+              ...row,
               lines: row.lines.map((l) => {
                 const op = l.lastOp;
                 const runOn =
-                  view !== null && op !== null && op.plannedOn !== null
+                  view && op?.plannedOn
                     ? plannedReadyOn(view, { ...op, plannedOn: op.plannedOn }, bufferDays)
                     : null;
                 const readyOn = latest(runOn, l.dueBackOn);
@@ -489,10 +418,9 @@ export class StatusLinkRepo extends Context.Service<StatusLinkRepo>()(
                 });
               }),
             }),
-          );
-        }
+        );
         // An order link whose order has gone (it can't be deleted today) opens nothing.
-        if (grant.orderNo !== null && orders.length === 0) return yield* invalid;
+        if (grant.orderNo !== null && orders.length === 0) return yield* new StatusLinkInvalid();
         return new OrderStatusView({
           scope: grant.orderNo !== null ? "order" : "customer",
           orders,

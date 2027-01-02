@@ -382,6 +382,29 @@
 }
 
 @layer components {
+  /*
+   * A cell's room beside its words (`DataTable`), some of which a table too wide for the page gives
+   * up ("Tables that fit", below). The cells say it themselves: a property of the whole table's
+   * would have the browser work out everything in it again.
+   */
+  .cell {
+    padding-inline: var(--row-px);
+  }
+  @media screen {
+    :where([data-fit-tight]) .cell {
+      padding-inline: 0.5rem;
+    }
+    :where(html[data-density="compact"] [data-fit-tight], [data-fit-asides="all"]) .cell {
+      padding-inline: 0.375rem;
+    }
+  }
+  .cell:first-child {
+    padding-left: var(--row-px-edge);
+  }
+  /* But not the one cell of a heading over some rows. */
+  .cell:last-child:not(:first-child) {
+    padding-right: var(--row-px-edge);
+  }
   /* TanStack Charts inherit `color` for text and read their categorical palette from these. */
   .ts-chart-host {
     color: var(--muted-foreground);
@@ -611,13 +634,9 @@
 [data-fit-tight] th {
   white-space: normal;
 }
-/* And its cells give up some of the room around their words first. */
+/* And its cells give up some of the room around their words first (`.cell`, above). */
 @media screen {
-  [data-fit-tight] {
-    --row-px: 0.5rem;
-  }
-  html[data-density="compact"] [data-fit-tight],
-  [data-fit-tight][data-fit-asides="all"] {
+  html[data-density="compact"] [data-fit-tight] .condensed {
     --row-px: 0.375rem;
   }
   /* A plain table (`ui/table.tsx`) sets its cells' room itself. */

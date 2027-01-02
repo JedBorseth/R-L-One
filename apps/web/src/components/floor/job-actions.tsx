@@ -28,8 +28,8 @@ const ReturnIssueDialog = openedLater(() =>
 );
 
 /**
- * Issue board when the machine's controls may open it too. The window stays here: it is still up when
- * the first of its boards is issued, and the controls no longer say that there is none.
+ * Issue board opened from the controls too. The window stays here: it is still up when the first
+ * board is issued, and the controls no longer say that there is none.
  */
 export interface IssueFromControls {
   readonly open: boolean;
@@ -38,11 +38,7 @@ export interface IssueFromControls {
   readonly buttonThere: boolean;
 }
 
-/**
- * Board in and stock out at the machine: issue the job's board, return what is left, book what came off to stock
- * and print its pallet labels, with the office's own dialogs at the tablet's sizes, so the floor
- * can finish a job.
- */
+/** Board in and stock out at the machine, with the office's own dialogs at the tablet's sizes. */
 export function FloorJobActions({
   woNo,
   kitJob = false,
@@ -179,10 +175,7 @@ function Actions({
   );
 }
 
-/**
- * Board left over goes back to stock, onto the pallet it came off, with the office's own dialog.
- * A job issued board more than once asks which issue first.
- */
+/** Board left over goes back onto its pallet. A job issued board more than once asks which. */
 function ReturnBoard({
   job,
   issues,

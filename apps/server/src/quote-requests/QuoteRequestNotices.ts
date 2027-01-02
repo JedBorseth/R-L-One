@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import {
   excerptOf,
   type NewNotification,
@@ -12,7 +13,7 @@ import {
 import { activeWith, canOpen, type StaffRow, staffWhere } from "../notifications/recipients.ts";
 import { dayName } from "../notifications/TaskNotices.ts";
 import { runAfterCommit } from "../shared/afterCommit.ts";
-import { rowsOf } from "../shared/rows.ts";
+import { rowAs, rowsOf } from "../shared/rows.ts";
 
 /** Where a request stands, from its quotes (domain QuoteRequest.ts); `r` is `quote_requests`. */
 export const QUOTE_REQUEST_STATUS = `(CASE
@@ -22,8 +23,7 @@ export const QUOTE_REQUEST_STATUS = `(CASE
     THEN 'quoting'
   ELSE 'quoted' END)`;
 
-/** What a notice needs to know of a request. */
-const NoticeRequest = Schema.Struct({
+const readRequests = rowsOf({
   requestNo: Schema.Int,
   title: Schema.String,
   company: Schema.String,
@@ -31,8 +31,10 @@ const NoticeRequest = Schema.Struct({
   assignedTo: Schema.NullOr(Schema.String),
   createdBy: Schema.NullOr(Schema.String),
 });
-const decodeRequests = Schema.decodeUnknownEffect(Schema.Array(NoticeRequest));
-const readDay = rowsOf({ day: Schema.String });
+const NOTICE_FIELDS = `
+  r.id AS "requestNo", r.title, coalesce(c.name, r.company) AS company, r.due_on::text AS "dueOn",
+  r.assigned_to AS "assignedTo", r.created_by AS "createdBy"`;
+const readDay = rowAs(Schema.Struct({ day: Schema.String }));
 
 const pathOf = (requestNo: number) => `/quote-requests/${requestNo}`;
 
@@ -48,11 +50,7 @@ const recordOf = (request: Pick<QuoteRequest, "requestNo" | "company">) => ({
 const wanted = (request: Pick<QuoteRequest, "title" | "dueOn">) =>
   `${request.title}${request.dueOn === null ? "" : `, due ${dateText(request.dueOn)}`}`;
 
-/**
- * Quote requests on the bell (docs/notifications.md, "Quote requests"): whoever is given one, or
- * everyone who quotes while nobody has it, hears of it; whoever logged it hears that it was
- * quoted or closed; and each working morning, whoever is to price it hears that it is due.
- */
+/** Quote requests on the bell (docs/notifications.md, "Quote requests"). */
 export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
   "rl-one/quote-requests/QuoteRequestNotices",
   {
@@ -60,13 +58,17 @@ export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
       const sql = yield* SqlClient.SqlClient;
       const notifications = yield* NotificationRepo;
 
+      const openers = (where: Statement.Fragment) =>
+        staffWhere(sql, where).pipe(
+          Effect.map((staff) => staff.filter((person) => canOpen("quoteRequest", person))),
+        );
+
       const withRole = (roles: ReadonlyArray<string>) =>
-        staffWhere(
-          sql,
+        openers(
           sql`EXISTS (SELECT 1 FROM staff_roles sr
                       WHERE sr.user_id = u.id AND sr.role IN ${sql.in(roles)})
               AND ${sql.literal(activeWith("estimating.edit"))}`,
-        ).pipe(Effect.map((staff) => staff.filter((person) => canOpen("quoteRequest", person))));
+        );
 
       /** Everyone in Quoting; while that is nobody, the managers and admins. */
       const quoters = Effect.gen(function* () {
@@ -75,12 +77,29 @@ export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
       });
 
       /** The assignee's active account, if they have one that opens requests. */
-      const holding = (email: string) =>
-        staffWhere(sql, sql`lower(u.email) = ${email}`).pipe(
-          Effect.map((staff) => staff.filter((person) => canOpen("quoteRequest", person))),
-        );
+      const holding = (email: string) => openers(sql`lower(u.email) = ${email}`);
 
-      /** Takes back the notices of a request that nobody has read. */
+      const tell = Effect.fnUntraced(function* (
+        people: ReadonlyArray<StaffRow>,
+        kind: NewNotification["kind"],
+        request: Pick<QuoteRequest, "requestNo" | "company">,
+        what: string,
+      ) {
+        const user = yield* CurrentUser;
+        yield* notifications.notify(
+          people
+            .filter((person) => person.id !== user.id)
+            .map((person) => ({
+              ...recordOf(request),
+              userId: person.id,
+              kind,
+              actorId: user.id,
+              actorName: user.name || user.email,
+              excerpt: excerptOf(what),
+            })),
+        );
+      });
+
       const takeBack = (requestNo: number) =>
         sql`
           DELETE FROM notifications
@@ -88,71 +107,27 @@ export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
             AND read_at IS NULL
         `.pipe(Effect.orDie);
 
-      /**
-       * Tells whoever has the request now, or the Quoting staff when nobody does, unless that is
-       * the signed-in user. Takes back what others have not read yet. Joins the transaction.
-       */
+      /** Joins the transaction. Takes back what others have not read yet. */
       const waiting = Effect.fn("QuoteRequestNotices.waiting")(function* (request: QuoteRequest) {
-        const user = yield* CurrentUser;
         yield* takeBack(request.requestNo);
         const { assignedTo } = request;
-        const people = assignedTo === null ? yield* quoters : yield* holding(assignedTo);
-        yield* notifications.notify(
-          people
-            .filter((person) => person.id !== user.id)
-            .map(
-              (person): NewNotification => ({
-                ...recordOf(request),
-                userId: person.id,
-                kind: assignedTo === null ? "request" : "assigned",
-                actorId: user.id,
-                actorName: user.name || user.email,
-                excerpt: excerptOf(
-                  assignedTo === null ? `Nobody has it yet: ${wanted(request)}` : wanted(request),
-                ),
-              }),
-            ),
-        );
+        yield* assignedTo === null
+          ? tell(yield* quoters, "request", request, `Nobody has it yet: ${wanted(request)}`)
+          : tell(yield* holding(assignedTo), "assigned", request, wanted(request));
       });
 
-      const load = (requestNo: number) =>
-        sql`
-          SELECT r.id AS "requestNo", r.title, coalesce(c.name, r.company) AS company,
-                 r.due_on::text AS "dueOn", r.assigned_to AS "assignedTo",
-                 r.created_by AS "createdBy"
-          FROM quote_requests r LEFT JOIN customers c ON c.code = r.customer_code
-          WHERE r.id = ${requestNo}
-        `.pipe(
-          Effect.flatMap(decodeRequests),
-          Effect.map((rows) => rows[0]),
-          Effect.orDie,
-        );
-
-      /** Tells whoever logged the request what became of it, unless they did it themselves. */
       const tellAsker = Effect.fnUntraced(function* (requestNo: number, what: string) {
         const user = yield* CurrentUser;
-        const request = yield* load(requestNo);
-        if (request === undefined) return;
-        const { createdBy } = request;
-        if (createdBy === null || createdBy === user.id) return;
-        const staff = yield* staffWhere(sql, sql`u.id = ${createdBy}`);
-        yield* notifications.notify(
-          staff
-            .filter((person) => canOpen("quoteRequest", person))
-            .map(
-              (person): NewNotification => ({
-                ...recordOf(request),
-                userId: person.id,
-                kind: "request",
-                actorId: user.id,
-                actorName: user.name || user.email,
-                excerpt: excerptOf(what),
-              }),
-            ),
-        );
+        const [request] = yield* sql`
+          SELECT ${sql.literal(NOTICE_FIELDS)}
+          FROM quote_requests r LEFT JOIN customers c ON c.code = r.customer_code
+          WHERE r.id = ${requestNo}
+        `.pipe(readRequests);
+        const createdBy = request?.createdBy ?? null;
+        if (request === undefined || createdBy === null || createdBy === user.id) return;
+        yield* tell(yield* openers(sql`u.id = ${createdBy}`), "request", request, what);
       });
 
-      /** Tells whoever logged the request that a colleague closed it. */
       const closed = Effect.fn("QuoteRequestNotices.closed")(function* (request: QuoteRequest) {
         const user = yield* CurrentUser;
         yield* takeBack(request.requestNo);
@@ -170,7 +145,6 @@ export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
             AND n.kind IN ('request', 'due') AND n.user_id IS DISTINCT FROM r.created_by
         `.pipe(Effect.asVoid, Effect.orDie);
 
-      /** Tells whoever logged the request that a colleague sent quote `reference` for it. */
       const quoted = Effect.fn("QuoteRequestNotices.quoted")(function* (
         requestNo: number,
         reference: string,
@@ -180,20 +154,16 @@ export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
         yield* tellAsker(requestNo, `Quoted: ${user.name || user.email} sent quote ${reference}`);
       });
 
-      /**
-       * Reminds whoever is to price each request due by `today` (the business day, by default)
-       * that has no reminder yet: its estimator, or the Quoting staff. Each due date is reminded
-       * once; moving a request to another day reminds again.
-       */
+      /** Each due date is reminded once; moving a request to another day reminds again. */
       const remindDue = Effect.fn("QuoteRequestNotices.remindDue")(
         function* (today: string | undefined) {
-          const [{ day }] = (yield* sql`
+          const { day } = yield* sql`
             SELECT ${
               today === undefined
                 ? sql`(now() AT TIME ZONE ${BUSINESS_TIME_ZONE})::date`
                 : sql`${today}::date`
             }::text AS day
-          `.pipe(readDay)) as [{ day: string }];
+          `.pipe(readDay);
           // Claimed first, so a second run (or a retried one) never reminds again.
           const due = yield* sql`
             WITH claimed AS (
@@ -202,18 +172,15 @@ export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
                 AND ${sql.literal(QUOTE_REQUEST_STATUS)} IN ('new', 'quoting')
               RETURNING r.*
             )
-            SELECT r.id AS "requestNo", r.title, coalesce(c.name, r.company) AS company,
-                   r.due_on::text AS "dueOn", r.assigned_to AS "assignedTo",
-                   r.created_by AS "createdBy"
+            SELECT ${sql.literal(NOTICE_FIELDS)}
             FROM claimed r LEFT JOIN customers c ON c.code = r.customer_code
             ORDER BY r.due_on, r.id
-          `.pipe(Effect.flatMap(decodeRequests), Effect.orDie);
+          `.pipe(readRequests);
           if (due.length === 0) return { reminded: 0 };
           const everyone = yield* quoters;
           const reminders: Array<NewNotification> = [];
           for (const request of due) {
-            const holders: ReadonlyArray<StaffRow> =
-              request.assignedTo === null ? [] : yield* holding(request.assignedTo);
+            const holders = request.assignedTo ? yield* holding(request.assignedTo) : [];
             for (const person of holders.length > 0 ? holders : everyone) {
               reminders.push({
                 ...recordOf(request),

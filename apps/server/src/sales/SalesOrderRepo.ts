@@ -1,48 +1,25 @@
 import {
-  type AddOrderLineInput,
   businessDate,
-  type CancelLineBoardPo,
-  type CancelLineBoughtInPo,
-  type CancelLineMadeStock,
-  type CancelSalesOrderInput,
-  type ChangeOrderCustomerInput,
-  type ChangeOrderLineItemInput,
-  type CreateOrderFromSpecInput,
-  type DecideOrderLinePriceChangeInput,
   dateText,
   type EnterSalesOrderInput,
   Forbidden,
-  IsoDate,
   type ItemChangePrice,
   ItemNo,
   itemNumber,
-  type ListOrderLinesInput,
-  type ListOrdersWithPoInput,
-  type ListOutdatedOrderLinesInput,
-  type ListSalesOrdersInput,
   OrderLineItemChanged,
   OrderLineItemChangePreview,
-  OrderLinePriceChange,
-  OrderLinePriceCut,
-  OrderPrepayment,
   OrderWithPo,
   OutdatedOrderLine,
-  type PageSalesOrdersInput,
-  type PreviewOrderLineItemChangeInput,
-  type RecordOrderPaymentPayload,
-  type RollBackOrderLinePricesInput,
+  PriceSource,
   roundLinePrice,
   SalesOrder,
   SalesOrderCharge,
   SalesOrderLine,
-  SalesOrderLineAmendment,
   SalesOrderLineCreated,
+  type SalesOrderRpcs,
   SalesOrderSummary,
   type SalesOrderType,
-  type SetOrderChargesInput,
   type salesOrderSorts,
-  type UpdateOrderLineInput,
-  type UpdateSalesOrderInput,
 } from "@rl-one/domain";
 import { LINE_INSTRUCTION_LABELS } from "@rl-one/domain/literals";
 import * as Context from "effect/Context";
@@ -50,6 +27,7 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { containsPattern, customerMatches } from "../customers/sqlHelpers.ts";
@@ -61,48 +39,83 @@ import { settleMadeStock } from "../production/madeStock.ts";
 import { requireNoTimer } from "../production/runningTimers.ts";
 import { unbilledToolingOf } from "../quoting/paidTooling.ts";
 import { actorId } from "../shared/Actor.ts";
-import { atOnce } from "../shared/atOnce.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { CONTACT_NAME } from "../shared/contactName.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { HOUSE_SPEC, isHouseAccount } from "../shared/houseAccount.ts";
-import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
-import { OUTSTANDING_VALUE } from "../shared/LineValue.ts";
+import { jsonRows } from "../shared/JsonRows.ts";
+import { LINE_VALUE, OUTSTANDING_VALUE } from "../shared/LineValue.ts";
 import { ADDRESS_COUNTRY, LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import { keysetPage, type SortKey, wordKeys } from "../shared/Paging.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { given, oneOr, onlyGiven } from "../shared/sqlParts.ts";
 import { ORDER_STAGE } from "../summaries/orderStageSql.ts";
 import { orderUndelivered } from "../transport/deliveryProblems.ts";
 import { ACK_CHANGED } from "./ackChanged.ts";
 import { closeLineJob } from "./closeLineJob.ts";
 import {
+  currencyOf,
   isForeign,
-  orderCurrency,
   palletChargeIn,
   type SaleCurrency,
   saleCurrencyFor,
 } from "./currency.ts";
 import { DATE_MOVE_JSON } from "./dateMoves.ts";
 import { nextDueOn } from "./deliveries.ts";
+import { LINE_FROM } from "./lineRest.ts";
+import {
+  currencyFields,
+  insertCharge,
+  minimumColumns,
+  NOT_ROLLED_BACK,
+  ORDER_CURRENCY,
+  PRICED_COLUMNS,
+  type PricedLine,
+  priceColumns,
+  pricedFields,
+  recordAmendment,
+  touchOrder,
+} from "./lineSaves.ts";
 import { cancelBoughtInLines, linkedPurchaseLines } from "./linkedPurchases.ts";
 import { OrderLineAmendments, repriceNote } from "./OrderLineAmendments.ts";
 import { OrderPriceCuts } from "./OrderPriceCuts.ts";
-import { type LinePricing, OrderPricing, type PriceOnFile } from "./OrderPricing.ts";
+import {
+  type LinePricing,
+  manualPrice,
+  OrderPricing,
+  type PriceOnFile,
+  type PriceQuery,
+} from "./OrderPricing.ts";
 import { ORDER_QUOTES } from "./orderQuotes.ts";
 import { orderTaken } from "./orderTaken.ts";
 import { PART_PAID, PREPAYMENT_DUE, PREPAYMENT_JSON } from "./prepayment.ts";
 import { asPieceUnit, typedLinePrice } from "./priceUnits.ts";
 
-/**
- * Value of a sales order line `l`: the same `priced_value` rule the invoice uses, so a lot
- * price is a fixed sum on both (docs/departures.md, "Lot prices").
- */
-const LINE_VALUE = `round(priced_value(l.quantity, l.price, l.price_unit_code), 2)`;
+type Sent = Payloads<typeof SalesOrderRpcs>;
+
+const STAFF_NAME = (id: string) =>
+  `(SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u WHERE u.id = ${id})`;
+
+const INCREASE_NAME = (id: string) =>
+  `(SELECT pi.name FROM price_increases pi WHERE pi.id = ${id})`;
+
+const JOB_NO = "(SELECT w.wo_no FROM works_orders w WHERE w.sales_order_line_id = l.id)";
+
+const SHIPPED = `(l.despatched_qty > 0 OR EXISTS (
+  SELECT 1 FROM despatch_lines dl
+  JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
+  WHERE dl.sales_order_line_id = l.id AND d.status <> 'cancelled'))`;
+
+const SAMPLE_APPROVED = (versionId: string) => `EXISTS (
+  SELECT 1 FROM spec_versions sv
+  JOIN spec_samples sa ON sa.spec_id = sv.spec_id AND sa.version_no = sv.version_no
+  WHERE sv.id = ${versionId} AND sa.status = 'approved')`;
 
 /** An open line `l` at a price somebody typed rather than one on file. */
 const TYPED_PRICE = (l: string) => `(${l}.status = 'open' AND ${l}.price_source = 'manual')`;
@@ -110,10 +123,7 @@ const TYPED_PRICE = (l: string) => `(${l}.status = 'open' AND ${l}.price_source 
 /** When a line `l` is next due: an open line's next unshipped call-off, else its due date. */
 const NEXT_DUE = `(CASE WHEN l.status = 'open' THEN ${nextDueOn("l")} ELSE l.due_on END)`;
 
-/**
- * The trip an open line `l` with something left to ship is planned on (docs/transport.md,
- * "Planned order lines"); a line despatched in full has dropped off it.
- */
+/** The trip an open line `l` is planned on; one despatched in full has dropped off it. */
 const PLANNED_TRIP = `(
   SELECT json_build_object('tripNo', tr.trip_no, 'tripDate', tr.trip_date::text,
                            'status', tr.status)
@@ -128,7 +138,6 @@ const OWN_SHIP_TO = `
                               'name', coalesce(nullif(sa.short_name, ''), sa.name, ''))
      FROM (SELECT 1) one LEFT JOIN delivery_addresses sa ON sa.id = l.delivery_address_id) END`;
 
-/** The country line `l` of order `so` ships to: its ship-to's, else the account's. */
 const SHIP_TO_COUNTRY = `
   coalesce((SELECT ${ADDRESS_COUNTRY("sa")} FROM delivery_addresses sa WHERE sa.id = ${LINE_SHIP_TO("l")}),
            (SELECT ${ADDRESS_COUNTRY("sc")} FROM customers sc WHERE sc.code = so.customer_code))`;
@@ -142,7 +151,7 @@ const LINE_COLUMNS = `
   l.quantity::float8 AS quantity, so.currency_code AS "currencyCode",
   so.exchange_rate::float8 AS "exchangeRate", l.price::float8 AS price,
   l.price_unit_code AS "priceUnitCode", l.cost_price::float8 AS "costPrice",
-  ${LINE_VALUE}::float8 AS "lineValue",
+  ${LINE_VALUE()}::float8 AS "lineValue",
   (CASE WHEN l.status = 'open' THEN round(${OUTSTANDING_VALUE()}, 2) ELSE 0 END)::float8
     AS "outstandingValue", l.due_on::text AS "dueOn", l.plan_on::text AS "planOn",
   ${NEXT_DUE}::text AS "nextDueOn",
@@ -154,31 +163,25 @@ const LINE_COLUMNS = `
         THEN greatest(${BILLED_AHEAD_LEFT("l.id")}, 0) ELSE 0 END)::float8 AS "billedAheadQty",
   (CASE WHEN l.status = 'open' THEN greatest(l.quantity - l.despatched_qty, 0) ELSE 0 END)::float8
     AS "outstandingQty",
-  l.status, (SELECT w.wo_no FROM works_orders w WHERE w.sales_order_line_id = l.id)
-    AS "worksOrderNo",
+  l.status, ${JOB_NO} AS "worksOrderNo",
   ${PLANNED_TRIP} AS "plannedTrip",
   l.price_source AS "priceSource", l.price_increase_id AS "priceIncreaseId",
-  (SELECT pi.name FROM price_increases pi WHERE pi.id = l.price_increase_id) AS "priceIncreaseName",
+  ${INCREASE_NAME("l.price_increase_id")} AS "priceIncreaseName",
   l.pre_increase_price::float8 AS "preIncreasePrice",
   l.rolled_back_at AS "rolledBackAt",
-  (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u WHERE u.id = l.rolled_back_by)
-    AS "rolledBackBy",
+  ${STAFF_NAME("l.rolled_back_by")} AS "rolledBackBy",
   l.rollback_reason AS "rollbackReason",
-  (SELECT pi.name FROM price_increases pi WHERE pi.id = l.rolled_back_increase_id)
-    AS "rolledBackIncreaseName",
+  ${INCREASE_NAME("l.rolled_back_increase_id")} AS "rolledBackIncreaseName",
   l.rolled_back_from::float8 AS "rolledBackFrom",
   l.below_min_order_value::float8 AS "belowMinOrderValue",
   l.exact_qty AS "exactQty", l.disposable_pallets AS "disposablePallets",
   l.v_on_flats AS "vOnFlats", l.rush, ${DATE_MOVE_JSON("l")} AS "dateMove",
-  (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u WHERE u.id = l.below_min_accepted_by)
-    AS "belowMinAcceptedBy",
+  ${STAFF_NAME("l.below_min_accepted_by")} AS "belowMinAcceptedBy",
   l.pallet_price::float8 AS "palletPrice", nullif(v.pallet_qty, 0) AS "palletQty",
   l.created_at AS "createdAt", item_flag_ids(s.id) AS "flagIds"`;
 
 /**
- * A line `l` (of spec `s`) that a converted quote placed: its order was raised by converting a
- * quote for the spec, or the quote was converted without an order and this is the spec's first
- * order line.
+ * A line `l` (of spec `s`) a converted quote placed, or the spec's first when it raised no order.
  */
 const CONVERTED_QUOTE = `EXISTS (
   SELECT 1 FROM quotes q
@@ -190,31 +193,27 @@ const CONVERTED_QUOTE = `EXISTS (
                          JOIN spec_versions fv ON fv.id = fp.spec_version_id
                          WHERE fv.spec_id = s.id))))`;
 
-const LINE_FROM = `
-  sales_order_lines l
-  JOIN sales_orders so ON so.order_no = l.order_no
-  JOIN parts p ON p.id = l.part_id
-  LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-  LEFT JOIN specs s ON s.id = v.spec_id`;
-
-const decodeLines = Schema.decodeUnknownEffect(Schema.Array(SalesOrderLine));
+const readLines = rowsAs(SalesOrderLine);
 const readSummaries = rowsAs(SalesOrderSummary);
 const readCharges = rowsAs(SalesOrderCharge);
-const readOpenFlag = rowsOf({ open: Schema.Boolean });
 const decodeOrder = Schema.decodeUnknownEffect(SalesOrder);
-const decodeJsonLines = decodeJsonRows(SalesOrderLine);
-const decodeJsonPrepayment = Schema.decodeUnknownEffect(
-  Schema.NullOr(Schema.toCodecJson(OrderPrepayment)),
+/** An order's JSON columns: its timestamps come as text. */
+const decodeJson = Schema.decodeUnknownEffect(
+  Schema.toCodecJson(
+    Schema.Struct(
+      Struct.pick(SalesOrder.fields, [
+        "lines",
+        "charges",
+        "amendments",
+        "priceChanges",
+        "priceCuts",
+        "prepayment",
+      ]),
+    ),
+  ),
 );
-const decodeJsonCharges = decodeJsonRows(SalesOrderCharge);
-const decodeJsonAmendments = decodeJsonRows(SalesOrderLineAmendment);
-const decodeJsonPriceChanges = decodeJsonRows(OrderLinePriceChange);
-const decodeJsonPriceCuts = decodeJsonRows(OrderLinePriceCut);
 
-/**
- * The price per pallet of item version `v` on order `so`, as `palletChargeIn` works it out: the
- * standard US$ one, else the item's in the order's currency at its rate.
- */
+/** The SQL of `palletChargeIn`: the price per pallet of version `v` on order `so`. */
 const PALLET_PRICE_IN = (v: string, so: string) => `
   CASE WHEN ${so}.currency_code = 'USD' AND ${v}.pallet_price > 0
             AND (SELECT jsonb_typeof(qs.value -> 'usdPalletPrice') = 'number'
@@ -224,7 +223,6 @@ const PALLET_PRICE_IN = (v: string, so: string) => `
        WHEN ${so}.currency_code <> 'CAD' AND ${so}.exchange_rate > 0
        THEN round(${v}.pallet_price / ${so}.exchange_rate, 2) ELSE ${v}.pallet_price END`;
 
-/** An order's new item prices awaiting approval, for `sales_orders h`, oldest first. */
 const PRICE_CHANGES = jsonRows(
   `SELECT pc.id, pc.sales_order_line_id AS "lineId", l.line_no AS "lineNo",
           pc.from_part_no AS "fromPartNo", tp.part_no AS "toPartNo",
@@ -235,8 +233,7 @@ const PRICE_CHANGES = jsonRows(
           CASE WHEN pc.kind = 'cut' THEN l.pallet_price::float8
                ELSE (${PALLET_PRICE_IN("tv", "h")})::float8 END AS "newPalletPrice",
           pc.requested_at AS "requestedAt",
-          (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u
-           WHERE u.id = pc.requested_by) AS "requestedBy"
+          ${STAFF_NAME("pc.requested_by")} AS "requestedBy"
    FROM order_line_price_changes pc
    JOIN sales_order_lines l ON l.id = pc.sales_order_line_id
    JOIN parts tp ON tp.id = pc.to_part_id
@@ -246,19 +243,13 @@ const PRICE_CHANGES = jsonRows(
   "x.id",
 );
 
-/**
- * The last price cut decided on each of an order's lines, for `sales_orders h`: one refused, or
- * one whose price the line is still at.
- */
+/** The last price cut decided on each line: one refused, or the price it is still at. */
 const PRICE_CUTS = jsonRows(
   `SELECT DISTINCT ON (l.id) pc.id, l.id AS "lineId", l.line_no AS "lineNo",
           pc.from_part_no AS "partNo", l.price_unit_code AS "priceUnitCode",
           pc.old_price::float8 AS "fromPrice", pc.new_price::float8 AS price, pc.reason,
           pc.status, pc.requested_at AS at,
-          (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u
-           WHERE u.id = pc.requested_by) AS by,
-          (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u
-           WHERE u.id = pc.decided_by) AS "decidedBy"
+          ${STAFF_NAME("pc.requested_by")} AS by, ${STAFF_NAME("pc.decided_by")} AS "decidedBy"
    FROM order_line_price_changes pc
    JOIN sales_order_lines l ON l.id = pc.sales_order_line_id
    WHERE l.order_no = h.order_no AND l.status <> 'cancelled' AND pc.kind = 'cut'
@@ -269,7 +260,6 @@ const PRICE_CUTS = jsonRows(
   'x."lineNo"',
 );
 
-/** An order's line amendments, for `sales_orders h`, newest first. */
 const AMENDMENTS = jsonRows(
   `SELECT a.id, a.sales_order_line_id AS "lineId", l.line_no AS "lineNo",
           a.amended_at AS "amendedAt",
@@ -299,7 +289,7 @@ const AMENDMENTS = jsonRows(
    WHERE l.order_no = h.order_no`,
   `x."amendedAt" DESC, x.id DESC`,
 );
-/** An order's invoices not issued yet, for `sales_orders h`, by its lines or their header. */
+/** Invoices not issued yet, by the order's lines or their header. */
 const PENDING_INVOICES = `
   coalesce((SELECT json_agg(i.invoice_no ORDER BY i.invoice_no) FROM invoices i
             WHERE i.status = 'pending' AND i.type <> 'credit_note'
@@ -309,50 +299,44 @@ const PENDING_INVOICES = `
                            JOIN invoice_lines il ON il.sales_order_line_id = sl.id
                            WHERE sl.order_no = h.order_no)), '[]'::json)`;
 
-const readOrdersWithPo = rowsAs(OrderWithPo);
-
-/** An order's lines as `changeCustomer` checks and re-prices them. */
 const readMovingLines = rowsOf({
-  id: Schema.Int,
+  ...pricedFields,
   lineNo: Schema.Int,
   status: Schema.String,
-  partId: Schema.Int,
   partNo: Schema.String,
-  specVersionId: Schema.NullOr(Schema.Int),
   owner: Schema.NullOr(Schema.String),
   house: Schema.Boolean,
-  quantity: Schema.Number,
-  dueOn: Schema.String,
-  price: Schema.Number,
   priceSource: Schema.NullOr(Schema.String),
-  priceUnitCode: Schema.String,
-  costPrice: Schema.Number,
   woNo: Schema.NullOr(Schema.Int),
   shipped: Schema.Boolean,
   drafted: Schema.Boolean,
 });
 const readRedatedLines = rowsOf({
-  id: Schema.Int,
-  partId: Schema.Int,
-  specVersionId: Schema.NullOr(Schema.Int),
-  quantity: Schema.Number,
-  dueOn: Schema.String,
-  price: Schema.Number,
-  priceUnitCode: Schema.String,
-  costPrice: Schema.Number,
+  ...pricedFields,
   deliveryAddressId: Schema.NullOr(Schema.Int),
   woNo: Schema.NullOr(Schema.Int),
 });
-const decodeCreated = Schema.decodeUnknownEffect(SalesOrderLineCreated);
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const decodeNumbers = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ value: Schema.NullOr(Schema.Number) })),
+const readSwappedLine = rowAs(
+  Schema.Struct({
+    ...pricedFields,
+    ...currencyFields,
+    partNo: Schema.String,
+    partDescription: Schema.String,
+    description: Schema.String,
+    orderType: Schema.String,
+    customerCode: Schema.String,
+    palletPrice: Schema.NullOr(Schema.Number),
+    unitPer: Schema.Number,
+    orderDate: Schema.String,
+    deliveryAddressId: Schema.NullOr(Schema.Int),
+    sampleApproved: Schema.Boolean,
+  }),
 );
-const decodeTexts = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ value: Schema.String })),
-);
+const readIds = rowsOf({ id: Schema.Int });
+const readNumber = rowAs(Schema.Struct({ value: Schema.Number }));
+const readFlag = rowAs(Schema.Struct({ value: Schema.Boolean }));
 
-const RollbackLockRow = Schema.Struct({
+const readRollbackLocks = rowsOf({
   id: Schema.Int,
   orderNo: Schema.Int,
   lineNo: Schema.Int,
@@ -360,7 +344,6 @@ const RollbackLockRow = Schema.Struct({
   priceIncreaseId: Schema.NullOr(Schema.Int),
   preIncreasePrice: Schema.NullOr(Schema.Number),
 });
-const readRollbackLocks = rowsAs(RollbackLockRow);
 
 const SpecVersionRow = Schema.Struct({
   specVersionId: Schema.Int,
@@ -371,29 +354,19 @@ const SpecVersionRow = Schema.Struct({
   description: Schema.String,
   boughtIn: Schema.Boolean,
   priceUnitCode: Schema.String,
+  /** In Canadian dollars. */
+  palletPrice: Schema.NullOr(Schema.Number),
   deliveryAddressId: Schema.NullOr(Schema.Int),
   customerRef: Schema.String,
   archived: Schema.Boolean,
   /** The spec's customer is the house account: a stock item any customer may order. */
   house: Schema.Boolean,
 });
+type SpecVersion = typeof SpecVersionRow.Type;
 const readSpecVersions = rowsAs(SpecVersionRow);
 
 const readOutdated = rowsOf({
-  lineId: Schema.Int,
-  orderNo: Schema.Int,
-  lineNo: Schema.Int,
-  customerCode: Schema.String,
-  customerName: Schema.String,
-  partNo: Schema.String,
-  specNo: ItemNo,
-  versionNo: Schema.Int,
-  currencyCode: Schema.String,
-  exchangeRate: Schema.NullOr(Schema.Number),
-  latestVersionNo: Schema.Int,
-  outstandingQty: Schema.Number,
-  dueOn: IsoDate,
-  woNo: Schema.NullOr(Schema.Int),
+  ...Struct.omit(OutdatedOrderLine.fields, ["latestPartNo", "lockedReason"]),
   jobStatus: Schema.NullOr(Schema.String),
   despatchedQty: Schema.Number,
   boughtIn: Schema.Boolean,
@@ -402,36 +375,27 @@ const readOutdated = rowsOf({
 });
 
 const readPriceChangeLocks = rowsOf({
-  id: Schema.Int,
+  ...pricedFields,
+  ...currencyFields,
+  changeId: Schema.Int,
   status: Schema.String,
   kind: Schema.Literals(["item", "cut"]),
   reason: Schema.String,
   requestedBy: Schema.NullOr(Schema.String),
-  priceUnitCode: Schema.String,
-  currencyCode: Schema.String,
-  exchangeRate: Schema.NullOr(Schema.Number),
-  specVersionId: Schema.NullOr(Schema.Int),
-  lineId: Schema.Int,
   toPartId: Schema.Int,
   toPartNo: Schema.String,
   fromPartNo: Schema.String,
   newPrice: Schema.Number,
   newPalletPrice: Schema.NullOr(Schema.Number),
-  priceSource: Schema.String,
+  priceSource: PriceSource,
   priceIncreaseId: Schema.NullOr(Schema.Int),
   preIncreasePrice: Schema.NullOr(Schema.Number),
   orderNo: Schema.Int,
   lineNo: Schema.Int,
   lineStatus: Schema.String,
-  linePartId: Schema.Int,
-  price: Schema.Number,
   palletPrice: Schema.NullOr(Schema.Number),
-  costPrice: Schema.Number,
-  quantity: Schema.Number,
-  dueOn: Schema.String,
 });
 
-/** What a line took from its new item, for the order's line changes. */
 const newPriceTaken = (unitPrice: boolean, palletPrice: boolean) =>
   unitPrice && palletPrice
     ? "the new item's price and price per pallet"
@@ -439,60 +403,39 @@ const newPriceTaken = (unitPrice: boolean, palletPrice: boolean) =>
       ? "the new item's price per pallet"
       : "the new item's price";
 
-/** What putting a line on another item did (or, previewed, would do). */
-interface ItemChangeOutcome {
-  readonly jobFollowed: boolean;
-  readonly notes: ReadonlyArray<string>;
-  readonly price: ItemChangePrice;
-  readonly from: string;
-  readonly to: string;
-  readonly priceUnitCode: string;
-  readonly oldPrice: number;
-  readonly newPrice: number | null;
-  readonly newPriceNote: string;
-  readonly oldPalletPrice: number | null;
-  readonly newPalletPrice: number | null;
-  readonly priceDiffers: boolean;
-  readonly oldCost: number;
-  readonly newCost: number;
-}
-
 /** Ends a preview's transaction, so it rolls back, carrying what the change would do. */
-class DryRun extends Data.TaggedError("DryRun")<{ readonly result: ItemChangeOutcome }> {}
+class DryRun extends Data.TaggedError("DryRun")<{ readonly would: OrderLineItemChangePreview }> {}
 
-const CustomerRow = Schema.Struct({
+const readCustomers = rowsOf({
   code: Schema.String,
   accountType: Schema.String,
   creditStatus: Schema.String,
   currencyCode: Schema.String,
   houseAccount: Schema.Boolean,
 });
-const readCustomers = rowsAs(CustomerRow);
 
-const OrderHeaderRow = Schema.Struct({
+const OrderHeader = Schema.Struct({
+  ...currencyFields,
   orderNo: Schema.Int,
   customerCode: Schema.String,
   status: Schema.String,
   customerPo: Schema.String,
   orderDate: Schema.String,
   deliveryAddressId: Schema.NullOr(Schema.Int),
-  currencyCode: Schema.String,
-  exchangeRate: Schema.NullOr(Schema.Number),
 });
-const readHeaders = rowsAs(OrderHeaderRow);
+export type OrderHeader = typeof OrderHeader.Type;
+const readHeaders = rowsAs(OrderHeader);
 
-const PartRow = Schema.Struct({
+const readParts = rowsOf({
   id: Schema.Int,
   kind: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
   specVersionId: Schema.NullOr(Schema.Int),
   description: Schema.String,
-  /** Owned by the house account: a stock item any customer may order. */
   house: Schema.Boolean,
 });
-const readParts = rowsAs(PartRow);
 
-const LineLockRow = Schema.Struct({
+const readLineLocks = rowsOf({
   id: Schema.Int,
   orderNo: Schema.Int,
   lineNo: Schema.Int,
@@ -502,20 +445,23 @@ const LineLockRow = Schema.Struct({
   partId: Schema.Int,
   specVersionId: Schema.NullOr(Schema.Int),
   woNo: Schema.NullOr(Schema.Int),
-  woStatus: Schema.NullOr(Schema.String),
   outworkPoNos: Schema.Array(Schema.Int),
 });
-const readLineLocks = rowsAs(LineLockRow);
 
 /** An order holds lines 1..99: works orders are numbered order x 100 + line. */
 const MAX_LINES = 99;
 
-/** An order that is complete or cancelled, and what that stops: "nothing can be added to it". */
-export const orderNotOpen = (
-  order: { readonly orderNo: number; readonly status: string },
-  so: string,
-) =>
-  invalidState("SalesOrder", order.orderNo, `Order ${order.orderNo} is ${order.status}, so ${so}`);
+const orderState = (orderNo: number, message: string) =>
+  invalidState("SalesOrder", orderNo, message);
+
+export const requireOpenOrder = (order: OrderHeader, so: string) =>
+  order.status === "open"
+    ? Effect.void
+    : Effect.fail(orderState(order.orderNo, `Order ${order.orderNo} is ${order.status}, so ${so}`));
+
+/** `requireOpenOrder` for what a complete order still takes. */
+const requireNotCancelled = (order: OrderHeader, so: string) =>
+  order.status === "cancelled" ? requireOpenOrder(order, so) : Effect.void;
 
 const listLimit = (limit: number | undefined) => Math.min(limit ?? 100, 500);
 
@@ -538,87 +484,45 @@ const orderSortKeys: Record<
   ],
 };
 
-/** Spec version statuses that can be ordered. */
-const ORDERABLE = new Set(["approved", "live"]);
+const itemKey = ({
+  specNo,
+  versionNo,
+}: Pick<Sent["previewOrderLineItemChange"], "specNo" | "versionNo">) =>
+  versionNo === undefined ? String(specNo) : itemNumber(specNo, versionNo);
 
-interface NewLine {
-  readonly orderNo: number;
-  readonly customerCode: string;
-  readonly partId: number;
-  readonly specVersionId: number;
-  readonly orderType: SalesOrderType;
-  readonly description: string;
-  readonly quantity: number;
-  readonly pricing: LinePricing;
-  /** The order's currency: the price is in it, and the item's pallet price is converted to it. */
-  readonly currency: SaleCurrency;
-  readonly priceUnitCode: string;
-  readonly costPrice: number;
-  readonly belowMinimum: { readonly minOrderValue: number; readonly acceptedBy: string } | null;
-  readonly dueOn: IsoDate;
-  readonly planOn: IsoDate | null;
-  readonly customerPo: string;
-  readonly deliveryRef: string;
-  /** A ship-to of its own (null inside is the account's address); omitted follows the order. */
-  readonly shipTo?: { readonly deliveryAddressId: number | null } | undefined;
-  readonly flags: LineFlags;
-  /** As `ChosenPrice.palletPrice`. */
-  readonly palletPrice?: number | null | undefined;
-  /** A kit: hold free component stock for it before raising component jobs. */
-  readonly useComponentStock?: boolean | undefined;
-}
-
-/** The line flags an input sets, each false unless given. */
-interface LineFlags {
-  readonly exactQty: boolean;
-  readonly disposablePallets: boolean;
-  readonly vOnFlats: boolean;
-  readonly rush: boolean;
-}
-
-const flagsOf = (input: {
-  readonly exactQty?: boolean | undefined;
-  readonly disposablePallets?: boolean | undefined;
-  readonly vOnFlats?: boolean | undefined;
-  readonly rush?: boolean | undefined;
-}): LineFlags => ({
-  exactQty: input.exactQty ?? false,
-  disposablePallets: input.disposablePallets ?? false,
-  vOnFlats: input.vOnFlats ?? false,
-  rush: input.rush ?? false,
-});
-
-/** A price order entry already worked out for a line (`OrderEntry`). */
 export interface ChosenPrice {
   readonly pricing: LinePricing;
   /** The price on file it was typed over; null when nothing prices the line. */
   readonly onFile?: PriceOnFile | null | undefined;
   /** What the minimum order value is checked at, when the line is then rolled back to it. */
   readonly finalPrice?: number | undefined;
-  /**
-   * The line's price per pallet, in the order's currency, null for no pallet charge; omitted
-   * takes the item's.
-   */
+  /** In the order's currency; null for no pallet charge; omitted takes the item's. */
   readonly palletPrice?: number | null | undefined;
   /** How many of the item the whole order takes, when its other lines are not all placed yet. */
   readonly orderQuantity?: number | undefined;
 }
 
+interface NewLine extends Pick<ChosenPrice, "finalPrice" | "palletPrice"> {
+  readonly orderNo: number;
+  readonly spec: SpecVersion;
+  readonly orderType: SalesOrderType;
+  readonly description: string;
+  readonly query: PriceQuery & {
+    readonly specVersionId: number;
+    readonly partId: number;
+    readonly currency: SaleCurrency;
+  };
+  readonly asked: LinePricing;
+  /** The price on file a typed one is held against; omitted looks it up, null asks nothing. */
+  readonly onFile?: PriceOnFile | null | undefined;
+  /** A ship-to of its own (null inside is the account's address); omitted follows the order. */
+  readonly shipTo?: { readonly deliveryAddressId: number | null } | undefined;
+}
+
 /**
- * Sales orders and their lines and charges. Converting a quote (`createFromSpec`) and adding
- * a repeat line (`addLine`) price the line, create the part and customer price on the first
- * order, and raise the works order, all in one transaction.
- *
- * Selling prices (go-live questionnaire Q1-Q3, Q6, Q7, 2026-12-14):
- * - A line takes the spec's quantity break for its exact quantity, else the customer's price
- *   bands (`OrderPricing.price`). Both as they stood on the order date (`price_on`): a customer
- *   price increase raises both, and orders dated before its effective date keep the old
- *   price. Nothing recosts a spec: its prices are the won quote's plus increases.
- * - A price keyed on a line (at entry or later) never changes the price bands or breaks.
- * - A line below the minimum order value of the break it falls in is refused
- *   (`BelowMinimumOrderValue`) unless entered with `acceptBelowMinimum`, which is recorded.
- * - `rollBackPrices` puts lines back to their price before the increase they carry, as an
- *   exception, recorded on the line.
+ * Sales orders, their lines and charges (docs/sales.md). Prices are the won quote's as they stood
+ * on the order date (`price_on`), plus increases: nothing recosts a spec, and a price typed on a
+ * line never changes the price bands or breaks.
  */
 export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
   "rl-one/sales/SalesOrderRepo",
@@ -630,25 +534,21 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
       const jobs = yield* JobFactory;
       const amendments = yield* OrderLineAmendments;
       const kits = yield* KitJobs;
-      const pricing = yield* OrderPricing;
+      const prices = yield* OrderPricing;
       const cuts = yield* OrderPriceCuts;
       const ledger = yield* StockLedger;
 
-      // ---- reads ---------------------------------------------------------------------
-
-      const line = (id: number) =>
-        sql`SELECT ${sql.literal(LINE_COLUMNS)} FROM ${sql.literal(LINE_FROM)} WHERE l.id = ${id}`.pipe(
-          Effect.flatMap(decodeLines),
-          Effect.map((rows) => rows[0]!),
-          Effect.orDie,
-        );
+      const linesWhere = (which: Statement.Fragment) =>
+        sql`
+          SELECT ${sql.literal(LINE_COLUMNS)} FROM ${sql.literal(LINE_FROM)} WHERE ${which}
+        `.pipe(readLines);
+      const line = (id: number) => Effect.map(linesWhere(sql`l.id = ${id}`), ([row]) => row!);
 
       const CHARGE_SELECT = `
         SELECT ch.id, ch.description, ch.value::float8 AS value, ch.charge_type AS "chargeType",
                ch.recurring, ch.invoiced
         FROM sales_order_charges ch`;
 
-      /** The order with its lines and charges, in one statement. */
       const get = Effect.fn("SalesOrderRepo.get")(function* (orderNo: number) {
         const [row] = yield* sql`
           SELECT h.order_no AS "orderNo", h.customer_code AS "customerCode",
@@ -684,8 +584,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
                    jsonRows(orderUndelivered("h.order_no"), 'x."despatchNo", x."salesOrderLineId"'),
                  )} AS undelivered,
                  h.price_hold_reason AS "holdReason", h.price_hold_at AS "heldAt",
-                 (SELECT coalesce(nullif(hu.name, ''), hu.email) FROM auth_user hu
-                  WHERE hu.id = h.price_hold_by) AS "heldBy",
+                 ${sql.literal(STAFF_NAME("h.price_hold_by"))} AS "heldBy",
                  ${sql.literal(PREPAYMENT_JSON("h"))} AS prepayment
           FROM sales_orders h JOIN customers c ON c.code = h.customer_code
           LEFT JOIN auth_user u ON u.id = h.ack_sent_by
@@ -693,23 +592,14 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
           WHERE h.order_no = ${orderNo}
         `.pipe(Effect.orDie);
         if (!row) return yield* notFound("SalesOrder", orderNo);
-        const lines = yield* decodeJsonLines(row.lines);
-        const charges = yield* decodeJsonCharges(row.charges);
-        const lineAmendments = yield* decodeJsonAmendments(row.amendments);
-        const priceChanges = yield* decodeJsonPriceChanges(row.priceChanges);
-        const priceCuts = yield* decodeJsonPriceCuts(row.priceCuts);
+        const lists = yield* decodeJson(row).pipe(Effect.orDie);
         return yield* decodeOrder({
           ...row,
-          lines,
-          charges,
-          amendments: lineAmendments,
-          priceChanges,
-          priceCuts,
+          ...lists,
           unbilledTooling:
-            row.status === "cancelled" && charges.some((c) => !c.recurring && !c.invoiced)
+            row.status === "cancelled" && lists.charges.some((c) => !c.recurring && !c.invoiced)
               ? yield* unbilledToolingOf(sql, orderNo)
               : [],
-          prepayment: yield* decodeJsonPrepayment(row.prepayment).pipe(Effect.orDie),
           priceHold:
             row.heldAt === null
               ? null
@@ -717,27 +607,23 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         }).pipe(Effect.orDie);
       });
 
-      /** The conditions both `list` and `page` take, on the `so` of `orderSummaries`. */
-      const orderFilters = (input: ListSalesOrdersInput | PageSalesOrdersInput) => {
-        const where: Array<Statement.Fragment> = [];
-        if (input.customerCode !== undefined) {
-          where.push(sql`so.customer_code = ${input.customerCode}`);
-        }
-        if (input.status !== undefined) where.push(sql`so.status = ${input.status}`);
-        if (input.fromDate !== undefined) where.push(sql`so.order_date >= ${input.fromDate}::date`);
-        if (input.toDate !== undefined) where.push(sql`so.order_date <= ${input.toDate}::date`);
-        if (input.awaitingAcknowledgement) {
-          where.push(sql`so.status = 'open'`);
-          where.push(sql`so.acknowledgement <> 'sent'`);
-        }
-        return where;
-      };
+      const saved = (orderNo: number) => Effect.orDie(get(orderNo));
 
-      /**
-       * A page of orders with their line totals. The page is cut first, so the lines are
-       * read (one index scan) only for the orders returned. `so` holds the order with its
-       * customer's name and acknowledgement state, so filters and sort keys can use them.
-       */
+      const thenOrder = <E, R>(change: Effect.Effect<number, E, R>) =>
+        change.pipe(atomic(sql), Effect.flatMap(saved));
+      const thenLine = <E, R>(change: Effect.Effect<number, E, R>) =>
+        change.pipe(atomic(sql), Effect.flatMap(line));
+
+      const orderFilters = (input: Sent["listSalesOrders"] | Sent["pageSalesOrders"]) =>
+        given(
+          input.customerCode !== undefined && sql`so.customer_code = ${input.customerCode}`,
+          input.status !== undefined && sql`so.status = ${input.status}`,
+          input.fromDate !== undefined && sql`so.order_date >= ${input.fromDate}::date`,
+          input.toDate !== undefined && sql`so.order_date <= ${input.toDate}::date`,
+          input.awaitingAcknowledgement && sql`so.status = 'open' AND so.acknowledgement <> 'sent'`,
+        );
+
+      /** The page is cut first, so lines are read (one index scan) only for the orders returned. */
       const orderSummaries = (
         where: ReadonlyArray<Statement.Fragment>,
         orderBy: Statement.Fragment,
@@ -777,7 +663,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             SELECT count(*)::int AS line_count,
                    (count(*) FILTER (WHERE ${sql.literal(TYPED_PRICE("l"))}))::int
                      AS typed_price_lines,
-                   coalesce(sum(${sql.literal(LINE_VALUE)})
+                   coalesce(sum(${sql.literal(LINE_VALUE())})
                               FILTER (WHERE l.status <> 'cancelled'), 0)::float8 AS order_value,
                    coalesce(sum(${sql.literal(OUTSTANDING_VALUE())})
                               FILTER (WHERE l.status = 'open'), 0)::float8 AS outstanding_value,
@@ -792,7 +678,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
           ORDER BY ${orderBy}
         `.pipe(readSummaries);
 
-      const list = Effect.fn("SalesOrderRepo.list")(function* (input: ListSalesOrdersInput) {
+      const list = Effect.fn("SalesOrderRepo.list")(function* (input: Sent["listSalesOrders"]) {
         return yield* orderSummaries(
           orderFilters(input),
           sql.literal("so.order_date DESC, so.order_no DESC"),
@@ -802,137 +688,97 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
       });
 
       const page = Effect.fn("SalesOrderRepo.page")(function* (
-        input: PageSalesOrdersInput & Followed,
+        input: Sent["pageSalesOrders"] & Followed,
       ) {
-        const where = orderFilters(input);
-        where.push(
-          ...followFilters(sql, input, { customer: "so.customer_code", order: "so.order_no" }),
-        );
-        if (input.search?.trim()) {
-          const pattern = containsPattern(input.search);
-          where.push(
-            // A PO given for one line counts too: the order may have none of its own.
-            sql`(so.order_no::text ILIKE ${pattern} OR so.customer_po ILIKE ${pattern}
-                 OR EXISTS (SELECT 1 FROM sales_order_lines l
-                            WHERE l.order_no = so.order_no AND l.customer_po ILIKE ${pattern})
-                 OR ${customerMatches(sql, "so.customer_code", pattern)})`,
-          );
-        }
-        if (input.taken) where.push(sql.literal(orderTaken()));
-        if (input.statuses?.length) where.push(sql`so.status IN ${sql.in(input.statuses)}`);
-        if (input.acknowledgements?.length) {
-          where.push(sql`so.acknowledgement IN ${sql.in(input.acknowledgements)}`);
-        }
-        if (input.repCodes?.length) {
-          where.push(sql`coalesce(so.rep_code, '') IN ${sql.in(input.repCodes)}`);
-        }
-        if (input.dueBy !== undefined) {
-          where.push(sql`so.status = 'open'`);
-          where.push(sql`EXISTS (
-            SELECT 1 FROM sales_order_lines l
-            WHERE l.order_no = so.order_no AND l.status = 'open'
-              AND ${sql.literal(NEXT_DUE)} <= ${input.dueBy}::date)`);
-        }
-        if (input.stages?.length) {
-          where.push(sql`so.status = 'open'`);
-          where.push(sql`${sql.literal(ORDER_STAGE("so.order_no"))} IN ${sql.in(input.stages)}`);
-        }
-        if (input.priceFlags?.length) {
-          const flags = {
-            typed: sql`EXISTS (SELECT 1 FROM sales_order_lines l
-                               WHERE l.order_no = so.order_no
-                                 AND ${sql.literal(TYPED_PRICE("l"))})`,
-            held: sql`so.price_hold_at IS NOT NULL`,
-            unpaid: sql.literal(PREPAYMENT_DUE("so")),
-          };
-          where.push(sql`(${sql.or(input.priceFlags.map((flag) => flags[flag]))})`);
-        }
+        const pattern = input.search?.trim() && containsPattern(input.search);
+        const priceFlags = {
+          typed: sql`EXISTS (SELECT 1 FROM sales_order_lines l
+                             WHERE l.order_no = so.order_no
+                               AND ${sql.literal(TYPED_PRICE("l"))})`,
+          held: sql`so.price_hold_at IS NOT NULL`,
+          unpaid: sql.literal(PREPAYMENT_DUE("so")),
+        };
         const sort = input.sort ?? { by: "orderDate", desc: true };
         const paging = keysetPage(sql, orderSortKeys[sort.by], {
           after: input.after,
           limit: input.limit,
           flip: sort.desc,
         });
-        if (paging.where) where.push(paging.where);
+        const where = given(
+          ...orderFilters(input),
+          ...followFilters(sql, input, { customer: "so.customer_code", order: "so.order_no" }),
+          // A PO given for one line counts too: the order may have none of its own.
+          pattern &&
+            sql`(so.order_no::text ILIKE ${pattern} OR so.customer_po ILIKE ${pattern}
+                 OR EXISTS (SELECT 1 FROM sales_order_lines l
+                            WHERE l.order_no = so.order_no AND l.customer_po ILIKE ${pattern})
+                 OR ${customerMatches(sql, "so.customer_code", pattern)})`,
+          input.taken && sql.literal(orderTaken()),
+          input.statuses?.length && sql`so.status IN ${sql.in(input.statuses)}`,
+          input.acknowledgements?.length &&
+            sql`so.acknowledgement IN ${sql.in(input.acknowledgements)}`,
+          input.repCodes?.length && sql`coalesce(so.rep_code, '') IN ${sql.in(input.repCodes)}`,
+          input.dueBy !== undefined &&
+            sql`so.status = 'open' AND EXISTS (
+                  SELECT 1 FROM sales_order_lines l
+                  WHERE l.order_no = so.order_no AND l.status = 'open'
+                    AND ${sql.literal(NEXT_DUE)} <= ${input.dueBy}::date)`,
+          input.stages?.length &&
+            sql`so.status = 'open'
+                AND ${sql.literal(ORDER_STAGE("so.order_no"))} IN ${sql.in(input.stages)}`,
+          input.priceFlags?.length &&
+            sql`(${sql.or(input.priceFlags.map((flag) => priceFlags[flag]))})`,
+          paging.where,
+        );
         const rows = yield* orderSummaries(where, paging.orderBy, paging.limit);
         return paging.page(rows);
       });
 
       const listLines = Effect.fn("SalesOrderRepo.listLines")(function* (
-        input: ListOrderLinesInput & Followed,
+        input: Sent["listOrderLines"] & Followed,
       ) {
-        const where = [
+        const where = given(
           ...followFilters(sql, input, { customer: "so.customer_code", order: "l.order_no" }),
-        ];
-        if (input.customerCode !== undefined) {
-          where.push(sql`so.customer_code = ${input.customerCode}`);
-        }
-        if (input.partId !== undefined) where.push(sql`l.part_id = ${input.partId}`);
-        if (input.specNo !== undefined) where.push(sql`s.item_no = ${input.specNo}`);
-        if (input.status !== undefined) where.push(sql`l.status = ${input.status}`);
-        if (input.outstandingOnly) {
-          where.push(sql`l.status = 'open' AND l.quantity > l.despatched_qty`);
-        }
-        if (input.dueFrom !== undefined) {
-          where.push(sql`${sql.literal(NEXT_DUE)} >= ${input.dueFrom}::date`);
-        }
-        if (input.dueTo !== undefined) {
-          where.push(sql`${sql.literal(NEXT_DUE)} <= ${input.dueTo}::date`);
-        }
-        if (input.orderedFrom !== undefined) {
-          where.push(sql`so.order_date >= ${input.orderedFrom}::date`);
-        }
-        if (input.orderedTo !== undefined) {
-          where.push(sql`so.order_date <= ${input.orderedTo}::date`);
-        }
-        if (input.priceIncreaseId !== undefined) {
-          where.push(
+          input.customerCode !== undefined && sql`so.customer_code = ${input.customerCode}`,
+          input.partId !== undefined && sql`l.part_id = ${input.partId}`,
+          input.specNo !== undefined && sql`s.item_no = ${input.specNo}`,
+          input.status !== undefined && sql`l.status = ${input.status}`,
+          input.outstandingOnly && sql`l.status = 'open' AND l.quantity > l.despatched_qty`,
+          input.dueFrom !== undefined && sql`${sql.literal(NEXT_DUE)} >= ${input.dueFrom}::date`,
+          input.dueTo !== undefined && sql`${sql.literal(NEXT_DUE)} <= ${input.dueTo}::date`,
+          input.orderedFrom !== undefined && sql`so.order_date >= ${input.orderedFrom}::date`,
+          input.orderedTo !== undefined && sql`so.order_date <= ${input.orderedTo}::date`,
+          input.priceIncreaseId !== undefined &&
             sql`(l.price_increase_id = ${input.priceIncreaseId} OR l.rolled_back_increase_id = ${input.priceIncreaseId})`,
-          );
-        }
-        if (input.convertedQuotesOnly) where.push(sql.literal(CONVERTED_QUOTE));
-        return yield* sql`
-          SELECT ${sql.literal(LINE_COLUMNS)} FROM ${sql.literal(LINE_FROM)}
-          WHERE ${sql.and(where)}
+          input.convertedQuotesOnly && sql.literal(CONVERTED_QUOTE),
+        );
+        return yield* linesWhere(sql`${sql.and(where)}
           ORDER BY "nextDueOn", l.order_no, l.line_no
-          LIMIT ${listLimit(input.limit)} OFFSET ${input.offset ?? 0}
-        `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
+          LIMIT ${listLimit(input.limit)} OFFSET ${input.offset ?? 0}`);
       });
 
-      const chargesOf = (orderNo: number) =>
-        sql`${sql.literal(CHARGE_SELECT)} WHERE ch.order_no = ${orderNo} ORDER BY ch.id`.pipe(
-          readCharges,
-        );
-
-      // ---- write helpers -------------------------------------------------------------
-
       /**
-       * Prospects never order; an account on stop only with a credit override (PCKs017) that
-       * lets this order through: `orderNo` for one already let through, else a new order
-       * claims one and `insertOrder` records its number.
+       * Prospects never order; an account on stop only with a credit override (PCKs017): the one
+       * `orderNo` was let through with, else one a new order claims and `insertOrder` records its
+       * number on.
        */
       const customerCanOrder = Effect.fn("SalesOrderRepo.customerCanOrder")(function* (
         code: string,
         orderNo?: number,
       ) {
-        const rows = yield* sql`
+        const refuse = (message: string) => invalidState("Customer", code, message);
+        const customer = yield* sql`
           SELECT code, account_type AS "accountType", credit_status AS "creditStatus",
                  currency_code AS "currencyCode", house_account AS "houseAccount"
           FROM customers WHERE code = ${code}
-        `.pipe(readCustomers);
-        const [customer] = rows;
-        if (!customer) return yield* notFound("Customer", code);
+        `.pipe(readCustomers, oneOr(notFound("Customer", code)));
         if (customer.accountType === "prospect") {
-          return yield* invalidState(
-            "Customer",
-            code,
+          return yield* refuse(
             `Customer ${code} is a prospect and cannot order; convert it to a customer first`,
           );
         }
         if (customer.houseAccount) {
-          return yield* invalidState(
-            "Customer",
-            code,
+          return yield* refuse(
             "The house account holds stock items and does not order; order them for a customer, or raise a stock job",
           );
         }
@@ -940,191 +786,218 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
           customer.creditStatus === "on_stop" &&
           !(yield* claimCreditOverride(sql, customer.code, "order", orderNo))
         ) {
-          return yield* invalidState("Customer", code, `Customer ${code}'s account is on stop`);
+          return yield* refuse(`Customer ${code}'s account is on stop`);
         }
         return customer;
       });
 
-      /** Lock an order header for a write. */
-      const lockOrder = Effect.fn("SalesOrderRepo.lockOrder")(function* (orderNo: number) {
-        const rows = yield* sql`
+      const lockOrder = (orderNo: number) =>
+        sql`
           SELECT order_no AS "orderNo", customer_code AS "customerCode", status,
                  customer_po AS "customerPo", order_date::text AS "orderDate",
                  delivery_address_id AS "deliveryAddressId", currency_code AS "currencyCode",
                  exchange_rate::float8 AS "exchangeRate"
           FROM sales_orders WHERE order_no = ${orderNo} FOR UPDATE
-        `.pipe(readHeaders);
-        const [row] = rows;
-        if (!row) return yield* notFound("SalesOrder", orderNo);
-        return row;
-      });
+        `.pipe(readHeaders, oneOr(notFound("SalesOrder", orderNo)));
 
-      const requireOpenOrder = (order: { orderNo: number; status: string }, so: string) =>
-        order.status === "open" ? Effect.void : Effect.fail(orderNotOpen(order, so));
-
-      const checkDeliveryAddress = Effect.fn("SalesOrderRepo.checkDeliveryAddress")(function* (
-        id: number,
+      const requireTheirs = Effect.fn("SalesOrderRepo.requireTheirs")(function* (
+        entity: "DeliveryAddress" | "Contact",
+        id: number | null | undefined,
         customerCode: string,
       ) {
-        const rows = yield* sql<{ customerCode: string }>`
-          SELECT customer_code AS "customerCode" FROM delivery_addresses WHERE id = ${id}
-        `.pipe(Effect.orDie);
-        const [row] = rows;
-        if (!row) return yield* notFound("DeliveryAddress", id);
+        if (id == null) return;
+        const [table, name] =
+          entity === "Contact"
+            ? ["contacts", "contact"]
+            : ["delivery_addresses", "delivery address"];
+        const row = yield* sql<{ customerCode: string }>`
+          SELECT customer_code AS "customerCode" FROM ${sql(table)} WHERE id = ${id}
+        `.pipe(Effect.orDie, oneOr(notFound(entity, id)));
         if (row.customerCode !== customerCode) {
-          return yield* invalid("That delivery address belongs to another customer");
+          return yield* invalid(`That ${name} belongs to another customer`);
         }
       });
 
-      const checkContact = Effect.fn("SalesOrderRepo.checkContact")(function* (
-        id: number,
+      const requireHeadTheirs = (
+        head: Pick<Sent["updateSalesOrder"], "deliveryAddressId" | "contactId">,
         customerCode: string,
-      ) {
-        const [row] = yield* sql<{ customerCode: string }>`
-          SELECT customer_code AS "customerCode" FROM contacts WHERE id = ${id}
-        `.pipe(Effect.orDie);
-        if (!row) return yield* notFound("Contact", id);
-        if (row.customerCode !== customerCode) {
-          return yield* invalid("That contact belongs to another customer");
-        }
-      });
-
-      const orderDateOf = (orderNo: number) =>
-        sql`SELECT order_date::text AS value FROM sales_orders WHERE order_no = ${orderNo}`.pipe(
-          Effect.flatMap(decodeTexts),
-          Effect.map((rows) => rows[0]!.value),
-          Effect.orDie,
+      ) =>
+        requireTheirs("DeliveryAddress", head.deliveryAddressId, customerCode).pipe(
+          Effect.andThen(requireTheirs("Contact", head.contactId, customerCode)),
         );
 
-      /** Only an approved or live spec that is not archived can be ordered (questionnaire Q5). */
-      const requireOrderable = (spec: {
-        readonly specNo: string;
-        readonly versionNo: number;
-        readonly status: string;
-        readonly archived: boolean;
-      }) => {
-        const state = spec.archived ? "archived" : spec.status;
-        return !spec.archived && ORDERABLE.has(spec.status)
-          ? Effect.void
-          : Effect.fail(
-              invalidState(
-                "SpecVersion",
-                itemNumber(spec.specNo, spec.versionNo),
-                `${itemNumber(spec.specNo, spec.versionNo)} is ${state}; only an approved or live item can be ordered`,
-              ),
-            );
+      const lockVersion = (which: Statement.Fragment) =>
+        sql`
+          SELECT v.id AS "specVersionId", s.item_no AS "specNo", v.version_no AS "versionNo",
+                 v.status, s.customer_code AS "customerCode", v.description,
+                 v.bought_in AS "boughtIn", v.price_unit_code AS "priceUnitCode",
+                 v.pallet_price::float8 AS "palletPrice",
+                 v.delivery_address_id AS "deliveryAddressId", v.customer_ref AS "customerRef",
+                 s.archived, ${sql.literal(HOUSE_SPEC)} AS house
+          FROM specs s JOIN spec_versions v ON v.spec_id = s.id
+          WHERE ${which}
+          -- The spec row as well as the version: changing a spec's status or archiving it locks
+          -- both (SpecRepo.findVersion), spec first, so neither slips past the other.
+          FOR SHARE OF s FOR UPDATE OF v
+        `.pipe(readSpecVersions);
+      const lockItem = (item: Parameters<typeof itemKey>[0]) =>
+        lockVersion(
+          sql`s.item_no = ${item.specNo}
+              AND v.version_no = coalesce(${item.versionNo ?? null}::int, s.latest_version)`,
+        ).pipe(oneOr(notFound("Spec", itemKey(item))));
+
+      const requireOrderable = (spec: SpecVersion) => {
+        if (!spec.archived && (spec.status === "approved" || spec.status === "live")) {
+          return Effect.void;
+        }
+        const name = itemNumber(spec.specNo, spec.versionNo);
+        return Effect.fail(
+          invalidState(
+            "SpecVersion",
+            name,
+            `${name} is ${spec.archived ? "archived" : spec.status}; only an approved or live item can be ordered`,
+          ),
+        );
       };
 
-      /** How many of a part an order's lines take, `except` one, cancelled lines left out. */
+      const putLive = (spec: SpecVersion) =>
+        spec.status === "approved"
+          ? sql`
+              UPDATE spec_versions SET status = 'live', updated_at = now()
+              WHERE id = ${spec.specVersionId}
+            `.pipe(Effect.orDie)
+          : Effect.void;
+
       const onOrder = (orderNo: number, partId: number, except = 0) =>
         sql`
           SELECT coalesce(sum(quantity), 0)::float8 AS value FROM sales_order_lines
           WHERE order_no = ${orderNo} AND part_id = ${partId} AND id <> ${except}
             AND status <> 'cancelled'
         `.pipe(
-          Effect.flatMap(decodeNumbers),
-          Effect.map((rows) => rows[0]?.value ?? 0),
-          Effect.orDie,
+          readNumber,
+          Effect.map(({ value }) => value),
         );
 
-      /** Insert a line on a locked open order and raise its works order. */
-      const insertLine = Effect.fn("SalesOrderRepo.insertLine")(function* (input: NewLine) {
-        const [next, [item]] = yield* atOnce([
-          sql`
-            SELECT coalesce(max(line_no), 0) + 1 AS value FROM sales_order_lines
-            WHERE order_no = ${input.orderNo}
-          `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie),
-          sql<{ palletPrice: number | null }>`
-            SELECT pallet_price::float8 AS "palletPrice" FROM spec_versions
-            WHERE id = ${input.specVersionId}
-          `.pipe(Effect.orDie),
-        ]);
-        const lineNo = next[0]?.value ?? 1;
+      const insertLine = Effect.fn("SalesOrderRepo.insertLine")(function* (
+        input: Sent["createOrderFromSpec"] | Sent["addOrderLine"],
+        { orderNo, spec, orderType, description, query, shipTo, palletPrice }: NewLine,
+        pricing: LinePricing,
+        below: Parameters<typeof minimumColumns>[0],
+      ) {
+        const { partId, currency } = query;
+        const { quantity, dueOn } = input;
+        const costPrice = (yield* prices.cost(spec.specVersionId, quantity)) ?? 0;
+        const { value: lineNo } = yield* sql`
+          SELECT coalesce(max(line_no), 0) + 1 AS value FROM sales_order_lines
+          WHERE order_no = ${orderNo}
+        `.pipe(readNumber);
         if (lineNo > MAX_LINES) {
           return yield* invalid(
-            `Order ${input.orderNo} already has ${MAX_LINES} lines, the most an order holds`,
+            `Order ${orderNo} already has ${MAX_LINES} lines, the most an order holds`,
           );
         }
-        const insert = sql`
+        const [inserted] = yield* sql`
           INSERT INTO sales_order_lines ${sql.insert({
-            order_no: input.orderNo,
+            order_no: orderNo,
             line_no: lineNo,
-            part_id: input.partId,
-            description: input.description,
-            order_type: input.orderType,
-            quantity: input.quantity,
-            price: input.pricing.price,
-            price_source: input.pricing.source,
-            price_increase_id: input.pricing.increaseId,
-            pre_increase_price: input.pricing.beforePrice,
-            price_unit_code: input.priceUnitCode,
-            cost_price: input.costPrice,
-            below_min_order_value: input.belowMinimum?.minOrderValue ?? null,
-            below_min_accepted_by: input.belowMinimum?.acceptedBy ?? null,
-            due_on: input.dueOn,
-            plan_on: input.planOn,
-            customer_po: input.customerPo,
-            delivery_ref: input.deliveryRef,
-            own_ship_to: input.shipTo !== undefined,
-            delivery_address_id: input.shipTo?.deliveryAddressId ?? null,
-            exact_qty: input.flags.exactQty,
-            disposable_pallets: input.flags.disposablePallets,
-            v_on_flats: input.flags.vOnFlats,
-            rush: input.flags.rush,
-            // The one given, else the item's price per pallet (or the standard US$ one) as it
-            // is now, in the order's currency: later changes leave it be.
+            part_id: partId,
+            description,
+            order_type: orderType,
+            quantity,
+            ...priceColumns(pricing),
+            ...minimumColumns(below),
+            price_unit_code: query.priceUnitCode,
+            cost_price: costPrice,
+            due_on: dueOn,
+            plan_on: input.planOn ?? (orderType === "sales_only" ? null : dueOn),
+            customer_po: input.customerPo ?? "",
+            delivery_ref: input.deliveryRef ?? "",
+            own_ship_to: shipTo !== undefined,
+            delivery_address_id: shipTo?.deliveryAddressId ?? null,
+            exact_qty: input.exactQty ?? false,
+            disposable_pallets: input.disposablePallets ?? false,
+            v_on_flats: input.vOnFlats ?? false,
+            rush: input.rush ?? false,
+            // As it is now, in the order's currency: later changes leave it be.
             pallet_price:
-              input.palletPrice !== undefined
-                ? input.palletPrice
-                : (yield* palletChargeIn(sql, item?.palletPrice ?? null, input.currency)).price,
+              palletPrice !== undefined
+                ? palletPrice
+                : (yield* palletChargeIn(sql, spec.palletPrice, currency)).price,
             created_by: yield* actorId,
           })}
           RETURNING id
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-        const makes = input.orderType === "sales_and_works" || input.orderType === "works_only";
-        const [inserted, woNo] = yield* atOnce([
-          insert,
-          makes ? sequences.next("job") : Effect.succeed(null),
-        ]);
-        const lineId = inserted[0]!.id;
-        if (woNo !== null) {
-          yield* jobs.create({
-            woNo,
-            salesOrderLineId: lineId,
-            partId: input.partId,
-            quantity: input.quantity,
-            dueOn: input.dueOn,
-          });
-          // A kit's components: held from stock or raised as jobs of their own.
+        `.pipe(readIds);
+        const lineId = inserted!.id;
+        if (orderType === "sales_and_works" || orderType === "works_only") {
+          const woNo = yield* sequences.next("job");
+          yield* jobs.create({ woNo, salesOrderLineId: lineId, partId, quantity, dueOn });
           yield* kits.raise({
             kitWoNo: woNo,
-            specVersionId: input.specVersionId,
-            quantity: input.quantity,
-            dueOn: input.dueOn,
+            specVersionId: spec.specVersionId,
+            quantity,
+            dueOn,
             useComponentStock: input.useComponentStock,
           });
         }
-        yield* sql`UPDATE sales_orders SET updated_at = now() WHERE order_no = ${input.orderNo}`.pipe(
-          Effect.orDie,
-        );
+        yield* touchOrder(sql, orderNo);
         return lineId;
+      });
+
+      const askedPrice = Effect.fn("SalesOrderRepo.askedPrice")(function* (
+        query: PriceQuery,
+        typed: number | undefined,
+      ) {
+        const asked = yield* typed === undefined ? prices.price(query) : prices.given(query, typed);
+        return asked ?? (yield* invalid("Price required: the item has no price on file"));
+      });
+
+      /**
+       * A price lower than its taker may decide: the line starts at the one on file and an approver
+       * is asked (`OrderPriceCuts`). Answers the price it is saved at.
+       */
+      const sellLine = Effect.fn("SalesOrderRepo.sellLine")(function* (
+        input: Sent["createOrderFromSpec"] | Sent["addOrderLine"],
+        line: NewLine,
+      ) {
+        const { query, asked } = line;
+        const onFile =
+          asked.source !== "manual"
+            ? null
+            : line.onFile === undefined
+              ? yield* prices.price(query)
+              : line.onFile;
+        const cut = yield* cuts.judge({ ...query, pricing: asked, onFile: onFile?.price ?? null });
+        const why = cut && (yield* cuts.reasonFor(input.priceReason));
+        // Held against the price asked for, so nobody approves one under it unawares.
+        const valued = { ...query, accept: input.acceptBelowMinimum ?? false };
+        const accepted = yield* prices.checkMinimum({
+          ...valued,
+          price: line.finalPrice ?? asked.price,
+        });
+        const waits = onFile !== null && cut !== null && cut.needsApproval !== null;
+        const priced = waits ? onFile : asked;
+        const below = waits
+          ? yield* prices.checkMinimum({ ...valued, price: onFile.price })
+          : accepted;
+        yield* putLive(line.spec);
+        const lineId = yield* insertLine(input, line, priced, below);
+        if (cut !== null && why !== null) yield* cuts.record(lineId, cut, why);
+        return { lineId, priced };
       });
 
       const created = Effect.fn("SalesOrderRepo.created")(function* (
         orderNo: number,
         lineId: number,
       ) {
-        const order = yield* Effect.orDie(get(orderNo));
-        const newLine = order.lines.find((l) => l.id === lineId)!;
-        return yield* decodeCreated({ order, line: newLine }).pipe(Effect.orDie);
+        const order = yield* saved(orderNo);
+        return new SalesOrderLineCreated({
+          order,
+          line: order.lines.find((l) => l.id === lineId)!,
+        });
       });
 
-      // ---- writes --------------------------------------------------------------------
-
       /**
-       * A new order, in the customer's currency (`currencyCode`) at today's selling rate, or
-       * at `sellingRate` for a foreign one: both fixed for the life of the order
-       * (docs/sales.md, "Orders in US dollars").
+       * Its currency and rate (today's, unless `sellingRate`) are fixed for the life of the order.
        */
       const insertOrder = Effect.fn("SalesOrderRepo.insertOrder")(function* (
         input: Omit<EnterSalesOrderInput, "lines" | "charges">,
@@ -1148,41 +1021,28 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             special_instructions: input.specialInstructions ?? "",
             contact_id: input.contactId ?? null,
             created_by: yield* actorId,
-            ...(input.orderDate === undefined ? {} : { order_date: input.orderDate }),
+            ...onlyGiven({ order_date: input.orderDate }),
           })}
         `.pipe(Effect.orDie);
         yield* bindCreditOverrides(sql, input.customerCode, "order", orderNo);
         return orderNo;
       });
 
-      /** Starts an order for a customer who may order, without lines; returns its number. */
       const openOrder = Effect.fn("SalesOrderRepo.openOrder")(function* (
         input: Omit<EnterSalesOrderInput, "lines" | "charges">,
       ) {
         const customer = yield* customerCanOrder(input.customerCode);
-        if (input.deliveryAddressId != null) {
-          yield* checkDeliveryAddress(input.deliveryAddressId, input.customerCode);
-        }
-        if (input.contactId != null) yield* checkContact(input.contactId, input.customerCode);
+        yield* requireHeadTheirs(input, input.customerCode);
         return yield* insertOrder(input, customer.currencyCode);
       });
 
-      /**
-       * The finished part for a spec version, created with its first order. It belongs to the
-       * spec's customer, so a stock item's part stays the house account's.
-       */
-      const finishedPart = Effect.fn("SalesOrderRepo.finishedPart")(function* (spec: {
-        readonly specVersionId: number;
-        readonly specNo: string;
-        readonly versionNo: number;
-        readonly description: string;
-        readonly customerCode: string;
-      }) {
-        const parts = yield* sql`
+      /** It belongs to the spec's customer: a stock item's part stays the house account's. */
+      const finishedPart = Effect.fn("SalesOrderRepo.finishedPart")(function* (spec: SpecVersion) {
+        const [part] = yield* sql`
           SELECT id FROM parts WHERE spec_version_id = ${spec.specVersionId}
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-        if (parts[0]) return parts[0].id;
-        const inserted = yield* sql`
+        `.pipe(readIds);
+        if (part) return part.id;
+        const [made] = yield* sql`
           INSERT INTO parts ${sql.insert({
             part_no: itemNumber(spec.specNo, spec.versionNo),
             kind: "finished",
@@ -1191,85 +1051,84 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             customer_code: spec.customerCode,
           })}
           RETURNING id
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-        return inserted[0]!.id;
+        `.pipe(readIds);
+        return made!.id;
       });
 
       /**
-       * Puts a line for a spec on an open order (or a new one) and raises its job, inside the
-       * caller's transaction. Without `chosen`, the line is priced here: a typed price, else
-       * the spec's break, else the customer's bands.
+       * The ordering customer's own list, a stock item's too. It prices only items with no break.
        */
-      /**
-       * What a new line is saved at: the price asked for, unless it is below the one on file
-       * (`onFile`) by more than its taker may decide. Then the line starts at the price on file and
-       * `record`, once the line exists, asks an approver (`OrderPriceCuts`).
-       */
-      const settlePrice = Effect.fn("SalesOrderRepo.settlePrice")(function* (
-        line: {
-          readonly specVersionId: number;
-          readonly quantity: number;
-          readonly orderQuantity: number;
-          readonly priceUnitCode: string;
-          readonly currency: SaleCurrency;
-          readonly accept: boolean;
-        },
-        asked: LinePricing,
-        onFile: PriceOnFile | null,
-        reason: string | undefined,
-        /** What it is then rolled back to, for the minimum order value. */
-        finalPrice?: number,
+      const startPriceList = Effect.fn("SalesOrderRepo.startPriceList")(function* (
+        spec: SpecVersion,
+        { customerCode, partId, priceUnitCode, quantity, currency, asOf }: NewLine["query"],
+        priced: LinePricing,
       ) {
-        const cut = yield* cuts.judge({ ...line, pricing: asked, onFile: onFile?.price ?? null });
-        const why = cut === null ? null : yield* cuts.reasonFor(reason);
-        // Held against the price asked for, so nobody approves one under it unawares.
-        const accepted = yield* pricing.checkMinimum({ ...line, price: finalPrice ?? asked.price });
-        const waits = onFile !== null && cut !== null && cut.needsApproval !== null;
-        return {
-          priced: waits ? onFile : asked,
-          belowMinimum: waits
-            ? yield* pricing.checkMinimum({ ...line, price: onFile.price })
-            : accepted,
-          record: (lineId: number) =>
-            cut === null || why === null ? Effect.void : cuts.record(lineId, cut, why),
-        };
+        const lists = yield* sql`
+          SELECT id FROM customer_prices
+          WHERE customer_code = ${customerCode} AND part_id = ${partId}
+            AND delivery_address_id IS NULL
+        `.pipe(readIds);
+        if (lists.length > 0) return;
+        // Before an approved increase takes effect the list starts at the break's price and carries
+        // the increase's change, so undo still works. In another currency: converted, without it.
+        const fromBreak = priced.source === "break" ? priced.row : null;
+        const pending =
+          fromBreak !== null && fromBreak.current !== fromBreak.price && !isForeign(currency);
+        const listPrice = pending
+          ? fromBreak.current
+          : yield* prices.piecePrice(priced, priceUnitCode, quantity);
+        // A $0 price (a sample, or one nobody filled in) would price every later order at $0.
+        if (listPrice <= 0) return;
+        const [list] = yield* sql`
+          INSERT INTO customer_prices ${sql.insert({
+            customer_code: customerCode,
+            part_id: partId,
+            // A stock item's reference is RL's, not the customer's part number.
+            customer_part_no: spec.house ? "" : spec.customerRef,
+            description: spec.description,
+            currency_code: currency.code,
+            started_by_order: true,
+          })}
+          RETURNING id
+        `.pipe(readIds);
+        const priceId = list!.id;
+        yield* sql`
+          INSERT INTO customer_price_bands (customer_price_id, from_qty, price_each)
+          VALUES (${priceId}, 0, ${listPrice})
+        `.pipe(Effect.orDie);
+        yield* sql`
+          INSERT INTO customer_price_history (customer_price_id, from_qty, old_price,
+                                              new_price, reason, created_by)
+          VALUES (${priceId}, 0, NULL, ${listPrice}, 'first order', ${yield* actorId})
+        `.pipe(Effect.orDie);
+        if (!pending) return;
+        yield* sql`
+          INSERT INTO price_increase_changes (increase_id, target, customer_code,
+                                              customer_price_id, from_qty, old_price, new_price)
+          SELECT ch.increase_id, 'customer_band', ${customerCode}, ${priceId}, 0,
+                 ch.old_price, ch.new_price
+          FROM price_increase_changes ch
+          JOIN price_increases pi ON pi.id = ch.increase_id
+          WHERE ch.target = 'spec_break' AND ch.spec_version_id = ${fromBreak.key}
+            AND ch.seq = ${fromBreak.sub} AND pi.status = 'applied'
+            AND pi.effective_date > ${asOf}::date
+          ORDER BY pi.effective_date, ch.id
+        `.pipe(Effect.orDie);
       });
 
-      /**
-       * `createFromSpec` without its own transaction or the order read back: one line of an
-       * order being entered, at the price `OrderEntry` chose.
-       */
+      /** In the caller's transaction. Without `chosen`, the line is priced here. */
       const placeLine = Effect.fn("SalesOrderRepo.placeLine")(function* (
-        input: CreateOrderFromSpecInput,
+        input: Sent["createOrderFromSpec"],
         chosen?: ChosenPrice,
         sellingRate?: number,
         lineAddressId?: number | null,
         palletPrice?: number,
         agreed = false,
       ) {
-        const versions = yield* sql`
-            SELECT v.id AS "specVersionId", s.item_no AS "specNo", v.version_no AS "versionNo",
-                   v.status, s.customer_code AS "customerCode", v.description,
-                   v.bought_in AS "boughtIn", v.price_unit_code AS "priceUnitCode",
-                   v.delivery_address_id AS "deliveryAddressId", v.customer_ref AS "customerRef",
-                   s.archived, ${sql.literal(HOUSE_SPEC)} AS house
-            FROM specs s
-            JOIN spec_versions v ON v.spec_id = s.id
-              AND v.version_no = coalesce(${input.versionNo ?? null}::int, s.latest_version)
-            WHERE s.item_no = ${input.specNo}
-            -- The spec row as well as the version: changing a spec's status or archiving it locks
-            -- both (SpecRepo.findVersion), spec first, so neither slips past the other.
-            FOR SHARE OF s FOR UPDATE OF v
-          `.pipe(readSpecVersions);
-        const [spec] = versions;
-        const specKey =
-          input.versionNo === undefined
-            ? String(input.specNo)
-            : itemNumber(input.specNo, input.versionNo);
-        if (!spec) return yield* notFound("Spec", specKey);
+        const specKey = itemKey(input);
+        const spec = yield* lockItem(input);
         yield* requireOrderable(spec);
-        // Who orders it: the spec's customer, or for a stock item (a house account spec) the
-        // order's customer or the one named.
+        // For a stock item (a house account spec), the order's customer or the one named.
         const existing = input.orderNo === undefined ? null : yield* lockOrder(input.orderNo);
         const orderedBy = spec.house
           ? (existing?.customerCode ?? input.customerCode)
@@ -1285,59 +1144,39 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         const customer = yield* customerCanOrder(orderedBy, input.orderNo);
         yield* references.check("priceUnitCode", "unit", input.priceUnitCode);
 
-        // The order: an existing open one of this customer, or a new one.
-        let orderNo: number;
-        let orderDeliveryAddressId: number | null;
-        if (existing !== null) {
-          const order = existing;
+        let order = existing;
+        if (order !== null) {
           yield* requireOpenOrder(order, "nothing can be added to it");
           if (order.customerCode !== customer.code) {
             return yield* invalid(`Order ${order.orderNo} belongs to another customer`);
           }
-          orderNo = order.orderNo;
-          orderDeliveryAddressId = order.deliveryAddressId;
         } else {
-          // A stock item's delivery address is the house account's, never the customer's.
-          const deliveryAddressId =
-            input.deliveryAddressId ?? (spec.house ? null : spec.deliveryAddressId);
-          orderDeliveryAddressId = deliveryAddressId;
-          if (input.deliveryAddressId !== undefined) {
-            yield* checkDeliveryAddress(input.deliveryAddressId, customer.code);
-          }
-          if (input.contactId != null) yield* checkContact(input.contactId, customer.code);
-          orderNo = yield* insertOrder(
+          yield* requireHeadTheirs(input, customer.code);
+          const orderNo = yield* insertOrder(
             {
               ...input,
               customerCode: customer.code,
-              deliveryAddressId,
+              // A stock item's delivery address is the house account's, never the customer's.
+              deliveryAddressId:
+                input.deliveryAddressId ?? (spec.house ? null : spec.deliveryAddressId),
             },
             customer.currencyCode,
             sellingRate,
           );
+          order = yield* lockOrder(orderNo);
         }
+        const { orderNo } = order;
         // The line's own ship-to, unless it is the order's: then the line follows the order.
         const shipTo =
-          lineAddressId === undefined || lineAddressId === orderDeliveryAddressId
+          lineAddressId === undefined || lineAddressId === order.deliveryAddressId
             ? undefined
             : { deliveryAddressId: lineAddressId };
-        if (shipTo !== undefined && shipTo.deliveryAddressId !== null) {
-          yield* checkDeliveryAddress(shipTo.deliveryAddressId, customer.code);
-        }
-        // Priced as the spec's break and the customer's bands stood on the order date (`asOf`).
-        const [currency, partId, asOf] = yield* atOnce([
-          existing === null
-            ? orderCurrency(sql, orderNo)
-            : Effect.succeed<SaleCurrency>({
-                code: existing.currencyCode,
-                rate: existing.exchangeRate,
-              }),
-          finishedPart(spec),
-          orderDateOf(orderNo),
-        ]);
+        yield* requireTheirs("DeliveryAddress", shipTo?.deliveryAddressId, customer.code);
+        const partId = yield* finishedPart(spec);
         // A typed price per area, weight or pallet becomes one per 1,000 pieces.
         const givenUnit = input.priceUnitCode ?? spec.priceUnitCode;
         const pieceUnit = yield* asPieceUnit(sql, givenUnit);
-        const converted =
+        const typed =
           chosen === undefined && input.price !== undefined && pieceUnit !== givenUnit
             ? yield* typedLinePrice(sql, {
                 price: input.price,
@@ -1346,294 +1185,112 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
                 partNo: specKey,
                 where: "Price",
               })
-            : null;
-        const priceUnitCode = converted?.priceUnitCode ?? pieceUnit;
-        const typedPrice = converted?.price ?? input.price;
-        // A new order has none of it yet.
-        const orderQuantity =
-          chosen?.orderQuantity ??
-          input.quantity + (existing === null ? 0 : yield* onOrder(orderNo, partId));
+            : { price: input.price, priceUnitCode: pieceUnit };
         const query = {
           specVersionId: spec.specVersionId,
           customerCode: customer.code,
           partId,
           quantity: input.quantity,
-          orderQuantity,
-          asOf,
-          deliveryAddressId:
-            shipTo === undefined ? orderDeliveryAddressId : shipTo.deliveryAddressId,
-          priceUnitCode,
-          currency,
+          orderQuantity:
+            chosen?.orderQuantity ??
+            input.quantity + (existing === null ? 0 : yield* onOrder(orderNo, partId)),
+          asOf: order.orderDate,
+          deliveryAddressId: (shipTo ?? order).deliveryAddressId,
+          priceUnitCode: typed.priceUnitCode,
+          currency: currencyOf(order),
         };
-        const asked =
-          chosen?.pricing ??
-          (typedPrice !== undefined
-            ? yield* pricing.given(query, typedPrice)
-            : yield* pricing.price(query));
-        if (asked === null) {
-          return yield* invalid("Price required: the item has no price on file");
-        }
-        const settled = yield* settlePrice(
-          {
-            specVersionId: spec.specVersionId,
-            quantity: input.quantity,
-            orderQuantity,
-            priceUnitCode,
-            currency,
-            accept: input.acceptBelowMinimum ?? false,
-          },
-          asked,
-          agreed || asked.source !== "manual"
-            ? null
-            : chosen === undefined
-              ? yield* pricing.price(query)
-              : (chosen.onFile ?? null),
-          input.priceReason,
-          chosen?.finalPrice,
-        );
-        const { priced, belowMinimum } = settled;
-        // The customer's price list for the part starts at the first order's price: the
-        // ordering customer's, a stock item's too, so each customer has their own. Until staff
-        // set it, it prices repeats only when the item has no break (`OrderPricing.price`).
-        const [cost, prices] = yield* atOnce([
-          pricing.cost(spec.specVersionId, input.quantity),
-          sql`
-            SELECT id FROM customer_prices
-            WHERE customer_code = ${customer.code} AND part_id = ${partId}
-              AND delivery_address_id IS NULL
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie),
-        ]);
-        const costPrice = cost ?? 0;
-        if (prices.length === 0) {
-          // Priced from the break before an approved increase takes effect: the price list
-          // starts at today's break price and carries that increase's change, so repeats
-          // dated before its effective date still get the old price and undo still works.
-          // The list holds a price per piece, the line one per its price unit.
-          // In another currency the list starts at the converted price as it stands on the
-          // order date, without the increase's Canadian dollar change.
-          const fromBreak = priced.source === "break" ? priced.row : null;
-          const pending =
-            fromBreak !== null && fromBreak.current !== fromBreak.price && !isForeign(currency);
-          const listPrice = pending
-            ? fromBreak.current
-            : yield* pricing.piecePrice(priced, priceUnitCode, input.quantity);
-          // A $0 price (a free sample, a price nobody filled in) never starts the list:
-          // every later order at any quantity would be proposed at $0.
-          if (listPrice > 0) {
-            const priceId = yield* sql`
-              INSERT INTO customer_prices ${sql.insert({
-                customer_code: customer.code,
-                part_id: partId,
-                // A stock item's reference is RL's, not the customer's part number.
-                customer_part_no: spec.house ? "" : spec.customerRef,
-                description: spec.description,
-                // In the order's currency, as the price that starts it.
-                currency_code: currency.code,
-                started_by_order: true,
-              })}
-              RETURNING id
-            `.pipe(
-              Effect.flatMap(decodeIds),
-              Effect.map((rows) => rows[0]!.id),
-              Effect.orDie,
-            );
-            yield* sql`
-              INSERT INTO customer_price_bands (customer_price_id, from_qty, price_each)
-              VALUES (${priceId}, 0, ${listPrice})
-            `.pipe(Effect.orDie);
-            yield* sql`
-              INSERT INTO customer_price_history (customer_price_id, from_qty, old_price,
-                                                  new_price, reason, created_by)
-              VALUES (${priceId}, 0, NULL, ${listPrice}, 'first order', ${yield* actorId})
-            `.pipe(Effect.orDie);
-            if (pending) {
-              yield* sql`
-                INSERT INTO price_increase_changes (increase_id, target, customer_code,
-                                                    customer_price_id, from_qty, old_price,
-                                                    new_price)
-                SELECT ch.increase_id, 'customer_band', ${customer.code}, ${priceId}, 0,
-                       ch.old_price, ch.new_price
-                FROM price_increase_changes ch
-                JOIN price_increases pi ON pi.id = ch.increase_id
-                WHERE ch.target = 'spec_break' AND ch.spec_version_id = ${fromBreak.key}
-                  AND ch.seq = ${fromBreak.sub} AND pi.status = 'applied'
-                  AND pi.effective_date > ${asOf}::date
-                ORDER BY pi.effective_date, ch.id
-              `.pipe(Effect.orDie);
-            }
-          }
-        }
-
-        if (spec.status === "approved") {
-          yield* sql`
-              UPDATE spec_versions SET status = 'live', updated_at = now()
-              WHERE id = ${spec.specVersionId}
-            `.pipe(Effect.orDie);
-        }
-
-        const orderType: SalesOrderType = spec.boughtIn
-          ? "bought_in"
-          : (input.orderType ?? "sales_and_works");
-        const lineId = yield* insertLine({
+        const { lineId, priced } = yield* sellLine(input, {
           orderNo,
-          customerCode: customer.code,
-          partId,
-          specVersionId: spec.specVersionId,
-          orderType,
+          spec,
+          orderType: spec.boughtIn ? "bought_in" : (input.orderType ?? "sales_and_works"),
           description: input.description ?? spec.description,
-          quantity: input.quantity,
-          pricing: priced,
-          currency,
-          priceUnitCode,
-          costPrice,
-          belowMinimum,
-          dueOn: input.dueOn,
-          planOn: input.planOn ?? (orderType === "sales_only" ? null : input.dueOn),
-          customerPo: input.customerPo ?? "",
-          deliveryRef: input.deliveryRef ?? "",
-          shipTo,
+          query,
+          asked: chosen?.pricing ?? (yield* askedPrice(query, typed.price)),
+          onFile: agreed ? null : chosen && (chosen.onFile ?? null),
+          finalPrice: chosen?.finalPrice,
           palletPrice: chosen === undefined ? palletPrice : chosen.palletPrice,
-          flags: flagsOf(input),
-          useComponentStock: input.useComponentStock,
+          shipTo,
         });
-        yield* settled.record(lineId);
+        yield* startPriceList(spec, query, priced);
         return { orderNo, lineId };
       });
 
       /**
-       * `sellingRate`: the rate of a new order in US dollars when it is not today's (a quote's
-       * own US$ selling divisor). `palletPrice`: what the quote said a pallet costs, in the
-       * order's currency; omitted takes the item's. `agreed`: the price is a quote's, so it is
-       * taken as it is, whatever the item's own prices say.
+       * `palletPrice` omitted takes the item's. `agreed`: a quote's price, whatever the item's own
+       * say.
        */
       const createFromSpec = Effect.fn("SalesOrderRepo.createFromSpec")(function* (
-        input: CreateOrderFromSpecInput,
+        input: Sent["createOrderFromSpec"],
         sellingRate?: number,
         palletPrice?: number,
         agreed?: boolean,
       ) {
-        const result = yield* holdNumbers(
-          sql,
-          ...(input.orderNo === undefined ? (["sales_order"] as const) : []),
-          "job",
-        ).pipe(
+        const numbers =
+          input.orderNo === undefined ? (["sales_order", "job"] as const) : (["job"] as const);
+        const { orderNo, lineId } = yield* holdNumbers(sql, ...numbers).pipe(
           Effect.andThen(placeLine(input, undefined, sellingRate, undefined, palletPrice, agreed)),
-          sql.withTransaction,
-          Effect.catchTag("SqlError", Effect.die),
+          atomic(sql),
         );
-        return yield* created(result.orderNo, result.lineId);
+        return yield* created(orderNo, lineId);
       });
 
-      const addLine = Effect.fn("SalesOrderRepo.addLine")(function* (input: AddOrderLineInput) {
-        const lineId = yield* Effect.gen(function* () {
-          yield* holdNumbers(sql, "job");
-          const order = yield* lockOrder(input.orderNo);
-          yield* requireOpenOrder(order, "nothing can be added to it");
-          yield* customerCanOrder(order.customerCode, order.orderNo);
-          const parts = yield* sql`
-            SELECT id, kind, customer_code AS "customerCode",
-                   spec_version_id AS "specVersionId", description,
-                   ${sql.literal(isHouseAccount("parts.customer_code"))} AS house
-            FROM parts WHERE id = ${input.partId}
-          `.pipe(readParts);
-          const [part] = parts;
-          if (!part) return yield* notFound("Part", input.partId);
-          if (
-            part.kind !== "finished" ||
-            part.specVersionId === null ||
-            (part.customerCode !== order.customerCode && !part.house)
-          ) {
-            return yield* invalid(
-              "A repeat order needs a finished part of the order's customer, or a stock item",
-            );
-          }
-          const versions = yield* sql`
-            SELECT v.id AS "specVersionId", s.item_no AS "specNo", v.version_no AS "versionNo",
-                   v.status, s.customer_code AS "customerCode", v.description,
-                   v.bought_in AS "boughtIn", v.price_unit_code AS "priceUnitCode",
-                   v.delivery_address_id AS "deliveryAddressId", v.customer_ref AS "customerRef",
-                   s.archived, ${sql.literal(HOUSE_SPEC)} AS house
-            FROM spec_versions v JOIN specs s ON s.id = v.spec_id
-            WHERE v.id = ${part.specVersionId}
-            FOR SHARE OF s FOR UPDATE OF v
-          `.pipe(readSpecVersions);
-          const spec = versions[0]!;
-          yield* requireOrderable(spec);
-          const asOf = yield* orderDateOf(order.orderNo);
-          const orderQuantity = input.quantity + (yield* onOrder(order.orderNo, part.id));
-          const query = {
-            specVersionId: spec.specVersionId,
-            customerCode: order.customerCode,
-            partId: part.id,
-            quantity: input.quantity,
-            orderQuantity,
-            asOf,
-            deliveryAddressId: order.deliveryAddressId,
-            priceUnitCode: spec.priceUnitCode,
-            currency: { code: order.currencyCode, rate: order.exchangeRate },
-          };
-          const asked =
-            input.price !== undefined
-              ? yield* pricing.given(query, roundLinePrice(input.price))
-              : yield* pricing.price(query);
-          if (asked === null) {
-            return yield* invalid("Price required: the item has no price on file");
-          }
-          const settled = yield* settlePrice(
-            {
-              specVersionId: spec.specVersionId,
-              quantity: input.quantity,
-              orderQuantity,
-              priceUnitCode: spec.priceUnitCode,
-              currency: query.currency,
-              accept: input.acceptBelowMinimum ?? false,
-            },
-            asked,
-            asked.source === "manual" ? yield* pricing.price(query) : null,
-            input.priceReason,
+      const placeRepeat = Effect.fn("SalesOrderRepo.placeRepeat")(function* (
+        input: Sent["addOrderLine"],
+      ) {
+        yield* holdNumbers(sql, "job");
+        const order = yield* lockOrder(input.orderNo);
+        yield* requireOpenOrder(order, "nothing can be added to it");
+        yield* customerCanOrder(order.customerCode, order.orderNo);
+        const part = yield* sql`
+          SELECT id, kind, customer_code AS "customerCode",
+                 spec_version_id AS "specVersionId", description,
+                 ${sql.literal(isHouseAccount("parts.customer_code"))} AS house
+          FROM parts WHERE id = ${input.partId}
+        `.pipe(readParts, oneOr(notFound("Part", input.partId)));
+        if (
+          part.kind !== "finished" ||
+          part.specVersionId === null ||
+          (part.customerCode !== order.customerCode && !part.house)
+        ) {
+          return yield* invalid(
+            "A repeat order needs a finished part of the order's customer, or a stock item",
           );
-          const { priced, belowMinimum } = settled;
-          if (spec.status === "approved") {
-            yield* sql`
-              UPDATE spec_versions SET status = 'live', updated_at = now()
-              WHERE id = ${spec.specVersionId}
-            `.pipe(Effect.orDie);
-          }
-          const orderType: SalesOrderType = spec.boughtIn
-            ? "bought_in"
-            : input.createWorksOrder
-              ? "sales_and_works"
-              : "sales_only";
-          const lineId = yield* insertLine({
-            orderNo: order.orderNo,
-            customerCode: order.customerCode,
-            partId: part.id,
-            specVersionId: spec.specVersionId,
-            orderType,
-            description: input.description ?? (part.description || spec.description),
-            quantity: input.quantity,
-            pricing: priced,
-            currency: { code: order.currencyCode, rate: order.exchangeRate },
-            priceUnitCode: spec.priceUnitCode,
-            costPrice: (yield* pricing.cost(spec.specVersionId, input.quantity)) ?? 0,
-            belowMinimum,
-            dueOn: input.dueOn,
-            planOn: input.planOn ?? (orderType === "sales_only" ? null : input.dueOn),
-            customerPo: input.customerPo ?? "",
-            deliveryRef: input.deliveryRef ?? "",
-            flags: flagsOf(input),
-            useComponentStock: input.useComponentStock,
-          });
-          yield* settled.record(lineId);
-          return lineId;
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-        return yield* created(input.orderNo, lineId);
-      });
+        }
+        const [version] = yield* lockVersion(sql`v.id = ${part.specVersionId}`);
+        const spec = version!;
+        yield* requireOrderable(spec);
+        const query = {
+          specVersionId: spec.specVersionId,
+          customerCode: order.customerCode,
+          partId: part.id,
+          quantity: input.quantity,
+          orderQuantity: input.quantity + (yield* onOrder(order.orderNo, part.id)),
+          asOf: order.orderDate,
+          deliveryAddressId: order.deliveryAddressId,
+          priceUnitCode: spec.priceUnitCode,
+          currency: currencyOf(order),
+        };
+        const makes = input.createWorksOrder ? "sales_and_works" : "sales_only";
+        const { lineId } = yield* sellLine(input, {
+          orderNo: order.orderNo,
+          spec,
+          orderType: spec.boughtIn ? "bought_in" : makes,
+          description: input.description ?? (part.description || spec.description),
+          query,
+          asked: yield* askedPrice(
+            query,
+            input.price === undefined ? undefined : roundLinePrice(input.price),
+          ),
+        });
+        return lineId;
+      }, atomic(sql));
+
+      const addLine = (input: Sent["addOrderLine"]) =>
+        Effect.flatMap(placeRepeat(input), (lineId) => created(input.orderNo, lineId));
 
       /**
-       * The order's new PO on its invoices not issued yet, and on its shipped lines, wherever
-       * they have none or the order's old one (`from`). An invoice of several orders keeps a PO in
-       * its header only while its goods share it, as when it was raised.
+       * Where they have none or the order's old one (`from`). An invoice of several orders keeps a
+       * PO in its header only while its goods share it, as when it was raised.
        */
       const invoicePo = Effect.fn("SalesOrderRepo.invoicePo")(function* (
         orderNo: number,
@@ -1656,7 +1313,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
                        JOIN invoice_lines il ON il.sales_order_line_id = sl.id
                        WHERE sl.order_no = ${orderNo})
           ORDER BY id FOR UPDATE
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
         if (invoices.length === 0) return;
         const ids = invoices.map((i) => i.id);
         yield* sql`
@@ -1675,18 +1332,12 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         `;
       });
 
-      /**
-       * Locks an order's lines, then the order: the order a line's own changes take them in, so
-       * nothing amends, cancels or swaps a line meanwhile.
-       */
+      /** Lines before order: the order a line's own changes lock them in. */
       const lockWithLines = Effect.fn("SalesOrderRepo.lockWithLines")(function* (orderNo: number) {
-        yield* sql`
-          SELECT id FROM sales_order_lines WHERE order_no = ${orderNo} ORDER BY id FOR UPDATE
-        `.pipe(Effect.orDie);
+        yield* amendments.lockOrderLines(orderNo);
         return yield* lockOrder(orderNo);
       });
 
-      /** The first invoice billing any of an order. */
       const billedOn = (orderNo: number) =>
         sql<{ invoiceNo: number }>`
           SELECT i.invoice_no AS "invoiceNo" FROM invoices i
@@ -1700,27 +1351,24 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
           Effect.orDie,
         );
 
+      const withdrawAsked = Effect.fn("SalesOrderRepo.withdrawAsked")(function* (
+        lines: Statement.Fragment,
+      ) {
+        yield* sql`
+          UPDATE order_line_price_changes
+          SET status = 'withdrawn', decided_at = now(), decided_by = ${yield* actorId}
+          WHERE status = 'pending' AND sales_order_line_id IN (${lines})
+        `.pipe(Effect.orDie);
+      });
+
       /**
-       * Puts an open line on the price on file for the customer, date and address given, its
-       * minimum accepted, and keeps the move on the line's history. A line nothing on file
-       * prices keeps its price: as a `typed` one, or as it is (`leave`). Nobody sees the price
-       * before a `typed` line takes it, so there only one quoted for the quantity counts.
+       * A line nothing on file prices keeps its price: as a `typed` one, or as it is (`leave`).
+       * Nobody sees the price a `typed` line takes, so only one quoted for the quantity counts.
        */
       const repriceLine = Effect.fn("SalesOrderRepo.repriceLine")(function* (
-        l: {
-          readonly id: number;
-          readonly partId: number;
-          readonly specVersionId: number | null;
-          readonly quantity: number;
-          /** What the whole order takes of the item: its lines share a break. */
-          readonly orderQuantity: number;
-          readonly dueOn: string;
-          readonly price: number;
-          readonly priceUnitCode: string;
-          readonly costPrice: number;
-          readonly woNo: number | null;
-        },
+        line: PricedLine & { readonly woNo: number | null },
         to: {
+          readonly orderQuantity: number;
           readonly customerCode: string;
           readonly asOf: string;
           readonly deliveryAddressId: number | null;
@@ -1729,100 +1377,30 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
           readonly note: string;
         },
       ) {
-        const priced = yield* pricing.price({
-          specVersionId: l.specVersionId,
-          customerCode: to.customerCode,
-          partId: l.partId,
-          quantity: l.quantity,
-          orderQuantity: l.orderQuantity,
-          asOf: to.asOf,
-          deliveryAddressId: to.deliveryAddressId,
-          priceUnitCode: l.priceUnitCode,
-          currency: to.currency,
-          quotedOnly: to.unpriced === "typed",
+        const typed = to.unpriced === "typed";
+        const onFile = yield* prices.price({ ...line, ...to, quotedOnly: typed });
+        if (!onFile && !typed) return;
+        yield* amendments.takePrice(line, onFile ?? manualPrice(line.price), {
+          ...to,
+          woNo: line.woNo,
         });
-        if (!priced && to.unpriced === "leave") return;
-        const price = priced?.price ?? l.price;
-        const below =
-          l.specVersionId === null
-            ? null
-            : yield* pricing
-                .checkMinimum({
-                  specVersionId: l.specVersionId,
-                  quantity: l.quantity,
-                  orderQuantity: l.orderQuantity,
-                  price,
-                  priceUnitCode: l.priceUnitCode,
-                  currency: to.currency,
-                  accept: true,
-                })
-                .pipe(Effect.catchTag("BelowMinimumOrderValue", Effect.die));
-        yield* sql`
-          UPDATE sales_order_lines SET ${sql.update({
-            price,
-            price_source: priced?.source ?? "manual",
-            price_increase_id: priced?.increaseId ?? null,
-            pre_increase_price: priced?.beforePrice ?? null,
-            below_min_order_value: below?.minOrderValue ?? null,
-            below_min_accepted_by: below?.acceptedBy ?? null,
-            rolled_back_increase_id: null,
-            rolled_back_from: null,
-            rolled_back_at: null,
-            rolled_back_by: null,
-            rollback_reason: "",
-          })}
-          WHERE id = ${l.id}
-        `;
-        if (price === l.price) return;
-        yield* sql`
-          INSERT INTO sales_order_line_amendments ${sql.insert({
-            sales_order_line_id: l.id,
-            amended_by: yield* actorId,
-            old_quantity: l.quantity,
-            new_quantity: l.quantity,
-            old_due_on: l.dueOn,
-            new_due_on: l.dueOn,
-            old_price: l.price,
-            new_price: price,
-            price_option: "reprice",
-            old_cost_price: l.costPrice,
-            new_cost_price: l.costPrice,
-            wo_no: l.woNo,
-            note: to.note,
-          })}
-        `;
       });
 
-      /**
-       * The open lines of an order whose date moves to `orderDate` take the prices on file then.
-       * A price typed, rolled back or waiting for approval was agreed for the order and stays, and
-       * so does a lot price.
-       */
+      /** A price typed, rolled back, waiting or for a lot was agreed for the order, and stays. */
       const repriceFor = Effect.fn("SalesOrderRepo.repriceFor")(function* (
-        order: {
-          readonly orderNo: number;
-          readonly customerCode: string;
-          readonly orderDate: string;
-          readonly currencyCode: string;
-          readonly exchangeRate: number | null;
-        },
+        order: OrderHeader,
         orderDate: string,
       ) {
         const billed = yield* billedOn(order.orderNo);
         if (billed !== undefined) {
-          return yield* invalidState(
-            "SalesOrder",
+          return yield* orderState(
             order.orderNo,
             `Invoice ${billed} bills order ${order.orderNo}, so its lines can't be re-priced`,
           );
         }
         const lines = yield* sql`
-          SELECT l.id, l.part_id AS "partId", p.spec_version_id AS "specVersionId",
-                 l.quantity::float8 AS quantity, l.due_on::text AS "dueOn",
-                 l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
-                 l.cost_price::float8 AS "costPrice",
-                 ${sql.literal(LINE_SHIP_TO("l"))} AS "deliveryAddressId",
-                 (SELECT w.wo_no FROM works_orders w WHERE w.sales_order_line_id = l.id) AS "woNo"
+          SELECT ${sql.literal(PRICED_COLUMNS)}, ${sql.literal(JOB_NO)} AS "woNo",
+                 ${sql.literal(LINE_SHIP_TO("l"))} AS "deliveryAddressId"
           FROM sales_order_lines l
           JOIN sales_orders so ON so.order_no = l.order_no
           JOIN parts p ON p.id = l.part_id
@@ -1833,100 +1411,79 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             AND unit_per(l.price_unit_code) <> 0
           ORDER BY l.line_no
         `.pipe(readRedatedLines);
-        for (const { deliveryAddressId, ...l } of lines) {
-          const orderQuantity = l.quantity + (yield* onOrder(order.orderNo, l.partId, l.id));
-          yield* repriceLine(
-            { ...l, orderQuantity },
-            {
-              customerCode: order.customerCode,
-              asOf: orderDate,
-              deliveryAddressId,
-              currency: { code: order.currencyCode, rate: order.exchangeRate },
-              unpriced: "leave",
-              note: `Order date changed from ${dateText(order.orderDate)} to ${dateText(orderDate)}`,
-            },
-          );
+        for (const line of lines) {
+          yield* repriceLine(line, {
+            orderQuantity: line.quantity + (yield* onOrder(order.orderNo, line.partId, line.id)),
+            customerCode: order.customerCode,
+            asOf: orderDate,
+            deliveryAddressId: line.deliveryAddressId,
+            currency: currencyOf(order),
+            unpriced: "leave",
+            note: `Order date changed from ${dateText(order.orderDate)} to ${dateText(orderDate)}`,
+          });
         }
       });
 
       const updateOrder = Effect.fn("SalesOrderRepo.updateOrder")(function* (
-        input: UpdateSalesOrderInput,
+        input: Sent["updateSalesOrder"],
       ) {
-        yield* Effect.gen(function* () {
-          // A new date may re-price the lines, which are locked before their order.
-          const order = yield* input.orderDate === undefined
-            ? lockOrder(input.orderNo)
-            : lockWithLines(input.orderNo);
-          if (order.status === "cancelled") yield* requireOpenOrder(order, "it can't be changed");
-          if (input.opened !== undefined) {
-            yield* refuseChanged(
-              { entity: "SalesOrder", key: String(order.orderNo) },
-              input,
-              yield* Effect.orDie(get(order.orderNo)),
+        const { orderNo } = input;
+        const order = yield* input.orderDate === undefined
+          ? lockOrder(orderNo)
+          : lockWithLines(orderNo);
+        yield* requireNotCancelled(order, "it can't be changed");
+        if (input.opened !== undefined) {
+          yield* refuseChanged(
+            { entity: "SalesOrder", key: String(orderNo) },
+            input,
+            yield* saved(orderNo),
+          );
+        }
+        const orderDate = input.orderDate ?? order.orderDate;
+        const redated = orderDate !== order.orderDate;
+        if (redated) {
+          const [shipped] = yield* sql`
+          SELECT l.id FROM sales_order_lines l
+          WHERE l.order_no = ${orderNo} AND ${sql.literal(SHIPPED)} LIMIT 1
+        `;
+          if (shipped) {
+            return yield* orderState(
+              orderNo,
+              `Part of order ${orderNo} has shipped, so its date can't change`,
             );
           }
-          const patch: Record<string, unknown> = {};
-          if (input.customerPo !== undefined) patch.customer_po = input.customerPo;
-          if (input.specialInstructions !== undefined) {
-            patch.special_instructions = input.specialInstructions;
-          }
-          const orderDate = input.orderDate ?? order.orderDate;
-          const redated = orderDate !== order.orderDate;
-          if (redated) {
-            const [shipped] = yield* sql<{ id: number }>`
-              SELECT l.id FROM sales_order_lines l
-              WHERE l.order_no = ${order.orderNo}
-                AND (l.despatched_qty > 0 OR EXISTS (
-                       SELECT 1 FROM despatch_lines dl
-                       JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
-                       WHERE dl.sales_order_line_id = l.id AND d.status <> 'cancelled'))
-              LIMIT 1
-            `;
-            if (shipped) {
-              return yield* invalidState(
-                "SalesOrder",
-                order.orderNo,
-                `Part of order ${order.orderNo} has shipped, so its date can't change`,
-              );
-            }
-            patch.order_date = orderDate;
-          }
-          if (input.deliveryAddressId !== undefined) {
-            if (input.deliveryAddressId !== null) {
-              yield* checkDeliveryAddress(input.deliveryAddressId, order.customerCode);
-            }
-            patch.delivery_address_id = input.deliveryAddressId;
-          }
-          if (input.contactId !== undefined) {
-            if (input.contactId !== null) {
-              yield* checkContact(input.contactId, order.customerCode);
-            }
-            patch.contact_id = input.contactId;
-          }
-          if (Object.keys(patch).length === 0) return;
+        }
+        yield* requireHeadTheirs(input, order.customerCode);
+        const patch = onlyGiven({
+          customer_po: input.customerPo,
+          special_instructions: input.specialInstructions,
+          order_date: redated ? orderDate : undefined,
+          delivery_address_id: input.deliveryAddressId,
+          contact_id: input.contactId,
+        });
+        if (Object.keys(patch).length === 0) return orderNo;
+        yield* sql`
+        UPDATE sales_orders SET ${sql.update(patch)}, updated_at = now()
+        WHERE order_no = ${orderNo}
+      `;
+        if (redated && input.repriceLines) yield* repriceFor(order, orderDate);
+        if (input.customerPo !== undefined) {
           yield* sql`
-            UPDATE sales_orders SET ${sql.update(patch)}, updated_at = now()
-            WHERE order_no = ${order.orderNo}
-          `;
-          if (redated && input.repriceLines) yield* repriceFor(order, orderDate);
-          if (input.customerPo !== undefined) {
-            yield* sql`
-              UPDATE sales_order_lines SET customer_po = ${input.customerPo}
-              WHERE order_no = ${order.orderNo} AND status = 'open'
-            `;
-            if (input.updatePendingInvoices) {
-              yield* invoicePo(order.orderNo, order.customerPo, input.customerPo);
-            }
+          UPDATE sales_order_lines SET customer_po = ${input.customerPo}
+          WHERE order_no = ${orderNo} AND status = 'open'
+        `;
+          if (input.updatePendingInvoices) {
+            yield* invoicePo(orderNo, order.customerPo, input.customerPo);
           }
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-        return yield* Effect.orDie(get(input.orderNo));
-      });
+        }
+        return orderNo;
+      }, thenOrder);
 
-      const lockLine = Effect.fn("SalesOrderRepo.lockLine")(function* (lineId: number) {
-        const rows = yield* sql`
+      const lockLine = (lineId: number) =>
+        sql`
           SELECT l.id, l.order_no AS "orderNo", l.line_no AS "lineNo", l.status,
                  l.quantity::float8 AS quantity, l.despatched_qty::float8 AS "despatchedQty", l.part_id AS "partId",
-                 p.spec_version_id AS "specVersionId", w.wo_no AS "woNo", w.status AS "woStatus",
+                 p.spec_version_id AS "specVersionId", w.wo_no AS "woNo",
                  -- Outwork for its job, unless cancelled or closed unused. An item bought in
                  -- whole is dealt with on cancelling (cancelBoughtInLines).
                  ARRAY(SELECT DISTINCT ol.po_no FROM purchase_order_lines ol
@@ -1940,34 +1497,23 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
           LEFT JOIN works_orders w ON w.sales_order_line_id = l.id
           WHERE l.id = ${lineId}
           FOR UPDATE OF l
-        `.pipe(readLineLocks);
-        const [row] = rows;
-        if (!row) return yield* notFound("SalesOrderLine", lineId);
-        return row;
-      });
+        `.pipe(readLineLocks, oneOr(notFound("SalesOrderLine", lineId)));
 
       const lineState = (id: number, message: string) =>
         invalidState("SalesOrderLine", id, message);
 
-      /**
-       * The line's instructions to the floor (exact quantity, disposable pallets, V on flats)
-       * print on its jobs' sheets: before they change, voids the copies printed without them, and
-       * tells Production.
-       */
+      /** Voids the job sheets printed without them, and tells Production. */
       const flagsToJobs = Effect.fn("SalesOrderRepo.flagsToJobs")(function* (
         lineId: number,
-        to: Pick<UpdateOrderLineInput, "exactQty" | "disposablePallets" | "vOnFlats">,
+        to: Sent["updateOrderLine"],
       ) {
-        const [was] = yield* sql<{
-          exactQty: boolean;
-          disposablePallets: boolean;
-          vOnFlats: boolean;
-        }>`
+        const flags = ["exactQty", "disposablePallets", "vOnFlats"] as const;
+        const [was] = yield* sql<Readonly<Record<(typeof flags)[number], boolean>>>`
           SELECT exact_qty AS "exactQty", disposable_pallets AS "disposablePallets",
                  v_on_flats AS "vOnFlats"
           FROM sales_order_lines WHERE id = ${lineId}
         `.pipe(Effect.orDie);
-        const changed = (["exactQty", "disposablePallets", "vOnFlats"] as const)
+        const changed = flags
           .filter((flag) => to[flag] !== undefined && to[flag] !== was?.[flag])
           .map((flag) => `${LINE_INSTRUCTION_LABELS[flag]} ${to[flag] ? "added" : "taken off"}`);
         if (changed.length === 0) return;
@@ -1984,105 +1530,90 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
       });
 
       const updateLine = Effect.fn("SalesOrderRepo.updateLine")(function* (
-        input: UpdateOrderLineInput,
+        input: Sent["updateOrderLine"],
       ) {
-        yield* Effect.gen(function* () {
-          const current = yield* lockLine(input.lineId);
-          if (current.status !== "open") {
-            return yield* lineState(
-              current.id,
-              `Line ${current.lineNo} of order ${current.orderNo} is ${current.status}, so it can't be changed`,
-            );
-          }
-          if (input.opened !== undefined) {
-            yield* refuseChanged(
-              { entity: "SalesOrderLine", key: String(current.id) },
-              input,
-              yield* line(current.id),
-            );
-          }
-          if (input.quantity !== undefined && input.quantity < current.despatchedQty) {
+        const { lineId, quantity, dueOn, price } = input;
+        const current = yield* lockLine(lineId);
+        if (current.status !== "open") {
+          return yield* lineState(
+            lineId,
+            `Line ${current.lineNo} of order ${current.orderNo} is ${current.status}, so it can't be changed`,
+          );
+        }
+        if (input.opened !== undefined) {
+          yield* refuseChanged(
+            { entity: "SalesOrderLine", key: String(lineId) },
+            input,
+            yield* line(lineId),
+          );
+        }
+        if (quantity !== undefined) {
+          if (quantity < current.despatchedQty) {
             return yield* invalid(
               `The quantity cannot go below the ${current.despatchedQty} shipped`,
             );
           }
-          if (input.quantity !== undefined) {
-            // A call-off schedule calls off the line's quantity; it cannot drop below it.
-            const [scheduled] = yield* sql`
-              SELECT sum(quantity)::float8 AS value FROM sales_order_call_offs
-              WHERE sales_order_line_id = ${current.id}
-            `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
-            if (scheduled?.value != null && input.quantity < scheduled.value) {
-              return yield* invalid(
-                `The quantity cannot go below the ${scheduled.value} in its call-off schedule`,
-              );
-            }
+          yield* amendments.requireScheduled(lineId, quantity);
+        }
+        const { deliveryAddressId } = input;
+        let shipTo = {};
+        if (deliveryAddressId !== undefined) {
+          const order = yield* lockOrder(current.orderNo);
+          const follows = deliveryAddressId === order.deliveryAddressId;
+          if (!follows) {
+            yield* requireTheirs("DeliveryAddress", deliveryAddressId, order.customerCode);
           }
-          const patch: Record<string, unknown> = {};
-          if (input.planOn !== undefined) patch.plan_on = input.planOn;
-          if (input.customerPo !== undefined) patch.customer_po = input.customerPo;
-          if (input.deliveryRef !== undefined) patch.delivery_ref = input.deliveryRef;
-          if (input.deliveryAddressId !== undefined) {
-            const order = yield* lockOrder(current.orderNo);
-            const follows = input.deliveryAddressId === order.deliveryAddressId;
-            if (!follows && input.deliveryAddressId !== null) {
-              yield* checkDeliveryAddress(input.deliveryAddressId, order.customerCode);
-            }
-            patch.own_ship_to = !follows;
-            patch.delivery_address_id = follows ? null : input.deliveryAddressId;
-          }
-          if (input.description !== undefined) patch.description = input.description;
-          if (input.rush !== undefined) patch.rush = input.rush;
-          if (input.exactQty !== undefined) patch.exact_qty = input.exactQty;
-          if (input.disposablePallets !== undefined) {
-            patch.disposable_pallets = input.disposablePallets;
-          }
-          if (input.vOnFlats !== undefined) patch.v_on_flats = input.vOnFlats;
-          if (input.palletPrice !== undefined) patch.pallet_price = input.palletPrice;
-          if (Object.keys(patch).length > 0) {
-            yield* flagsToJobs(current.id, input);
-            yield* sql`UPDATE sales_order_lines SET ${sql.update(patch)} WHERE id = ${current.id}`;
-          }
-          // Quantity, due date and price are amendments: recorded, with the cost price
-          // following the quantity and the job following when nobody has started it.
-          if (
-            input.quantity !== undefined ||
-            input.dueOn !== undefined ||
-            input.price !== undefined
-          ) {
-            yield* amendments
-              .apply(current.id, {
-                quantity: input.quantity,
-                dueOn: input.dueOn,
-                priceOption: input.price === undefined ? "keep" : "set",
-                price: input.price,
-                note: input.priceReason,
-                acceptBelowMinimum: input.acceptBelowMinimum,
-                lenient: true,
-              })
-              .pipe(
-                // Only changing PO lines needs a permission, and only closing the job asks about
-                // its board: a plain edit does neither.
-                Effect.catchTags({ Forbidden: Effect.die, BoardOnOrder: Effect.die }),
-              );
-          }
-          yield* sql`UPDATE sales_orders SET updated_at = now() WHERE order_no = ${current.orderNo}`;
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-        return yield* line(input.lineId);
-      });
+          shipTo = {
+            own_ship_to: !follows,
+            delivery_address_id: follows ? null : deliveryAddressId,
+          };
+        }
+        const patch = onlyGiven({
+          ...shipTo,
+          plan_on: input.planOn,
+          customer_po: input.customerPo,
+          delivery_ref: input.deliveryRef,
+          description: input.description,
+          rush: input.rush,
+          exact_qty: input.exactQty,
+          disposable_pallets: input.disposablePallets,
+          v_on_flats: input.vOnFlats,
+          pallet_price: input.palletPrice,
+        });
+        if (Object.keys(patch).length > 0) {
+          yield* flagsToJobs(lineId, input);
+          yield* sql`UPDATE sales_order_lines SET ${sql.update(patch)} WHERE id = ${lineId}`;
+        }
+        if (quantity !== undefined || dueOn !== undefined || price !== undefined) {
+          yield* amendments
+            .apply(lineId, {
+              quantity,
+              dueOn,
+              priceOption: price === undefined ? "keep" : "set",
+              price,
+              note: input.priceReason,
+              acceptBelowMinimum: input.acceptBelowMinimum,
+              lenient: true,
+            })
+            .pipe(
+              // Only changing PO lines needs a permission, and only closing the job asks about
+              // its board: a plain edit does neither.
+              Effect.catchTags({ Forbidden: Effect.die, BoardOnOrder: Effect.die }),
+            );
+        }
+        yield* touchOrder(sql, current.orderNo);
+        return lineId;
+      }, thenLine);
 
-      /** `cancelLine` in the caller's transaction. */
-      const cancelLineIn = Effect.fn("SalesOrderRepo.cancelLineIn")(function* (
-        lineId: number,
-        boardPo?: CancelLineBoardPo,
-        boughtInPo?: CancelLineBoughtInPo,
-        madeStock?: CancelLineMadeStock,
-      ) {
-        yield* Effect.gen(function* () {
+      const cancelLineIn = Effect.fn("SalesOrderRepo.cancelLineIn")(
+        function* (
+          lineId: number,
+          { boardPo, boughtInPo, madeStock }: Omit<Sent["cancelSalesOrder"], "orderNo">,
+        ) {
           const current = yield* lockLine(lineId);
           if (current.status !== "open") {
             return yield* lineState(
-              current.id,
+              lineId,
               current.status === "cancelled"
                 ? `Line ${current.lineNo} of order ${current.orderNo} is already cancelled`
                 : `Line ${current.lineNo} of order ${current.orderNo} is ${current.status}, so it can't be cancelled`,
@@ -2090,243 +1621,208 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
           }
           if (current.despatchedQty > 0) {
             return yield* lineState(
-              current.id,
+              lineId,
               "Part of the line has been shipped: amend its quantity down to what was shipped instead",
             );
           }
           // The job first, as bookings, issues, receipts and timers lock it.
-          yield* jobs.progressOfLine(current.id);
+          yield* jobs.progressOfLine(lineId);
           if (current.outworkPoNos.length > 0) {
             return yield* lineState(
-              current.id,
+              lineId,
               `A supplier is doing it on PO ${current.outworkPoNos.join(", ")}: cancel its line on the PO first`,
             );
           }
-          // An item bought in whole is cancelled on its PO with the line, when asked to.
           const linked = yield* linkedPurchaseLines(sql, {
-            lineId: current.id,
+            lineId,
             woNo: current.woNo,
             lock: true,
           });
-          yield* cancelBoughtInLines(sql, current.id, linked, boughtInPo);
-          yield* sql`UPDATE sales_order_lines SET status = 'cancelled' WHERE id = ${current.id}`;
+          yield* cancelBoughtInLines(sql, lineId, linked, boughtInPo);
+          yield* sql`UPDATE sales_order_lines SET status = 'cancelled' WHERE id = ${lineId}`;
           yield* closeLineJob(
             { sql, ledger, jobs, kits },
-            { lineId: current.id, reason: "Order line cancelled", boardPo, madeStock },
+            { lineId, reason: "Order line cancelled", boardPo, madeStock },
           );
-          // The order closes once no line is open.
           yield* sql`
-            UPDATE sales_orders so
-            SET status = CASE WHEN EXISTS (SELECT 1 FROM sales_order_lines l
-                                           WHERE l.order_no = so.order_no
-                                             AND l.status = 'complete')
-                              THEN 'complete' ELSE 'cancelled' END,
-                updated_at = now()
-            WHERE so.order_no = ${current.orderNo}
-              AND NOT EXISTS (SELECT 1 FROM sales_order_lines l
-                              WHERE l.order_no = so.order_no AND l.status = 'open')
-          `;
-        }).pipe(Effect.catchTag("SqlError", Effect.die));
-      });
+          UPDATE sales_orders so
+          SET status = CASE WHEN EXISTS (SELECT 1 FROM sales_order_lines l
+                                         WHERE l.order_no = so.order_no
+                                           AND l.status = 'complete')
+                            THEN 'complete' ELSE 'cancelled' END,
+              updated_at = now()
+          WHERE so.order_no = ${current.orderNo}
+            AND NOT EXISTS (SELECT 1 FROM sales_order_lines l
+                            WHERE l.order_no = so.order_no AND l.status = 'open')
+        `;
+        },
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
-      const cancelLine = Effect.fn("SalesOrderRepo.cancelLine")(function* (
-        lineId: number,
-        boardPo?: CancelLineBoardPo,
-        boughtInPo?: CancelLineBoughtInPo,
-        madeStock?: CancelLineMadeStock,
-        repriceOtherLines?: boolean,
-      ) {
-        yield* Effect.gen(function* () {
-          if (!repriceOtherLines) {
-            return yield* cancelLineIn(lineId, boardPo, boughtInPo, madeStock);
-          }
-          const [item] = yield* sql<{ orderNo: number }>`
-            SELECT order_no AS "orderNo" FROM sales_order_lines WHERE id = ${lineId}
-          `;
-          if (item) yield* amendments.lockOrderLines(item.orderNo);
-          const { orderNo, partId, quantity } = yield* lockLine(lineId);
-          yield* cancelLineIn(lineId, boardPo, boughtInPo, madeStock);
-          const left = yield* onOrder(orderNo, partId);
-          yield* amendments.repriceOthers({ orderNo, partId, from: left + quantity, to: left });
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-        return yield* line(lineId);
-      });
+      const cancelLine = Effect.fn("SalesOrderRepo.cancelLine")(function* ({
+        lineId,
+        repriceOtherLines,
+        ...choices
+      }: Sent["cancelOrderLine"]) {
+        if (!repriceOtherLines) {
+          yield* cancelLineIn(lineId, choices);
+          return lineId;
+        }
+        const [item] = yield* sql<{ orderNo: number }>`
+        SELECT order_no AS "orderNo" FROM sales_order_lines WHERE id = ${lineId}
+      `;
+        if (item) yield* amendments.lockOrderLines(item.orderNo);
+        const { orderNo, partId, quantity } = yield* lockLine(lineId);
+        yield* cancelLineIn(lineId, choices);
+        const left = yield* onOrder(orderNo, partId);
+        yield* amendments.repriceOthers({ orderNo, partId, from: left + quantity, to: left });
+        return lineId;
+      }, thenLine);
 
-      /** Cancels every open line as `cancelLine` does, all or none. */
-      const cancelOrder = Effect.fn("SalesOrderRepo.cancelOrder")(function* (
-        input: CancelSalesOrderInput,
-      ) {
-        yield* Effect.gen(function* () {
-          const order = yield* lockWithLines(input.orderNo);
-          // Said as it is, so a screen can tell that nothing needed doing.
-          if (order.status === "cancelled") {
-            return yield* invalidState(
-              "SalesOrder",
-              order.orderNo,
-              `Order ${order.orderNo} is already cancelled`,
-            );
-          }
-          yield* requireOpenOrder(order, "it can't be cancelled");
-          const open = yield* sql<{ id: number; lineNo: number }>`
-            SELECT id, line_no AS "lineNo" FROM sales_order_lines
-            WHERE order_no = ${order.orderNo} AND status = 'open' ORDER BY line_no
-          `;
-          for (const { id, lineNo } of open) {
-            // A refusal says which line stopped it: nothing is cancelled then.
-            yield* cancelLineIn(id, input.boardPo, input.boughtInPo, input.madeStock).pipe(
-              Effect.mapError((error) =>
-                error._tag === "InvalidState"
-                  ? invalidState(error.entity, error.key, `Line ${lineNo}: ${error.message}`)
-                  : error._tag === "ValidationFailed"
-                    ? invalid(`Line ${lineNo}: ${error.message}`)
-                    : error,
-              ),
-            );
-          }
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-        return yield* Effect.orDie(get(input.orderNo));
-      });
+      const cancelOrder = Effect.fn("SalesOrderRepo.cancelOrder")(function* ({
+        orderNo,
+        ...choices
+      }: Sent["cancelSalesOrder"]) {
+        const order = yield* lockWithLines(orderNo);
+        // Said as it is, so a screen can tell that nothing needed doing.
+        if (order.status === "cancelled") {
+          return yield* orderState(orderNo, `Order ${orderNo} is already cancelled`);
+        }
+        yield* requireOpenOrder(order, "it can't be cancelled");
+        const open = yield* sql<{ id: number; lineNo: number }>`
+        SELECT id, line_no AS "lineNo" FROM sales_order_lines
+        WHERE order_no = ${orderNo} AND status = 'open' ORDER BY line_no
+      `;
+        for (const { id, lineNo } of open) {
+          yield* cancelLineIn(id, choices).pipe(
+            Effect.mapError((error) =>
+              error._tag === "InvalidState"
+                ? invalidState(error.entity, error.key, `Line ${lineNo}: ${error.message}`)
+                : error._tag === "ValidationFailed"
+                  ? invalid(`Line ${lineNo}: ${error.message}`)
+                  : error,
+            ),
+          );
+        }
+        return orderNo;
+      }, thenOrder);
 
-      /** Moves an order nothing has shipped or been invoiced on to another customer. */
       const changeCustomer = Effect.fn("SalesOrderRepo.changeCustomer")(function* (
-        input: ChangeOrderCustomerInput,
+        input: Sent["changeOrderCustomer"],
       ) {
         const { orderNo, customerCode } = input;
-        const refuse = (message: string) => invalidState("SalesOrder", orderNo, message);
-        yield* Effect.gen(function* () {
-          const order = yield* lockWithLines(orderNo);
-          yield* requireOpenOrder(order, "its customer can't change");
-          if (order.customerCode === customerCode) {
-            return yield* invalid(`Order ${orderNo} is already for ${customerCode}`);
-          }
-          const lines = yield* sql`
-            SELECT l.id, l.line_no AS "lineNo", l.status, l.part_id AS "partId",
-                   p.part_no AS "partNo", p.spec_version_id AS "specVersionId",
-                   coalesce(s.customer_code, p.customer_code) AS owner,
-                   coalesce(${sql.literal(isHouseAccount("coalesce(s.customer_code, p.customer_code)"))},
-                            false) AS house,
-                   l.quantity::float8 AS quantity, l.due_on::text AS "dueOn",
-                   l.price::float8 AS price, l.price_source AS "priceSource",
-                   l.price_unit_code AS "priceUnitCode", l.cost_price::float8 AS "costPrice",
-                   (SELECT w.wo_no FROM works_orders w WHERE w.sales_order_line_id = l.id)
-                     AS "woNo",
-                   (l.despatched_qty > 0 OR EXISTS (
-                      SELECT 1 FROM despatch_lines dl
-                      JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
-                      WHERE dl.sales_order_line_id = l.id AND d.status <> 'cancelled')) AS shipped,
-                   EXISTS (SELECT 1 FROM draft_despatch_lines dd
-                           JOIN draft_despatches df ON df.draft_no = dd.draft_no
-                           WHERE dd.sales_order_line_id = l.id AND df.status = 'open') AS drafted
-            FROM sales_order_lines l
-            JOIN parts p ON p.id = l.part_id
-            LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-            LEFT JOIN specs s ON s.id = v.spec_id
-            WHERE l.order_no = ${orderNo} AND l.status <> 'cancelled'
-            ORDER BY l.line_no
-          `.pipe(readMovingLines);
-          if (lines.some((l) => l.shipped)) {
-            return yield* refuse(
-              `Part of order ${orderNo} has shipped, so its customer can't change`,
-            );
-          }
-          const drafted = lines.find((l) => l.drafted);
-          if (drafted) {
-            return yield* refuse(
-              `Line ${drafted.lineNo} is on a draft BOL: cancel the draft first`,
-            );
-          }
-          const billed = yield* billedOn(orderNo);
-          if (billed !== undefined) {
-            return yield* refuse(
-              `Invoice ${billed} bills order ${orderNo}, so its customer can't change`,
-            );
-          }
-          // A complaint and the order it names are the same customer's (`ComplaintRepo`).
-          const [complaint] = yield* sql<{ complaintNo: number }>`
-            SELECT id AS "complaintNo" FROM complaints WHERE order_no = ${orderNo}
-            UNION
-            SELECT complaint_id FROM complaint_links
-            WHERE order_no = ${orderNo} OR wo_no IN (
-              SELECT w.wo_no FROM works_orders w
-              JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
-              WHERE l.order_no = ${orderNo})
-            ORDER BY 1 LIMIT 1
-          `;
-          if (complaint) {
-            return yield* refuse(
-              `Complaint ${complaint.complaintNo} names order ${orderNo}, so its customer can't change`,
-            );
-          }
-          const customer = yield* customerCanOrder(customerCode, orderNo);
-          if (customer.currencyCode !== order.currencyCode) {
-            return yield* invalid(
-              `Order ${orderNo} is in ${order.currencyCode} and ${customerCode} buys in ${customer.currencyCode}: cancel it and enter it again for them`,
-            );
-          }
-          const theirs = lines.find((l) => !l.house && l.owner !== customerCode);
-          if (theirs) {
-            return yield* invalid(
-              `Line ${theirs.lineNo} is for ${theirs.partNo}, an item of ${theirs.owner ?? "nobody"}: put the line on an item of ${customerCode} or a stock item`,
-            );
-          }
-          const deliveryAddressId = input.deliveryAddressId ?? null;
-          if (deliveryAddressId !== null) {
-            yield* checkDeliveryAddress(deliveryAddressId, customerCode);
-          }
-          const by = yield* actorId;
-          // The acknowledgement went to the wrong customer: theirs is still to send. Whoever
-          // ordered is the old customer's contact.
-          yield* sql`
-            UPDATE sales_orders
-            SET customer_code = ${customerCode}, delivery_address_id = ${deliveryAddressId},
-                contact_id = NULL, ack_sent_at = NULL, ack_sent_by = NULL, ack_sent_digest = NULL,
-                ack_sent_snapshot = NULL,
-                updated_at = now()
-            WHERE order_no = ${orderNo}
-          `;
-          // The lines' own ship-tos are the old customer's addresses: they follow the order now.
-          yield* sql`
-            UPDATE sales_order_lines SET own_ship_to = false, delivery_address_id = NULL
-            WHERE order_no = ${orderNo} AND own_ship_to
-          `;
-          // The old customer's links would show them another customer's order.
-          yield* sql`
-            UPDATE status_links SET revoked_at = now(), revoked_by = ${by}
-            WHERE order_no = ${orderNo} AND revoked_at IS NULL
-          `;
-          // A price asked for the old customer is not the new one's.
-          yield* sql`
-            UPDATE order_line_price_changes
-            SET status = 'withdrawn', decided_at = now(), decided_by = ${by}
-            WHERE status = 'pending' AND sales_order_line_id IN
-              (SELECT id FROM sales_order_lines WHERE order_no = ${orderNo})
-          `;
-          const currency = { code: order.currencyCode, rate: order.exchangeRate };
-          for (const l of lines) {
-            // A typed price was agreed for this order. One on file was the old customer's: the
-            // line takes the new customer's, or keeps it as a typed price when they have none.
-            if (l.status !== "open" || l.priceSource === "manual") continue;
-            const orderQuantity = lines
-              .filter((other) => other.partId === l.partId)
-              .reduce((sum, other) => sum + other.quantity, 0);
-            yield* repriceLine(
-              { ...l, orderQuantity },
-              {
-                customerCode,
-                asOf: order.orderDate,
-                deliveryAddressId,
-                currency,
-                unpriced: "typed",
-                note: `Order moved from ${order.customerCode} to ${customerCode}`,
-              },
-            );
-          }
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-        return yield* Effect.orDie(get(orderNo));
-      });
+        const refuse = (message: string) => orderState(orderNo, message);
+        const order = yield* lockWithLines(orderNo);
+        yield* requireOpenOrder(order, "its customer can't change");
+        if (order.customerCode === customerCode) {
+          return yield* invalid(`Order ${orderNo} is already for ${customerCode}`);
+        }
+        const lines = yield* sql`
+        SELECT ${sql.literal(PRICED_COLUMNS)}, ${sql.literal(JOB_NO)} AS "woNo",
+               l.line_no AS "lineNo", l.status, p.part_no AS "partNo",
+               l.price_source AS "priceSource",
+               coalesce(s.customer_code, p.customer_code) AS owner,
+               coalesce(${sql.literal(isHouseAccount("coalesce(s.customer_code, p.customer_code)"))},
+                        false) AS house,
+               ${sql.literal(SHIPPED)} AS shipped,
+               EXISTS (SELECT 1 FROM draft_despatch_lines dd
+                       JOIN draft_despatches df ON df.draft_no = dd.draft_no
+                       WHERE dd.sales_order_line_id = l.id AND df.status = 'open') AS drafted
+        FROM sales_order_lines l
+        JOIN parts p ON p.id = l.part_id
+        LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+        LEFT JOIN specs s ON s.id = v.spec_id
+        WHERE l.order_no = ${orderNo} AND l.status <> 'cancelled'
+        ORDER BY l.line_no
+      `.pipe(readMovingLines);
+        if (lines.some((l) => l.shipped)) {
+          return yield* refuse(
+            `Part of order ${orderNo} has shipped, so its customer can't change`,
+          );
+        }
+        const drafted = lines.find((l) => l.drafted);
+        if (drafted) {
+          return yield* refuse(`Line ${drafted.lineNo} is on a draft BOL: cancel the draft first`);
+        }
+        const billed = yield* billedOn(orderNo);
+        if (billed !== undefined) {
+          return yield* refuse(
+            `Invoice ${billed} bills order ${orderNo}, so its customer can't change`,
+          );
+        }
+        // A complaint and the order it names are the same customer's (`ComplaintRepo`).
+        const [complaint] = yield* sql<{ complaintNo: number }>`
+        SELECT id AS "complaintNo" FROM complaints WHERE order_no = ${orderNo}
+        UNION
+        SELECT complaint_id FROM complaint_links
+        WHERE order_no = ${orderNo} OR wo_no IN (
+          SELECT w.wo_no FROM works_orders w
+          JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
+          WHERE l.order_no = ${orderNo})
+        ORDER BY 1 LIMIT 1
+      `;
+        if (complaint) {
+          return yield* refuse(
+            `Complaint ${complaint.complaintNo} names order ${orderNo}, so its customer can't change`,
+          );
+        }
+        const customer = yield* customerCanOrder(customerCode, orderNo);
+        if (customer.currencyCode !== order.currencyCode) {
+          return yield* invalid(
+            `Order ${orderNo} is in ${order.currencyCode} and ${customerCode} buys in ${customer.currencyCode}: cancel it and enter it again for them`,
+          );
+        }
+        const theirs = lines.find((l) => !l.house && l.owner !== customerCode);
+        if (theirs) {
+          return yield* invalid(
+            `Line ${theirs.lineNo} is for ${theirs.partNo}, an item of ${theirs.owner ?? "nobody"}: put the line on an item of ${customerCode} or a stock item`,
+          );
+        }
+        const deliveryAddressId = input.deliveryAddressId ?? null;
+        yield* requireTheirs("DeliveryAddress", deliveryAddressId, customerCode);
+        const by = yield* actorId;
+        // The acknowledgement went to the wrong customer: theirs is still to send. Whoever
+        // ordered is the old customer's contact.
+        yield* sql`
+        UPDATE sales_orders
+        SET customer_code = ${customerCode}, delivery_address_id = ${deliveryAddressId},
+            contact_id = NULL, ack_sent_at = NULL, ack_sent_by = NULL, ack_sent_digest = NULL,
+            ack_sent_snapshot = NULL,
+            updated_at = now()
+        WHERE order_no = ${orderNo}
+      `;
+        // Their own ship-tos are the old customer's addresses.
+        yield* sql`
+        UPDATE sales_order_lines SET own_ship_to = false, delivery_address_id = NULL
+        WHERE order_no = ${orderNo} AND own_ship_to
+      `;
+        // The old customer's links would show them another customer's order.
+        yield* sql`
+        UPDATE status_links SET revoked_at = now(), revoked_by = ${by}
+        WHERE order_no = ${orderNo} AND revoked_at IS NULL
+      `;
+        yield* withdrawAsked(sql`SELECT id FROM sales_order_lines WHERE order_no = ${orderNo}`);
+        for (const line of lines) {
+          // One on file was the old customer's: theirs now, or a typed price when they have none.
+          if (line.status !== "open" || line.priceSource === "manual") continue;
+          yield* repriceLine(line, {
+            orderQuantity: lines
+              .filter((other) => other.partId === line.partId)
+              .reduce((sum, other) => sum + other.quantity, 0),
+            customerCode,
+            asOf: order.orderDate,
+            deliveryAddressId,
+            currency: currencyOf(order),
+            unpriced: "typed",
+            note: `Order moved from ${order.customerCode} to ${customerCode}`,
+          });
+        }
+        return orderNo;
+      }, thenOrder);
 
-      /** The customer's other orders with the same PO, newest first. */
-      const withPo = Effect.fn("SalesOrderRepo.withPo")(function* (input: ListOrdersWithPoInput) {
+      const withPo = Effect.fn("SalesOrderRepo.withPo")(function* (
+        input: Sent["listOrdersWithPo"],
+      ) {
         const po = input.customerPo.trim().toLowerCase();
         if (po === "") return [];
         return yield* sql`
@@ -2339,312 +1835,205 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
                             WHERE l.order_no = so.order_no AND l.status <> 'cancelled'
                               AND lower(btrim(l.customer_po)) = ${po}))
           ORDER BY so.order_no DESC LIMIT 5
-        `.pipe(readOrdersWithPo);
+        `.pipe(rowsAs(OrderWithPo));
       });
 
-      /** Sets or, with null, clears the order's price-dispute hold. */
-      const recordPayment = Effect.fn("SalesOrderRepo.recordPayment")(
-        function* (input: RecordOrderPaymentPayload) {
-          const note = input.note?.trim() ?? "";
-          if (input.receivedOn > businessDate()) {
-            return yield* invalid("The payment date can't be in the future");
-          }
-          // Nothing paid can only be recorded to let it ship.
-          const releases = input.shipAnyway === true || input.amount === 0;
-          if (releases && note === "") {
-            return yield* invalid(
-              input.amount === 0
-                ? "Enter what was paid, or say why the order ships without a payment"
-                : "Say why the order ships before it is all paid",
-            );
-          }
-          const order = yield* lockOrder(input.orderNo);
-          if (order.status === "cancelled")
-            yield* requireOpenOrder(order, "no payment can be recorded on it");
-          yield* sql`
+      const recordPayment = Effect.fn("SalesOrderRepo.recordPayment")(function* (
+        input: Sent["recordOrderPayment"],
+      ) {
+        const note = input.note?.trim() ?? "";
+        if (input.receivedOn > businessDate()) {
+          return yield* invalid("The payment date can't be in the future");
+        }
+        // Nothing paid can only be recorded to let it ship.
+        const releases = input.shipAnyway === true || input.amount === 0;
+        if (releases && note === "") {
+          return yield* invalid(
+            input.amount === 0
+              ? "Enter what was paid, or say why the order ships without a payment"
+              : "Say why the order ships before it is all paid",
+          );
+        }
+        const order = yield* lockOrder(input.orderNo);
+        yield* requireNotCancelled(order, "no payment can be recorded on it");
+        yield* sql`
             INSERT INTO order_payments (order_no, received_on, amount, releases, reference, note,
                                         created_by)
             VALUES (${input.orderNo}, ${input.receivedOn}::date, ${input.amount}, ${releases},
                     ${input.reference?.trim() ?? ""}, ${note}, ${yield* actorId})
           `;
-          return yield* Effect.orDie(get(input.orderNo));
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+        return yield* saved(input.orderNo);
+      }, atomic(sql));
 
-      const removePayment = Effect.fn("SalesOrderRepo.removePayment")(
-        function* (paymentId: number, reason: string) {
-          const [removed] = yield* sql<{ orderNo: number }>`
+      const removePayment = Effect.fn("SalesOrderRepo.removePayment")(function* (
+        paymentId: number,
+        reason: string,
+      ) {
+        const removed = yield* sql<{ orderNo: number }>`
             UPDATE order_payments
             SET removed_at = now(), removed_by = ${yield* actorId}, removed_reason = ${reason}
             WHERE id = ${paymentId} AND removed_at IS NULL
             RETURNING order_no AS "orderNo"
-          `;
-          if (!removed) {
-            return yield* notFound("OrderPayment", paymentId);
-          }
-          return yield* Effect.orDie(get(removed.orderNo));
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `.pipe(oneOr(notFound("OrderPayment", paymentId)));
+        return yield* saved(removed.orderNo);
+      }, atomic(sql));
 
       const setPriceHold = Effect.fn("SalesOrderRepo.setPriceHold")(function* (
         orderNo: number,
         reason: string | null,
       ) {
-        yield* Effect.gen(function* () {
-          const order = yield* lockOrder(orderNo);
-          if (reason !== null && order.status === "cancelled")
-            yield* requireOpenOrder(order, "it can't be put on a price hold");
-          yield* sql`
-            UPDATE sales_orders SET ${sql.update({
-              price_hold_reason: reason ?? "",
-              price_hold_by: reason === null ? null : yield* actorId,
-            })}, price_hold_at = ${reason === null ? null : sql`now()`}, updated_at = now()
-            WHERE order_no = ${orderNo}
-          `;
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-        return yield* Effect.orDie(get(orderNo));
-      });
+        const order = yield* lockOrder(orderNo);
+        if (reason !== null) {
+          yield* requireNotCancelled(order, "it can't be put on a price hold");
+        }
+        yield* sql`
+        UPDATE sales_orders SET ${sql.update({
+          price_hold_reason: reason ?? "",
+          price_hold_by: reason === null ? null : yield* actorId,
+        })}, price_hold_at = ${reason === null ? null : sql`now()`}, updated_at = now()
+        WHERE order_no = ${orderNo}
+      `;
+        return orderNo;
+      }, thenOrder);
 
-      /**
-       * Puts the line on another item, in the caller's transaction: `changeItem` commits it,
-       * `previewItemChange` rolls it back. `priceMode` says what to do when the new item's price
-       * differs from the line's: keep the line's, apply the new one, or ask for it.
-       */
+      /** `changeItem` commits it, `previewItemChange` rolls it back. */
       const changeItemIn = Effect.fn("SalesOrderRepo.changeItemIn")(function* (
-        input: PreviewOrderLineItemChangeInput,
+        input: Sent["previewOrderLineItemChange"],
         priceMode: "keep" | "apply" | "request",
       ) {
         // The line alone is locked, as amending and cancelling it lock it: an open line is on
         // an open order, whose customer changes only with its lines locked (`changeCustomer`).
-        const current = yield* lockLine(input.lineId);
+        const { lineId } = input;
+        const current = yield* lockLine(lineId);
+        const refuse = (message: string) => lineState(lineId, message);
         if (current.status !== "open") {
-          return yield* lineState(
-            current.id,
+          return yield* refuse(
             `line ${current.lineNo} of order ${current.orderNo} is ${current.status}`,
           );
         }
-        const [old] = yield* sql<{
-          partNo: string;
-          partDescription: string;
-          lineDescription: string;
-          orderType: string;
-          quantity: number;
-          customerCode: string;
-          lineNo: number;
-          price: number;
-          palletPrice: number | null;
-          costPrice: number;
-          priceUnitCode: string;
-          unitPer: number;
-          dueOn: string;
-          orderDate: string;
-          deliveryAddressId: number | null;
-          currencyCode: string;
-          exchangeRate: number | null;
-          sampleApproved: boolean;
-        }>`
-          SELECT p.part_no AS "partNo", p.description AS "partDescription",
-                 l.description AS "lineDescription", l.order_type AS "orderType",
-                 l.quantity::float8 AS quantity, so.customer_code AS "customerCode",
-                 l.line_no AS "lineNo", l.price::float8 AS price,
-                 l.pallet_price::float8 AS "palletPrice",
-                 l.cost_price::float8 AS "costPrice", l.price_unit_code AS "priceUnitCode",
+        const old = yield* sql`
+          SELECT ${sql.literal(PRICED_COLUMNS)}, p.part_no AS "partNo",
+                 p.description AS "partDescription", l.description, l.order_type AS "orderType",
+                 so.customer_code AS "customerCode", l.pallet_price::float8 AS "palletPrice",
                  unit_per(l.price_unit_code)::float8 AS "unitPer",
-                 l.due_on::text AS "dueOn", so.order_date::text AS "orderDate",
+                 so.order_date::text AS "orderDate",
                  ${sql.literal(LINE_SHIP_TO("l"))} AS "deliveryAddressId",
-                 so.currency_code AS "currencyCode",
-                 so.exchange_rate::float8 AS "exchangeRate",
-                 EXISTS (SELECT 1 FROM spec_versions sv
-                         JOIN spec_samples sa ON sa.spec_id = sv.spec_id
-                           AND sa.version_no = sv.version_no
-                         WHERE sv.id = p.spec_version_id AND sa.status = 'approved')
-                   AS "sampleApproved"
+                 ${sql.literal(ORDER_CURRENCY)},
+                 ${sql.literal(SAMPLE_APPROVED("p.spec_version_id"))} AS "sampleApproved"
           FROM sales_order_lines l JOIN parts p ON p.id = l.part_id
           JOIN sales_orders so ON so.order_no = l.order_no
-          WHERE l.id = ${current.id}
-        `.pipe(Effect.orDie);
-        const order = { customerCode: old!.customerCode };
-        const was = old!.partNo;
-        const versions = yield* sql`
-          SELECT v.id AS "specVersionId", s.item_no AS "specNo", v.version_no AS "versionNo",
-                 v.status, s.customer_code AS "customerCode", v.description,
-                 v.bought_in AS "boughtIn", v.price_unit_code AS "priceUnitCode",
-                 v.delivery_address_id AS "deliveryAddressId", v.customer_ref AS "customerRef",
-                 s.archived, ${sql.literal(HOUSE_SPEC)} AS house
-          FROM specs s
-          JOIN spec_versions v ON v.spec_id = s.id
-            AND v.version_no = coalesce(${input.versionNo ?? null}::int, s.latest_version)
-          WHERE s.item_no = ${input.specNo}
-          FOR SHARE OF s FOR UPDATE OF v
-        `.pipe(readSpecVersions);
-        const [spec] = versions;
-        const key =
-          input.versionNo === undefined
-            ? String(input.specNo)
-            : itemNumber(input.specNo, input.versionNo);
-        if (!spec) return yield* notFound("Spec", key);
+          WHERE l.id = ${lineId}
+        `.pipe(readSwappedLine);
+        const was = old.partNo;
+        const spec = yield* lockItem(input);
         const to = itemNumber(spec.specNo, spec.versionNo);
         if (spec.specVersionId === current.specVersionId) {
           return yield* invalid(`the line is already for ${to}`);
         }
         yield* requireOrderable(spec);
-        if (!spec.house && spec.customerCode !== order.customerCode) {
+        if (!spec.house && spec.customerCode !== old.customerCode) {
           return yield* invalid(
-            `${to} is an item of ${spec.customerCode}, not of the order's customer ${order.customerCode}`,
+            `${to} is an item of ${spec.customerCode}, not of the order's customer ${old.customerCode}`,
           );
         }
         const instead = `cancel the line and add ${to} as a new line`;
         if (current.despatchedQty > 0) {
-          return yield* lineState(
-            current.id,
+          return yield* refuse(
             `part of the line has been shipped as ${was}: amend its quantity down to what was shipped and add ${to} as a new line`,
           );
         }
-        if (old!.orderType === "bought_in" || spec.boughtIn) {
-          return yield* lineState(current.id, `a bought-in item can't be swapped: ${instead}`);
+        if (old.orderType === "bought_in" || spec.boughtIn) {
+          return yield* refuse(`a bought-in item can't be swapped: ${instead}`);
         }
-        const [kit] = yield* sql<{ value: boolean }>`
+        const kit = yield* sql`
           SELECT EXISTS (SELECT 1 FROM spec_components c
                          WHERE c.spec_version_id IN (${current.specVersionId ?? 0},
                                                      ${spec.specVersionId})) AS value
-        `.pipe(Effect.orDie);
-        if (kit?.value) {
-          return yield* lineState(current.id, `a kit's components can't be swapped: ${instead}`);
-        }
+        `.pipe(readFlag);
+        if (kit.value) return yield* refuse(`a kit's components can't be swapped: ${instead}`);
 
         const notes: Array<string> = [];
         const job = yield* jobs.progressOfLine(current.id);
         const live = job !== undefined && (job.status === "open" || job.status === "in_progress");
-        if (job !== undefined && job.status === "complete") {
-          return yield* lineState(
-            current.id,
-            `job ${job.woNo} is complete, so it stays on ${was}: ${instead}`,
-          );
+        if (job?.status === "complete") {
+          return yield* refuse(`job ${job.woNo} is complete, so it stays on ${was}: ${instead}`);
         }
         if (live) {
           if (job.bookings + job.receipts + job.issues > 0) {
-            return yield* lineState(
-              current.id,
+            return yield* refuse(
               `job ${job.woNo} has started (bookings, material issued or stock received), so it stays on ${was}: ${instead}; cancelling completes the job as it stands`,
             );
           }
           if (job.splits.length > 0) {
-            return yield* lineState(
-              current.id,
+            return yield* refuse(
               `job ${job.woNo} is split (job ${job.splits.join(", ")}), so it stays on ${was}: merge the jobs first`,
             );
           }
           yield* requireNoTimer(sql, { woNo: job.woNo });
           if (job.outworkPoNos.length > 0) {
-            return yield* lineState(
-              current.id,
+            return yield* refuse(
               `a supplier is doing work for job ${job.woNo} on PO ${job.outworkPoNos.join(", ")}: cancel its line on the PO first`,
             );
           }
         }
 
         const partId = yield* finishedPart(spec);
-        if (spec.status === "approved") {
-          yield* sql`
-            UPDATE spec_versions SET status = 'live', updated_at = now()
-            WHERE id = ${spec.specVersionId}
-          `.pipe(Effect.orDie);
-        }
-        // The line keeps its price unless asked otherwise: it is what the customer agreed. Its
-        // cost follows the item. The new item's price is what order entry would give it.
-        const costPrice = (yield* pricing.cost(spec.specVersionId, old!.quantity)) ?? 0;
-        const orderQuantity = old!.quantity + (yield* onOrder(current.orderNo, partId, current.id));
+        yield* putLive(spec);
+        // The customer agreed the line's price, so it stays unless asked; its cost follows the
+        // item.
+        const costPrice = (yield* prices.cost(spec.specVersionId, old.quantity)) ?? 0;
+        const orderQuantity = old.quantity + (yield* onOrder(current.orderNo, partId, lineId));
+        const currency = currencyOf(old);
         const offered =
-          old!.unitPer === 0
+          old.unitPer === 0
             ? null
-            : yield* pricing.price({
+            : yield* prices.price({
+                ...old,
                 specVersionId: spec.specVersionId,
-                customerCode: order.customerCode,
                 partId,
-                quantity: old!.quantity,
                 orderQuantity,
-                asOf: old!.orderDate,
-                deliveryAddressId: old!.deliveryAddressId,
-                priceUnitCode: old!.priceUnitCode,
-                currency: { code: old!.currencyCode, rate: old!.exchangeRate },
+                asOf: old.orderDate,
+                currency,
               });
         const newPriceNote =
-          old!.unitPer === 0
+          old.unitPer === 0
             ? "A lot price is a fixed sum: the line keeps it."
             : offered
               ? repriceNote(offered, orderQuantity)
               : `${to} has no price on file.`;
-        const unitPriceDiffers =
-          offered !== null && Math.abs(offered.price - old!.price) >= 0.00005;
+        const repriced =
+          offered !== null && Math.abs(offered.price - old.price) >= 0.00005 ? offered : null;
+        const newPrice = repriced?.price ?? old.price;
         // The price per pallet is the item's as well: a larger item goes on a dearer pallet.
-        const [packed] = yield* sql<{ palletPrice: number | null }>`
-          SELECT pallet_price::float8 AS "palletPrice" FROM spec_versions
-          WHERE id = ${spec.specVersionId}
-        `.pipe(Effect.orDie);
-        const { price: newPalletPrice } = yield* palletChargeIn(sql, packed?.palletPrice ?? null, {
-          code: old!.currencyCode,
-          rate: old!.exchangeRate,
-        });
-        const palletPriceDiffers = newPalletPrice !== old!.palletPrice;
-        const priceDiffers = unitPriceDiffers || palletPriceDiffers;
-        // A price asked for the item the line was on no longer applies.
-        yield* sql`
-          UPDATE order_line_price_changes
-          SET status = 'withdrawn', decided_at = now(), decided_by = ${yield* actorId}
-          WHERE sales_order_line_id = ${current.id} AND status = 'pending'
-        `.pipe(Effect.orDie);
-        let price: ItemChangePrice = "kept";
-        let priceColumns: Record<string, unknown> = {};
+        const { price: newPalletPrice } = yield* palletChargeIn(sql, spec.palletPrice, currency);
+        const palletPriceDiffers = newPalletPrice !== old.palletPrice;
+        const priceDiffers = repriced !== null || palletPriceDiffers;
+        yield* withdrawAsked(sql`${lineId}`);
+        let taken: ItemChangePrice = "kept";
+        let newPrices = {};
         if (priceDiffers && priceMode === "apply") {
-          price = "changed";
-          priceColumns = {
+          taken = "changed";
+          newPrices = {
             pallet_price: newPalletPrice,
-            ...(offered !== null && unitPriceDiffers
-              ? {
-                  price: offered.price,
-                  price_source: offered.source,
-                  price_increase_id: offered.increaseId,
-                  pre_increase_price: offered.beforePrice,
-                  rolled_back_increase_id: null,
-                  rolled_back_from: null,
-                  rolled_back_at: null,
-                  rolled_back_by: null,
-                  rollback_reason: "",
-                }
-              : {}),
+            ...(repriced && { ...priceColumns(repriced), ...NOT_ROLLED_BACK }),
           };
-          yield* sql`
-            INSERT INTO sales_order_line_amendments ${sql.insert({
-              sales_order_line_id: current.id,
-              amended_by: yield* actorId,
-              old_quantity: old!.quantity,
-              new_quantity: old!.quantity,
-              old_due_on: old!.dueOn,
-              new_due_on: old!.dueOn,
-              old_price: old!.price,
-              new_price: unitPriceDiffers ? offered!.price : old!.price,
-              price_option: unitPriceDiffers ? "reprice" : "keep",
-              old_cost_price: old!.costPrice,
-              new_cost_price: costPrice,
-              note: `Item changed from ${was} to ${to}: ${newPriceTaken(unitPriceDiffers, palletPriceDiffers)}`,
-            })}
-          `.pipe(Effect.orDie);
+          yield* recordAmendment(sql, old, {
+            price: newPrice,
+            priceOption: repriced ? "reprice" : "keep",
+            costPrice,
+            note: `Item changed from ${was} to ${to}: ${newPriceTaken(repriced !== null, palletPriceDiffers)}`,
+          });
         } else if (priceDiffers && priceMode === "request") {
-          price = "awaiting_approval";
+          taken = "awaiting_approval";
           yield* sql`
             INSERT INTO order_line_price_changes ${sql.insert({
-              sales_order_line_id: current.id,
-              line_no: old!.lineNo,
+              sales_order_line_id: lineId,
+              line_no: current.lineNo,
               from_part_no: was,
               to_part_id: partId,
-              old_price: old!.price,
-              // Only the price per pallet differs: approving leaves the unit price, and where
-              // it came from, as they are.
-              new_price: unitPriceDiffers ? offered!.price : old!.price,
+              old_price: old.price,
+              // Approving one that differs only per pallet leaves the unit price and its source.
+              new_price: newPrice,
               price_source: offered?.source ?? "break",
               price_increase_id: offered?.increaseId ?? null,
               pre_increase_price: offered?.beforePrice ?? null,
@@ -2652,19 +2041,17 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             })}
           `.pipe(Effect.orDie);
         }
-        // A description that was the old item's own follows the item; one typed stays, and a
-        // blank one already prints the item's.
-        const describedAsItem =
-          old!.lineDescription !== "" && old!.lineDescription === old!.partDescription;
+        // A description that was the old item's own follows the item; one typed stays.
+        const describedAsItem = old.description !== "" && old.description === old.partDescription;
         yield* sql`
           UPDATE sales_order_lines
           SET ${sql.update({
             part_id: partId,
             cost_price: costPrice,
-            ...(describedAsItem ? { description: spec.description } : {}),
-            ...priceColumns,
+            ...(describedAsItem && { description: spec.description }),
+            ...newPrices,
           })}
-          WHERE id = ${current.id}
+          WHERE id = ${lineId}
         `.pipe(Effect.orDie);
 
         if (live) {
@@ -2688,8 +2075,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             FROM spec_versions ov, spec_versions nv
             WHERE ov.id = ${current.specVersionId ?? 0} AND nv.id = ${spec.specVersionId}
           `.pipe(Effect.orDie);
-          // Finished stock of the old item held for the job is not what the job now makes. Freed
-          // while the job is still the old item's: it is found by the job's item.
+          // Before the job moves: made stock is found by the job's item.
           yield* settleMadeStock(sql, ledger, {
             woNo: job.woNo,
             disposition: "stock",
@@ -2717,81 +2103,67 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             );
           }
         }
-        if (old!.sampleApproved) {
-          const [sample] = yield* sql<{ approved: boolean }>`
-            SELECT EXISTS (SELECT 1 FROM spec_versions sv
-                           JOIN spec_samples sa ON sa.spec_id = sv.spec_id
-                             AND sa.version_no = sv.version_no
-                           WHERE sv.id = ${spec.specVersionId} AND sa.status = 'approved')
-                     AS approved
-          `.pipe(Effect.orDie);
-          if (!sample?.approved) {
+        if (old.sampleApproved) {
+          const sample = yield* sql`
+            SELECT ${sql.literal(SAMPLE_APPROVED("x.id"))} AS value
+            FROM (SELECT ${spec.specVersionId}::int AS id) x
+          `.pipe(readFlag);
+          if (!sample.value) {
             notes.push(
               `The customer approved a sample of ${was}; ${to} has no approved sample: check the change with them.`,
             );
           }
         }
-        yield* sql`UPDATE sales_orders SET updated_at = now() WHERE order_no = ${current.orderNo}`;
-        return {
-          jobFollowed: live,
+        yield* touchOrder(sql, current.orderNo);
+        const would = new OrderLineItemChangePreview({
+          fromPartNo: was,
+          toPartNo: to,
+          refusal: null,
+          jobFollows: live,
           notes,
-          price,
-          from: was,
-          to,
-          priceUnitCode: old!.priceUnitCode,
-          oldPrice: old!.price,
+          priceUnitCode: old.priceUnitCode,
+          price: old.price,
           newPrice: offered?.price ?? null,
           newPriceNote,
-          oldPalletPrice: old!.palletPrice,
+          palletPrice: old.palletPrice,
           newPalletPrice,
           priceDiffers,
-          oldCost: old!.costPrice,
-          newCost: costPrice,
-        } satisfies ItemChangeOutcome;
+          costPrice: old.costPrice,
+          newCostPrice: costPrice,
+        });
+        return { would, taken };
       });
 
-      /** With `mayChangePrice` (`prices.edit`), `useNewPrice` applies the price; else asks. */
       const changeItem = Effect.fn("SalesOrderRepo.changeItem")(function* (
-        input: ChangeOrderLineItemInput,
+        input: Sent["changeOrderLineItem"],
         mayChangePrice: boolean,
       ) {
         const priceMode = !input.useNewPrice ? "keep" : mayChangePrice ? "apply" : "request";
-        const result = yield* changeItemIn(input, priceMode).pipe(
-          sql.withTransaction,
-          Effect.catchTag("SqlError", Effect.die),
-        );
+        const { would, taken } = yield* changeItemIn(input, priceMode).pipe(atomic(sql));
         return new OrderLineItemChanged({
           line: yield* line(input.lineId),
-          jobFollowed: result.jobFollowed,
-          notes: result.notes,
-          price: result.price,
+          jobFollowed: would.jobFollows,
+          notes: would.notes,
+          price: taken,
         });
       });
 
       /**
-       * `changeItem` done and rolled back: what it would refuse, what staff would need to check,
-       * and the prices and costs either side, exactly as the change would work them out.
-       *
        * It really writes, and only the transaction here undoes that: the call counts as a lookup
-       * (`READS_ON_WRITE_PERMISSION`), so `Authentication` opens none around it. Keep
-       * `sql.withTransaction` and the `DryRun` failure that rolls it back, or a preview saves.
+       * (`READS_ON_WRITE_PERMISSION`), so `Authentication` opens none. Keep `atomic` and the
+       * `DryRun` failure, or a preview saves.
        */
       const previewItemChange = Effect.fn("SalesOrderRepo.previewItemChange")(function* (
-        input: PreviewOrderLineItemChangeInput,
+        input: Sent["previewOrderLineItemChange"],
       ) {
-        const [names] = yield* sql<{ partNo: string; priceUnitCode: string }>`
+        const names = yield* sql<{ partNo: string; priceUnitCode: string }>`
           SELECT p.part_no AS "partNo", l.price_unit_code AS "priceUnitCode"
           FROM sales_order_lines l JOIN parts p ON p.id = l.part_id WHERE l.id = ${input.lineId}
-        `.pipe(Effect.orDie);
-        if (!names) return yield* notFound("SalesOrderLine", input.lineId);
-        const toPartNo =
-          input.versionNo === undefined
-            ? String(input.specNo)
-            : itemNumber(input.specNo, input.versionNo);
+        `.pipe(Effect.orDie, oneOr(notFound("SalesOrderLine", input.lineId)));
         const refused = (message: string) =>
           new OrderLineItemChangePreview({
             fromPartNo: names.partNo,
-            toPartNo,
+            toPartNo: itemKey(input),
             refusal: message,
             jobFollows: false,
             notes: [],
@@ -2806,29 +2178,9 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             newCostPrice: null,
           });
         return yield* changeItemIn(input, "keep").pipe(
-          Effect.flatMap((result) => Effect.fail(new DryRun({ result }))),
-          sql.withTransaction,
-          Effect.catchTag("SqlError", Effect.die),
-          Effect.catchTag("DryRun", ({ result: r }) =>
-            Effect.succeed(
-              new OrderLineItemChangePreview({
-                fromPartNo: r.from,
-                toPartNo: r.to,
-                refusal: null,
-                jobFollows: r.jobFollowed,
-                notes: r.notes,
-                priceUnitCode: r.priceUnitCode,
-                price: r.oldPrice,
-                newPrice: r.newPrice,
-                newPriceNote: r.newPriceNote,
-                palletPrice: r.oldPalletPrice,
-                newPalletPrice: r.newPalletPrice,
-                priceDiffers: r.priceDiffers,
-                costPrice: r.oldCost,
-                newCostPrice: r.newCost,
-              }),
-            ),
-          ),
+          Effect.flatMap(({ would }) => Effect.fail(new DryRun({ would }))),
+          atomic(sql),
+          Effect.catchTag("DryRun", ({ would }) => Effect.succeed(would)),
           Effect.catchTag("InvalidState", (e) => Effect.succeed(refused(e.message))),
           Effect.catchTag("ValidationFailed", (e) => Effect.succeed(refused(e.message))),
           Effect.catchTag("NotFound", (e) =>
@@ -2839,26 +2191,22 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         );
       });
 
-      const setCharges = Effect.fn("SalesOrderRepo.setCharges")(function* (
-        input: SetOrderChargesInput,
-      ) {
-        yield* Effect.gen(function* () {
-          const order = yield* lockOrder(input.orderNo);
-          if (order.status === "cancelled")
-            yield* requireOpenOrder(order, "its charges can't be changed");
-          const refuse = (message: string) => invalidState("SalesOrder", order.orderNo, message);
+      const setCharges = Effect.fn("SalesOrderRepo.setCharges")(
+        function* (input: Sent["setOrderCharges"]) {
+          const { orderNo } = input;
+          const order = yield* lockOrder(orderNo);
+          yield* requireNotCancelled(order, "its charges can't be changed");
+          const refuse = (message: string) => orderState(orderNo, message);
           // The charges a despatch has not billed yet; the order lock keeps despatches out.
           const unbilled = yield* sql`
-            SELECT id, description, value::float8 AS value, charge_type AS "chargeType",
-                   recurring, invoiced
-            FROM sales_order_charges WHERE order_no = ${order.orderNo} AND NOT invoiced
-            ORDER BY id FOR UPDATE
-          `.pipe(readCharges);
+          ${sql.literal(CHARGE_SELECT)} WHERE ch.order_no = ${orderNo} AND NOT ch.invoiced
+          ORDER BY ch.id FOR UPDATE
+        `.pipe(readCharges);
           if (input.basedOn !== undefined) {
             const seen = new Set(input.basedOn);
             if (seen.size !== unbilled.length || unbilled.some((c) => !seen.has(c.id))) {
               return yield* refuse(
-                `The charges on order ${order.orderNo} changed since you opened them (one may have been invoiced); reopen them and check`,
+                `The charges on order ${orderNo} changed since you opened them (one may have been invoiced); reopen them and check`,
               );
             }
           }
@@ -2868,15 +2216,13 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
               yield* references.check("chargeType", "charge_type", charge.chargeType);
             }
           }
-          // Charges bill with the order's despatches, and only a line that is still open and
-          // not make-only gets despatched and invoiced. Without one a new or changed charge
-          // would never be billed: it goes on a manual invoice instead.
-          const [billable] = yield* sql`
-            SELECT EXISTS (SELECT 1 FROM sales_order_lines
-                           WHERE order_no = ${order.orderNo} AND status = 'open'
-                             AND order_type <> 'works_only') AS open
-          `.pipe(readOpenFlag);
-          if (!billable?.open) {
+          // Charges bill with the order's despatches: with no line left to ship, one never would.
+          const billable = yield* sql`
+          SELECT EXISTS (SELECT 1 FROM sales_order_lines
+                         WHERE order_no = ${orderNo} AND status = 'open'
+                           AND order_type <> 'works_only') AS value
+        `.pipe(readFlag);
+          if (!billable.value) {
             const cents = (v: number) => Math.round(v * 100);
             const left = [...unbilled];
             for (const charge of input.charges) {
@@ -2890,40 +2236,37 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
               );
               if (i < 0) {
                 return yield* refuse(
-                  `Order ${order.orderNo} has no open line left to ship, so "${charge.description}" would never be invoiced: put it on a manual invoice instead`,
+                  `Order ${orderNo} has no open line left to ship, so "${charge.description}" would never be invoiced: put it on a manual invoice instead`,
                 );
               }
               left.splice(i, 1);
             }
           }
-          yield* sql`DELETE FROM sales_order_charges WHERE order_no = ${order.orderNo} AND NOT invoiced`;
+          yield* sql`DELETE FROM sales_order_charges WHERE order_no = ${orderNo} AND NOT invoiced`;
           for (const charge of input.charges) {
-            yield* sql`
-              INSERT INTO sales_order_charges ${sql.insert({
-                order_no: order.orderNo,
-                description: charge.description,
-                value: charge.value,
-                charge_type: charge.chargeType ?? null,
-                recurring: charge.recurring ?? false,
-              })}
-            `;
+            yield* insertCharge(sql, orderNo, charge);
           }
-          yield* sql`UPDATE sales_orders SET updated_at = now() WHERE order_no = ${order.orderNo}`;
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-        return yield* chargesOf(input.orderNo);
-      });
+          yield* touchOrder(sql, orderNo);
+          return orderNo;
+        },
+        atomic(sql),
+        Effect.flatMap((orderNo) =>
+          sql`
+          ${sql.literal(CHARGE_SELECT)} WHERE ch.order_no = ${orderNo} ORDER BY ch.id
+        `.pipe(readCharges),
+        ),
+      );
 
-      /**
-       * Open lines on an older version of their item than its latest approved or live one, and
-       * why any of them must stay (`OutdatedOrderLine`). `changeItem` has the last word.
-       */
+      /** `changeItem` has the last word on which may move. */
       const listOutdated = Effect.fn("SalesOrderRepo.listOutdated")(function* (
-        input: ListOutdatedOrderLinesInput,
+        input: Sent["listOutdatedOrderLines"],
       ) {
-        const where = [sql`l.status = 'open'`, sql`NOT s.archived`];
-        if (input.orderNo !== undefined) where.push(sql`l.order_no = ${input.orderNo}`);
-        if (input.woNo !== undefined) where.push(sql`w.wo_no = ${input.woNo}`);
-        if (input.specNo !== undefined) where.push(sql`s.item_no = ${input.specNo}`);
+        const where = given(
+          sql`l.status = 'open' AND NOT s.archived`,
+          input.orderNo !== undefined && sql`l.order_no = ${input.orderNo}`,
+          input.woNo !== undefined && sql`w.wo_no = ${input.woNo}`,
+          input.specNo !== undefined && sql`s.item_no = ${input.specNo}`,
+        );
         const rows = yield* sql`
           SELECT l.id AS "lineId", l.order_no AS "orderNo", l.line_no AS "lineNo",
                  so.customer_code AS "customerCode", c.name AS "customerName",
@@ -2958,181 +2301,124 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
           ORDER BY l.order_no, l.line_no
           LIMIT 500
         `.pipe(readOutdated);
-        return rows.map((row) => {
-          const partNo = row.partNo;
+        return rows.map(({ jobStatus, jobStarted, despatchedQty, boughtIn, kit, ...row }) => {
+          const { partNo, woNo } = row;
           const lockedReason =
-            row.jobStatus === "complete"
-              ? `Job ${row.woNo} is complete, so the line stays on ${partNo}.`
-              : row.jobStarted && row.jobStatus !== "cancelled"
-                ? `Job ${row.woNo} has started (production booked, board issued or stock received), so it stays on ${partNo}.`
-                : row.despatchedQty > 0
+            jobStatus === "complete"
+              ? `Job ${woNo} is complete, so the line stays on ${partNo}.`
+              : jobStarted && jobStatus !== "cancelled"
+                ? `Job ${woNo} has started (production booked, board issued or stock received), so it stays on ${partNo}.`
+                : despatchedQty > 0
                   ? `Part of the line has shipped as ${partNo}, so it stays on it.`
-                  : row.boughtIn
+                  : boughtIn
                     ? "A bought-in line stays on its item."
-                    : row.kit
+                    : kit
                       ? "A kit line stays on its item."
                       : null;
-          return new OutdatedOrderLine({
-            lineId: row.lineId,
-            orderNo: row.orderNo,
-            lineNo: row.lineNo,
-            customerCode: row.customerCode,
-            customerName: row.customerName,
-            partNo,
-            specNo: row.specNo,
-            versionNo: row.versionNo,
-            currencyCode: row.currencyCode,
-            exchangeRate: row.exchangeRate,
-            latestVersionNo: row.latestVersionNo,
-            latestPartNo: itemNumber(row.specNo, row.latestVersionNo),
-            outstandingQty: row.outstandingQty,
-            dueOn: row.dueOn,
-            woNo: row.woNo,
-            lockedReason,
-          });
+          const latestPartNo = itemNumber(row.specNo, row.latestVersionNo);
+          return new OutdatedOrderLine({ ...row, latestPartNo, lockedReason });
         });
       });
 
-      /**
-       * Approves or rejects a new item's price awaiting approval: approved, the line takes it
-       * (recorded as an amendment); rejected, it keeps its own.
-       */
       const decidePriceChange = Effect.fn("SalesOrderRepo.decidePriceChange")(function* (
-        input: DecideOrderLinePriceChangeInput,
+        input: Sent["decideOrderLinePriceChange"],
       ) {
-        const lineId = yield* Effect.gen(function* () {
-          const [change] = yield* sql`
-            SELECT pc.id, pc.status, pc.sales_order_line_id AS "lineId",
-                   pc.to_part_id AS "toPartId", tp.part_no AS "toPartNo",
-                   pc.from_part_no AS "fromPartNo",
-                   pc.new_price::float8 AS "newPrice", pc.price_source AS "priceSource",
-                   (${sql.literal(PALLET_PRICE_IN("tv", "so"))})::float8 AS "newPalletPrice",
-                   l.pallet_price::float8 AS "palletPrice",
-                   pc.price_increase_id AS "priceIncreaseId",
-                   pc.pre_increase_price::float8 AS "preIncreasePrice",
-                   pc.kind, pc.reason, pc.requested_by AS "requestedBy",
-                   l.price_unit_code AS "priceUnitCode", so.currency_code AS "currencyCode",
-                   so.exchange_rate::float8 AS "exchangeRate",
-                   tp.spec_version_id AS "specVersionId",
-                   l.order_no AS "orderNo", l.line_no AS "lineNo", l.status AS "lineStatus",
-                   l.part_id AS "linePartId", l.price::float8 AS price,
-                   l.cost_price::float8 AS "costPrice", l.quantity::float8 AS quantity,
-                   l.due_on::text AS "dueOn"
-            FROM order_line_price_changes pc
-            JOIN sales_order_lines l ON l.id = pc.sales_order_line_id
-            JOIN sales_orders so ON so.order_no = l.order_no
-            JOIN parts tp ON tp.id = pc.to_part_id
-            LEFT JOIN spec_versions tv ON tv.id = tp.spec_version_id
-            WHERE pc.id = ${input.id}
-            FOR UPDATE OF pc, l
-          `.pipe(readPriceChangeLocks);
-          if (!change) {
-            return yield* notFound("OrderLinePriceChange", input.id);
+        const change = yield* sql`
+        SELECT ${sql.literal(PRICED_COLUMNS)}, pc.id AS "changeId", pc.status,
+               pc.to_part_id AS "toPartId", p.part_no AS "toPartNo",
+               pc.from_part_no AS "fromPartNo",
+               pc.new_price::float8 AS "newPrice", pc.price_source AS "priceSource",
+               (${sql.literal(PALLET_PRICE_IN("tv", "so"))})::float8 AS "newPalletPrice",
+               l.pallet_price::float8 AS "palletPrice",
+               pc.price_increase_id AS "priceIncreaseId",
+               pc.pre_increase_price::float8 AS "preIncreasePrice",
+               pc.kind, pc.reason, pc.requested_by AS "requestedBy",
+               ${sql.literal(ORDER_CURRENCY)},
+               l.order_no AS "orderNo", l.line_no AS "lineNo", l.status AS "lineStatus"
+        FROM order_line_price_changes pc
+        JOIN sales_order_lines l ON l.id = pc.sales_order_line_id
+        JOIN sales_orders so ON so.order_no = l.order_no
+        JOIN parts p ON p.id = pc.to_part_id
+        LEFT JOIN spec_versions tv ON tv.id = p.spec_version_id
+        WHERE pc.id = ${input.id}
+        FOR UPDATE OF pc, l
+      `.pipe(readPriceChangeLocks, oneOr(notFound("OrderLinePriceChange", input.id)));
+        const refuse = (message: string) =>
+          invalidState("OrderLinePriceChange", change.changeId, message);
+        if (change.status !== "pending") {
+          return yield* refuse(
+            `The price change for line ${change.lineNo} was already ${change.status}`,
+          );
+        }
+        const cut = change.kind === "cut";
+        // Whoever may approve a quote at that price, not everyone who may set prices.
+        if (cut && !(yield* cuts.mayDecide)) {
+          return yield* new Forbidden({ permission: "quotes.approve" });
+        }
+        const by = yield* actorId;
+        if (input.approve) {
+          if (change.lineStatus !== "open") {
+            return yield* refuse(`Line ${change.lineNo} is ${change.lineStatus}`);
           }
-          const refuse = (message: string) =>
-            invalidState("OrderLinePriceChange", change.id, message);
-          if (change.status !== "pending") {
-            return yield* refuse(
-              `The price change for line ${change.lineNo} was already ${change.status}`,
-            );
+          if (change.partId !== change.toPartId) {
+            return yield* refuse(`Line ${change.lineNo} is no longer for ${change.toPartNo}`);
           }
-          const cut = change.kind === "cut";
-          // Whoever may approve a quote at that price, not everyone who may set prices.
-          if (cut && !(yield* cuts.mayDecide)) {
-            return yield* new Forbidden({ permission: "quotes.approve" });
-          }
-          const by = yield* actorId;
-          if (input.approve) {
-            if (change.lineStatus !== "open") {
-              return yield* refuse(`Line ${change.lineNo} is ${change.lineStatus}`);
-            }
-            if (change.linePartId !== change.toPartId) {
-              return yield* refuse(`Line ${change.lineNo} is no longer for ${change.toPartNo}`);
-            }
-            const repriced = Math.abs(change.newPrice - change.price) >= 0.00005;
-            const newPalletPrice = cut ? change.palletPrice : change.newPalletPrice;
-            // Whoever typed it accepted a line under its minimum order value.
-            const below =
-              cut && change.specVersionId !== null
-                ? yield* pricing
-                    .checkMinimum({
-                      specVersionId: change.specVersionId,
-                      quantity: change.quantity,
-                      orderQuantity:
-                        change.quantity +
-                        (yield* onOrder(change.orderNo, change.linePartId, change.lineId)),
-                      price: change.newPrice,
-                      priceUnitCode: change.priceUnitCode,
-                      currency: { code: change.currencyCode, rate: change.exchangeRate },
-                      accept: true,
-                    })
-                    .pipe(Effect.orDie)
-                : null;
-            yield* sql`
-              UPDATE sales_order_lines
-              SET ${sql.update({
-                pallet_price: newPalletPrice,
-                ...(cut
-                  ? {
-                      below_min_order_value: below?.minOrderValue ?? null,
-                      below_min_accepted_by: below?.acceptedBy ?? null,
-                    }
-                  : {}),
-                ...(repriced
-                  ? {
-                      price: change.newPrice,
-                      price_source: change.priceSource,
-                      price_increase_id: change.priceIncreaseId,
-                      pre_increase_price: change.preIncreasePrice,
-                      rolled_back_increase_id: null,
-                      rolled_back_from: null,
-                      rolled_back_at: null,
-                      rolled_back_by: null,
-                      rollback_reason: "",
-                    }
-                  : {}),
-              })}
-              WHERE id = ${change.lineId}
-            `.pipe(Effect.orDie);
-            yield* sql`
-              INSERT INTO sales_order_line_amendments ${sql.insert({
-                sales_order_line_id: change.lineId,
-                amended_by: by,
-                old_quantity: change.quantity,
-                new_quantity: change.quantity,
-                old_due_on: change.dueOn,
-                new_due_on: change.dueOn,
-                old_price: change.price,
-                new_price: change.newPrice,
-                price_option: repriced ? (cut ? "set" : "reprice") : "keep",
-                old_cost_price: change.costPrice,
-                new_cost_price: change.costPrice,
-                note: cut
-                  ? `Price below the one on file, approved. Reason: ${change.reason}`
-                  : `Item changed from ${change.fromPartNo} to ${change.toPartNo}: ${newPriceTaken(repriced, newPalletPrice !== change.palletPrice)}, approved`,
-              })}
-            `.pipe(Effect.orDie);
-          }
+          const { price, newPrice: taken } = change;
+          const repriced = Math.abs(taken - price) >= 0.00005;
+          const newPalletPrice = cut ? change.palletPrice : change.newPalletPrice;
+          // Whoever typed it accepted a line under its minimum order value.
+          const minimum = cut
+            ? minimumColumns(
+                yield* prices.acceptedMinimum({
+                  ...change,
+                  orderQuantity:
+                    change.quantity + (yield* onOrder(change.orderNo, change.partId, change.id)),
+                  price: taken,
+                  currency: currencyOf(change),
+                }),
+              )
+            : {};
           yield* sql`
-            UPDATE order_line_price_changes
-            SET status = ${input.approve ? "approved" : "rejected"}, decided_at = now(),
-                decided_by = ${by}
-            WHERE id = ${change.id}
-          `.pipe(Effect.orDie);
-          yield* sql`UPDATE sales_orders SET updated_at = now() WHERE order_no = ${change.orderNo}`;
-          if (cut) yield* cuts.answered(change, change.requestedBy, input.approve);
-          return change.lineId;
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-        return yield* line(lineId);
-      });
+          UPDATE sales_order_lines
+          SET ${sql.update({
+            pallet_price: newPalletPrice,
+            ...minimum,
+            ...(repriced && {
+              ...priceColumns({
+                price: taken,
+                source: change.priceSource,
+                increaseId: change.priceIncreaseId,
+                beforePrice: change.preIncreasePrice,
+              }),
+              ...NOT_ROLLED_BACK,
+            }),
+          })}
+          WHERE id = ${change.id}
+        `.pipe(Effect.orDie);
+          yield* recordAmendment(sql, change, {
+            price: taken,
+            priceOption: repriced ? (cut ? "set" : "reprice") : "keep",
+            note: cut
+              ? `Price below the one on file, approved. Reason: ${change.reason}`
+              : `Item changed from ${change.fromPartNo} to ${change.toPartNo}: ${newPriceTaken(repriced, newPalletPrice !== change.palletPrice)}, approved`,
+          });
+        }
+        yield* sql`
+        UPDATE order_line_price_changes
+        SET status = ${input.approve ? "approved" : "rejected"}, decided_at = now(),
+            decided_by = ${by}
+        WHERE id = ${change.changeId}
+      `.pipe(Effect.orDie);
+        yield* touchOrder(sql, change.orderNo);
+        if (cut) yield* cuts.answered(change, change.requestedBy, input.approve);
+        return change.id;
+      }, thenLine);
 
       const rollBackPrices = Effect.fn("SalesOrderRepo.rollBackPrices")(function* (
-        input: RollBackOrderLinePricesInput,
+        input: Sent["rollBackOrderLinePrices"],
       ) {
         const reason = input.reason.trim();
-        if (reason === "") {
-          return yield* invalid("Give the reason for the exception");
-        }
+        if (reason === "") return yield* invalid("Give the reason for the exception");
         const ids = [...new Set(input.lineIds)];
         const by = yield* actorId;
         yield* Effect.gen(function* () {
@@ -3144,9 +2430,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             ORDER BY id FOR UPDATE
           `.pipe(readRollbackLocks);
           const missing = ids.find((id) => !locked.some((l) => l.id === id));
-          if (missing !== undefined) {
-            return yield* notFound("SalesOrderLine", missing);
-          }
+          if (missing !== undefined) return yield* notFound("SalesOrderLine", missing);
           for (const l of locked) {
             const name = `Order ${l.orderNo} line ${l.lineNo}`;
             if (l.status !== "open") return yield* lineState(l.id, `${name} is ${l.status}`);
@@ -3165,11 +2449,8 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             UPDATE sales_orders SET updated_at = now()
             WHERE order_no IN (SELECT order_no FROM sales_order_lines WHERE ${sql.in("id", ids)})
           `;
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-        return yield* sql`
-          SELECT ${sql.literal(LINE_COLUMNS)} FROM ${sql.literal(LINE_FROM)}
-          WHERE ${sql.in("l.id", ids)} ORDER BY l.order_no, l.line_no
-        `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
+        }).pipe(atomic(sql));
+        return yield* linesWhere(sql`${sql.in("l.id", ids)} ORDER BY l.order_no, l.line_no`);
       });
 
       return {
@@ -3178,9 +2459,11 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         page,
         listLines,
         get,
+        saved,
         createFromSpec,
         placeLine,
         openOrder,
+        lockOrder,
         addLine,
         updateOrder,
         updateLine,

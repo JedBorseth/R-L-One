@@ -1,7 +1,4 @@
-/**
- * The quotes behind order `orderNo` (an SQL expression), as rows of `quoteNo` and `reference`:
- * the quote that raised the order, and the one each of its item versions was last quoted on.
- */
+/** The quote that raised the order, and the one each of its item versions was last quoted on. */
 export const ORDER_QUOTES = (orderNo: string): string => `
   SELECT q.quote_no AS "quoteNo", q.reference
   FROM quotes q
