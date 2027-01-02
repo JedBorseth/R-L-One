@@ -5,6 +5,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { forViewer } from "../shared/followFilters.ts";
 import { offsetPage } from "../shared/Paging.ts";
+import { atomic } from "../shared/rows.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 import { BookingService } from "./BookingService.ts";
 import { ProductionCalendar } from "./Calendar.ts";
@@ -68,6 +69,9 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
     const job = visible(redactWorksOrder);
     const issue = visible(redactIssue);
     const receipt = visible(redactReceipt);
+    /** The job a save answers the number of. */
+    const jobOf = <E, R>(save: Effect.Effect<number, E, R>) =>
+      job(save.pipe(Effect.flatMap((woNo) => Effect.orDie(jobs.get(woNo)))));
     return {
       listWorksOrders: (input) => forViewer(input, jobs.list),
       pageWorksOrders: (input) => forViewer(input, (mine) => offsetPage(jobs.list, mine)),
@@ -88,7 +92,7 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
           const item = yield* jobs.itemOf(woNos);
           if (saveToItem) yield* specs.setRoute(item, steps, { anyTime: true });
           yield* jobs.setSteps({ woNos, steps });
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die)),
+        }).pipe(atomic(sql)),
       updateJobOperation: (input) => jobs.updateOperation(input),
       deleteJobOperation: ({ operationId }) => jobs.deleteOperation(operationId),
       reorderJobOperations: (input) => jobs.reorder(input),
@@ -129,31 +133,27 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       listBookings: (input) => bookings.list(input),
       pageBookings: (input) => offsetPage(bookings.list, input),
       issueMaterial: (input) =>
-        Effect.gen(function* () {
-          const rows = yield* bookings.issue(input);
-          const user = yield* CurrentUser;
-          return rows.map((row) => redactIssue(user, row));
-        }),
+        bookings
+          .issue(input)
+          .pipe(visible((user, rows) => rows.map((row) => redactIssue(user, row)))),
       reverseMaterialIssue: (input) => issue(bookings.reverseIssue(input)),
       bookToStock: (input) => receipt(bookings.bookToStock(input)),
       bookProductionToStock: (input) =>
-        Effect.gen(function* () {
-          const done = yield* bookings.bookAndStock(input);
-          const user = yield* CurrentUser;
-          return new ProductionToStock({
-            booking: done.booking,
-            receipt: redactReceipt(user, done.receipt),
-          });
-        }),
+        bookings
+          .bookAndStock(input)
+          .pipe(
+            visible(
+              (user, done) =>
+                new ProductionToStock({ ...done, receipt: redactReceipt(user, done.receipt) }),
+            ),
+          ),
       reverseJobReceipt: (input) => receipt(stockReceipts.reverse(input)),
       amendJobReceipt: (input) => receipt(stockReceipts.amend(input)),
       completeOperation: (input) => jobs.completeOperation(input),
       completeWorksOrder: (input) => job(jobs.complete(input)),
       reopenWorksOrder: ({ woNo }) => job(jobs.reopen(woNo)),
-      splitWorksOrder: (input) =>
-        job(splits.split(input).pipe(Effect.flatMap((woNo) => Effect.orDie(jobs.get(woNo))))),
-      mergeWorksOrders: (input) =>
-        job(splits.merge(input).pipe(Effect.flatMap((woNo) => Effect.orDie(jobs.get(woNo))))),
+      splitWorksOrder: (input) => jobOf(splits.split(input)),
+      mergeWorksOrders: (input) => jobOf(splits.merge(input)),
       mergeableJobs: ({ woNo }) => splits.mergeable(woNo),
       holdWorksOrder: (input) => job(jobs.hold(input)),
       releaseWorksOrder: ({ woNo }) => job(jobs.release(woNo)),

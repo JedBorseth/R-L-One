@@ -13,21 +13,19 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { ON_LIVE_BOL } from "../shared/cancelledShipments.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { BoardLotRepo } from "../stock/BoardLotRepo.ts";
 import { BookingService } from "./BookingService.ts";
 import { isOwnBoard, numberUpOf, readJobCheckFacts } from "./checkFacts.ts";
+import { IS_KIT, readIds } from "./rows.ts";
 import { StockReceipts } from "./StockReceipts.ts";
 
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-
-const LockedJob = Schema.Struct({
+const readJobs = rowsOf({
   woNo: Schema.Int,
   status: Schema.String,
   isKit: Schema.Boolean,
   palletTypeCode: Schema.NullOr(Schema.String),
 });
-const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(LockedJob));
 
 const BoardPart = Schema.Struct({
   id: Schema.Int,
@@ -37,26 +35,29 @@ const BoardPart = Schema.Struct({
   length16ths: Schema.NullOr(Schema.Int),
   materialId: Schema.NullOr(Schema.Int),
 });
-const decodeParts = Schema.decodeUnknownEffect(Schema.Array(BoardPart));
+const readParts = rowsAs(BoardPart);
 
-const Returnable = Schema.Struct({ id: Schema.Int, returnable: Schema.Number });
-const readReturnable = rowsAs(Returnable);
-
-const Step = Schema.Struct({ id: Schema.Int, scrapped: Schema.Number });
-const decodeSteps = Schema.decodeUnknownEffect(Schema.Array(Step));
-
-const Receipt = Schema.Struct({ id: Schema.Int, net: Schema.Number, inStock: Schema.Number });
-const decodeReceipts = Schema.decodeUnknownEffect(Schema.Array(Receipt));
-
-const CloseOutRow = Schema.Struct({
-  ...JobCloseOut.fields,
-  warnings: Schema.String,
-});
-const decodeCloseOuts = Schema.decodeUnknownEffect(Schema.Array(CloseOutRow));
+const readReturnable = rowsOf({ id: Schema.Int, returnable: Schema.Number });
+const readSteps = rowsOf({ id: Schema.Int, scrapped: Schema.Number });
+const readOpenReceipts = rowsOf({ id: Schema.Int, net: Schema.Number, inStock: Schema.Number });
+const readCloseOuts = rowsOf({ ...JobCloseOut.fields, warnings: Schema.String });
 
 const EPSILON = 0.000_001;
 /** To the hundredth a quantity is stored to. */
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Takes `quantity` off `items` in turn, each up to what it `has`; what to take off which. */
+const takeFrom = <T>(items: ReadonlyArray<T>, quantity: number, has: (item: T) => number) => {
+  const takes: Array<{ readonly item: T; readonly take: number }> = [];
+  let left = quantity;
+  for (const item of items) {
+    const take = round2(Math.min(left, has(item)));
+    if (take <= EPSILON) continue;
+    takes.push({ item, take });
+    left = round2(left - take);
+  }
+  return takes;
+};
 
 const COLUMNS = `
   c.id, c.wo_no AS "woNo",
@@ -124,7 +125,7 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
           WHERE ${"id" in by ? sql`c.id = ${by.id}` : sql`c.wo_no = ${by.woNo}`}
           ORDER BY c.id DESC
         `.pipe(
-          Effect.flatMap(decodeCloseOuts),
+          readCloseOuts,
           Effect.map((rows) =>
             rows.map(
               (row) =>
@@ -134,7 +135,6 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
                 }),
             ),
           ),
-          Effect.orDie,
         );
 
       const list = (woNo: number) => select({ woNo }).pipe(Effect.withSpan("JobCloseOut.list"));
@@ -153,29 +153,23 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
           WHERE i.wo_no = ${woNo} AND i.part_id = ${partId} AND i.reversal_of IS NULL
           ORDER BY i.issued_at DESC, i.id DESC
         `.pipe(readReturnable);
-        let left = round2(quantity);
-        for (const issue of issues) {
-          if (left <= EPSILON) break;
-          if (issue.returnable <= EPSILON) continue;
-          const take = round2(Math.min(left, issue.returnable));
-          yield* bookings.reverseIssue({ issueId: issue.id, quantity: take });
-          left = round2(left - take);
+        for (const { item, take } of takeFrom(issues, round2(quantity), (i) => i.returnable)) {
+          yield* bookings.reverseIssue({ issueId: item.id, quantity: take });
         }
       });
 
-      const save = Effect.fn("JobCloseOut.save")(function* (input: CloseOutJobInput) {
-        const id = yield* Effect.gen(function* () {
+      const save = Effect.fn("JobCloseOut.save")(
+        function* (input: CloseOutJobInput) {
           const [job] = yield* sql`
             SELECT w.wo_no AS "woNo", w.status,
-                   EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
-                     AS "isKit",
+                   ${sql.literal(IS_KIT)} AS "isKit",
                    v.pallet_type_code AS "palletTypeCode"
             FROM works_orders w
             JOIN parts p ON p.id = w.part_id
             LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
             WHERE w.wo_no = ${input.woNo}
             FOR UPDATE OF w
-          `.pipe(Effect.flatMap(decodeJobs));
+          `.pipe(readJobs);
           if (!job) return yield* notFound("WorksOrder", input.woNo);
           const refuse = (message: string) => invalidState("WorksOrder", job.woNo, message);
           if (job.status === "cancelled") return yield* refuse("job is cancelled");
@@ -198,7 +192,7 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
               SELECT id, kind, part_no AS "partNo", nullif(deckle_16ths, 0) AS "width16ths",
                      nullif(chop_16ths, 0) AS "length16ths", material_id AS "materialId"
               FROM parts WHERE id = ${input.boardPartId}
-            `.pipe(Effect.flatMap(decodeParts));
+            `.pipe(readParts);
             if (!part) return yield* notFound("Part", input.boardPartId);
             if (part.kind !== "board") {
               return yield* invalid(`${part.partNo} is not board`);
@@ -294,7 +288,7 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
           const steps = yield* sql`
             SELECT id, scrapped_qty::float8 AS scrapped FROM job_operations
             WHERE wo_no = ${job.woNo} ORDER BY seq DESC
-          `.pipe(Effect.flatMap(decodeSteps));
+          `.pipe(readSteps);
           const scrapDelta = round2(input.scrapQty - facts.scrapQty);
           const goodDelta = facts.sample
             ? round2(input.goodQty - facts.madeQty)
@@ -307,17 +301,13 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
               }
             } else {
               // Less scrap comes off the steps that have it, from the last back.
-              const changes = new Map<number, number>();
-              if (scrapDelta > 0) changes.set(last.id, scrapDelta);
-              else {
-                let left = -scrapDelta;
-                for (const step of steps) {
-                  if (left <= EPSILON) break;
-                  const take = round2(Math.min(left, step.scrapped));
-                  if (take > EPSILON) changes.set(step.id, -take);
-                  left = round2(left - take);
-                }
-              }
+              const changes = new Map(
+                scrapDelta > 0
+                  ? [[last.id, scrapDelta]]
+                  : takeFrom(steps, -scrapDelta, (s) => s.scrapped).map(
+                      ({ item, take }): [number, number] => [item.id, -take],
+                    ),
+              );
               const lastScrap = changes.get(last.id) ?? 0;
               changes.delete(last.id);
               if (Math.abs(lastScrap) > EPSILON || Math.abs(goodDelta) > EPSILON) {
@@ -356,7 +346,7 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
               WHERE r.wo_no = ${job.woNo} AND r.reversal_of IS NULL AND r.amends_id IS NULL
                 AND NOT EXISTS (SELECT 1 FROM job_receipts rr WHERE rr.reversal_of = r.id)
               ORDER BY r.id DESC
-            `.pipe(Effect.flatMap(decodeReceipts));
+            `.pipe(readOpenReceipts);
             if (change > EPSILON) {
               const [latest] = open;
               if (latest) {
@@ -380,23 +370,19 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
             } else if (change < -EPSILON) {
               // Only stock still on the job's pallets can come back off; what has shipped
               // can't be un-made here (docs/departures.md, "Close-out checks").
-              let left = -change;
               const canTake = open.reduce((sum, r) => sum + Math.min(r.inStock, r.net), 0);
-              if (canTake + EPSILON < left) {
+              if (canTake + EPSILON < -change) {
                 return yield* refuse(
                   `only ${round2(canTake)} of the job's ${facts.bookedToStockQty} in stock is still on its pallets: the rest has shipped or been moved, so the count can come down by at most ${round2(canTake)}. Take the rest back with a customer return`,
                 );
               }
-              for (const receipt of open) {
-                if (left <= EPSILON) break;
-                const take = round2(Math.min(left, receipt.inStock, receipt.net));
-                if (take <= EPSILON) continue;
+              const takes = takeFrom(open, -change, (r) => Math.min(r.inStock, r.net));
+              for (const { item, take } of takes) {
                 yield* receipts.amend({
-                  receiptId: receipt.id,
-                  quantity: round2(receipt.net - take),
+                  receiptId: item.id,
+                  quantity: round2(item.net - take),
                   reason: note,
                 });
-                left = round2(left - take);
               }
             }
           }
@@ -431,16 +417,13 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
               created_by: yield* actorId,
             })}
             RETURNING id
-          `.pipe(Effect.flatMap(decodeIds));
+          `.pipe(readIds);
           return inserted!.id;
-        }).pipe(
-          sql.withTransaction,
-          Effect.catchTag("SqlError", Effect.die),
-          Effect.catchTag("SchemaError", Effect.die),
-        );
-        const [row] = yield* select({ id });
-        return row!;
-      });
+        },
+        atomic(sql),
+        Effect.flatMap((id) => select({ id })),
+        Effect.map((rows) => rows[0]!),
+      );
 
       return { facts, list, save };
     }),

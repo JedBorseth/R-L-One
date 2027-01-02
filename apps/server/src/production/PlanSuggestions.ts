@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { rowsAs } from "../shared/rows.ts";
+import { rowsOf } from "../shared/rows.ts";
 import {
   addDays,
   type CalendarView,
@@ -50,20 +50,26 @@ const MAX_SPAN = 120;
 const EPSILON = 1e-9;
 
 /**
- * The start of an operation of `hours` that must end on `end`, going back over the
- * machine's normal working days, and how many days it spans.
+ * The day an operation of `hours` reaches, going from `from` over the machine's normal working
+ * days the way `next` goes, and how many days it spans.
  */
-const spanBack = (view: CalendarView, machine: string, end: IsoDate, hours: number) => {
-  let day = end;
+const spanFrom = (
+  view: CalendarView,
+  machine: string,
+  from: IsoDate,
+  hours: number,
+  next: typeof nextNormalDay,
+) => {
+  let day = from;
   let left = hours;
   let days = 1;
   while (days < MAX_SPAN) {
     left -= view.day(machine, day).hours;
     if (left <= EPSILON) break;
-    day = previousNormalDay(view, machine, day, true);
+    day = next(view, machine, day, true);
     days += 1;
   }
-  return { start: day, days };
+  return { day, days };
 };
 
 /**
@@ -71,16 +77,8 @@ const spanBack = (view: CalendarView, machine: string, end: IsoDate, hours: numb
  * day it was planned on by hand), going forward over normal working days.
  */
 export const spanForward = (view: CalendarView, machine: string, start: IsoDate, hours: number) => {
-  let day = start;
-  let left = hours;
-  let days = 1;
-  while (days < MAX_SPAN) {
-    left -= view.day(machine, day).hours;
-    if (left <= EPSILON) break;
-    day = nextNormalDay(view, machine, day, true);
-    days += 1;
-  }
-  return { end: day, days };
+  const { day: end, days } = spanFrom(view, machine, start, hours, nextNormalDay);
+  return { end, days };
 };
 
 const later = (a: IsoDate, b: IsoDate): IsoDate => (a > b ? a : b);
@@ -121,7 +119,7 @@ export function suggestJob(
     const ready = previousNormalDay(view, last.machineCode, job.neededBefore as IsoDate, true);
     if (ready < finishBy) finishBy = ready;
   }
-  const latest = new Map<number, { start: IsoDate; days: number }>();
+  const latest = new Map<number, IsoDate>();
   let boundary: IsoDate = finishBy;
   let strict = false;
   for (const op of [...ops].reverse()) {
@@ -138,9 +136,8 @@ export function suggestJob(
       continue;
     }
     const end = previousNormalDay(view, op.machineCode, boundary, strict);
-    const span = spanBack(view, op.machineCode, end, op.machineHours);
-    latest.set(op.id, span);
-    boundary = span.start;
+    boundary = spanFrom(view, op.machineCode, end, op.machineHours, previousNormalDay).day;
+    latest.set(op.id, boundary);
     strict = true;
   }
 
@@ -165,13 +162,13 @@ export function suggestJob(
       after = true;
       continue;
     }
-    const back = latest.get(op.id);
-    if (!back) continue;
+    const latestStart = latest.get(op.id);
+    if (latestStart === undefined) continue;
     const first = later(
       nextNormalDay(view, op.machineCode, earliest, after),
       nextNormalDay(view, op.machineCode, today),
     );
-    const suggestedOn = later(first, back.start);
+    const suggestedOn = later(first, latestStart);
     const run = spanForward(view, op.machineCode, suggestedOn, op.machineHours);
     finish = run.end;
     earliest = finish;
@@ -183,8 +180,8 @@ export function suggestJob(
       machineCode: op.machineCode,
       jobDueOn: job.dueOn as IsoDate,
       suggestedOn,
-      latestStart: back.start,
-      late: back.start < today,
+      latestStart,
+      late: latestStart < today,
       machineHours: Math.round(op.machineHours * 100) / 100,
       days: run.days,
     });
@@ -193,7 +190,7 @@ export function suggestJob(
   return suggestions.map((s) => new PlanSuggestion({ ...s, finishesAfterDue }));
 }
 
-const OperationRow = Schema.Struct({
+const readOperationRows = rowsOf({
   woNo: Schema.Int,
   dueOn: Schema.String,
   id: Schema.Int,
@@ -205,14 +202,12 @@ const OperationRow = Schema.Struct({
   dueBackOn: Schema.NullOr(Schema.String),
 });
 /** A kit's part's last step still to do, or a kit's first, and the day it is planned on. */
-const KitStepRow = Schema.Struct({
+const readKitSteps = rowsOf({
   woNo: Schema.Int,
   machineCode: Schema.String,
   plannedOn: Schema.String,
   machineHours: Schema.Number,
 });
-const decodeKitSteps = Schema.decodeUnknownEffect(Schema.Array(KitStepRow));
-const readOperationRows = rowsAs(OperationRow);
 
 /** Machine hours still to do on an operation `o`: setup plus remaining at the run speed. */
 const MACHINE_HOURS = `(o.setup_minutes / 60.0
@@ -238,7 +233,7 @@ export class PlanSuggestions extends Context.Service<PlanSuggestions>()(
 
       const compute = Effect.fn("PlanSuggestions.compute")(function* (
         filter: {
-          readonly woNo?: number;
+          readonly woNo?: number | undefined;
           readonly operationIds?: ReadonlyArray<number>;
           /** Every step not locked counts as unplanned. */
           readonly afresh?: boolean;
@@ -278,14 +273,11 @@ export class PlanSuggestions extends Context.Service<PlanSuggestions>()(
         `.pipe(readOperationRows);
         if (rows.length === 0) return [];
 
-        const jobs = new Map<
-          number,
-          { woNo: number; dueOn: string; operations: Array<SuggestOperation> }
-        >();
+        const jobs = new Map<number, Array<(typeof rows)[number]>>();
         for (const row of rows) {
-          const job = jobs.get(row.woNo) ?? { woNo: row.woNo, dueOn: row.dueOn, operations: [] };
-          job.operations.push(row);
-          jobs.set(row.woNo, job);
+          const operations = jobs.get(row.woNo);
+          if (operations) operations.push(row);
+          else jobs.set(row.woNo, [row]);
         }
         const [neededBefore, partSteps] = yield* Effect.all(
           [
@@ -298,7 +290,7 @@ export class PlanSuggestions extends Context.Service<PlanSuggestions>()(
               WHERE f.wo_no = w.kit_wo_no AND f.completed_at IS NULL AND f.planned_on IS NOT NULL
               ORDER BY f.seq LIMIT 1) o
             WHERE w.wo_no IN ${sql.in([...jobs.keys()])}
-          `.pipe(Effect.flatMap(decodeKitSteps)),
+          `.pipe(readKitSteps),
             sql`
             SELECT w.kit_wo_no AS "woNo", o.machine_code AS "machineCode",
                    o.planned_on::text AS "plannedOn", o.hours AS "machineHours"
@@ -309,10 +301,10 @@ export class PlanSuggestions extends Context.Service<PlanSuggestions>()(
               WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL AND o.planned_on IS NOT NULL
               ORDER BY o.seq DESC LIMIT 1) o
             WHERE w.kit_wo_no IN ${sql.in([...jobs.keys()])} AND w.status IN ('open', 'in_progress')
-          `.pipe(Effect.flatMap(decodeKitSteps)),
+          `.pipe(readKitSteps),
           ],
           { concurrency: "unbounded" },
-        ).pipe(Effect.orDie);
+        );
         const today = businessDate();
         const dates = [
           ...rows.flatMap((r) => (r.plannedOn === null ? [r.dueOn] : [r.dueOn, r.plannedOn])),
@@ -335,12 +327,14 @@ export class PlanSuggestions extends Context.Service<PlanSuggestions>()(
           const { end } = spanForward(view, p.machineCode, p.plannedOn as IsoDate, p.machineHours);
           until.set(p.woNo, later(until.get(p.woNo) ?? end, end));
         }
-        return [...jobs.values()].flatMap((job) =>
+        return [...jobs].flatMap(([woNo, operations]) =>
           suggestJob(
             {
-              ...job,
-              neededBefore: before.get(job.woNo) ?? null,
-              partsUntil: until.get(job.woNo) ?? null,
+              woNo,
+              dueOn: operations[0]!.dueOn,
+              operations,
+              neededBefore: before.get(woNo) ?? null,
+              partsUntil: until.get(woNo) ?? null,
             },
             view,
             today,
@@ -349,50 +343,46 @@ export class PlanSuggestions extends Context.Service<PlanSuggestions>()(
         );
       });
 
-      const suggest = Effect.fn("PlanSuggestions.suggest")(function* (input: PlanSuggestionsInput) {
-        return yield* compute(input.woNo === undefined ? {} : { woNo: input.woNo }, false);
-      });
+      const suggest = ({ woNo }: PlanSuggestionsInput) => compute({ woNo }, false);
 
-      /** Saves suggestions as plan dates, leaving any operation planned meanwhile alone. */
-      const apply = (applied: ReadonlyArray<PlanSuggestion>) =>
-        applied.length === 0
-          ? Effect.void
-          : sql`
-              UPDATE job_operations o SET planned_on = x.d, sequence_on_day = NULL
-              FROM unnest(${applied.map((s) => s.operationId)}::int[],
-                          ${applied.map((s) => s.suggestedOn)}::date[]) AS x(id, d)
-              WHERE o.id = x.id AND o.planned_on IS NULL
-            `.pipe(Effect.asVoid);
+      /**
+       * Saves the suggestions for `operationIds` (every one, without it) as plan dates, leaving any
+       * operation planned meanwhile alone; returns those applied.
+       */
+      const apply = Effect.fnUntraced(function* (
+        filter: Parameters<typeof compute>[0],
+        operationIds: ReadonlyArray<number> | undefined,
+      ) {
+        const wanted = operationIds && new Set(operationIds);
+        const applied = (yield* compute(filter, true)).filter(
+          (s) => wanted === undefined || wanted.has(s.operationId),
+        );
+        if (applied.length > 0) {
+          yield* sql`
+            UPDATE job_operations o SET planned_on = x.d, sequence_on_day = NULL
+            FROM unnest(${applied.map((s) => s.operationId)}::int[],
+                        ${applied.map((s) => s.suggestedOn)}::date[]) AS x(id, d)
+            WHERE o.id = x.id AND o.planned_on IS NULL
+          `;
+        }
+        return applied;
+      });
 
       /** Plans each listed operation on its current suggestion; returns those applied. */
-      const accept = Effect.fn("PlanSuggestions.accept")(function* (
-        input: AcceptPlanSuggestionsInput,
-      ) {
-        const wanted = new Set(input.operationIds);
-        return yield* Effect.gen(function* () {
-          const suggestions = yield* compute({ operationIds: input.operationIds }, true);
-          const applied = suggestions.filter((s) => wanted.has(s.operationId));
-          yield* apply(applied);
-          return applied;
-        }).pipe(sql.withTransaction, Effect.orDie);
-      });
+      const accept = Effect.fn("PlanSuggestions.accept")(
+        ({ operationIds }: AcceptPlanSuggestionsInput) => apply({ operationIds }, operationIds),
+        sql.withTransaction,
+        Effect.orDie,
+      );
 
       /**
        * Plans a job's unplanned machine steps on their suggestions (only `operationIds`, when
        * given); returns those applied. Joins the caller's transaction: used as a job is made.
        */
-      const plan = Effect.fn("PlanSuggestions.plan")(function* (
-        woNo: number,
-        operationIds?: ReadonlyArray<number>,
-      ) {
-        const wanted = operationIds === undefined ? undefined : new Set(operationIds);
-        const suggestions = yield* compute({ woNo }, true);
-        const applied = suggestions.filter(
-          (s) => wanted === undefined || wanted.has(s.operationId),
-        );
-        yield* apply(applied).pipe(Effect.orDie);
-        return applied;
-      });
+      const plan = Effect.fn("PlanSuggestions.plan")(
+        (woNo: number, operationIds?: ReadonlyArray<number>) => apply({ woNo }, operationIds),
+        Effect.orDie,
+      );
 
       /**
        * Plans a new kit's steps again once its parts' jobs are planned, when they leave it no time:
@@ -415,9 +405,7 @@ export class PlanSuggestions extends Context.Service<PlanSuggestions>()(
        * afresh, whatever days they have now (`replanWorksOrder` with no start day). Only locked
        * dates stay, and bound the steps around them. Saves nothing.
        */
-      const afresh = Effect.fn("PlanSuggestions.afresh")(function* (woNo: number) {
-        return yield* compute({ woNo, afresh: true }, false);
-      });
+      const afresh = (woNo: number) => compute({ woNo, afresh: true }, false);
 
       return { suggest, accept, plan, planAfterParts, afresh };
     }),

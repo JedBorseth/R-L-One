@@ -52,6 +52,7 @@ import {
   WorksOrderCounts,
   WorksOrderPallet,
 } from "@rl-one/domain";
+import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -1237,7 +1238,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         });
         Object.assign(patch, standards);
         const sentTo = input.outsideProcessCode;
-        if (process !== undefined) {
+        if (sentTo !== undefined) {
           yield* references.check("outsideProcessCode", "outside_process", sentTo);
           yield* requireNotOrdered(op);
           if (sentTo !== null && !op.outside) {
@@ -1250,7 +1251,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
           "operation_code" in patch ? patch.operation_code : op.operationCode
         ) as string | null;
         const machineCode = (patch.machine_code ?? op.machineCode) as string;
-        // A step that ends up on a supplier's operation (WIPm003 outside sentTo) goes out.
+        // A step that ends up on a supplier's operation (WIPm003 outside process) goes out.
         if (
           !op.outside &&
           sentTo === undefined &&
@@ -1859,10 +1860,10 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
           ],
           { concurrency: "unbounded" },
         );
-        const byDay = Map.groupBy(operations, (o) => `${o.machineCode} ${o.plannedOn}`);
+        const byDay = Arr.groupBy(operations, (o) => `${o.machineCode} ${o.plannedOn}`);
         const days = machines.flatMap((machineCode) =>
           (calendars.get(machineCode) ?? []).map(({ day, hours, catchUp }) => {
-            const onDay = byDay.get(`${machineCode} ${day}`) ?? [];
+            const onDay = byDay[`${machineCode} ${day}`] ?? [];
             return {
               machineCode,
               day,

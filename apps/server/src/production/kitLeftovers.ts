@@ -1,11 +1,8 @@
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
-import { rowsOf } from "../shared/rows.ts";
 import type { StockLedger } from "../shared/StockLedger.ts";
 import { HELD_PALLETS } from "./kitRows.ts";
-
-const readIds = rowsOf({ id: Schema.Int });
+import { readIds } from "./rows.ts";
 
 /**
  * Puts components still held for a finished or cancelled kit job (overs, or parts bought in

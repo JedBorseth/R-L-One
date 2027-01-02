@@ -1,4 +1,5 @@
 import type { IsoDate } from "@rl-one/domain";
+import * as Arr from "effect/Array";
 import { type CalendarView, nextNormalDay, previousNormalDay } from "./Calendar.ts";
 
 /**
@@ -88,10 +89,7 @@ export function reorderedSeqs(after: ReadonlyArray<ReorderStep>): ReadonlyMap<nu
   return seqs;
 }
 
-export interface PlanSlot {
-  readonly plannedOn: string | null;
-  readonly sequenceOnDay: number | null;
-}
+export type PlanSlot = Pick<ReorderStep, "plannedOn" | "sequenceOnDay">;
 
 export type ReorderedPlan =
   | { readonly _tag: "Planned"; readonly slots: ReadonlyMap<number, PlanSlot> }
@@ -223,14 +221,11 @@ export function reorderedPlan(
   }
   // Steps of the job on one resource and day run in route order.
   const changed = new Set(span.map((s) => s.id));
-  const groups = new Map<string, Array<ReorderStep>>();
-  for (const s of after) {
-    const day = days.get(s.id);
-    if (day === undefined) continue;
-    const key = `${day}|${s.resourceCode}`;
-    groups.set(key, [...(groups.get(key) ?? []), s]);
-  }
-  for (const together of groups.values()) {
+  const groups = Arr.groupBy(
+    after.filter((s) => days.has(s.id)),
+    (s) => `${days.get(s.id)}|${s.resourceCode}`,
+  );
+  for (const together of Object.values(groups)) {
     if (together.length < 2 || !together.some((s) => changed.has(s.id))) continue;
     const places = together
       .map((s) => slots.get(s.id)!.sequenceOnDay)

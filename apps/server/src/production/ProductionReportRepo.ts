@@ -1,6 +1,7 @@
 import {
   CUSTOMER_RETURN_REASON_LABELS,
   type CustomerReturnReason,
+  DowntimeLine,
   EfficiencyLine,
   type IsoDate,
   type JobProfitInput,
@@ -16,14 +17,16 @@ import {
   type ValuationLine,
   WasteLine,
 } from "@rl-one/domain";
+import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { followFilters } from "../shared/followFilters.ts";
 import { invalid } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { daysBetween, isNormalDay, ProductionCalendar } from "./Calendar.ts";
 import {
   ALL_COMPLETE,
@@ -71,16 +74,6 @@ const checkRange = (input: { readonly from: IsoDate; readonly to: IsoDate }) => 
   return Effect.void;
 };
 
-const reportLine = ({
-  stdSetupHours: _s,
-  stdRunHours: _r,
-  crew: _c,
-  labourRate: _l,
-  fixedRate: _f,
-  runSpeed: _v,
-  ...line
-}: BookedLine): ProductionReportLine => line;
-
 const efficiencyLine = ({
   crew: _c,
   labourRate: _l,
@@ -89,26 +82,16 @@ const efficiencyLine = ({
   ...line
 }: BookedLine): EfficiencyLine => line;
 
-/** A downtime line as the database gives it: with the cost, never redacted here. */
-const DowntimeRow = Schema.Struct({
-  day: Schema.String,
-  machineCode: Schema.String,
-  machineDescription: Schema.String,
-  reasonCode: Schema.NullOr(Schema.String),
-  reasonDescription: Schema.NullOr(Schema.String),
-  operatorCode: Schema.NullOr(Schema.String),
-  operatorName: Schema.NullOr(Schema.String),
-  woNo: Schema.Int,
-  seq: Schema.Int,
-  operationCode: Schema.NullOr(Schema.String),
-  customerPo: Schema.String,
-  partNo: Schema.String,
-  downHours: Schema.Number,
-  stops: Schema.Int,
-  downCost: Schema.Number,
-  noLabourRate: Schema.Boolean,
-});
-const readDowntimeRows = rowsAs(DowntimeRow);
+const reportLine = (booked: BookedLine): ProductionReportLine => {
+  const { stdSetupHours: _s, stdRunHours: _r, ...line } = efficiencyLine(booked);
+  return line;
+};
+
+const sumOf = <T>(lines: ReadonlyArray<T>, pick: (line: T) => number) =>
+  lines.reduce((total, line) => total + pick(line), 0);
+
+/** With the cost: it is redacted by the handler, never here. */
+const readDowntimeRows = rowsOf({ ...DowntimeLine.fields, downCost: Schema.Number });
 const readRedoCosts = rowsAs(RedoCostLine);
 
 /** A redo's reason in words: a return keeps a code, a complaint its description. */
@@ -132,9 +115,10 @@ type CalendarDays = ReadonlyArray<{
  */
 export const availableHours = (days: CalendarDays, worked: ReadonlySet<string>) =>
   round(
-    days
-      .filter((d) => isNormalDay(d) || (d.hours > 0 && worked.has(d.day)))
-      .reduce((sum, d) => sum + d.hours, 0),
+    sumOf(
+      days.filter((d) => isNormalDay(d) || (d.hours > 0 && worked.has(d.day))),
+      (d) => d.hours,
+    ),
     2,
   );
 
@@ -152,7 +136,7 @@ export type OeeLine = Pick<
   | "runSpeed"
 >;
 
-const ratio = (value: number) => round(value, 4);
+const ratio = (value: number | null) => (value === null ? null : round(value, 4));
 
 /**
  * One machine's OEE from its booked lines and its calendar, as rl-erp works it out
@@ -185,16 +169,15 @@ export const machineOee = (
     const scheduled = calendarHours.get(day) ?? 0;
     planned += scheduled > 0 ? scheduled : booked;
   }
-  const sum = (pick: (l: OeeLine) => number) => lines.reduce((t, l) => t + pick(l), 0);
-  const setupHours = sum((l) => l.setupHours);
-  const runHours = sum((l) => l.runHours);
-  const downHours = sum((l) => l.downHours);
-  const goodQty = sum((l) => l.goodQty);
-  const scrapQty = sum((l) => l.scrapQty);
+  const setupHours = sumOf(lines, (l) => l.setupHours);
+  const runHours = sumOf(lines, (l) => l.runHours);
+  const downHours = sumOf(lines, (l) => l.downHours);
+  const goodQty = sumOf(lines, (l) => l.goodQty);
+  const scrapQty = sumOf(lines, (l) => l.scrapQty);
   planned = Math.max(planned, setupHours + runHours + downHours);
   const timed = lines.filter((l) => l.runSpeed > 0);
-  const standardRunHours = timed.reduce((t, l) => t + (l.goodQty + l.scrapQty) / l.runSpeed, 0);
-  const timedRunHours = timed.reduce((t, l) => t + l.runHours, 0);
+  const standardRunHours = sumOf(timed, (l) => (l.goodQty + l.scrapQty) / l.runSpeed);
+  const timedRunHours = sumOf(timed, (l) => l.runHours);
   const units = goodQty + scrapQty;
   const availability = planned > 0 ? Math.max(0, (planned - downHours) / planned) : null;
   const performance =
@@ -214,20 +197,18 @@ export const machineOee = (
     goodQty,
     scrapQty,
     standardRunHours: round(standardRunHours, 2),
-    availability: availability === null ? null : ratio(availability),
-    performance: performance === null ? null : ratio(performance),
-    quality: quality === null ? null : ratio(quality),
-    oee: oee === null ? null : ratio(oee),
+    availability: ratio(availability),
+    performance: ratio(performance),
+    quality: ratio(quality),
+    oee: ratio(oee),
   };
 };
 
 /** The plant's OEE: each machine's weighted by its planned hours; null when none has one. */
 export const plantOee = (machines: ReadonlyArray<MachineOee>): number | null => {
   const rated = machines.filter((m) => m.oee !== null);
-  const planned = rated.reduce((t, m) => t + m.plannedHours, 0);
-  return planned > 0
-    ? ratio(rated.reduce((t, m) => t + (m.oee ?? 0) * m.plannedHours, 0) / planned)
-    : null;
+  const planned = sumOf(rated, (m) => m.plannedHours);
+  return planned > 0 ? ratio(sumOf(rated, (m) => (m.oee ?? 0) * m.plannedHours) / planned) : null;
 };
 
 /**
@@ -237,46 +218,45 @@ export const plantOee = (machines: ReadonlyArray<MachineOee>): number | null => 
  * the machine's labour and fixed rates. Hand work booked by crew counts the crew that did it
  * and no setup (go-live questionnaire P10).
  */
-export const valueLines = (
+const valueLines = (
   lines: ReadonlyArray<BookedLine>,
   fullCrewInSetup: boolean,
 ): ReadonlyArray<ValuationLine> => {
-  const byKey = new Map<string, ValuationLine>();
-  for (const line of lines) {
-    const key = `${line.machineCode}\u0000${line.woNo}`;
-    const setupCrew = fullCrewInSetup ? Math.max(line.crew, 1) : 1;
-    const labourHours = line.stdSetupHours * setupCrew + line.stdRunHours * line.crew;
-    const machineHours = line.stdSetupHours + line.stdRunHours;
-    const previous = byKey.get(key);
-    byKey.set(key, {
-      machineCode: line.machineCode,
-      machineDescription: line.machineDescription,
-      woNo: line.woNo,
-      orderNo: line.orderNo,
-      customerPo: line.customerPo,
-      lineNo: line.lineNo,
-      partNo: line.partNo,
-      customerCode: line.customerCode,
-      customerName: line.customerName,
-      customerRef: line.customerRef,
-      goodQty: (previous?.goodQty ?? 0) + line.goodQty,
-      areaSqFt: (previous?.areaSqFt ?? 0) + line.areaSqFt,
-      stdMachineHours: (previous?.stdMachineHours ?? 0) + machineHours,
-      stdLabourHours: (previous?.stdLabourHours ?? 0) + labourHours,
-      labourValue: (previous?.labourValue ?? 0) + labourHours * line.labourRate,
-      fixedOverheadValue: (previous?.fixedOverheadValue ?? 0) + machineHours * line.fixedRate,
-      noLabourRate: line.labourRate === 0,
-    });
-  }
-  return [...byKey.values()]
-    .map((v) => ({
-      ...v,
-      areaSqFt: round(v.areaSqFt, 1),
-      stdMachineHours: round(v.stdMachineHours, 2),
-      stdLabourHours: round(v.stdLabourHours, 2),
-      labourValue: round(v.labourValue, 2),
-      fixedOverheadValue: round(v.fixedOverheadValue, 2),
-    }))
+  const machineHours = (l: BookedLine) => l.stdSetupHours + l.stdRunHours;
+  const labourHours = (l: BookedLine) =>
+    l.stdSetupHours * (fullCrewInSetup ? Math.max(l.crew, 1) : 1) + l.stdRunHours * l.crew;
+  return Object.values(Arr.groupBy(lines, (l) => `${l.machineCode}\u0000${l.woNo}`))
+    .map((own) => {
+      const [line] = own;
+      return {
+        machineCode: line.machineCode,
+        machineDescription: line.machineDescription,
+        woNo: line.woNo,
+        orderNo: line.orderNo,
+        customerPo: line.customerPo,
+        lineNo: line.lineNo,
+        partNo: line.partNo,
+        customerCode: line.customerCode,
+        customerName: line.customerName,
+        customerRef: line.customerRef,
+        goodQty: sumOf(own, (l) => l.goodQty),
+        areaSqFt: round(
+          sumOf(own, (l) => l.areaSqFt),
+          1,
+        ),
+        stdMachineHours: round(sumOf(own, machineHours), 2),
+        stdLabourHours: round(sumOf(own, labourHours), 2),
+        labourValue: round(
+          sumOf(own, (l) => labourHours(l) * l.labourRate),
+          2,
+        ),
+        fixedOverheadValue: round(
+          sumOf(own, (l) => machineHours(l) * l.fixedRate),
+          2,
+        ),
+        noLabourRate: line.labourRate === 0,
+      };
+    })
     .sort((a, b) => a.machineCode.localeCompare(b.machineCode) || a.woNo - b.woNo);
 };
 
@@ -306,7 +286,7 @@ export class ProductionReportRepo extends Context.Service<ProductionReportRepo>(
         if (input.costCentreCode !== undefined) {
           filters.push(sql`m.cost_centre_code = ${input.costCentreCode}`);
         }
-        const rows = yield* sql`
+        return yield* sql`
           WITH RECURSIVE tree AS (
             SELECT pb.id, pb.booked_at::date AS day, pb.operator_code, pb.crew_size
             FROM production_bookings pb
@@ -402,41 +382,35 @@ export class ProductionReportRepo extends Context.Service<ProductionReportRepo>(
           ORDER BY l.day, o.machine_code, l.operator_code NULLS LAST, o.wo_no, o.seq,
                    l.crew_size NULLS FIRST
         `.pipe(readBookedLines);
-        return rows;
       });
 
       const report = Effect.fn("ProductionReportRepo.report")(function* (
         input: ProductionReportInput,
       ) {
-        const lines = yield* booked(input);
-        return lines.map(reportLine);
+        return (yield* booked(input)).map(reportLine);
+      });
+
+      /**
+       * Each machine's booked lines and calendar over a range. A crew's booking is left out: it has
+       * no hours to set against the standard, or to make its output in.
+       */
+      const byMachine = Effect.fnUntraced(function* (input: ProductionReportInput) {
+        const lines = (yield* booked(input)).filter((line) => line.crewSize === null);
+        const own = Arr.groupBy(lines, (l) => l.machineCode);
+        const codes = Object.keys(own).sort();
+        const calendarDays = yield* calendar.daysByMachine(codes, input.from, input.to);
+        const machines = codes.map((machineCode) => ({
+          machineCode,
+          lines: own[machineCode]!,
+          calendar: calendarDays.get(machineCode) ?? [],
+        }));
+        return { lines, machines };
       });
 
       const efficiency = Effect.fn("ProductionReportRepo.efficiency")(function* (
         input: ProductionEfficiencyInput,
       ) {
-        // A crew's booking has no hours to set against the standard: counting the standard
-        // hours it earned would lift every total it is in.
-        const lines = (yield* booked(input)).filter((line) => line.crewSize === null);
-        const codes = [...new Set(lines.map((l) => l.machineCode))].sort();
-        const calendarDays = yield* calendar.daysByMachine(codes, input.from, input.to);
-        const machines = codes.map((machineCode) => {
-          const bookedDays = [
-            ...new Set(lines.filter((l) => l.machineCode === machineCode).map((l) => l.day)),
-          ];
-          const byDay = new Map<string, number>(
-            (calendarDays.get(machineCode) ?? []).map((d) => [d.day as string, d.hours]),
-          );
-          return {
-            machineCode,
-            // Catch-up days (Mondays, overtime) count as available only when the machine ran.
-            availableHours: availableHours(
-              calendarDays.get(machineCode) ?? [],
-              new Set<string>(bookedDays),
-            ),
-            days: bookedDays.map((day) => ({ day, hours: byDay.get(day) ?? 0 })),
-          };
-        });
+        const { lines, machines } = yield* byMachine(input);
         const sorted = [...lines].sort(
           (a, b) =>
             a.machineCode.localeCompare(b.machineCode) ||
@@ -444,83 +418,98 @@ export class ProductionReportRepo extends Context.Service<ProductionReportRepo>(
             a.woNo - b.woNo ||
             a.seq - b.seq,
         );
-        return { lines: sorted.map(efficiencyLine), machines };
+        return {
+          lines: sorted.map(efficiencyLine),
+          machines: machines.map((machine) => {
+            const days = [...new Set(machine.lines.map((l) => l.day))];
+            return {
+              machineCode: machine.machineCode,
+              // Catch-up days (Mondays, overtime) count as available only when the machine ran.
+              availableHours: availableHours(machine.calendar, new Set<string>(days)),
+              days: days.map((day) => ({
+                day,
+                hours: machine.calendar.find((d) => d.day === day)?.hours ?? 0,
+              })),
+            };
+          }),
+        };
       });
 
       const valuation = Effect.fn("ProductionReportRepo.valuation")(function* (
         input: ProductionValuationInput,
       ) {
-        const lines = yield* booked(input);
-        return valueLines(lines, input.fullCrewInSetup ?? false);
+        return valueLines(yield* booked(input), input.fullCrewInSetup ?? false);
       });
 
       /**
-       * Bookings with down hours (or scrap), each with the reason of the booking it started
-       * from: a correction carries its original's day, operator and reason.
+       * Down hours (or scrap) by day, machine, reason, operator and job step, each with the reason
+       * of the booking it started from: a correction carries its original's day, operator and
+       * reason. `figures` are the columns of line `l`, step `o`, machine `m` and spec version `v`
+       * that follow those every line has.
        */
-      const reasonTree = (input: ProductionReportInput, reason: "downtime" | "waste") => {
-        const column =
-          reason === "downtime" ? sql`pb.downtime_reason_code` : sql`pb.waste_reason_code`;
-        return sql`
-          WITH RECURSIVE tree AS (
-            SELECT pb.id, pb.id AS root, pb.booked_at::date AS day, pb.operator_code,
-                   ${column} AS reason
-            FROM production_bookings pb
-            WHERE pb.corrects_id IS NULL
-              AND pb.booked_at >= ${input.from}::date
-              AND pb.booked_at < ${input.to}::date + 1
-            UNION ALL
-            SELECT c.id, t.root, t.day, t.operator_code, t.reason
-            FROM production_bookings c JOIN tree t ON c.corrects_id = t.id
-          ),
-          roots AS (
-            SELECT t.root, t.day, t.operator_code, t.reason, pb.job_operation_id AS op_id,
-                   sum(pb.down_hours) AS down_hours, sum(pb.scrap_qty) AS scrap_qty
-            FROM tree t JOIN production_bookings pb ON pb.id = t.id
-            GROUP BY t.root, t.day, t.operator_code, t.reason, pb.job_operation_id
-          )`;
-      };
-
-      const machineFilter = (input: ProductionReportInput) =>
-        input.machineCode === undefined ? sql`true` : sql`o.machine_code = ${input.machineCode}`;
+      const byReason = (
+        input: ProductionReportInput,
+        [kind, quantity]: readonly ["downtime", "down_hours"] | readonly ["waste", "scrap_qty"],
+        figures: Statement.Fragment,
+      ) => sql`
+        WITH RECURSIVE tree AS (
+          SELECT pb.id, pb.id AS root, pb.booked_at::date AS day, pb.operator_code,
+                 pb.${sql(`${kind}_reason_code`)} AS reason
+          FROM production_bookings pb
+          WHERE pb.corrects_id IS NULL
+            AND pb.booked_at >= ${input.from}::date
+            AND pb.booked_at < ${input.to}::date + 1
+          UNION ALL
+          SELECT c.id, t.root, t.day, t.operator_code, t.reason
+          FROM production_bookings c JOIN tree t ON c.corrects_id = t.id
+        ),
+        roots AS (
+          SELECT t.root, t.day, t.operator_code, t.reason, pb.job_operation_id AS op_id,
+                 sum(pb.${sql(quantity)}) AS quantity
+          FROM tree t JOIN production_bookings pb ON pb.id = t.id
+          GROUP BY t.root, t.day, t.operator_code, t.reason, pb.job_operation_id
+        ),
+        lines AS (
+          SELECT day, operator_code, reason, op_id, sum(quantity) AS quantity,
+                 count(*) FILTER (WHERE quantity > 0) AS bookings
+          FROM roots GROUP BY day, operator_code, reason, op_id
+        )
+        SELECT l.day::text AS day, o.machine_code AS "machineCode",
+               m.description AS "machineDescription",
+               l.reason AS "reasonCode", r.description AS "reasonDescription",
+               l.operator_code AS "operatorCode", op.description AS "operatorName",
+               o.wo_no AS "woNo", o.seq, o.operation_code AS "operationCode",
+               coalesce(nullif(sol.customer_po, ''), so.customer_po, '') AS "customerPo",
+               p.part_no AS "partNo", ${figures}
+        FROM lines l
+        JOIN job_operations o ON o.id = l.op_id
+        JOIN machines m ON m.code = o.machine_code
+        JOIN works_orders w ON w.wo_no = o.wo_no
+        JOIN parts p ON p.id = w.part_id
+        LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
+        LEFT JOIN sales_order_lines sol ON sol.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
+        LEFT JOIN sales_orders so ON so.order_no = sol.order_no
+        LEFT JOIN reference_codes op ON op.kind = 'operator' AND op.code = l.operator_code
+        LEFT JOIN reference_codes r ON r.kind = ${`${kind}_reason`} AND r.code = l.reason
+        WHERE ${input.machineCode === undefined ? sql`true` : sql`o.machine_code = ${input.machineCode}`}
+          AND l.quantity <> 0
+        ORDER BY l.day, o.machine_code, l.reason NULLS LAST, l.operator_code NULLS LAST,
+                 o.wo_no, o.seq
+      `;
 
       /** Down hours by day, machine, reason and job, with their cost (redacted by the handler). */
       const downtime = Effect.fn("ProductionReportRepo.downtime")(function* (
         input: ProductionReportInput,
       ) {
         yield* checkRange(input);
-        const rows = yield* sql`
-          ${reasonTree(input, "downtime")},
-          lines AS (
-            SELECT day, operator_code, reason, op_id, sum(down_hours) AS down_hours,
-                   count(*) FILTER (WHERE down_hours > 0) AS stops
-            FROM roots GROUP BY day, operator_code, reason, op_id
-          )
-          SELECT l.day::text AS day, o.machine_code AS "machineCode",
-                 m.description AS "machineDescription",
-                 l.reason AS "reasonCode", r.description AS "reasonDescription",
-                 l.operator_code AS "operatorCode", op.description AS "operatorName",
-                 o.wo_no AS "woNo", o.seq, o.operation_code AS "operationCode",
-                 coalesce(nullif(sol.customer_po, ''), so.customer_po, '') AS "customerPo",
-                 p.part_no AS "partNo",
-                 l.down_hours::float8 AS "downHours", l.stops::int AS stops,
-                 round(l.down_hours * (m.labour_rate * greatest(o.operators, 1) + m.fixed_rate),
-                       2)::float8 AS "downCost",
-                 m.labour_rate = 0 AS "noLabourRate"
-          FROM lines l
-          JOIN job_operations o ON o.id = l.op_id
-          JOIN machines m ON m.code = o.machine_code
-          JOIN works_orders w ON w.wo_no = o.wo_no
-          JOIN parts p ON p.id = w.part_id
-          LEFT JOIN sales_order_lines sol ON sol.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
-          LEFT JOIN sales_orders so ON so.order_no = sol.order_no
-          LEFT JOIN reference_codes op ON op.kind = 'operator' AND op.code = l.operator_code
-          LEFT JOIN reference_codes r ON r.kind = 'downtime_reason' AND r.code = l.reason
-          WHERE ${machineFilter(input)} AND l.down_hours <> 0
-          ORDER BY l.day, o.machine_code, l.reason NULLS LAST, l.operator_code NULLS LAST,
-                   o.wo_no, o.seq
-        `.pipe(readDowntimeRows);
-        return rows.map((row) => ({ ...row, day: row.day as IsoDate }));
+        return yield* byReason(
+          input,
+          ["downtime", "down_hours"],
+          sql`l.quantity::float8 AS "downHours", l.bookings::int AS stops,
+              round(l.quantity * (m.labour_rate * greatest(o.operators, 1) + m.fixed_rate),
+                    2)::float8 AS "downCost",
+              m.labour_rate = 0 AS "noLabourRate"`,
+        ).pipe(readDowntimeRows);
       });
 
       const waste = Effect.fn("ProductionReportRepo.waste")(function* (
@@ -528,74 +517,36 @@ export class ProductionReportRepo extends Context.Service<ProductionReportRepo>(
       ) {
         yield* checkRange(input);
         const [lines, output] = yield* Effect.all([
-          sql`
-            ${reasonTree(input, "waste")},
-            lines AS (
-              SELECT day, operator_code, reason, op_id, sum(scrap_qty) AS scrap_qty
-              FROM roots GROUP BY day, operator_code, reason, op_id
-            )
-            SELECT l.day::text AS day, o.machine_code AS "machineCode",
-                   m.description AS "machineDescription",
-                   l.reason AS "reasonCode", r.description AS "reasonDescription",
-                   l.operator_code AS "operatorCode", op.description AS "operatorName",
-                   o.wo_no AS "woNo", o.seq, o.operation_code AS "operationCode",
-                   coalesce(nullif(sol.customer_po, ''), so.customer_po, '') AS "customerPo",
-                   p.part_no AS "partNo", l.scrap_qty::float8 AS "scrapQty",
-                   -- Square sixteenths of an inch to square feet: / (16 x 16 x 144).
-                   round(l.scrap_qty * ${sql.literal(BOX_BLANK_AREA)} / 36864.0, 1)::float8
-                     AS "scrapAreaSqFt"
-            FROM lines l
-            JOIN job_operations o ON o.id = l.op_id
-            JOIN machines m ON m.code = o.machine_code
-            JOIN works_orders w ON w.wo_no = o.wo_no
-            JOIN parts p ON p.id = w.part_id
-            LEFT JOIN sales_order_lines sol ON sol.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
-            LEFT JOIN sales_orders so ON so.order_no = sol.order_no
-            LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
-            LEFT JOIN reference_codes op ON op.kind = 'operator' AND op.code = l.operator_code
-            LEFT JOIN reference_codes r ON r.kind = 'waste_reason' AND r.code = l.reason
-            WHERE ${machineFilter(input)} AND l.scrap_qty <> 0
-            ORDER BY l.day, o.machine_code, l.reason NULLS LAST, l.operator_code NULLS LAST,
-                     o.wo_no, o.seq
-          `.pipe(readWasteLines),
+          byReason(
+            input,
+            ["waste", "scrap_qty"],
+            // Square sixteenths of an inch to square feet: / (16 x 16 x 144).
+            sql`l.quantity::float8 AS "scrapQty",
+                round(l.quantity * ${sql.literal(BOX_BLANK_AREA)} / 36864.0, 1)::float8
+                  AS "scrapAreaSqFt"`,
+          ).pipe(readWasteLines),
           booked(input),
         ]);
-        const machines = new Map<
-          string,
-          { machineCode: string; machineDescription: string; goodQty: number; scrapQty: number }
-        >();
-        for (const l of output) {
-          const m = machines.get(l.machineCode) ?? {
-            machineCode: l.machineCode,
-            machineDescription: l.machineDescription,
-            goodQty: 0,
-            scrapQty: 0,
-          };
-          m.goodQty += l.goodQty;
-          m.scrapQty += l.scrapQty;
-          machines.set(l.machineCode, m);
-        }
+        const machines = Object.values(Arr.groupBy(output, (l) => l.machineCode)).map((own) => ({
+          machineCode: own[0].machineCode,
+          machineDescription: own[0].machineDescription,
+          goodQty: sumOf(own, (l) => l.goodQty),
+          scrapQty: sumOf(own, (l) => l.scrapQty),
+        }));
         return {
           lines,
-          machines: [...machines.values()].sort((a, b) =>
-            a.machineCode.localeCompare(b.machineCode),
-          ),
+          machines: machines.sort((a, b) => a.machineCode.localeCompare(b.machineCode)),
         };
       });
 
       const oee = Effect.fn("ProductionReportRepo.oee")(function* (input: ProductionReportInput) {
-        // A crew's booking has no hours: it would add output with no time to make it in.
-        const lines = (yield* booked(input)).filter((line) => line.crewSize === null);
-        const codes = [...new Set(lines.map((l) => l.machineCode))].sort();
-        const calendarDays = yield* calendar.daysByMachine(codes, input.from, input.to);
-        const machines = codes.map((machineCode) => {
-          const own = lines.filter((l) => l.machineCode === machineCode);
-          return {
+        const machines = (yield* byMachine(input)).machines.map(
+          ({ machineCode, lines, calendar }) => ({
             machineCode,
-            machineDescription: own[0]!.machineDescription,
-            ...machineOee(own, calendarDays.get(machineCode) ?? []),
-          };
-        });
+            machineDescription: lines[0].machineDescription,
+            ...machineOee(lines, calendar),
+          }),
+        );
         return { machines, plantOee: plantOee(machines) };
       });
 

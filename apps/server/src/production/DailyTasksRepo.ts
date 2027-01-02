@@ -13,7 +13,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { invalidState } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs } from "../shared/rows.ts";
 import { ROUTE_TEXT } from "./jobBoardSql.ts";
 import { NEXT_PLACE } from "./stepSql.ts";
 
@@ -33,19 +33,22 @@ export class DailyTasksRepo extends Context.Service<DailyTasksRepo>()(
     make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
-      /** The day's sheet if one was kept, and the latest kept in the two weeks before it. */
-      const get = Effect.fn("DailyTasksRepo.get")(function* (day: IsoDate) {
-        const [kept] = yield* sql<{
-          sheet: unknown;
-          updatedAt: Date;
-          updatedBy: string | null;
-        }>`
+      /** The day's sheet as it was last kept. */
+      const keptOn = (day: IsoDate) =>
+        sql<{ sheet: unknown; updatedAt: Date; updatedBy: string | null }>`
           SELECT s.sheet, s.updated_at AS "updatedAt",
                  coalesce(nullif(u.name, ''), u.email) AS "updatedBy"
           FROM daily_task_sheets s
           LEFT JOIN auth_user u ON u.id = s.updated_by
           WHERE s.day = ${day}::date
-        `.pipe(Effect.orDie);
+        `.pipe(
+          Effect.map((rows) => rows[0]),
+          Effect.orDie,
+        );
+
+      /** The day's sheet if one was kept, and the latest kept in the two weeks before it. */
+      const get = Effect.fn("DailyTasksRepo.get")(function* (day: IsoDate) {
+        const kept = yield* keptOn(day);
         const [previous] = yield* sql<{ day: string; sheet: unknown }>`
           SELECT day::text AS day, sheet FROM daily_task_sheets
           WHERE day < ${day}::date AND day >= ${day}::date - ${LOOK_BACK_DAYS}::int
@@ -54,9 +57,7 @@ export class DailyTasksRepo extends Context.Service<DailyTasksRepo>()(
         `.pipe(Effect.orDie);
         return yield* decodeDailyTasks({
           day,
-          sheet: kept?.sheet ?? null,
-          updatedAt: kept?.updatedAt ?? null,
-          updatedBy: kept?.updatedBy ?? null,
+          ...(kept ?? { sheet: null, updatedAt: null, updatedBy: null }),
           previous: previous ?? null,
         }).pipe(Effect.orDie);
       });
@@ -68,13 +69,7 @@ export class DailyTasksRepo extends Context.Service<DailyTasksRepo>()(
           // One save at a time for a day, so the check below sees the one before.
           yield* sql`SELECT pg_advisory_xact_lock(hashtext(${`daily_tasks:${input.day}`}))`;
           if (input.was !== undefined) {
-            const [now] = yield* sql<{ updatedAt: Date; updatedBy: string | null }>`
-              SELECT s.updated_at AS "updatedAt",
-                     coalesce(nullif(u.name, ''), u.email) AS "updatedBy"
-              FROM daily_task_sheets s
-              LEFT JOIN auth_user u ON u.id = s.updated_by
-              WHERE s.day = ${input.day}::date
-            `;
+            const now = yield* keptOn(input.day);
             if ((now?.updatedAt.getTime() ?? null) !== (input.was?.getTime() ?? null)) {
               return yield* invalidState(
                 "DailyTasks",
@@ -94,7 +89,7 @@ export class DailyTasksRepo extends Context.Service<DailyTasksRepo>()(
             RETURNING updated_at AS "updatedAt"
           `;
           return { updatedAt: saved!.updatedAt };
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        }).pipe(atomic(sql));
       });
 
       const clear = Effect.fn("DailyTasksRepo.clear")(function* (day: IsoDate) {

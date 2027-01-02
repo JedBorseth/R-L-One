@@ -5,8 +5,10 @@ import {
   DECIDED_REST_SHEETS,
   DECIDED_STOCK_PART,
   DECIDED_STOCK_SHEETS,
+  IS_KIT,
   innerBoard,
   isSecondSheet,
+  NAMES_BOARD,
   ORDER_SHEET_LENGTH,
   ORDER_SHEET_WIDTH,
   ownBoard,
@@ -134,10 +136,7 @@ const COSTING_ROW = `
                   WHERE cp.id = jbn.chosen_part_id)) AS chosen_cost
       FROM (
         SELECT
-          coalesce(v.id IS NOT NULL AND NOT v.bought_in
-                   AND (v.stock_board_part_id IS NOT NULL OR v.supplier_material_id IS NOT NULL)
-                   AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no),
-                   false) AS applies,
+          coalesce(${NAMES_BOARD} AND NOT ${IS_KIT}, false) AS applies,
           coalesce(l.cost_price, w.unit_cost, 0) AS base,
           jbd.part_id AS chosen_part_id,
           coalesce(jbd.sheets, 0) AS chosen_sheets,

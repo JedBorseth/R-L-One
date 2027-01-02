@@ -1,10 +1,11 @@
-import { businessDate, dateText, type IsoDate, SpecRoutePiece } from "@rl-one/domain";
+import { businessDate, dateText, IsoDate, SpecRoutePiece } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { ProductionCalendar } from "./Calendar.ts";
 import { voidSheetFor } from "./jobChanges.ts";
 import { liveSplits } from "./jobSplitSql.ts";
@@ -12,47 +13,38 @@ import { DEFAULT_OUTSIDE_PROCESS } from "./operationFlags.ts";
 import { OUTWORK_PO_NOS } from "./outworkSql.ts";
 import { PlanSuggestions } from "./PlanSuggestions.ts";
 
-const RouteOp = Schema.Struct({
+/** A step of a spec's route, as the `job_operations` columns a job's step takes from it. */
+const RouteStep = Schema.Struct({
   seq: Schema.Int,
-  machineCode: Schema.String,
-  operationCode: Schema.NullOr(Schema.String),
-  setupMinutes: Schema.Int,
-  runSpeed: Schema.Number,
+  machine_code: Schema.String,
+  operation_code: Schema.NullOr(Schema.String),
+  setup_minutes: Schema.Int,
+  run_speed: Schema.Number,
   operators: Schema.Int,
-  outsideProcessCode: Schema.NullOr(Schema.String),
+  outside_process_code: Schema.NullOr(Schema.String),
   piece: SpecRoutePiece,
 });
-const decodeRoute = Schema.decodeUnknownEffect(Schema.Array(RouteOp));
-const decodeNotes = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ jobNotes: Schema.String, specialRequirements: Schema.String })),
-);
+const readRoute = rowsAs(RouteStep);
+const readNotes = rowsOf({ jobNotes: Schema.String, specialRequirements: Schema.String });
 
 const JobProgressRow = Schema.Struct({
   woNo: Schema.Int,
   status: Schema.String,
   quantity: Schema.Number,
-  dueOn: Schema.String,
+  dueOn: IsoDate,
   bookings: Schema.Int,
   receipts: Schema.Int,
   issues: Schema.Int,
+  /** Purchase orders for steps done outside, or for the whole item. */
   outworkPoNos: Schema.Array(Schema.Int),
 });
-const decodeProgress = Schema.decodeUnknownEffect(Schema.Array(JobProgressRow));
+const readProgress = rowsAs(JobProgressRow);
 
 /**
  * How far the job of a sales order line or a sample has got, for deciding whether it can follow
  * a change to them.
  */
-export interface JobProgress {
-  readonly woNo: number;
-  readonly status: string;
-  readonly quantity: number;
-  readonly dueOn: IsoDate;
-  readonly bookings: number;
-  readonly receipts: number;
-  readonly issues: number;
-  /** Purchase orders for steps done outside, or for the whole item. */
-  readonly outworkPoNos: ReadonlyArray<number>;
+export type JobProgress = typeof JobProgressRow.Type & {
   /** Jobs split off it that are not cancelled (`JobSplits`). */
   readonly splits: ReadonlyArray<number>;
   /**
@@ -64,11 +56,11 @@ export interface JobProgress {
   readonly dueCanMove: boolean;
   /** Why the quantity cannot change, or what to check when it does. */
   readonly notes: ReadonlyArray<string>;
-}
+};
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export interface NewWorksOrder {
+interface NewWorksOrder {
   readonly woNo: number;
   /** Null for a stock job. */
   readonly salesOrderLineId: number | null;
@@ -110,40 +102,35 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
     /** The machine steps of a part's spec route, in order. */
     const routeOf = (partId: number) =>
       sql`
-            SELECT r.seq, r.machine_code AS "machineCode",
+            SELECT r.seq, r.machine_code,
                    -- A supplier's step with no operation is one put on a machine of ours that
                    -- does something else (the folder-gluer, for a coating): it stays without.
                    CASE WHEN r.outside_process_code IS NULL
                         THEN coalesce(r.operation_code, m.operation_code)
-                        ELSE r.operation_code END AS "operationCode",
-                   r.setup_minutes AS "setupMinutes", r.run_speed::float8 AS "runSpeed",
+                        ELSE r.operation_code END AS operation_code,
+                   r.setup_minutes, r.run_speed::float8 AS run_speed,
                    r.operators, r.piece,
                    -- A supplier's operation (WIPm003 outside process) is outwork even on a
                    -- route saved before it was flagged.
                    coalesce(r.outside_process_code,
                             ${sql.literal(DEFAULT_OUTSIDE_PROCESS("coalesce(r.operation_code, m.operation_code)", "r.machine_code"))})
-                     AS "outsideProcessCode"
+                     AS outside_process_code
             FROM parts p
             JOIN spec_route_ops r ON r.spec_version_id = p.spec_version_id
             JOIN machines m ON m.code = r.machine_code
             WHERE p.id = ${partId}
             ORDER BY r.seq
-          `.pipe(Effect.flatMap(decodeRoute));
+          `.pipe(readRoute);
 
-    /** Job steps for `route`, each planned for the whole job. */
-    const stepRows = (woNo: number, quantity: number, route: ReadonlyArray<typeof RouteOp.Type>) =>
-      route.map((op) => ({
-        wo_no: woNo,
-        seq: op.seq,
-        machine_code: op.machineCode,
-        operation_code: op.operationCode,
-        setup_minutes: op.setupMinutes,
-        run_speed: op.runSpeed,
-        operators: op.operators,
-        outside_process_code: op.outsideProcessCode,
-        piece: op.piece,
-        planned_qty: quantity,
-      }));
+    /** Gives the job the steps of `route`, each planned for the whole job. */
+    const addSteps = (
+      woNo: number,
+      quantity: number,
+      route: ReadonlyArray<typeof RouteStep.Type>,
+    ) => {
+      const rows = route.map((step) => ({ wo_no: woNo, ...step, planned_qty: quantity }));
+      return sql`INSERT INTO job_operations ${sql.insert(rows as [(typeof rows)[0]])}`;
+    };
 
     const create = Effect.fn("JobFactory.create")(function* (input: NewWorksOrder) {
       const [route, notes] = yield* Effect.all(
@@ -153,7 +140,7 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
               SELECT v.job_notes AS "jobNotes", v.special_requirements AS "specialRequirements"
               FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id
               WHERE p.id = ${input.partId}
-            `.pipe(Effect.flatMap(decodeNotes)),
+            `.pipe(readNotes),
         ],
         { concurrency: "unbounded" },
       );
@@ -182,9 +169,8 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
                                       ${String(input.woNo)}::text), true)
         `;
 
-      const rows = stepRows(input.woNo, input.quantity, route);
-      if (rows.length > 0) {
-        yield* sql`INSERT INTO job_operations ${sql.insert(rows as [(typeof rows)[0]])}`;
+      if (route.length > 0) {
+        yield* addSteps(input.woNo, input.quantity, route);
         // Planned on its suggested days straight away (owner decision 2026-12-16).
         yield* Effect.all([noted, suggestions.plan(input.woNo)], { concurrency: "unbounded" });
       } else {
@@ -199,7 +185,7 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
       // Lock the job, then count what has been done on it: counted in the locking statement,
       // a booking committed while it waited would be missed and a started job resized.
       yield* sql`SELECT w.wo_no FROM works_orders w WHERE ${where} FOR UPDATE`;
-      const rows = yield* sql`
+      const [row] = yield* sql`
             SELECT w.wo_no AS "woNo", w.status, w.quantity::float8 AS quantity,
                    w.due_on::text AS "dueOn",
                    (SELECT count(*) FROM production_bookings b
@@ -210,8 +196,7 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
                    ${sql.literal(OUTWORK_PO_NOS)} AS "outworkPoNos"
             FROM works_orders w
             WHERE ${where}
-          `.pipe(Effect.flatMap(decodeProgress));
-      const [row] = rows;
+          `.pipe(readProgress);
       if (!row) return undefined;
       const live = row.status === "open" || row.status === "in_progress";
       const started = row.bookings + row.receipts + row.issues > 0;
@@ -240,7 +225,6 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
       }
       return {
         ...row,
-        dueOn: row.dueOn as IsoDate,
         splits,
         quantityCanChange: live && !started && splits.length === 0,
         dueCanMove: live,
@@ -336,7 +320,7 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
             FROM works_orders w WHERE w.wo_no = ${input.woNo}
           `;
       const route = yield* routeOf(input.partId);
-      const steps = route.map((op) => `${op.machineCode}/${op.operationCode ?? ""}`);
+      const steps = route.map((op) => `${op.machine_code}/${op.operation_code ?? ""}`);
       const sameRoute =
         job !== undefined &&
         job.steps.length === steps.length &&
@@ -372,9 +356,8 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
           `;
       if (!sameRoute) {
         yield* sql`DELETE FROM job_operations WHERE wo_no = ${input.woNo}`;
-        const rows = stepRows(input.woNo, job?.quantity ?? 0, route);
-        if (rows.length > 0) {
-          yield* sql`INSERT INTO job_operations ${sql.insert(rows as [(typeof rows)[0]])}`;
+        if (route.length > 0) {
+          yield* addSteps(input.woNo, job?.quantity ?? 0, route);
           yield* suggestions.plan(input.woNo);
         }
       }

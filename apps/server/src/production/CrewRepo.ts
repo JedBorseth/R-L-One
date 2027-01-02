@@ -13,11 +13,12 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
-import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { weekday } from "./Calendar.ts";
+import { invalid, invalidState } from "../shared/refusals.ts";
+import { atomic, rowsAs } from "../shared/rows.ts";
+import { requireMachine, weekday } from "./Calendar.ts";
 
 const decodeWeekCrew = Schema.decodeUnknownEffect(WeekCrew);
-const decodeUsualMachines = Schema.decodeUnknownEffect(Schema.Array(UsualMachine));
+const readUsualMachines = rowsAs(UsualMachine);
 
 /** Fails unless `day` is a Monday, the first day of a planning week. */
 const requireMonday = (field: string, day: IsoDate) =>
@@ -58,12 +59,7 @@ export class CrewRepo extends Context.Service<CrewRepo>()("rl-one/production/Cre
     /** Replaces one machine's crew for the week; returns the whole week's crew. */
     const setMachine = Effect.fn("CrewRepo.setMachine")(function* (input: SetMachineCrewInput) {
       yield* requireMonday("weekOf", input.weekOf);
-      const machines = yield* sql`SELECT code FROM machines WHERE code = ${input.machineCode}`.pipe(
-        Effect.orDie,
-      );
-      if (machines.length === 0) {
-        return yield* notFound("Machine", input.machineCode);
-      }
+      yield* requireMachine(sql, input.machineCode);
       const operatorCodes = [...new Set(input.operatorCodes)];
       for (const code of operatorCodes) {
         yield* references.check("operatorCodes", "operator", code);
@@ -98,7 +94,7 @@ export class CrewRepo extends Context.Service<CrewRepo>()("rl-one/production/Cre
           }));
           yield* sql`INSERT INTO crew_assignments ${sql.insert(rows as [(typeof rows)[0]])}`;
         }
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      }).pipe(atomic(sql));
       return yield* read(input.weekOf);
     });
 
@@ -134,7 +130,7 @@ export class CrewRepo extends Context.Service<CrewRepo>()("rl-one/production/Cre
      * crewed on for the most weeks in the 26 weeks to it.
      */
     const usualMachines = Effect.fn("CrewRepo.usualMachines")(function* (asOf: IsoDate) {
-      const rows = yield* sql`
+      return yield* sql`
           WITH booked AS (
             SELECT b.operator_code, coalesce(m.planning_resource_code, m.code) AS machine_code,
                    count(DISTINCT (b.booked_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date) AS days,
@@ -165,8 +161,7 @@ export class CrewRepo extends Context.Service<CrewRepo>()("rl-one/production/Cre
           JOIN machines m ON m.code = x.machine_code AND m.active
           JOIN reference_codes r ON r.kind = 'operator' AND r.code = x.operator_code AND r.active
           ORDER BY x.operator_code, x.rank, x.days DESC, x.last_at DESC, x.machine_code
-        `.pipe(Effect.orDie);
-      return yield* decodeUsualMachines(rows).pipe(Effect.orDie);
+        `.pipe(readUsualMachines);
     });
 
     return { week, setMachine, copyWeek, usualMachines };

@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
@@ -67,20 +68,29 @@ export interface CalendarView {
 /** How far `nextNormalDay` and `previousNormalDay` look before giving up. */
 const SEARCH_DAYS = 366;
 
+/** The first normal working day from `day` on, going `step` days at a time; `strict`: not `day`. */
+const normalDay = (
+  view: CalendarView,
+  machineCode: string,
+  day: string,
+  step: 1 | -1,
+  strict: boolean,
+): IsoDate => {
+  const start = strict ? addDays(day, step) : (day as IsoDate);
+  for (let i = 0; i <= SEARCH_DAYS; i++) {
+    const candidate = addDays(start, i * step);
+    if (isNormalDay(view.day(machineCode, candidate))) return candidate;
+  }
+  return start;
+};
+
 /** The first normal working day on or after `day` (strictly after with `after`). */
 export const nextNormalDay = (
   view: CalendarView,
   machineCode: string,
   day: string,
   after = false,
-): IsoDate => {
-  const start = after ? addDays(day, 1) : (day as IsoDate);
-  for (let i = 0; i <= SEARCH_DAYS; i++) {
-    const candidate = addDays(start, i);
-    if (isNormalDay(view.day(machineCode, candidate))) return candidate;
-  }
-  return start;
-};
+): IsoDate => normalDay(view, machineCode, day, 1, after);
 
 /** The last normal working day on or before `day` (strictly before with `before`). */
 export const previousNormalDay = (
@@ -88,14 +98,7 @@ export const previousNormalDay = (
   machineCode: string,
   day: string,
   before = false,
-): IsoDate => {
-  const start = before ? addDays(day, -1) : (day as IsoDate);
-  for (let i = 0; i <= SEARCH_DAYS; i++) {
-    const candidate = addDays(start, -i);
-    if (isNormalDay(view.day(machineCode, candidate))) return candidate;
-  }
-  return start;
-};
+): IsoDate => normalDay(view, machineCode, day, -1, before);
 
 /**
  * The day an operation planned by hand on `day` lands on: `day` itself when the machine works
@@ -104,24 +107,28 @@ export const previousNormalDay = (
 export const plannableDay = (view: CalendarView, machineCode: string, day: IsoDate): IsoDate =>
   isOpenDay(view.day(machineCode, day)) ? day : nextNormalDay(view, machineCode, day);
 
-const WeekRow = Schema.Struct({
+const readWeekRows = rowsOf({
   machineCode: Schema.NullOr(Schema.String),
   weekday: Schema.Int,
   hours: Schema.Number,
   catchUp: Schema.Boolean,
 });
-const decodeWeekRows = Schema.decodeUnknownEffect(Schema.Array(WeekRow));
-const CalendarRow = Schema.Struct({
+const readCalendarRows = rowsOf({
   machineCode: Schema.NullOr(Schema.String),
   day: Schema.String,
   hours: Schema.Number,
   catchUp: Schema.Boolean,
   holiday: Schema.Boolean,
 });
-const readCalendarRows = rowsAs(CalendarRow);
 const decodeWorkingWeek = Schema.decodeUnknownEffect(WorkingWeek);
 const readSettings = rowsAs(PlanningSettings);
 const readCodes = rowsOf({ code: Schema.String });
+
+export const requireMachine = (sql: SqlClient.SqlClient, code: string) =>
+  sql`SELECT code FROM machines WHERE code = ${code}`.pipe(
+    readCodes,
+    Effect.flatMap(([machine]) => (machine ? Effect.void : Effect.fail(notFound("Machine", code)))),
+  );
 
 /**
  * The working calendar of a machine, and the working week it follows. A day's hours come
@@ -136,6 +143,15 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
     make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
+      const weekRows = (where: Statement.Fragment) =>
+        sql`
+          SELECT machine_code AS "machineCode", weekday, hours::float8 AS hours,
+                 catch_up AS "catchUp"
+          FROM working_week_days
+          WHERE ${where}
+          ORDER BY machine_code NULLS FIRST, weekday
+        `.pipe(readWeekRows);
+
       /** The resolved calendars of `machineCodes`, with dated rows from `from` to `to`. */
       const view = Effect.fn("ProductionCalendar.view")(function* (
         machineCodes: ReadonlyArray<string>,
@@ -148,11 +164,7 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
             : sql`(machine_code IN ${sql.in(machineCodes)} OR machine_code IS NULL)`;
         const [week, rows] = yield* Effect.all(
           [
-            sql`
-              SELECT machine_code AS "machineCode", weekday, hours::float8 AS hours,
-                     catch_up AS "catchUp"
-              FROM working_week_days WHERE ${owner}
-            `.pipe(Effect.flatMap(decodeWeekRows), Effect.orDie),
+            weekRows(owner),
             sql`
               SELECT machine_code AS "machineCode", day::text AS day, hours::float8 AS hours,
                      catch_up AS "catchUp",
@@ -163,18 +175,18 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
           ],
           { concurrency: "unbounded" },
         );
-        const weekly = new Map<string, DayInfo>();
-        for (const r of week) {
-          weekly.set(`${r.machineCode ?? ""}|${r.weekday}`, { hours: r.hours, catchUp: r.catchUp });
-        }
-        const dated = new Map<string, DayInfo>();
-        for (const r of rows) {
-          dated.set(`${r.machineCode ?? PLANT}|${r.day}`, {
-            hours: r.hours,
-            catchUp: r.catchUp,
-            ...(r.holiday ? { holiday: true } : {}),
-          });
-        }
+        const weekly = new Map<string, DayInfo>(
+          week.map(({ machineCode, weekday, ...info }) => [
+            `${machineCode ?? PLANT}|${weekday}`,
+            info,
+          ]),
+        );
+        const dated = new Map<string, DayInfo>(
+          rows.map(({ machineCode, day, holiday, ...info }) => [
+            `${machineCode ?? PLANT}|${day}`,
+            holiday ? { ...info, holiday } : info,
+          ]),
+        );
         const day = (machineCode: string, iso: string): DayInfo => {
           const dow = isoWeekday(iso);
           return (
@@ -185,7 +197,7 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
             CLOSED
           );
         };
-        return { day } satisfies CalendarView as CalendarView;
+        return { day } as CalendarView;
       });
 
       /** Each day from `from` to `to` inclusive for several machines, in two queries. */
@@ -197,16 +209,14 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
         const result = new Map<string, ReadonlyArray<DayInfo & { readonly day: IsoDate }>>();
         if (machineCodes.length === 0) return result;
         const calendar = yield* view(machineCodes, from, to);
-        const count = daysBetween(from, to);
+        const days = Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addDays(from, i));
         for (const code of machineCodes) {
-          const list = [];
-          for (let i = 0; i <= count; i++) {
-            const day = addDays(from, i);
-            list.push({ day, ...calendar.day(code, day) });
-          }
-          result.set(code, list);
+          result.set(
+            code,
+            days.map((day) => ({ day, ...calendar.day(code, day) })),
+          );
         }
-        return result as ReadonlyMap<string, ReadonlyArray<DayInfo & { readonly day: IsoDate }>>;
+        return result;
       });
 
       /**
@@ -222,10 +232,7 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
         return nextNormalDay(calendar, machineCode, day, options?.after ?? false);
       });
 
-      /**
-       * The day an operation planned by hand on `day` lands on: `day` itself when the machine
-       * works then (a catch-up day included), else the next normal working day.
-       */
+      /** `plannableDay` on the machine's calendar. */
       const planDay = Effect.fn("ProductionCalendar.planDay")(function* (
         machineCode: string,
         day: IsoDate,
@@ -234,28 +241,15 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
         return plannableDay(calendar, machineCode, day);
       });
 
-      // -- The working week ---------------------------------------------------------
-
-      const requireMachine = (code: string) =>
-        sql`SELECT code FROM machines WHERE code = ${code}`.pipe(
-          readCodes,
-          Effect.flatMap((rows) =>
-            rows.length === 0 ? Effect.fail(notFound("Machine", code)) : Effect.void,
-          ),
-        );
-
       const workingWeek = Effect.fn("ProductionCalendar.workingWeek")(function* (
         machineCode?: string,
       ) {
-        if (machineCode !== undefined) yield* requireMachine(machineCode);
-        const rows = yield* sql`
-          SELECT machine_code AS "machineCode", weekday, hours::float8 AS hours,
-                 catch_up AS "catchUp"
-          FROM working_week_days
-          WHERE ${machineCode === undefined ? sql`true` : sql`(machine_code IS NULL OR machine_code = ${machineCode})`}
-          ORDER BY machine_code NULLS FIRST, weekday
-        `.pipe(Effect.orDie);
-        const week = yield* decodeWeekRows(rows).pipe(Effect.orDie);
+        if (machineCode !== undefined) yield* requireMachine(sql, machineCode);
+        const week = yield* weekRows(
+          machineCode === undefined
+            ? sql`true`
+            : sql`(machine_code IS NULL OR machine_code = ${machineCode})`,
+        );
         // A company weekday without a row is closed.
         const company = [1, 2, 3, 4, 5, 6, 7].map(
           (weekday) =>
@@ -275,7 +269,7 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
       const setWorkingWeekDay = Effect.fn("ProductionCalendar.setWorkingWeekDay")(function* (
         input: SetWorkingWeekDayInput,
       ) {
-        if (input.machineCode !== undefined) yield* requireMachine(input.machineCode);
+        if (input.machineCode !== undefined) yield* requireMachine(sql, input.machineCode);
         const catchUp = input.catchUp ?? false;
         if (catchUp && input.hours <= 0) {
           return yield* invalid("A catch-up day needs hours");
@@ -293,7 +287,7 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
         machineCode: string,
         weekday: number,
       ) {
-        yield* requireMachine(machineCode);
+        yield* requireMachine(sql, machineCode);
         yield* sql`
           DELETE FROM working_week_days WHERE machine_code = ${machineCode} AND weekday = ${weekday}
         `.pipe(Effect.orDie);
@@ -311,21 +305,14 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
       const updateSettings = Effect.fn("ProductionCalendar.updateSettings")(function* (
         input: UpdatePlanningSettingsInput,
       ) {
-        const updatedBy = yield* actorId;
+        const given = (value: number | undefined, column: string) =>
+          sql.literal(`${value === undefined ? "planning_settings" : "EXCLUDED"}.${column}`);
         yield* sql`
           INSERT INTO planning_settings (id, buffer_days, board_lead_days, updated_at, updated_by)
-          VALUES (1, ${input.bufferDays ?? 1}, ${input.boardLeadDays ?? 3}, now(), ${updatedBy})
+          VALUES (1, ${input.bufferDays ?? 1}, ${input.boardLeadDays ?? 3}, now(), ${yield* actorId})
           ON CONFLICT (id) DO UPDATE
-            SET buffer_days = ${
-              input.bufferDays === undefined
-                ? sql`planning_settings.buffer_days`
-                : sql`EXCLUDED.buffer_days`
-            },
-                board_lead_days = ${
-                  input.boardLeadDays === undefined
-                    ? sql`planning_settings.board_lead_days`
-                    : sql`EXCLUDED.board_lead_days`
-                },
+            SET buffer_days = ${given(input.bufferDays, "buffer_days")},
+                board_lead_days = ${given(input.boardLeadDays, "board_lead_days")},
                 updated_at = now(), updated_by = EXCLUDED.updated_by
         `.pipe(Effect.orDie);
         return yield* settings();

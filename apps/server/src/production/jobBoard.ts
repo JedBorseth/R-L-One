@@ -3,25 +3,23 @@ import {
   type CancelLineBoardPo,
   CurrentUser,
   Forbidden,
-  type IsoDate,
+  IsoDate,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { rowsOf } from "../shared/rows.ts";
 import type { StockLedger } from "../shared/StockLedger.ts";
-import { BOARD_KINDS } from "./rows.ts";
+import { BOARD_KINDS, readIds } from "./rows.ts";
 
-const BoardLine = Schema.Struct({
+const readBoardLines = rowsOf({
   id: Schema.Int,
   poNo: Schema.Int,
   lineNo: Schema.Int,
   quantity: Schema.Number,
   receivedQty: Schema.Number,
-  printedOn: Schema.NullOr(Schema.String),
+  printedOn: Schema.NullOr(IsoDate),
 });
-const readBoardLines = rowsAs(BoardLine);
-const readIds = rowsOf({ id: Schema.Int });
 
 /**
  * Board and roll pallets held for job `woNo` (bought or received for it, or returned to its
@@ -80,18 +78,17 @@ export const settleJobBoard = Effect.fn("settleJobBoard")(function* (
   `.pipe(readBoardLines);
   const cancel =
     boardPo === "cancel" ? open.filter((l) => l.receivedQty === 0 && l.printedOn === null) : [];
+  const ids = (lines: typeof open) =>
+    sql.in(
+      "id",
+      lines.map((l) => l.id),
+    );
   if (open.length > 0) {
     const named = open.map((l) => `PO ${l.poNo} line ${l.lineNo}`).join(", ");
     if (boardPo === undefined) {
       return yield* new BoardOnOrder({
         worksOrderNo: woNo,
-        lines: open.map((l) => ({
-          poNo: l.poNo,
-          lineNo: l.lineNo,
-          quantity: l.quantity,
-          receivedQty: l.receivedQty,
-          printedOn: l.printedOn as IsoDate | null,
-        })),
+        lines: open,
         message: `board for job ${woNo} is on order on ${named}: cancel it or keep it as free stock`,
       });
     }
@@ -102,10 +99,7 @@ export const settleJobBoard = Effect.fn("settleJobBoard")(function* (
     if (cancel.length > 0) {
       yield* sql`
         UPDATE purchase_order_lines SET status = 'cancelled', completed_at = now()
-        WHERE ${sql.in(
-          "id",
-          cancel.map((l) => l.id),
-        )}
+        WHERE ${ids(cancel)}
       `.pipe(Effect.orDie);
       // A PO whose lines are all cancelled or complete is too (as PurchasingRepo keeps it).
       yield* sql`
@@ -121,10 +115,7 @@ export const settleJobBoard = Effect.fn("settleJobBoard")(function* (
     if (unlink.length > 0) {
       yield* sql`
         UPDATE purchase_order_lines SET works_order_no = NULL
-        WHERE ${sql.in(
-          "id",
-          unlink.map((l) => l.id),
-        )}
+        WHERE ${ids(unlink)}
       `.pipe(Effect.orDie);
     }
   }
