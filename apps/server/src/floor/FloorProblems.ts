@@ -29,6 +29,7 @@ import { excerptOf, NotificationRepo } from "../notifications/NotificationRepo.t
 import { canOpen, staffWhere } from "../notifications/recipients.ts";
 import { BOARD_KINDS } from "../production/rows.ts";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { oneOr } from "../shared/sqlParts.ts";
@@ -108,18 +109,15 @@ export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floo
     const forMachine = Effect.fn("FloorProblems.forMachine")(function* (machineCode: string) {
       const line = yield* floor.line(machineCode);
       const today = businessDate();
-      const [on, rows] = yield* Effect.all(
-        [
-          isOn(line.code),
-          problems(
-            sql`f.machine_code = ${line.code}
-                AND (f.status <> 'fixed'
-                     OR (f.fixed_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date = ${today}::date)`,
-            "f.reported_at DESC, f.id DESC",
-          ),
-        ],
-        { concurrency: "unbounded" },
-      );
+      const [on, rows] = yield* atOnce([
+        isOn(line.code),
+        problems(
+          sql`f.machine_code = ${line.code}
+              AND (f.status <> 'fixed'
+                   OR (f.fixed_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date = ${today}::date)`,
+          "f.reported_at DESC, f.id DESC",
+        ),
+      ]);
       return new MachineFloorProblems({ machineCode: line.code, on, problems: rows });
     });
 
@@ -293,18 +291,15 @@ export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floo
     });
 
     const settings = Effect.gen(function* () {
-      const [lines, rows] = yield* Effect.all(
-        [
-          machines,
-          sql`
-              SELECT fr.problem_type AS type, u.email, ${sql.literal(nameOf("u"))} AS name, fr.role
-              FROM floor_problem_recipients fr
-              LEFT JOIN auth_user u ON u.id = fr.user_id
-              ORDER BY coalesce(nullif(u.name, ''), u.email), fr.role
-            `.pipe(readRecipientRows),
-        ],
-        { concurrency: "unbounded" },
-      );
+      const [lines, rows] = yield* atOnce([
+        machines,
+        sql`
+            SELECT fr.problem_type AS type, u.email, ${sql.literal(nameOf("u"))} AS name, fr.role
+            FROM floor_problem_recipients fr
+            LEFT JOIN auth_user u ON u.id = fr.user_id
+            ORDER BY coalesce(nullif(u.name, ''), u.email), fr.role
+          `.pipe(readRecipientRows),
+      ]);
       return new FloorProblemSettings({
         machines: lines,
         recipients: FLOOR_PROBLEM_TYPES.map((type) => {

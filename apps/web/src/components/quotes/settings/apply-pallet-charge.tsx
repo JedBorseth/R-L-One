@@ -1,31 +1,26 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { ItemPalletChargeScope } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PackageCheckIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeExit } from "@/lib/errors";
 import { formatInteger, formatMoney } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { quotingSetupKey } from "@/rpc/quoting-setup";
 import { applyItemPalletChargeMutation, itemPalletChargeCountsAtom, specsKey } from "@/rpc/specs";
 
 const items = (n: number) => `${formatInteger(n)} item${n === 1 ? "" : "s"}`;
 
-/**
- * Gives existing items the saved default pallet price in one go (Trello card 123): only items
- * with no pallet charge, or all items. Shows how many each choice changes before it applies.
- * `unsaved` while the pallet prices on the card have changes not saved yet: the items take the
- * saved default, so it waits for the save.
- */
+/** `unsaved`: the items take the saved default, so it waits for the card to be saved. */
 export function ApplyPalletChargeButton({ unsaved }: { readonly unsaved: boolean }) {
   const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
   return (
     <>
       <Button
@@ -38,11 +33,9 @@ export function ApplyPalletChargeButton({ unsaved }: { readonly unsaved: boolean
         <PackageCheckIcon />
         Apply to items
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-lg">
-          {open && <ApplyPalletChargeForm onDone={() => setOpen(false)} />}
-        </DialogContent>
-      </Dialog>
+      <DialogFor on={open || null} onClose={close} className="sm:max-w-lg">
+        {() => <ApplyPalletChargeForm onDone={close} />}
+      </DialogFor>
     </>
   );
 }
@@ -50,12 +43,13 @@ export function ApplyPalletChargeButton({ unsaved }: { readonly unsaved: boolean
 function ApplyPalletChargeForm({ onDone }: { readonly onDone: () => void }) {
   const id = useId();
   const result = useAtomValue(itemPalletChargeCountsAtom);
-  const applyCall = useAtomSet(applyItemPalletChargeMutation, { mode: "promiseExit" });
+  const apply = useSave(
+    applyItemPalletChargeMutation,
+    [specsKey, quotingSetupKey],
+    (exit) => describeExit(exit) ?? "Couldn't apply the pallet charge",
+  );
   const [scope, setScope] = useState<ItemPalletChargeScope>("no_charge");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const counts = AsyncResult.isSuccess(result) ? result.value : null;
-  const countError = AsyncResult.isFailure(result) ? "Couldn't count the items" : null;
 
   const changes =
     counts === null ? 0 : scope === "no_charge" ? counts.noCharge : counts.noCharge + counts.other;
@@ -64,21 +58,11 @@ function ApplyPalletChargeForm({ onDone }: { readonly onDone: () => void }) {
 
   const submit = async () => {
     if (price === null || changes === 0) return;
-    setPending(true);
-    setError(null);
-    const exit = await applyCall({
-      payload: { scope, price },
-      reactivityKeys: [specsKey, quotingSetupKey],
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        `${items(exit.value.items)} now charge ${formatMoney(exit.value.price)} a pallet`,
-      );
-      onDone();
-    } else {
-      setError(describeExit(exit) ?? "Couldn't apply the pallet charge");
-    }
+    const applied = await apply.run({ scope, price });
+    if (!applied) return;
+    const { items: count, price: each } = applied.value;
+    toast.success(`${items(count)} now charge ${formatMoney(each)} a pallet`);
+    onDone();
   };
 
   return (
@@ -90,13 +74,13 @@ function ApplyPalletChargeForm({ onDone }: { readonly onDone: () => void }) {
       </DialogHead>
 
       {counts === null ? (
-        countError === null ? (
+        AsyncResult.isFailure(result) ? (
+          <p className="text-critical-ink text-sm">Couldn't count the items</p>
+        ) : (
           <div className="grid gap-2" role="status" aria-label="Counting items">
             <Skeleton className="h-5 w-3/4" />
             <Skeleton className="h-5 w-2/3" />
           </div>
-        ) : (
-          <p className="text-critical-ink text-sm">{countError}</p>
         )
       ) : price === null ? (
         <p className="text-sm">
@@ -150,13 +134,13 @@ function ApplyPalletChargeForm({ onDone }: { readonly onDone: () => void }) {
         </>
       )}
 
-      {error && <p className="text-critical-ink text-sm">{error}</p>}
+      {apply.error && <p className="text-critical-ink text-sm">{apply.error}</p>}
       <DialogButtons
         quiet
         onCancel={onDone}
-        locked={pending}
-        save={pending ? "Applying…" : changes > 0 ? `Change ${items(changes)}` : "Apply"}
-        disabled={pending || price === null || changes === 0}
+        locked={apply.busy}
+        save={apply.busy ? "Applying…" : changes > 0 ? `Change ${items(changes)}` : "Apply"}
+        disabled={apply.busy || price === null || changes === 0}
       />
     </form>
   );

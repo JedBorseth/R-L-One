@@ -20,13 +20,12 @@ import { useCatchUp } from "@/components/floor/live";
 import { PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
-
+import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { ReportFigure } from "@/components/report/stock-report";
 import { StatusBadge } from "@/components/status-badge";
 import { unsavedCounts, useCountQueue } from "@/components/stock/count-queue";
-
 import { boardSize, PartNo } from "@/components/stock/part-no";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import {
@@ -65,9 +64,6 @@ import {
   stocktakePalletsAtom,
 } from "@/rpc/stocktakes";
 
-const PrintPdfDialog = openedLater(() =>
-  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
-);
 const ImportCountsDialog = openedLater(() =>
   import("@/components/stock/import-counts-dialog").then((m) => m.ImportCountsDialog),
 );

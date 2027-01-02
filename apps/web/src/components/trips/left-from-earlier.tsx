@@ -1,20 +1,18 @@
 import type { LeftFromDay } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { formatDate } from "@/lib/format";
+import { counted } from "./trip-rows";
 
 const leftText = ({ loads, tripsOut, tripsNotStarted }: LeftFromDay) =>
   [
-    ...(loads === 0 ? [] : [`${loads} load${loads === 1 ? "" : "s"} not on a trip`]),
-    ...(tripsOut === 0 ? [] : [`${tripsOut} trip${tripsOut === 1 ? "" : "s"} still out`]),
-    ...(tripsNotStarted === 0
-      ? []
-      : [`${tripsNotStarted} trip${tripsNotStarted === 1 ? "" : "s"} not started`]),
-  ].join(", ");
+    loads !== 0 && `${counted(loads, "load")} not on a trip`,
+    tripsOut !== 0 && `${counted(tripsOut, "trip")} still out`,
+    tripsNotStarted !== 0 && `${counted(tripsNotStarted, "trip")} not started`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
-/**
- * What the days before today left behind (docs/transport.md, "Left from earlier days"): a new day
- * starts an empty board, and a load or a truck from the day before must not go out of sight.
- */
+/** What the days before today left behind: a new day starts an empty board, and it must not go out of sight. */
 export function LeftFromEarlier({ left }: { readonly left: ReadonlyArray<LeftFromDay> }) {
   if (left.length === 0) return null;
   return (

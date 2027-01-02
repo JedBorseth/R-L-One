@@ -1,102 +1,155 @@
 import { boardMoney } from "@rl-one/domain/quoting";
-import { PlusIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
-import { Button } from "@/components/ui/button";
-import type { PriceTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
-import { BlurCell, NumCell, SelectCell, TextCell } from "./cells";
-import { type DraftBody, newId, parseList } from "./draft";
-import { RemoveButton } from "./price-grid";
+import {
+  AddRow,
+  BlurCell,
+  FlutesCell,
+  NumCell,
+  RemoveButton,
+  SelectCell,
+  TextCell,
+  WallCell,
+} from "./cells";
+import { newId, parseList, rowsIn, type TableProps } from "./draft";
 
-type Edit = (fn: (body: DraftBody) => void) => void;
-
-const WALLS = [
-  { value: "", label: "Any" },
-  { value: "SW", label: "SW" },
-  { value: "DW", label: "DW" },
-] as const;
-
-function Block({
+function Block<T extends { readonly label: string }>({
   title,
-  hint,
-  onAdd,
-  addLabel,
-  children,
+  rows,
+  rowKey = (_, i) => i,
+  columns,
+  none,
+  nameOf = (row) => row.label,
+  onRemove,
+  ...add
 }: {
   readonly title: string;
-  readonly hint?: ReactNode;
-  readonly onAdd: () => void;
-  readonly addLabel: string;
-  readonly children: ReactNode;
-}) {
+  readonly rows: ReadonlyArray<T>;
+  readonly rowKey?: (row: T, i: number) => string | number;
+  readonly columns: Readonly<Record<string, (row: T, i: number) => ReactNode>>;
+  readonly none?: string;
+  readonly nameOf?: (row: T) => string;
+  /** Undefined while the rows there are have to stay. */
+  readonly onRemove: ((i: number) => void) | undefined;
+} & ComponentProps<typeof AddRow>) {
+  const cells = Object.entries(columns);
   return (
     <section className="min-w-0 space-y-2">
       <h3 className="text-sm font-semibold">{title}</h3>
-      {children}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button variant="outline" size="sm" onClick={onAdd}>
-          <PlusIcon />
-          {addLabel}
-        </Button>
-        {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
-      </div>
+      {none !== undefined && rows.length === 0 ? (
+        <p className="text-muted-foreground text-sm">{none}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table data-many-lines="" className={cn("text-sm", condensedTable)}>
+            <thead>
+              <tr className="text-muted-foreground text-left text-xs">
+                {[...Object.keys(columns), ""].map((head) => (
+                  <th key={head} className="py-1.5 font-medium">
+                    {head}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="[&_td]:py-1">
+              {rows.map((row, i) => (
+                <tr key={rowKey(row, i)}>
+                  {cells.map(([head, cell]) => (
+                    <td key={head}>{cell(row, i)}</td>
+                  ))}
+                  <td>
+                    {onRemove && (
+                      <RemoveButton label={`Remove ${nameOf(row)}`} onClick={() => onRemove(i)} />
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <AddRow {...add} />
     </section>
   );
 }
 
-function Table({
-  head,
-  children,
-}: {
-  readonly head: ReadonlyArray<string>;
-  readonly children: ReactNode;
+function Amount({
+  onChange,
+  ...cell
+}: Pick<ComponentProps<typeof NumCell>, "label" | "value" | "twin" | "className"> & {
+  readonly onChange: (value: number) => void;
 }) {
-  return (
-    <div className="overflow-x-auto">
-      <table data-many-lines="" className={cn("text-sm", condensedTable)}>
-        <thead>
-          <tr className="text-muted-foreground text-left text-xs">
-            {head.map((h) => (
-              <th key={h} className="py-1.5 font-medium">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="[&_td]:py-1">{children}</tbody>
-      </table>
-    </div>
-  );
+  return <NumCell blank="0" allowBlank={false} onChange={(v) => onChange(v ?? 0)} {...cell} />;
 }
 
-/** Tiers, % surcharges, set-up charges and small-sheet adders. */
-export function RulesEditor({
-  body,
-  currency,
-  twin,
-  edit,
-}: {
-  readonly body: DraftBody;
-  readonly currency: string;
-  /** The Canadian box beside each US$ price; null in a Canadian book. */
-  readonly twin: PriceTwin | null;
-  readonly edit: Edit;
-}) {
+export function RulesEditor({ body, currency, twin, edit }: TableProps) {
+  const tiers = rowsIn(edit, "tiers");
+  const surcharges = rowsIn(edit, "surcharges");
+  const setup = rowsIn(edit, "setup");
+  const sizeAdders = rowsIn(edit, "sizeAdders");
+  const nameCell =
+    (label: string, set: (i: number, patch: { readonly label: string }) => void, wide = true) =>
+    (row: { readonly label: string }, i: number) => (
+      <TextCell
+        label={label}
+        value={row.label}
+        onChange={(next) => set(i, { label: next })}
+        {...(wide && { className: "w-44" })}
+      />
+    );
+  const removeTier = (i: number) =>
+    edit((b) => {
+      const [gone] = b.tiers.splice(i, 1);
+      for (const g of b.grades) {
+        g.prices.splice(i, 1);
+        g.ksm?.splice(i, 1);
+      }
+      for (const s of b.setup) if (s.tiers) s.tiers = s.tiers.filter((k) => k !== gone?.key);
+    });
+  const sheetPrice =
+    (key: "under" | "SW" | "DW") => (z: (typeof body.sizeAdders)[number], i: number) => (
+      <Amount
+        label={`${z.label} ${key}`}
+        value={z[key]}
+        twin={key === "under" ? null : twin}
+        className="w-16"
+        onChange={(v) => sizeAdders.set(i, { [key]: v })}
+      />
+    );
   return (
     <div className="grid gap-8 lg:grid-cols-2">
       <Block
         title="Price tiers"
-        addLabel="Add tier"
+        rows={body.tiers}
+        rowKey={(t) => t.key}
+        columns={{
+          Label: nameCell("Tier label", tiers.set, false),
+          "From MSF": (t, i) => (
+            <Amount
+              label="Tier starts at MSF"
+              value={t.minMsf}
+              className="w-20"
+              onChange={(minMsf) => tiers.set(i, { minMsf })}
+            />
+          ),
+          Note: (t, i) => (
+            <TextCell
+              label="Tier note"
+              value={t.note ?? ""}
+              className="w-44"
+              onChange={(v) => tiers.set(i, { note: v || undefined })}
+            />
+          ),
+        }}
+        nameOf={(t) => `tier ${t.label}`}
+        onRemove={body.tiers.length > 1 ? removeTier : undefined}
+        label="Add tier"
         hint="An order uses the highest tier it reaches; below the first it is priced at the first, with a warning."
         onAdd={() =>
           edit((b) => {
-            const last = b.tiers[b.tiers.length - 1];
+            const last = b.tiers.at(-1);
             b.tiers.push({
-              key: newId(
-                "t",
-                b.tiers.map((t) => t.key),
-              ),
+              key: newId("t", b.tiers),
               label: "New tier",
               minMsf: last ? last.minMsf + 1 : 0,
             });
@@ -106,340 +159,120 @@ export function RulesEditor({
             }
           })
         }
-      >
-        <Table head={["Label", "From MSF", "Note", ""]}>
-          {body.tiers.map((t, i) => (
-            <tr key={t.key}>
-              <td>
-                <TextCell
-                  label="Tier label"
-                  value={t.label}
-                  onChange={(v) =>
-                    edit((b) => {
-                      b.tiers[i]!.label = v;
-                    })
-                  }
-                />
-              </td>
-              <td>
-                <NumCell
-                  label="Tier starts at MSF"
-                  value={t.minMsf}
-                  blank="0"
-                  allowBlank={false}
-                  className="w-20"
-                  onChange={(v) =>
-                    edit((b) => {
-                      b.tiers[i]!.minMsf = v ?? 0;
-                    })
-                  }
-                />
-              </td>
-              <td>
-                <TextCell
-                  label="Tier note"
-                  value={t.note ?? ""}
-                  className="w-44"
-                  onChange={(v) =>
-                    edit((b) => {
-                      if (v === "") delete b.tiers[i]!.note;
-                      else b.tiers[i]!.note = v;
-                    })
-                  }
-                />
-              </td>
-              <td>
-                {body.tiers.length > 1 && (
-                  <RemoveButton
-                    label={`Remove tier ${t.label}`}
-                    onClick={() =>
-                      edit((b) => {
-                        const [gone] = b.tiers.splice(i, 1);
-                        for (const g of b.grades) {
-                          g.prices.splice(i, 1);
-                          g.ksm?.splice(i, 1);
-                        }
-                        for (const s of b.setup)
-                          if (s.tiers) s.tiers = s.tiers.filter((k) => k !== gone?.key);
-                      })
-                    }
-                  />
-                )}
-              </td>
-            </tr>
-          ))}
-        </Table>
-      </Block>
+      />
 
       <Block
         title="Surcharges (% of base + adders)"
-        addLabel="Add surcharge"
+        rows={body.surcharges}
+        rowKey={(s) => s.id}
+        columns={{
+          Label: nameCell("Surcharge label", surcharges.set),
+          "%": (s, i) => (
+            <Amount
+              label="Surcharge %"
+              value={s.pct}
+              className="w-16"
+              onChange={(pct) => surcharges.set(i, { pct })}
+            />
+          ),
+          Flutes: (s, i) => (
+            <FlutesCell
+              flutes={s.flutes}
+              onCommit={(list) => surcharges.set(i, { flutes: list ?? undefined })}
+            />
+          ),
+          Liners: (s, i) => (
+            <BlurCell
+              label="Liners"
+              placeholder="any"
+              value={(s.liners ?? []).join(",")}
+              onCommit={(v) =>
+                surcharges.set(i, { liners: parseList(v.toLowerCase()) ?? undefined })
+              }
+            />
+          ),
+        }}
+        none="None."
+        onRemove={surcharges.drop}
+        label="Add surcharge"
         hint="Flutes and liners: blank = all."
         onAdd={() =>
-          edit((b) => {
-            b.surcharges.push({
-              id: newId(
-                "s",
-                b.surcharges.map((s) => s.id),
-              ),
-              label: "New surcharge",
-              pct: 0,
-            });
-          })
+          surcharges.add({ id: newId("s", body.surcharges), label: "New surcharge", pct: 0 })
         }
-      >
-        {body.surcharges.length === 0 ? (
-          <p className="text-muted-foreground text-sm">None.</p>
-        ) : (
-          <Table head={["Label", "%", "Flutes", "Liners", ""]}>
-            {body.surcharges.map((s, i) => (
-              <tr key={s.id}>
-                <td>
-                  <TextCell
-                    label="Surcharge label"
-                    value={s.label}
-                    className="w-44"
-                    onChange={(v) =>
-                      edit((b) => {
-                        b.surcharges[i]!.label = v;
-                      })
-                    }
-                  />
-                </td>
-                <td>
-                  <NumCell
-                    label="Surcharge %"
-                    value={s.pct}
-                    blank="0"
-                    allowBlank={false}
-                    className="w-16"
-                    onChange={(v) =>
-                      edit((b) => {
-                        b.surcharges[i]!.pct = v ?? 0;
-                      })
-                    }
-                  />
-                </td>
-                <td>
-                  <BlurCell
-                    label="Flutes"
-                    placeholder="any"
-                    className="w-20"
-                    value={(s.flutes ?? []).join(",")}
-                    onCommit={(v) =>
-                      edit((b) => {
-                        const list = parseList(v, true);
-                        if (list) b.surcharges[i]!.flutes = list;
-                        else delete b.surcharges[i]!.flutes;
-                      })
-                    }
-                  />
-                </td>
-                <td>
-                  <BlurCell
-                    label="Liners"
-                    placeholder="any"
-                    value={(s.liners ?? []).join(",")}
-                    onCommit={(v) =>
-                      edit((b) => {
-                        const list = parseList(v.toLowerCase());
-                        if (list) b.surcharges[i]!.liners = list;
-                        else delete b.surcharges[i]!.liners;
-                      })
-                    }
-                  />
-                </td>
-                <td>
-                  <RemoveButton
-                    label={`Remove ${s.label}`}
-                    onClick={() =>
-                      edit((b) => {
-                        b.surcharges.splice(i, 1);
-                      })
-                    }
-                  />
-                </td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </Block>
+      />
 
       <Block
         title={`Set-up charges (per order, ${currency})`}
-        addLabel="Add set-up charge"
+        rows={body.setup}
+        columns={{
+          Label: nameCell("Set-up label", setup.set),
+          Amount: (s, i) => (
+            <Amount
+              label="Set-up amount"
+              value={s.amount}
+              twin={twin}
+              className="w-20"
+              onChange={(amount) => setup.set(i, { amount })}
+            />
+          ),
+          Wall: (s, i) => <WallCell wall={s.wall} onChange={(wall) => setup.set(i, { wall })} />,
+          Tiers: (s, i) => (
+            <div className="flex flex-wrap gap-1 compact:flex-nowrap">
+              {body.tiers.map((t) => {
+                const ticked = s.tiers ?? [];
+                const on = ticked.includes(t.key);
+                const next = on ? ticked.filter((k) => k !== t.key) : [...ticked, t.key];
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setup.set(i, { tiers: next.length ? next : undefined })}
+                    className={cn(
+                      "min-h-8 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap compact:min-h-6",
+                      on ? "border-foreground bg-foreground text-background" : "bg-card",
+                    )}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+          ),
+        }}
+        none="None listed."
+        onRemove={setup.drop}
+        label="Add set-up charge"
         hint="Tiers: none ticked = every tier."
-        onAdd={() =>
-          edit((b) => {
-            b.setup.push({ label: "Set-up charge", amount: 0 });
-          })
-        }
-      >
-        {body.setup.length === 0 ? (
-          <p className="text-muted-foreground text-sm">None listed.</p>
-        ) : (
-          <Table head={["Label", "Amount", "Wall", "Tiers", ""]}>
-            {body.setup.map((s, i) => (
-              <tr key={i}>
-                <td>
-                  <TextCell
-                    label="Set-up label"
-                    value={s.label}
-                    className="w-44"
-                    onChange={(v) =>
-                      edit((b) => {
-                        b.setup[i]!.label = v;
-                      })
-                    }
-                  />
-                </td>
-                <td>
-                  <NumCell
-                    label="Set-up amount"
-                    value={s.amount}
-                    twin={twin}
-                    blank="0"
-                    allowBlank={false}
-                    className="w-20"
-                    onChange={(v) =>
-                      edit((b) => {
-                        b.setup[i]!.amount = v ?? 0;
-                      })
-                    }
-                  />
-                </td>
-                <td>
-                  <SelectCell
-                    label="Wall"
-                    value={s.wall ?? ""}
-                    options={WALLS}
-                    onChange={(v) =>
-                      edit((b) => {
-                        if (v === "") delete b.setup[i]!.wall;
-                        else b.setup[i]!.wall = v;
-                      })
-                    }
-                  />
-                </td>
-                <td>
-                  <div className="flex flex-wrap gap-1 compact:flex-nowrap">
-                    {body.tiers.map((t) => {
-                      const on = (s.tiers ?? []).includes(t.key);
-                      return (
-                        <button
-                          key={t.key}
-                          type="button"
-                          aria-pressed={on}
-                          onClick={() =>
-                            edit((b) => {
-                              const cur = b.setup[i]!.tiers ?? [];
-                              const next = on ? cur.filter((k) => k !== t.key) : [...cur, t.key];
-                              if (next.length) b.setup[i]!.tiers = next;
-                              else delete b.setup[i]!.tiers;
-                            })
-                          }
-                          className={cn(
-                            "min-h-8 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap compact:min-h-6",
-                            on ? "border-foreground bg-foreground text-background" : "bg-card",
-                          )}
-                        >
-                          {t.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </td>
-                <td>
-                  <RemoveButton
-                    label={`Remove ${s.label}`}
-                    onClick={() =>
-                      edit((b) => {
-                        b.setup.splice(i, 1);
-                      })
-                    }
-                  />
-                </td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </Block>
+        onAdd={() => setup.add({ label: "Set-up charge", amount: 0 })}
+      />
 
       <Block
         title={`Small-sheet adders (${currency}/MSF)`}
-        addLabel="Add size adder"
+        rows={body.sizeAdders}
+        columns={{
+          Label: nameCell("Size adder label", sizeAdders.set),
+          Sheet: (z, i) => (
+            <SelectCell
+              label="Sheet dimension"
+              value={z.dim}
+              options={[
+                ["width", "Width"],
+                ["length", "Length"],
+              ]}
+              onChange={(dim) => sizeAdders.set(i, { dim })}
+            />
+          ),
+          "Under (in)": sheetPrice("under"),
+          SW: sheetPrice("SW"),
+          DW: sheetPrice("DW"),
+        }}
+        none="None."
+        onRemove={sizeAdders.drop}
+        label="Add size adder"
         hint="Applied when a quote gives the sheet size and it is under the limit."
-        onAdd={() =>
-          edit((b) => {
-            b.sizeAdders.push({ label: "Small sheet", dim: "width", under: 0, SW: 0, DW: 0 });
-          })
-        }
-      >
-        {body.sizeAdders.length === 0 ? (
-          <p className="text-muted-foreground text-sm">None.</p>
-        ) : (
-          <Table head={["Label", "Sheet", "Under (in)", "SW", "DW", ""]}>
-            {body.sizeAdders.map((z, i) => (
-              <tr key={i}>
-                <td>
-                  <TextCell
-                    label="Size adder label"
-                    value={z.label}
-                    className="w-44"
-                    onChange={(v) =>
-                      edit((b) => {
-                        b.sizeAdders[i]!.label = v;
-                      })
-                    }
-                  />
-                </td>
-                <td>
-                  <SelectCell
-                    label="Sheet dimension"
-                    value={z.dim}
-                    options={[
-                      { value: "width", label: "Width" },
-                      { value: "length", label: "Length" },
-                    ]}
-                    onChange={(v) =>
-                      edit((b) => {
-                        b.sizeAdders[i]!.dim = v;
-                      })
-                    }
-                  />
-                </td>
-                {(["under", "SW", "DW"] as const).map((k) => (
-                  <td key={k}>
-                    <NumCell
-                      label={`${z.label} ${k}`}
-                      value={z[k]}
-                      twin={k === "under" ? null : twin}
-                      blank="0"
-                      allowBlank={false}
-                      className="w-16"
-                      onChange={(v) =>
-                        edit((b) => {
-                          b.sizeAdders[i]![k] = v ?? 0;
-                        })
-                      }
-                    />
-                  </td>
-                ))}
-                <td>
-                  <RemoveButton
-                    label={`Remove ${z.label}`}
-                    onClick={() =>
-                      edit((b) => {
-                        b.sizeAdders.splice(i, 1);
-                      })
-                    }
-                  />
-                </td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </Block>
+        onAdd={() => sizeAdders.add({ label: "Small sheet", dim: "width", under: 0, SW: 0, DW: 0 })}
+      />
 
       <section className="min-w-0 space-y-2">
         <h3 className="text-sm font-semibold">Scores and inserts</h3>

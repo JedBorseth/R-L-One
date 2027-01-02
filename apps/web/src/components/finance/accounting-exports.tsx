@@ -4,6 +4,7 @@ import { Fragment } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { figures } from "@/components/setup/setup-parts";
 import { dateTime, dateTimeForCsv, formatInteger } from "@/lib/format";
 import { accountingExportsAtom } from "@/rpc/finance";
 
@@ -18,11 +19,7 @@ const howText = (e: AccountingExport) =>
       ? `Marked posted, ${e.reference}`
       : "Marked posted";
 
-const changedText = (e: AccountingExport) =>
-  [
-    ...e.changed.map((d) => d.documentNo),
-    ...e.removed.map((document) => `${document} removed`),
-  ].join(", ");
+const removedText = (e: AccountingExport) => e.removed.map((document) => `${document} removed`);
 
 const columns: ReadonlyArray<Column<AccountingExport>> = [
   {
@@ -35,12 +32,7 @@ const columns: ReadonlyArray<Column<AccountingExport>> = [
   { header: "What", cell: (e) => kinds[e.kind], sort: (e) => kinds[e.kind] },
   { header: "How", cell: howText, sort: howText, priority: 2 },
   { header: "By", cell: (e) => e.madeByName ?? "—", sort: (e) => e.madeByName, priority: 3 },
-  {
-    header: "Documents",
-    cell: (e) => formatInteger(e.documents),
-    numeric: true,
-    sort: (e) => e.documents,
-  },
+  figures("Documents", (e) => e.documents, formatInteger),
   {
     header: "Changed since",
     cell: (e) =>
@@ -51,31 +43,22 @@ const columns: ReadonlyArray<Column<AccountingExport>> = [
           {e.changed.map((d, i) => (
             <Fragment key={d.id}>
               {i > 0 && ", "}
-              {e.kind === "invoices" ? (
-                <Link
-                  to="/invoices/$invoiceNo"
-                  params={{ invoiceNo: String(d.id) }}
-                  className="underline"
-                >
-                  {d.documentNo}
-                </Link>
-              ) : (
-                <Link
-                  to="/supplier-invoices/$id"
-                  params={{ id: String(d.id) }}
-                  className="underline"
-                >
-                  {d.documentNo}
-                </Link>
-              )}
+              <Link
+                {...(e.kind === "invoices"
+                  ? { to: "/invoices/$invoiceNo", params: { invoiceNo: String(d.id) } }
+                  : { to: "/supplier-invoices/$id", params: { id: String(d.id) } })}
+                className="underline"
+              >
+                {d.documentNo}
+              </Link>
             </Fragment>
           ))}
           {e.changed.length > 0 && e.removed.length > 0 && ", "}
-          {e.removed.map((document) => `${document} removed`).join(", ")}
+          {removedText(e).join(", ")}
         </span>
       ),
     sort: (e) => e.changed.length + e.removed.length,
-    csv: changedText,
+    csv: (e) => [...e.changed.map((d) => d.documentNo), ...removedText(e)].join(", "),
   },
 ];
 

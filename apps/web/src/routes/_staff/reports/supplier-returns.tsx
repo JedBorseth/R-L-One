@@ -1,32 +1,36 @@
-import { type IsoDate, type SupplierReturn, unitCount } from "@rl-one/domain";
+import { type SupplierReturn, unitCount } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SupplierFilter } from "@/components/account-filter";
-import { DateFilter, FilterBar } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
-import { PeriodFilter } from "@/components/period-filter";
 import { returnKind } from "@/components/purchasing/supplier-returns";
-import { codeOf, OrderReportPage, rangeText } from "@/components/report/order-report";
-import type { ReportColumn, ReportGrouping } from "@/components/report/report";
+import { codeOf } from "@/components/report/order-report";
+import type { ReportColumn } from "@/components/report/report";
+import {
+  bySupplier,
+  dateColumn,
+  descriptionColumn,
+  quantity,
+} from "@/components/report/report-columns";
+import {
+  DateRangeFilter,
+  dayFilename,
+  rangeText,
+  reportRange,
+} from "@/components/report/report-filters";
+import { ReportPage } from "@/components/report/report-page";
+import { useReportSearch } from "@/components/report/use-report-search";
 import { useAccess } from "@/lib/access";
-import { date, formatNumber, todayIso } from "@/lib/format";
 import { day, searchParams, string } from "@/lib/search-params";
 import { supplierReturnsAtom } from "@/rpc/supplier-invoices";
 
-const returnsSearch = searchParams({ from: day, to: day, supplier: string });
-
 export const Route = createFileRoute("/_staff/reports/supplier-returns")({
-  validateSearch: returnsSearch,
+  validateSearch: searchParams({ from: day, to: day, supplier: string }),
   component: SupplierReturnsReportPage,
 });
 
-const bySupplier: ReportGrouping<SupplierReturn> = {
-  key: (r) => r.supplierCode,
-  label: (rows) => `${rows[0]!.supplierCode} ${rows[0]!.supplierName}`,
-};
-
 const baseColumns: ReadonlyArray<ReportColumn<SupplierReturn>> = [
-  { header: "Returned", value: (r) => r.returnedOn, cell: (r) => date(r.returnedOn) },
+  dateColumn("Returned", (r) => r.returnedOn),
   {
     header: "Return",
     value: (r) => r.id,
@@ -53,8 +57,8 @@ const baseColumns: ReadonlyArray<ReportColumn<SupplierReturn>> = [
     ),
   },
   { header: "Part", value: (r) => r.partNo ?? "" },
-  { header: "Description", value: (r) => r.description, className: "max-w-xs truncate" },
-  { header: "Quantity", value: (r) => r.quantity, format: formatNumber, numeric: true },
+  descriptionColumn,
+  { header: "Quantity", value: (r) => r.quantity, ...quantity },
   { header: "Unit", value: (r) => r.unitCode, cell: (r) => unitCount(r.unitCode) },
   { header: "How", value: returnKind },
   { header: "Reason", value: (r) => r.reason, className: "max-w-xs truncate" },
@@ -67,62 +71,39 @@ const valueColumn: ReportColumn<SupplierReturn> = {
   numeric: true,
 };
 
-/** The range by default: the first of this month to today, as the other reports. */
-const rangeOf = (search: {
-  readonly from?: string | undefined;
-  readonly to?: string | undefined;
-}) => {
-  const today = todayIso();
-  return {
-    from: (search.from ?? `${today.slice(0, 8)}01`) as IsoDate,
-    to: (search.to ?? today) as IsoDate,
-  };
-};
-
-/** OrderlineBOX's Supplier Returns (`PCKp062`): goods sent back to suppliers over the dates. */
+/** OrderlineBOX's Supplier Returns (`PCKp062`). */
 function SupplierReturnsReportPage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const { search, setSearch, field } = useReportSearch(Route);
   const showCosts = useAccess().can("costs.view");
-  const { from, to } = rangeOf(search);
+  const range = reportRange(search);
   const supplierCode = codeOf(search.supplier);
-  const atom = supplierReturnsAtom({
-    supplierCode,
-    returnedFrom: from,
-    returnedTo: to,
-    cancelled: false,
-  });
-
   return (
-    <OrderReportPage
+    <ReportPage
       title="Supplier returns"
       description="Goods sent back to suppliers over the dates, per supplier."
-      filename="supplier-returns"
-      atom={atom}
-      columns={showCosts ? [...baseColumns, valueColumn] : baseColumns}
-      rowKey={(r) => String(r.id)}
-      groupBy={bySupplier}
+      filename={dayFilename("supplier-returns")}
+      atom={supplierReturnsAtom({
+        supplierCode,
+        returnedFrom: range.from,
+        returnedTo: range.to,
+        cancelled: false,
+      })}
+      content={(rows) => ({
+        rows,
+        columns: showCosts ? [...baseColumns, valueColumn] : baseColumns,
+        rowKey: (r: SupplierReturn) => String(r.id),
+        groupBy: bySupplier,
+        empty: "Nothing was returned to a supplier on these dates.",
+      })}
       parameters={[
-        ["Returned", rangeText(from, to)],
+        ["Returned", rangeText(range)],
         ["Supplier", supplierCode ?? "All"],
       ]}
-      empty="Nothing was returned to a supplier on these dates."
       filters={
-        <FilterBar>
-          <DateFilter
-            label="Returned from"
-            value={from}
-            onChange={(next) => setSearch({ from: next })}
-          />
-          <DateFilter label="Returned to" value={to} onChange={(next) => setSearch({ to: next })} />
-          <PeriodFilter from={from} to={to} onChange={setSearch} />
-          <SupplierFilter
-            value={search.supplier}
-            onChange={(supplier) => setSearch({ supplier })}
-          />
-        </FilterBar>
+        <>
+          <DateRangeFilter label="Returned" range={range} onChange={setSearch} />
+          <SupplierFilter {...field("supplier")} />
+        </>
       }
     />
   );

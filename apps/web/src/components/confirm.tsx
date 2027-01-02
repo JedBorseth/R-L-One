@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { holdBoxes, isBox, openAtFirstBox } from "@/lib/long-form";
+import { SCAN_TARGET } from "@/lib/touch-screen";
 
 /** What a confirmation says and does. */
 interface ConfirmOptions {
@@ -334,8 +335,8 @@ export function useDirtyGuard<OutsideEvent extends Event>(
         const box = event.target;
         if (isBox(box) && event.currentTarget.contains(box)) lastBox.current = box;
         if (!isTextBox(box) || entered.current.has(box)) return;
-        // Not a picker opened over the dialog, nor a search box, which holds no work.
-        if (event.currentTarget.contains(box) && box.closest("form")) {
+        // Not a picker opened over the dialog, nor a search box or one for scans, which hold no work.
+        if (event.currentTarget.contains(box) && box.closest("form") && !box.matches(SCAN_TARGET)) {
           entered.current.set(box, box.value);
         }
       },

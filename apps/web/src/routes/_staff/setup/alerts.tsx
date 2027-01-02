@@ -18,7 +18,7 @@ import {
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { ImagePlusIcon, MegaphoneIcon, XIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
@@ -27,6 +27,7 @@ import { FieldBox } from "@/components/field-box";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { FloorAlertsNotice } from "@/components/setup/floor-alerts-notice";
+import { column } from "@/components/setup/setup-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -68,7 +69,6 @@ interface Picture {
   readonly preview: string;
 }
 
-/** Who may get an alert: everyone with a role whose account isn't disabled. */
 type Staff = Pick<StaffMember, "id" | "name" | "email" | "roles">;
 const nameOf = (person: Staff) => person.name || person.email;
 
@@ -111,7 +111,6 @@ function SendForm({ staff }: { readonly staff: ReadonlyArray<Staff> }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const text = message.trim();
 
-  // The thumbnails' addresses are freed when the form goes.
   const previews = useRef(new Set<string>());
   useEffect(
     () => () => {
@@ -120,16 +119,12 @@ function SendForm({ staff }: { readonly staff: ReadonlyArray<Staff> }) {
     [],
   );
 
-  const to: StaffAlertAudience | undefined = everyone ? undefined : { roles, userIds };
-  const recipients = useMemo(
-    () => staffAlertRecipients(staff, everyone ? undefined : { roles, userIds }),
-    [staff, everyone, roles, userIds],
+  const to = useMemo<StaffAlertAudience | undefined>(
+    () => (everyone ? undefined : { roles, userIds }),
+    [everyone, roles, userIds],
   );
-  // Only the roles somebody holds are worth offering.
+  const recipients = useMemo(() => staffAlertRecipients(staff, to), [staff, to]);
   const held = ROLES.filter((role) => staff.some((person) => person.roles.includes(role)));
-
-  const toggle = <T,>(list: ReadonlyArray<T>, item: T, on: boolean) =>
-    on ? [...list.filter((other) => other !== item), item] : list.filter((other) => other !== item);
 
   const addPictures = async (files: ReadonlyArray<File>) => {
     setPictureError(null);
@@ -164,16 +159,10 @@ function SendForm({ staff }: { readonly staff: ReadonlyArray<Staff> }) {
       payload: {
         message: text,
         from,
-        ...(to === undefined ? {} : { to }),
-        ...(chosen.length === 0
-          ? {}
-          : {
-              images: chosen.map(({ fileName, contentType, data }) => ({
-                fileName,
-                contentType,
-                data,
-              })),
-            }),
+        ...(to && { to }),
+        ...(chosen.length > 0 && {
+          images: chosen.map(({ key: _key, preview: _preview, ...image }) => image),
+        }),
       },
       reactivityKeys: [staffAlertsKey, notificationsKey],
     });
@@ -276,14 +265,12 @@ function SendForm({ staff }: { readonly staff: ReadonlyArray<Staff> }) {
       <fieldset>
         <legend className="mb-2 text-sm font-medium">From</legend>
         <RadioGroup value={from} onValueChange={(next) => setFrom(next as StaffAlertFrom)}>
-          <div className="flex items-center gap-2">
-            <RadioGroupItem id="alert-from-me" value="me" />
-            <Label htmlFor="alert-from-me">{myName}</Label>
-          </div>
-          <div className="flex items-center gap-2">
-            <RadioGroupItem id="alert-from-system" value="system" />
-            <Label htmlFor="alert-from-system">{SYSTEM_SENDER}</Label>
-          </div>
+          <RadioChoice id="alert-from-me" value="me">
+            {myName}
+          </RadioChoice>
+          <RadioChoice id="alert-from-system" value="system">
+            {SYSTEM_SENDER}
+          </RadioChoice>
         </RadioGroup>
         <p className="text-muted-foreground mt-2 text-sm">
           From {SYSTEM_SENDER}, your name isn't shown. Admins can still see below who sent it.
@@ -296,19 +283,15 @@ function SendForm({ staff }: { readonly staff: ReadonlyArray<Staff> }) {
           value={everyone ? "everyone" : "some"}
           onValueChange={(next) => setEveryone(next === "everyone")}
         >
-          <div className="flex items-center gap-2">
-            <RadioGroupItem id="alert-to-everyone" value="everyone" />
-            <Label htmlFor="alert-to-everyone">
-              Everyone{" "}
-              <span className="text-muted-foreground font-normal">
-                ({people(staffAlertRecipients(staff, undefined).length)})
-              </span>
-            </Label>
-          </div>
-          <div className="flex items-center gap-2">
-            <RadioGroupItem id="alert-to-some" value="some" />
-            <Label htmlFor="alert-to-some">Only the roles and people I pick</Label>
-          </div>
+          <RadioChoice id="alert-to-everyone" value="everyone">
+            Everyone{" "}
+            <span className="text-muted-foreground font-normal">
+              ({people(staffAlertRecipients(staff, undefined).length)})
+            </span>
+          </RadioChoice>
+          <RadioChoice id="alert-to-some" value="some">
+            Only the roles and people I pick
+          </RadioChoice>
         </RadioGroup>
         {!everyone && (
           <div className="mt-3 grid gap-4 rounded-md border p-3">
@@ -316,23 +299,19 @@ function SendForm({ staff }: { readonly staff: ReadonlyArray<Staff> }) {
               <legend className="mb-2 text-sm font-medium">Roles</legend>
               <div className="grid gap-2 sm:grid-cols-2">
                 {held.map((role) => (
-                  <div key={role} className="flex items-center gap-2">
-                    <Checkbox
-                      id={`alert-role-${role}`}
-                      checked={roles.includes(role)}
-                      onCheckedChange={(on) => setRoles(toggle(roles, role, on === true))}
-                    />
-                    <Label htmlFor={`alert-role-${role}`} className="font-normal">
-                      {ROLE_DEFINITIONS[role].label}{" "}
-                      <span className="text-muted-foreground">
-                        (
-                        {formatInteger(
-                          staff.filter((person) => person.roles.includes(role)).length,
-                        )}
-                        )
-                      </span>
-                    </Label>
-                  </div>
+                  <TickChoice
+                    key={role}
+                    id={`alert-role-${role}`}
+                    item={role}
+                    chosen={roles}
+                    onChange={setRoles}
+                  >
+                    {ROLE_DEFINITIONS[role].label}{" "}
+                    <span className="text-muted-foreground">
+                      ({formatInteger(staff.filter((person) => person.roles.includes(role)).length)}
+                      )
+                    </span>
+                  </TickChoice>
                 ))}
               </div>
             </fieldset>
@@ -340,16 +319,15 @@ function SendForm({ staff }: { readonly staff: ReadonlyArray<Staff> }) {
               <legend className="mb-2 text-sm font-medium">People</legend>
               <div className="grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2">
                 {staff.map((person) => (
-                  <div key={person.id} className="flex items-center gap-2">
-                    <Checkbox
-                      id={`alert-person-${person.id}`}
-                      checked={userIds.includes(person.id)}
-                      onCheckedChange={(on) => setUserIds(toggle(userIds, person.id, on === true))}
-                    />
-                    <Label htmlFor={`alert-person-${person.id}`} className="font-normal">
-                      {nameOf(person)}
-                    </Label>
-                  </div>
+                  <TickChoice
+                    key={person.id}
+                    id={`alert-person-${person.id}`}
+                    item={person.id}
+                    chosen={userIds}
+                    onChange={setUserIds}
+                  >
+                    {nameOf(person)}
+                  </TickChoice>
                 ))}
               </div>
             </fieldset>
@@ -417,6 +395,50 @@ function SendForm({ staff }: { readonly staff: ReadonlyArray<Staff> }) {
   );
 }
 
+const RadioChoice = ({
+  id,
+  value,
+  children,
+}: {
+  readonly id: string;
+  readonly value: string;
+  readonly children: ReactNode;
+}) => (
+  <div className="flex items-center gap-2">
+    <RadioGroupItem id={id} value={value} />
+    <Label htmlFor={id}>{children}</Label>
+  </div>
+);
+
+/** A tick box that puts `item` among the ones `chosen`, or takes it out. */
+function TickChoice<T>({
+  id,
+  item,
+  chosen,
+  onChange,
+  children,
+}: {
+  readonly id: string;
+  readonly item: T;
+  readonly chosen: ReadonlyArray<T>;
+  readonly onChange: (chosen: ReadonlyArray<T>) => void;
+  readonly children: ReactNode;
+}) {
+  const others = chosen.filter((other) => other !== item);
+  return (
+    <div className="flex items-center gap-2">
+      <Checkbox
+        id={id}
+        checked={chosen.includes(item)}
+        onCheckedChange={(on) => onChange(on === true ? [...others, item] : others)}
+      />
+      <Label htmlFor={id} className="font-normal">
+        {children}
+      </Label>
+    </div>
+  );
+}
+
 /** Who an alert was for, in words: "Everyone", or the roles and how many people were picked. */
 const audience = (alert: StaffAlert) => {
   if (alert.toEveryone) return "Everyone";
@@ -430,7 +452,7 @@ const audience = (alert: StaffAlert) => {
 function SentTable({ alerts }: { readonly alerts: ReadonlyArray<StaffAlert> }) {
   const [shown, setShown] = useState<StaffAlert | null>(null);
   const columns: ReadonlyArray<Column<StaffAlert>> = [
-    { header: "Sent", cell: (a) => dateTime(a.sentAt), sort: (a) => a.sentAt },
+    column("Sent", (a) => a.sentAt, dateTime),
     {
       header: "Message",
       cell: (a) => (
@@ -454,13 +476,9 @@ function SentTable({ alerts }: { readonly alerts: ReadonlyArray<StaffAlert> }) {
       ),
       keep: true,
     },
-    {
-      header: "From",
-      cell: (a) => (a.from === "system" ? SYSTEM_SENDER : a.sentBy),
-      sort: (a) => (a.from === "system" ? SYSTEM_SENDER : a.sentBy),
-    },
-    { header: "Sent by", cell: (a) => a.sentBy, sort: (a) => a.sentBy, priority: 2 },
-    { header: "To", cell: audience, sort: audience, priority: 1 },
+    column("From", (a) => (a.from === "system" ? SYSTEM_SENDER : a.sentBy), String),
+    column("Sent by", (a) => a.sentBy, String, { priority: 2 }),
+    column("To", audience, String, { priority: 1 }),
     {
       header: "Read by",
       cell: (a) => (

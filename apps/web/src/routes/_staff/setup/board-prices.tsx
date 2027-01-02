@@ -15,7 +15,6 @@ import {
   saveFailure,
 } from "@/components/quotes/price-books/book-editor";
 import { BookList } from "@/components/quotes/price-books/book-list";
-
 import { toUpsert } from "@/components/quotes/price-books/draft";
 import { PriceCheck } from "@/components/quotes/price-books/price-check";
 import { Button } from "@/components/ui/button";
@@ -97,7 +96,6 @@ function BoardPrices({
   const [tab, setTab] = useState<EditorTab>("grid");
   const upsert = useAtomSet(upsertPriceBookAtom, { mode: "promiseExit" });
   const [saving, setSaving] = useState(false);
-  // The editor sits under a long list of books: bring it into view when one is picked.
   const select = (code: string) =>
     navigate({ search: { book: code }, replace: true }).then(() =>
       document.getElementById(EDITOR_ID)?.scrollIntoView({ behavior: "smooth", block: "start" }),

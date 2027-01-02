@@ -1,6 +1,4 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { InvoiceDetail, InvoiceSend, InvoiceSendMethod, InvoiceSummary } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { MailCheckIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -14,17 +12,17 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
+import { useSave } from "@/lib/use-save";
 import { invoiceKey, invoicesKey, markInvoicesSentMutation } from "@/rpc/invoices";
 import { canMarkSent, sendMethodLabel, typeMeta } from "./invoice-meta";
+import { WarningText } from "./invoice-notes";
 
 /** "Email to ap@example.com, with the signed BOL". */
 export const sendText = (send: InvoiceSend) =>
   `${sendMethodLabel[send.method]}${send.sentTo ? ` to ${send.sentTo}` : ""}${send.withSignedBol ? ", with the signed BOL" : ""}`;
 
-/** "Mark sent": how these went to their customers, and whether the signed BOL went too. */
 export function MarkSentDialog({
   rows,
   open,
@@ -55,37 +53,29 @@ function MarkSentBody({
   readonly onDone: (() => void) | undefined;
 }) {
   const id = useId();
-  const mark = useAtomSet(markInvoicesSentMutation, { mode: "promiseExit" });
+  const save = useSave(markInvoicesSentMutation, [
+    invoicesKey,
+    ...rows.map((r) => invoiceKey(r.invoiceNo)),
+  ]);
   const [first] = rows;
   const only = rows.length === 1 ? first : undefined;
   const [method, setMethod] = useState<InvoiceSendMethod>("email");
   // Several go to several customers, so where each went is only asked about one.
   const [sentTo, setSentTo] = useState(only?.customerEmail ?? "");
   const [withSignedBol, setWithSignedBol] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const again = rows.filter((r) => r.lastSent !== null);
   const document = only
     ? `${typeMeta[only.type].label.toLowerCase()} ${only.invoiceNo}`
     : `${rows.length} documents`;
 
-  const save = async () => {
-    setBusy(true);
-    setError(null);
-    const exit = await mark({
-      payload: {
-        invoiceNos: rows.map((r) => r.invoiceNo),
-        method,
-        ...(only && sentTo.trim() !== "" ? { sentTo: sentTo.trim() } : {}),
-        withSignedBol,
-      },
-      reactivityKeys: [invoicesKey, ...rows.map((r) => invoiceKey(r.invoiceNo))],
+  const markSent = async () => {
+    const saved = await save.run({
+      invoiceNos: rows.map((r) => r.invoiceNo),
+      method,
+      ...(only && sentTo.trim() !== "" ? { sentTo: sentTo.trim() } : {}),
+      withSignedBol,
     });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeExit(exit));
-      return;
-    }
+    if (!saved) return;
     toast.success(only ? `Marked ${document} sent` : `${document} marked sent`);
     onOpenChange(false);
     onDone?.();
@@ -101,8 +91,8 @@ function MarkSentBody({
         <Labelled id={`${id}-method`} label="Sent by">
           <Choice
             value={method}
-            onChange={(v) => setMethod(v as InvoiceSendMethod)}
-            options={Object.entries(sendMethodLabel)}
+            onChange={setMethod}
+            options={Object.entries(sendMethodLabel) as Array<[InvoiceSendMethod, string]>}
             id={`${id}-method`}
             className="w-full"
           />
@@ -130,27 +120,26 @@ function MarkSentBody({
           </Label>
         </div>
         {again.length > 0 && (
-          <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
+          <WarningText>
             {only?.lastSent
               ? `Sent already on ${endOn(dateTime(only.lastSent.sentAt))} `
               : `Sent already: ${again.map((r) => r.invoiceNo).join(", ")}. `}
             Each time is kept.
-          </p>
+          </WarningText>
         )}
       </div>
-      <Refusal message={error} />
+      <Refusal message={save.error} />
       <DialogButtons
         onCancel={() => onOpenChange(false)}
-        locked={busy}
+        locked={save.busy}
         save="Mark sent"
-        busy={busy}
-        onSave={() => void save()}
+        busy={save.busy}
+        onSave={markSent}
       />
     </>
   );
 }
 
-/** "Mark sent" on one issued or posted document. */
 export function MarkSentButton({
   invoice,
   size = "default",

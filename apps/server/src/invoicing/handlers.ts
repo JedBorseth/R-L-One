@@ -1,7 +1,13 @@
-import { CurrentUser, type InvoiceDetail, InvoiceRpcs, type InvoiceSummary } from "@rl-one/domain";
+import {
+  type BilledNotShipped,
+  type InvoiceableOrder,
+  InvoiceRpcs,
+  type InvoiceSummary,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { OrderPricing } from "../sales/OrderPricing.ts";
+import { shownBy } from "../shared/Contacts.ts";
 import { offsetPage, onRows } from "../shared/Paging.ts";
 import { Deposits } from "./Deposits.ts";
 import { InvoiceFollowUps } from "./InvoiceFollowUps.ts";
@@ -15,19 +21,16 @@ import {
   redactLineDefaults,
 } from "./redact.ts";
 
-/** Blanks the amounts the caller may not see. */
-const visible = <E, R>(effect: Effect.Effect<InvoiceDetail, E, R>) =>
-  Effect.gen(function* () {
-    const invoice = yield* effect;
-    return redactInvoice(yield* CurrentUser, invoice);
-  });
-
-const visibleAll = <E, R>(effect: Effect.Effect<ReadonlyArray<InvoiceSummary>, E, R>) =>
-  Effect.gen(function* () {
-    const invoices = yield* effect;
-    const user = yield* CurrentUser;
-    return invoices.map((i) => redactInvoiceSummary(user, i));
-  });
+const visible = shownBy(redactInvoice);
+const visibleAll = shownBy<ReadonlyArray<InvoiceSummary>>((user, invoices) =>
+  invoices.map((invoice) => redactInvoiceSummary(user, invoice)),
+);
+const visibleOrders = shownBy<ReadonlyArray<InvoiceableOrder>>((user, orders) =>
+  orders.map((order) => redactInvoiceableOrder(user, order)),
+);
+const visibleShortfalls = shownBy<ReadonlyArray<BilledNotShipped>>((user, rows) =>
+  user.can("prices.view") ? rows : rows.map((row) => ({ ...row, goodsValue: null })),
+);
 
 export const InvoiceHandlers = InvoiceRpcs.toLayer(
   Effect.gen(function* () {
@@ -40,32 +43,15 @@ export const InvoiceHandlers = InvoiceRpcs.toLayer(
       pageInvoices: (input) => onRows(offsetPage(store.list, input), visibleAll),
       getInvoice: ({ invoiceNo }) => visible(store.get(invoiceNo)),
       manualInvoiceLineDefaults: (input) =>
-        Effect.gen(function* () {
-          const defaults = yield* invoices.lineDefaults(input);
-          return redactLineDefaults(yield* CurrentUser, defaults);
-        }),
-      invoiceableOrders: (input) =>
-        Effect.gen(function* () {
-          const orders = yield* invoices.invoiceableOrders(input);
-          const user = yield* CurrentUser;
-          return orders.map((order) => redactInvoiceableOrder(user, order));
-        }),
+        shownBy(redactLineDefaults)(invoices.lineDefaults(input)),
+      invoiceableOrders: (input) => visibleOrders(invoices.invoiceableOrders(input)),
       createManualInvoice: (input) => visible(invoices.createManualInvoice(input)),
       createCreditNote: (input) => visible(invoices.createCreditNote(input)),
       createCreditOnAccount: (input) => visible(invoices.createCreditOnAccount(input)),
       createDeposit: (input) => visible(deposits.create(input)),
       moveDeposit: ({ invoiceNo, salesOrderNo }) => visible(deposits.move(invoiceNo, salesOrderNo)),
-      orderDeposits: ({ salesOrderNo }) =>
-        Effect.gen(function* () {
-          const found = yield* deposits.ofOrder(salesOrderNo);
-          return redactDeposits(yield* CurrentUser, found);
-        }),
-      listBilledNotShipped: () =>
-        Effect.gen(function* () {
-          const rows = yield* followUps.billedNotShipped;
-          const prices = (yield* CurrentUser).can("prices.view");
-          return prices ? rows : rows.map((row) => ({ ...row, goodsValue: null }));
-        }),
+      orderDeposits: ({ salesOrderNo }) => shownBy(redactDeposits)(deposits.ofOrder(salesOrderNo)),
+      listBilledNotShipped: () => visibleShortfalls(followUps.billedNotShipped),
       markInvoicesSent: (input) => visibleAll(followUps.markSent(input)),
       setCreditReplacement: ({ creditNoteNo, replacementInvoiceNo, otherCustomer }) =>
         visible(

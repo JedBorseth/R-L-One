@@ -43,6 +43,7 @@ import {
   inkName,
   intText,
   isOldBlank,
+  isSheetTooSmall,
   itemColours,
   jobPrintText,
   MAX_PRINT_COLOURS,
@@ -96,6 +97,7 @@ import { toUnitPrice } from "../sales/OrderPricing.ts";
 import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { askFirst } from "../shared/AskFirst.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { fewerTrips } from "../shared/fewerTrips.ts";
 import { invalid, invalidState } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
@@ -624,30 +626,27 @@ export class ConvertQuote extends Context.Service<ConvertQuote>()("rl-one/quotin
 
     /** Every active board: supplier grades and stock board parts. */
     const loadBoards = Effect.fn("ConvertQuote.loadBoards")(function* () {
-      const [rows, books] = yield* Effect.all(
-        [
-          sql`
-          SELECT 'supplier' AS kind, sm.id, m.grade, m.flute_code AS "fluteCode",
-                 su.code AS "supplierCode", su.name AS "supplierName",
-                 NULL::text AS "partNo", NULL::int AS "deckle16ths", NULL::int AS "chop16ths"
-          FROM supplier_materials sm
-          JOIN materials m ON m.id = sm.material_id
-          JOIN suppliers su ON su.code = sm.supplier_code
-          WHERE sm.active AND m.active AND NOT su.inactive
-          UNION ALL
-          SELECT 'stock', p.id, m.grade, m.flute_code, NULL, NULL, p.part_no,
-                 p.deckle_16ths, p.chop_16ths
-          FROM parts p JOIN materials m ON m.id = p.material_id
-          WHERE p.kind = 'board' AND p.is_stock_board AND p.active
-          ORDER BY grade, kind DESC, "supplierName", "partNo"
-        `.pipe(readBoards),
-          sql`
-          SELECT b.code, su.code AS "supplierCode", su.name AS "supplierName"
-          FROM board_price_books b JOIN suppliers su ON su.code = b.supplier_code
-        `.pipe(readBookSuppliers),
-        ],
-        { concurrency: "unbounded" },
-      );
+      const [rows, books] = yield* atOnce([
+        sql`
+        SELECT 'supplier' AS kind, sm.id, m.grade, m.flute_code AS "fluteCode",
+               su.code AS "supplierCode", su.name AS "supplierName",
+               NULL::text AS "partNo", NULL::int AS "deckle16ths", NULL::int AS "chop16ths"
+        FROM supplier_materials sm
+        JOIN materials m ON m.id = sm.material_id
+        JOIN suppliers su ON su.code = sm.supplier_code
+        WHERE sm.active AND m.active AND NOT su.inactive
+        UNION ALL
+        SELECT 'stock', p.id, m.grade, m.flute_code, NULL, NULL, p.part_no,
+               p.deckle_16ths, p.chop_16ths
+        FROM parts p JOIN materials m ON m.id = p.material_id
+        WHERE p.kind = 'board' AND p.is_stock_board AND p.active
+        ORDER BY grade, kind DESC, "supplierName", "partNo"
+      `.pipe(readBoards),
+        sql`
+        SELECT b.code, su.code AS "supplierCode", su.name AS "supplierName"
+        FROM board_price_books b JOIN suppliers su ON su.code = b.supplier_code
+      `.pipe(readBookSuppliers),
+      ]);
       return {
         rows,
         books: new Map(
@@ -903,12 +902,15 @@ export class ConvertQuote extends Context.Service<ConvertQuote>()("rl-one/quotin
       const old = saved.rebuild
         ? yield* specs.getWithoutHistory(saved.rebuild).pipe(Effect.orDie)
         : null;
-      const { boards, suggested, list, rollGrade } = yield* boardsFor(a.draft, priced, old);
+      const [{ boards, suggested, list, rollGrade }, style, palletTypes] = yield* atOnce([
+        boardsFor(a.draft, priced, old),
+        styleFor(quoteType, a.draft, old),
+        activeCodes("pallet_type"),
+      ]);
       const columns = storedResult(quote.results).columns;
       const perBreak = quote.breaks.flatMap(({ seq }) =>
         columns[seq - 1] === undefined ? [] : [{ seq, priced: pricedAt(ctx, columns[seq - 1]) }],
       );
-      const style = yield* styleFor(quoteType, a.draft, old);
       const palletSize = palletSizeOf(a.run, quote.copy.palletSize);
       const pieces: Array<ConversionPiece> = [];
       for (const p of piecesOf(a.draft)) {
@@ -968,7 +970,7 @@ export class ConvertQuote extends Context.Service<ConvertQuote>()("rl-one/quotin
               },
         palletQty: Math.max(0, Math.round(a.draft?.palletQty ?? 0)),
         palletSize,
-        suggestedPalletType: palletTypeOfSize(palletSize, yield* activeCodes("pallet_type")),
+        suggestedPalletType: palletTypeOfSize(palletSize, palletTypes),
         chargedTooling: chargedTooling(
           quoteType,
           a.run.inputs,
@@ -1210,25 +1212,22 @@ export class ConvertQuote extends Context.Service<ConvertQuote>()("rl-one/quotin
         }
         // What the rest works from, read together: each alone is a trip to the database.
         const [quoteCtx, active, boardList, stylesOnFile, stripping, palletTypes, [address]] =
-          yield* Effect.all(
-            [
-              quotes.context(row),
-              activeMachines(sql),
-              // A bought-in product is not made here, so it needs no board.
-              boughtIn === undefined ? loadBoards() : Effect.succeed(noBoards),
-              readStyles(sql),
-              strippingOperation(sql),
-              activeCodes("pallet_type"),
-              sql`
-                SELECT id, count(*) OVER ()::int AS "onFile",
-                       (is_default OR (id = ${row.shipToAddressId}) IS TRUE) AS usual
-                FROM delivery_addresses
-                WHERE customer_code = ${row.customerCode} AND active
-                ORDER BY (id = ${row.shipToAddressId}) IS TRUE DESC, is_default DESC, number LIMIT 1
-              `.pipe(readAddresses),
-            ],
-            { concurrency: "unbounded" },
-          );
+          yield* atOnce([
+            quotes.context(row),
+            activeMachines(sql),
+            // A bought-in product is not made here, so it needs no board.
+            boughtIn === undefined ? loadBoards() : Effect.succeed(noBoards),
+            readStyles(sql),
+            strippingOperation(sql),
+            activeCodes("pallet_type"),
+            sql`
+              SELECT id, count(*) OVER ()::int AS "onFile",
+                     (is_default OR (id = ${row.shipToAddressId}) IS TRUE) AS usual
+              FROM delivery_addresses
+              WHERE customer_code = ${row.customerCode} AND active
+              ORDER BY (id = ${row.shipToAddressId}) IS TRUE DESC, is_default DESC, number LIMIT 1
+            `.pipe(readAddresses),
+          ]);
         // The minimum order value the item's breaks carry: the company's, or a custom quote's
         // minimum order when that is higher. A break the quote sold for less keeps what it
         // came to, so an order at the quoted price is never below its own minimum.
@@ -1328,7 +1327,7 @@ export class ConvertQuote extends Context.Service<ConvertQuote>()("rl-one/quotin
         if (boughtIn === undefined) {
           // The quantity being made alone: a die only a bigger run is made with cuts none of it.
           yield* askFirst([
-            ...run.result.warnings.filter(isOldBlank),
+            ...run.result.warnings.filter((w) => isOldBlank(w) || isSheetTooSmall(w)),
             ...(run.result.overLayout ?? [])
               .filter((o) => o.quantities === undefined || o.quantities.includes(main.quantity))
               .map(overLayoutDoubt),
@@ -1998,28 +1997,25 @@ export class ConvertQuote extends Context.Service<ConvertQuote>()("rl-one/quotin
           yield* specs.unread.setStatus({ ...specRef, status: "approved" });
           // Due the lead time the quote gave the customer from today, else the sales lead time
           // as order entry fills it in, on a day the plant works.
-          const [[today], [account], chargeItemFor] = yield* Effect.all(
-            [
-              sql`
-              SELECT ${
-                row.leadTimeDays === null
-                  ? sql`plant_due_on(${businessDate()}::date, sales_lead_days)`
-                  : workingDaysAfter(sql, businessDate(), row.leadTimeDays)
-              }::text AS day
-              FROM system_parameters
-            `.pipe(readToday),
-              // The order is in the customer's currency: for one on US dollars, the US$ price
-              // the quote showed (its Canadian dollar unit price ÷ the quote's own US$ selling
-              // divisor, rounded as the customer's copy rounds it), and the order keeps that
-              // divisor. docs/sales.md, "Orders in US dollars".
-              sql`
-              SELECT currency_code AS "currencyCode" FROM customers
-              WHERE code = ${row.customerCode}
-            `.pipe(readAccountCurrency),
-              quoteChargeItems(sql),
-            ],
-            { concurrency: "unbounded" },
-          );
+          const [[today], [account], chargeItemFor] = yield* atOnce([
+            sql`
+            SELECT ${
+              row.leadTimeDays === null
+                ? sql`plant_due_on(${businessDate()}::date, sales_lead_days)`
+                : workingDaysAfter(sql, businessDate(), row.leadTimeDays)
+            }::text AS day
+            FROM system_parameters
+          `.pipe(readToday),
+            // The order is in the customer's currency: for one on US dollars, the US$ price
+            // the quote showed (its Canadian dollar unit price ÷ the quote's own US$ selling
+            // divisor, rounded as the customer's copy rounds it), and the order keeps that
+            // divisor. docs/sales.md, "Orders in US dollars".
+            sql`
+            SELECT currency_code AS "currencyCode" FROM customers
+            WHERE code = ${row.customerCode}
+          `.pipe(readAccountCurrency),
+            quoteChargeItems(sql),
+          ]);
           // A line added to an order is in that order's currency.
           const addTo =
             input.order.addToOrderNo === undefined

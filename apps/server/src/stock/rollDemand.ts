@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { WORKS_ORDER_JOINS } from "../production/rows.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { JOB_GRADE, JOB_GRADE_JOINS, JOB_SHEETS, rollHolds, sheetInches } from "./jobRolls.ts";
 
@@ -180,7 +181,7 @@ export interface RollNeed {
  * its best width (the oldest active one). A width with no roll part is only on Roll stock.
  */
 export const rollNeeds = Effect.fn("rollDemand.needs")(function* (sql: SqlClient.SqlClient) {
-  const [grades, held, jobs, parts] = yield* Effect.all([
+  const [grades, held, jobs, parts] = yield* atOnce([
     rollGrades(sql),
     rollHoldsByJob(sql),
     rollDemandJobs(sql),

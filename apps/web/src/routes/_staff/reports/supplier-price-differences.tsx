@@ -1,38 +1,40 @@
 import { type IsoDate, type PurchaseVariance, unitCount } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SupplierFilter } from "@/components/account-filter";
-import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { SelectFilter } from "@/components/filters";
 import { JobLink, PurchaseOrderLink } from "@/components/links";
-import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
-import { codeOf, OrderReportPage, rangeText } from "@/components/report/order-report";
+import { codeOf } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
+import {
+  bySupplier,
+  dateColumn,
+  descriptionColumn,
+  money,
+} from "@/components/report/report-columns";
+import {
+  DateRangeFilter,
+  dayFilename,
+  rangeText,
+  reportRange,
+} from "@/components/report/report-filters";
 import { noExchangeRateNotes } from "@/components/report/report-notes";
+import { ReportPage } from "@/components/report/report-page";
 import { ReportFigure } from "@/components/report/stock-report";
-import { date, formatMoney, formatNumber, todayIso } from "@/lib/format";
+import { useReportSearch } from "@/components/report/use-report-search";
+import { formatMoney, formatNumber } from "@/lib/format";
 import { day, literal, searchParams, string } from "@/lib/search-params";
 import { purchaseVariancesAtom } from "@/rpc/supplier-invoices";
 
 const groupings = ["supplier", "po", "job"] as const;
-type Grouping = (typeof groupings)[number];
-
-const differencesSearch = searchParams({
-  from: day,
-  to: day,
-  supplier: string,
-  by: literal(groupings),
-});
 
 export const Route = createFileRoute("/_staff/reports/supplier-price-differences")({
-  validateSearch: differencesSearch,
+  validateSearch: searchParams({ from: day, to: day, supplier: string, by: literal(groupings) }),
   component: SupplierPriceDifferencesPage,
 });
 
-const groupBy: Record<Grouping, ReportGrouping<PurchaseVariance>> = {
-  supplier: {
-    key: (r) => r.supplierCode,
-    label: (rows) => `${rows[0]!.supplierCode} ${rows[0]!.supplierName}`,
-  },
+const groupBy: Record<(typeof groupings)[number], ReportGrouping<PurchaseVariance>> = {
+  supplier: bySupplier,
   po: {
     key: (r) => String(r.poNo ?? ""),
     label: (rows) =>
@@ -52,8 +54,11 @@ const sameCurrencyTotal =
       ? rows.reduce((sum, r) => sum + value(r), 0)
       : null;
 
+const poLineOf = ({ poNo, lineNo }: PurchaseVariance) =>
+  poNo === null ? "" : lineNo === null ? poNo : `${poNo}/${lineNo}`;
+
 const columns: ReadonlyArray<ReportColumn<PurchaseVariance>> = [
-  { header: "Invoiced", value: (r) => r.invoiceDate, cell: (r) => date(r.invoiceDate) },
+  dateColumn("Invoiced", (r) => r.invoiceDate),
   { header: "Supplier", value: (r) => r.supplierCode, priority: 2 },
   { header: "Kind", value: (r) => kindLabels[r.kind], priority: 1 },
   {
@@ -71,15 +76,9 @@ const columns: ReadonlyArray<ReportColumn<PurchaseVariance>> = [
   },
   {
     header: "PO / line",
-    value: (r) => (r.poNo === null ? "" : r.lineNo === null ? r.poNo : `${r.poNo}/${r.lineNo}`),
+    value: poLineOf,
     cell: (r) =>
-      r.poNo === null ? (
-        "—"
-      ) : (
-        <PurchaseOrderLink poNo={r.poNo}>
-          {r.lineNo === null ? r.poNo : `${r.poNo}/${r.lineNo}`}
-        </PurchaseOrderLink>
-      ),
+      r.poNo === null ? "—" : <PurchaseOrderLink poNo={r.poNo}>{poLineOf(r)}</PurchaseOrderLink>,
   },
   {
     header: "Job",
@@ -88,12 +87,7 @@ const columns: ReadonlyArray<ReportColumn<PurchaseVariance>> = [
     cell: (r) => (r.worksOrderNo === null ? "—" : <JobLink woNo={r.worksOrderNo} />),
   },
   { header: "Part", value: (r) => r.partNo ?? "", priority: 3 },
-  {
-    header: "Description",
-    value: (r) => r.description,
-    className: "max-w-xs truncate",
-    priority: 1,
-  },
+  { ...descriptionColumn, priority: 1 },
   {
     header: "Quantity",
     priority: 3,
@@ -108,34 +102,25 @@ const columns: ReadonlyArray<ReportColumn<PurchaseVariance>> = [
     header: "At PO price",
     value: (r) => r.poValue,
     cell: (r) => (r.kind === "price" || r.poValue !== 0 ? formatMoney(r.poValue) : "—"),
-    format: (v) => formatMoney(v),
-    numeric: true,
+    ...money,
     total: sameCurrencyTotal((r) => r.poValue),
     priority: 1,
   },
   {
     header: "Invoiced value",
     value: (r) => r.invoicedValue,
-    format: (v) => formatMoney(v),
-    numeric: true,
+    ...money,
     total: sameCurrencyTotal((r) => r.invoicedValue),
     priority: 1,
   },
   {
     header: "Difference",
     value: (r) => r.difference,
-    format: (v) => formatMoney(v),
-    numeric: true,
+    ...money,
     total: sameCurrencyTotal((r) => r.difference),
   },
   { header: "Currency", value: (r) => r.currencyCode, priority: 2 },
-  {
-    header: "Difference (CAD)",
-    value: (r) => r.homeDifference,
-    format: (v) => formatMoney(v),
-    numeric: true,
-    total: "sum",
-  },
+  { header: "Difference (CAD)", value: (r) => r.homeDifference, ...money },
 ];
 
 const kindLabels: Record<PurchaseVariance["kind"], string> = {
@@ -169,60 +154,49 @@ const differenceNotes = (rows: ReadonlyArray<PurchaseVariance>) =>
 
 /** What suppliers billed off the PO price, and extra charges, over invoice dates. */
 function SupplierPriceDifferencesPage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-  const from = (search.from ?? `${todayIso().slice(0, 8)}01`) as IsoDate;
+  const { search, setSearch, field } = useReportSearch(Route);
+  const { from } = reportRange(search);
   const to = search.to as IsoDate | undefined;
   const supplierCode = codeOf(search.supplier);
-  const by = search.by ?? "supplier";
   const atom = purchaseVariancesAtom({ supplierCode, invoicedFrom: from, invoicedTo: to });
-
   return (
-    <OrderReportPage
+    <ReportPage
       title="Supplier price differences"
       description="Supplier invoice lines billed off the PO price, charges beside the goods, and credit notes. Stock stays at the PO price; a charge for a PO or a job is in that job's cost."
-      filename="supplier-price-differences"
+      filename={dayFilename("supplier-price-differences")}
       atom={atom}
       summary={
         <QueryView atom={atom} loading={null}>
           {(rows) => <DifferenceFigures rows={rows} />}
         </QueryView>
       }
-      notes={differenceNotes}
-      columns={columns}
-      rowKey={(r) => String(r.id)}
-      groupBy={groupBy[by]}
+      content={(rows) => ({
+        rows,
+        columns,
+        rowKey: (r: PurchaseVariance) => String(r.id),
+        groupBy: groupBy[search.by ?? "supplier"],
+        notes: differenceNotes(rows),
+        empty: "Every invoice in these dates matches its PO prices.",
+      })}
       parameters={[
-        ["Invoiced", rangeText(from, to)],
+        ["Invoiced", rangeText({ from, to })],
         ["Supplier", supplierCode ?? "All"],
       ]}
-      empty="Every invoice in these dates matches its PO prices."
       filters={
-        <FilterBar>
-          <DateFilter
-            label="Invoiced from"
-            value={from}
-            onChange={(next) => setSearch({ from: next })}
-          />
-          <DateFilter label="Invoiced to" value={to} onChange={(next) => setSearch({ to: next })} />
-          <PeriodFilter from={from} to={to} onChange={setSearch} />
-          <SupplierFilter
-            value={search.supplier}
-            onChange={(supplier) => setSearch({ supplier })}
-          />
+        <>
+          <DateRangeFilter label="Invoiced" range={{ from, to }} onChange={setSearch} />
+          <SupplierFilter {...field("supplier")} />
           <SelectFilter
             label="Group by"
             allLabel="Supplier"
-            value={by === "supplier" ? undefined : by}
+            value={search.by === "supplier" ? undefined : search.by}
             options={[
               ["po", "PO"],
               ["job", "Job"],
             ]}
             onChange={(next) => setSearch({ by: next })}
           />
-        </FilterBar>
+        </>
       }
     />
   );

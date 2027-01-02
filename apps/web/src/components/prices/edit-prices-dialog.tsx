@@ -1,19 +1,18 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type CustomerCode,
   type CustomerPrice,
   keptPriceEach,
   shownPriceEach,
 } from "@rl-one/domain";
-import { useStore } from "@tanstack/react-form";
-import * as Exit from "effect/Exit";
+import { type AnyFieldApi, useStore } from "@tanstack/react-form";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { MapPinIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
@@ -24,8 +23,8 @@ import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { afterPress } from "@/lib/after-press";
 import { useCadRates } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
-import { cadTwin, type PriceTwin } from "@/lib/price-twin";
+import { cadTwin } from "@/lib/price-twin";
+import { useSave } from "@/lib/use-save";
 import {
   customerPricesKey,
   priceCurrenciesAtom,
@@ -33,7 +32,6 @@ import {
 } from "@/rpc/customer-prices";
 import { deliveryAddressesAtom } from "@/rpc/customers";
 
-/** The most bands one price list holds. */
 const MAX_BANDS = 10;
 
 const BandForm = Schema.Struct({
@@ -64,32 +62,31 @@ const EditPricesForm = Schema.Struct({
   ),
 });
 
-interface BandValues {
-  fromQty: number | undefined;
-  priceEach: number | undefined;
-}
-
 interface EditPricesValues {
   description: string;
   currencyCode: string;
   live: boolean;
-  bands: Array<BandValues>;
+  bands: Array<{ fromQty: number | undefined; priceEach: number | undefined }>;
   reason: string;
 }
 
-/** "Label" for a deliver-to list's address: "#2 Main depot". */
 export const deliverToLabel = (price: CustomerPrice) =>
   price.deliveryAddressId === null
     ? "Default"
     : `#${price.deliveryAddressNumber ?? "?"}${price.deliveryAddressName ? ` ${price.deliveryAddressName}` : ""}`;
 
-/**
- * "Deliver-to price…" on a customer's default list: a new list for one of the customer's
- * delivery addresses, starting from the default bands. Orders delivered there take their
- * price from it.
- */
-export function DeliverToPriceButton({ price }: { readonly price: CustomerPrice }) {
+const formName = (isDeliverTo: boolean) => (isDeliverTo ? "Deliver-to price" : "Edit prices");
+
+/** With `deliverTo`, a new list for one of their addresses, starting from the default's bands. */
+export function EditPricesButton({
+  price,
+  deliverTo = false,
+}: {
+  readonly price: CustomerPrice;
+  readonly deliverTo?: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  const name = formName(deliverTo);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -97,43 +94,25 @@ export function DeliverToPriceButton({ price }: { readonly price: CustomerPrice 
           variant="ghost"
           size="sm"
           className="h-8 compact:h-6 compact:px-2 compact:text-xs"
-          aria-label={`Deliver-to price for ${price.partNo}`}
+          aria-label={`${name} for ${price.partNo}`}
         >
-          <MapPinIcon />
-          Deliver-to price
+          {deliverTo ? <MapPinIcon /> : <PencilIcon />}
+          {name}
         </Button>
       </DialogTrigger>
       <DialogContent className="gap-0 p-0 sm:max-w-[520px]">
-        {open && <EditPricesFormBody price={price} deliverTo={{}} onDone={() => setOpen(false)} />}
+        {open && (
+          <EditPricesFormBody
+            price={price}
+            deliverTo={deliverTo ? {} : undefined}
+            onDone={() => setOpen(false)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
 }
 
-/** "Edit prices" on a customer price list: its bands, description, currency and live flag. */
-export function EditPricesButton({ price }: { readonly price: CustomerPrice }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-8 compact:h-6 compact:px-2 compact:text-xs"
-          aria-label={`Edit prices for ${price.partNo}`}
-        >
-          <PencilIcon />
-          Edit prices
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="gap-0 p-0 sm:max-w-[520px]">
-        {open && <EditPricesFormBody price={price} onDone={() => setOpen(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** The same Edit prices dialog, opened by its owner: from a click on the price's row. */
 export function EditPricesDialog({
   price,
   onClose,
@@ -142,35 +121,29 @@ export function EditPricesDialog({
   readonly onClose: () => void;
 }) {
   return (
-    <Dialog open={price !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="gap-0 p-0 sm:max-w-[520px]">
-        {price && <EditPricesFormBody price={price} onDone={onClose} />}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={price} onClose={onClose} className="gap-0 p-0 sm:max-w-[520px]">
+      {(shown) => <EditPricesFormBody price={shown} onDone={onClose} />}
+    </DialogFor>
   );
 }
 
-/**
- * The price list form. With `deliverTo`, `price` is the default list to start from and the
- * form saves a deliver-to list for an address: the one given, or one picked here.
- */
+/** With `deliverTo`, saves a list for that address, or one picked here, starting from `price`. */
 export function EditPricesFormBody({
   price,
   deliverTo,
   onDone,
 }: {
   readonly price: CustomerPrice;
-  readonly deliverTo?: { readonly addressId?: number; readonly addressLabel?: string };
+  readonly deliverTo?: { readonly addressId?: number; readonly addressLabel?: string } | undefined;
   readonly onDone: () => void;
 }) {
-  const save = useAtomSet(setCustomerPriceBandsAtom, { mode: "promiseExit" });
+  const save = useSave(setCustomerPriceBandsAtom, [customerPricesKey]);
   const currencies = AsyncResult.getOrElse(useAtomValue(priceCurrenciesAtom), () => []);
   const addresses = AsyncResult.getOrElse(
     useAtomValue(deliveryAddressesAtom(price.customerCode as CustomerCode)),
     () => [],
   ).filter((a) => a.active);
   const [addressId, setAddressId] = useState<number | undefined>(deliverTo?.addressId);
-  const [serverError, setServerError] = useState<string | null>(null);
   const deliveryAddressId = deliverTo ? (addressId ?? null) : price.deliveryAddressId;
 
   const defaultValues: EditPricesValues = {
@@ -191,43 +164,35 @@ export function EditPricesFormBody({
     defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(EditPricesForm) },
     onSubmit: async ({ value }) => {
-      setServerError(null);
       if (deliverTo && deliveryAddressId === null) {
-        setServerError("Choose the delivery address this price is for.");
+        save.refuse("Choose the delivery address this price is for.");
         return;
       }
-      const exit = await save({
-        payload: {
-          customerCode: price.customerCode,
-          partId: price.partId,
-          // Part of the list's key: send it unchanged so the same list is updated.
-          customerPartNo: price.customerPartNo,
-          deliveryAddressId,
-          description: value.description.trim(),
-          ...(value.currencyCode ? { currencyCode: value.currencyCode } : {}),
-          live: value.live,
-          bands: value.bands.map((b) => ({
-            fromQty: b.fromQty ?? 0,
-            priceEach: keptPriceEach(
-              b.priceEach ?? 0,
-              price.bands.map((p) => p.priceEach),
-              price.priceUnitPer,
-            ),
-          })),
-          reason: value.reason,
-        },
-        reactivityKeys: [customerPricesKey],
+      const saved = await save.run({
+        customerCode: price.customerCode,
+        partId: price.partId,
+        // Part of the list's key: send it unchanged so the same list is updated.
+        customerPartNo: price.customerPartNo,
+        deliveryAddressId,
+        description: value.description.trim(),
+        ...(value.currencyCode ? { currencyCode: value.currencyCode } : {}),
+        live: value.live,
+        bands: value.bands.map((b) => ({
+          fromQty: b.fromQty ?? 0,
+          priceEach: keptPriceEach(
+            b.priceEach ?? 0,
+            price.bands.map((p) => p.priceEach),
+            price.priceUnitPer,
+          ),
+        })),
+        reason: value.reason,
       });
-      if (Exit.isSuccess(exit)) {
-        toast.success(`Prices saved for ${price.partNo}`, {
-          description: `${price.customerCode} · ${exit.value.bands.length} price ${
-            exit.value.bands.length === 1 ? "band" : "bands"
-          }`,
-        });
-        onDone();
-      } else {
-        setServerError(describeExit(exit));
-      }
+      if (!saved) return;
+      const count = saved.value.bands.length;
+      toast.success(`Prices saved for ${price.partNo}`, {
+        description: `${price.customerCode} · ${count} price ${count === 1 ? "band" : "bands"}`,
+      });
+      onDone();
     },
   });
 
@@ -250,7 +215,7 @@ export function EditPricesFormBody({
         framed
         title={
           <>
-            {deliverTo ? "Deliver-to price" : "Edit prices"} for {price.partNo}
+            {formName(deliverTo !== undefined)} for {price.partNo}
           </>
         }
       >
@@ -305,28 +270,15 @@ export function EditPricesFormBody({
                 <span />
               </div>
               {bandsField.state.value.map((_, i) => (
-                // Bands have no id of their own; the row index is their identity while editing.
                 <div key={i} className="grid grid-cols-[1fr_1fr_2.25rem] items-start gap-2">
                   <form.Field name={`bands[${i}].fromQty`}>
-                    {(f) => (
-                      <NumberInput
-                        label={`From quantity, band ${i + 1}`}
-                        value={f.state.value}
-                        invalid={f.state.meta.isTouched && f.state.meta.errors.length > 0}
-                        onBlur={() => afterPress(f.handleBlur)}
-                        onChange={f.handleChange}
-                        step="1"
-                      />
-                    )}
+                    {(f) => <BandInput field={f} label={`From quantity, band ${i + 1}`} step="1" />}
                   </form.Field>
                   <form.Field name={`bands[${i}].priceEach`}>
                     {(f) => (
-                      <NumberInput
+                      <BandInput
+                        field={f}
                         label={`Price each, band ${i + 1}`}
-                        value={f.state.value}
-                        invalid={f.state.meta.isTouched && f.state.meta.errors.length > 0}
-                        onBlur={() => afterPress(f.handleBlur)}
-                        onChange={f.handleChange}
                         step="any"
                         placeholder="0.0000"
                         twin={cadTwin(selling({ currencyCode }))}
@@ -411,7 +363,7 @@ export function EditPricesFormBody({
           )}
         </form.AppField>
 
-        <Refusal message={serverError} />
+        <Refusal message={save.error} />
       </div>
 
       <DialogButtons framed onCancel={onDone}>
@@ -423,7 +375,6 @@ export function EditPricesFormBody({
   );
 }
 
-/** Error messages of the form's fields, as TanStack Form keeps them. */
 type FieldMetaMap = Record<
   string,
   { readonly isTouched?: boolean; readonly errors?: ReadonlyArray<unknown> } | undefined
@@ -436,10 +387,7 @@ const messageOf = (e: unknown): string | null =>
       ? String((e as { message: unknown }).message)
       : null;
 
-/**
- * The first problem with the bands: one about the list as a whole (none, or a quantity used
- * twice) at once, one about a single box once it has been left.
- */
+/** The list's own problem (none, or a quantity twice) at once; a box's once it has been left. */
 function bandErrors(fieldMeta: FieldMetaMap): string | null {
   for (const [name, meta] of Object.entries(fieldMeta)) {
     if (!meta?.errors?.length) continue;
@@ -451,40 +399,30 @@ function bandErrors(fieldMeta: FieldMetaMap): string | null {
   return null;
 }
 
-function NumberInput({
+function BandInput({
+  field,
   label,
-  value,
-  invalid,
-  onBlur,
-  onChange,
-  step,
-  placeholder,
-  twin = null,
+  ...input
 }: {
+  readonly field: AnyFieldApi;
   readonly label: string;
-  readonly value: number | undefined;
-  readonly invalid: boolean;
-  readonly onBlur: () => void;
-  readonly onChange: (value: number | undefined) => void;
-  readonly step: string;
-  readonly placeholder?: string;
-  /** For a price in another currency: its Canadian box. */
-  readonly twin?: PriceTwin | null;
-}) {
+} & Partial<Pick<ComponentProps<typeof PriceInput>, "step" | "placeholder" | "twin">>) {
+  const { value, meta } = field.state;
   return (
     <PriceInput
-      twin={twin}
+      twin={null}
       type="number"
       inputMode="decimal"
       min={0}
-      step={step}
       aria-label={label}
-      aria-invalid={invalid || undefined}
-      placeholder={placeholder}
+      aria-invalid={(meta.isTouched && meta.errors.length > 0) || undefined}
       value={value ?? ""}
-      onBlur={onBlur}
-      onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.valueAsNumber)}
+      onBlur={() => afterPress(field.handleBlur)}
+      onChange={(e) =>
+        field.handleChange(e.target.value === "" ? undefined : e.target.valueAsNumber)
+      }
       className="tabular text-right"
+      {...input}
     />
   );
 }

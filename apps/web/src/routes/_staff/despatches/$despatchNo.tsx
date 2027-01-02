@@ -21,15 +21,12 @@ import { OrderInstructionsText } from "@/components/delivery/order-instructions"
 import { palletBreakdown, palletCount } from "@/components/despatch/bol-copy";
 import { BolJobsLeftOpen } from "@/components/despatch/bol-jobs-left-open";
 import { CancelDespatchDialog } from "@/components/despatch/cancel-despatch-dialog";
-
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { DeliveryProblemPanel } from "@/components/despatch/delivery-problem";
-
 import { invoiceIn } from "@/components/despatch/model";
 import { ProofOfDeliveryPanel } from "@/components/despatch/proof-of-delivery";
 import { ReadyForPickup } from "@/components/despatch/ready-for-pickup";
 import { DetailList } from "@/components/detail-list";
-
 import { ItemFlags } from "@/components/item-flags";
 import { KeepOpen } from "@/components/keep-open";
 import {

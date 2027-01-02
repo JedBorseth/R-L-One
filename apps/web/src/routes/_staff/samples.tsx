@@ -19,7 +19,6 @@ import {
   sampleRequestedColumns,
   sampleStatusColumn,
 } from "@/components/specs/sample-columns";
-
 import { sampleMakingLabel } from "@/components/specs/sample-job";
 import { formatDimensions } from "@/components/specs/spec-format";
 import { Button } from "@/components/ui/button";

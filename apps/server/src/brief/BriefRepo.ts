@@ -38,6 +38,7 @@ import { NEXT_PLACE } from "../production/stepSql.ts";
 import { EXPECTED_ON } from "../purchasing/expectedOn.ts";
 import { DATE_MOVE_JSON, MOVABLE_LINE, MOVED_LINES } from "../sales/dateMoves.ts";
 import { nextDueOn } from "../sales/deliveries.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { rowsOf } from "../shared/rows.ts";
 import { ScheduleRepo } from "../transport/ScheduleRepo.ts";
 
@@ -430,33 +431,24 @@ export class BriefRepo extends Context.Service<BriefRepo>()("rl-one/brief/BriefR
       const nextWorkingDay = yield* calendar.nextWorkingDay("", asOf, { after: true });
       const section = <A>(name: keyof typeof BRIEF_PERMISSIONS, read: Effect.Effect<A>) =>
         user.can(BRIEF_PERMISSIONS[name]) ? read : Effect.succeed(null);
-      const sections = yield* Effect.all(
-        {
-          tasks: section("tasks", tasks(asOf, user.email, limit)),
-          overdueJobs: section("overdueJobs", overdueJobs(asOf, limit)),
-          planFlags: section(
-            "planFlags",
-            Effect.all(
-              {
-                finishingLate: finishingLate(asOf, limit),
-                overloadedDays: overloadedDays(asOf, limit),
-              },
-              { concurrency: "unbounded" },
-            ),
-          ),
-          boardShortages: section("boardShortages", boardShortages(asOf, nextWorkingDay, limit)),
-          deliveriesAtRisk: section("deliveriesAtRisk", deliveriesAtRisk(asOf, limit)),
-          overduePurchaseOrders: section(
-            "overduePurchaseOrders",
-            overduePurchaseOrders(asOf, limit),
-          ),
-          outstandingJobSheets: section(
-            "outstandingJobSheets",
-            outstandingJobSheets(asOf, nextWorkingDay, limit),
-          ),
-        },
-        { concurrency: "unbounded" },
-      );
+      const sections = yield* atOnce({
+        tasks: section("tasks", tasks(asOf, user.email, limit)),
+        overdueJobs: section("overdueJobs", overdueJobs(asOf, limit)),
+        planFlags: section(
+          "planFlags",
+          atOnce({
+            finishingLate: finishingLate(asOf, limit),
+            overloadedDays: overloadedDays(asOf, limit),
+          }),
+        ),
+        boardShortages: section("boardShortages", boardShortages(asOf, nextWorkingDay, limit)),
+        deliveriesAtRisk: section("deliveriesAtRisk", deliveriesAtRisk(asOf, limit)),
+        overduePurchaseOrders: section("overduePurchaseOrders", overduePurchaseOrders(asOf, limit)),
+        outstandingJobSheets: section(
+          "outstandingJobSheets",
+          outstandingJobSheets(asOf, nextWorkingDay, limit),
+        ),
+      });
       return { asOf, nextWorkingDay, ...sections };
     });
 
@@ -465,17 +457,14 @@ export class BriefRepo extends Context.Service<BriefRepo>()("rl-one/brief/BriefR
       asOf,
       limit = BRIEF_ROWS,
     }: OperationsBriefInput) {
-      return yield* Effect.all(
-        {
-          willBeLate: finishingLate(asOf, limit, true),
-          overdue: overdueJobs(asOf, limit),
-          arrivesLate: arrivesLate(limit),
-          willBeLateLines: lateLines(asOf, limit, true),
-          overdueLines: lateLines(asOf, limit, false),
-          moved: movedLines(limit),
-        },
-        { concurrency: "unbounded" },
-      );
+      return yield* atOnce({
+        willBeLate: finishingLate(asOf, limit, true),
+        overdue: overdueJobs(asOf, limit),
+        arrivesLate: arrivesLate(limit),
+        willBeLateLines: lateLines(asOf, limit, true),
+        overdueLines: lateLines(asOf, limit, false),
+        moved: movedLines(limit),
+      });
     });
 
     return { brief, jobsAtRisk };

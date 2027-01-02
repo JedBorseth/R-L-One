@@ -1,4 +1,3 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { NumberSequence } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
@@ -7,26 +6,26 @@ import * as Schema from "effect/Schema";
 import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { type Column, DataTable } from "@/components/data-table";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import type { Column } from "@/components/data-table";
+import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Page, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { CommissionSettingsForm } from "@/components/setup/commission-settings";
+import { FormFrame, NumberBox } from "@/components/setup/form-parts";
 import { LeadTimesForm } from "@/components/setup/lead-times";
 import { OrderEntrySettingsForm } from "@/components/setup/order-entry-settings";
+import { column, figures, ListOf, lastColumn } from "@/components/setup/setup-parts";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { describeError } from "@/lib/errors";
 import { label } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { sequencesKey, setNumberSequenceMutation } from "@/rpc/setup";
 import { RlOneClient } from "@/rpc-client";
 
 export const Route = createFileRoute("/_staff/setup/sequences")({ component: SequencesPage });
 
-/** What each series numbers, as staff call it. */
 const seriesNames: Record<string, string> = {
   quote: "Quotes with no customer (XXX)",
   sales_order: "Sales orders",
@@ -39,50 +38,37 @@ const seriesNames: Record<string, string> = {
   credit_note: "Credit notes",
   trip: "Trips (RT-)",
 };
+const number = (n: number) => <span className="font-mono">{n}</span>;
 const seriesName = (name: string) => seriesNames[name] ?? label(name);
 
-const plain = (n: number) => String(n);
+const sequencesAtom = RlOneClient.query("listNumberSequences", undefined, {
+  reactivityKeys: [sequencesKey],
+});
 
 function SequencesPage() {
-  const atom = RlOneClient.query("listNumberSequences", undefined, {
-    reactivityKeys: [sequencesKey],
-  });
   const [raising, setRaising] = useState<NumberSequence | null>(null);
   const canRaise = useAccess().canCall("setNumberSequence");
 
   const columns: ReadonlyArray<Column<NumberSequence>> = [
-    { header: "Series", cell: (s) => seriesName(s.name), sort: (s) => seriesName(s.name) },
-    {
-      header: "Next number",
-      cell: (s) => <span className="font-mono">{s.nextValue}</span>,
-      sort: (s) => s.nextValue,
-      numeric: true,
-    },
-    {
-      header: "Last number in range",
-      cell: (s) => (s.maxValue === null ? "—" : <span className="font-mono">{s.maxValue}</span>),
-      sort: (s) => s.maxValue,
-      numeric: true,
-    },
-    ...(canRaise
-      ? [
-          {
-            header: "",
-            cell: (s: NumberSequence) => (
-              <Button
-                variant="outline"
-                size="sm"
-                aria-label={`Raise ${seriesName(s.name)}`}
-                onClick={() => setRaising(s)}
-              >
-                Raise
-              </Button>
-            ),
-            className: "text-right",
-          },
-        ]
-      : []),
+    column("Series", (s) => seriesName(s.name)),
+    figures("Next number", (s) => s.nextValue, number),
+    figures("Last number in range", (s) => s.maxValue, number),
+    ...lastColumn<NumberSequence>(
+      canRaise,
+      (s) => (
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={`Raise ${seriesName(s.name)}`}
+          onClick={() => setRaising(s)}
+        >
+          Raise
+        </Button>
+      ),
+      { className: "text-right" },
+    ),
   ];
+  const close = () => setRaising(null);
 
   return (
     <Page
@@ -90,13 +76,17 @@ function SequencesPage() {
       history="sequences"
       description="The number each document series hands out next. A series can be raised to continue from another system, but never lowered, so numbers are never reused."
     >
-      <RaiseDialog sequence={raising} onClose={() => setRaising(null)} />
+      <DialogFor on={raising} onClose={close} className="gap-0 p-0 sm:max-w-md">
+        {(sequence) => <RaiseForm sequence={sequence} onDone={close} />}
+      </DialogFor>
       <Section title="Series">
-        <QueryView atom={atom}>
-          {(rows) => (
-            <DataTable rows={rows} columns={columns} rowKey={(s) => s.name} empty="No series." />
-          )}
-        </QueryView>
+        <ListOf
+          atom={sequencesAtom}
+          columns={columns}
+          rowKey={(s) => s.name}
+          onEdit={false}
+          empty="No series."
+        />
       </Section>
       <Section
         title="Lead times"
@@ -120,22 +110,6 @@ function SequencesPage() {
   );
 }
 
-function RaiseDialog({
-  sequence,
-  onClose,
-}: {
-  readonly sequence: NumberSequence | null;
-  readonly onClose: () => void;
-}) {
-  return (
-    <Dialog open={sequence !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="gap-0 p-0 sm:max-w-md">
-        {sequence && <RaiseForm sequence={sequence} onDone={onClose} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 function RaiseForm({
   sequence,
   onDone,
@@ -143,10 +117,13 @@ function RaiseForm({
   readonly sequence: NumberSequence;
   readonly onDone: () => void;
 }) {
-  const setSequence = useAtomSet(setNumberSequenceMutation, { mode: "promiseExit" });
+  const save = useSave(setNumberSequenceMutation, [sequencesKey], (exit) => {
+    const error = Exit.isFailure(exit) ? (Cause.squash(exit.cause) as { _tag?: string }) : {};
+    return error._tag === "ValidationFailed"
+      ? `${name} has moved on since this page loaded. Close this, check the next number and try again.`
+      : describeError(error);
+  });
   const [confirming, setConfirming] = useState<number | null>(null);
-  const [pending, setPending] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
   const name = seriesName(sequence.name);
   const ceiling = sequence.maxValue;
 
@@ -154,13 +131,13 @@ function RaiseForm({
     nextValue: Schema.Number.annotate({ message: "Enter the next number" }).check(
       Schema.isInt({ message: "Use a whole number" }),
       Schema.isGreaterThan(sequence.nextValue, {
-        message: `Enter a number above ${plain(sequence.nextValue)}: a series is never lowered`,
+        message: `Enter a number above ${sequence.nextValue}: a series is never lowered`,
       }),
       ...(ceiling === null
         ? []
         : [
             Schema.isLessThanOrEqualTo(ceiling, {
-              message: `This series ends at ${plain(ceiling)}`,
+              message: `This series ends at ${ceiling}`,
             }),
           ]),
     ),
@@ -170,86 +147,64 @@ function RaiseForm({
     defaultValues: { nextValue: undefined as number | undefined },
     validators: { onChange: Schema.toStandardSchemaV1(NextNumber) },
     onSubmit: ({ value }) => {
-      setServerError(null);
+      save.refuse(null);
       setConfirming(value.nextValue ?? null);
     },
   });
 
-  const save = async (nextValue: number) => {
-    setPending(true);
-    setServerError(null);
-    const exit = await setSequence({
-      payload: { name: sequence.name, nextValue },
-      reactivityKeys: [sequencesKey],
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`${name} continue from ${plain(nextValue)}`);
-      onDone();
-      return;
-    }
-    const error = Cause.squash(exit.cause) as { _tag?: string };
-    setServerError(
-      error._tag === "ValidationFailed"
-        ? `${name} has moved on since this page loaded. Close this, check the next number and try again.`
-        : describeError(error),
-    );
+  const raise = async (nextValue: number) => {
+    if (!(await save.run({ name: sequence.name, nextValue }))) return;
+    toast.success(`${name} continue from ${nextValue}`);
+    onDone();
   };
 
   if (confirming !== null) {
     const skipped = confirming - sequence.nextValue;
     return (
       <div>
-        <DialogHead
-          framed
-          title={
-            <>
-              Raise {name} to {plain(confirming)}?
-            </>
-          }
-        >
-          The next one will be number {plain(confirming)}.
+        <DialogHead framed title={`Raise ${name} to ${confirming}?`}>
+          The next one will be number {confirming}.
         </DialogHead>
         <div className="grid gap-4 px-6 py-5">
           <div className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm">
             <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
             <span>
               {skipped === 1
-                ? `Number ${plain(sequence.nextValue)} will never be used.`
-                : `Numbers ${plain(sequence.nextValue)} to ${plain(confirming - 1)} will never be used.`}{" "}
+                ? `Number ${sequence.nextValue} will never be used.`
+                : `Numbers ${sequence.nextValue} to ${confirming - 1} will never be used.`}{" "}
               A series can't be lowered again afterwards.
             </span>
           </div>
-          <Refusal message={serverError} />
+          <Refusal message={save.error} />
         </div>
         <DialogButtons
           framed
           onCancel={() => setConfirming(null)}
           cancel="Back"
-          save={<>Raise to {plain(confirming)}</>}
-          disabled={pending}
-          onSave={() => save(confirming)}
+          save={`Raise to ${confirming}`}
+          disabled={save.busy}
+          onSave={() => raise(confirming)}
         />
       </div>
     );
   }
 
   return (
-    <form noValidate onSubmit={submits(() => form.handleSubmit())}>
-      <DialogHead framed title={<>Raise {name}</>}>
-        The next number is {plain(sequence.nextValue)}. Raise it to carry on from numbers already
-        used elsewhere.
-      </DialogHead>
-      <div className="grid gap-5 px-6 py-5">
-        <form.AppField name="nextValue">
-          {(f) => <f.NumberField label="New next number" autoFocus step={1} />}
-        </form.AppField>
-      </div>
-      <DialogButtons framed onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>Continue</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+    <FormFrame
+      noValidate
+      framed
+      form={form}
+      head={
+        <DialogHead framed title={`Raise ${name}`}>
+          The next number is {sequence.nextValue}. Raise it to carry on from numbers already used
+          elsewhere.
+        </DialogHead>
+      }
+      error={null}
+      onCancel={onDone}
+      save="Continue"
+    >
+      <NumberBox of={form} name="nextValue" label="New next number" autoFocus step={1} />
+    </FormFrame>
   );
 }

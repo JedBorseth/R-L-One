@@ -1,28 +1,35 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { SheetSizeSetup, Supplier, SupplierSheetLimit } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon, PencilIcon, PlusIcon } from "lucide-react";
+import { PencilIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { ConfirmButton, useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
-import { DialogHead, submits } from "@/components/dialog-parts";
+import { DialogFor } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { SupplierLink } from "@/components/links";
-import { OneLine } from "@/components/one-line";
 import { Page } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { Refusal } from "@/components/refusal";
+import {
+  AddButton,
+  column,
+  EditButton,
+  figures,
+  LabelledInput,
+  lastColumn,
+  SmallForm,
+  supplierColumn,
+  useConfirmed,
+  useRowDialog,
+} from "@/components/setup/setup-parts";
 import { formatSixteenths, parseSixteenths, sixteenthsText } from "@/components/specs/spec-format";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
-import { formatDate } from "@/lib/format";
+import { formatDate, text } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import {
   removeSupplierSheetLimitMutation,
@@ -37,99 +44,37 @@ export const Route = createFileRoute("/_staff/setup/sheet-limits")({
   component: SheetLimitsPage,
 });
 
-const changedText = (by: string | null, at: string) =>
-  `${formatDate(new Date(at))}${by ? ` · ${by}` : ""}`;
-
 /**
- * Setup > Supplier sheet limits (Trello card 101): the smallest and largest sheet each board
- * supplier makes, width to width and length to length, which Edit item checks an order sheet
- * against; and the order sheet to aim for when several press sheets go on one, with the trim a
- * full die cut starts with. Managers change any number, and add or remove a supplier.
+ * The smallest and largest sheet each supplier makes, which Edit item checks an order sheet
+ * against, and the sheet to aim for (Trello card 101).
  */
 function SheetLimitsPage() {
   const canEdit = useAccess().canCall("saveSupplierSheetLimit");
-  const [editing, setEditing] = useState<{ readonly limit: SupplierSheetLimit | null } | null>(
-    null,
-  );
+  const { on, add, edit, close } = useRowDialog<SupplierSheetLimit>();
   const [editingTarget, setEditingTarget] = useState(false);
-  const remove = useAtomSet(removeSupplierSheetLimitMutation, { mode: "promiseExit" });
+  const closeTarget = () => setEditingTarget(false);
+  const remove = useConfirmed(removeSupplierSheetLimitMutation, [sheetSizesKey]);
 
-  const removeLimit = async (limit: SupplierSheetLimit) => {
-    const exit = await remove({
-      payload: { supplierCode: limit.supplierCode },
-      reactivityKeys: [sheetSizesKey],
-    });
-    if (Exit.isSuccess(exit)) toast.success(`${limit.supplierName} taken off`);
-    return exit;
-  };
-
-  const columns: Array<Column<SupplierSheetLimit>> = [
-    {
-      header: "Supplier",
-      cell: (l) => (
-        <OneLine text={l.supplierName}>
-          <SupplierLink code={l.supplierCode}>{l.supplierName}</SupplierLink>
-        </OneLine>
-      ),
-      sort: (l) => l.supplierName,
-    },
-    { header: "Code", cell: (l) => l.supplierCode, sort: (l) => l.supplierCode },
-    {
-      header: "Min width",
-      cell: (l) => formatSixteenths(l.minWidth16ths),
-      sort: (l) => l.minWidth16ths,
-      numeric: true,
-    },
-    {
-      header: "Min length",
-      cell: (l) => formatSixteenths(l.minLength16ths),
-      sort: (l) => l.minLength16ths,
-      numeric: true,
-    },
-    {
-      header: "Max width",
-      cell: (l) => formatSixteenths(l.maxWidth16ths),
-      sort: (l) => l.maxWidth16ths,
-      numeric: true,
-    },
-    {
-      header: "Max length",
-      cell: (l) => formatSixteenths(l.maxLength16ths),
-      sort: (l) => l.maxLength16ths,
-      numeric: true,
-    },
+  const columns: ReadonlyArray<Column<SupplierSheetLimit>> = [
+    supplierColumn,
+    column("Code", (l) => l.supplierCode),
+    figures("Min width", (l) => l.minWidth16ths, formatSixteenths),
+    figures("Min length", (l) => l.minLength16ths, formatSixteenths),
+    figures("Max width", (l) => l.maxWidth16ths, formatSixteenths),
+    figures("Max length", (l) => l.maxLength16ths, formatSixteenths),
     {
       header: "Last changed",
       cell: (l) => formatDate(new Date(l.updatedAt)),
       sort: (l) => new Date(l.updatedAt).getTime(),
       priority: 3,
     },
-    {
-      header: "Changed by",
-      cell: (l) => l.updatedBy ?? "—",
-      sort: (l) => l.updatedBy,
-      priority: 3,
-    },
-  ];
-  if (canEdit) {
-    columns.push({
-      header: "",
-      keep: true,
-      className: "text-right",
-      cell: (l) => (
+    column("Changed by", (l) => l.updatedBy, text, { priority: 3 }),
+    ...lastColumn<SupplierSheetLimit>(
+      canEdit,
+      (l) => (
         // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: only keeps clicks off the row
         <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label={`Edit ${l.supplierName}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              setEditing({ limit: l });
-            }}
-          >
-            Edit
-          </Button>
+          <EditButton of={l.supplierName} onClick={() => edit(l)} />
           <ConfirmButton
             variant="ghost"
             size="sm"
@@ -137,28 +82,24 @@ function SheetLimitsPage() {
             title={`Remove ${l.supplierName}'s sheet limits?`}
             description="Edit item stops checking order sheets against this supplier."
             confirmLabel="Remove limits"
-            onConfirm={() => removeLimit(l)}
+            onConfirm={() =>
+              remove({ supplierCode: l.supplierCode }, `${l.supplierName} taken off`)
+            }
           >
             Remove
           </ConfirmButton>
         </div>
       ),
-    });
-  }
+      { keep: true, className: "text-right" },
+    ),
+  ];
 
   return (
     <Page
       title="Supplier sheet limits"
       history="sheetLimits"
       description="The smallest and largest sheet each board supplier makes. Edit item checks an item's order sheet against its board supplier's limits, width to width and length to length, and says which suppliers can make it. A change applies from then on; POs already sent keep their sheet."
-      actions={
-        canEdit && (
-          <Button size="sm" className="h-8" onClick={() => setEditing({ limit: null })}>
-            <PlusIcon />
-            Add supplier
-          </Button>
-        )
-      }
+      actions={canEdit && <AddButton onClick={add}>Add supplier</AddButton>}
     >
       <QueryView atom={sheetSizeSetupAtom}>
         {(setup) => (
@@ -168,16 +109,21 @@ function SheetLimitsPage() {
               rows={setup.limits}
               columns={columns}
               rowKey={(l) => l.supplierCode}
-              onRowClick={canEdit ? (limit) => setEditing({ limit }) : undefined}
+              onRowClick={canEdit ? edit : undefined}
               empty="No supplier sheet limits yet. Add each board supplier's smallest and largest sheet."
             />
-            <LimitDialog
-              open={editing !== null}
-              limit={editing?.limit ?? null}
-              taken={setup.limits.map((l) => l.supplierCode as string)}
-              onOpenChange={(open) => !open && setEditing(null)}
-            />
-            <TargetDialog open={editingTarget} setup={setup} onOpenChange={setEditingTarget} />
+            <DialogFor on={on} onClose={close} className="sm:max-w-md">
+              {({ row }) => (
+                <LimitForm
+                  limit={row}
+                  taken={setup.limits.map((l) => l.supplierCode)}
+                  onDone={close}
+                />
+              )}
+            </DialogFor>
+            <DialogFor on={editingTarget || null} onClose={closeTarget} className="sm:max-w-md">
+              {() => <TargetForm setup={setup} onDone={closeTarget} />}
+            </DialogFor>
           </div>
         )}
       </QueryView>
@@ -185,7 +131,6 @@ function SheetLimitsPage() {
   );
 }
 
-/** The order sheet to aim for and the starting die trim. */
 function TargetCard({
   setup,
   canEdit,
@@ -219,7 +164,8 @@ function TargetCard({
           <span className="text-muted-foreground"> trim each way</span>
         </div>
         <div className="text-muted-foreground text-xs">
-          Last changed {changedText(setup.updatedBy, setup.updatedAt)}
+          Last changed {formatDate(new Date(setup.updatedAt))}
+          {setup.updatedBy && ` · ${setup.updatedBy}`}
         </div>
       </div>
       {canEdit && (
@@ -232,37 +178,41 @@ function TargetCard({
   );
 }
 
-/** Inches typed in, as sixteenths; null when it isn't a size. */
-const sizeOf = (text: string): number | null => {
-  if (text.trim() === "") return 0;
-  return parseSixteenths(text) ?? null;
+/** The sizes typed in inches, as sixteenths (a blank is 0); null when one isn't a size. */
+const sizesOf = <K extends string>(typed: Record<K, string>) => {
+  const sizes = Object.entries<string>(typed).map(
+    ([name, size]) => [name, size.trim() === "" ? 0 : parseSixteenths(size)] as const,
+  );
+  return sizes.some(([, size]) => size == null)
+    ? null
+    : (Object.fromEntries(sizes) as Record<K, number>);
 };
 
-function LimitDialog({
-  open,
-  limit,
-  taken,
-  onOpenChange,
-}: {
-  readonly open: boolean;
-  readonly limit: SupplierSheetLimit | null;
-  readonly taken: ReadonlyArray<string>;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        {open && (
-          <LimitForm
-            key={limit?.supplierCode ?? "new"}
-            limit={limit}
-            taken={taken}
-            onDone={() => onOpenChange(false)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+/** A form's boxes for sizes in inches, which open on what is set (`kept`). */
+function useSizes<K extends string>(kept: Record<K, number>) {
+  const id = useId();
+  const [typed, setTyped] = useState(
+    () =>
+      Object.fromEntries(
+        Object.entries<number>(kept).map(([name, size]) => [name, sixteenthsText(size)]),
+      ) as Record<K, string>,
   );
+  const boxes = (labels: Record<K, string>) => (
+    <div className="grid grid-cols-2 gap-4">
+      {(Object.keys(labels) as unknown as ReadonlyArray<K>).map((name) => (
+        <LabelledInput
+          key={name}
+          id={`${id}-${name}`}
+          label={labels[name]}
+          reads="size"
+          inputMode="decimal"
+          value={typed[name]}
+          onValue={(size) => setTyped((now) => ({ ...now, [name]: size }))}
+        />
+      ))}
+    </div>
+  );
+  return [typed, boxes] as const;
 }
 
 function LimitForm({
@@ -274,87 +224,50 @@ function LimitForm({
   readonly taken: ReadonlyArray<string>;
   readonly onDone: () => void;
 }) {
-  const ids = useId();
+  const supplierId = useId();
   const { canCall } = useAccess();
   const suppliers = AsyncResult.getOrElse(
     useAtomValue(queryIf(canCall("pageSuppliers") && limit === null, () => suppliersAtom)),
     () => null as ReadonlyArray<Supplier> | null,
   );
-  const save = useAtomSet(saveSupplierSheetLimitMutation, { mode: "promiseExit" });
   const [supplierCode, setSupplierCode] = useState<string>(limit?.supplierCode ?? "");
-  const [sizes, setSizes] = useState({
-    minWidth: sixteenthsText(limit?.minWidth16ths ?? 0),
-    minLength: sixteenthsText(limit?.minLength16ths ?? 0),
-    maxWidth: sixteenthsText(limit?.maxWidth16ths ?? 0),
-    maxLength: sixteenthsText(limit?.maxLength16ths ?? 0),
+  const code = supplierCode.trim().toUpperCase();
+  const save = useSave(saveSupplierSheetLimitMutation, [sheetSizesKey], {
+    UnknownReference: () => `There is no supplier ${code}`,
   });
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const [typed, boxes] = useSizes({
+    minWidth16ths: limit?.minWidth16ths ?? 0,
+    minLength16ths: limit?.minLength16ths ?? 0,
+    maxWidth16ths: limit?.maxWidth16ths ?? 0,
+    maxLength16ths: limit?.maxLength16ths ?? 0,
+  });
   useDirtyDialog(supplierCode !== (limit?.supplierCode ?? ""));
   const choices = (suppliers ?? [])
     .filter((s) => !s.inactive && !taken.includes(s.code))
     .toSorted((a, b) => a.name.localeCompare(b.name));
 
   const submit = async () => {
-    const code = supplierCode.trim().toUpperCase();
-    if (code === "") return setError("Choose the supplier");
-    const minWidth = sizeOf(sizes.minWidth);
-    const minLength = sizeOf(sizes.minLength);
-    const maxWidth = sizeOf(sizes.maxWidth);
-    const maxLength = sizeOf(sizes.maxLength);
-    if (minWidth === null || minLength === null || maxWidth === null || maxLength === null) {
-      return setError("Type each size in inches, like 22.5 or 22 1/2");
-    }
-    setPending(true);
-    setError(null);
-    const exit = await save({
-      payload: {
-        supplierCode: code,
-        minWidth16ths: minWidth,
-        minLength16ths: minLength,
-        maxWidth16ths: maxWidth,
-        maxLength16ths: maxLength,
-      },
-      reactivityKeys: [sheetSizesKey],
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(limit ? `${limit.supplierName}'s limits saved` : "Supplier added");
-      onDone();
-    } else {
-      setError(
-        describeExit(exit, {
-          UnknownReference: () => `There is no supplier ${code}`,
-        }),
-      );
-    }
+    if (code === "") return save.refuse("Choose the supplier");
+    const sizes = sizesOf(typed);
+    if (sizes === null) return save.refuse("Type each size in inches, like 22.5 or 22 1/2");
+    if (!(await save.run({ supplierCode: code, ...sizes }))) return;
+    toast.success(limit ? `${limit.supplierName}'s limits saved` : "Supplier added");
+    onDone();
   };
 
-  const field = (key: keyof typeof sizes, label: string) => (
-    <Labelled id={`${ids}-${key}`} label={label}>
-      <Input
-        reads="size"
-        id={`${ids}-${key}`}
-        inputMode="decimal"
-        value={sizes[key]}
-        onChange={(e) => setSizes((s) => ({ ...s, [key]: e.target.value }))}
-      />
-    </Labelled>
-  );
-
   return (
-    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
-      <DialogHead
-        title={limit ? `${limit.supplierName} sheet limits` : "Add a supplier's sheet limits"}
-      >
-        Inches. Width runs across the flutes' way and length along; they are never swapped to make a
-        sheet fit.
-      </DialogHead>
+    <SmallForm
+      title={limit ? `${limit.supplierName} sheet limits` : "Add a supplier's sheet limits"}
+      about="Inches. Width runs across the flutes' way and length along; they are never swapped to make a sheet fit."
+      save={save}
+      label={limit ? "Save" : "Add supplier"}
+      onSubmit={submit}
+    >
       {limit === null && (
-        <Labelled id={`${ids}-supplier`} label="Supplier">
+        <Labelled id={supplierId} label="Supplier">
           {suppliers === null ? (
             <Input
-              id={`${ids}-supplier`}
+              id={supplierId}
               value={supplierCode}
               placeholder="Supplier code"
               onChange={(e) => setSupplierCode(e.target.value.toUpperCase())}
@@ -363,133 +276,55 @@ function LimitForm({
             <Choice
               value={supplierCode}
               onChange={setSupplierCode}
-              options={choices.map((s) => [
-                s.code,
-                <>
-                  {s.name} ({s.code})
-                </>,
-              ])}
+              options={choices.map((s) => [s.code, `${s.name} (${s.code})`])}
               placeholder="Choose a supplier"
-              id={`${ids}-supplier`}
+              id={supplierId}
               className="w-full"
             />
           )}
         </Labelled>
       )}
-      <div className="grid grid-cols-2 gap-4">
-        {field("minWidth", "Min width (in)")}
-        {field("minLength", "Min length (in)")}
-        {field("maxWidth", "Max width (in)")}
-        {field("maxLength", "Max length (in)")}
-      </div>
-      <Refusal message={error} />
-      <DialogFooter>
-        <Button type="submit" disabled={pending}>
-          {pending && <Loader2Icon className="animate-spin" />}
-          {limit ? "Save" : "Add supplier"}
-        </Button>
-      </DialogFooter>
-    </form>
-  );
-}
-
-function TargetDialog({
-  open,
-  setup,
-  onOpenChange,
-}: {
-  readonly open: boolean;
-  readonly setup: SheetSizeSetup;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        {open && <TargetForm setup={setup} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+      {boxes({
+        minWidth16ths: "Min width (in)",
+        minLength16ths: "Min length (in)",
+        maxWidth16ths: "Max width (in)",
+        maxLength16ths: "Max length (in)",
+      })}
+    </SmallForm>
   );
 }
 
 function TargetForm({
-  setup,
+  setup: { targetWidth16ths, targetLength16ths, dieTrim16ths },
   onDone,
 }: {
   readonly setup: SheetSizeSetup;
   readonly onDone: () => void;
 }) {
-  const ids = useId();
-  const save = useAtomSet(saveSheetSizeSettingsMutation, { mode: "promiseExit" });
-  const [width, setWidth] = useState(sixteenthsText(setup.targetWidth16ths));
-  const [length, setLength] = useState(sixteenthsText(setup.targetLength16ths));
-  const [trim, setTrim] = useState(sixteenthsText(setup.dieTrim16ths));
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const save = useSave(saveSheetSizeSettingsMutation, [sheetSizesKey]);
+  const [typed, boxes] = useSizes({ targetWidth16ths, targetLength16ths, dieTrim16ths });
 
   const submit = async () => {
-    const w = sizeOf(width);
-    const l = sizeOf(length);
-    const t = sizeOf(trim);
-    if (w === null || l === null || t === null) {
-      return setError("Type each size in inches, like 40 or 47 1/2");
-    }
-    setPending(true);
-    setError(null);
-    const exit = await save({
-      payload: { targetWidth16ths: w, targetLength16ths: l, dieTrim16ths: t },
-      reactivityKeys: [sheetSizesKey],
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success("Saved");
-      onDone();
-    } else {
-      setError(describeExit(exit));
-    }
+    const sizes = sizesOf(typed);
+    if (sizes === null) return save.refuse("Type each size in inches, like 40 or 47 1/2");
+    if (!(await save.run(sizes))) return;
+    toast.success("Saved");
+    onDone();
   };
 
   return (
-    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
-      <DialogHead title="Order sheet target and die trim">
-        Edit item suggests how many press sheets to put on one order sheet, aiming for this size or
-        the other way round.
-      </DialogHead>
-      <div className="grid grid-cols-2 gap-4">
-        <Labelled id={`${ids}-w`} label="Target width (in)">
-          <Input
-            reads="size"
-            id={`${ids}-w`}
-            inputMode="decimal"
-            value={width}
-            onChange={(e) => setWidth(e.target.value)}
-          />
-        </Labelled>
-        <Labelled id={`${ids}-l`} label="Target length (in)">
-          <Input
-            reads="size"
-            id={`${ids}-l`}
-            inputMode="decimal"
-            value={length}
-            onChange={(e) => setLength(e.target.value)}
-          />
-        </Labelled>
-        <Labelled id={`${ids}-t`} label="Full die cut trim (in)">
-          <Input
-            reads="size"
-            id={`${ids}-t`}
-            inputMode="decimal"
-            value={trim}
-            onChange={(e) => setTrim(e.target.value)}
-          />
-        </Labelled>
-      </div>
-      <Refusal message={error} />
-      <DialogFooter>
-        <Button type="submit" disabled={pending}>
-          {pending && <Loader2Icon className="animate-spin" />}
-          Save
-        </Button>
-      </DialogFooter>
-    </form>
+    <SmallForm
+      title="Order sheet target and die trim"
+      about="Edit item suggests how many press sheets to put on one order sheet, aiming for this size or the other way round."
+      save={save}
+      label="Save"
+      onSubmit={submit}
+    >
+      {boxes({
+        targetWidth16ths: "Target width (in)",
+        targetLength16ths: "Target length (in)",
+        dieTrim16ths: "Full die cut trim (in)",
+      })}
+    </SmallForm>
   );
 }

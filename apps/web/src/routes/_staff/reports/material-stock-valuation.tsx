@@ -1,103 +1,77 @@
 import { type IsoDate, type MaterialStockValuation, unitCount } from "@rl-one/domain";
 import { materialKinds, materialValuationIncludes } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
-import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { CheckboxFilter, SelectFilter } from "@/components/filters";
 import { PartLink } from "@/components/links";
-import { QueryView } from "@/components/query-view";
+import type { ReportColumn } from "@/components/report/report";
+import { descriptionColumn, quantity, unitPrice } from "@/components/report/report-columns";
 import { valuationNotes } from "@/components/report/report-notes";
+import { PartRangeFilter, partsCriteria, partsPayload } from "@/components/report/stock-filters";
+import { StockReport } from "@/components/report/stock-report";
 import {
-  PartRangeFilter,
-  partRangeCriteria,
-  partRangePayload,
-} from "@/components/report/stock-filters";
-import {
-  ReportFigure,
-  type StockReportColumn,
-  StockReportPage,
-  StockReportResult,
-} from "@/components/report/stock-report";
-import { NoCostOnlyButton, totalValueText, valueText } from "@/components/report/valuation-notes";
+  AsAtFilter,
+  NoCostFilter,
+  noCostColumn,
+  ValuationSummary,
+  valueColumn,
+} from "@/components/report/stock-valuation";
+import { useReportSearch } from "@/components/report/use-report-search";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartNo } from "@/components/stock/part-no";
-import { date, label, qty, todayIso } from "@/lib/format";
+import { date, label, todayIso } from "@/lib/format";
 import { boolean, day, literal, searchParams, string } from "@/lib/search-params";
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
-const reportSearch = searchParams({
-  asAt: day,
-  kind: literal(materialKinds),
-  include: literal(materialValuationIncludes),
-  detailed: boolean,
-  noCost: boolean,
-  from: string,
-  to: string,
-});
-
 export const Route = createFileRoute("/_staff/reports/material-stock-valuation")({
-  validateSearch: reportSearch,
+  validateSearch: searchParams({
+    asAt: day,
+    kind: literal(materialKinds),
+    include: literal(materialValuationIncludes),
+    detailed: boolean,
+    noCost: boolean,
+    from: string,
+    to: string,
+  }),
   component: MaterialValuationPage,
 });
 
+type ValuationLine = MaterialStockValuation["lines"][number];
+type Pallet = ValuationLine["pallets"][number];
+
 /** One printed row: a part, or one of its pallets in the detailed report. */
-interface Row {
+interface Row
+  extends Pick<ValuationLine, "partId" | "partNo" | "kind" | "description" | "unitCode">,
+    Pick<Pallet, "quantity" | "unitCost" | "value"> {
   readonly key: string;
-  readonly partId: number;
-  readonly partNo: string;
-  readonly kind: string;
-  readonly description: string;
-  readonly unitCode: string;
-  readonly palletId: number | null;
-  readonly locationCode: string | null;
-  readonly reference: string | null;
-  readonly quantity: number;
-  readonly unitCost: number;
-  /** Of the quantity, what should have a cost and has none; null on a pallet's own row. */
+  readonly pallet: Pallet | null;
+  /** Of the quantity, what should have a cost and has none. */
   readonly noCostQty: number | null;
-  /** The same for a pallet, in the detailed report. */
-  readonly palletNoCostQty: number | null;
-  readonly value: number;
 }
 
 const rowsOf = (valuation: MaterialStockValuation, detailed: boolean): ReadonlyArray<Row> =>
-  valuation.lines.flatMap((line): ReadonlyArray<Row> => {
-    const part = {
-      partId: line.partId,
-      partNo: line.partNo,
-      kind: line.kind,
-      description: line.description,
-      unitCode: line.unitCode,
-    };
-    return detailed
-      ? line.pallets.map((p) => ({
-          ...part,
-          key: `${line.partId}-${p.palletId}`,
-          palletId: p.palletId,
-          locationCode: p.locationCode,
-          reference: p.reference,
-          quantity: p.quantity,
-          unitCost: p.unitCost,
-          noCostQty: null,
-          palletNoCostQty: line.noCostQty > 0 && p.unitCost === 0 ? p.quantity : null,
-          value: p.value,
-        }))
-      : [
-          {
-            ...part,
-            key: String(line.partId),
-            palletId: null,
-            locationCode: null,
-            reference: null,
-            quantity: line.quantity,
-            unitCost: line.averageCost,
-            noCostQty: line.noCostQty || null,
-            palletNoCostQty: null,
-            value: line.value,
-          },
-        ];
-  });
+  valuation.lines.flatMap(
+    (line): ReadonlyArray<Row> =>
+      detailed
+        ? line.pallets.map((pallet) => ({
+            ...line,
+            ...pallet,
+            key: `${line.partId}-${pallet.palletId}`,
+            pallet,
+            noCostQty: line.noCostQty > 0 && pallet.unitCost === 0 ? pallet.quantity : null,
+          }))
+        : [
+            {
+              ...line,
+              key: String(line.partId),
+              pallet: null,
+              unitCost: line.averageCost,
+              noCostQty: line.noCostQty || null,
+            },
+          ],
+  );
 
-const partColumns: ReadonlyArray<StockReportColumn<Row>> = [
+const partColumns: ReadonlyArray<ReportColumn<Row>> = [
   {
     header: "Part",
     value: (r) => r.partNo,
@@ -108,37 +82,26 @@ const partColumns: ReadonlyArray<StockReportColumn<Row>> = [
     ),
   },
   { header: "Kind", value: (r) => label(r.kind) },
-  { header: "Description", value: (r) => r.description, className: "max-w-xs truncate" },
+  descriptionColumn,
   { header: "Unit", value: (r) => r.unitCode, cell: (r) => unitCount(r.unitCode) },
 ];
 
-const palletColumns: ReadonlyArray<StockReportColumn<Row>> = [
+const palletColumns: ReadonlyArray<ReportColumn<Row>> = [
   {
     header: "Pallet",
-    value: (r) => r.palletId,
-    cell: (r) => <span className="font-mono">{r.palletId}</span>,
+    value: (r) => r.pallet?.palletId,
+    cell: (r) => <span className="font-mono">{r.pallet?.palletId}</span>,
   },
-  { header: "Location", value: (r) => r.locationCode },
-  { header: "Reference", value: (r) => r.reference },
+  { header: "Location", value: (r) => r.pallet?.locationCode },
+  { header: "Reference", value: (r) => r.pallet?.reference },
 ];
 
 /** `totalValue` covers every part, listed or not. */
-const valueColumns = (
-  detailed: boolean,
-  totalValue: number,
-): ReadonlyArray<StockReportColumn<Row>> => [
-  { header: "Quantity", value: (r) => r.quantity, format: "qty" },
-  { header: detailed ? "Unit cost" : "Average cost", value: (r) => r.unitCost, format: "price" },
-  ...(detailed
-    ? []
-    : [{ header: "At no cost", value: (r: Row) => r.noCostQty, format: "qty" } as const]),
-  {
-    header: "Value",
-    value: (r) => r.value,
-    format: "money",
-    total: totalValue > 0 && totalValue,
-    cell: (r) => valueText(r.value, r.noCostQty ?? r.palletNoCostQty),
-  },
+const valueColumns = (detailed: boolean, totalValue: number): ReadonlyArray<ReportColumn<Row>> => [
+  { header: "Quantity", value: (r) => r.quantity, ...quantity },
+  { header: detailed ? "Unit cost" : "Average cost", value: (r) => r.unitCost, ...unitPrice },
+  ...(detailed ? [] : [noCostColumn]),
+  valueColumn(totalValue, (r) => r.noCostQty),
 ];
 
 const includeLabels = {
@@ -148,10 +111,7 @@ const includeLabels = {
 };
 
 function MaterialValuationPage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const { search, setSearch, field } = useReportSearch(Route);
 
   const asAt = (search.asAt ?? todayIso()) as IsoDate;
   const detailed = search.detailed ?? false;
@@ -163,24 +123,19 @@ function MaterialValuationPage() {
       ...(search.include ? { include: search.include } : {}),
       ...(detailed ? { detailed: true } : {}),
       ...(search.noCost ? { noCostOnly: true } : {}),
-      ...partRangePayload(search, false),
+      ...partsPayload(search),
     },
     { reactivityKeys: [stockKey] },
   );
   return (
-    <StockReportPage
+    <StockReport
       title="Material stock valuation"
       actions={<AdjustStockAction quiet />}
       description="Board, rolls and bought-in material on hand at the end of a day, rebuilt from the stock audit."
       filters={
-        <FilterBar>
-          <DateFilter label="As at" value={asAt} onChange={(value) => setSearch({ asAt: value })} />
-          <SelectFilter
-            label="Kind"
-            value={search.kind}
-            options={materialKinds}
-            onChange={(value) => setSearch({ kind: value })}
-          />
+        <>
+          <AsAtFilter asAt={asAt} setSearch={setSearch} />
+          <SelectFilter label="Kind" {...field("kind")} options={materialKinds} />
           <SelectFilter
             label="Include"
             value={search.include === "all" ? undefined : search.include}
@@ -196,55 +151,31 @@ function MaterialValuationPage() {
             checked={detailed}
             onChange={(checked) => setSearch({ detailed: checked || undefined })}
           />
-          <CheckboxFilter
-            label="Only stock at no cost"
-            checked={search.noCost ?? false}
-            onChange={(checked) => setSearch({ noCost: checked || undefined })}
-          />
-          <PartRangeFilter value={search} onChange={setSearch} />
-        </FilterBar>
+          <NoCostFilter search={search} setSearch={setSearch} />
+          <PartRangeFilter search={search} setSearch={setSearch} />
+        </>
       }
-    >
-      <QueryView atom={atom}>
-        {(valuation) => (
-          <StockReportResult
-            name="material-stock-valuation"
-            rows={rowsOf(valuation, detailed)}
-            columns={[
-              ...partColumns,
-              ...(detailed ? palletColumns : []),
-              ...valueColumns(detailed, valuation.totalValue),
-            ]}
-            rowKey={(r) => r.key}
-            criteria={[
-              `As at ${date(valuation.asAt)}`,
-              includeLabels[search.include ?? "all"],
-              ...(search.kind ? [label(search.kind)] : []),
-              ...partRangeCriteria(search, false),
-              ...(search.noCost ? ["Only stock at no cost"] : []),
-            ]}
-            notes={valuationNotes(valuation, search.noCost ?? false)}
-            summary={
-              <div className="space-y-2">
-                <div className="flex flex-wrap gap-8">
-                  <ReportFigure label="Total value" value={totalValueText(valuation)} />
-                  <ReportFigure label="Parts" value={qty(valuation.lineCount)} />
-                  <ReportFigure label="Parts at no cost" value={qty(valuation.noCostLines)} />
-                </div>
-                <NoCostOnlyButton
-                  noCostLines={valuation.noCostLines}
-                  noCostOnly={search.noCost ?? false}
-                  onNoCostOnly={(only) => setSearch({ noCost: only || undefined })}
-                />
-                <p className="text-muted-foreground text-xs">{valuation.basis}</p>
-              </div>
-            }
-            empty={
-              search.noCost ? "No material held at no cost." : "No material held at that date."
-            }
-          />
-        )}
-      </QueryView>
-    </StockReportPage>
+      atom={atom}
+      result={(valuation) => ({
+        name: "material-stock-valuation",
+        rows: rowsOf(valuation, detailed),
+        columns: [
+          ...partColumns,
+          ...(detailed ? palletColumns : []),
+          ...valueColumns(detailed, valuation.totalValue),
+        ],
+        rowKey: (r: Row) => r.key,
+        criteria: [
+          `As at ${date(valuation.asAt)}`,
+          includeLabels[search.include ?? "all"],
+          ...(search.kind ? [label(search.kind)] : []),
+          ...partsCriteria(search),
+          ...(search.noCost ? ["Only stock at no cost"] : []),
+        ],
+        notes: valuationNotes(valuation, search.noCost ?? false),
+        summary: <ValuationSummary valuation={valuation} search={search} setSearch={setSearch} />,
+        empty: search.noCost ? "No material held at no cost." : "No material held at that date.",
+      })}
+    />
   );
 }

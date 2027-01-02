@@ -23,6 +23,7 @@ import {
   staffRows,
 } from "../notifications/recipients.ts";
 import { NotificationSettingsRepo } from "../notifications/SettingsRepo.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { findRecords, type RecordRef, recordKey } from "../shared/recordNames.ts";
 import { notFound } from "../shared/refusals.ts";
 import { rowsOf } from "../shared/rows.ts";
@@ -90,7 +91,7 @@ export class WatchRepo extends Context.Service<WatchRepo>()("rl-one/watching/Wat
       // One statement: every record page reads this. `me` is always one row, so whether they
       // watch it comes back when nobody else does (one row, its staff columns null), and
       // holds even for someone `staffRows` or `canOpen` leaves out.
-      const rows = yield* sql<{ watching: boolean; id: string | null }>`
+      const people = sql<{ watching: boolean; id: string | null }>`
           SELECT me.watching, s.id, s.email, s.name, s.roles
           FROM (SELECT EXISTS (SELECT 1 FROM record_watches
                                WHERE user_id = ${user.id} AND record_kind = ${kind}
@@ -101,8 +102,11 @@ export class WatchRepo extends Context.Service<WatchRepo>()("rl-one/watching/Wat
                          WHERE record_kind = ${kind} AND record_key = ${key} AND watching)`,
           )}) s ON true
         `.pipe(Effect.orDie);
+      const [rows, throughOrderNo] = yield* atOnce([
+        people,
+        kind === "job" ? watchedOrderOf(user, key) : Effect.succeed(null),
+      ]);
       const staff = yield* readStaff(Effect.succeed(rows.filter((row) => row.id !== null)));
-      const throughOrderNo = kind === "job" ? yield* watchedOrderOf(user, key) : null;
       const others = staff.filter((person) => person.id !== user.id && canOpen(kind, person));
       return new RecordWatch({
         watching: rows[0]!.watching,

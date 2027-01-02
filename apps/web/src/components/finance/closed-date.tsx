@@ -8,20 +8,25 @@ import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { accountingCalendarAtom } from "@/rpc/finance";
 
-/** The open accounting period; null with no calendar, while loading, and for who can't see it. */
-export function useOpenPeriod(): AccountingPeriod | null {
+export const isDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day);
+
+/** The accounting calendar; null while loading, with none, and for who can't see it. */
+function useCalendar() {
   const allowed = useAccess().canCall("getAccountingCalendar");
   const result = useAtomValue(queryIf(allowed, () => accountingCalendarAtom));
-  return AsyncResult.isSuccess(result) ? (result.value?.current ?? null) : null;
+  return AsyncResult.isSuccess(result) ? result.value : null;
 }
+
+/** The open accounting period; null with no calendar, while loading, and for who can't see it. */
+export const useOpenPeriod = (): AccountingPeriod | null => useCalendar()?.current ?? null;
 
 /** Whether a day (yyyy-mm-dd) is in a closed period. Today never counts as one. */
 export const inClosedPeriod = (open: AccountingPeriod | null, day: string) =>
-  open !== null && /^\d{4}-\d{2}-\d{2}$/.test(day) && day < open.startsOn && day < todayIso();
+  open !== null && isDay(day) && day < open.startsOn && day < todayIso();
 
 /**
- * Under a date field: the day typed is in a closed accounting period. The server refuses it,
- * except on a supplier's document (`supplier`), which keeps the date and counts in the open one.
+ * Under a date in a closed period. The server refuses it, except on a supplier's document
+ * (`supplier`), which counts in the open one.
  */
 export function ClosedDateNote({
   date,
@@ -43,8 +48,6 @@ export function ClosedDateNote({
   );
 }
 
-const isDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day);
-
 /** The month a day is in, as staff say it: "January 2027". */
 const monthOf = (day: string) => {
   const startsOn = `${day.slice(0, 7)}-01`;
@@ -65,10 +68,7 @@ export const monthsWithoutPeriod = (lastDay: string | null, days: ReadonlyArray<
         ).values(),
       ];
 
-/**
- * The year of the last of these days when next year's calendar would not reach it, so more than one
- * year is to be made; null when next year is enough.
- */
+/** The year of the last of these days when next year's calendar would not reach it, else null. */
 export const yearsNeededTo = (nextYearEnds: string | null, days: ReadonlyArray<string>) => {
   const last = days.filter(isDay).sort().at(-1);
   return nextYearEnds !== null && last !== undefined && last > nextYearEnds
@@ -77,8 +77,8 @@ export const yearsNeededTo = (nextYearEnds: string | null, days: ReadonlyArray<s
 };
 
 /**
- * Beside a document's date: no account year has been made for it yet. It can still be saved: it
- * counts in no period until the year is made, which puts it in its own.
+ * Beside a document's date: no account year has it yet, so it counts in no period until one is
+ * made.
  */
 export function NoPeriodNote({
   dates,
@@ -87,11 +87,8 @@ export function NoPeriodNote({
   readonly dates: ReadonlyArray<string>;
   readonly className?: string;
 }) {
-  const { canCall } = useAccess();
-  const result = useAtomValue(
-    queryIf(canCall("getAccountingCalendar"), () => accountingCalendarAtom),
-  );
-  const calendar = AsyncResult.isSuccess(result) ? result.value : null;
+  const mayCreate = useAccess().canCall("createNextAccountingYear");
+  const calendar = useCalendar();
   const months = monthsWithoutPeriod(calendar?.years.at(-1)?.endsOn ?? null, dates);
   if (months.length === 0) return null;
   const upTo = yearsNeededTo(calendar?.nextYear?.endsOn ?? null, dates);
@@ -103,9 +100,9 @@ export function NoPeriodNote({
     >
       There is no accounting period for {months.join(", ")}
       {upTo === null ? ": " : `. Account years up to ${upTo} are needed: `}
-      {canCall("createNextAccountingYear") ? "create " : "ask accounting to create "}
+      {mayCreate ? "create " : "ask accounting to create "}
       {upTo === null ? "next year" : "them"} in{" "}
-      {canCall("createNextAccountingYear") ? (
+      {mayCreate ? (
         // Out of the way of Tab, which goes from the date to the next box.
         <Link
           to="/finance/calendar"

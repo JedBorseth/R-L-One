@@ -61,7 +61,6 @@ import { Refusal } from "@/components/refusal";
 import { ReportActions, type ReportColumn } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
-
 import {
   MsfInput,
   StockBoardLineReview,
@@ -71,7 +70,6 @@ import {
   standardOrderOf,
   useStockBoardReview,
 } from "@/components/stock/stock-board-review";
-
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";

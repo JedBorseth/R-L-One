@@ -13,37 +13,29 @@ import {
   WalletIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { loaded, plural } from "@/components/dashboard/panel";
 import { carriedOverText } from "@/components/despatch/on-time-share";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatInteger, formatMoney, formatMoneyCompact, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { queryIf } from "@/rpc/allowed";
 import { morningNumbersQuery } from "@/rpc/dashboard";
 
 const hours = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 1 });
 const formatHours = (value: number) => `${hours.format(value)} h`;
 
-/** Below this share a figure is flagged, as rl-erp flags on-time shipping and efficiency. */
 const WARN_BELOW = 0.85;
 
-/**
- * The owner's morning numbers (rl-erp's home screen): on-time shipping, downtime this week,
- * quotes won, plant efficiency, revenue per labour hour against its target, and what making
- * goods again cost in material. The server
- * leaves out what the user may not see (`redactMorningNumbers`), and so does this.
- */
-export function MorningNumbersSection({
-  today,
-  allowed,
-}: {
-  readonly today: string;
-  /** Whether the user may call `morningNumbers`. */
-  readonly allowed: boolean;
-}) {
-  const result = useAtomValue(queryIf(allowed, () => morningNumbersQuery(today)));
-  if (!allowed) return null;
-  const numbers = AsyncResult.isSuccess(result) ? result.value : undefined;
+/** A share, flagged when it is below what rl-erp flags on-time shipping and efficiency at. */
+const rated = (rate: number | null) => ({
+  value: rate === null ? "—" : formatPercent(rate),
+  warn: rate !== null && rate < WARN_BELOW,
+});
+
+/** The owner's morning numbers (rl-erp's home screen), without what the server leaves out for them. */
+export function MorningNumbersSection({ today }: { readonly today: string }) {
+  const result = useAtomValue(morningNumbersQuery(today));
   if (AsyncResult.isFailure(result)) return null;
+  const numbers = loaded(result);
   return (
     <section aria-labelledby="morning-numbers" className="space-y-3">
       <h2 id="morning-numbers" className="text-sm font-semibold">
@@ -67,42 +59,9 @@ export function MorningNumbersSection({
 
 function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly today: string }) {
   const { onTime, downtime, quotesWon, efficiency, revenuePerLabourHour: rph, redos } = numbers;
-  const carried = onTime?.week.carriedOver ?? 0;
-  const ownLate = (onTime?.week.overdue ?? 0) - carried;
-  const carriedIn = onTime?.month.carriedOver ?? 0;
   return (
     <>
-      {onTime && (
-        <Tile
-          label="On-time shipping"
-          period="this week"
-          icon={TruckIcon}
-          link={{ to: "/reports/on-time-shipping", search: { from: onTime.week.from, to: today } }}
-          value={onTime.week.rate === null ? "—" : formatPercent(onTime.week.rate)}
-          warn={onTime.week.rate !== null && onTime.week.rate < WARN_BELOW}
-        >
-          <p>
-            {onTime.week.rate === null
-              ? "Nothing of this week's to count yet"
-              : `${formatInteger(onTime.week.onTime)} of ${formatInteger(onTime.week.delivered + onTime.week.overdue)} on or before due`}
-          </p>
-          {ownLate > 0 && <p>{formatInteger(ownLate)} late and not all shipped, counted as late</p>}
-          {carried > 0 && <p>{carriedOverText(carried, onTime.week.from)}</p>}
-          <p>
-            This month{" "}
-            {onTime.month.rate === null ? (
-              "—"
-            ) : (
-              <span className="text-foreground font-medium">
-                {formatPercent(onTime.month.rate)}
-              </span>
-            )}{" "}
-            {onTime.month.rate !== null &&
-              `(${formatInteger(onTime.month.onTime)}/${formatInteger(onTime.month.delivered + onTime.month.overdue)})`}
-            {carriedIn > 0 && ` · ${carriedOverText(carriedIn, onTime.month.from)}`}
-          </p>
-        </Tile>
-      )}
+      {onTime && <OnTimeTile {...onTime} today={today} />}
       <Tile
         label="Downtime"
         period="this week"
@@ -113,16 +72,15 @@ function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly 
         {downtime.topReason ? (
           <>
             <p>
-              Top reason:{" "}
-              <span className="text-foreground font-medium">{downtime.topReason.description}</span>{" "}
+              Top reason: <Strong>{downtime.topReason.description}</Strong>{" "}
               {formatHours(downtime.topReason.hours)}
             </p>
             {downtime.worstMachine && (
               <p>
                 Worst machine:{" "}
-                <span className="text-foreground font-medium">
+                <Strong>
                   {downtime.worstMachine.code} {downtime.worstMachine.description}
-                </span>{" "}
+                </Strong>{" "}
                 {formatHours(downtime.worstMachine.hours)}
               </p>
             )}
@@ -158,8 +116,7 @@ function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly 
           to: "/reports/production-efficiency",
           search: { from: efficiency.from, to: efficiency.to },
         }}
-        value={efficiency.rate === null ? "—" : formatPercent(efficiency.rate)}
-        warn={efficiency.rate !== null && efficiency.rate < WARN_BELOW}
+        {...rated(efficiency.rate)}
       >
         {efficiency.operations === 0 ? (
           <p>No job steps with both a standard time and hours booked</p>
@@ -169,10 +126,7 @@ function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly 
               {formatHours(efficiency.standardHours)} standard vs{" "}
               {formatHours(efficiency.actualHours)} booked
             </p>
-            <p>
-              {formatInteger(efficiency.operations)} job{" "}
-              {efficiency.operations === 1 ? "step" : "steps"} with a standard and hours
-            </p>
+            <p>{plural(efficiency.operations, "job step")} with a standard and hours</p>
           </>
         )}
       </Tile>
@@ -185,9 +139,9 @@ function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly 
           link={{ to: "/reports/redo-cost", search: { from: redos.week.from, to: today } }}
           value={formatMoney(redos.week.material)}
         >
-          <p>{redoJobs(redos.week.jobs)} making goods again</p>
+          <p>{plural(redos.week.jobs, "job")} making goods again</p>
           <p>
-            This month {formatMoney(redos.month.material)} · {redoJobs(redos.month.jobs)}
+            This month {formatMoney(redos.month.material)} · {plural(redos.month.jobs, "job")}
           </p>
         </Tile>
       )}
@@ -195,7 +149,48 @@ function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly 
   );
 }
 
-const redoJobs = (jobs: number) => `${formatInteger(jobs)} ${jobs === 1 ? "job" : "jobs"}`;
+const Strong = ({ children }: { readonly children: ReactNode }) => (
+  <span className="text-foreground font-medium">{children}</span>
+);
+
+function OnTimeTile({
+  week,
+  month,
+  today,
+}: NonNullable<MorningNumbers["onTime"]> & { readonly today: string }) {
+  const carried = week.carriedOver ?? 0;
+  const carriedIn = month.carriedOver ?? 0;
+  const ownLate = week.overdue - carried;
+  return (
+    <Tile
+      label="On-time shipping"
+      period="this week"
+      icon={TruckIcon}
+      link={{ to: "/reports/on-time-shipping", search: { from: week.from, to: today } }}
+      {...rated(week.rate)}
+    >
+      <p>
+        {week.rate === null
+          ? "Nothing of this week's to count yet"
+          : `${formatInteger(week.onTime)} of ${formatInteger(week.delivered + week.overdue)} on or before due`}
+      </p>
+      {ownLate > 0 && <p>{formatInteger(ownLate)} late and not all shipped, counted as late</p>}
+      {carried > 0 && <p>{carriedOverText(carried, week.from)}</p>}
+      <p>
+        This month{" "}
+        {month.rate === null ? (
+          "— "
+        ) : (
+          <>
+            <Strong>{formatPercent(month.rate)}</Strong>{" "}
+            {`(${formatInteger(month.onTime)}/${formatInteger(month.delivered + month.overdue)})`}
+          </>
+        )}
+        {carriedIn > 0 && ` · ${carriedOverText(carriedIn, month.from)}`}
+      </p>
+    </Tile>
+  );
+}
 
 function RevenueTile({
   rph,
@@ -204,7 +199,6 @@ function RevenueTile({
 }: {
   readonly rph: NonNullable<MorningNumbers["revenuePerLabourHour"]>;
   readonly today: string;
-  /** Two columns wide, to fill its row. */
   readonly wide: boolean;
 }) {
   const { value, target } = rph;
@@ -219,13 +213,15 @@ function RevenueTile({
       {...(wide ? { className: "sm:col-span-2 lg:col-span-2 2xl:col-span-1" } : {})}
       value={value === null ? "—" : formatMoney(value)}
       badge={
-        value === null || target === null ? undefined : onTarget ? (
-          <span className="bg-success-soft text-success-ink rounded-md px-1.5 py-0.5">
-            On target
-          </span>
-        ) : (
-          <span className="bg-critical-soft text-critical-ink rounded-md px-1.5 py-0.5">
-            Below target
+        value !== null &&
+        target !== null && (
+          <span
+            className={cn(
+              onTarget ? "bg-success-soft text-success-ink" : "bg-critical-soft text-critical-ink",
+              "rounded-md px-1.5 py-0.5",
+            )}
+          >
+            {onTarget ? "On target" : "Below target"}
           </span>
         )
       }
@@ -277,7 +273,6 @@ function Tile({
   readonly value: string;
   readonly unit?: string | undefined;
   readonly badge?: ReactNode;
-  /** Show the value in the warning colour. */
   readonly warn?: boolean;
   readonly className?: string;
   readonly children: ReactNode;
@@ -316,16 +311,11 @@ function Tile({
   );
 }
 
-function TileSkeletons() {
-  return (
-    <>
-      {[0, 1, 2, 3, 4].map((i) => (
-        <div key={i} className="bg-card shadow-card space-y-3 rounded-xl p-5">
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-7 w-20" />
-          <Skeleton className="h-3 w-40" />
-        </div>
-      ))}
-    </>
-  );
-}
+const TileSkeletons = () =>
+  [0, 1, 2, 3, 4].map((i) => (
+    <div key={i} className="bg-card shadow-card space-y-3 rounded-xl p-5">
+      <Skeleton className="h-4 w-32" />
+      <Skeleton className="h-7 w-20" />
+      <Skeleton className="h-3 w-40" />
+    </div>
+  ));

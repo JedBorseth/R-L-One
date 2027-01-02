@@ -96,12 +96,11 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
   {
     header: "Delivery",
     priority: 2,
+    // Which carrier.
+    manyLines: true,
+    className: "min-w-24",
     sort: (d) => deliveryMethodText(d.deliveryMethod, d.haulier, d.supplierDelivers),
-    cell: (d) => (
-      <OneLine className="max-w-36">
-        {deliveryMethodText(d.deliveryMethod, d.haulier, d.supplierDelivers)}
-      </OneLine>
-    ),
+    cell: (d) => <>{deliveryMethodText(d.deliveryMethod, d.haulier, d.supplierDelivers)}</>,
   },
   {
     header: "Trip",

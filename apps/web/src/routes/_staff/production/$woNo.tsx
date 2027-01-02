@@ -55,20 +55,16 @@ import { RecordTabs } from "@/components/app/record-tabs";
 import { ReadyToShipStep, useReadyToShip } from "@/components/despatch/ready-to-ship";
 import { JobFloorProblems } from "@/components/floor-problems/job-problems";
 import { ItemFlags } from "@/components/item-flags";
-
 import { KitProgressPanel } from "@/components/kits/kit-progress";
 import { CustomerLink, DespatchLink, OrderRef, SpecLink } from "@/components/links";
 import { OutdatedVersionNotices } from "@/components/orders/item-version-notices";
 import { lateFinishText } from "@/components/orders/line-jobs";
 import { DateMoveNote } from "@/components/orders/new-date";
-
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
-
 import { noSpeedWork } from "@/components/planning/model";
 import { AskForBoard, JobBoardBadge } from "@/components/production/board-status";
 import { cadReadyBy, useSetCadReady } from "@/components/production/cad-ready";
 import { ARRIVES_CUT_TEXT, arrivesCut } from "@/components/production/docket-facts";
-
 import { JobBoardPanel } from "@/components/production/job-board-panel";
 import { JobCustomerSheetsPanel } from "@/components/production/job-customer-sheets";
 import {

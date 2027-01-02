@@ -16,7 +16,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** What a manual invoice line bills: one of the customer's parts, a charge item, or neither. */
 export type LineItem =
   | { readonly kind: "part"; readonly id: number }
   | { readonly kind: "charge"; readonly code: string }

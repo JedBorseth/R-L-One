@@ -25,7 +25,7 @@ export function OneLine({
   readonly fill?: boolean;
   readonly className?: string | undefined;
 }) {
-  const shown = typeof children === "string" ? children.trim() : children;
+  const shown = typeof children === "string" ? breakable(children.trim()) : children;
   if (!shown && !text?.trim()) return <span className="text-muted-foreground/60">—</span>;
   return (
     <span
@@ -38,10 +38,13 @@ export function OneLine({
         className,
       )}
     >
-      {shown || text}
+      {shown || breakable(text ?? "")}
     </span>
   );
 }
+
+/** Words pasted in with spaces that never break a line ("Example\u00a0Ltd."), with ones that do. */
+export const breakable = (text: string) => text.replaceAll("\u00a0", " ");
 
 /** Cut short on screen, written out on paper. */
 export const cutShort =

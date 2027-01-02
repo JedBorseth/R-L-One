@@ -3,14 +3,20 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CustomerFilter } from "@/components/account-filter";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { OnTimeShare } from "@/components/despatch/on-time-share";
-import { DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
-import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
-import { codeOf, OrderReportPage } from "@/components/report/order-report";
-import { rangeText, reportRange } from "@/components/report/production-filters";
+import { codeOf } from "@/components/report/order-report";
 import { type ReportColumn, type ReportGrouping, whyColumn } from "@/components/report/report";
-import { date, formatInteger, formatNumber } from "@/lib/format";
+import { dateColumn, descriptionColumn, quantity } from "@/components/report/report-columns";
+import {
+  DateRangeFilter,
+  dayFilename,
+  rangeText,
+  reportRange,
+} from "@/components/report/report-filters";
+import { ReportPage } from "@/components/report/report-page";
+import { useReportSearch } from "@/components/report/use-report-search";
+import { formatInteger, formatNumber } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
 import { day, searchParams, string } from "@/lib/search-params";
 import { onTimeDeliveriesQuery } from "@/rpc/dashboard";
@@ -61,32 +67,17 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
   },
   { header: "Customer", value: (l) => l.customerName, className: "max-w-48 truncate" },
   { header: "Item", value: (l) => l.partNo, priority: 1 },
-  {
-    header: "Description",
-    value: (l) => l.description,
-    className: "max-w-48 truncate",
-    priority: 3,
-  },
-  { header: "Due", value: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
-  { header: "Last shipped", value: (l) => l.shippedOn, cell: (l) => date(l.shippedOn) },
+  { ...descriptionColumn, className: "max-w-48 truncate", priority: 3 },
+  dateColumn("Due", (l) => l.dueOn),
+  dateColumn("Last shipped", (l) => l.shippedOn),
   {
     header: "BOL",
     value: (l) => l.despatchNo,
     cell: (l) => (l.despatchNo === null ? "—" : <DespatchLink despatchNo={l.despatchNo} />),
     priority: 1,
   },
-  {
-    header: "Delivered",
-    value: (l) => l.deliveredOn,
-    cell: (l) => date(l.deliveredOn),
-  },
-  {
-    header: "To ship",
-    value: (l) => (l.toShip > 0 ? l.toShip : null),
-    numeric: true,
-    format: formatNumber,
-    priority: 3,
-  },
+  dateColumn("Delivered", (l) => l.deliveredOn),
+  { header: "To ship", value: (l) => (l.toShip > 0 ? l.toShip : null), ...quantity, priority: 3 },
   {
     header: "Result",
     value: (l) => results[l.result].label,
@@ -103,41 +94,32 @@ const byResult: ReportGrouping<Line> = {
 
 /** What the dashboard's On-time shipping counts, a row each (docs/sales.md, "On time"). */
 function OnTimeShippingPage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-  const { from, to } = reportRange(search);
+  const { search, setSearch, field } = useReportSearch(Route);
+  const range = reportRange(search);
   const customerCode = codeOf(search.customer);
-  const atom = onTimeDeliveriesQuery({ from, to, ...(customerCode ? { customerCode } : {}) });
-
+  const atom = onTimeDeliveriesQuery({ ...range, ...(customerCode ? { customerCode } : {}) });
   return (
-    <OrderReportPage
+    <ReportPage
       title="On-time shipping"
       description="Each order line, or call-off of one, last shipped on these dates, and each one late now with some still to ship: every one once, as the dashboard counts them."
-      filename="on-time-shipping"
+      filename={dayFilename("on-time-shipping")}
       atom={atom}
-      columns={columns}
-      rowKey={(l) => `${l.salesOrderLineId}-${l.callOffId ?? 0}`}
-      groupBy={byResult}
+      content={(rows) => ({
+        rows,
+        columns,
+        rowKey: (l: Line) => `${l.salesOrderLineId}-${l.callOffId ?? 0}`,
+        groupBy: byResult,
+        empty: "Nothing shipped on these dates, and nothing is late.",
+      })}
       parameters={[
-        ["Shipped", rangeText(search)],
+        ["Shipped", rangeText(range)],
         ["Customer", customerCode ?? "All"],
       ]}
       filters={
-        <FilterBar>
-          <DateFilter
-            label="Shipped from"
-            value={from}
-            onChange={(value) => setSearch({ from: value })}
-          />
-          <DateFilter label="To" value={to} onChange={(value) => setSearch({ to: value })} />
-          <PeriodFilter from={from} to={to} onChange={setSearch} />
-          <CustomerFilter
-            value={search.customer}
-            onChange={(customer) => setSearch({ customer })}
-          />
-        </FilterBar>
+        <>
+          <DateRangeFilter labels={["Shipped from", "To"]} range={range} onChange={setSearch} />
+          <CustomerFilter {...field("customer")} />
+        </>
       }
       summary={
         <QueryView atom={atom} loading={null}>
@@ -145,15 +127,13 @@ function OnTimeShippingPage() {
             <OnTimeShare
               onTime={rows.filter((l) => l.result === "on_time").length}
               counted={rows.length}
-              carriedOver={rows.filter((l) => carriedOver(l, from)).length}
-              from={from}
-              to={to}
+              carriedOver={rows.filter((l) => carriedOver(l, range.from)).length}
+              {...range}
               {...(rows.length > 0 ? { ahead: "Listed below is what is late now." } : {})}
             />
           )}
         </QueryView>
       }
-      empty="Nothing shipped on these dates, and nothing is late."
     />
   );
 }

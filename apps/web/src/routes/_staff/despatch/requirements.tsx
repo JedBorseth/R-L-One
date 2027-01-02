@@ -15,6 +15,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { columnIf } from "@/components/data-table/column-if";
 import { ListHead } from "@/components/data-table/frozen";
 import { CustomerFilter, DaysFilter } from "@/components/despatch/bols-search";
+import { DeliverToCell } from "@/components/despatch/deliver-to";
 import {
   callOffText,
   deliverToLabel,
@@ -306,7 +307,13 @@ function DeliveryRequirementsPage() {
       cell: (l) => <CustomerLink code={l.customerCode} />,
     },
     { ...words("Customer", (l) => l.customerName, "min-w-24"), className: "w-1/6" },
-    { ...words("Deliver to", deliverToLabel, "min-w-32"), priority: 2, className: "w-1/6" },
+    {
+      header: "Deliver to",
+      priority: 2,
+      className: "w-1/6",
+      sort: deliverToLabel,
+      cell: (l) => <DeliverToCell line={l} />,
+    },
     {
       header: "Post code",
       priority: 3,

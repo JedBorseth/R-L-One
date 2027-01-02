@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
 import type { ReactNode } from "react";
 import { ReportWarning } from "@/components/report/valuation-notes";
 import { useAccess } from "@/lib/access";
@@ -11,33 +12,28 @@ import { companySettingsAtom, incomeAccountsAtom } from "@/rpc/invoices";
 export type SetupGap = "gst" | "postcode" | "howToPay" | "incomeAccounts" | "calendar";
 
 const link = "font-medium underline underline-offset-2";
+const gap = (to: "/setup/company" | "/finance/calendar", name: string, missing: string) => (
+  <>
+    <Link to={to} className={link}>
+      {name}
+    </Link>
+    {`: ${missing}`}
+  </>
+);
 
 /** What each one missing means, and where it is set. */
 const gapText: Record<SetupGap, ReactNode> = {
-  gst: (
-    <>
-      <Link to="/setup/company" className={link}>
-        GST number
-      </Link>
-      : invoices print without it, and customers need it to claim the tax back.
-    </>
+  gst: gap(
+    "/setup/company",
+    "GST number",
+    "invoices print without it, and customers need it to claim the tax back.",
   ),
-  postcode: (
-    <>
-      <Link to="/setup/company" className={link}>
-        Our postal code
-      </Link>
-      : the address customers send payment to prints without it. An Admin sets it.
-    </>
+  postcode: gap(
+    "/setup/company",
+    "Our postal code",
+    "the address customers send payment to prints without it. An Admin sets it.",
   ),
-  howToPay: (
-    <>
-      <Link to="/setup/company" className={link}>
-        How to pay
-      </Link>
-      : invoices don't say how. An Admin sets it.
-    </>
-  ),
+  howToPay: gap("/setup/company", "How to pay", "invoices don't say how. An Admin sets it."),
   incomeAccounts: (
     <>
       <Link to="/setup/codes" search={{ kind: "income_account" }} className={link}>
@@ -46,22 +42,22 @@ const gapText: Record<SetupGap, ReactNode> = {
       : invoice lines and the export file have no account to key them to.
     </>
   ),
-  calendar: (
-    <>
-      <Link to="/finance/calendar" className={link}>
-        Accounting periods
-      </Link>
-      : invoices are issued without a period, and there is no month-end checklist.
-    </>
+  calendar: gap(
+    "/finance/calendar",
+    "Accounting periods",
+    "invoices are issued without a period, and there is no month-end checklist.",
   ),
 };
 
 /** The number customers claim GST and HST with, under any of its names. */
 const isGst = (name: string) => /\b(GST|HST)\b/i.test(name);
 
+const useLoaded = <A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>) =>
+  AsyncResult.getOrElse(useAtomValue(atom), () => null);
+
 /**
- * Accounting setup that is still empty, of the kinds asked for (`show`), with a link to where each
- * is set. Nothing while it loads, when it is all there, or for staff who don't invoice.
+ * Accounting setup that is still empty, of the kinds in `show`. Nothing while it loads or for
+ * staff who don't invoice.
  */
 export function SetupGaps({
   show,
@@ -74,21 +70,12 @@ export function SetupGaps({
   const { canCall, can } = useAccess();
   const invoicing = can("invoicing.edit");
   const wants = (gap: SetupGap) => invoicing && show.includes(gap);
-  const company = AsyncResult.getOrElse(
-    useAtomValue(
-      queryIf(wants("gst") || wants("postcode") || wants("howToPay"), () => companySettingsAtom),
-    ),
-    () => null,
+  const company = useLoaded(
+    queryIf(wants("gst") || wants("postcode") || wants("howToPay"), () => companySettingsAtom),
   );
-  const accounts = AsyncResult.getOrElse(
-    useAtomValue(queryIf(wants("incomeAccounts"), () => incomeAccountsAtom)),
-    () => null,
-  );
-  const calendar = AsyncResult.getOrElse(
-    useAtomValue(
-      queryIf(wants("calendar") && canCall("getAccountingCalendar"), () => accountingCalendarAtom),
-    ),
-    () => null,
+  const accounts = useLoaded(queryIf(wants("incomeAccounts"), () => incomeAccountsAtom));
+  const calendar = useLoaded(
+    queryIf(wants("calendar") && canCall("getAccountingCalendar"), () => accountingCalendarAtom),
   );
   const missing: Record<SetupGap, boolean> = {
     gst: !gstPrinted && company !== null && !company.taxRegistrations.some((r) => isGst(r.name)),

@@ -1,18 +1,15 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { Driver, Truck } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogHead } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
-import { Refusal } from "@/components/refusal";
+import { useListed } from "@/components/setup/use-listed";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { changedFields } from "@/lib/changed-fields";
-import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import { driversAtom, saveDriverMutation, saveTruckMutation, transportKey } from "@/rpc/transport";
+import { ChoiceBox, FormFrame, NumberBox, TextareaBox, TextBox, TickBox } from "./form-parts";
 
 const CODE = Schema.String.check(
   Schema.isPattern(/^[A-Za-z0-9 _./-]{1,20}$/, { message: "Up to 20 letters or digits" }),
@@ -21,10 +18,24 @@ const NAME = Schema.String.check(
   Schema.makeFilter((s: string) => s.trim() !== "", { message: "Enter a name" }),
 );
 
-/** `new` to add one, or the record to change. */
-export type SetupTarget<T> = { readonly kind: "new" } | { readonly kind: "edit"; readonly row: T };
+interface DialogProps<T> {
+  /** What it is open on: the record to change, or null for a new one. */
+  readonly on: { readonly row: T | null } | null;
+  readonly onOpenChange: (open: boolean) => void;
+}
 
-// Drivers ----------------------------------------------------------------------------------
+interface FieldsProps<T> {
+  readonly row: T | null;
+  readonly onDone: () => void;
+}
+
+const upperCase = (typed: string) => typed.toUpperCase();
+
+/** What is saved: all of a new one's `fields`, and only what was changed of another's. */
+const savedFields = <T extends object>(code: string, fields: T, row: Partial<T> | null) => ({
+  code: code.trim().toUpperCase(),
+  ...(row === null ? { create: true, ...fields } : changedFields(fields, row)),
+});
 
 const DriverForm = Schema.Struct({
   code: CODE,
@@ -37,37 +48,22 @@ const DriverForm = Schema.Struct({
   ),
 });
 
-export function DriverDialog({
-  target,
-  onOpenChange,
-}: {
-  readonly target: SetupTarget<Driver> | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
+export function DriverDialog({ on, onOpenChange }: DialogProps<Driver>) {
+  const row = on?.row ?? null;
   return (
-    <Dialog open={target !== null} onOpenChange={onOpenChange}>
+    <Dialog open={on !== null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHead
-          title={target?.kind === "edit" ? `Edit driver ${target.row.code}` : "New driver"}
-        >
+        <DialogHead title={row ? `Edit driver ${row.code}` : "New driver"}>
           A driver signs in to driver mode with their work email.
         </DialogHead>
-        {target && <DriverFields target={target} onDone={() => onOpenChange(false)} />}
+        {on && <DriverFields row={row} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function DriverFields({
-  target,
-  onDone,
-}: {
-  readonly target: SetupTarget<Driver>;
-  readonly onDone: () => void;
-}) {
-  const save = useAtomSet(saveDriverMutation, { mode: "promiseExit" });
-  const [error, setError] = useState<string | null>(null);
-  const row = target.kind === "edit" ? target.row : null;
+function DriverFields({ row, onDone }: FieldsProps<Driver>) {
+  const save = useSave(saveDriverMutation, [transportKey]);
   const form = useAppForm({
     defaultValues: {
       code: row?.code ?? "",
@@ -77,184 +73,118 @@ function DriverFields({
     },
     validators: { onChange: Schema.toStandardSchemaV1(DriverForm) },
     onSubmit: async ({ value }) => {
-      setError(null);
       const fields = {
         name: value.name.trim(),
         mobile: value.mobile.trim(),
         email: value.email.trim() === "" ? null : value.email.trim().toLowerCase(),
       };
-      const exit = await save({
-        payload: {
-          code: value.code.trim().toUpperCase(),
-          ...(row === null ? { create: true, ...fields } : changedFields(fields, row)),
-        },
-        reactivityKeys: [transportKey],
-      });
-      if (Exit.isSuccess(exit)) {
-        toast.success(`Driver ${exit.value.name} saved`);
-        onDone();
-      } else {
-        setError(describeExit(exit));
-      }
+      const done = await save.run(savedFields(value.code, fields, row));
+      if (!done) return;
+      toast.success(`Driver ${done.value.name} saved`);
+      onDone();
     },
   });
   useDirtyDialog(useFormDirty(form));
   return (
-    <form noValidate className="grid gap-4" onSubmit={submits(() => form.handleSubmit())}>
+    <FormFrame
+      noValidate
+      className="grid gap-4"
+      form={form}
+      error={save.error}
+      plain
+      onCancel={onDone}
+      save="Save"
+    >
       <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
-        <form.AppField name="code">
-          {(f) => (
-            <f.TextField label="Code" disabled={row !== null} transform={(v) => v.toUpperCase()} />
-          )}
-        </form.AppField>
-        <form.AppField name="name">{(f) => <f.TextField label="Name" />}</form.AppField>
+        <TextBox of={form} name="code" label="Code" disabled={row !== null} transform={upperCase} />
+        <TextBox of={form} name="name" label="Name" />
       </div>
-      <form.AppField name="mobile">
-        {(f) => <f.TextField label="Mobile" type="tel" />}
-      </form.AppField>
-      <form.AppField name="email">
-        {(f) => (
-          <f.TextField
-            label="Work email"
-            type="email"
-            placeholder="name@rlpackaging.ca"
-            description="Signing in with it opens driver mode on their own trips."
-          />
-        )}
-      </form.AppField>
-      <Refusal message={error} plain />
-      <DialogButtons onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>Save</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+      <TextBox of={form} name="mobile" label="Mobile" type="tel" />
+      <TextBox
+        of={form}
+        name="email"
+        label="Work email"
+        type="email"
+        placeholder="name@rlpackaging.ca"
+        description="Signing in with it opens driver mode on their own trips."
+      />
+    </FormFrame>
   );
 }
 
-// Trucks -----------------------------------------------------------------------------------
-
 const NO_DRIVER = "__none";
+
+/** A number that `isRight`, or the message; one left empty is right only when it is `optional`. */
+const number = (message: string, isRight: (n: number) => boolean, optional = false) =>
+  Schema.UndefinedOr(Schema.Number).check(
+    Schema.makeFilter((n) => ((n === undefined ? optional : isRight(n)) ? undefined : message)),
+  );
+const wholeBetween = (min: number, max: number) => (n: number) =>
+  Number.isInteger(n) && n >= min && n <= max;
+const palletSide = number("Inches, 1 to 200", wholeBetween(1, 200), true);
 
 const TruckForm = Schema.Struct({
   code: CODE,
   name: NAME,
-  floorSpots: Schema.UndefinedOr(Schema.Number).check(
-    Schema.makeFilter((n) =>
-      n !== undefined && Number.isInteger(n) && n >= 1 && n <= 60
-        ? undefined
-        : "A whole number of pallet spots, 1 to 60",
-    ),
-  ),
-  maxWeightLb: Schema.UndefinedOr(Schema.Number).check(
-    Schema.makeFilter((n) =>
-      n !== undefined && n > 0 ? undefined : "The most it may carry, in lb",
-    ),
-  ),
+  floorSpots: number("A whole number of pallet spots, 1 to 60", wholeBetween(1, 60)),
+  maxWeightLb: number("The most it may carry, in lb", (n) => n > 0),
   usualDriverCode: Schema.String,
   notes: Schema.String,
   registration: Schema.String.check(Schema.isMaxLength(20)),
   vehicleType: Schema.String.check(Schema.isMaxLength(40)),
-  heightFt: optionalBetween(1, 20, "Height in feet, 1 to 20"),
-  grossWeightLb: Schema.UndefinedOr(Schema.Number).check(
-    Schema.makeFilter((n) => (n === undefined || n > 0 ? undefined : "Gross weight in lb")),
-  ),
+  heightFt: number("Height in feet, 1 to 20", (n) => n >= 1 && n <= 20, true),
+  grossWeightLb: number("Gross weight in lb", (n) => n > 0, true),
   tailLift: Schema.Boolean,
   rearLoading: Schema.Boolean,
   shortVehicle: Schema.Boolean,
-  palletLengthIn: optionalBetween(1, 200, "Inches, 1 to 200", true),
-  palletWidthIn: optionalBetween(1, 200, "Inches, 1 to 200", true),
-  palletHeightIn: optionalBetween(1, 200, "Inches, 1 to 200", true),
-  stackHigh: Schema.UndefinedOr(Schema.Number).check(
-    Schema.makeFilter((n) =>
-      n !== undefined && Number.isInteger(n) && n >= 1 && n <= 4 ? undefined : "1 to 4 high",
-    ),
-  ),
+  palletLengthIn: palletSide,
+  palletWidthIn: palletSide,
+  palletHeightIn: palletSide,
+  stackHigh: number("1 to 4 high", wholeBetween(1, 4)),
 });
 
-/** An optional number between `min` and `max` (whole when `whole`). */
-function optionalBetween(min: number, max: number, message: string, whole = false) {
-  return Schema.UndefinedOr(Schema.Number).check(
-    Schema.makeFilter((n) =>
-      n === undefined || (n >= min && n <= max && (!whole || Number.isInteger(n)))
-        ? undefined
-        : message,
-    ),
-  );
-}
-
-export function TruckDialog({
-  target,
-  onOpenChange,
-}: {
-  readonly target: SetupTarget<Truck> | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
+export function TruckDialog({ on, onOpenChange }: DialogProps<Truck>) {
+  const row = on?.row ?? null;
   return (
-    <Dialog open={target !== null} onOpenChange={onOpenChange}>
+    <Dialog open={on !== null} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-        <DialogHead title={target?.kind === "edit" ? `Edit truck ${target.row.code}` : "New truck"}>
+        <DialogHead title={row ? `Edit truck ${row.code}` : "New truck"}>
           Trips are loaded up to its floor spots and weight, and start with its usual driver.
         </DialogHead>
-        {target && <TruckFields target={target} onDone={() => onOpenChange(false)} />}
+        {on && <TruckFields row={row} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function TruckFields({
-  target,
-  onDone,
-}: {
-  readonly target: SetupTarget<Truck>;
-  readonly onDone: () => void;
-}) {
-  const save = useAtomSet(saveTruckMutation, { mode: "promiseExit" });
-  const drivers = AsyncResult.getOrElse(useAtomValue(driversAtom(false)), () => []);
-  const [error, setError] = useState<string | null>(null);
-  const row = target.kind === "edit" ? target.row : null;
+function TruckFields({ row, onDone }: FieldsProps<Truck>) {
+  const save = useSave(saveTruckMutation, [transportKey]);
+  const drivers = useListed(driversAtom(false));
+  const defaultValues: typeof TruckForm.Type = {
+    code: row?.code ?? "",
+    name: row?.name ?? "",
+    floorSpots: row?.floorSpots,
+    maxWeightLb: row?.maxWeightLb,
+    usualDriverCode: row?.usualDriverCode ?? NO_DRIVER,
+    notes: row?.notes ?? "",
+    registration: row?.registration ?? "",
+    vehicleType: row?.vehicleType ?? "",
+    heightFt: row?.heightFt ?? undefined,
+    grossWeightLb: row?.grossWeightLb ?? undefined,
+    tailLift: row?.tailLift ?? false,
+    rearLoading: row?.rearLoading ?? false,
+    shortVehicle: row?.shortVehicle ?? false,
+    palletLengthIn: row?.palletLengthIn ?? undefined,
+    palletWidthIn: row?.palletWidthIn ?? undefined,
+    palletHeightIn: row?.palletHeightIn ?? undefined,
+    stackHigh: row?.stackHigh ?? 1,
+  };
   const form = useAppForm({
-    defaultValues: {
-      code: row?.code ?? "",
-      name: row?.name ?? "",
-      floorSpots: row?.floorSpots as number | undefined,
-      maxWeightLb: row?.maxWeightLb as number | undefined,
-      usualDriverCode: row?.usualDriverCode ?? NO_DRIVER,
-      notes: row?.notes ?? "",
-      registration: row?.registration ?? "",
-      vehicleType: row?.vehicleType ?? "",
-      heightFt: row?.heightFt ?? undefined,
-      grossWeightLb: row?.grossWeightLb ?? undefined,
-      tailLift: row?.tailLift ?? false,
-      rearLoading: row?.rearLoading ?? false,
-      shortVehicle: row?.shortVehicle ?? false,
-      palletLengthIn: row?.palletLengthIn ?? undefined,
-      palletWidthIn: row?.palletWidthIn ?? undefined,
-      palletHeightIn: row?.palletHeightIn ?? undefined,
-      stackHigh: (row?.stackHigh ?? 1) as number | undefined,
-    } as {
-      code: string;
-      name: string;
-      floorSpots: number | undefined;
-      maxWeightLb: number | undefined;
-      usualDriverCode: string;
-      notes: string;
-      registration: string;
-      vehicleType: string;
-      heightFt: number | undefined;
-      grossWeightLb: number | undefined;
-      tailLift: boolean;
-      rearLoading: boolean;
-      shortVehicle: boolean;
-      palletLengthIn: number | undefined;
-      palletWidthIn: number | undefined;
-      palletHeightIn: number | undefined;
-      stackHigh: number | undefined;
-    },
+    defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(TruckForm) },
-    onSubmit: async ({ value }) => {
-      setError(null);
+    onSubmit: async ({ value: { code, ...value } }) => {
       const fields = {
+        ...value,
         name: value.name.trim(),
         floorSpots: value.floorSpots ?? 0,
         maxWeightLb: value.maxWeightLb ?? 0,
@@ -264,27 +194,15 @@ function TruckFields({
         vehicleType: value.vehicleType.trim(),
         heightFt: value.heightFt ?? null,
         grossWeightLb: value.grossWeightLb ?? null,
-        tailLift: value.tailLift,
-        rearLoading: value.rearLoading,
-        shortVehicle: value.shortVehicle,
         palletLengthIn: value.palletLengthIn ?? null,
         palletWidthIn: value.palletWidthIn ?? null,
         palletHeightIn: value.palletHeightIn ?? null,
         stackHigh: value.stackHigh ?? 1,
       };
-      const exit = await save({
-        payload: {
-          code: value.code.trim().toUpperCase(),
-          ...(row === null ? { create: true, ...fields } : changedFields(fields, row)),
-        },
-        reactivityKeys: [transportKey],
-      });
-      if (Exit.isSuccess(exit)) {
-        toast.success(`Truck ${exit.value.name} saved`);
-        onDone();
-      } else {
-        setError(describeExit(exit));
-      }
+      const done = await save.run(savedFields(code, fields, row));
+      if (!done) return;
+      toast.success(`Truck ${done.value.name} saved`);
+      onDone();
     },
   });
   useDirtyDialog(useFormDirty(form));
@@ -295,62 +213,51 @@ function TruckFields({
       ? [{ value: row.usualDriverCode, label: row.usualDriverName ?? row.usualDriverCode }]
       : []),
   ];
+  const inches = { reads: "size", min: 1, step: "1" } as const;
   return (
-    <form noValidate className="grid gap-4" onSubmit={submits(() => form.handleSubmit())}>
+    <FormFrame
+      noValidate
+      className="grid gap-4"
+      form={form}
+      error={save.error}
+      plain
+      onCancel={onDone}
+      save="Save"
+    >
       <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
-        <form.AppField name="code">
-          {(f) => (
-            <f.TextField label="Code" disabled={row !== null} transform={(v) => v.toUpperCase()} />
-          )}
-        </form.AppField>
-        <form.AppField name="name">
-          {(f) => <f.TextField label="Name" placeholder="24 ft straight truck" />}
-        </form.AppField>
+        <TextBox of={form} name="code" label="Code" disabled={row !== null} transform={upperCase} />
+        <TextBox of={form} name="name" label="Name" placeholder="24 ft straight truck" />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <form.AppField name="floorSpots">
-          {(f) => (
-            <f.NumberField
-              label="Floor spots"
-              min={1}
-              step="1"
-              description="Pallets on the floor"
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="maxWeightLb">
-          {(f) => <f.NumberField label="Maximum weight (lb)" min={0} step="100" />}
-        </form.AppField>
+        <NumberBox
+          of={form}
+          name="floorSpots"
+          label="Floor spots"
+          min={1}
+          step="1"
+          description="Pallets on the floor"
+        />
+        <NumberBox of={form} name="maxWeightLb" label="Maximum weight (lb)" min={0} step="100" />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <form.AppField name="registration">
-          {(f) => <f.TextField label="Registration" transform={(v) => v.toUpperCase()} />}
-        </form.AppField>
-        <form.AppField name="vehicleType">
-          {(f) => <f.TextField label="Vehicle type" placeholder="Straight truck" />}
-        </form.AppField>
-        <form.AppField name="heightFt">
-          {(f) => <f.NumberField label="Vehicle height (ft)" min={1} step="0.5" />}
-        </form.AppField>
-        <form.AppField name="grossWeightLb">
-          {(f) => <f.NumberField label="Maximum gross weight (lb)" min={0} step="100" />}
-        </form.AppField>
+        <TextBox of={form} name="registration" label="Registration" transform={upperCase} />
+        <TextBox of={form} name="vehicleType" label="Vehicle type" placeholder="Straight truck" />
+        <NumberBox of={form} name="heightFt" label="Vehicle height (ft)" min={1} step="0.5" />
+        <NumberBox
+          of={form}
+          name="grossWeightLb"
+          label="Maximum gross weight (lb)"
+          min={0}
+          step="100"
+        />
       </div>
       <fieldset className="grid gap-2">
         <legend className="mb-2 text-sm font-medium">Pallet configuration</legend>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <form.AppField name="palletLengthIn">
-            {(f) => <f.NumberField reads="size" label="Length (in)" min={1} step="1" />}
-          </form.AppField>
-          <form.AppField name="palletWidthIn">
-            {(f) => <f.NumberField reads="size" label="Width (in)" min={1} step="1" />}
-          </form.AppField>
-          <form.AppField name="palletHeightIn">
-            {(f) => <f.NumberField reads="size" label="Height (in)" min={1} step="1" />}
-          </form.AppField>
-          <form.AppField name="stackHigh">
-            {(f) => <f.NumberField label="Stacked high" min={1} max={4} step="1" />}
-          </form.AppField>
+          <NumberBox of={form} name="palletLengthIn" label="Length (in)" {...inches} />
+          <NumberBox of={form} name="palletWidthIn" label="Width (in)" {...inches} />
+          <NumberBox of={form} name="palletHeightIn" label="Height (in)" {...inches} />
+          <NumberBox of={form} name="stackHigh" label="Stacked high" min={1} max={4} step="1" />
         </div>
         <form.Subscribe selector={(state) => [state.values.floorSpots, state.values.stackHigh]}>
           {([spots, high]) => (
@@ -364,36 +271,18 @@ function TruckFields({
       </fieldset>
       <fieldset className="grid gap-2">
         <legend className="mb-2 text-sm font-medium">Delivery restrictions it meets</legend>
-        <form.AppField name="tailLift">
-          {(f) => <f.CheckboxField label="Tail lift" />}
-        </form.AppField>
-        <form.AppField name="shortVehicle">
-          {(f) => <f.CheckboxField label="Short vehicle" />}
-        </form.AppField>
-        <form.AppField name="rearLoading">
-          {(f) => <f.CheckboxField label="Rear loading" />}
-        </form.AppField>
+        <TickBox of={form} name="tailLift" label="Tail lift" />
+        <TickBox of={form} name="shortVehicle" label="Short vehicle" />
+        <TickBox of={form} name="rearLoading" label="Rear loading" />
       </fieldset>
-      <form.AppField name="usualDriverCode">
-        {(f) => (
-          <f.SelectField
-            label="Usual driver"
-            options={driverOptions}
-            description="New trips on this truck start with this driver."
-          />
-        )}
-      </form.AppField>
-      <form.AppField name="notes">
-        {(f) => <f.TextareaField label="Notes" rows={2} />}
-      </form.AppField>
-      <Refusal message={error} plain />
-      <DialogButtons onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>Save</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+      <ChoiceBox
+        of={form}
+        name="usualDriverCode"
+        label="Usual driver"
+        options={driverOptions}
+        description="New trips on this truck start with this driver."
+      />
+      <TextareaBox of={form} name="notes" label="Notes" rows={2} />
+    </FormFrame>
   );
 }
-
-// Trip timings -----------------------------------------------------------------------------

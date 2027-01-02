@@ -26,6 +26,7 @@ import { columnsOf } from "../customers/sqlHelpers.ts";
 import { buyingRates, supplierCurrency } from "../purchasing/buyingRate.ts";
 import { countOf, orderNotes } from "../purchasing/orderNotes.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
@@ -281,14 +282,17 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
         `.pipe(readRolls);
 
     const jobDemand = Effect.fn("RollStockRepo.jobDemand")(function* () {
-      const all = yield* grades();
-      const { byJob } = yield* rollHoldsByJob(sql);
-      return jobDemandOf(yield* rollDemandJobs(sql), all, byJob);
+      const [all, { byJob }, jobs] = yield* atOnce([
+        grades(),
+        rollHoldsByJob(sql),
+        rollDemandJobs(sql),
+      ]);
+      return jobDemandOf(jobs, all, byJob);
     });
 
     /** Every grade and width with stock, a roll part, a setup width or demand. */
     const widthFigures = Effect.fn("RollStockRepo.widthFigures")(function* () {
-      const [all, parts, rolls, held, jobs] = yield* Effect.all([
+      const [all, parts, rolls, held, jobs] = yield* atOnce([
         grades(),
         rollParts(),
         rollsOnHand(),
@@ -399,12 +403,12 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
       readonly supplierCode?: string;
       readonly showCosts: boolean;
     }) {
-      const [{ all, entries }, suppliers] = yield* Effect.all([
+      const [{ all, entries }, suppliers, rates] = yield* atOnce([
         widthFigures(),
         ruleRows(input.supplierCode),
+        buyingRates(sql),
       ]);
       const byKey = new Map(entries.map((a) => [keyOf(a.grade, a.widthIn), a]));
-      const rates = yield* buyingRates(sql);
       return suppliers.map((s) => {
         const widths = all
           .filter((g) => g.active && g.supplierCode === s.supplierCode)

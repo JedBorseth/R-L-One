@@ -10,62 +10,53 @@ import {
 import { formatPlace, qty } from "@/lib/format";
 import { boardSizeOf, countWord } from "@/lib/units";
 
-/**
- * A trip's stops in driving order. React-free, so the trip PDFs (components/trips/pdf/) take
- * it without the dialogs and RPC calls of collection-stop.tsx, which re-exports it.
- */
+// React-free: the trip PDFs (components/trips/pdf/) take it too.
 
-/** A delivery stop or a collection stop, in the trip's order. */
 export type TripRow =
   | { readonly kind: "stop"; readonly stop: Trip["stops"][number] }
   | { readonly kind: "pickup"; readonly pickup: TripPickup };
 
-/**
- * The BOLs of a trip's stops in driving order, to print together. A cancelled one, which came back
- * from this trip, never prints (`printableBols`), so it is not counted either.
- */
+/** A trip's BOLs in driving order, to print together. A cancelled one never prints (`printableBols`). */
 export const stopBols = (stops: Trip["stops"]): ReadonlyArray<number> =>
   stops
     .filter((s) => s.cancelled !== true)
     .sort((a, b) => a.seq - b.seq)
     .map((s) => s.despatchNo);
 
+export const counted = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
 /** "1,840 lb", or "1,840 lb (estimated)" when no scale or shipper gave it. */
-export const weightText = (weightLb: number, estimated: boolean) =>
-  `${qty(weightLb)} lb${estimated ? " (estimated)" : ""}`;
+export const weightText = (weightLb: number | null, estimated: boolean) =>
+  weightLb === null ? "weight unknown" : `${qty(weightLb)} lb${estimated ? " (estimated)" : ""}`;
+
+/** No stop, planned line or pick-up on it: nothing to print. */
+export const isBare = (trip: Trip) =>
+  trip.stops.length === 0 && trip.lines.length === 0 && trip.pickups.length === 0;
 
 type Weighed = Pick<
   Trip,
   "weightLb" | "weightEstimated" | "stopsWithoutWeight" | "linesWithoutWeight"
 >;
 
-/**
- * "2 stops and 1 line" of a trip whose weight nobody knows, or null when it is all known. The
- * trip's weight leaves them out, so it is only the least the load can weigh.
- */
+/** "2 stops and 1 line" that nobody knows the weight of: the trip's weight leaves them out. */
 export const unweighedText = (
   trip: Pick<Weighed, "stopsWithoutWeight" | "linesWithoutWeight">,
 ): string | null => {
-  const count = (n: number, noun: string) => (n === 0 ? [] : [`${n} ${noun}${n === 1 ? "" : "s"}`]);
   const parts = [
-    ...count(trip.stopsWithoutWeight, "stop"),
-    ...count(trip.linesWithoutWeight, "line"),
-  ];
+    trip.stopsWithoutWeight > 0 && counted(trip.stopsWithoutWeight, "stop"),
+    trip.linesWithoutWeight > 0 && counted(trip.linesWithoutWeight, "line"),
+  ].filter(Boolean);
   return parts.length === 0 ? null : parts.join(" and ");
 };
 
 /** `weightText` of a whole trip: "at least 1,840 lb, weight unknown for 2 stops". */
 export const tripWeightText = (trip: Weighed) => {
   const unknown = unweighedText(trip);
-  return unknown === null
-    ? weightText(trip.weightLb, trip.weightEstimated)
-    : `at least ${weightText(trip.weightLb, trip.weightEstimated)}, weight unknown for ${unknown}`;
+  const known = weightText(trip.weightLb, trip.weightEstimated);
+  return unknown === null ? known : `at least ${known}, weight unknown for ${unknown}`;
 };
 
-/**
- * What a collection line picks up, as the driver and the supplier's dock say it: board by its
- * sheet size in inches, not the sixteenths in its part number; anything else by its part number.
- */
+/** What is picked up, as the dock says it: board by its sheet size in inches, else its part number. */
 export const pickupItemText = (line: { readonly partNo: string | null | undefined }): string =>
   boardSizeOf(line.partNo) ?? line.partNo ?? "";
 
@@ -88,15 +79,14 @@ export const freeSpaces = (trip: Pick<Trip, "spotsUsed" | "floorSpots" | "stackH
 
 /** The trip's delivery and collection stops in driving order. */
 export const tripRows = (trip: Trip): ReadonlyArray<TripRow> => {
-  const rows: Array<TripRow> = [];
   const placed = (n: number) =>
-    trip.pickups.filter((p) => Math.min(p.afterStops, trip.stops.length) === n);
-  for (const pickup of placed(0)) rows.push({ kind: "pickup", pickup });
-  trip.stops.forEach((stop, i) => {
-    rows.push({ kind: "stop", stop });
-    for (const pickup of placed(i + 1)) rows.push({ kind: "pickup", pickup });
-  });
-  return rows;
+    trip.pickups
+      .filter((p) => Math.min(p.afterStops, trip.stops.length) === n)
+      .map((pickup) => ({ kind: "pickup" as const, pickup }));
+  return [
+    ...placed(0),
+    ...trip.stops.flatMap((stop, i) => [{ kind: "stop" as const, stop }, ...placed(i + 1)]),
+  ];
 };
 
 /** Where Google Maps should go: the stop's pin, else its address. */

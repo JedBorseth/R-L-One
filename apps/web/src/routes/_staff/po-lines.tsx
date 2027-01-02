@@ -4,42 +4,35 @@ import { purchaseOrderCategories, purchaseOrderTypes } from "@rl-one/domain/lite
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, DownloadIcon, Loader2Icon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { SupplierFilter } from "@/components/account-filter";
 import { EmptyMessage } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { MoreRowsToCome } from "@/components/data-table/growing";
 import { DataTableLoadMore } from "@/components/data-table/infinite";
-import {
-  CheckboxFilter,
-  DateFilter,
-  FilterBar,
-  SearchFilter,
-  SelectFilter,
-} from "@/components/filters";
-import {
-  CustomerLink,
-  JobLink,
-  OrderLink,
-  PartLink,
-  PurchaseOrderLink,
-  SpecLink,
-} from "@/components/links";
+import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
+import { CustomerLink, PartLink, SpecLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
-import { PeriodFilter } from "@/components/period-filter";
 import { SupplierCell } from "@/components/purchasing/cells";
+import { DateRangeFilter } from "@/components/purchasing/date-range-filter";
 import { AcknowledgedToggle, ExpectedValueInput } from "@/components/purchasing/order-book";
 import { OrderBookTabs } from "@/components/purchasing/order-book-tabs";
+import {
+  customerPoColumn,
+  jobColumn,
+  poLineColumn,
+  salesOrderColumn,
+} from "@/components/purchasing/po-line-columns";
 import { hasNoPrice, NO_PRICE } from "@/components/purchasing/po-meta";
 import { LoadingRows } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { type RateFor, useCadRates } from "@/lib/cad-rates";
-import { cents, downloadCsv, toCsv } from "@/lib/csv";
+import { type CsvColumn, cents, csvOf, downloadCsv } from "@/lib/csv";
 import { describeCause } from "@/lib/errors";
 import { date, label, money, price, qty, rowsSoFar } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
@@ -54,27 +47,24 @@ const orderBookPaging = {
   rowKey: (line: PurchaseOrderBookLine) => line.id,
 };
 
-const poLinesSearch = searchParams({
-  supplier: string,
-  buyer: string,
-  type: literal(purchaseOrderTypes),
-  /** OrderlineBOX's order range: raw material, out work, bought in, sundries. */
-  category: literal(purchaseOrderCategories),
-  orderedFrom: day,
-  orderedTo: day,
-  /** Outstanding only is the default; `all: true` lifts it. */
-  all: boolean,
-  dueFrom: day,
-  dueTo: day,
-  job: string,
-  /** Only lines the supplier has not acknowledged. */
-  unacked: boolean,
-  /** Due date is the default order. */
-  sort: literal(["ordered"] as const),
-});
-
 export const Route = createFileRoute("/_staff/po-lines")({
-  validateSearch: poLinesSearch,
+  validateSearch: searchParams({
+    supplier: string,
+    buyer: string,
+    type: literal(purchaseOrderTypes),
+    /** OrderlineBOX's order range: raw material, out work, bought in, sundries. */
+    category: literal(purchaseOrderCategories),
+    orderedFrom: day,
+    orderedTo: day,
+    /** Outstanding only is the default; `all: true` lifts it. */
+    all: boolean,
+    dueFrom: day,
+    dueTo: day,
+    job: string,
+    unacked: boolean,
+    /** Due date is the default order. */
+    sort: literal(["ordered"] as const),
+  }),
   component: PoLinesPage,
 });
 
@@ -84,15 +74,7 @@ export const Route = createFileRoute("/_staff/po-lines")({
  * invoiced is the first to go.
  */
 const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
-  {
-    header: "PO / line",
-    cell: (l) => (
-      <PurchaseOrderLink poNo={l.poNo}>
-        {l.poNo}/{l.lineNo}
-      </PurchaseOrderLink>
-    ),
-    sort: (l) => `${l.poNo}/${l.lineNo}`,
-  },
+  poLineColumn,
   {
     header: "Supplier",
     cell: (l) => <SupplierCell code={l.supplierCode} name={l.supplierName} />,
@@ -130,26 +112,8 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
       l.specNo === null ? "—" : <SpecLink specNo={l.specNo} versionNo={l.specVersionNo} />,
     sort: (l) => l.specNo,
   },
-  {
-    header: "Sales order",
-    priority: 2,
-    cell: (l) =>
-      l.linkedOrderNo === null ? (
-        "—"
-      ) : (
-        <OrderLink orderNo={l.linkedOrderNo}>
-          {l.linkedOrderNo}
-          {l.linkedOrderLineNo === null ? "" : `/${l.linkedOrderLineNo}`}
-        </OrderLink>
-      ),
-    sort: (l) => l.linkedOrderNo,
-  },
-  {
-    header: "Customer PO",
-    priority: 3,
-    cell: (l) => <OneLine text={l.customerPo} className="max-w-32" />,
-    sort: (l) => l.customerPo,
-  },
+  { ...salesOrderColumn, priority: 2 },
+  { ...customerPoColumn, priority: 3 },
   { header: "Ordered", priority: 2, cell: (l) => date(l.orderDate), sort: (l) => l.orderDate },
   { header: "Due", cell: (l) => date(l.dueOn), sort: (l) => l.dueOn },
   { header: "Qty", cell: (l) => qty(l.quantity), numeric: true, sort: (l) => l.quantity },
@@ -166,19 +130,8 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     numeric: true,
     sort: (l) => l.outstandingQty,
   },
-  {
-    header: "Job",
-    priority: 2,
-    cell: (l) => (l.worksOrderNo ? <JobLink woNo={l.worksOrderNo} /> : "—"),
-    sort: (l) => l.worksOrderNo,
-  },
+  { ...jobColumn, priority: 2 },
 ];
-
-const statusColumn: Column<PurchaseOrderBookLine> = {
-  header: "Status",
-  cell: (l) => <StatusBadge kind="purchaseOrderLine" status={l.status} />,
-  sort: (l) => l.status,
-};
 
 /** What a line's price is for: "/ MSF" (board), "/ ton" (rolls), else its unit ("/ each"). */
 const priceBasisText = (l: PurchaseOrderBookLine) =>
@@ -199,99 +152,100 @@ const worth = <T,>(
   quantity = line.quantity,
 ) => (hasNoPrice(line) && value === 0 && quantity > 0 ? NO_PRICE : show(value));
 
+const amountColumn = (
+  header: string,
+  hint: string,
+  amount: (l: PurchaseOrderBookLine) => number | null,
+  cell: (l: PurchaseOrderBookLine) => ReactNode,
+): Column<PurchaseOrderBookLine> => ({
+  header,
+  hint,
+  cell,
+  sort: amount,
+  priority: 1,
+  wrapHeading: true,
+  numeric: true,
+});
+
 const costColumns = (
   canEdit: boolean,
   buying: RateFor,
-): ReadonlyArray<Column<PurchaseOrderBookLine>> => [
-  {
-    // OrderlineBOX's PO lines by supplier (`PCKe007`) list each line's price and unit. The
-    // price is before the line's discount; Value beside it is after.
-    header: "Price",
-    cell: (l) =>
-      l.price === null ? (
-        "—"
-      ) : hasNoPrice(l) ? (
-        NO_PRICE
-      ) : (
-        <span className="whitespace-nowrap">
-          {moneyIn(l.price, buying(l), price)}{" "}
-          <span className="text-muted-foreground">{priceBasisText(l)}</span>
-          {l.discountPct > 0 && (
-            <span className="text-muted-foreground"> less {qty(l.discountPct)}%</span>
-          )}
-        </span>
-      ),
-    numeric: true,
-    sort: (l) => l.price,
-  },
-  {
-    header: "Value",
-    priority: 1,
-    cell: (l) => worth(l, l.value, (v) => moneyIn(v, buying(l), money)),
-    numeric: true,
-    sort: (l) => l.value,
-  },
-  {
-    header: "Expected",
-    priority: 2,
-    cell: (l) => <ExpectedValueInput line={l} canEdit={canEdit} />,
-    numeric: true,
-  },
-  // Received + billed not received = invoiced - credited + left to invoice, price differences apart.
-  {
-    header: "Received value",
-    priority: 1,
-    wrapHeading: true,
-    hint: "What came, at the line's price",
-    cell: (l) => worth(l, l.receivedValue, (v) => moneyIn(v, buying(l), money), l.receivedQty),
-    numeric: true,
-    sort: (l) => l.receivedValue,
-  },
-  {
-    header: "Invoiced",
-    priority: 1,
-    wrapHeading: true,
-    hint: "What the supplier has billed for the line",
-    cell: (l) => moneyIn(l.invoicedValue, buying(l), money),
-    numeric: true,
-    sort: (l) => l.invoicedValue,
-  },
-  {
-    header: "Credited",
-    priority: 1,
-    wrapHeading: true,
-    hint: "What the supplier's credit notes gave back",
-    cell: (l) => (l.creditedValue ? moneyIn(l.creditedValue, buying(l), money) : "—"),
-    numeric: true,
-    sort: (l) => l.creditedValue,
-  },
-  {
-    header: "Left to invoice",
-    priority: 1,
-    wrapHeading: true,
-    hint: "Received and on no supplier invoice yet",
-    cell: (l) =>
-      l.unbilledQty > 0 ? worth(l, l.unbilledValue, (v) => moneyIn(v, buying(l), money)) : "—",
-    numeric: true,
-    sort: (l) => l.unbilledValue,
-  },
-  {
-    header: "Billed not received",
-    priority: 1,
-    wrapHeading: true,
-    hint: "Billed and not here: still to come, or sent back and not credited yet",
-    cell: (l) =>
-      l.billedNotReceivedQty > 0 ? (
-        <span className="text-warning-ink font-medium">
-          {moneyIn(l.billedNotReceivedValue, buying(l), money)}
-        </span>
-      ) : (
-        "—"
-      ),
-    numeric: true,
-    sort: (l) => l.billedNotReceivedValue,
-  },
-];
+): ReadonlyArray<Column<PurchaseOrderBookLine>> => {
+  const shown = (l: PurchaseOrderBookLine, value: number | null) =>
+    moneyIn(value, buying(l), money);
+  return [
+    {
+      // OrderlineBOX's PO lines by supplier (`PCKe007`) list each line's price and unit. The
+      // price is before the line's discount; Value beside it is after.
+      header: "Price",
+      cell: (l) =>
+        l.price === null ? (
+          "—"
+        ) : hasNoPrice(l) ? (
+          NO_PRICE
+        ) : (
+          <span className="whitespace-nowrap">
+            {moneyIn(l.price, buying(l), price)}{" "}
+            <span className="text-muted-foreground">{priceBasisText(l)}</span>
+            {l.discountPct > 0 && (
+              <span className="text-muted-foreground"> less {qty(l.discountPct)}%</span>
+            )}
+          </span>
+        ),
+      numeric: true,
+      sort: (l) => l.price,
+    },
+    {
+      header: "Value",
+      priority: 1,
+      cell: (l) => worth(l, l.value, (v) => shown(l, v)),
+      numeric: true,
+      sort: (l) => l.value,
+    },
+    {
+      header: "Expected",
+      priority: 2,
+      cell: (l) => <ExpectedValueInput line={l} canEdit={canEdit} />,
+      numeric: true,
+    },
+    // Received + billed not received = invoiced - credited + left to invoice, price differences apart.
+    amountColumn(
+      "Received value",
+      "What came, at the line's price",
+      (l) => l.receivedValue,
+      (l) => worth(l, l.receivedValue, (v) => shown(l, v), l.receivedQty),
+    ),
+    amountColumn(
+      "Invoiced",
+      "What the supplier has billed for the line",
+      (l) => l.invoicedValue,
+      (l) => shown(l, l.invoicedValue),
+    ),
+    amountColumn(
+      "Credited",
+      "What the supplier's credit notes gave back",
+      (l) => l.creditedValue,
+      (l) => (l.creditedValue ? shown(l, l.creditedValue) : "—"),
+    ),
+    amountColumn(
+      "Left to invoice",
+      "Received and on no supplier invoice yet",
+      (l) => l.unbilledValue,
+      (l) => (l.unbilledQty > 0 ? worth(l, l.unbilledValue, (v) => shown(l, v)) : "—"),
+    ),
+    amountColumn(
+      "Billed not received",
+      "Billed and not here: still to come, or sent back and not credited yet",
+      (l) => l.billedNotReceivedValue,
+      (l) =>
+        l.billedNotReceivedQty > 0 ? (
+          <span className="text-warning-ink font-medium">{shown(l, l.billedNotReceivedValue)}</span>
+        ) : (
+          "—"
+        ),
+    ),
+  ];
+};
 
 /**
  * The supplier invoices matched to the line (OrderlineBOX `InvNo`, `PCKt008a`), linked for
@@ -342,97 +296,58 @@ const columnsFor = (
   ...(showCosts ? costColumns(canEdit, buying) : []),
   ...invoiceColumns(showCosts),
   { header: "Ack", cell: (l) => <AcknowledgedToggle line={l} canEdit={canEdit} /> },
-  statusColumn,
+  {
+    header: "Status",
+    cell: (l) => <StatusBadge kind="purchaseOrderLine" status={l.status} />,
+    sort: (l) => l.status,
+  },
 ];
 
-/** The order book as CSV (OrderlineBOX `Export`): values only for staff who see costs. */
-const orderBookCsv = (rows: ReadonlyArray<PurchaseOrderBookLine>, showCosts: boolean) =>
-  toCsv(
-    [
-      "PO",
-      "Line",
-      "Supplier",
-      "Supplier name",
-      "Buyer",
-      "Type",
-      "Category",
-      "Part",
-      "Description",
-      "Customer",
-      "Item",
-      "Sales order",
-      "SO line",
-      "Customer PO",
-      "Job",
-      "Ordered",
-      "Due",
-      "Quantity",
-      "Unit",
-      "Received",
-      "Outstanding",
-      ...(showCosts
-        ? [
-            "Price",
-            "Price per",
-            "Discount %",
-            "Value",
-            "Expected value",
-            "Received value",
-            "Invoiced value",
-            "Credited value",
-            "Left to invoice",
-            "Billed not received",
-          ]
-        : []),
-      "Supplier invoices",
-      "Invoiced quantity",
-      "Invoice complete",
-      "Acknowledged",
-      "Status",
-    ],
-    rows.map((l) => [
-      l.poNo,
-      l.lineNo,
-      l.supplierCode,
-      l.supplierName,
-      l.buyerCode,
-      l.poType,
-      l.category,
-      l.partNo,
-      l.description,
-      l.customerCode,
-      l.specNo,
-      l.linkedOrderNo,
-      l.linkedOrderLineNo,
-      l.customerPo,
-      l.worksOrderNo,
-      l.orderDate,
-      l.dueOn,
-      l.quantity,
-      l.unitCode,
-      l.receivedQty,
-      l.outstandingQty,
-      ...(showCosts
-        ? [
-            hasNoPrice(l) ? NO_PRICE : l.price,
-            priceBasisText(l).slice(2),
-            l.discountPct,
-            worth(l, l.value, cents),
-            cents(l.expectedValue),
-            worth(l, l.receivedValue, cents, l.receivedQty),
-            cents(l.invoicedValue),
-            cents(l.creditedValue),
-            worth(l, l.unbilledValue, cents, l.unbilledQty),
-            cents(l.billedNotReceivedValue),
-          ]
-        : []),
-      l.invoices.map((invoice) => invoice.invoiceNo).join(" "),
-      l.invoicedQty,
-      l.invoiceComplete ? "Yes" : "No",
-      l.acknowledgedAt ? "Yes" : "No",
-      l.status,
-    ]),
-  );
+const csvColumns = (showCosts: boolean): ReadonlyArray<CsvColumn<PurchaseOrderBookLine>> => [
+  { header: "PO", value: (l) => l.poNo },
+  { header: "Line", value: (l) => l.lineNo },
+  { header: "Supplier", value: (l) => l.supplierCode },
+  { header: "Supplier name", value: (l) => l.supplierName },
+  { header: "Buyer", value: (l) => l.buyerCode },
+  { header: "Type", value: (l) => l.poType },
+  { header: "Category", value: (l) => l.category },
+  { header: "Part", value: (l) => l.partNo },
+  { header: "Description", value: (l) => l.description },
+  { header: "Customer", value: (l) => l.customerCode },
+  { header: "Item", value: (l) => l.specNo },
+  { header: "Sales order", value: (l) => l.linkedOrderNo },
+  { header: "SO line", value: (l) => l.linkedOrderLineNo },
+  { header: "Customer PO", value: (l) => l.customerPo },
+  { header: "Job", value: (l) => l.worksOrderNo },
+  { header: "Ordered", value: (l) => l.orderDate },
+  { header: "Due", value: (l) => l.dueOn },
+  { header: "Quantity", value: (l) => l.quantity },
+  { header: "Unit", value: (l) => l.unitCode },
+  { header: "Received", value: (l) => l.receivedQty },
+  { header: "Outstanding", value: (l) => l.outstandingQty },
+  ...(showCosts ? csvCosts : []),
+  {
+    header: "Supplier invoices",
+    value: (l) => l.invoices.map((invoice) => invoice.invoiceNo).join(" "),
+  },
+  { header: "Invoiced quantity", value: (l) => l.invoicedQty },
+  { header: "Invoice complete", value: (l) => (l.invoiceComplete ? "Yes" : "No") },
+  { header: "Acknowledged", value: (l) => (l.acknowledgedAt ? "Yes" : "No") },
+  { header: "Status", value: (l) => l.status },
+];
+
+const csvCosts: ReadonlyArray<CsvColumn<PurchaseOrderBookLine>> = [
+  { header: "Price", value: (l) => (hasNoPrice(l) ? NO_PRICE : l.price) },
+  { header: "Price per", value: (l) => priceBasisText(l).slice(2) },
+  { header: "Discount %", value: (l) => l.discountPct },
+  { header: "Value", value: (l) => worth(l, l.value, cents) },
+  { header: "Expected value", value: (l) => cents(l.expectedValue) },
+  { header: "Received value", value: (l) => worth(l, l.receivedValue, cents, l.receivedQty) },
+  { header: "Invoiced value", value: (l) => cents(l.invoicedValue) },
+  { header: "Credited value", value: (l) => cents(l.creditedValue) },
+  { header: "Left to invoice", value: (l) => worth(l, l.unbilledValue, cents, l.unbilledQty) },
+  { header: "Billed not received", value: (l) => cents(l.billedNotReceivedValue) },
+];
 
 function PoLinesPage() {
   const access = useAccess();
@@ -481,39 +396,19 @@ function PoLinesPage() {
               options={purchaseOrderCategories}
               onChange={(category) => setSearch({ category })}
             />
-            <DateFilter
-              label="Ordered from"
-              value={search.orderedFrom}
-              onChange={(orderedFrom) => setSearch({ orderedFrom })}
-            />
-            <DateFilter
-              label="Ordered to"
-              value={search.orderedTo}
-              onChange={(orderedTo) => setSearch({ orderedTo })}
-            />
-            <PeriodFilter
+            <DateRangeFilter
+              label="Ordered"
+              period="Ordered period"
               from={search.orderedFrom}
               to={search.orderedTo}
               onChange={({ from, to }) => setSearch({ orderedFrom: from, orderedTo: to })}
-              onClear={() => setSearch({ orderedFrom: undefined, orderedTo: undefined })}
-              label="Ordered period"
             />
-            <DateFilter
-              label="Due from"
-              value={search.dueFrom}
-              onChange={(dueFrom) => setSearch({ dueFrom })}
-            />
-            <DateFilter
-              label="Due to"
-              value={search.dueTo}
-              onChange={(dueTo) => setSearch({ dueTo })}
-            />
-            <PeriodFilter
+            <DateRangeFilter
+              label="Due"
+              period="Due period"
               from={search.dueFrom}
               to={search.dueTo}
               onChange={({ from, to }) => setSearch({ dueFrom: from, dueTo: to })}
-              onClear={() => setSearch({ dueFrom: undefined, dueTo: undefined })}
-              label="Due period"
             />
             <SearchFilter
               label="Job no."
@@ -584,7 +479,10 @@ function OrderBookLines({
   const exportCsv = async () => {
     setExporting(true);
     try {
-      downloadCsv("po-order-book.csv", orderBookCsv(await list.fetchAll(setFetched), showCosts));
+      downloadCsv(
+        "po-order-book.csv",
+        csvOf(csvColumns(showCosts), await list.fetchAll(setFetched)),
+      );
     } catch {
       toast.error("Couldn't export the order book. Try again.");
     } finally {

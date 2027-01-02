@@ -2,11 +2,9 @@ import { BUSINESS_TIME_ZONE } from "@rl-one/domain";
 import { ORDER_IMPORT_USER_ID } from "../orderline-import/importUser.ts";
 import { signedAtSql } from "../transport/stopDeliveries.ts";
 
-/*
- * When a shipment got to its customer, for "on time" (docs/sales.md, "On time"): the one rule
- * behind BOLs > By shipped line, its counts and the dashboard's tile. It is judged by the day the
- * goods were accepted, and only once somebody recorded that they were: a load waiting for a trip,
- * on our truck, not collected, refused or brought back is not on time. Nobody tells us when a
+/**
+ * When a shipment got to its customer, for "on time" (docs/sales.md, "On time"). Judged by the day
+ * the goods were accepted, and only once somebody recorded that they were. Nobody tells us when a
  * carrier's truck arrives, so its load counts for the day the carrier took it.
  */
 
@@ -34,10 +32,10 @@ export const SUPPLIER_DELIVERED = `
    AND coalesce(${direct("da.arrived > 0 AND (da.arrived >= da.shipped OR da.closed)")}, false))`;
 
 /**
- * How BOL line `dl` of BOL `d` stands: `refused` (or it came back and was returned, or the BOL was
- * cancelled), `arrived` once a delivery, a signed copy or the supplier's delivery is recorded, else
- * `open`. With nothing recorded, a carrier's load arrived the day it left, once that day has come;
- * so did one from before RL One, whose deliveries nobody recorded.
+ * BOL line `dl` of BOL `d` is `refused` (or came back, or the BOL was cancelled), `arrived` once a
+ * delivery, a signed copy or the supplier's delivery is recorded, else `open`. With nothing
+ * recorded, a carrier's load arrived the day it left, once that day has come; so did one from
+ * before RL One.
  */
 export const ARRIVAL = `
   (CASE

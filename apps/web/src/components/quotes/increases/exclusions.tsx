@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ComponentType, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -17,34 +17,20 @@ import { useSettled } from "@/hooks/use-settled";
 import { cn } from "@/lib/utils";
 import { materialsAtom } from "@/rpc/estimating";
 import { itemsToExcludeQuery } from "@/rpc/price-increases";
+import type { DraftProps } from "./increase-meta";
 
 const LIMIT = 50;
 
-/**
- * What a customer increase leaves alone (docs/quoting.md, "Price increases"): single items, and
- * every item made from a board grade.
- */
-export function Exclusions({
-  items,
-  grades,
-  onItems,
-  onGrades,
-  readOnly,
-}: {
-  readonly items: ReadonlyArray<string>;
-  readonly grades: ReadonlyArray<string>;
-  readonly onItems: (items: ReadonlyArray<string>) => void;
-  readonly onGrades: (grades: ReadonlyArray<string>) => void;
-  readonly readOnly: boolean;
-}) {
+export function Exclusions({ draft, set, readOnly }: DraftProps) {
+  const left = (key: "excludeItems" | "excludeGrades") => ({
+    values: draft[key],
+    onChange: (values: ReadonlyArray<string>) => set(key, values),
+    readOnly,
+  });
   return (
     <div className="mt-4 grid gap-4 sm:grid-cols-2">
-      <Excluded label="Items left out" values={items} onChange={onItems} readOnly={readOnly}>
-        {(toggle) => <ItemOptions chosen={items} onToggle={toggle} />}
-      </Excluded>
-      <Excluded label="Materials left out" values={grades} onChange={onGrades} readOnly={readOnly}>
-        {(toggle) => <GradeOptions chosen={grades} onToggle={toggle} />}
-      </Excluded>
+      <Excluded label="Items left out" {...left("excludeItems")} Options={ItemOptions} />
+      <Excluded label="Materials left out" {...left("excludeGrades")} Options={GradeOptions} />
     </div>
   );
 }
@@ -54,13 +40,13 @@ function Excluded({
   values,
   onChange,
   readOnly,
-  children,
+  Options,
 }: {
   readonly label: string;
   readonly values: ReadonlyArray<string>;
   readonly onChange: (values: ReadonlyArray<string>) => void;
   readonly readOnly: boolean;
-  readonly children: (toggle: (value: string) => void) => ReactNode;
+  readonly Options: ComponentType<OptionsProps>;
 }) {
   const [open, setOpen] = useState(false);
   const toggle = (value: string) =>
@@ -97,7 +83,7 @@ function Excluded({
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-96 max-w-[calc(100vw-2rem)] p-0" align="start">
-              {open && children(toggle)}
+              {open && <Options chosen={values} onToggle={toggle} />}
             </PopoverContent>
           </Popover>
         )}

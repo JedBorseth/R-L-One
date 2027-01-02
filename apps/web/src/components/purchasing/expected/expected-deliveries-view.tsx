@@ -21,7 +21,6 @@ export interface ExpectedDeliveriesSearch {
   readonly view?: CalendarView | undefined;
   readonly kinds?: string | undefined;
   readonly supplier?: string | undefined;
-  /** Only what is expected on this day. */
   readonly day?: string | undefined;
   readonly sort?: Exclude<Sort, "eta"> | undefined;
 }
@@ -32,10 +31,6 @@ export const kindsOf = (param: string | undefined): ReadonlyArray<DeliveryKind> 
     ? ["sheets"]
     : DeliveryKind.literals.filter((k) => param.split(",").includes(k));
 
-/**
- * Purchasing → Expected deliveries: every PO line still to come, as a list grouped by day or
- * on a week or month calendar. Filters: what kinds (sheets by default) and the supplier.
- */
 export function ExpectedDeliveriesView({
   search,
   setSearch,

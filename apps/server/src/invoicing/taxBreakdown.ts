@@ -1,6 +1,5 @@
 import { type InvoiceTax, roundCents, type TaxCodeAttributes } from "@rl-one/domain";
 
-/** A tax code as the breakdown needs it. */
 export interface TaxCodeInfo {
   readonly code: string;
   readonly description: string;
@@ -9,13 +8,13 @@ export interface TaxCodeInfo {
 
 const cents = (n: number) => Math.round(n * 100);
 
-/** One of the taxes a line's tax is made of, in dollars: "PST", 7. */
+/** In dollars: "PST", 7. */
 export interface TaxPart {
   readonly name: string;
   readonly value: number;
 }
 
-/** The taxes `code` charged at `ratePct`: a combined code's components, else the code itself. */
+/** A combined code's components, else the code itself. */
 const taxesOf = (taxCode: string | null, ratePct: number, info: TaxCodeInfo | undefined) => {
   const components = info?.attributes.components ?? [];
   if (info && components.length > 0 && ratePct > 0 && info.attributes.ratePct === ratePct) {
@@ -34,10 +33,7 @@ const taxesOf = (taxCode: string | null, ratePct: number, info: TaxCodeInfo | un
   ];
 };
 
-/**
- * `total` cents shared out by `weights`. The last one that takes any takes the rounding, so the
- * shares add up to the total.
- */
+/** `total` cents by `weights`; the last that takes any takes the rounding. */
 export const shareOut = (total: number, weights: ReadonlyArray<number>): ReadonlyArray<number> => {
   const sum = weights.reduce((a, b) => a + b, 0);
   const last = weights.findLastIndex((w) => w > 0);
@@ -55,8 +51,8 @@ export const shareOut = (total: number, weights: ReadonlyArray<number>): Readonl
 };
 
 /**
- * A line's own tax by tax: as recorded (`taxSplit`, a credit of one tax alone), else its code's
- * components by rate. Empty for a line without tax.
+ * As recorded (`taxSplit`, a credit of one tax alone), else the code's components by rate. Empty
+ * for a line without tax.
  */
 export const lineTaxParts = (
   line: {
@@ -81,7 +77,7 @@ export const lineTaxParts = (
   return taxes.map((t, i) => ({ name: t.name, value: shares[i]! / 100 }));
 };
 
-/** What one tax code charged, in cents: a share for each of its taxes. */
+/** In cents, a share for each of its taxes. */
 interface CodeShares {
   readonly goods: number;
   readonly taxes: ReadonlyArray<{ readonly name: string; readonly ratePct: number }>;
@@ -89,10 +85,10 @@ interface CodeShares {
 }
 
 /**
- * Moves the odd cents between the taxes of combined codes so that a tax several of them share (GST,
- * of GST + PST and of GST + QST) comes to its rate on all it was charged on. What each code
- * charged stays the same. Only for tax worked out on the total (`taxOnTotal`): any other leaves a
- * different sum, and keeps its split by rate.
+ * Moves the odd cents between the taxes of combined codes so that a tax several share (GST, of GST
+ * + PST and of GST + QST) comes to its rate on all it was charged on. What each code charged stays
+ * the same. Only for tax worked out on the total (`taxOnTotal`): any other leaves a different sum,
+ * and keeps its split by rate.
  */
 const settleShared = (codes: ReadonlyArray<CodeShares>) => {
   const keyOf = (t: { readonly name: string; readonly ratePct: number }) =>
@@ -106,7 +102,7 @@ const settleShared = (codes: ReadonlyArray<CodeShares>) => {
       charged.set(keyOf(t), sum);
     });
   }
-  /** Cents each tax is over its rate; less than nothing when it is under. */
+  /** In cents; negative when under. */
   const over = new Map(
     [...charged].map(([key, t]) => [key, t.tax - roundCents((t.goods * t.ratePct) / 100)]),
   );
@@ -145,13 +141,10 @@ const settleShared = (codes: ReadonlyArray<CodeShares>) => {
 };
 
 /**
- * The tax summary printed on an invoice: goods and tax grouped by the tax code and rate each
- * line was charged at. A combined code (GST + PST) whose rate still matches the line's rate
- * is split into its components, each taking its share of the tax by rate; the last
- * component takes the rounding so the parts add up to the tax charged, and a tax that several codes
- * share still comes to its rate (`settleShared`). A line whose tax is
- * recorded by tax (`taxSplit`) adds to each as recorded. Groups keep the order of the lines they
- * first appear on. A credit of one tax alone leaves the others out.
+ * The tax summary an invoice prints: by tax code and rate, in the order of the lines. A combined
+ * code still at the line's rate is split into its components, and a tax several codes share still
+ * comes to its rate (`settleShared`). A line with its tax recorded by tax adds to each as recorded;
+ * a credit of one tax alone leaves the others out.
  */
 export const taxBreakdown = (
   lines: ReadonlyArray<{
@@ -227,10 +220,9 @@ export const taxBreakdown = (
 };
 
 /**
- * A credit note's taxes as they print, each on the goods it comes to at its rate. Once an earlier
- * credit has taken tax alone, later ones take the share of the tax that is left, which is less than
- * the rate of the goods: "GST 5% on 180.00" is what 9.00 is, not on the 300.00 credited. For the
- * printed document only: a tax return counts all the goods.
+ * Each tax on the goods it comes to at its rate: once a credit has taken tax alone, later ones take
+ * a share of what is left, and "GST 5% on 180.00" is what 9.00 is, not on the 300.00 credited. For
+ * the printed document only: a tax return counts all the goods.
  */
 export const printedBases = (
   taxes: ReadonlyArray<InvoiceTax>,
