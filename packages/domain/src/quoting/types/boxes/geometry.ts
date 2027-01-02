@@ -13,10 +13,7 @@ import type { BoxesInputs, BoxStyleId, DieCutter, FlapStyle } from "./inputs.ts"
 import type { BoxesRates, FluteAllowance } from "./rates.ts";
 import { withBlankOverride } from "./score-override.ts";
 
-/**
- * Box geometry, ported from rl-erp legacy/js/templates/boxpad.js. A blank's `w` is across the flaps
- * (the corrugator direction), `l` is around the box.
- */
+/** A blank's `w` is across the flaps (the corrugator direction), `l` is around the box. */
 
 interface BoxType {
   readonly key: string;
@@ -474,7 +471,7 @@ const wholeBlank = (inp: BoxesInputs, R: BoxesRates): Blank => {
   const { flaps, flapW } = FLAP_STYLES[inp.flaps];
   const flap = W * flapW;
   const tab = num(inp.glueTab);
-  // It glues over the tab, so it is a board's thickness short, as in OrderlineBOX's style formulas.
+  // It glues over the tab, so it is a board's thickness short.
   const closeShort = tab > 0 ? num(a.cal) : 0;
   return sized("slotted", tab + 2 * L + 2 * W - closeShort, D + flaps * flap, flap, closeShort);
 };

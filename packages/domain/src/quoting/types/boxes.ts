@@ -16,9 +16,8 @@ import { calcRollPad, rollPadAtTodaysRates, rollPadToSpec } from "./boxes/roll-p
 import { boxesToSpec, describeBoxes } from "./boxes/spec.ts";
 
 /**
- * Box quote types on one engine, a port of rl-erp legacy/js/templates/boxpad.js. They share the
- * inputs shape (`BoxesInputs`, where `style` says which type) and the rate table "boxes". Laminated
- * quotes price each of their layers here too, as rl-erp's laminate.js does.
+ * Box quote types on one engine: one inputs shape (`BoxesInputs`, where `style` says which type)
+ * and the rate table "boxes". Laminated quotes price each of their layers here too.
  */
 
 export type { BoxGeometry } from "./boxes/calc.ts";

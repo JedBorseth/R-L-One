@@ -76,11 +76,9 @@ import { scoreOverrideMismatch, withScoreOverride } from "./score-override.ts";
 import { boxPallet, palletText } from "./shipping.ts";
 
 /**
- * The box engine, a port of rl-erp legacy/js/templates/boxpad.js `calc()`. A piece costs its
- * material (board $/MSF × sq ft × waste, + set-ups ÷ qty), small-run handling, each ticked
- * machine's $/pc, set-up charges ÷ qty, ink and extras; its price is cost ÷ (1 − GP) + print add-on
- * + count & band. The add-on goes on every column: rl-erp's jumbo.xlsm had it only on small runs,
- * which was a slip in D37:H37.
+ * A piece costs its material (board $/MSF × sq ft × waste, + set-ups ÷ qty), small-run handling,
+ * each ticked machine's $/pc, set-up charges ÷ qty, ink and extras; its price is
+ * cost ÷ (1 − GP) + print add-on + count & band. The add-on goes on every column.
  */
 
 const fixedFormats: Record<number, Intl.NumberFormat> = {};
@@ -496,7 +494,6 @@ export const tableRow = (
   more: Partial<CalcRow> = {},
 ): CalcRow => ({ key, label, fmt, ...more });
 
-/** The table under the material, in rl-erp's order. */
 export const priceRows = (
   { inp, pallet, machines, stripDiff, handling }: PricedJob,
   own: {

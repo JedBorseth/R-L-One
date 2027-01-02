@@ -129,7 +129,7 @@ const machine = (
   ...v,
 });
 
-/** Made-up round numbers, in rl-erp's B&P Hourly order. */
+/** Made-up round numbers. */
 export const defaultBoxesRates = (): BoxesRates => ({
   machines: [
     machine("gluing", "Gluing", { wages: 100, hydro: 2, setupHrs: 0.25, pcsPerHr: 600 }),
@@ -219,10 +219,7 @@ export const defaultBoxesRates = (): BoxesRates => ({
 
 export const BOXES_RATES_KEY = "boxes";
 
-/**
- * As rl-erp does, perforation and extra-score extras are dropped and handholes are always
- * Jumbo-only.
- */
+/** Perforation and extra-score extras are dropped, and handholes are always Jumbo-only. */
 export const boxesRates = (saved: unknown): BoxesRates => {
   const r = mergeRates(defaultBoxesRates(), saved);
   const extras: Record<string, BoxExtraRate> = {};

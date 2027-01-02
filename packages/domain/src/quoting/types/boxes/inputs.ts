@@ -39,10 +39,7 @@ import {
   readScoreOverride,
 } from "./score-override.ts";
 
-/**
- * One inputs shape for every box type; `style` says which it is and decides what the engine reads.
- * Field names are rl-erp's, except `gpPct` and `columns`.
- */
+/** One inputs shape for every box type: `style` decides what the engine reads. */
 
 export type BoxStyleId = "slotted" | "pad" | "tray" | "wrap" | "specialty" | "diecut";
 export type FlapStyle = "RSC" | "HSC" | "FOL" | "SLEEVE";
@@ -457,5 +454,4 @@ export const normalizeBoxes = (
   return applyStyle(inputs, R);
 };
 
-/** As rl-erp reads it. */
 export const difficultyOf = (inp: BoxesInputs) => clamp(num(inp.difficulty) || 1, 1, 4);
