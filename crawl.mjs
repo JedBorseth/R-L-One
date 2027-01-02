@@ -146,7 +146,9 @@ async function worker() {
     page.on("dialog", (d) => d.accept().catch(() => {}));
     await page.clock.setFixedTime(fixedTime);
     // What the browser remembers (the floor's last machine, a sort) is from this page alone, not from whichever came before.
-    await page.addInitScript(() => { try { if (!sessionStorage.zzFresh) { localStorage.clear(); sessionStorage.zzFresh = "1"; } } catch { /* no storage here */ } });
+    // What a page remembers (figures hidden, columns kept) must not reach the next opening: a button pressed in one
+    // of the two and not in the other would turn every later state of that page inside out.
+    await page.addInitScript(() => { try { localStorage.clear(); sessionStorage.clear(); } catch { /* no storage here */ } });
     let sink = calls;
     await holdCalls(context, page, url, async ({ raw, requests, send, answer }) => {
       pending++; traffic++; const into = sink;
