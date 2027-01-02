@@ -7,13 +7,21 @@ faster. You have one area, named in your task. Other agents have the others, at 
 Mechanical passes are already done. What is left needs somebody to read each file and ask what it
 could do without. That is you.
 
+`node ~/.cache/rl-one-trim/harness/areas.mjs <area>` lists your files, largest first. They are yours alone.
+
+**Leave these for a later pass**: another thread has changes to them that haven't landed.
+`components/data-table.tsx`, `components/data-table/`, `components/report/report.tsx`, `components/one-line.tsx`,
+`components/quotes/quote-list.tsx`, `components/production/job-status-table.tsx`,
+`components/purchasing/board-decisions.tsx`, `components/despatch/shipped-lines-view.tsx`,
+`routes/_staff/board-to-order.tsx`, and in the server `shared/Paging.ts` and the paged list of quotes in
+`quoting/QuoteRepo.ts` and of customers in `customers/CustomerRepo.ts`.
+
 ## The target
 
 At least **15% fewer lines of code** in your area, and go past it where the code lets you; most areas
-should give 15–25%. Measure with `node ~/.cache/rl-one-trim/harness/measure.mjs <your paths>`, which
-compares with the commit you started from (run `git fetch origin trim/base` first). It counts tokens
-too, and tokens must fall about as much as lines. If an area can't give 15% honestly, say so and say why: a smaller
-true number is worth more than a padded one.
+should give 15–25%. `node ~/.cache/rl-one-trim/harness/measure.mjs <area>` says where you are against the
+commit you started from. Tokens must fall about as much as lines. If an area can't give 15% honestly,
+say so and say why: a smaller true number is worth more than a padded one.
 
 Doesn't count, and will be undone: several things put on one line, looser formatting settings, code
 golf, cryptic short names, moving code into JSON, generated files or another area, deleting a
@@ -21,7 +29,9 @@ feature, a check, an error message or a test.
 
 ## Go through every file, largest first
 
-Read the whole file, decide what it could do without, rewrite it. Look for:
+Read the whole file, decide what it could do without, rewrite it. Take the large structures first (two
+components that are one, a file of wrappers, a state machine nobody needs) and single lines last. Read
+related files together: most of what can go is said twice in two of them. Look for:
 
 - **Plumbing the shared parts already do** (below): saving, dialogs, fields, choices, rows,
   refusals, transactions.
@@ -97,35 +107,41 @@ If you want a shared part that isn't there, put it in your area and name it in y
 
 ## Check your work
 
-This machine is shared with other agents. Run anything heavy as `devbox-run -- <command>` where that
-command exists (it queues for a slot); typecheck and test one package at a time.
+The machine is shared with other agents. Put `bash ~/.cache/rl-one-trim/harness/heavy.sh` in front of
+anything heavy (a test run, a build): it waits for a slot. `H` below is `~/.cache/rl-one-trim/harness`.
 
-1. As you go, per file or few: typecheck the package (`pnpm --filter @rl-one/web typecheck`, or
-   `server`, `domain`) and `pnpm exec biome check --write <files>`.
-2. `node ~/.cache/rl-one-trim/harness/same-js.mjs <paths>` lists the files whose
-   JavaScript changed: a file where you only cut comments and types must not be in it.
-3. Tests: the package's own. Web: `pnpm --filter @rl-one/web test`. Domain: both its own and the
-   server's. Server, in two halves side by side, from `apps/server`:
-   `pnpm exec vitest run --shard=1/2` and `--shard=2/2`. One server test, "takes few trips to the
-   database", fails now and then on a busy machine: run it alone before you believe it.
-4. Screens changed: `bash ~/.cache/rl-one-trim/harness/look.sh '^/(orders|returns)'` from your checkout
-   builds it, opens every page that matches with each tab, menu, select and dialog, and prints what
-   draws differently from the code before the trim. Writes never reach the server. Every difference
-   it prints is yours to explain: fix it or show it is noise. It takes a slot and a few minutes, so
-   run it once most of the area is done and again at the end, with only the routes your area draws.
+1. As you go, after each file or few: `bash H/tc.sh web` (or `server`, `domain`): the package's typecheck,
+   seconds after the first run. And `pnpm exec biome check --write <files>`. Then commit: small commits on
+   your branch, so nothing is lost if you are cut off.
+2. `node H/same-js.mjs <paths>` lists the files whose JavaScript changed: a file where you only cut
+   comments and types must not be in it.
+3. Tests, when most of it is done and again at the end: the package's own.
+   Web: `bash H/heavy.sh pnpm --filter @rl-one/web test`. Domain: `bash H/heavy.sh pnpm --filter
+   @rl-one/domain test`, then the server's. Server, from `apps/server`, two halves side by side:
+   `bash H/heavy.sh pnpm exec vitest run --shard=1/2` and `--shard=2/2`. One server test, "takes few
+   trips to the database", fails now and then on a busy machine: run it alone before you believe it.
+   Changed something another package imports? Typecheck that one too.
+4. Screens, web areas: `bash H/look.sh '^/(orders|returns)'` from your checkout builds it, opens every page
+   that matches with each tab, menu, select and dialog, in the code before the trim and in yours, and
+   prints what draws or calls differently. Writes never reach the server. Every difference it prints is
+   yours to explain: fix it, or show it is noise. It takes a slot and several minutes, so give it only the
+   routes your area draws, once when most of it is done and once at the end. Run it in the background and
+   carry on meanwhile. It doesn't type into forms or open what only a save leads to: read those paths
+   twice.
 5. Read your whole diff once more as a reviewer hunting for a change in behaviour: a condition
-   flipped, a key left out of a refetch, a default lost, an error swallowed, an `await` gone.
+   flipped, a key left out of a refetch, a default lost, an error swallowed, an `await` gone, an effect's
+   dependency dropped, a `key` or a `disabled` lost.
 
 ## Hand back
 
-Commit on your branch (one commit, or a few that make sense), with the attribution trailer your
-harness gives you. Then `git push -u origin HEAD:refs/heads/trim/<area>`. **Don't open a pull request and
-don't push to main**: the agent that started you merges the areas, runs everything together and lands
-them. That replaces the repo's ship-pr skill for this task.
+Push your branch: `git push -u origin HEAD:refs/heads/trim/<area>`. **Don't open a pull request and don't
+push to main**: the agent that started you merges the areas, runs everything together and lands them.
+That replaces the repo's ship-pr skill for this task. End commit messages with the attribution line your
+harness gives you. Don't ask questions: decide, and say what you decided. Don't start other agents.
 
 The repository is public. No customer names, prices, people or secrets in code, commits or messages.
 
-End with a short report: lines of code, comment lines and tokens before and after (from
-`measure.mjs`); what you cut, by kind; anything that is not exactly the same and why; what you ran and
-its result, failures included; files you touched outside your area; bugs you saw and left; what you
-would cut next if you had longer. Say plainly what you did not check.
+End with a short report: the table `measure.mjs <area>` prints; what you cut, by kind; anything that is
+not exactly the same and why; what you ran and its result, failures included; files you touched outside
+your area; bugs you saw and left; what you would cut next if you had longer. Say plainly what you did not
+check.

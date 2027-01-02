@@ -1,6 +1,8 @@
-// node measure.mjs [--base REF] [paths…]: lines of code, comments and tokens, now against REF (default: where this branch left origin/trim/base).
+// node measure.mjs [--base REF] <area or paths…>: lines of code, comments and tokens, now against REF
+// (default: where this branch left origin/trim/base). With an area (areas.mjs): the whole area, in per cent.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { AREAS, filesOf } from "./areas.mjs";
 import { ts } from "./codemods/lib.mjs";
 const args = process.argv.slice(2);
 const i = args.indexOf("--base");
@@ -30,6 +32,16 @@ const classify = (text, tsx) => {
   }
   return r;
 };
+if (args.length === 1 && AREAS[args[0]]) {
+  process.chdir(git("rev-parse", "--show-toplevel").trim());
+  const sum = (files, read) => { const t = { lines: 0, code: 0, comment: 0, blank: 0, tokens: 0 }; for (const f of files) for (const [k, v] of Object.entries(classify(read(f), f.endsWith("x")))) t[k] += v; return t; };
+  const isCode = (f) => /\.(ts|tsx|mjs)$/.test(f);
+  const before = sum(filesOf(args[0], ".", base).filter(isCode), (f) => git("show", `${base}:${f}`));
+  const after = sum(filesOf(args[0]).filter((f) => isCode(f) && existsSync(f)), (f) => readFileSync(f, "utf8"));
+  console.log(`${args[0].padEnd(24)}${["before", "now", "change", "%"].map((k) => k.padStart(10)).join("")}`);
+  for (const k of ["code", "comment", "lines", "tokens"]) console.log(`${k.padEnd(24)}${[before[k], after[k], after[k] - before[k], `${((100 * (after[k] - before[k])) / before[k]).toFixed(1)}%`].map((v) => String(v).padStart(10)).join("")}`);
+  process.exit(0);
+}
 const areas = new Map();
 const add = (f, side, text) => {
   const area = f.split("/").slice(0, f.startsWith("apps/web/src") || f.startsWith("apps/server/src") ? 4 : 3).join("/").replace(/\/[^/]*\.\w+$/, "");

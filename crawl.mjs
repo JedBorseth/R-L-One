@@ -1,4 +1,4 @@
-// crawl.mjs --checkout DIR --url URL --db DBURL --out DIR [--only REGEX] [--workers N] [--shallow]
+// crawl.mjs --checkout DIR --url URL --db DBURL --out DIR [--only REGEX] [--pages FILE] [--workers N] [--shallow]
 // Opens every staff page (see routes.mjs) and, on each, every tab, button, menu and select it can
 // reach, and writes what is on screen: a text form of the DOM, a screenshot and the RPC traffic.
 // Nothing is ever saved: every write is answered with a failure before it reaches the server.
@@ -99,7 +99,9 @@ const pressables = (scope) => {
 };
 const SELECTOR = 'button, [role="combobox"], [role="tab"], summary, [aria-haspopup]';
 
-const routes = (await routesOf(routesFrom, db)).filter((r) => only.test(r));
+const slugOf = (route) => route.replace(/^\//, "").replace(/[^\w]+/g, "-") || "home";
+const pages = arg("pages") ? new Set(JSON.parse(readFileSync(arg("pages"), "utf8"))) : null;
+const routes = (await routesOf(routesFrom, db)).filter((r) => only.test(r) && (!pages || pages.has(slugOf(r))));
 const queue = routes.map((route) => ({ route }));
 let busy = 0;
 const summary = [], names = {}, callsOf = {}, errorsOf = {};
@@ -114,7 +116,7 @@ async function worker() {
     if (unit === undefined) { if (busy === 0) break; await new Promise((r) => setTimeout(r, 100)); continue; }
     busy++;
     const { route } = unit;
-    const slug = route.replace(/^\//, "").replace(/[^\w]+/g, "-") || "home";
+    const slug = slugOf(route);
     const page = await context.newPage();
     const errors = (errorsOf[slug] ??= []), calls = (callsOf[slug] ??= new Map());
     let pending = 0, traffic = 0;
@@ -237,7 +239,7 @@ async function worker() {
 const started = Date.now();
 await Promise.all(Array.from({ length: workers }, worker));
 await browser.close();
-writeFileSync(`${out}/pages.json`, JSON.stringify(routes.map((route) => route.replace(/^\//, "").replace(/[^\w]+/g, "-") || "home")));
+writeFileSync(`${out}/pages.json`, JSON.stringify(routes.map(slugOf)));
 for (const [slug, calls] of Object.entries(callsOf)) writeFileSync(`${out}/${slug}.rpc.json`, JSON.stringify(Object.fromEntries([...calls].sort()), null, 1));
 for (const [slug, errors] of Object.entries(errorsOf)) writeFileSync(`${out}/${slug}.errors.txt`, [...new Set(errors)].sort().join("\n"));
 console.log(`${routes.length} pages, ${states} states, ${((Date.now() - started) / 1000).toFixed(0)} s, ${Object.values(errorsOf).filter((e) => e.length).length} pages with errors logged; ${opens} opens; ${Object.entries(spent).map(([k, v]) => `${k} ${(v / 1000).toFixed(0)}s`).join(", ")}`);

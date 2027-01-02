@@ -2,14 +2,15 @@
 # stack.sh <checkout> <database url> <state dir>: build the site and boot the stack detached.
 # Writes <state dir>/url when it answers, <state dir>/pid for stop.sh.
 set -euo pipefail
-checkout="$(cd "$1" && pwd -P)"; db="$2"; state="$3"; mkdir -p "$state"; rm -f "$state/url"
+harness="$(cd "$(dirname "$0")" && pwd -P)"
+checkout="$(cd "$1" && pwd -P)"; db="$2"; mkdir -p "$3"; state="$(cd "$3" && pwd -P)"; rm -f "$state/url"
 cd "$checkout"
 id="$(printf %s "$checkout" | sha1sum | cut -c1-6)"
 if [[ -z "${SKIP_BUILD:-}" ]]; then
-  (cd apps/web && pnpm exec vite build -c ../../tools/vite.e2e.config.ts --logLevel warn) >"$state/build.log" 2>&1
+  (cd apps/web && bash "$harness/heavy.sh" pnpm exec vite build -c ../../tools/vite.e2e.config.ts --logLevel warn) >"$state/build.log" 2>&1
 fi
 DATABASE_URL="$db" E2E_BUILT_SITE=1 ALCHEMY_STATE=local ALCHEMY_STAGE="trim-$id" \
-  setsid nohup pnpm exec alchemy dev --no-input --stage "trim-$id" >"$state/stack.log" 2>&1 </dev/null &
+  setsid nohup pnpm exec alchemy dev --no-input --stage "trim-$id" >"$state/stack.log" 2>&1 </dev/null 7>&- 8>&- 9>&- &
 echo $! >"$state/pid"
 for _ in $(seq 1 55); do
   url="$(grep -oE "websiteUrl: 'http://localhost:[0-9]+" "$state/stack.log" | grep -oE 'http://.*' | head -1 || true)"

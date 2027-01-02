@@ -1,4 +1,5 @@
-// diff.mjs BASE_DIR HEAD_DIR --checkout DIR [--max N] [--ignore FILE]: what the two crawls show differently.
+// diff.mjs BASE_DIR HEAD_DIR --checkout DIR [--max N] [--differs FILE]: what the two crawls show differently.
+// --differs writes the pages with any difference to a file.
 import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 const [a, b] = process.argv.slice(2);
@@ -69,3 +70,7 @@ for (const [d, at] of kinds.slice(0, max)) { console.log(`\n  ${at.length}× e.g
 const same = look.filter(([f]) => ![...dom.values()].some((v) => v.some(([g]) => g === f)));
 say("Same DOM, other pixels", same.map(([f, px]) => `${f}: ${px} px`));
 console.log(`\n${A.size} states compared. Look different: ${look.length}.`);
+if (arg("differs")) {
+  const pageOf = (f) => f.split(/__|: /)[0].replace(/\.html$/, "");
+  writeFileSync(arg("differs"), JSON.stringify([...new Set([...missing, ...added, ...errs, ...rpc, ...same.map(([f]) => f), ...[...dom.values()].flat().map(([f]) => f)].map(pageOf))].sort()));
+}
