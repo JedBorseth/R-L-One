@@ -97,7 +97,7 @@ export function UnmappedPlaces() {
   return (
     <details className="bg-card shadow-card rounded-xl p-4 text-sm">
       <summary className="cursor-pointer font-medium">
-        {places.length} {places.length === 1 ? "address" : "addresses"} not on the map
+        {`${places.length} ${places.length === 1 ? "address" : "addresses"}`} not on the map
       </summary>
       <p className="text-muted-foreground mt-2">
         Goods are to go there on our trucks, but a trip there has no times and Plan the day leaves
