@@ -18,6 +18,50 @@ export const MADE_STOCK_WHERE = (alias: string) => `${alias}.quantity > 0
               WHERE src.id = coalesce(${alias}.split_from, ${alias}.id)
                 AND ${alias}.works_order_no IN (rw.wo_no, rw.split_from_wo_no))`;
 
+export const StockPallet = Schema.Struct({
+  id: Schema.Int,
+  partId: Schema.Int,
+  quantity: Schema.Number,
+  unitCost: Schema.Number,
+  locationCode: Schema.String,
+  palletTypeCode: Schema.NullOr(Schema.String),
+});
+export const readStockPallets = rowsAs(StockPallet);
+/** Select list of `StockPallet`, for pallet `pl`. */
+export const STOCK_PALLET = `
+  pl.id, pl.part_id AS "partId", pl.quantity::float8 AS quantity,
+  pl.unit_cost::float8 AS "unitCost", pl.location_code AS "locationCode",
+  pl.pallet_type_code AS "palletTypeCode"`;
+
+/**
+ * Moves `quantity` of a pallet to `worksOrderNo` (null: free stock), split off it when that is
+ * only part. Answers with the pallet it is on.
+ */
+export const reassign = Effect.fn("reassign")(function* (
+  ledger: StockLedger["Service"],
+  pallet: typeof StockPallet.Type,
+  quantity: number,
+  worksOrderNo: number | null,
+  reference: string,
+) {
+  if (pallet.quantity <= quantity) {
+    yield* ledger.allocate(pallet.id, worksOrderNo, reference);
+    return pallet.id;
+  }
+  yield* ledger.take({ type: "transfer_out", palletId: pallet.id, quantity, reference });
+  const { partId, unitCost, locationCode, palletTypeCode } = pallet;
+  return yield* ledger.receive({
+    type: "transfer_in",
+    partId,
+    quantity,
+    unitCost,
+    locationCode,
+    palletTypeCode,
+    worksOrderNo,
+    reference,
+  });
+}, Effect.orDie);
+
 const HeldPallet = Schema.Struct({
   id: Schema.Int,
   partId: Schema.Int,
@@ -33,10 +77,10 @@ const HELD_COLUMNS = `
   pl.unit_cost::float8 AS "unitCost", (${MADE_STOCK_WHERE("pl")}) AS made`;
 
 /** Records a pallet a job made and no longer holds. */
-const recordLeftover = Effect.fnUntraced(function* (
+export const recordLeftover = Effect.fnUntraced(function* (
   sql: SqlClient.SqlClient,
   woNo: number,
-  pallet: typeof HeldPallet.Type,
+  pallet: Pick<typeof HeldPallet.Type, "id" | "partId" | "quantity" | "unitCost">,
   disposition: "waste" | "stock",
 ) {
   yield* sql`

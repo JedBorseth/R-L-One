@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { invalid } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 
 /**
  * What an operation code's flags (WIPm003) do in production:
@@ -16,15 +17,15 @@ import { invalid } from "../shared/refusals.ts";
  *   run together are timed together (`TimerService.start`).
  */
 
-/** Operation `<alias>` (a `job_operations` row) has an operation code flagged manual time. */
-export const MANUAL_TIME = (alias = "o") => `coalesce((
-  SELECT (mt.attributes->>'manualTime')::boolean FROM reference_codes mt
-  WHERE mt.kind = 'operation_code' AND mt.code = ${alias}.operation_code), false)`;
+const flagged = (flag: "manualTime" | "multiOp", alias: string) => `coalesce((
+  SELECT (fc.attributes->>'${flag}')::boolean FROM reference_codes fc
+  WHERE fc.kind = 'operation_code' AND fc.code = ${alias}.operation_code), false)`;
 
-/** Operation `<alias>` (a `job_operations` row) has an operation code flagged multi-op. */
-export const MULTI_OP = (alias = "o") => `coalesce((
-  SELECT (mo.attributes->>'multiOp')::boolean FROM reference_codes mo
-  WHERE mo.kind = 'operation_code' AND mo.code = ${alias}.operation_code), false)`;
+/** Operation `<alias>` (a `job_operations` row) has an operation code flagged manual time. */
+export const MANUAL_TIME = (alias = "o") => flagged("manualTime", alias);
+
+/** The same, flagged multi-op. */
+export const MULTI_OP = (alias = "o") => flagged("multiOp", alias);
 
 /**
  * The outside process a step with operation code `operationExpr` on machine `machineExpr`
@@ -39,35 +40,31 @@ export const DEFAULT_OUTSIDE_PROCESS = (operationExpr: string, machineExpr: stri
     AND coalesce((oc.attributes->>'outsideProcess')::boolean, false)
   ORDER BY xp.code = oc.code DESC LIMIT 1)`;
 
-const FlagRow = Schema.Struct({
-  manualTime: Schema.Boolean,
+const Flags = Schema.Struct({
   outsideProcess: Schema.Boolean,
   defaultProcess: Schema.NullOr(Schema.String),
 });
-const decodeFlags = Schema.decodeUnknownEffect(Schema.Array(FlagRow));
+const readFlags = rowsAs(Flags);
 
-const NO_FLAGS = { manualTime: false, outsideProcess: false, defaultProcess: null } as const;
+const NO_FLAGS: typeof Flags.Type = { outsideProcess: false, defaultProcess: null };
 
-/** An operation code's flags, and the outside process its steps on `machineCode` default to. */
+/** Whether a supplier does an operation, and the process its steps on `machineCode` default to. */
 export const operationFlags = (
   sql: SqlClient.SqlClient,
   operationCode: string | null,
   machineCode: string,
-): Effect.Effect<typeof FlagRow.Type> =>
+) =>
   operationCode === null
     ? Effect.succeed(NO_FLAGS)
     : sql`
-        SELECT coalesce((oc.attributes->>'manualTime')::boolean, false) AS "manualTime",
-               coalesce((oc.attributes->>'outsideProcess')::boolean, false) AS "outsideProcess",
-               (SELECT xp.code FROM reference_codes xp
-                WHERE xp.kind = 'outside_process' AND xp.active
-                  AND xp.code IN (oc.code, ${machineCode})
-                ORDER BY xp.code = oc.code DESC LIMIT 1) AS "defaultProcess"
-        FROM reference_codes oc WHERE oc.kind = 'operation_code' AND oc.code = ${operationCode}
+        SELECT coalesce((op.attributes->>'outsideProcess')::boolean, false) AS "outsideProcess",
+               ${sql.literal(DEFAULT_OUTSIDE_PROCESS("op.code", "on_machine.code"))}
+                 AS "defaultProcess"
+        FROM reference_codes op, (SELECT ${machineCode}::text AS code) on_machine
+        WHERE op.kind = 'operation_code' AND op.code = ${operationCode}
       `.pipe(
-        Effect.flatMap(decodeFlags),
+        readFlags,
         Effect.map((rows) => rows[0] ?? NO_FLAGS),
-        Effect.orDie,
       );
 
 /**

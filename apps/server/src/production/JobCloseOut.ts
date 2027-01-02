@@ -17,7 +17,7 @@ import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { BoardLotRepo } from "../stock/BoardLotRepo.ts";
 import { BookingService } from "./BookingService.ts";
 import { isOwnBoard, numberUpOf, readJobCheckFacts } from "./checkFacts.ts";
-import { IS_KIT, readIds } from "./rows.ts";
+import { DESIGN_JOINS, IS_KIT, only, readIds } from "./rows.ts";
 import { StockReceipts } from "./StockReceipts.ts";
 
 const readJobs = rowsOf({
@@ -165,8 +165,7 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
                    ${sql.literal(IS_KIT)} AS "isKit",
                    v.pallet_type_code AS "palletTypeCode"
             FROM works_orders w
-            JOIN parts p ON p.id = w.part_id
-            LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
+            ${sql.literal(DESIGN_JOINS)}
             WHERE w.wo_no = ${input.woNo}
             FOR UPDATE OF w
           `.pipe(readJobs);
@@ -260,18 +259,9 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
             }
           }
           if (input.toTrim !== undefined) {
+            const { fromSheets: _, ...trim } = input.toTrim;
             yield* boardLots.moveToTrim(
-              {
-                source: "job",
-                woNo: job.woNo,
-                materialId: input.toTrim.materialId,
-                width16ths: input.toTrim.width16ths,
-                length16ths: input.toTrim.length16ths,
-                quantity: input.toTrim.quantity,
-                poRef: input.toTrim.poRef,
-                reason: note,
-                ...(input.toTrim.acceptBelowCutOff ? { acceptBelowCutOff: true } : {}),
-              },
+              { source: "job", woNo: job.woNo, ...trim, reason: note },
               board === null ? undefined : { partId: board.id, sheets: trimmedSheets },
             );
           }
@@ -422,7 +412,7 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
         },
         atomic(sql),
         Effect.flatMap((id) => select({ id })),
-        Effect.map((rows) => rows[0]!),
+        Effect.map(only),
       );
 
       return { facts, list, save };

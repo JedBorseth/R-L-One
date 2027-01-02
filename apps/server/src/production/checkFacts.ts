@@ -15,6 +15,8 @@ import { PIECES_PER_BOX } from "./pieces.ts";
 import {
   BOARD_LAYOUT_JSON,
   BOARD_REQUIRED,
+  BOOKED_TO_STOCK,
+  DESIGN_JOINS,
   JOB_BOARD_PART,
   LEFTOVERS_FROM,
   MADE_QTY,
@@ -130,8 +132,7 @@ export const readJobCheckFacts = (sql: SqlClient.SqlClient, woNo: number) =>
         ${sql.literal(MADE_QTY)} AS "madeQty",
         coalesce((SELECT sum(o.scrapped_qty) FROM job_operations o WHERE o.wo_no = w.wo_no), 0)
           ::float8 AS "scrapQty",
-        coalesce((SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = w.wo_no), 0)::float8
-          AS "bookedToStockQty",
+        ${sql.literal(BOOKED_TO_STOCK)}::float8 AS "bookedToStockQty",
         (SELECT count(*) FROM pallets pl JOIN job_receipts r ON r.id = pl.source_job_receipt_id
          WHERE r.wo_no = w.wo_no
            AND NOT EXISTS (SELECT 1 FROM job_receipts rr WHERE rr.reversal_of = r.id))::int
@@ -177,8 +178,7 @@ export const readJobCheckFacts = (sql: SqlClient.SqlClient, woNo: number) =>
           JOIN parts ip ON ip.id = t.part_id
           WHERE ip.kind = 'board' AND t.sheets > 0), '[]'::json) AS boards
       FROM works_orders w
-      JOIN parts p ON p.id = w.part_id
-      LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
+      ${sql.literal(DESIGN_JOINS)}
       LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
       WHERE w.wo_no = ${woNo}
     `.pipe(readFacts);

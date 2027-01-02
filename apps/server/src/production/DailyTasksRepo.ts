@@ -15,6 +15,7 @@ import { actorId } from "../shared/Actor.ts";
 import { invalidState } from "../shared/refusals.ts";
 import { atomic, rowsAs } from "../shared/rows.ts";
 import { ROUTE_TEXT } from "./jobBoardSql.ts";
+import { PLANNED_ON } from "./rows.ts";
 import { NEXT_PLACE } from "./stepSql.ts";
 
 const decodeDailyTasks = Schema.decodeUnknownEffect(DailyTasks);
@@ -108,8 +109,7 @@ export class DailyTasksRepo extends Context.Service<DailyTasksRepo>()(
           SELECT w.wo_no AS "woNo", p.part_no AS "partNo", w.due_on::text AS "dueOn",
                  ${sql.literal(ROUTE_TEXT)} AS route, w.quantity::float8 AS quantity,
                  ${sql.literal(NEXT_PLACE)} AS "nextMachineCode",
-                 (SELECT min(o.planned_on)::text FROM job_operations o
-                  WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL) AS "plannedOn"
+                 ${sql.literal(PLANNED_ON)} AS "plannedOn"
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
           WHERE w.status IN ('open', 'in_progress') AND w.due_on <= ${through}::date

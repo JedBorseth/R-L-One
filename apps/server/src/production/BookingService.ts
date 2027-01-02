@@ -45,11 +45,13 @@ import { WHOLE_ITEM_PO } from "./outworkSql.ts";
 import {
   BOARD_ISSUED,
   BOOKING_COLUMNS,
+  DESIGN_JOINS,
   HAND_WORK,
   IS_KIT,
   ISSUE_COLUMNS,
   JOB_BOARD_PART,
   NAMES_BOARD,
+  only,
   RACK_TRIM,
   RECEIPT_COLUMNS,
   readBookings,
@@ -202,20 +204,14 @@ export class BookingService extends Context.Service<BookingService>()(
           SELECT ${sql.literal(BOOKING_COLUMNS)}
           FROM production_bookings b JOIN job_operations o ON o.id = b.job_operation_id
           WHERE b.id = ${id}
-        `.pipe(
-          readBookings,
-          Effect.map((rows) => rows[0]!),
-        );
+        `.pipe(readBookings, Effect.map(only));
 
       const readIssue = (id: number) =>
         sql`
           SELECT ${sql.literal(ISSUE_COLUMNS)}
           FROM material_issues i JOIN parts ip ON ip.id = i.part_id
           WHERE i.id = ${id}
-        `.pipe(
-          readIssues,
-          Effect.map((rows) => rows[0]!),
-        );
+        `.pipe(readIssues, Effect.map(only));
 
       /** The row an earlier try of the same request saved. */
       const savedAs = (
@@ -295,14 +291,10 @@ export class BookingService extends Context.Service<BookingService>()(
                  ${sql.literal(RACK_TRIM)} AS "rackTrim",
                  coalesce(w.created_by = ${IMPORT_USER.id}, false) AS imported
           FROM works_orders w
-          JOIN parts p ON p.id = w.part_id
-          LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
+          ${sql.literal(DESIGN_JOINS)}
           LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
           WHERE w.wo_no = ${woNo}
-        `.pipe(
-          readJobBoards,
-          Effect.map((rows) => rows[0]!),
-        );
+        `.pipe(readJobBoards, Effect.map(only));
 
       /** Locks an operation that can be booked here: open, and not a supplier's to do. */
       const requireOpenTarget = Effect.fn("BookingService.requireOpenTarget")(function* (
@@ -870,7 +862,7 @@ export class BookingService extends Context.Service<BookingService>()(
       const readReceipt = (id: number) =>
         sql`SELECT ${sql.literal(RECEIPT_COLUMNS)} FROM job_receipts r WHERE r.id = ${id}`.pipe(
           readReceipts,
-          Effect.map((rows) => rows[0]!),
+          Effect.map(only),
         );
 
       const bookToStock = Effect.fn("BookingService.bookToStock")(
@@ -887,8 +879,7 @@ export class BookingService extends Context.Service<BookingService>()(
                    ${sql.literal(IS_KIT)} AS "isKit", w.spec_sample_id IS NOT NULL AS "isSample",
                    ${sql.literal(STOCK_HELD_FOR)} AS "heldForWoNo"
             FROM works_orders w
-            JOIN parts p ON p.id = w.part_id
-            LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
+            ${sql.literal(DESIGN_JOINS)}
             LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
             WHERE w.wo_no = ${input.woNo}
             FOR UPDATE OF w

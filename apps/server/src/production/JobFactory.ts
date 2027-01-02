@@ -1,4 +1,4 @@
-import { businessDate, dateText, IsoDate, SpecRoutePiece } from "@rl-one/domain";
+import { IsoDate, SpecRoutePiece } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -7,7 +7,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { ProductionCalendar } from "./Calendar.ts";
-import { voidSheetFor } from "./jobChanges.ts";
+import { voidNote, voidSheetFor } from "./jobChanges.ts";
 import { liveSplits } from "./jobSplitSql.ts";
 import { DEFAULT_OUTSIDE_PROCESS } from "./operationFlags.ts";
 import { OUTWORK_PO_NOS } from "./outworkSql.ts";
@@ -328,10 +328,7 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
       // A copy printed for the old item is void: the floor and job page say so until the
       // sheet is printed again, and the new sheet says which copy it replaces.
       const printedAt = job?.printedAt == null ? null : new Date(job.printedAt);
-      const voidNote =
-        printedAt === null
-          ? null
-          : `Job sheet printed ${dateText(businessDate(printedAt))} is void: item changed to ${input.partNo}`;
+      const note = printedAt && voidNote(printedAt, `item changed to ${input.partNo}`);
       // Notes copied from the old item follow the item; notes typed on the job stay.
       yield* sql`
             UPDATE works_orders w
@@ -340,7 +337,7 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
                 cad_ready_at = NULL, cad_ready_by = NULL,
                 -- Not printed since an earlier move: the copy still void now names this item.
                 job_sheet_void_note = coalesce(
-                  ${voidNote}::text,
+                  ${note}::text,
                   regexp_replace(w.job_sheet_void_note, 'item changed to .*$',
                                  'item changed to ' || ${input.partNo}::text)),
                 job_notes = CASE WHEN w.job_notes = coalesce(ov.job_notes, '')

@@ -13,6 +13,7 @@ import { StockLedger } from "../shared/StockLedger.ts";
 import { freeJobOvers } from "./madeStock.ts";
 import {
   IS_KIT,
+  only,
   RECEIPT_COLUMNS,
   readIds,
   readReceipts,
@@ -77,7 +78,7 @@ export class StockReceipts extends Context.Service<StockReceipts>()(
       const read = (id: number) =>
         sql`SELECT ${sql.literal(RECEIPT_COLUMNS)} FROM job_receipts r WHERE r.id = ${id}`.pipe(
           readReceipts,
-          Effect.map((rows) => rows[0]!),
+          Effect.map(only),
         );
 
       /** Locks a receipt and its job. */

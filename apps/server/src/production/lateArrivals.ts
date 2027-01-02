@@ -1,9 +1,10 @@
-import { arrivesAfterRun, dateText, type IsoDate } from "@rl-one/domain";
+import { arrivesAfterRun, dateText, IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { EXPECTED_ON } from "../purchasing/expectedOn.ts";
 import { OPEN_BOARD_LINES } from "../queues/boardSql.ts";
+import { rowsOf } from "../shared/rows.ts";
 import { JOB_BOARD_JSON } from "./jobBoardSql.ts";
 import { noteJobChange } from "./jobChanges.ts";
 import { IN_HOUSE } from "./outworkSql.ts";
@@ -63,15 +64,14 @@ export const lateArrivalsSql = (which = "true") => `(
     ORDER BY w.wo_no, o.planned_on, o.seq
   ) back)`;
 
-const Arrival = Schema.Struct({
+const readArrivals = rowsOf({
   woNo: Schema.Int,
   waitsFor: Schema.Literals(["board", "outwork"]),
   poNo: Schema.NullOr(Schema.Int),
-  expectedOn: Schema.String,
+  expectedOn: IsoDate,
   machine: Schema.String,
-  plannedOn: Schema.String,
+  plannedOn: IsoDate,
 });
-const decodeArrivals = Schema.decodeUnknownEffect(Schema.Array(Arrival));
 
 /** The late arrivals of the jobs that PO lines `poLineIds` are for. */
 const lateFor = (sql: SqlClient.SqlClient, poLineIds: ReadonlyArray<number>) =>
@@ -92,7 +92,7 @@ const lateFor = (sql: SqlClient.SqlClient, poLineIds: ReadonlyArray<number>) =>
       FROM ${sql.literal(lateArrivalsSql(`w.wo_no IN (${jobs.map((j) => Number(j.woNo)).join(", ")})`))} a
       LEFT JOIN machines m ON m.code = a.machine_code
       ORDER BY a.wo_no, a.waits_for
-    `.pipe(Effect.flatMap(decodeArrivals));
+    `.pipe(readArrivals);
   }).pipe(Effect.orDie);
 
 /**
@@ -120,8 +120,8 @@ export const tellingLateArrivals =
           sql,
           a.woNo,
           a.waitsFor === "board"
-            ? `Its board${po} is now due ${dateText(a.expectedOn as IsoDate)}, after it is planned on ${a.machine} on ${dateText(a.plannedOn as IsoDate)}.`
-            : `Its outside work${po} is now due back ${dateText(a.expectedOn as IsoDate)}, after its next step is planned on ${a.machine} on ${dateText(a.plannedOn as IsoDate)}.`,
+            ? `Its board${po} is now due ${dateText(a.expectedOn)}, after it is planned on ${a.machine} on ${dateText(a.plannedOn)}.`
+            : `Its outside work${po} is now due back ${dateText(a.expectedOn)}, after its next step is planned on ${a.machine} on ${dateText(a.plannedOn)}.`,
         );
       }
       return done;

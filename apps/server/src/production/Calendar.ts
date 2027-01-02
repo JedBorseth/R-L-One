@@ -36,6 +36,17 @@ export const daysBetween = (from: string, to: string): number =>
     (new Date(`${to}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) / 86_400_000,
   );
 
+/** Refuses a range that ends before it starts, or `most` days after. */
+export const requireRange = (
+  range: { readonly from: IsoDate; readonly to: IsoDate },
+  most: number,
+  tooLong: string,
+) => {
+  const span = daysBetween(range.from, range.to);
+  if (span < 0) return Effect.fail(invalid("The first date is after the last date"));
+  return span > most ? Effect.fail(invalid(tooLong)) : Effect.void;
+};
+
 /** One day of a machine's calendar. */
 export interface DayInfo {
   /** Working hours; 0 = closed. */

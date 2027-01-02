@@ -4,6 +4,9 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import { dueBack } from "./outworkSql.ts";
 import { stepDone } from "./stepSql.ts";
 
+export const voidNote = (printedAt: Date, because: string) =>
+  `Job sheet printed ${dateText(businessDate(printedAt))} is void: ${because}`;
+
 /**
  * Voids the copy of a job's sheet already printed, saying what changed since: the job page, the
  * plan and the floor tablets ask for a new one until it is printed again, and the new one says
@@ -22,7 +25,7 @@ export const voidJobSheet = Effect.fn("voidJobSheet")(function* (
   yield* sql`
     UPDATE works_orders
     SET job_sheet_printed_at = NULL,
-        job_sheet_void_note = ${`Job sheet printed ${dateText(businessDate(new Date(job.printedAt)))} is void: ${because}`}
+        job_sheet_void_note = ${voidNote(new Date(job.printedAt), because)}
     WHERE wo_no = ${woNo}
   `;
   return true;

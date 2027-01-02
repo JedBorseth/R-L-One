@@ -30,7 +30,9 @@ import { isSundryLine } from "./outworkSql.ts";
 import { PIECES_PER_BOX, PIECES2_PER_BOX, secondSheetOf } from "./pieces.ts";
 import {
   BOARD_OVERAGE_PCT,
+  CUSTOMER_PO,
   DECIDED_REST_SHEETS,
+  DESIGN_JOINS,
   ESTIMATED_HOURS,
   JOB_RUSH,
   JOB_SAMPLE_JSON,
@@ -200,6 +202,11 @@ const addressJson = (alias: string, key: string, name: string) => `
     'region', ${alias}.region, 'postcode', ${alias}.postcode, 'country', ${alias}.country,
     'phone', ${alias}.phone) END`;
 
+/** `column` of the die or plate design `v` names, unless it was retired. */
+const toolOf = (kind: "die" | "plate", column: string) => `(
+  SELECT ${column} FROM tooling t WHERE t.kind = '${kind}' AND t.condition <> 'retired'
+    AND upper(t.number) = upper(btrim(v.${kind === "die" ? "die_ref" : "print_ref"})))`;
+
 /** The components of kit job `w` (domain `JobSheetKitComponent`), in the kit's order. */
 const KIT_COMPONENTS = `coalesce((
   SELECT json_agg(json_build_object(
@@ -252,7 +259,7 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
                  w.job_sheet_void_note AS "jobSheetVoidNote",
                  w.created_at AS "createdAt", l.order_no AS "orderNo", l.line_no AS "lineNo",
                  so.order_date::text AS "orderDate",
-                 coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
+                 ${sql.literal(CUSTOMER_PO)} AS "customerPo",
                  coalesce(l.delivery_ref, '') AS "deliveryRef",
                  coalesce(l.exact_qty, false) AS "exactQty",
                  coalesce(l.disposable_pallets, false) AS "disposablePallets",
@@ -290,20 +297,13 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
                                      'numberOutDeckle', greatest(1, v.number_out_deckle),
                                      'numberOutChop', greatest(1, v.number_out_chop))
                  END AS die,
-                 (SELECT nullif(t.location, '') FROM tooling t
-                  WHERE t.kind = 'die' AND t.condition <> 'retired'
-                    AND upper(t.number) = upper(btrim(v.die_ref))) AS "dieLocation",
+                 ${sql.literal(toolOf("die", "nullif(t.location, '')"))} AS "dieLocation",
                  coalesce(v.printed, false) AS printed, v.print_method AS "printMethod",
                  coalesce(v.print_ref, '') AS "printRef", coalesce(v.colours, '{}') AS colours,
-                 (SELECT nullif(t.location, '') FROM tooling t
-                  WHERE t.kind = 'plate' AND t.condition <> 'retired'
-                    AND upper(t.number) = upper(btrim(v.print_ref))) AS "plateLocation",
-                 (SELECT t.id FROM tooling t
-                  WHERE t.kind = 'die' AND t.condition <> 'retired' AND coalesce(v.die_cut, false)
-                    AND upper(t.number) = upper(btrim(v.die_ref))) AS "dieToolingId",
-                 (SELECT t.id FROM tooling t
-                  WHERE t.kind = 'plate' AND t.condition <> 'retired'
-                    AND upper(t.number) = upper(btrim(v.print_ref))) AS "plateToolingId",
+                 ${sql.literal(toolOf("plate", "nullif(t.location, '')"))} AS "plateLocation",
+                 CASE WHEN v.die_cut THEN ${sql.literal(toolOf("die", "t.id"))} END
+                   AS "dieToolingId",
+                 ${sql.literal(toolOf("plate", "t.id"))} AS "plateToolingId",
                  v.created_at AS "versionCreatedAt",
                  coalesce(item_flag_ids(s.id), '{}') AS "flagIds",
                  v.pallet_type_code AS "palletTypeCode",
@@ -356,8 +356,7 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
                  coalesce(v.inner_pieces, 1) AS "innerPieces",
                  v.id AS "versionId", l.id AS "salesOrderLineId"
           FROM works_orders w
-          JOIN parts p ON p.id = w.part_id
-          LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
+          ${sql.literal(DESIGN_JOINS)}
           LEFT JOIN specs s ON s.id = v.spec_id
           LEFT JOIN styles st ON st.id = v.style_id
           LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id

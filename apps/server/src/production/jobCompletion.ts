@@ -8,17 +8,19 @@ export const startJob = (sql: SqlClient.SqlClient, woNo: number) =>
 /**
  * Completes a job and ticks every operation (its order line is left to staff). `auto` marks a
  * job that completed itself because its last operation's good quantity reached the planned
- * quantity: a correction that takes it back below reopens it. Joins the caller's transaction.
+ * quantity: a correction that takes it back below reopens it. `reason`: why it was completed
+ * with something missing. Joins the caller's transaction.
  */
 export const completeJob = (
   sql: SqlClient.SqlClient,
   woNo: number,
-  options: { readonly auto?: boolean } = {},
+  options: { readonly auto?: boolean; readonly reason?: string } = {},
 ) =>
   Effect.all([
     sql`
       UPDATE works_orders
-      SET status = 'complete', completed_at = now(), auto_completed = ${options.auto ?? false}
+      SET status = 'complete', completed_at = now(), auto_completed = ${options.auto ?? false},
+          completion_reason = coalesce(${options.reason ?? null}, completion_reason)
       WHERE wo_no = ${woNo} AND status IN ('open', 'in_progress')
     `,
     sql`

@@ -22,12 +22,12 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { followFilters } from "../shared/followFilters.ts";
-import { invalid } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
-import { daysBetween, isNormalDay, ProductionCalendar } from "./Calendar.ts";
+import { isNormalDay, ProductionCalendar, requireRange } from "./Calendar.ts";
 import {
   ALL_COMPLETE,
   ALL_COMPLETED_AT,
@@ -43,7 +43,7 @@ import {
 import { OUTWORK_COST } from "./outworkSql.ts";
 import { BOX_BLANK_AREA } from "./pieces.ts";
 import { REDO_JOBS } from "./redoSql.ts";
-import { LABOUR_COST } from "./rows.ts";
+import { DESIGN_JOINS, LABOUR_COST } from "./rows.ts";
 
 /** A booked line with what the reports need beyond the Production Report's columns. */
 const BookedLine = Schema.Struct({
@@ -63,16 +63,12 @@ const round = (value: number, places: number) => {
   return Math.round(value * factor) / factor;
 };
 
-const checkRange = (input: { readonly from: IsoDate; readonly to: IsoDate }) => {
-  const days = daysBetween(input.from, input.to);
-  if (days < 0) return Effect.fail(invalid("The first date is after the last date"));
-  if (days >= PRODUCTION_REPORT_MAX_DAYS) {
-    return Effect.fail(
-      invalid(`a production report covers at most ${PRODUCTION_REPORT_MAX_DAYS} days`),
-    );
-  }
-  return Effect.void;
-};
+const checkRange = (input: { readonly from: IsoDate; readonly to: IsoDate }) =>
+  requireRange(
+    input,
+    PRODUCTION_REPORT_MAX_DAYS - 1,
+    `a production report covers at most ${PRODUCTION_REPORT_MAX_DAYS} days`,
+  );
 
 const efficiencyLine = ({
   crew: _c,
@@ -228,32 +224,27 @@ const valueLines = (
   return Object.values(Arr.groupBy(lines, (l) => `${l.machineCode}\u0000${l.woNo}`))
     .map((own) => {
       const [line] = own;
+      const total = (pick: (line: BookedLine) => number, places = 2) =>
+        round(sumOf(own, pick), places);
       return {
-        machineCode: line.machineCode,
-        machineDescription: line.machineDescription,
-        woNo: line.woNo,
-        orderNo: line.orderNo,
-        customerPo: line.customerPo,
-        lineNo: line.lineNo,
-        partNo: line.partNo,
-        customerCode: line.customerCode,
-        customerName: line.customerName,
-        customerRef: line.customerRef,
+        ...Struct.pick(line, [
+          "machineCode",
+          "machineDescription",
+          "woNo",
+          "orderNo",
+          "customerPo",
+          "lineNo",
+          "partNo",
+          "customerCode",
+          "customerName",
+          "customerRef",
+        ]),
         goodQty: sumOf(own, (l) => l.goodQty),
-        areaSqFt: round(
-          sumOf(own, (l) => l.areaSqFt),
-          1,
-        ),
-        stdMachineHours: round(sumOf(own, machineHours), 2),
-        stdLabourHours: round(sumOf(own, labourHours), 2),
-        labourValue: round(
-          sumOf(own, (l) => labourHours(l) * l.labourRate),
-          2,
-        ),
-        fixedOverheadValue: round(
-          sumOf(own, (l) => machineHours(l) * l.fixedRate),
-          2,
-        ),
+        areaSqFt: total((l) => l.areaSqFt, 1),
+        stdMachineHours: total(machineHours),
+        stdLabourHours: total(labourHours),
+        labourValue: total((l) => labourHours(l) * l.labourRate),
+        fixedOverheadValue: total((l) => machineHours(l) * l.fixedRate),
         noLabourRate: line.labourRate === 0,
       };
     })
@@ -364,8 +355,7 @@ export class ProductionReportRepo extends Context.Service<ProductionReportRepo>(
           JOIN job_operations o ON o.id = l.op_id
           JOIN machines m ON m.code = o.machine_code
           JOIN works_orders w ON w.wo_no = o.wo_no
-          JOIN parts p ON p.id = w.part_id
-          LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
+          ${sql.literal(DESIGN_JOINS)}
           LEFT JOIN specs s ON s.id = v.spec_id
           LEFT JOIN sales_order_lines sol ON sol.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
           LEFT JOIN sales_orders so ON so.order_no = sol.order_no
@@ -485,8 +475,7 @@ export class ProductionReportRepo extends Context.Service<ProductionReportRepo>(
         JOIN job_operations o ON o.id = l.op_id
         JOIN machines m ON m.code = o.machine_code
         JOIN works_orders w ON w.wo_no = o.wo_no
-        JOIN parts p ON p.id = w.part_id
-        LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
+        ${sql.literal(DESIGN_JOINS)}
         LEFT JOIN sales_order_lines sol ON sol.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
         LEFT JOIN sales_orders so ON so.order_no = sol.order_no
         LEFT JOIN reference_codes op ON op.kind = 'operator' AND op.code = l.operator_code

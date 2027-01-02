@@ -11,11 +11,7 @@ export const setStockCost = (sql: SqlClient.SqlClient, woNo: number) => sql`
   SET unit_cost = coalesce(
     (SELECT b.total_cost_per_1000 / 1000 FROM spec_qty_breaks b
      WHERE b.spec_version_id = p.spec_version_id AND b.total_cost_per_1000 IS NOT NULL
-       AND b.quantity <= w.quantity
-     ORDER BY b.quantity DESC LIMIT 1),
-    (SELECT b.total_cost_per_1000 / 1000 FROM spec_qty_breaks b
-     WHERE b.spec_version_id = p.spec_version_id AND b.total_cost_per_1000 IS NOT NULL
-     ORDER BY b.quantity LIMIT 1),
+     ORDER BY b.quantity > w.quantity, abs(b.quantity - w.quantity) LIMIT 1),
     w.unit_cost)
   FROM parts p
   WHERE p.id = w.part_id AND w.wo_no = ${woNo}

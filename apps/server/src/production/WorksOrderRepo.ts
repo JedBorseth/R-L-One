@@ -76,12 +76,12 @@ import { SAMPLE_ONLY_PART } from "../shared/sampleParts.ts";
 import {
   addDays,
   type CalendarView,
-  daysBetween,
   ProductionCalendar,
   plannableDay,
+  requireRange,
 } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
-import { settleJobBoard } from "./jobBoard.ts";
+import { freeHeldBoard, settleJobBoard } from "./jobBoard.ts";
 import { JOB_BOARD_COSTING_JSON } from "./jobBoardCosting.ts";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
 import {
@@ -98,7 +98,13 @@ import { JOB_MARGIN_JSON, LANDED_COST, MATERIAL_COST } from "./jobProfitSql.ts";
 import { liveSplits } from "./jobSplitSql.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
 import { LATE_FINISH_JSON } from "./lateSteps.ts";
-import { freeJobOvers } from "./madeStock.ts";
+import {
+  freeJobOvers,
+  readStockPallets,
+  reassign,
+  recordLeftover,
+  STOCK_PALLET,
+} from "./madeStock.ts";
 import { operationFlags, outsideProcessOf } from "./operationFlags.ts";
 import { outsideMachine } from "./outsideMachine.ts";
 import { dueBack, IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS, WHOLE_ITEM_PO } from "./outworkSql.ts";
@@ -127,6 +133,9 @@ import {
   BOOKING_COLUMNS,
   CUSTOMER_ON_STOP,
   DECIDED_REST_SHEETS,
+  DESIGN_JOINS,
+  hasWork,
+  IS_KIT,
   ISSUE_COLUMNS,
   JOB_BOARD_PART,
   JOB_COLUMNS,
@@ -141,9 +150,9 @@ import {
   MADE_QTY,
   NEEDS_BOARD,
   OPERATION_COLUMNS,
+  only,
   PALLET_COLUMNS,
   RECEIPT_COLUMNS,
-  readIds,
   readOperations,
   readSummaries,
   SHEET_COLUMNS,
@@ -172,13 +181,6 @@ const ON_HAND_WHERE = `pl.part_id = w.part_id AND pl.quantity > 0
            AND EXISTS (SELECT 1 FROM pallets src
                        JOIN job_receipts r ON r.id = src.source_job_receipt_id
                        WHERE src.id = coalesce(pl.split_from, pl.id) AND r.wo_no = w.wo_no)))`;
-
-/**
- * Pallets of board or roll still held for job `w` (bought or received for it, or returned to
- * its pallet): what completing it by hand frees.
- */
-const HELD_BOARD = `(SELECT pl.* FROM pallets pl JOIN parts bp ON bp.id = pl.part_id
-  WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0 AND bp.kind IN ${BOARD_KINDS})`;
 
 /** Finished stock on job `w`'s pallets. */
 const ON_HAND_QTY = `
@@ -277,7 +279,9 @@ const DETAIL_LISTS = `
         ELSE greatest(${ON_HAND_QTY} - ${LINE_OUTSTANDING}, 0) END)::float8 AS "leftoverQty",
   w.completion_reason AS "completionReason",
   ${NOTHING_BOOKED} AS "nothingBooked",
-  coalesce((SELECT sum(pl.quantity) FROM ${HELD_BOARD} pl), 0)::float8 AS "heldBoardQty",
+  coalesce((SELECT sum(pl.quantity) FROM pallets pl JOIN parts bp ON bp.id = pl.part_id
+            WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0
+              AND bp.kind IN ${BOARD_KINDS}), 0)::float8 AS "heldBoardQty",
   coalesce((
     SELECT json_agg(json_build_object('despatchNo', jd.despatch_no,
                                       'despatchDate', jd.despatch_date::text,
@@ -535,8 +539,7 @@ const MOVE_FACTS = `
   )} AS timers,
   ${jsonRows(
     `SELECT w.wo_no AS "woNo", ${SHEET_COLUMNS}
-     FROM works_orders w JOIN parts p ON p.id = w.part_id
-     LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
+     FROM works_orders w ${DESIGN_JOINS}
      WHERE w.wo_no = ANY (ask.jobs) AND cardinality(ask.codes) > 0`,
     `x."woNo"`,
   )} AS sheets`;
@@ -545,16 +548,7 @@ const MOVE_FACTS = `
 const placeOf = (step: { readonly sequenceOnDay: number | null }) =>
   step.sequenceOnDay === null ? null : Math.max(0, step.sequenceOnDay - 1);
 
-const readDone = rowsOf({ n: Schema.Number, outworkPoNos: Schema.Array(Schema.Int) });
-
-const readOnHand = rowsOf({
-  id: Schema.Int,
-  partId: Schema.Int,
-  quantity: Schema.Number,
-  unitCost: Schema.Number,
-  locationCode: Schema.String,
-  palletTypeCode: Schema.NullOr(Schema.String),
-});
+const readDone = rowsOf({ hasWork: Schema.Boolean, outworkPoNos: Schema.Array(Schema.Int) });
 
 const readCompletionChecks = rowsOf({
   boardMissing: Schema.Boolean,
@@ -584,9 +578,6 @@ const NO_CALENDAR: CalendarView = { day: () => ({ hours: 0, catchUp: false }) };
 /** Past every planned day: a calendar read to here has all the dated days there are. */
 const FAR_AHEAD = "9999-12-31" as IsoDate;
 
-/** At most this many days on one machine schedule. */
-const MAX_SCHEDULE_DAYS = 92;
-
 export const listLimit = (limit: number | undefined) => Math.min(limit ?? 100, 500);
 
 /**
@@ -612,7 +603,7 @@ export const TO_BOOK_TO_STOCK = `
   ) w
   WHERE w.status <> 'cancelled' AND w.spec_sample_id IS NULL
     AND w.created_by IS DISTINCT FROM '${IMPORT_USER.id}'
-    AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
+    AND NOT ${IS_KIT}
     AND ${WHOLE_ITEM_PO} IS NULL
     AND (${MADE_QTY} > ${BOOKED_TO_STOCK} OR (w.status = 'complete' AND ${BOOKED_TO_STOCK} <= 0))`;
 
@@ -760,7 +751,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
       const counts = Effect.fn("WorksOrderRepo.counts")(function* (asOf: IsoDate) {
         // Two reads: outstanding jobs, and those that could still need booking to stock, rather
         // than adding up every job ever made.
-        const rows = yield* sql`
+        return yield* sql`
           SELECT t.*,
                  (SELECT count(*)::int FROM (${sql.literal(TO_BOOK_TO_STOCK)}) b) AS "toBookToStock"
           FROM (
@@ -774,8 +765,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
             FROM works_orders w
             WHERE w.status IN ('open', 'in_progress')
           ) t
-        `.pipe(readCounts);
-        return rows[0]!;
+        `.pipe(readCounts, Effect.map(only));
       });
 
       /** Lock a job for a write; fails if it does not exist. */
@@ -814,8 +804,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
                        WHERE pl.job_operation_id = o.id AND pl.status <> 'cancelled'
                          AND (pl.status <> 'complete' OR pl.received_qty > 0)
                        ORDER BY pl.po_no) AS "outworkPoNos",
-                 EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
-                   AS "isKit"
+                 ${sql.literal(IS_KIT)} AS "isKit"
           FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
           WHERE o.id = ${id}
           FOR UPDATE OF w, o
@@ -851,8 +840,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
       const sheetOf = (woNo: number) =>
         sql`
           SELECT ${sql.literal(SHEET_COLUMNS)}
-          FROM works_orders w JOIN parts p ON p.id = w.part_id
-          LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
+          FROM works_orders w ${sql.literal(DESIGN_JOINS)}
           WHERE w.wo_no = ${woNo}
         `.pipe(
           readSheets,
@@ -1810,11 +1798,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
       const schedule = Effect.fn("WorksOrderRepo.schedule")(function* (
         input: MachineScheduleInput,
       ) {
-        const span = daysBetween(input.from, input.to);
-        if (span < 0) return yield* invalid("The first date is after the last date");
-        if (span > MAX_SCHEDULE_DAYS) {
-          return yield* invalid(`a schedule covers at most ${MAX_SCHEDULE_DAYS} days`);
-        }
+        yield* requireRange(input, 92, "a schedule covers at most 92 days");
         if (input.machineCode !== undefined && !(yield* isMachine(input.machineCode))) {
           return yield* invalid(`unknown machine ${input.machineCode}`);
         }
@@ -1987,9 +1971,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
 
       /** Hours planned against hours booked, by planning line and day. */
       const planHours = Effect.fn("WorksOrderRepo.planHours")(function* (input: PlanHoursInput) {
-        const span = daysBetween(input.from, input.to);
-        if (span < 0) return yield* invalid("The first date is after the last date");
-        if (span > 31) return yield* invalid("at most 31 days at once");
+        yield* requireRange(input, 31, "at most 31 days at once");
         return yield* sql`
           WITH planned AS (
             SELECT coalesce(m.planning_resource_code, m.code) AS code, o.planned_on AS day,
@@ -2128,9 +2110,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
           SELECT (${sql.literal(NEEDS_BOARD)} AND ${sql.literal(BOARD_ISSUED)} <= 0)
                    AS "boardMissing",
                  ${sql.literal(NOTHING_BOOKED)} AS "nothingBooked"
-          FROM works_orders w
-          JOIN parts p ON p.id = w.part_id
-          LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
+          FROM works_orders w ${sql.literal(DESIGN_JOINS)}
           WHERE w.wo_no = ${woNo}
         `.pipe(readCompletionChecks);
         return row ?? { boardMissing: false, nothingBooked: false };
@@ -2227,14 +2207,12 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
             job.salesOrderLineId === null
               ? []
               : yield* sql`
-                  SELECT pl.id, pl.part_id AS "partId", pl.quantity::float8 AS quantity,
-                         pl.unit_cost::float8 AS "unitCost", pl.location_code AS "locationCode",
-                         pl.pallet_type_code AS "palletTypeCode"
+                  SELECT ${sql.literal(STOCK_PALLET)}
                   FROM pallets pl JOIN works_orders w ON w.wo_no = ${woNo}
                   WHERE ${sql.literal(ON_HAND_WHERE)}
                   ORDER BY pl.created_at DESC, pl.id DESC
                   FOR UPDATE OF pl
-                `.pipe(readOnHand);
+                `.pipe(readStockPallets);
           // What the order line still needs stays on the pallets; the rest is left over. It
           // comes off the newest pallets, as despatches take the oldest first.
           let leftover =
@@ -2245,47 +2223,24 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
                 `job ${woNo} has ${leftover / 100} on hand that its order does not need: say whether it goes to waste or to stock`,
               );
             }
-            const createdBy = yield* actorId;
             for (const pallet of onHand) {
               if (leftover <= 0) break;
               const quantity = Math.min(leftover, cents(pallet.quantity)) / 100;
               leftover -= cents(quantity);
-              let palletId = pallet.id;
+              let { id } = pallet;
               if (input.leftover === "waste") {
                 yield* ledger.take({
                   type: "adjustment",
-                  palletId,
+                  palletId: id,
                   quantity,
                   reference: `WO ${woNo} leftover`,
                   reasonText: "Leftover written off to waste, cost charged to the order",
                 });
-              } else if (quantity === pallet.quantity) {
-                yield* ledger.allocate(palletId, null, `WO ${woNo} leftover to stock`);
               } else {
-                // Split off the surplus; the rest of the pallet stays with the order.
                 const reference = `WO ${woNo} leftover to stock`;
-                yield* ledger.take({ type: "transfer_out", palletId, quantity, reference });
-                palletId = yield* ledger.receive({
-                  type: "transfer_in",
-                  partId: pallet.partId,
-                  quantity,
-                  unitCost: pallet.unitCost,
-                  locationCode: pallet.locationCode,
-                  palletTypeCode: pallet.palletTypeCode,
-                  reference,
-                });
+                id = yield* reassign(ledger, pallet, quantity, null, reference);
               }
-              yield* sql`
-                INSERT INTO job_leftovers ${sql.insert({
-                  wo_no: woNo,
-                  pallet_id: palletId,
-                  part_id: pallet.partId,
-                  quantity,
-                  unit_cost: pallet.unitCost,
-                  disposition: input.leftover,
-                  created_by: createdBy,
-                })}
-              `;
+              yield* recordLeftover(sql, woNo, { ...pallet, id, quantity }, input.leftover);
             }
           }
           if (line?.status === "open" && line.outstanding <= 0) {
@@ -2305,31 +2260,13 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
           }
           yield* freeHeldComponents(sql, ledger, woNo);
           // Board left over goes back to free stock, for another job.
-          const heldBoard = yield* sql`
-            SELECT id FROM pallets
-            WHERE id IN (SELECT pl.id FROM works_orders w CROSS JOIN LATERAL ${sql.literal(HELD_BOARD)} pl
-                         WHERE w.wo_no = ${woNo})
-            ORDER BY id
-            FOR UPDATE
-          `.pipe(readIds);
-          for (const pallet of heldBoard) {
-            yield* ledger.allocate(pallet.id, null, `WO ${woNo} board not used`).pipe(Effect.orDie);
-          }
+          yield* freeHeldBoard(sql, ledger, woNo, `WO ${woNo} board not used`);
           if (job.status === "complete") {
             // Closed out by hand: a correction no longer reopens it.
             yield* sql`UPDATE works_orders SET auto_completed = false WHERE wo_no = ${woNo}`;
             return;
           }
-          yield* sql`
-            UPDATE works_orders
-            SET status = 'complete', completed_at = now(), auto_completed = false,
-                completion_reason = ${problems.length > 0 ? reason : ""}
-            WHERE wo_no = ${woNo}
-          `;
-          yield* sql`
-            UPDATE job_operations SET completed_at = coalesce(completed_at, now())
-            WHERE wo_no = ${woNo}
-          `;
+          yield* completeJob(sql, woNo, { reason: problems.length > 0 ? reason : "" });
         },
         Effect.catchTag("InsufficientStock", Effect.die),
         savedJob,
@@ -2371,14 +2308,11 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
           );
         }
         const [done] = yield* sql`
-            SELECT ((SELECT count(*) FROM production_bookings b
-                     JOIN job_operations o ON o.id = b.job_operation_id WHERE o.wo_no = ${woNo})
-                  + (SELECT count(*) FROM material_issues i WHERE i.wo_no = ${woNo})
-                  + (SELECT count(*) FROM job_receipts r WHERE r.wo_no = ${woNo}))::float8 AS n,
+            SELECT ${sql.literal(hasWork("w"))} AS "hasWork",
                    ${sql.literal(OUTWORK_PO_NOS)} AS "outworkPoNos"
             FROM works_orders w WHERE w.wo_no = ${woNo}
           `.pipe(readDone);
-        if (done!.n > 0) {
+        if (done!.hasWork) {
           return yield* jobState(
             woNo,
             "a job with bookings, material issued or stock received cannot be cancelled",

@@ -1,5 +1,5 @@
 import {
-  type IsoDate,
+  IsoDate,
   MergeableJob,
   type MergeWorksOrdersInput,
   type SplitWorksOrderInput,
@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs } from "../shared/rows.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { ProductionCalendar } from "./Calendar.ts";
@@ -19,7 +19,7 @@ import { JobFactory } from "./JobFactory.ts";
 import { voidJobSheet } from "./jobChanges.ts";
 import { isSundryLine, OUTWORK_PO_NOS } from "./outworkSql.ts";
 import { PlanSuggestions } from "./PlanSuggestions.ts";
-import { RACK_TRIM } from "./rows.ts";
+import { hasWork, IS_KIT, RACK_TRIM, readIds } from "./rows.ts";
 import { requireNoTimer, timerRunsOn } from "./runningTimers.ts";
 import { setStockCost } from "./stockJobCost.ts";
 
@@ -28,7 +28,7 @@ const JobFacts = Schema.Struct({
   woNo: Schema.Int,
   status: Schema.String,
   quantity: Schema.Number,
-  dueOn: Schema.String,
+  dueOn: IsoDate,
   partId: Schema.Int,
   /** The order line the job is made for, through the job it was split from if it was. */
   lineId: Schema.NullOr(Schema.Int),
@@ -50,20 +50,14 @@ const JobFacts = Schema.Struct({
 });
 type JobFacts = typeof JobFacts.Type;
 const readFacts = rowsAs(JobFacts);
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 const FACTS = `
   SELECT w.wo_no AS "woNo", w.status, w.quantity::float8 AS quantity, w.due_on::text AS "dueOn",
          w.part_id AS "partId",
          job_line_id(w.sales_order_line_id, w.split_from_wo_no) AS "lineId",
          w.sales_order_line_id IS NOT NULL AS "ownsLine", w.split_from_wo_no AS "splitFrom",
-         (w.kit_wo_no IS NOT NULL OR w.spec_sample_id IS NOT NULL
-          OR EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)) AS tied,
-         (EXISTS (SELECT 1 FROM production_bookings b JOIN job_operations o
-                    ON o.id = b.job_operation_id WHERE o.wo_no = w.wo_no)
-          OR EXISTS (SELECT 1 FROM job_receipts r WHERE r.wo_no = w.wo_no)
-          OR EXISTS (SELECT 1 FROM material_issues i WHERE i.wo_no = w.wo_no)
-          OR ${RACK_TRIM}) AS started,
+         (w.kit_wo_no IS NOT NULL OR w.spec_sample_id IS NOT NULL OR ${IS_KIT}) AS tied,
+         (${hasWork("w")} OR ${RACK_TRIM}) AS started,
          ${timerRunsOn("w")} AS "timerRunning",
          w.held_at IS NOT NULL AS held,
          ${OUTWORK_PO_NOS} AS "outworkPoNos",
@@ -143,18 +137,17 @@ export class JobSplits extends Context.Service<JobSplits>()("rl-one/production/J
 
     /** Answers with the new job's number. */
     const split = Effect.fn("JobSplits.split")(function* (input: SplitWorksOrderInput) {
-      return yield* Effect.gen(function* () {
-        yield* holdNumbers(sql, "job");
-        const [job] = yield* lock([input.woNo]);
-        if (input.quantity >= job!.quantity) {
-          return yield* invalid(
-            `the new job must make fewer than the job's ${job!.quantity.toLocaleString("en-CA")}`,
-          );
-        }
-        const woNo = yield* sequences.next("job");
-        // A job split again belongs to the line's own job, like the others split off it.
-        const from = job!.lineId === null ? job!.woNo : (job!.splitFrom ?? job!.woNo);
-        yield* sql`
+      yield* holdNumbers(sql, "job");
+      const [job] = yield* lock([input.woNo]);
+      if (input.quantity >= job!.quantity) {
+        return yield* invalid(
+          `the new job must make fewer than the job's ${job!.quantity.toLocaleString("en-CA")}`,
+        );
+      }
+      const woNo = yield* sequences.next("job");
+      // A job split again belongs to the line's own job, like the others split off it.
+      const from = job!.lineId === null ? job!.woNo : (job!.splitFrom ?? job!.woNo);
+      yield* sql`
             INSERT INTO works_orders (wo_no, split_from_wo_no, part_id, quantity, due_on, job_notes,
                                       special_requirements, board_required_on, unit_cost,
                                       held_at, held_by, hold_reason, cad_ready_at, cad_ready_by, rush,
@@ -165,8 +158,8 @@ export class JobSplits extends Context.Service<JobSplits>()("rl-one/production/J
                    cad_ready_by, rush, customer_return_line_id, ${yield* actorId}
             FROM works_orders WHERE wo_no = ${job!.woNo}
           `;
-        // The steps as they are on the job, changes made to its route included.
-        yield* sql`
+      // The steps as they are on the job, changes made to its route included.
+      yield* sql`
             INSERT INTO job_operations (wo_no, seq, machine_code, operation_code, setup_minutes,
                                         run_speed, operators, outside_process_code, piece,
                                         planned_qty)
@@ -175,15 +168,14 @@ export class JobSplits extends Context.Service<JobSplits>()("rl-one/production/J
                    round(planned_qty * ${input.quantity}::numeric / ${job!.quantity}::numeric)
             FROM job_operations WHERE wo_no = ${job!.woNo}
           `;
-        // A sheet already printed says the old quantity. Voided first, so it says why.
-        yield* voidJobSheet(sql, job!.woNo, `part of the job was split off to job ${woNo}`);
-        yield* jobs.follow({ woNo: job!.woNo, quantity: job!.quantity - input.quantity });
-        yield* suggestions.plan(woNo);
-        yield* setStockCost(sql, job!.woNo);
-        yield* setStockCost(sql, woNo);
-        return woNo;
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-    });
+      // A sheet already printed says the old quantity. Voided first, so it says why.
+      yield* voidJobSheet(sql, job!.woNo, `part of the job was split off to job ${woNo}`);
+      yield* jobs.follow({ woNo: job!.woNo, quantity: job!.quantity - input.quantity });
+      yield* suggestions.plan(woNo);
+      yield* setStockCost(sql, job!.woNo);
+      yield* setStockCost(sql, woNo);
+      return woNo;
+    }, atomic(sql));
 
     /** Answers with the number of the job kept. */
     const merge = Effect.fn("JobSplits.merge")(function* (input: MergeWorksOrdersInput) {
@@ -206,6 +198,7 @@ export class JobSplits extends Context.Service<JobSplits>()("rl-one/production/J
         }
         const kept = found.find((job) => job.ownsLine) ?? asked;
         const others = found.filter((job) => job !== kept);
+        const otherNos = others.map((job) => job.woNo);
         const held = kept.held ? undefined : others.find((job) => job.held);
         if (held) {
           return yield* invalidState(
@@ -214,13 +207,13 @@ export class JobSplits extends Context.Service<JobSplits>()("rl-one/production/J
             "the job is on hold: release it first",
           );
         }
-        const reference = `WO ${kept.woNo} merged with ${others.map((job) => job.woNo).join(", ")}`;
+        const reference = `WO ${kept.woNo} merged with ${otherNos.join(", ")}`;
         for (const job of others) {
           // Board in and held for the job goes with its quantity.
           const pallets = yield* sql`
               SELECT id FROM pallets WHERE works_order_no = ${job.woNo} AND quantity > 0
               ORDER BY id FOR UPDATE
-            `.pipe(Effect.flatMap(decodeIds));
+            `.pipe(readIds);
           for (const { id } of pallets) {
             yield* ledger.allocate(id, kept.woNo, reference).pipe(Effect.orDie);
           }
@@ -234,12 +227,8 @@ export class JobSplits extends Context.Service<JobSplits>()("rl-one/production/J
               WHERE wo_no = ${job.woNo}
             `;
         }
-        const dueOn = found.map((job) => job.dueOn).sort()[0]! as IsoDate;
-        yield* voidJobSheet(
-          sql,
-          kept.woNo,
-          `job ${others.map((job) => job.woNo).join(", ")} was merged into it`,
-        );
+        const dueOn = found.map((job) => job.dueOn).sort()[0]!;
+        yield* voidJobSheet(sql, kept.woNo, `job ${otherNos.join(", ")} was merged into it`);
         yield* jobs.follow({
           woNo: kept.woNo,
           quantity: found.reduce((sum, job) => sum + job.quantity, 0),
@@ -262,29 +251,19 @@ export class JobSplits extends Context.Service<JobSplits>()("rl-one/production/J
             UPDATE works_orders SET rush = true
             WHERE wo_no = ${kept.woNo} AND NOT rush
               AND EXISTS (SELECT 1 FROM works_orders o
-                          WHERE o.rush AND ${sql.in(
-                            "o.wo_no",
-                            others.map((job) => job.woNo),
-                          )})
+                          WHERE o.rush AND ${sql.in("o.wo_no", otherNos)})
           `;
         // The jobs are for one version of one item, so CAD ready for one is ready for all.
         yield* sql`
             UPDATE works_orders w SET cad_ready_at = o.cad_ready_at, cad_ready_by = o.cad_ready_by
             FROM (SELECT cad_ready_at, cad_ready_by FROM works_orders
-                  WHERE cad_ready_at IS NOT NULL AND ${sql.in(
-                    "wo_no",
-                    others.map((job) => job.woNo),
-                  )}
+                  WHERE cad_ready_at IS NOT NULL AND ${sql.in("wo_no", otherNos)}
                   ORDER BY cad_ready_at LIMIT 1) o
             WHERE w.wo_no = ${kept.woNo} AND w.cad_ready_at IS NULL
           `;
         yield* setStockCost(sql, kept.woNo);
         return kept.woNo;
-      }).pipe(
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-        Effect.catchTag("SchemaError", Effect.die),
-      );
+      }).pipe(atomic(sql));
     });
 
     const mergeable = Effect.fn("JobSplits.mergeable")(function* (woNo: number) {
@@ -298,17 +277,7 @@ export class JobSplits extends Context.Service<JobSplits>()("rl-one/production/J
         `.pipe(readFacts);
       const can = rows.filter((job) => problem(job) === null);
       if (!can.some((job) => job.woNo === woNo)) return [];
-      return can
-        .filter((job) => job.woNo !== woNo)
-        .map(
-          (job) =>
-            new MergeableJob({
-              woNo: job.woNo,
-              quantity: job.quantity,
-              dueOn: job.dueOn as IsoDate,
-              splitFrom: job.splitFrom,
-            }),
-        );
+      return can.filter((job) => job.woNo !== woNo).map((job) => new MergeableJob(job));
     });
 
     return { split, merge, mergeable };

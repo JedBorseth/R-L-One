@@ -12,7 +12,7 @@ import { type CalendarView, isOpenDay, PLANT, ProductionCalendar } from "./Calen
 import { JobSheetRepo } from "./JobSheetRepo.ts";
 import { LATE_FINISH_JSON } from "./lateSteps.ts";
 import { IN_HOUSE } from "./outworkSql.ts";
-import { MADE_QTY, ORDER_SHIPPED } from "./rows.ts";
+import { BOOKED_TO_STOCK, MADE_QTY, ORDER_SHIPPED } from "./rows.ts";
 import { NEXT_PLACE, NEXT_STARTED } from "./stepSql.ts";
 
 const LastMachine = Schema.Struct({ code: Schema.String, name: Schema.String });
@@ -63,8 +63,7 @@ export class OrderLineJobs extends Context.Service<OrderLineJobs>()(
                  EXISTS (SELECT 1 FROM job_operations ro WHERE ro.wo_no = w.wo_no) AS "hasRoute",
                  position(${BOUGHT_TO_SIZE}::text IN w.job_notes) > 0 AS "boughtToSize",
                  ${sql.literal(MADE_QTY)} AS "madeQty",
-                 coalesce((SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = w.wo_no), 0)
-                   ::float8 AS "bookedToStockQty",
+                 ${sql.literal(BOOKED_TO_STOCK)}::float8 AS "bookedToStockQty",
                  ${sql.literal(boardState("today.d"))} AS "boardState",
                  CASE WHEN b.on_order > 0 THEN b.due_on::text END AS "boardDueOn",
                  CASE WHEN b.on_order > 0 AND ${sql.literal(BOARD_LAST_DUE_ON)} > l.due_on

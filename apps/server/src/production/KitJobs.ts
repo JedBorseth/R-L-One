@@ -13,8 +13,9 @@ import { releaseJobBoard } from "./jobBoard.ts";
 import { type CostedBreak, componentsFor, costEachAt } from "./kitCosting.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
 import { HELD_QTY, ON_ORDER_QTY, PURCHASE_LINES, USED_QTY } from "./kitRows.ts";
-import { isMaterialLine, OUTWORK_PO_NOS, outworkPoNos } from "./outworkSql.ts";
-import { readIds } from "./rows.ts";
+import { readStockPallets, reassign, STOCK_PALLET } from "./madeStock.ts";
+import { isMaterialLine, outworkPoNos } from "./outworkSql.ts";
+import { hasWork, readIds } from "./rows.ts";
 import { timerRunsOn } from "./runningTimers.ts";
 
 const CostedBreaks = Schema.Array(
@@ -51,19 +52,10 @@ export const COSTED_BREAKS = `
             FROM spec_qty_breaks b
             WHERE b.spec_version_id = cv.id AND b.total_cost_per_1000 IS NOT NULL), '[]'::json)`;
 
-const StockPallet = Schema.Struct({
-  id: Schema.Int,
-  quantity: Schema.Number,
-  unitCost: Schema.Number,
-  locationCode: Schema.String,
-  palletTypeCode: Schema.NullOr(Schema.String),
-});
-const readPallets = rowsAs(StockPallet);
-/** Select list of `StockPallet`, for pallet `pl`. */
-const STOCK_PALLET = `
-  pl.id, pl.quantity::float8 AS quantity, pl.unit_cost::float8 AS "unitCost",
-  pl.location_code AS "locationCode", pl.pallet_type_code AS "palletTypeCode"`;
-const readJobs = rowsOf({ woNo: Schema.Int, activity: Schema.Number });
+/** Job `<job>` is booked, timed, received or issued to, or with a supplier: it is left alone. */
+const underway = (job: string) => `(${hasWork(job)} OR ${timerRunsOn(job)}
+  OR cardinality(${outworkPoNos(job)}) > 0)`;
+const readJobs = rowsOf({ woNo: Schema.Int, started: Schema.Boolean });
 
 const readKitJobs = rowsOf({ quantity: Schema.Number, dueOn: Schema.String });
 
@@ -73,7 +65,6 @@ const ComponentJobRow = Schema.Struct({
   quantity: Schema.Number,
   dueOn: Schema.String,
   received: Schema.Number,
-  /** Booked, timed, received or issued to, or with a supplier: its quantity is left alone. */
   started: Schema.Boolean,
   outworkPoNos: Schema.Array(Schema.Int),
   /** Open POs raised for the job (its board). */
@@ -227,39 +218,6 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
     const ledger = yield* StockLedger;
     const jobs = yield* JobFactory;
 
-    /** Moves `quantity` of a pallet to `worksOrderNo` (null: free), splitting it when part. */
-    const reassign = Effect.fn("KitJobs.reassign")(function* (input: {
-      readonly partId: number;
-      readonly pallet: typeof StockPallet.Type;
-      readonly quantity: number;
-      readonly worksOrderNo: number | null;
-      readonly reference: string;
-    }) {
-      const { pallet, reference, worksOrderNo } = input;
-      if (pallet.quantity <= input.quantity) {
-        yield* ledger.allocate(pallet.id, worksOrderNo, reference).pipe(Effect.orDie);
-        return;
-      }
-      yield* ledger
-        .take({
-          type: "transfer_out",
-          palletId: pallet.id,
-          quantity: input.quantity,
-          reference,
-        })
-        .pipe(Effect.orDie);
-      yield* ledger.receive({
-        type: "transfer_in",
-        partId: input.partId,
-        quantity: input.quantity,
-        unitCost: pallet.unitCost,
-        locationCode: pallet.locationCode,
-        palletTypeCode: pallet.palletTypeCode,
-        worksOrderNo,
-        reference,
-      });
-    });
-
     /** Holds up to `want` of a part's free stock for the kit, oldest first; returns how much. */
     const hold = Effect.fn("KitJobs.hold")(function* (
       kitWoNo: number,
@@ -273,18 +231,12 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
           WHERE pl.part_id = ${partId} AND pl.works_order_no IS NULL AND pl.quantity > 0
           ORDER BY pl.created_at, pl.id
           FOR UPDATE
-        `.pipe(readPallets);
+        `.pipe(readStockPallets);
       let held = 0;
       for (const pallet of free) {
         const quantity = round2(Math.min(want - held, pallet.quantity));
         if (quantity <= 0) break;
-        yield* reassign({
-          partId,
-          pallet,
-          quantity,
-          worksOrderNo: kitWoNo,
-          reference: `Kit job ${kitWoNo}`,
-        });
+        yield* reassign(ledger, pallet, quantity, kitWoNo, `Kit job ${kitWoNo}`);
         held = round2(held + quantity);
       }
       return held;
@@ -305,18 +257,12 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
                                           WHERE cw.kit_wo_no = ${kitWoNo} AND cw.part_id = ${partId}))
           ORDER BY (pl.works_order_no = ${kitWoNo}) DESC, pl.created_at DESC, pl.id DESC
           FOR UPDATE OF pl
-        `.pipe(readPallets);
+        `.pipe(readStockPallets);
       let remaining = quantity;
       for (const pallet of pallets) {
         if (remaining <= 0) break;
         const take = round2(Math.min(remaining, pallet.quantity));
-        yield* reassign({
-          partId,
-          pallet,
-          quantity: take,
-          worksOrderNo: null,
-          reference: `Kit job ${kitWoNo} amended`,
-        });
+        yield* reassign(ledger, pallet, take, null, `Kit job ${kitWoNo} amended`);
         remaining = round2(remaining - take);
       }
     });
@@ -477,13 +423,7 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
                      'woNo', cw.wo_no, 'quantity', cw.quantity::float8, 'dueOn', cw.due_on::text,
                      'received', coalesce((SELECT sum(r.quantity) FROM job_receipts r
                                            WHERE r.wo_no = cw.wo_no), 0)::float8,
-                     'started', EXISTS (SELECT 1 FROM production_bookings b
-                                        JOIN job_operations o ON o.id = b.job_operation_id
-                                        WHERE o.wo_no = cw.wo_no)
-                             OR EXISTS (SELECT 1 FROM job_receipts r WHERE r.wo_no = cw.wo_no)
-                             OR EXISTS (SELECT 1 FROM material_issues i WHERE i.wo_no = cw.wo_no)
-                             OR ${sql.literal(timerRunsOn("cw"))}
-                             OR cardinality(${sql.literal(outworkPoNos("cw"))}) > 0,
+                     'started', ${sql.literal(underway("cw"))},
                      'outworkPoNos', ${sql.literal(outworkPoNos("cw"))},
                      'boardPoNos', ARRAY(SELECT DISTINCT bl.po_no FROM purchase_order_lines bl
                                          WHERE bl.works_order_no = cw.wo_no
@@ -672,19 +612,12 @@ export class KitJobs extends Context.Service<KitJobs>()("rl-one/production/KitJo
           FOR UPDATE
         `.pipe(Effect.orDie);
       const componentJobs = yield* sql`
-          SELECT w.wo_no AS "woNo",
-                 ((SELECT count(*) FROM production_bookings b
-                   JOIN job_operations o ON o.id = b.job_operation_id WHERE o.wo_no = w.wo_no)
-                  + (SELECT count(*) FROM material_issues i WHERE i.wo_no = w.wo_no)
-                  + (SELECT count(*) FROM job_receipts r WHERE r.wo_no = w.wo_no)
-                  + cardinality(${sql.literal(OUTWORK_PO_NOS)})
-                  + ${sql.literal(timerRunsOn("w"))}::int)::float8
-                   AS activity
+          SELECT w.wo_no AS "woNo", ${sql.literal(underway("w"))} AS started
           FROM works_orders w
           WHERE w.kit_wo_no = ${kitWoNo} AND w.status IN ('open', 'in_progress')
         `.pipe(readJobs);
       for (const job of componentJobs) {
-        if (job.activity === 0) yield* cancelJob(job.woNo);
+        if (!job.started) yield* cancelJob(job.woNo);
       }
       // Stock held for the kit, or already made by its component jobs, is free stock again.
       yield* freeHeldComponents(sql, ledger, kitWoNo, `Kit job ${kitWoNo} cancelled`);

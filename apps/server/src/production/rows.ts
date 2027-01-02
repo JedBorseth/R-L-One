@@ -475,6 +475,17 @@ export const STOCK_HELD_FOR = `(CASE
 export const BOOKED_TO_STOCK = `coalesce((
   SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = w.wo_no), 0)`;
 
+/** Production, board or finished stock was booked on job `<job>`. */
+export const hasWork = (job: string) => `(
+  EXISTS (SELECT 1 FROM production_bookings b JOIN job_operations o ON o.id = b.job_operation_id
+          WHERE o.wo_no = ${job}.wo_no)
+  OR EXISTS (SELECT 1 FROM job_receipts r WHERE r.wo_no = ${job}.wo_no)
+  OR EXISTS (SELECT 1 FROM material_issues i WHERE i.wo_no = ${job}.wo_no))`;
+
+/** The first day a step of job `w` still to do is planned on. */
+export const PLANNED_ON = `(SELECT min(o.planned_on)::text FROM job_operations o
+  WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL)`;
+
 /** The line's customer PO, or the order's; empty with neither (with `WORKS_ORDER_JOINS`). */
 export const CUSTOMER_PO = "coalesce(nullif(l.customer_po, ''), so.customer_po, '')";
 
@@ -496,8 +507,7 @@ export const WORKS_ORDER_COLUMNS = `
   coalesce(l.status = 'complete' AND l.despatched_qty < l.quantity, false) AS "orderClosedShort",
   w.job_sheet_printed_at AS "jobSheetPrintedAt", w.completed_at AS "completedAt",
   ${NEXT_PLACE} AS "nextMachineCode",
-  (SELECT min(o.planned_on)::text FROM job_operations o
-   WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL) AS "plannedOn",
+  ${PLANNED_ON} AS "plannedOn",
   ${BOOKED_TO_STOCK}::float8 AS "bookedToStockQty",
   ${MADE_QTY} AS "madeQty",
   coalesce((SELECT sum(i.quantity) FROM material_issues i WHERE i.wo_no = w.wo_no
@@ -510,13 +520,16 @@ export const WORKS_ORDER_COLUMNS = `
   w.special_requirements AS "specialRequirements", item_flag_ids(s.id) AS "flagIds"`;
 
 /**
- * Joins from `works_orders w` to its part, spec, order line and customer. `v` is the design the
- * job is made to: the item's as it is now, or, once a started job's item was changed under it,
- * the one the job kept (`job_design`, docs/departures.md, "An item is edited in place").
+ * Joins from `works_orders w` to its part and the design `v` it is made to: the item's as it is
+ * now, or the one a started job kept when its item was changed under it (docs/departures.md, "An
+ * item is edited in place").
  */
+export const DESIGN_JOINS = `JOIN parts p ON p.id = w.part_id
+  LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true`;
+
+/** `DESIGN_JOINS`, and those to its spec, order line and customer. */
 export const WORKS_ORDER_JOINS = `
-  JOIN parts p ON p.id = w.part_id
-  LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
+  ${DESIGN_JOINS}
   LEFT JOIN specs s ON s.id = v.spec_id
   LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
   LEFT JOIN sales_orders so ON so.order_no = l.order_no
@@ -614,6 +627,9 @@ export const PALLET_COLUMNS = `
   pl.quantity::float8 AS quantity, ${HAS_SHIPPED("pl")} AS shipped,
   pl.location_code AS "locationCode",
   pl.pallet_type_code AS "palletTypeCode", pl.created_at AS "createdAt"`;
+
+/** The one row a query by its key answers. */
+export const only = <A>(rows: ReadonlyArray<A>) => rows[0]!;
 
 export const readIds = rowsOf({ id: Schema.Int });
 export const readOperations = rowsAs(JobOperation);
