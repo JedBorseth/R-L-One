@@ -103,6 +103,8 @@ test("an order asks once about a quantity its item never had", async ({ page, re
   const orders = () =>
     rpc<{ rows: ReadonlyArray<unknown> }>(request, "pageSalesOrders", { customerCode: code });
   expect((await orders()).rows).toHaveLength(0);
+  // They know why it wasn't saved: nothing says that it failed.
+  await expect(page.getByText("Not saved.")).toHaveCount(0);
 
   await enter.click();
   await question.getByRole("button", { name: "Yes, save it" }).click();

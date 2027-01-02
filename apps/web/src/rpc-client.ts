@@ -3,6 +3,8 @@ import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -11,7 +13,12 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRpc from "effect/reactivity/AtomRpc";
 import { type Rpc, RpcClient, type RpcGroup, RpcSerialization } from "effect/rpc";
 import { askIsThatRight } from "@/lib/is-that-right";
-import { liveChangedAt, pokeLiveQueries, registerLiveQuery } from "@/lib/live-queries";
+import {
+  liveChangedAt,
+  noteLiveChange,
+  pokeLiveQueries,
+  registerLiveQuery,
+} from "@/lib/live-queries";
 import { noteCall, watchEnter } from "@/lib/long-form";
 import {
   holdForSave,
@@ -21,11 +28,14 @@ import {
   watchPresses,
 } from "@/lib/pressed-button";
 import { saveAnswered, saveKeyFor } from "@/lib/save-keys";
+import { isSentAgain } from "@/lib/sends-again";
 import {
   clearCachedSessionUser,
   handleForbidden,
   handleUnauthorizedSession,
 } from "@/lib/session-cache";
+import { watchThrownSaves } from "@/lib/thrown-save";
+import { watchSave } from "@/lib/unheard-refusal";
 
 /**
  * How long unmounted query results stay in the browser registry so returning
@@ -117,22 +127,52 @@ const onUnauthorized = (quietOn: string | undefined, saving: boolean) => {
   return undefined;
 };
 
+/** How long after a save got no answer to look again: the server may still have been at it. */
+const LOOK_AGAIN_MS = 4_000;
+/** The refusals that say the record is no longer as the page shows it. */
+const NOT_AS_SHOWN = ["InvalidState", "NotFound"];
+
+/**
+ * After a save that failed so that the page may be wrong, fetches what it shows again: no answer
+ * came, so it may have been saved all the same, or somebody had changed the record already.
+ */
+const showTheTruth = (cause: Cause.Cause<unknown>) => {
+  const silent = saysNothing(cause);
+  const error = Option.getOrUndefined(Cause.findErrorOption(cause));
+  if (!silent && !NOT_AS_SHOWN.some((tag) => hasTag(error, tag))) return;
+  noteLiveChange();
+  if (silent) setTimeout(noteLiveChange, LOOK_AGAIN_MS);
+};
+
 /**
  * Holds the form a mutation saves until it is answered, and the page from being closed on it, and
  * notes its end as the last write.
+ *
+ * The save goes on when its screen is left, or the same button sends another: the server finishes
+ * it all the same, and a refusal nobody waits for any more is said in a message (`watchSave`). Not
+ * one its screen keeps and sends again itself (`sendsAgain`), which says all that and drops the last.
  */
-const trackWrites = <A, E, R>(tag: string, call: Effect.Effect<A, E, R>) =>
+const trackWrites = <A, E, R>(tag: string, call: Effect.Effect<A, E, R>, sent?: unknown) =>
   mutationTags.has(tag)
     ? Effect.suspend(() => {
         const answered = holdForSave(tag);
         const letLeave = holdPageForSave(tag);
-        return Effect.ensuring(
-          call,
+        const done = () => {
+          lastWriteAt = Date.now();
+          answered();
+          letLeave();
+        };
+        if (isSentAgain(sent)) return Effect.ensuring(call, Effect.sync(done));
+        const heard = watchSave(tag, sent, saysNothing);
+        const save = Effect.onExit(call, (exit) =>
           Effect.sync(() => {
-            lastWriteAt = Date.now();
-            answered();
-            letLeave();
+            done();
+            if (Exit.isFailure(exit)) showTheTruth(exit.cause);
+            heard.answered(exit);
           }),
+        );
+        return Effect.flatMap(Effect.forkDetach(save, { startImmediately: true }), (going) =>
+          Effect.onInterrupt(Fiber.join(going), () => Effect.sync(heard.left)),
         );
       })
     : call;
@@ -170,6 +210,7 @@ const answering = (
 if (typeof document !== "undefined") {
   watchPresses(document);
   watchEnter(window);
+  watchThrownSaves(window);
 }
 
 const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
@@ -211,7 +252,7 @@ const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
         );
         // A button greyed out meanwhile may be waiting for this one (`pressSave`).
         const noted = Effect.suspend(() => Effect.ensuring(call, Effect.sync(noteCall())));
-        if (!lookupTags.has(tag)) return trackWrites(tag, noted);
+        if (!lookupTags.has(tag)) return trackWrites(tag, noted, payload);
         return Effect.suspend(() => Effect.ensuring(noted, Effect.sync(noteLookup(tag))));
       }) as typeof client,
   ),

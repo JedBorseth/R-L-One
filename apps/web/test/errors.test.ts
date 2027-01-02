@@ -17,7 +17,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import { describeError, describeExit, wasAnswered } from "../src/lib/errors.ts";
+import { describeError, describeExit, isAlreadyCancelled, wasAnswered } from "../src/lib/errors.ts";
 
 const zz = Schema.decodeUnknownSync(CustomerCode)("ZZTEST");
 const GENERIC = "Something went wrong. Try again, and tell IT if it keeps happening.";
@@ -27,6 +27,18 @@ describe("describeError", () => {
     expect(describeError(new NotFound({ entity: "WorksOrder", key: "ZZ123" }))).toBe(
       "Job ZZ123 was not found. It may have been deleted.",
     );
+    expect(describeError(new NotFound({ entity: "Spec", key: "ZZ-1" }))).toBe(
+      "Item ZZ-1 was not found. It may have been deleted.",
+    );
+  });
+
+  it("knows a cancel refused because it is cancelled already", () => {
+    const refused = (message: string) =>
+      new InvalidState({ entity: "SalesOrder", key: "1", message });
+    expect(isAlreadyCancelled(refused("order is cancelled"))).toBe(true);
+    expect(isAlreadyCancelled(refused("Return 4 is already cancelled"))).toBe(true);
+    expect(isAlreadyCancelled(refused("order is complete"))).toBe(false);
+    expect(isAlreadyCancelled(refused("BOL 4 is cancelled: nothing went out"))).toBe(false);
   });
 
   it("has a sentence for the errors that used to fall through", () => {

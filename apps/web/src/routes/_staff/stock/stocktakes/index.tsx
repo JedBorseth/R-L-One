@@ -79,7 +79,7 @@ const columnsFor = (showCosts: boolean): ReadonlyArray<Column<Stocktake>> => [
     header: "Frozen",
     cell: (s) => dateTime(s.frozenAt),
     sort: (s) => s.frozenAt.toISOString(),
-    priority: 2,
+    priority: "phone",
   },
   {
     header: "Counted",
@@ -104,7 +104,7 @@ const columnsFor = (showCosts: boolean): ReadonlyArray<Column<Stocktake>> => [
           cell: (s: Stocktake) => money(s.varianceValue),
           numeric: true,
           sort: (s: Stocktake) => s.varianceValue,
-          priority: 1 as const,
+          priority: "phone" as const,
         },
       ]
     : []),
@@ -112,7 +112,7 @@ const columnsFor = (showCosts: boolean): ReadonlyArray<Column<Stocktake>> => [
     header: "Posted",
     cell: (s) => dateTime(s.postedAt),
     sort: (s) => s.postedAt?.toISOString(),
-    priority: 1,
+    priority: "phone",
   },
 ];
 

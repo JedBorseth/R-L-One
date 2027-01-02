@@ -46,7 +46,14 @@ import {
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
-import { JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
+import {
+  CustomerLink,
+  JobLink,
+  OrderLink,
+  OrderRef,
+  PurchaseOrderLink,
+  SpecLink,
+} from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PeriodFilter } from "@/components/period-filter";
 import { PriceInput } from "@/components/price-input";
@@ -57,7 +64,7 @@ import {
 } from "@/components/purchasing/board-decisions";
 import { BoardPricesButton } from "@/components/purchasing/board-prices-button";
 import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
-import { CustomerCell } from "@/components/purchasing/cells";
+import { CustomerCell, NameCell } from "@/components/purchasing/cells";
 import { FieldWarning } from "@/components/purchasing/field-warning";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
 import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
@@ -97,7 +104,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useWideScreen } from "@/hooks/use-wide-screen";
 import { useAccess } from "@/lib/access";
-import { describeCause } from "@/lib/errors";
+import { describeCause, describeExit } from "@/lib/errors";
 import { date, formatMoneyIn, formatNumber, moneyUnit, qty } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { cadTwin } from "@/lib/price-twin";
@@ -611,10 +618,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
       setRaised(exit.value);
       setDrafts(new Map());
     } else {
-      const e = Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as
-        | { readonly message?: string }
-        | undefined;
-      setError(e?.message ?? "Couldn't raise the board POs. Try again.");
+      setError(describeExit(exit, { unknown: () => "Couldn't raise the board POs. Try again." }));
     }
   };
 
@@ -747,7 +751,7 @@ const hintBadge: Record<BoardHint["kind"], { readonly tone: Tone; readonly text:
     tolerance: null,
   };
 
-/** The hints that stop an order or cost money first: a laptop shows one. */
+/** The hints that stop an order or cost money first. */
 const urgency: ReadonlyArray<Tone> = ["critical", "warning", "success", "info", "neutral"];
 
 /** A proposal with what the buyer has made of it, and what that comes to. */
@@ -868,7 +872,9 @@ function CoveredText({ proposal: p }: { readonly proposal: BoardProposal }) {
 
 /**
  * The board RL One proposes, one row a line: what the job needs, what the buyer orders of it, and
- * in "Check" what to look at first. A row opens to the hints in full, with their buttons,
+ * in "Check" what to look at first. It is worked through, not looked up in, and has more on a row
+ * than any screen is wide: its cells have two lines (the job over its order, the customer over
+ * their PO, the board over its sheet size), the one list whose rows do (docs/ui.md). A row opens to the hints in full, with their buttons,
  * whether its sheets are ordered with mill scores, and on a laptop its price and due date.
  */
 function ProposalTable({
@@ -901,9 +907,10 @@ function ProposalTable({
     },
     {
       header: "Job",
+      manyLines: true,
       cell: ({ proposal: p }) => {
         const badge = componentLabel(p);
-        const job = (
+        return (
           <span className="flex flex-wrap items-baseline gap-x-1.5">
             <span className="font-medium">
               <JobLink woNo={p.worksOrderNo}>{p.worksOrderNo}</JobLink>
@@ -921,26 +928,55 @@ function ProposalTable({
                 Top-up
               </span>
             )}
+            {p.salesOrderNo !== null && (
+              <span data-whole="" className="text-muted-foreground w-full text-xs">
+                <OrderLink orderNo={p.salesOrderNo}>
+                  {p.salesOrderNo}
+                  {p.lineNo === null ? "" : `/${p.lineNo}`}
+                </OrderLink>
+              </span>
+            )}
           </span>
         );
-        return job;
       },
       sort: (l) => l.proposal.worksOrderNo,
     },
-    ...[orderColumn<BoardProposal>(), ...itemColumns<BoardProposal>()].map(ofProposal),
+    {
+      header: "Customer",
+      manyLines: true,
+      cell: ({ proposal: p }) => (
+        <>
+          {p.customerCode === null || p.customerName === null ? (
+            <CustomerCell code={p.customerCode} name={p.customerName} />
+          ) : (
+            <NameCell text={p.customerName}>
+              <CustomerLink code={p.customerCode}>
+                <span className="font-sans">{p.customerName}</span>
+              </CustomerLink>
+            </NameCell>
+          )}
+          {p.customerPo && (
+            <OneLine className="text-muted-foreground max-w-48 text-xs">{`PO ${p.customerPo}`}</OneLine>
+          )}
+        </>
+      ),
+      sort: (l) => l.proposal.customerName ?? l.proposal.customerCode,
+    },
+    ...itemColumns<BoardProposal>()
+      .filter((c) => c.header !== "Customer")
+      .map(ofProposal),
     {
       header: "Board",
-      cell: ({ proposal: p }) => <Code>{p.grade}</Code>,
-      sort: (l) => l.proposal.grade,
-    },
-    {
-      header: "Sheet size",
+      manyLines: true,
       cell: ({ proposal: p }) => (
-        <span data-whole="" className="tabular">
-          {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)}
-        </span>
+        <>
+          <Code>{p.grade}</Code>
+          <span data-whole="" className="text-muted-foreground tabular block text-xs">
+            {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)}
+          </span>
+        </>
       ),
-      sort: (l) => l.proposal.sheetDeckle16ths * 100_000 + l.proposal.sheetChop16ths,
+      sort: (l) => l.proposal.grade,
     },
     {
       header: "Up",
@@ -952,33 +988,34 @@ function ProposalTable({
     {
       header: "Needs",
       numeric: true,
+      manyLines: true,
       cell: ({ proposal: p }) => (
-        <span data-testid={`needs-${tagOf(p)}`}>{qty(p.neededSheets)}</span>
+        <>
+          <span data-testid={`needs-${tagOf(p)}`}>{qty(p.neededSheets)}</span>
+          {covered(p) > 0 && (
+            <span className="ml-auto block max-w-28 text-xs">
+              <CoveredText proposal={p} />
+            </span>
+          )}
+        </>
       ),
       sort: (l) => l.proposal.neededSheets,
     },
-    ...(lines.some((l) => covered(l.proposal) > 0)
-      ? [
-          {
-            header: "Already covered",
-            cell: ({ proposal: p }: HintedLine) =>
-              covered(p) === 0 ? <OneLine /> : <CoveredText proposal={p} />,
-            sort: (l: HintedLine) => covered(l.proposal),
-          },
-        ]
-      : []),
     {
       header: "Board needed by",
+      manyLines: true,
       cell: ({ proposal: p }) => <NeededBy on={p.requiredBy} estimated={p.requiredByEstimated} />,
       sort: (l) => l.proposal.requiredBy,
     },
     {
       header: "Customer due",
+      priority: 1,
       cell: ({ proposal: p }) => <span data-testid="customer-due">{date(p.customerDueOn)}</span>,
       sort: (l) => l.proposal.customerDueOn,
     },
     {
       header: "Supplier",
+      manyLines: true,
       cell: ({ proposal: p, draft: d }) =>
         canOrder(p) && (
           <Select
@@ -988,7 +1025,8 @@ function ProposalTable({
             <SelectTrigger
               aria-label={`Supplier for ${nameOf(p)}`}
               title={p.suppliers.find((s) => s.supplierCode === d.supplierCode)?.supplierName}
-              className="w-36 min-[1360px]:w-40 2xl:w-48 in-data-fit-tight:w-30"
+              // A long name goes onto a second line instead of being cut off.
+              className="w-36 min-[1360px]:w-40 whitespace-normal text-left leading-tight data-[size=default]:h-auto data-[size=default]:min-h-(--control-h) py-1 *:data-[slot=select-value]:line-clamp-none 2xl:w-48 in-data-fit-tight:w-36"
             >
               <SelectValue placeholder="Choose a supplier">
                 {p.suppliers.find((s) => s.supplierCode === d.supplierCode)?.supplierName}
@@ -1036,6 +1074,8 @@ function ProposalTable({
           {
             header: currencies.length === 1 ? `${moneyUnit(currencies[0])} / MSF` : "Price / MSF",
             sort: null,
+            // A price in US dollars has its Canadian one in a second box, under it.
+            manyLines: true,
             cell: (l: HintedLine) =>
               canOrder(l.proposal) && (
                 <PriceField
@@ -1048,6 +1088,7 @@ function ProposalTable({
           {
             header: "Due",
             sort: null,
+            manyLines: true,
             cell: (l: HintedLine) =>
               canOrder(l.proposal) && (
                 <DueField inRow line={l} onChange={(patch) => onChange(l.proposal, patch)} />
@@ -1078,6 +1119,7 @@ function ProposalTable({
     },
     {
       header: "Check",
+      manyLines: true,
       cell: (l) => <Checks line={l} decision={decisions.get(l.proposal.worksOrderNo)} />,
       sort: checkRank,
     },
@@ -1175,16 +1217,14 @@ function Checks({
   readonly decision: BoardDecision | undefined;
 }) {
   const { proposal: p } = line;
-  const wide = useWideScreen();
-  const badges = badgesOf(line);
-  // A laptop has room for one: the others are counted, and named when pointed at.
-  const shown = wide ? badges : badges.slice(0, 1);
-  const more = badges.slice(shown.length);
   return (
-    <span className="flex items-center gap-1" data-testid={`check-${tagOf(p)}`}>
+    <span className="flex flex-wrap items-center gap-1" data-testid={`check-${tagOf(p)}`}>
       {p.problem !== null && (
         <span className="text-critical-ink">
-          {p.problem}{" "}
+          {/* The whole of it is in the tooltip, and what to do about it on the item. */}
+          <span className="line-clamp-3" title={p.problem}>
+            {p.problem}
+          </span>
           <Link
             to="/specs/$specNo"
             params={{ specNo: p.specNo }}
@@ -1196,24 +1236,15 @@ function Checks({
       )}
       {decision && (
         <Link to="/board-decisions" title="Sent for a board decision">
-          <BoardDecisionStatusBadge status={decision.status} />
+          <BoardDecisionStatusBadge status={decision.status} wrap />
         </Link>
       )}
       {p.freeSheets > 0 && <HoldFreeSheets proposal={p} />}
-      {shown.map((b, i) => (
-        <span key={b.text} data-aside={i === 0 ? undefined : "note"}>
-          <StatusBadge tone={b.tone}>{b.text}</StatusBadge>
-        </span>
+      {badgesOf(line).map((b) => (
+        <StatusBadge key={b.text} tone={b.tone}>
+          {b.text}
+        </StatusBadge>
       ))}
-      {more.length > 0 && (
-        <span
-          data-whole=""
-          className="text-muted-foreground text-xs"
-          title={badges.map((b) => b.text).join(", ")}
-        >
-          +{more.length}
-        </span>
-      )}
     </span>
   );
 }

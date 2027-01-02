@@ -360,7 +360,7 @@ export function StockBookingFields({
               value={stock.warehouseCode}
               onChange={stock.setWarehouseCode}
               options={warehouses.map((w) => [w.code, w.description || w.code])}
-              placeholder="Default warehouse"
+              none="Default warehouse"
               id="stock-warehouse"
               className="w-full"
             />
@@ -372,7 +372,7 @@ export function StockBookingFields({
               value={stock.locationCode}
               onChange={stock.setLocationCode}
               options={locations.map((l) => [l.code, l.description || l.code])}
-              placeholder="Main warehouse"
+              none="Main warehouse"
               id="stock-location"
               className="w-full"
             />

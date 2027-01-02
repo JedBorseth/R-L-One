@@ -381,7 +381,7 @@ test("proposes a second component's sheet as its own line and orders it", async 
   await expect(box.getByTestId(`needs-${woNo}`)).toHaveText("350");
   await expect(insert).toContainText("Component 2");
   await expect(insert.getByTestId(`needs-${woNo}-2`)).toHaveText("234");
-  await expect(insert.getByRole("cell", { name: "37.5 × 37.5 in", exact: true })).toBeVisible();
+  await expect(insert.getByRole("cell", { name: "37.5 × 37.5 in" })).toBeVisible();
   await expect(insert.getByRole("cell", { name: "6", exact: true })).toBeVisible(); // up
   await expect(insert.getByLabel(`Sheets for ${name}`, { exact: true })).toHaveValue("234");
   await expect(insert.getByRole("combobox", { name: `Supplier for ${name}` })).toContainText(

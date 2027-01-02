@@ -446,7 +446,7 @@ function LocationField({ form }: { readonly form: AdjustForm }) {
       {(f) => (
         <f.SelectField
           label="Location"
-          placeholder="Main warehouse"
+          none="Main warehouse"
           options={locations.map((l) => ({ value: l.code, label: l.description || l.code }))}
         />
       )}
@@ -473,7 +473,7 @@ function ReasonCodeField({ form }: { readonly form: AdjustForm }) {
       {(f) => (
         <f.SelectField
           label="Reason code"
-          placeholder="None"
+          none="None"
           options={reasons.map((r) => ({
             value: r.code,
             label: r.description ? `${r.code} · ${r.description}` : r.code,

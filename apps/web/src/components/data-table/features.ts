@@ -25,6 +25,7 @@ import {
   tableFeatures,
 } from "@tanstack/react-table";
 import type { ComponentType } from "react";
+import type { FitPriority } from "./fit";
 
 /**
  * Faceted filter for a column holding one value per row (a status, a customer code):
@@ -140,7 +141,7 @@ declare module "@tanstack/react-table" {
      * then 2, then 1, and 0 last of all (`fit.ts`). Staff bring it back from the View menu.
      * Leave it out for a column the screen is no use without.
      */
-    priority?: 0 | 1 | 2 | 3;
+    priority?: FitPriority;
     /** Extra classes for this column's cells. */
     cellClassName?: string;
     /** Offer a faceted filter for this column in the toolbar. */

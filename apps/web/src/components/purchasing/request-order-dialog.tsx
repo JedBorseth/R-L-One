@@ -201,9 +201,10 @@ function OrderForm({
                 <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
                   <Labelled tight id={`${field}-price`} label="Price" className="min-w-0">
                     <Select
+                      none={request.items.length > 1 ? "Leave it out" : undefined}
                       value={pick?.seq == null ? "" : String(pick.seq)}
                       onValueChange={(v) =>
-                        setPick(item.seq, { seq: v === "none" ? null : Number(v), quantity: "" })
+                        setPick(item.seq, { seq: v === "" ? null : Number(v), quantity: "" })
                       }
                     >
                       <SelectTrigger id={`${field}-price`} className="w-full">
@@ -219,9 +220,6 @@ function OrderForm({
                             </SelectItem>
                           );
                         })}
-                        {request.items.length > 1 && (
-                          <SelectItem value="none">Leave it out</SelectItem>
-                        )}
                       </SelectContent>
                     </Select>
                   </Labelled>

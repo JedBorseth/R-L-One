@@ -153,7 +153,7 @@ function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
     // leave, so that they can say everything on one line. `data-whole` keeps it from wrapping.
     <div
       data-whole=""
-      className="max-w-[200px] min-w-32 md:max-lg:max-w-32 lg:min-w-[180px] min-[1440px]:max-w-[320px] compact:max-w-none compact:min-w-40 compact:[contain:inline-size]"
+      className="max-w-[200px] min-w-32 md:max-lg:max-w-32 lg:min-w-[180px] min-[1440px]:max-w-[320px] compact:max-w-none compact:min-w-40 compact:[contain:inline-size] in-[[data-fit-asides=all]]:min-w-28"
       title={q.description ? `${title} · ${q.description}` : title}
     >
       <div className="flex items-baseline gap-1.5">
@@ -162,7 +162,7 @@ function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
         {!isOpen(q.quoteNo) && <LowMarginFlag quote={q} minMarginPct={minMarginPct} />}
         <DateInRow
           quote={q}
-          className="ml-auto hidden shrink-0 compact:[tr:not(:has(>[data-col=quoteDate]))_&]:inline"
+          className="ml-auto hidden shrink-0 compact:[tr:not(:has(>[data-col=quoteDate]))_&]:inline compact:in-[[data-left-out~=quoteDate]]:inline"
         />
       </div>
       <div className="text-muted-foreground truncate text-xs font-normal compact:hidden">
@@ -214,7 +214,7 @@ const columns = columnHelper.columns([
           ) : null}
           <DateInRow
             quote={q}
-            className="compact:hidden [tr:has(>[data-col=quoteDate])_&]:hidden"
+            className="compact:hidden [:not([data-left-out~=quoteDate])>table_tr:has(>[data-col=quoteDate])_&]:hidden"
           />
         </div>
       );
@@ -272,25 +272,25 @@ const columns = columnHelper.columns([
     id: "minQty",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Min qty" />,
     cell: (info) => priceCells.quantity(minBreak(info.row.original)),
-    meta: { priority: 0, label: "Min qty", align: "right" },
+    meta: { priority: "phone", label: "Min qty", align: "right" },
   }),
   columnHelper.accessor((q) => minBreak(q)?.unitPrice ?? 0, {
     id: "unitPrice",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Unit price" />,
     cell: (info) => priceCells.unitPrice(minBreak(info.row.original)),
-    meta: { priority: 0, label: "Unit price", align: "right" },
+    meta: { priority: "phone", label: "Unit price", align: "right" },
   }),
   columnHelper.accessor((q) => minBreak(q)?.marginPct ?? 0, {
     id: "margin",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Margin" />,
     cell: (info) => <MinMarginCell quote={info.row.original} />,
-    meta: { priority: 0, label: "Margin", align: "right" },
+    meta: { priority: "phone", label: "Margin", align: "right" },
   }),
   columnHelper.accessor((q) => minBreak(q)?.total ?? 0, {
     id: "total",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
     cell: (info) => priceCells.total(minBreak(info.row.original)),
-    meta: { priority: 1, label: "Total", align: "right" },
+    meta: { priority: "phone", label: "Total", align: "right" },
   }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,

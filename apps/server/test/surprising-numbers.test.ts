@@ -323,6 +323,45 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a number that is probably a 
     }),
   );
 
+  it.effect("asks at convert only about the quantity being made", () =>
+    Effect.gen(function* () {
+      const { client, customerCode } = yield* setup;
+      const made = yield* client
+        .createQuote({ quoteType: "partition", customerCode })
+        .pipe(signedIn);
+      const { quoteNo } = made;
+      const inputs = made.inputs as { readonly sheet: Record<string, unknown> };
+      const dieOf = (number: string) => ({ cost: 100, number });
+      // Die cut by the layout, but from 5,000 on a die said to cut 40 where three fit.
+      const save = client.saveQuote({
+        quoteNo,
+        inputs: {
+          ...inputs,
+          L: 12,
+          W: 10,
+          H: 10,
+          dieCost: 100,
+          columns: { mode: "qty", values: [1000, 5000] },
+          cutting: { method: "diecut", together: true, dieTrim: 0, dies: {}, die2Cost: 0 },
+          sheet: { ...inputs.sheet, rollW: 48, maxL: 41, layout: "sets", sets: 0 },
+          dieProcesses: [
+            { fromQty: 5000, machine: "flatbed", stripDiff: 0, up: 40, die: dieOf("ZZ2") },
+          ],
+        },
+      });
+      const asked = yield* question(save);
+      expect(asked).toContain("40 whole partitions a sheet is more than the layout fits, 3:");
+      yield* save.pipe(sayingYes(asked));
+
+      expect(yield* question(client.convertQuote({ quoteNo, breakSeqs: [2] }))).toBe(asked);
+      // Both quantities go on the item, and it is made for the first.
+      const { specNo } = yield* client.convertQuote({ quoteNo }).pipe(signedIn);
+      const item = yield* client.getSpec({ specNo }).pipe(signedIn);
+      expect(item.qtyBreaks.map((b) => b.quantity)).toEqual([1000, 5000]);
+      expect(item.partitionPieces?.sheets[0]?.up).toBeLessThanOrEqual(3);
+    }),
+  );
+
   it.effect("asks about more blanks out of an item's sheet than it holds", () =>
     Effect.gen(function* () {
       const { client, customerCode } = yield* setup;

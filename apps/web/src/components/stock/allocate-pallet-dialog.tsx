@@ -185,6 +185,10 @@ function AllocateFormBody({
   );
 }
 
+/** What typing in the list of jobs looks through. */
+const jobSearchText = (j: WorksOrderSummary) =>
+  [j.woNo, j.partNo, j.customerName, j.customerCode].filter(Boolean).join(" ");
+
 function JobPicker({
   jobs,
   value,
@@ -220,7 +224,7 @@ function JobPicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-80 p-0" align="start">
-        <Command>
+        <Command picked={selected && jobSearchText(selected)}>
           <CommandInput placeholder="Search job no., part or customer…" />
           <CommandList>
             <CommandEmpty>No jobs match.</CommandEmpty>
@@ -228,9 +232,9 @@ function JobPicker({
               {jobs.map((j) => (
                 <CommandItem
                   key={j.woNo}
-                  value={`${j.woNo} ${j.partNo} ${j.customerName ?? ""} ${j.customerCode ?? ""}`}
+                  value={jobSearchText(j)}
                   onSelect={() => {
-                    onChange(j.woNo);
+                    if (j.woNo !== value) onChange(j.woNo);
                     setOpen(false);
                   }}
                 >

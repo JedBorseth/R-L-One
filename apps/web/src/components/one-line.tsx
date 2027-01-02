@@ -52,3 +52,18 @@ export const oneLineRoom = `block max-w-44 ${cutShort}`;
 
 /** The `className` of the column that holds a `OneLine fill`. */
 export const fillColumn = "w-full";
+
+/** An email address that may go onto a second line on a phone, before its @. */
+export const emailText = (email: string): ReactNode => {
+  const at = email.lastIndexOf("@");
+  return at < 1 ? (
+    email
+  ) : (
+    <>
+      {email.slice(0, at)}
+      {/* It would break a line that may not wrap, too: a wide screen has none. */}
+      <wbr className="md:hidden" />
+      {email.slice(at)}
+    </>
+  );
+};

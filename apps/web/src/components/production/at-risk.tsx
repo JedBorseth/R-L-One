@@ -86,7 +86,7 @@ const machineText = (code: string | null) =>
 /** What a job waits for that comes in after the day it runs: "PO 5012, 01/08/27; runs JLP 01/07/27". */
 const arrivalWhere = (job: BriefLateArrival): ReactNode => (
   <>
-    <span data-aside={job.poNo === null ? undefined : "note"}>
+    <span data-aside={job.poNo === null ? undefined : "last"}>
       {job.waitsFor === "board" ? "Board" : "Outside work"},{" "}
     </span>
     {job.poNo !== null && (
