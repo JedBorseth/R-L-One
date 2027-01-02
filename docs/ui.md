@@ -538,12 +538,20 @@ the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two r
 - Enter in a scan target, on any screen, is the scan's own (look it up), never "on to the next box",
   and a save under way doesn't hold that box.
 - The first tap into a box for a number marks what is in it, whoever put it there, so typing replaces
-  it: 12 tapped and typed over 9 is 12, not 912. A second tap puts the cursor where it lands. The
+  it: 12 tapped and typed over 9 is 12, not 912. Tapped again, it gets the cursor (below). The
   shared number box does it (`components/ui/input.tsx`), so a screen has nothing to add. The shop
   floor's own `Keypad` types into the box as real keys do: over what is marked, else at the cursor
   (`lib/keypad-keys.ts`). A button that fills in a number leaves it marked too (`putIn`).
 - Messages come up at the top, beside the back arrow (`components/ui/sonner.tsx`), clear of the
   buttons along the bottom and at the right.
+
+**A finger in a box for a number or a date.** On every page, and not only on those screens, the first
+tap of a finger marks what is in the box, so typing replaces it. To put the cursor between the digits,
+tap again: that is the browser's own doing, and Chrome leaves a marked number marked on the second tap
+and puts the cursor in on the third. Leave it so: a second tap out of habit then loses nothing. A
+mouse's click in a number puts the cursor there at once, and boxes for words are left alone.
+It goes by what pressed the box (`pointerType`), not by the page or the window's size. The shared boxes
+do it (`components/ui/input.tsx`, `date-box.tsx`).
 
 **Scans.** A scan is taken for what it is, not for where the cursor is. `lib/scans.ts` tells one from
 typing by its timing (a burst of keys a few milliseconds apart, ended by Enter), puts the box it was

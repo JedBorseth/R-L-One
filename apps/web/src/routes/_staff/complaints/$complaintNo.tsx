@@ -20,8 +20,9 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { RecordTabs } from "@/components/app/record-tabs";
-
-import { LinkedNo, LinkedStatus } from "@/components/complaints/complaints";
+import { ComplaintDialog, LinkedNo, LinkedStatus } from "@/components/complaints/complaints";
+import { useChange, useDialogs } from "@/components/customers/record-dialogs";
+import { shownIf } from "@/components/customers/shown-if";
 import { type Column, DataTable } from "@/components/data-table";
 import { StartReturnButton } from "@/components/despatch/start-return";
 import { DetailList } from "@/components/detail-list";
@@ -49,9 +50,6 @@ import { despatchAtom } from "@/rpc/despatch";
 
 const LinkComplaintDialog = openedLater(() =>
   import("@/components/complaints/complaint-dialog").then((m) => m.LinkComplaintDialog),
-);
-const ComplaintDialog = openedLater(() =>
-  import("@/components/complaints/complaint-dialog").then((m) => m.ComplaintDialog),
 );
 const CloseComplaintDialog = openedLater(() =>
   import("@/components/complaints/complaint-dialog").then((m) => m.CloseComplaintDialog),
@@ -82,23 +80,20 @@ function ComplaintPage() {
   );
 }
 
+const whenAndWho = (at: Complaint["createdAt"], name: string | null) =>
+  `${dateTime(at)}${name ? ` by ${name}` : ""}`;
+
 function ComplaintView({ complaint: c }: { readonly complaint: Complaint }) {
   const { canCall } = useAccess();
   const mayEdit = canCall("updateComplaint");
-  const update = useAtomSet(updateComplaintAtom, { mode: "promiseExit" });
-  const [dialog, setDialog] = useState<"edit" | "close" | null>(null);
-  const dialogProps = (name: "edit" | "close") => ({
-    open: dialog === name,
-    onOpenChange: (open: boolean) => setDialog(open ? name : null),
-  });
-  const reopen = async () => {
-    const exit = await update({
-      payload: { complaintNo: c.complaintNo, status: "open" },
-      reactivityKeys: [complaintsKey],
-    });
-    if (Exit.isSuccess(exit)) toast.success(`Complaint ${c.complaintNo} opened again`);
-    else toast.error(describeExit(exit));
-  };
+  const update = useChange(updateComplaintAtom, [complaintsKey]);
+  const { show, opens } = useDialogs<"edit" | "close">();
+  const closing = opens("close");
+  const reopen = () =>
+    update(
+      { complaintNo: c.complaintNo, status: "open" },
+      `Complaint ${c.complaintNo} opened again`,
+    );
   return (
     <Page
       title={
@@ -111,12 +106,12 @@ function ComplaintView({ complaint: c }: { readonly complaint: Complaint }) {
       actions={
         mayEdit && (
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setDialog("edit")}>
+            <Button variant="outline" onClick={() => show("edit")}>
               <PencilIcon />
               Edit
             </Button>
             {c.status === "open" ? (
-              <Button onClick={() => setDialog("close")}>
+              <Button onClick={() => show("close")}>
                 <CheckIcon />
                 Close complaint
               </Button>
@@ -130,10 +125,8 @@ function ComplaintView({ complaint: c }: { readonly complaint: Complaint }) {
         )
       }
     >
-      {mayEdit && <ComplaintDialog complaint={c} {...dialogProps("edit")} />}
-      {mayEdit && dialog === "close" && (
-        <CloseComplaintDialog complaint={c} {...dialogProps("close")} />
-      )}
+      {mayEdit && <ComplaintDialog complaint={c} {...opens("edit")} />}
+      {mayEdit && closing.open && <CloseComplaintDialog complaint={c} {...closing} />}
       <RecordTabs
         kind="complaint"
         recordKey={c.complaintNo}
@@ -161,17 +154,9 @@ function ComplaintView({ complaint: c }: { readonly complaint: Complaint }) {
                       ],
                       ["Notes", text(c.notes)],
                       ["What was done about it", text(c.outcome)],
-                      [
-                        "Entered",
-                        `${dateTime(c.createdAt)}${c.createdByName ? ` by ${c.createdByName}` : ""}`,
-                      ],
+                      ["Entered", whenAndWho(c.createdAt, c.createdByName)],
                       ...(c.closedAt
-                        ? [
-                            [
-                              "Closed",
-                              `${dateTime(c.closedAt)}${c.closedByName ? ` by ${c.closedByName}` : ""}`,
-                            ] as const,
-                          ]
+                        ? [["Closed", whenAndWho(c.closedAt, c.closedByName)] as const]
                         : []),
                     ]}
                   />
@@ -186,11 +171,10 @@ function ComplaintView({ complaint: c }: { readonly complaint: Complaint }) {
   );
 }
 
-/** The return, redo and credit note that answered the complaint. */
 function LinkedRecords({ complaint: c }: { readonly complaint: Complaint }) {
   const { can, canCall } = useAccess();
   const mayLink = canCall("linkComplaint");
-  const unlink = useAtomSet(unlinkComplaintAtom, { mode: "promiseExit" });
+  const unlink = useChange(unlinkComplaintAtom, [complaintsKey]);
   const addLink = useAtomSet(linkComplaintAtom, { mode: "promiseExit" });
   const [linking, setLinking] = useState(false);
   const link = async (kind: ComplaintLinkKind, no: number) => {
@@ -202,28 +186,20 @@ function LinkedRecords({ complaint: c }: { readonly complaint: Complaint }) {
     if (Exit.isSuccess(exit)) toast.success(`${what} linked to complaint ${c.complaintNo}`);
     else toast.error(`${what} is not linked yet`, { description: describeExit(exit) });
   };
-  const remove = async (link: ComplaintLink) => {
-    if (link.id === null) return;
-    const exit = await unlink({
-      payload: { complaintNo: c.complaintNo, linkId: link.id },
-      reactivityKeys: [complaintsKey],
-    });
-    if (Exit.isSuccess(exit))
-      toast.success(`${COMPLAINT_LINK_LABELS[link.kind]} ${link.no} unlinked`);
-    else toast.error(describeExit(exit));
-  };
+  const remove = (link: ComplaintLink) =>
+    link.id !== null &&
+    unlink(
+      { complaintNo: c.complaintNo, linkId: link.id },
+      `${COMPLAINT_LINK_LABELS[link.kind]} ${link.no} unlinked`,
+    );
   const columns: ReadonlyArray<Column<ComplaintLink>> = [
     { header: "What", cell: (l) => COMPLAINT_LINK_LABELS[l.kind] },
     { header: "Number", cell: (l) => <LinkedNo link={l} /> },
     { header: "Status", cell: (l) => <LinkedStatus link={l} /> },
-    ...(can("costs.view")
-      ? [
-          {
-            header: "Redo material",
-            cell: (l: ComplaintLink) => (l.material === null ? "—" : formatMoney(l.material)),
-          },
-        ]
-      : []),
+    ...shownIf<Column<ComplaintLink>>(can("costs.view"), {
+      header: "Redo material",
+      cell: (l) => (l.material === null ? "—" : formatMoney(l.material)),
+    }),
     {
       header: <span className="sr-only">Actions</span>,
       className: "text-right",
@@ -280,10 +256,7 @@ function LinkedRecords({ complaint: c }: { readonly complaint: Complaint }) {
   );
 }
 
-/**
- * Returns recorded on the complaint's BOL (or its order) that nobody has linked: most often the
- * goods complained about, so they are offered instead of looked up.
- */
+/** Most often the goods complained about, so they are offered instead of looked up. */
 function ReturnsToLink({
   complaint: c,
   onLink,
@@ -325,10 +298,7 @@ function ReturnsToLink({
   );
 }
 
-/**
- * Starts the order that makes it again: the lines of the order complained about (or the one its
- * BOL shipped), linked to the complaint when it is entered.
- */
+/** The lines of the order complained about, or of the one its BOL shipped. */
 function RedoOrderButton({ complaint: c }: { readonly complaint: Complaint }) {
   const { canCall } = useAccess();
   const allowed = canCall("enterSalesOrder");
@@ -351,7 +321,7 @@ function RedoOrderButton({ complaint: c }: { readonly complaint: Complaint }) {
         search={{
           customer: c.customerCode,
           complaint: c.complaintNo,
-          ...(repeat === undefined ? {} : { repeat }),
+          ...(repeat !== undefined && { repeat }),
         }}
       >
         <RefreshCwIcon />
