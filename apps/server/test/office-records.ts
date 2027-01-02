@@ -141,3 +141,12 @@ export const shipped = (
     const bol = yield* shipLines(customerCode, [[order.lineId, line.quantity ?? 100]]);
     return { ...order, despatchNo: bol.despatchNo, invoiceNo: bol.invoiceNo! };
   });
+
+type PurchaseOrder = Parameters<typeof rpc.createPurchaseOrder>[0];
+
+/** A sundry PO as staff raise it: two rolls of tape, unless given other lines. */
+export const sundryPo = (
+  supplierCode: string,
+  lines: NonNullable<PurchaseOrder["lines"]> = [{ description: "ZZ tape", quantity: 2 }],
+  more: Partial<PurchaseOrder> = {},
+) => rpc.createPurchaseOrder({ type: "sundry", supplierCode, lines, ...more });

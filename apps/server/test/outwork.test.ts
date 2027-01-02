@@ -1,6 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { receive } from "./office-records.ts";
+import { receive, sundryPo } from "./office-records.ts";
 import { intoStock, newItem, newOrderJob, salesOrder, shipLines } from "./records.ts";
 import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
@@ -58,11 +58,6 @@ const raiseLine = ({ supplierCode, lineId }: From & { readonly lineId: number })
     dueOn: day("2033-03-15"),
   });
 
-const buySundry = (
-  { supplierCode }: From,
-  lines: NonNullable<Parameters<typeof rpc.createPurchaseOrder>[0]["lines"]>,
-) => rpc.createPurchaseOrder({ type: "sundry", supplierCode, lines });
-
 suite("outwork", (it) => {
   it("an edited outwork line still covers its step, and is costed in local currency", function* () {
     const t = yield* newJob;
@@ -89,7 +84,7 @@ suite("outwork", (it) => {
 
   it("adds a sundry bought for the job to its cost, and to nothing else of it", function* () {
     const t = yield* newJob;
-    const po = yield* buySundry(t, [
+    const po = yield* sundryPo(t.supplierCode, [
       { description: "ZZ corner posts", quantity: 2, price: 30, worksOrderNo: t.woNo },
       { description: "ZZ floor paint", quantity: 2, price: 30 },
     ]);
@@ -120,7 +115,9 @@ suite("outwork", (it) => {
 
   it("names a sundry's job on a PO the supplier already has, and nothing else on it", function* () {
     const t = yield* newJob;
-    const po = yield* buySundry(t, [{ description: "ZZ courier", quantity: 1, price: 40 }]);
+    const po = yield* sundryPo(t.supplierCode, [
+      { description: "ZZ courier", quantity: 1, price: 40 },
+    ]);
     const id = po.lines[0]!.id;
     yield* rpc.setPurchaseOrderCharges({
       poNo: po.poNo,
@@ -147,7 +144,7 @@ suite("outwork", (it) => {
   it("refuses to buy a sundry for a cancelled job", function* () {
     const t = yield* newJob;
     yield* rpc.cancelWorksOrder({ woNo: t.woNo });
-    yield* buySundry(t, [
+    yield* sundryPo(t.supplierCode, [
       { description: "ZZ too late", quantity: 1, price: 5, worksOrderNo: t.woNo },
     ]).pipe(refusedAs("ValidationFailed", "is cancelled"));
   });
@@ -157,9 +154,9 @@ suite("outwork", (it) => {
     const cost = (woNo: number) =>
       rpc.getWorksOrder({ woNo }).pipe(Effect.map((j) => j.costs?.outwork));
     const buyFor = (worksOrderNo: number, price: number) =>
-      buySundry(t, [{ description: "ZZ labels", quantity: 1, price, worksOrderNo }]).pipe(
-        Effect.flatMap((po) => receive(po, 1)),
-      );
+      sundryPo(t.supplierCode, [
+        { description: "ZZ labels", quantity: 1, price, worksOrderNo },
+      ]).pipe(Effect.flatMap((po) => receive(po, 1)));
     yield* buyFor(t.woNo, 10);
     // Bought for the job, it does not stand in the way of a split as its board would.
     const second = yield* rpc.splitWorksOrder({ woNo: t.woNo, quantity: 400 });
