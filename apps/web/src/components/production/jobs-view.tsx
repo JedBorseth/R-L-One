@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { IsoDate, WorksOrderCounts } from "@rl-one/domain";
+import type { IsoDate } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -8,12 +8,13 @@ import {
   CircleDashedIcon,
   CogIcon,
   FileWarningIcon,
+  type LucideIcon,
   PackageCheckIcon,
   PrinterIcon,
   SearchIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { EmptyMessage, Panel, StatCard } from "@/components/app/page";
 import { PageFigures } from "@/components/app/page-figures";
 import { Choice } from "@/components/choice";
@@ -40,52 +41,26 @@ import { CurrentMachineSelect } from "./current-machine";
 import { MAX_JOB_SHEETS } from "./job-sheet-search";
 import { JobsTable } from "./jobs-table";
 
-/** Which jobs the Production list shows. */
-export const jobListViews = [
-  "outstanding",
-  "to-print",
-  "to-stock",
-  "late",
-  "open",
-  "in_progress",
-  "complete",
-  "cancelled",
-  "all",
-] as const;
-export type JobListView = (typeof jobListViews)[number];
+type Asked = PagedPayload<"pageWorksOrders">;
 
-const viewLabel: Record<JobListView, string> = {
-  outstanding: "Outstanding",
-  "to-print": "Job sheets to print",
-  "to-stock": "To book to stock",
-  late: "Late",
-  open: "Open",
-  in_progress: "In progress",
-  complete: "Complete",
-  cancelled: "Cancelled",
-  all: "All jobs",
-};
+/** Which jobs the Production list shows, in order, and what the server is asked for each; finished jobs come newest first. */
+const views = {
+  outstanding: ["Outstanding", { outstandingOnly: true }],
+  "to-print": ["Job sheets to print", { outstandingOnly: true, jobSheetPrinted: false }],
+  "to-stock": ["To book to stock", { toBookToStock: true }],
+  late: ["Late", (today: string) => ({ outstandingOnly: true, lateOn: today as IsoDate })],
+  open: ["Open", { status: "open" }],
+  in_progress: ["In progress", { status: "in_progress" }],
+  complete: ["Complete", { status: "complete", newestFirst: true }],
+  cancelled: ["Cancelled", { status: "cancelled", newestFirst: true }],
+  all: ["All jobs", { newestFirst: true }],
+} satisfies Record<string, readonly [label: string, Asked | ((today: string) => Asked)]>;
+export type JobListView = keyof typeof views;
+const jobListViews = Object.keys(views) as ReadonlyArray<JobListView>;
 
-/** What the server is asked for a view; finished jobs come newest first. */
-const viewFilter = (view: JobListView, today: string): PagedPayload<"pageWorksOrders"> => {
-  switch (view) {
-    case "outstanding":
-      return { outstandingOnly: true };
-    case "to-print":
-      return { outstandingOnly: true, jobSheetPrinted: false };
-    case "to-stock":
-      return { toBookToStock: true };
-    case "late":
-      return { outstandingOnly: true, lateOn: today as IsoDate };
-    case "open":
-    case "in_progress":
-      return { status: view };
-    case "complete":
-    case "cancelled":
-      return { status: view, newestFirst: true };
-    case "all":
-      return { newestFirst: true };
-  }
+const viewFilter = (view: JobListView, today: string): Asked => {
+  const asked = views[view][1];
+  return typeof asked === "function" ? asked(today) : asked;
 };
 
 export interface JobListState {
@@ -97,8 +72,8 @@ export interface JobListState {
 }
 
 /**
- * The Production list: figures over every job, then the jobs, which the server
- * searches and filters and sends as the user scrolls. Outstanding jobs, earliest due first, unless the view says.
+ * The Production list: outstanding jobs, earliest due first, unless the view says. The server
+ * searches, filters and sends them as the user scrolls.
  */
 export function JobsView({
   state,
@@ -150,8 +125,8 @@ function JobListToolbar({
       </div>
       <Choice
         value={state.view}
-        onChange={(view) => onChange({ ...state, view: view as JobListView })}
-        options={jobListViews.map((view) => [view, viewLabel[view]])}
+        onChange={(view) => onChange({ ...state, view })}
+        options={jobListViews.map((view) => [view, views[view][0]])}
         size="sm"
         className="h-8 w-48"
         aria-label="Show"
@@ -198,213 +173,172 @@ function JobPage({
         description={describeCause(cause)}
       />
     ))
-    .onSuccess(({ rows: shown }) => {
-      return (
-        <>
-          {state.view === "late" && (
-            <p className="text-sm">
-              Showing jobs past their due date only.{" "}
-              <button
-                type="button"
-                className="text-brand font-medium hover:underline"
-                onClick={() => onChange({ ...state, view: "outstanding" })}
-              >
-                Show every job
-              </button>
-            </p>
-          )}
-          {state.view === "to-stock" && shown.length > 0 && (
+    .onSuccess(({ rows: shown }) => (
+      <>
+        {state.view === "late" && (
+          <p className="text-sm">
+            Showing jobs past their due date only.{" "}
+            <button
+              type="button"
+              className="text-brand font-medium hover:underline"
+              onClick={() => onChange({ ...state, view: "outstanding" })}
+            >
+              Show every job
+            </button>
+          </p>
+        )}
+        {state.view === "to-stock" && shown.length > 0 && (
+          <p className="text-muted-foreground text-sm">
+            Jobs with goods made but not booked to stock, and finished jobs with nothing in stock.
+            Open one to book its stock.
+          </p>
+        )}
+        {state.view === "to-print" && shown.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-muted-foreground text-sm">
-              Jobs with goods made but not booked to stock, and finished jobs with nothing in stock.
-              Open one to book its stock.
+              Outstanding jobs whose job sheet is not printed, due first. Pick the ones to print (up
+              to {MAX_JOB_SHEETS} at a time).
             </p>
-          )}
-          {state.view === "to-print" && shown.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-muted-foreground text-sm">
-                Outstanding jobs whose job sheet is not printed, due first. Pick the ones to print
-                (up to {MAX_JOB_SHEETS} at a time).
-              </p>
-              <div className="flex items-center gap-2">
-                {picked.size > 0 && (
+            <div className="flex items-center gap-2">
+              {picked.size > 0 ? (
+                <>
                   <Button variant="ghost" size="sm" onClick={() => setPicked(new Set())}>
                     Clear
                   </Button>
-                )}
-                {picked.size > 0 ? (
                   <Button size="sm" asChild>
                     <Link to="/production/print" search={{ wos: [...picked].join(",") }}>
                       <PrinterIcon />
                       Print {picked.size} picked
                     </Link>
                   </Button>
-                ) : (
-                  <Button size="sm" disabled>
-                    <PrinterIcon />
-                    Print picked
-                  </Button>
-                )}
-              </div>
+                </>
+              ) : (
+                <Button size="sm" disabled>
+                  <PrinterIcon />
+                  Print picked
+                </Button>
+              )}
             </div>
-          )}
-          {shown.length > 0 && (
-            <div className="flex justify-end">
-              <ExportRowsButton
-                rows={shown}
-                columns={async () =>
-                  (await import("@/components/exports/list-columns")).jobCsvColumns
-                }
-                filename="jobs"
-                fetchAll={list.fetchAll}
-              />
-            </div>
-          )}
-          {/* The dies, plates and inks jobs wait for have a column of their own. */}
-          <BoardStatusProvider>
-            <JobsTable
+          </div>
+        )}
+        {shown.length > 0 && (
+          <div className="flex justify-end">
+            <ExportRowsButton
               rows={shown}
-              list={list}
-              emptyTitle={
-                state.search || state.machine || isFollowing(state.follow)
-                  ? "No jobs match"
-                  : `No jobs: ${viewLabel[state.view]}`
+              columns={async () =>
+                (await import("@/components/exports/list-columns")).jobCsvColumns
               }
-              {...(state.view === "to-print"
-                ? { picking: { picked, onChange: setPicked, max: MAX_JOB_SHEETS } }
-                : {})}
+              filename="jobs"
+              fetchAll={list.fetchAll}
             />
-          </BoardStatusProvider>
-          <DataTableLoadMore list={list} noun="jobs" />
-        </>
-      );
-    })
-    .render();
-}
-
-function JobStats({ today }: { readonly today: string }) {
-  const counts = useAtomValue(worksOrderCountsQuery(today));
-  // The most urgent job sheets still to print, for one print run.
-  const toPrint = useAtomValue(
-    worksOrdersQuery({ outstandingOnly: true, jobSheetPrinted: false, limit: MAX_JOB_SHEETS }),
-  );
-  return AsyncResult.builder(counts)
-    .onInitial(() => <StatsSkeleton />)
-    .onFailure(() => null)
-    .onSuccess((c) => (
-      <Stats
-        counts={c}
-        toPrint={AsyncResult.isSuccess(toPrint) ? toPrint.value.map((r) => r.woNo) : []}
-      />
+          </div>
+        )}
+        {/* The dies, plates and inks jobs wait for have a column of their own. */}
+        <BoardStatusProvider>
+          <JobsTable
+            rows={shown}
+            list={list}
+            emptyTitle={
+              state.search || state.machine || isFollowing(state.follow)
+                ? "No jobs match"
+                : `No jobs: ${views[state.view][0]}`
+            }
+            picking={
+              state.view === "to-print"
+                ? { picked, onChange: setPicked, max: MAX_JOB_SHEETS }
+                : undefined
+            }
+          />
+        </BoardStatusProvider>
+        <DataTableLoadMore list={list} noun="jobs" />
+      </>
     ))
     .render();
 }
 
-function Stats({
-  counts,
-  toPrint,
+const ListLink = ({
+  list,
+  children,
 }: {
-  readonly counts: WorksOrderCounts;
-  readonly toPrint: ReadonlyArray<number>;
-}) {
+  readonly list: JobListView;
+  readonly children: ReactNode;
+}) => (
+  <Link to="/production" search={{ list }} className="text-brand font-medium hover:underline">
+    {children}
+  </Link>
+);
+
+const statsGrid = "grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6";
+
+function JobStats({ today }: { readonly today: string }) {
+  const counts = useAtomValue(worksOrderCountsQuery(today));
+  const sheets = useAtomValue(
+    worksOrdersQuery({ outstandingOnly: true, jobSheetPrinted: false, limit: MAX_JOB_SHEETS }),
+  );
+  if (AsyncResult.isInitial(counts)) return <StatsSkeleton />;
+  if (AsyncResult.isFailure(counts)) return null;
+  const c = counts.value;
+  const toPrint = AsyncResult.isSuccess(sheets) ? sheets.value.map((r) => r.woNo) : [];
+  const flagged = (n: number, ink: string) => (
+    <span className={n > 0 ? ink : undefined}>{formatInteger(n)}</span>
+  );
+  const stats: ReadonlyArray<[string, LucideIcon, ReactNode, ReactNode]> = [
+    ["In progress", CogIcon, formatInteger(c.inProgress), <span>jobs with work booked</span>],
+    ["Open", CircleDashedIcon, formatInteger(c.open), <span>not started yet</span>],
+    ["Due this week", CalendarRangeIcon, formatInteger(c.dueThisWeek), <span>next 7 days</span>],
+    [
+      "Late",
+      AlarmClockIcon,
+      flagged(c.late, "text-critical-ink"),
+      c.late > 0 ? (
+        <ListLink list="late">past their due date</ListLink>
+      ) : (
+        <span>nothing overdue</span>
+      ),
+    ],
+    [
+      "To book to stock",
+      PackageCheckIcon,
+      flagged(c.toBookToStock, "text-warning-ink"),
+      c.toBookToStock > 0 ? (
+        <ListLink list="to-stock">made, not in stock</ListLink>
+      ) : (
+        <span>nothing waiting</span>
+      ),
+    ],
+    [
+      "Job sheets to print",
+      FileWarningIcon,
+      formatInteger(c.sheetsToPrint),
+      toPrint.length > 0 ? (
+        <span className="inline-flex flex-wrap items-center gap-x-2">
+          <Link
+            to="/production/print"
+            search={{ wos: toPrint.join(",") }}
+            className="text-brand inline-flex items-center gap-1 font-medium hover:underline"
+          >
+            <PrinterIcon className="size-3.5" />
+            Print {toPrint.length === c.sheetsToPrint ? "all" : `first ${toPrint.length}`}
+          </Link>
+          <ListLink list="to-print">or pick</ListLink>
+        </span>
+      ) : (
+        <span>outstanding jobs</span>
+      ),
+    ],
+  ];
   return (
-    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-      <StatCard
-        label="In progress"
-        icon={CogIcon}
-        value={formatInteger(counts.inProgress)}
-        footer={<span>jobs with work booked</span>}
-      />
-      <StatCard
-        label="Open"
-        icon={CircleDashedIcon}
-        value={formatInteger(counts.open)}
-        footer={<span>not started yet</span>}
-      />
-      <StatCard
-        label="Due this week"
-        icon={CalendarRangeIcon}
-        value={formatInteger(counts.dueThisWeek)}
-        footer={<span>next 7 days</span>}
-      />
-      <StatCard
-        label="Late"
-        icon={AlarmClockIcon}
-        value={
-          <span className={counts.late > 0 ? "text-critical-ink" : undefined}>
-            {formatInteger(counts.late)}
-          </span>
-        }
-        footer={
-          counts.late > 0 ? (
-            <Link
-              to="/production"
-              search={{ list: "late" }}
-              className="text-brand font-medium hover:underline"
-            >
-              past their due date
-            </Link>
-          ) : (
-            <span>nothing overdue</span>
-          )
-        }
-      />
-      <StatCard
-        label="To book to stock"
-        icon={PackageCheckIcon}
-        value={
-          <span className={counts.toBookToStock > 0 ? "text-warning-ink" : undefined}>
-            {formatInteger(counts.toBookToStock)}
-          </span>
-        }
-        footer={
-          counts.toBookToStock > 0 ? (
-            <Link
-              to="/production"
-              search={{ list: "to-stock" }}
-              className="text-brand font-medium hover:underline"
-            >
-              made, not in stock
-            </Link>
-          ) : (
-            <span>nothing waiting</span>
-          )
-        }
-      />
-      <StatCard
-        label="Job sheets to print"
-        icon={FileWarningIcon}
-        value={formatInteger(counts.sheetsToPrint)}
-        footer={
-          toPrint.length > 0 ? (
-            <span className="inline-flex flex-wrap items-center gap-x-2">
-              <Link
-                to="/production/print"
-                search={{ wos: toPrint.join(",") }}
-                className="text-brand inline-flex items-center gap-1 font-medium hover:underline"
-              >
-                <PrinterIcon className="size-3.5" />
-                Print {toPrint.length === counts.sheetsToPrint ? "all" : `first ${toPrint.length}`}
-              </Link>
-              <Link
-                to="/production"
-                search={{ list: "to-print" }}
-                className="text-brand font-medium hover:underline"
-              >
-                or pick
-              </Link>
-            </span>
-          ) : (
-            <span>outstanding jobs</span>
-          )
-        }
-      />
+    <div className={statsGrid}>
+      {stats.map(([label, icon, value, footer]) => (
+        <StatCard key={label} label={label} icon={icon} value={value} footer={footer} />
+      ))}
     </div>
   );
 }
 
 function StatsSkeleton() {
   return (
-    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+    <div className={statsGrid}>
       {Array.from({ length: 6 }, (_, i) => (
         <Skeleton key={i} className="h-[108px] rounded-xl" />
       ))}

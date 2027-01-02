@@ -1,11 +1,10 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   BOOKED_TIME,
   InvalidState,
   type ProductionTimer,
   plantInstant,
   plantMinute,
-  type ReferenceCode,
   type TimerKind,
 } from "@rl-one/domain";
 import { ClientOnly, Link } from "@tanstack/react-router";
@@ -35,7 +34,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
-import { formatInteger } from "@/lib/format";
+import { dateTime, formatInteger } from "@/lib/format";
+import { given } from "@/lib/given";
+import { type Save, useSave } from "@/lib/use-save";
 import {
   discardTimerAtom,
   runningTimersAtom,
@@ -50,16 +51,13 @@ import {
   worksOrderQuery,
 } from "@/rpc/production";
 import { clockDoubt, clockText } from "./clock-hours";
-import { formatDateTime } from "./job-detail-tables";
 import { completePayload, isComplete, shortOfPlan } from "./operation-complete";
+import { codeOptions, NONE, reasonOptions } from "./reason-options";
 import { describeFailure } from "./status";
 
-/** The select's value for "no reason" (a select item cannot have an empty value). */
-const NONE = "none";
-
 /**
- * The shop-floor timers running now, for the office: all of them, or one job's. Shows
- * nothing when there are none. Office staff stop a forgotten timer or put it right here.
+ * The shop-floor timers running now, all of them or one job's, for the office to stop a forgotten
+ * one or put it right.
  */
 export function RunningTimers({ woNo }: { readonly woNo?: number }) {
   return (
@@ -72,7 +70,6 @@ export function RunningTimers({ woNo }: { readonly woNo?: number }) {
 type Action = {
   readonly kind: "stop" | "correct" | "discard";
   readonly timer: ProductionTimer;
-  /** When the timer was read, for its clock now. */
   readonly fetchedAt: number;
 };
 
@@ -156,7 +153,7 @@ function TimerRow({
           </>
         )}
         {timer.operatorName}
-        <span className="text-muted-foreground"> · since {formatDateTime(timer.startedAt)}</span>
+        <span className="text-muted-foreground"> · since {dateTime(timer.startedAt)}</span>
         {seconds + pausedFor > FORGOTTEN_SECONDS && (
           <span className="text-warning-ink font-medium"> · left running?</span>
         )}
@@ -185,37 +182,39 @@ function TimerRow({
 function FormShell({
   title,
   timer,
-  error,
+  save,
   notice,
   onSubmit,
   onCancel,
   children,
   submit,
-  busy,
   destructive = false,
 }: {
   readonly title: string;
   readonly timer: ProductionTimer;
-  readonly error: string | null;
-  /** The question a doubtful save is asked (`useSure`). */
+  readonly save: Pick<Save<never, unknown>, "busy" | "error">;
   readonly notice?: ReactNode;
   readonly onSubmit: () => void;
   readonly onCancel: () => void;
-  readonly children?: ReactNode;
+  readonly children: ReactNode;
   readonly submit: string;
-  readonly busy: boolean;
   readonly destructive?: boolean;
 }) {
   return (
     <form className="grid gap-5" onSubmit={submits(onSubmit)}>
       <DialogHead title={title}>
         {timer.machineCode} · job {timer.woNo} · {timer.operatorName} · {timerLabel(timer)} since{" "}
-        {formatDateTime(timer.startedAt)}
+        {dateTime(timer.startedAt)}
       </DialogHead>
       {children}
-      <Refusal message={error} />
+      <Refusal message={save.error} />
       {notice}
-      <DialogButtons onCancel={onCancel} save={submit} destructive={destructive} disabled={busy} />
+      <DialogButtons
+        onCancel={onCancel}
+        save={submit}
+        destructive={destructive}
+        disabled={save.busy}
+      />
     </form>
   );
 }
@@ -283,13 +282,6 @@ function PickField({
   );
 }
 
-const codeOptions = (codes: ReadonlyArray<ReferenceCode>) =>
-  codes.map((c) => ({ value: c.code, label: c.description || c.code }));
-const reasonOptions = (codes: ReadonlyArray<ReferenceCode>) => [
-  { value: NONE, label: "No reason given" },
-  ...codeOptions(codes),
-];
-
 interface FormProps {
   readonly timer: ProductionTimer;
   readonly onDone: () => void;
@@ -299,7 +291,6 @@ interface ClockFormProps extends FormProps {
   readonly fetchedAt: number;
 }
 
-/** The job's step a timer is on, for what was planned. */
 const useStep = (timer: ProductionTimer) => {
   const job = lastKnown(useAtomValue(worksOrderQuery(timer.woNo)))?.value;
   return { job, op: job?.operations.find((o) => o.id === timer.operationId) ?? null };
@@ -309,7 +300,7 @@ const useStep = (timer: ProductionTimer) => {
 const FUTURE_SLACK_MS = 5 * 60_000;
 
 function StopForm({ timer, fetchedAt, onDone }: ClockFormProps) {
-  const stop = useAtomSet(stopTimerAtom, { mode: "promiseExit" });
+  const stop = useSave(stopTimerAtom, timerKeys, describeFailure);
   const wasteReasons = AsyncResult.getOrElse(useAtomValue(wasteReasonsAtom), () => []);
   const isRun = timer.kind === "run";
   const [idempotencyKey] = useState(() => crypto.randomUUID());
@@ -321,8 +312,6 @@ function StopForm({ timer, fetchedAt, onDone }: ClockFormProps) {
   // Null until somebody sets the box: it follows the good quantity.
   const [chosen, setChosen] = useState<boolean | null>(null);
   const [notes, setNotes] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const sure = useSure();
   const { job, op } = useStep(timer);
   const last = job?.operations.every((o) => o.seq <= timer.seq) ?? false;
@@ -345,41 +334,28 @@ function StopForm({ timer, fetchedAt, onDone }: ClockFormProps) {
 
   const submit = async () => {
     const scrapQty = Number(scrap || 0);
-    if (isRun && good.trim() === "") {
-      setError("Enter the good quantity (0 if there is none).");
-      return;
-    }
-    // Left alone, it stops now, to the second.
+    if (isRun && good.trim() === "")
+      return stop.refuse("Enter the good quantity (0 if there is none).");
     const at = moved ? until : undefined;
-    if (at === null) {
-      setError("Enter when it stopped.");
-      return;
-    }
-    setError(null);
+    if (at === null) return stop.refuse("Enter when it stopped.");
+    stop.refuse(null);
     if (!sure.ask(clock && clockDoubt(clock, moved, op))) return;
-    setBusy(true);
-    setError(null);
-    const exit = await stop({
-      payload: {
-        timerId: timer.id,
-        idempotencyKey,
-        ...(at ? { stoppedAt: at } : {}),
-        ...(isRun ? { goodQty } : {}),
-        ...(isRun && scrapQty > 0 ? { scrapQty } : {}),
-        ...(isRun && scrapQty > 0 && wasteReason !== NONE ? { wasteReasonCode: wasteReason } : {}),
-        ...completePayload(chosen, goodQty, { ...timer, last }),
-        ...(notes.trim() ? { notes: notes.trim() } : {}),
-      },
-      reactivityKeys: timerKeys,
+    const stopped = await stop.run({
+      timerId: timer.id,
+      idempotencyKey,
+      ...completePayload(chosen, goodQty, { ...timer, last }),
+      ...given({
+        stoppedAt: at,
+        goodQty: isRun ? goodQty : undefined,
+        scrapQty: isRun && scrapQty > 0 ? scrapQty : undefined,
+        wasteReasonCode: isRun && scrapQty > 0 && wasteReason !== NONE ? wasteReason : undefined,
+        notes: notes.trim() || undefined,
+      }),
     });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeFailure(exit));
-      return;
-    }
+    if (!stopped) return;
     toast.success(`Stopped the timer on ${timer.machineCode}`, {
       description:
-        exit.value.booking === null
+        stopped.value.booking === null
           ? "It was too short to book anything."
           : `Booked to job ${timer.woNo}`,
     });
@@ -390,12 +366,11 @@ function StopForm({ timer, fetchedAt, onDone }: ClockFormProps) {
     <FormShell
       title="Stop timer"
       timer={timer}
-      error={error}
+      save={stop}
       notice={sure.notice}
       onSubmit={submit}
       onCancel={onDone}
       submit="Stop and book"
-      busy={busy}
     >
       <div className="grid gap-4">
         {isRun && (
@@ -471,7 +446,6 @@ const kindOptions = (["setup", "run", "down"] as const).map((value) => ({
 }));
 
 function CorrectForm({ timer, fetchedAt, onDone }: ClockFormProps) {
-  const update = useAtomSet(updateTimerAtom, { mode: "promiseExit" });
   const operators = AsyncResult.getOrElse(useAtomValue(operatorsAtom), () => []);
   const reasons = AsyncResult.getOrElse(useAtomValue(downtimeReasonsAtom), () => []);
   const [kind, setKind] = useState<TimerKind>(timer.kind);
@@ -479,9 +453,6 @@ function CorrectForm({ timer, fetchedAt, onDone }: ClockFormProps) {
   const [reason, setReason] = useState(timer.downtimeReasonCode ?? NONE);
   const original = plantMinute(timer.startedAt);
   const [startedAt, setStartedAt] = useState(original);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
   const sure = useSure();
   const { op } = useStep(timer);
   const [now] = useState(() => serverNow(timer, fetchedAt));
@@ -494,41 +465,32 @@ function CorrectForm({ timer, fetchedAt, onDone }: ClockFormProps) {
   const clock = start === null ? null : { timer, kind, startedAt: start, until: now };
   const counts = clock && clockText(clock, moved);
 
+  const question = (said: string | null) =>
+    [moved && clock ? clockDoubt(clock, moved, op) : null, said].filter(Boolean).join(" ") || null;
+  const update = useSave(updateTimerAtom, timerKeys, (exit) => {
+    const said = describeFailure(exit);
+    const why = Exit.isFailure(exit) ? Cause.squash(exit.cause) : null;
+    if (!(why instanceof InvalidState && why.entity === BOOKED_TIME)) return said;
+    setClash({ startedAt, said });
+    sure.ask(question(said));
+    return null;
+  });
+
   const submit = async () => {
     const at = moved ? start : undefined;
-    if (at === null) {
-      setError("Enter when it started.");
-      return;
-    }
-    setError(null);
-    const doubt = moved && clock ? clockDoubt(clock, moved, op) : null;
-    const over = clash !== null && clash.startedAt === startedAt ? clash.said : null;
-    const question = (said: string | null) => [doubt, said].filter(Boolean).join(" ") || null;
+    if (at === null) return update.refuse("Enter when it started.");
+    update.refuse(null);
+    const over = clash?.startedAt === startedAt ? clash.said : null;
     if (!sure.ask(question(over))) return;
-    setBusy(true);
-    const exit = await update({
-      payload: {
-        timerId: timer.id,
-        kind,
-        operatorCode: operator,
-        ...(kind === "down" ? { downtimeReasonCode: reason === NONE ? null : reason } : {}),
-        ...(at ? { startedAt: at } : {}),
-        ...(over !== null ? { overBooked: true } : {}),
-      },
-      reactivityKeys: timerKeys,
+    const corrected = await update.run({
+      timerId: timer.id,
+      kind,
+      operatorCode: operator,
+      ...(kind === "down" ? { downtimeReasonCode: reason === NONE ? null : reason } : {}),
+      ...(at ? { startedAt: at } : {}),
+      ...(over !== null ? { overBooked: true } : {}),
     });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      const failure = Cause.squash(exit.cause);
-      if (failure instanceof InvalidState && failure.entity === BOOKED_TIME) {
-        const said = describeFailure(exit);
-        setClash({ startedAt, said });
-        sure.ask(question(said));
-        return;
-      }
-      setError(describeFailure(exit));
-      return;
-    }
+    if (!corrected) return;
     toast.success(`Corrected the timer on ${timer.machineCode}`);
     onDone();
   };
@@ -537,12 +499,11 @@ function CorrectForm({ timer, fetchedAt, onDone }: ClockFormProps) {
     <FormShell
       title="Correct timer"
       timer={timer}
-      error={error}
+      save={update}
       notice={sure.notice}
       onSubmit={submit}
       onCancel={onDone}
       submit="Save"
-      busy={busy}
     >
       <div className="grid gap-4">
         <PickField
@@ -578,18 +539,9 @@ function CorrectForm({ timer, fetchedAt, onDone }: ClockFormProps) {
 }
 
 function DiscardForm({ timer, onDone }: FormProps) {
-  const discard = useAtomSet(discardTimerAtom, { mode: "promiseExit" });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const discard = useSave(discardTimerAtom, timerKeys, describeFailure);
   const submit = async () => {
-    setBusy(true);
-    setError(null);
-    const exit = await discard({ payload: { timerId: timer.id }, reactivityKeys: timerKeys });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeFailure(exit));
-      return;
-    }
+    if (!(await discard.run({ timerId: timer.id }))) return;
     toast.success(`Discarded the timer on ${timer.machineCode}`);
     onDone();
   };
@@ -597,11 +549,10 @@ function DiscardForm({ timer, onDone }: FormProps) {
     <FormShell
       title="Discard timer"
       timer={timer}
-      error={error}
+      save={discard}
       onSubmit={submit}
       onCancel={onDone}
       submit="Discard"
-      busy={busy}
       destructive
     >
       <p className="text-sm">The timer stops and nothing is booked to the job.</p>

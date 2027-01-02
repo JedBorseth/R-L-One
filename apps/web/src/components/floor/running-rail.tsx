@@ -251,7 +251,7 @@ export function RunningRail({
           workedMinutes: moved ? undefined : at.workedMinutes,
           notes: q?.note || undefined,
           goodQty: q?.goodQty,
-          scrapQty: q?.scrapQty || undefined,
+          scrapQty: q && q.scrapQty > 0 ? q.scrapQty : undefined,
           wasteReasonCode: q?.wasteReasonCode || undefined,
           completeOperation: finished,
         }),

@@ -1,19 +1,19 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { type JobOperation, type Machine, standardCrew, type WorksOrder } from "@rl-one/domain";
 import { useStore } from "@tanstack/react-form";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { AlertCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
+import { ChoiceBox, FormFrame, NumberBox } from "@/components/setup/form-parts";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { formatInteger } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { operationCodesAtom } from "@/rpc/estimating";
 import { outsideProcessesAtom } from "@/rpc/outwork";
 import {
@@ -23,21 +23,17 @@ import {
   productionKey,
   updateJobOperationAtom,
 } from "@/rpc/production";
-import { sorted } from "./job-rules";
+import { FormDialog, type JobDialogProps } from "./job-dialog";
+import { isOperationEditable, sorted } from "./job-rules";
 import { jobFitOf, machineCheck, misfitSentence } from "./machine-fit";
 import { describeFailure } from "./status";
 
 /**
- * Changing a job's route: add an operation (ours or a supplier's), move one to another machine or
- * another place in the order, change its operation, setup, speed and crew, or remove one. The
- * server holds the rules (open job, no bookings on the step, nothing booked after an insert);
- * the screen only offers what those rules allow.
+ * Changing a job's route. The server holds the rules (open job, no bookings on the step, nothing
+ * booked after an insert); the screen only offers what those rules allow.
  */
 
-/**
- * The sequence for a step inserted after `prev` (null: at the start) and before `next`.
- * Ten after the previous step when that is free, otherwise the midpoint.
- */
+/** Ten after the previous step (null: at the start) when that is free, otherwise the midpoint. */
 export const insertSeq = (prev: number | null, next: number | null): number | null => {
   const from = prev ?? 0;
   const step = from + 10;
@@ -52,42 +48,33 @@ interface Position {
   readonly seq: number;
 }
 
-/** Who does a step: the supplier's work, or our machine. */
 const placeOf = (op: JobOperation) => op.outsideProcess ?? op.outsideProcessCode ?? op.machineCode;
 
 /**
- * Where a new step can go: after the last step that has started (bookings or complete), since
- * the server refuses an insert before a step with bookings.
+ * After the last step that has started, since the server refuses an insert before a step with
+ * bookings.
  */
 export const insertPositions = (job: WorksOrder): ReadonlyArray<Position> => {
   const ops = sorted(job.operations);
-  let firstFree = 0;
-  ops.forEach((op, i) => {
-    if (op.bookingCount > 0 || op.completedAt !== null) firstFree = i + 1;
-  });
+  const firstFree = ops.findLastIndex((op) => !isOperationEditable(op)) + 1;
   const positions: Array<Position> = [];
   for (let i = firstFree; i <= ops.length; i++) {
-    const prev = ops[i - 1] ?? null;
-    const next = ops[i] ?? null;
+    const [prev, next] = [ops[i - 1], ops[i]];
     const seq = insertSeq(prev?.seq ?? null, next?.seq ?? null);
     if (seq === null) continue;
-    positions.push({
-      value: String(seq),
-      label:
-        prev === null
-          ? next === null
-            ? "First step"
-            : `Before ${next.seq} · ${placeOf(next)}`
-          : `After ${prev.seq} · ${placeOf(prev)}`,
-      seq,
-    });
+    const label = prev
+      ? `After ${prev.seq} · ${placeOf(prev)}`
+      : next
+        ? `Before ${next.seq} · ${placeOf(next)}`
+        : "First step";
+    positions.push({ value: String(seq), label, seq });
   }
   return positions;
 };
 
 const machineLabel = (m: Machine) => `${m.code} · ${m.description}`;
 
-function useMachines(): { machines: ReadonlyArray<Machine>; loading: boolean; failed: boolean } {
+function useMachines() {
   const result = useAtomValue(machinesAtom);
   const machines = useMemo(
     () =>
@@ -103,23 +90,42 @@ function useMachines(): { machines: ReadonlyArray<Machine>; loading: boolean; fa
   };
 }
 
-function ServerError({ message }: { readonly message: string | null }) {
-  if (!message) return null;
-  return (
-    <div
-      role="alert"
-      className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
-    >
-      <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-      {message}
-    </div>
-  );
+const MachinesFailed = () => (
+  <div
+    role="alert"
+    className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
+  >
+    <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+    Couldn't load the machines. Reload to try again.
+  </div>
+);
+
+interface StepDialogProps {
+  readonly job: WorksOrder;
+  readonly operation: JobOperation | null;
+  readonly onOpenChange: (open: boolean) => void;
 }
 
+interface StepFormProps {
+  readonly job: WorksOrder;
+  readonly operation: JobOperation;
+  readonly onDone: () => void;
+}
+
+const StepDialog = ({
+  job,
+  operation,
+  onOpenChange,
+  form: Form,
+}: StepDialogProps & { readonly form: (props: StepFormProps) => ReactNode }) => (
+  <DialogFor on={operation} onClose={() => onOpenChange(false)} className="sm:max-w-[480px]">
+    {(step) => <Form job={job} operation={step} onDone={() => onOpenChange(false)} />}
+  </DialogFor>
+);
+
 /**
- * The machine tolerance check (OrderlineBOX's "Outside machine tolerances, use X?"): when the
- * job is outside the chosen machine's limits, says how and offers the machines it fits. Staff
- * can still go ahead with the machine they chose.
+ * OrderlineBOX's "Outside machine tolerances, use X?". Staff can still go ahead with the machine
+ * they chose.
  */
 function ToleranceCheck({
   job,
@@ -173,10 +179,6 @@ function ToleranceCheck({
 
 const required = (message: string) => Schema.String.check(Schema.isMinLength(1, { message }));
 
-// ---------------------------------------------------------------------------------------
-// Add a machine
-
-/** The select's value for a step done on our own machine. */
 const IN_HOUSE = "in-house";
 
 const AddFormSchema = Schema.Struct({
@@ -189,23 +191,11 @@ const AddFormSchema = Schema.Struct({
 const chooseMachine = ({ value }: { readonly value: string }) =>
   value === "" ? "Choose a machine" : undefined;
 
-export function AddOperationDialog({
-  job,
-  open,
-  onOpenChange,
-}: {
-  readonly job: WorksOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
-        {open && <AddOperationForm job={job} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const AddOperationDialog = ({ job, ...dialog }: JobDialogProps) => (
+  <FormDialog {...dialog} className="sm:max-w-[480px]">
+    {(close) => <AddOperationForm job={job} onDone={close} />}
+  </FormDialog>
+);
 
 function AddOperationForm({
   job,
@@ -214,9 +204,8 @@ function AddOperationForm({
   readonly job: WorksOrder;
   readonly onDone: () => void;
 }) {
-  const add = useAtomSet(addJobOperationAtom, { mode: "promiseExit" });
+  const save = useSave(addJobOperationAtom, [productionKey], describeFailure);
   const { machines, loading, failed } = useMachines();
-  const [serverError, setServerError] = useState<string | null>(null);
   const processes = AsyncResult.getOrElse(useAtomValue(outsideProcessesAtom), () => []);
   const positions = useMemo(() => insertPositions(job), [job]);
   // A new step goes at the end of the route unless staff choose otherwise.
@@ -226,61 +215,54 @@ function AddOperationForm({
     defaultValues: { process: IN_HOUSE, machineCode: "", seq: last?.value ?? "" },
     validators: { onChange: Schema.toStandardSchemaV1(AddFormSchema) },
     onSubmit: async ({ value }) => {
-      setServerError(null);
-      const exit = await add({
-        payload: {
-          woNo: job.woNo,
-          seq: Number(value.seq),
-          ...(value.process === IN_HOUSE
-            ? { machineCode: value.machineCode }
-            : { outsideProcessCode: value.process }),
-        },
-        reactivityKeys: [productionKey],
+      const ours = value.process === IN_HOUSE;
+      const saved = await save.run({
+        woNo: job.woNo,
+        seq: Number(value.seq),
+        ...(ours ? { machineCode: value.machineCode } : { outsideProcessCode: value.process }),
       });
-      if (Exit.isSuccess(exit)) {
-        const machine = machines.find((m) => m.code === value.machineCode);
-        const process = processes.find((p) => p.code === value.process);
-        const added = process?.description ?? machine?.description ?? value.machineCode;
-        toast.success(`Added ${added} to the route`, {
-          description: `Job ${job.woNo}`,
-        });
-        onDone();
-      } else {
-        setServerError(describeFailure(exit));
-      }
+      if (!saved) return;
+      const machine = machines.find((m) => m.code === value.machineCode);
+      const process = processes.find((p) => p.code === value.process);
+      const added = process?.description ?? machine?.description ?? value.machineCode;
+      toast.success(`Added ${added} to the route`, { description: `Job ${job.woNo}` });
+      onDone();
     },
   });
 
-  const canAdd = positions.length > 0 && machines.length > 0;
-
   return (
-    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
-      <DialogHead title="Add a step">
-        Job {job.woNo} · a step of ours takes the machine's standard setup, speed and crew.
-      </DialogHead>
-
+    <FormFrame
+      form={form}
+      className="grid gap-5"
+      head={
+        <DialogHead title="Add a step">
+          Job {job.woNo} · a step of ours takes the machine's standard setup, speed and crew.
+        </DialogHead>
+      }
+      error={save.error}
+      onCancel={onDone}
+      save={positions.length > 0 && machines.length > 0 ? "Add to route" : undefined}
+    >
       {positions.length === 0 ? (
         <p className="text-muted-foreground text-sm">
           There is no free place on this route for another step.
         </p>
       ) : failed ? (
-        <ServerError message="Couldn't load the machines. Reload to try again." />
+        <MachinesFailed />
       ) : (
         <div className="grid gap-4">
-          <form.AppField name="process">
-            {(f) => (
-              <f.SelectField
-                label="Done by"
-                options={[
-                  { value: IN_HOUSE, label: "Us, on a machine" },
-                  ...processes.map((p) => ({
-                    value: p.code,
-                    label: `A supplier: ${p.description || p.code}`,
-                  })),
-                ]}
-              />
-            )}
-          </form.AppField>
+          <ChoiceBox
+            of={form}
+            name="process"
+            label="Done by"
+            options={[
+              { value: IN_HOUSE, label: "Us, on a machine" },
+              ...processes.map((p) => ({
+                value: p.code,
+                label: `A supplier: ${p.description || p.code}`,
+              })),
+            ]}
+          />
           <form.Subscribe selector={(s) => s.values.process === IN_HOUSE}>
             {(ours) =>
               ours ? (
@@ -316,69 +298,28 @@ function AddOperationForm({
               )
             }
           </form.Subscribe>
-          <form.AppField name="seq">
-            {(f) => (
-              <f.SelectField
-                label="Position"
-                placeholder="Choose where it goes"
-                options={positions.map((p) => ({ value: p.value, label: p.label }))}
-              />
-            )}
-          </form.AppField>
+          <ChoiceBox
+            of={form}
+            name="seq"
+            label="Position"
+            placeholder="Choose where it goes"
+            options={positions}
+          />
         </div>
       )}
-
-      <Refusal message={serverError} />
-
-      <DialogButtons onCancel={onDone}>
-        {canAdd && (
-          <form.AppForm>
-            <form.SubmitButton>Add to route</form.SubmitButton>
-          </form.AppForm>
-        )}
-      </DialogButtons>
-    </form>
+    </FormFrame>
   );
 }
-
-// ---------------------------------------------------------------------------------------
-// Change a step's machine
 
 const ChangeFormSchema = Schema.Struct({ machineCode: required("Choose a machine") });
 
-export function ChangeMachineDialog({
-  job,
-  operation,
-  onOpenChange,
-}: {
-  readonly job: WorksOrder;
-  /** The step to move; null closes the dialog. */
-  readonly operation: JobOperation | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={operation !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
-        {operation && (
-          <ChangeMachineForm job={job} operation={operation} onDone={() => onOpenChange(false)} />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const ChangeMachineDialog = (props: StepDialogProps) => (
+  <StepDialog {...props} form={ChangeMachineForm} />
+);
 
-function ChangeMachineForm({
-  job,
-  operation,
-  onDone,
-}: {
-  readonly job: WorksOrder;
-  readonly operation: JobOperation;
-  readonly onDone: () => void;
-}) {
-  const update = useAtomSet(updateJobOperationAtom, { mode: "promiseExit" });
+function ChangeMachineForm({ job, operation, onDone }: StepFormProps) {
+  const save = useSave(updateJobOperationAtom, [productionKey], describeFailure);
   const { machines, loading, failed } = useMachines();
-  const [serverError, setServerError] = useState<string | null>(null);
   // The machine it was being moved off; someone else may move it meanwhile.
   const [opened, setOpened] = useState(operation);
   const nowOn = operation.machineCode === opened.machineCode ? null : operation.machineCode;
@@ -395,62 +336,60 @@ function ChangeMachineForm({
     defaultValues: { machineCode: "" },
     validators: { onChange: Schema.toStandardSchemaV1(ChangeFormSchema) },
     onSubmit: async ({ value }) => {
-      setServerError(null);
-      const exit = await update({
-        payload: {
-          operationId: operation.id,
-          machineCode: value.machineCode,
-          opened: { machineCode: opened.machineCode },
-        },
-        reactivityKeys: [productionKey],
+      const saved = await save.run({
+        operationId: operation.id,
+        machineCode: value.machineCode,
+        opened: { machineCode: opened.machineCode },
       });
-      if (Exit.isSuccess(exit)) {
-        toast.success(`Step ${operation.seq} moved to ${value.machineCode}`, {
-          description: `Job ${job.woNo}`,
-        });
-        onDone();
-      } else {
-        setServerError(describeFailure(exit));
-      }
+      if (!saved) return;
+      toast.success(`Step ${operation.seq} moved to ${value.machineCode}`, {
+        description: `Job ${job.woNo}`,
+      });
+      onDone();
     },
   });
 
   return (
-    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
-      <DialogHead title="Change machine">
-        Step {operation.seq} on job {job.woNo} runs on {operation.machineCode}. It takes the new
-        machine's standard setup, speed and crew; a planned date moves to a day the new machine
-        works.
-      </DialogHead>
-
+    <FormFrame
+      form={form}
+      className="grid gap-5"
+      head={
+        <DialogHead title="Change machine">
+          Step {operation.seq} on job {job.woNo} runs on {operation.machineCode}. It takes the new
+          machine's standard setup, speed and crew; a planned date moves to a day the new machine
+          works.
+        </DialogHead>
+      }
+      error={save.error}
+      onCancel={onDone}
+      save={others.length > 0 && nowOn === null ? "Change machine" : undefined}
+    >
       {failed ? (
-        <ServerError message="Couldn't load the machines. Reload to try again." />
+        <MachinesFailed />
       ) : (
         <>
-          <form.AppField name="machineCode">
-            {(f) => (
-              <f.SelectField
-                label="New machine"
-                placeholder={loading ? "Loading machines…" : "Choose a machine"}
-                options={others.map((m) => ({ value: m.code, label: machineLabel(m) }))}
-              />
-            )}
-          </form.AppField>
+          <ChoiceBox
+            of={form}
+            name="machineCode"
+            label="New machine"
+            placeholder={loading ? "Loading machines…" : "Choose a machine"}
+            options={others.map((m) => ({ value: m.code, label: machineLabel(m) }))}
+          />
           <form.Subscribe selector={(s) => s.values.machineCode}>
             {(code) =>
-              code === "" ? null : (
-                <ToleranceCheck
-                  job={job}
-                  machineCode={code}
-                  operationCode={operation.operationCode}
-                  machines={others}
-                  onPick={(next) => form.setFieldValue("machineCode", next)}
-                />
+              code !== "" && (
+                <>
+                  <ToleranceCheck
+                    job={job}
+                    machineCode={code}
+                    operationCode={operation.operationCode}
+                    machines={others}
+                    onPick={(next) => form.setFieldValue("machineCode", next)}
+                  />
+                  <OtherWorkWarning from={current} to={others.find((m) => m.code === code)} />
+                </>
               )
             }
-          </form.Subscribe>
-          <form.Subscribe selector={(s) => s.values.machineCode}>
-            {(code) => <OtherWorkWarning from={current} to={others.find((m) => m.code === code)} />}
           </form.Subscribe>
           {fitsHere.length > 0 && (
             <p className="text-muted-foreground text-xs">
@@ -471,23 +410,13 @@ function ChangeMachineForm({
           </Button>
         </SomeoneMovedIt>
       )}
-
-      <Refusal message={serverError} />
-
-      <DialogButtons onCancel={onDone}>
-        {others.length > 0 && nowOn === null && (
-          <form.AppForm>
-            <form.SubmitButton>Change machine</form.SubmitButton>
-          </form.AppForm>
-        )}
-      </DialogButtons>
-    </form>
+    </FormFrame>
   );
 }
 
 /**
- * The new machine does other work than the one the step is on (a slitter's step put on a
- * guillotine): allowed, as the planner may know better, but said, since Planning refuses it.
+ * Allowed, as the planner may know better, but said, since Planning refuses it (a slitter's step
+ * put on a guillotine).
  */
 function OtherWorkWarning({
   from,
@@ -517,10 +446,6 @@ function OtherWorkWarning({
   );
 }
 
-// ---------------------------------------------------------------------------------------
-// Change a step's operation, setup, speed and crew
-
-/** The select's value for a step with no operation code. */
 const NO_OPERATION = "__none";
 
 const whole = (what: string) =>
@@ -538,12 +463,8 @@ const EditStepSchema = Schema.Struct({
   operators: whole("the crew"),
 });
 
-interface EditStepValues {
-  operationCode: string;
-  setupMinutes: number | undefined;
-  runSpeed: number | undefined;
-  operators: number | undefined;
-}
+type Figure = "setupMinutes" | "runSpeed" | "operators";
+type EditStepValues = { operationCode: string } & Record<Figure, number | undefined>;
 
 const stepValues = (step: JobOperation): EditStepValues => ({
   operationCode: step.operationCode ?? NO_OPERATION,
@@ -576,36 +497,15 @@ function SomeoneMovedIt({
 }
 
 /**
- * A step's own operation code, setup, run speed and crew (OrderlineBOX's Maintain Works
- * Operation, PCKt001ejx). Planned days stay where they are; the hours follow the new figures.
+ * OrderlineBOX's Maintain Works Operation (PCKt001ejx). Planned days stay where they are; the
+ * hours follow the new figures.
  */
-export function EditStepDialog({
-  job,
-  operation,
-  onOpenChange,
-}: {
-  readonly job: WorksOrder;
-  /** The step to change; null closes the dialog. */
-  readonly operation: JobOperation | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={operation !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
-        {operation && (
-          <EditStepForm job={job} operation={operation} onDone={() => onOpenChange(false)} />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const EditStepDialog = (props: StepDialogProps) => (
+  <StepDialog {...props} form={EditStepForm} />
+);
 
 /** Started again when the step turns out to be on another machine, with what was typed or not. */
-function EditStepForm(props: {
-  readonly job: WorksOrder;
-  readonly operation: JobOperation;
-  readonly onDone: () => void;
-}) {
+function EditStepForm(props: StepFormProps) {
   const [typed, setTyped] = useState<{ readonly try: number; readonly values: TypedStep }>({
     try: 0,
     values: {},
@@ -620,7 +520,7 @@ function EditStepForm(props: {
   );
 }
 
-type TypedStep = { readonly [K in keyof EditStepValues]?: EditStepValues[K] };
+type TypedStep = Partial<EditStepValues>;
 
 function EditStepFields({
   job,
@@ -628,23 +528,17 @@ function EditStepFields({
   typed,
   onRestart,
   onDone,
-}: {
-  readonly job: WorksOrder;
-  /** The step as the job has it now. */
-  readonly operation: JobOperation;
-  /** Typed already, over the step's own figures. */
+}: StepFormProps & {
   readonly typed: TypedStep;
   /** Begins again on the machine the step is on now, with these typed over its figures. */
   readonly onRestart: (typed: TypedStep) => void;
-  readonly onDone: () => void;
 }) {
-  const update = useAtomSet(updateJobOperationAtom, { mode: "promiseExit" });
+  const save = useSave(updateJobOperationAtom, [productionKey], describeFailure);
   const { machines } = useMachines();
   const codes = AsyncResult.getOrElse(useAtomValue(operationCodesAtom), () => []);
-  const [serverError, setServerError] = useState<string | null>(null);
   const machine = machines.find((m) => m.code === operation.machineCode);
-  // A supplier's operation is set with "Send to a supplier": choosing one here would send the
-  // step out. The step's own code stays in the list whatever it is.
+  // A supplier's operation is set with "Send to a supplier": choosing one here would send the step
+  // out. The step's own code stays in the list whatever it is.
   const operationOptions = [
     { value: NO_OPERATION, label: "None" },
     ...(operation.operationCode !== null && !codes.some((c) => c.code === operation.operationCode)
@@ -665,7 +559,7 @@ function EditStepFields({
     defaultValues: { ...stepValues(operation), ...typed },
     validators: { onChange: Schema.toStandardSchemaV1(EditStepSchema) },
     onSubmit: async () => {
-      setServerError(null);
+      save.refuse(null);
       // What was typed was for the machine the form opened on: the notice asks first.
       if (nowOn !== null) return;
       const { opened, ...changes } = shared.changes((v: EditStepValues) => ({
@@ -675,35 +569,27 @@ function EditStepFields({
         operators: Number(v.operators),
       }));
       if (Object.keys(changes).length === 0) return onDone();
-      const operationChanged = "operationCode" in changes;
-      const exit = await update({
-        payload: {
-          operationId: operation.id,
-          ...changes,
-          // Always the machine: a setup time belongs to the one it was typed for.
-          opened: { ...opened, machineCode: shared.opened.machineCode },
-        },
-        reactivityKeys: [productionKey],
+      const saved = await save.run({
+        operationId: operation.id,
+        ...changes,
+        // Always the machine: a setup time belongs to the one it was typed for.
+        opened: { ...opened, machineCode: shared.opened.machineCode },
       });
-      if (Exit.isSuccess(exit)) {
-        toast.success(`Step ${operation.seq} updated`, {
-          description:
-            operationChanged && job.jobSheetPrintedAt !== null
-              ? "The printed job sheet has the old operation: reprint it."
-              : `Job ${job.woNo}`,
-        });
-        onDone();
-      } else {
-        setServerError(describeFailure(exit));
-        shared.refused();
-      }
+      if (!saved) return shared.refused();
+      toast.success(`Step ${operation.seq} updated`, {
+        description:
+          "operationCode" in changes && job.jobSheetPrintedAt !== null
+            ? "The printed job sheet has the old operation: reprint it."
+            : `Job ${job.woNo}`,
+      });
+      onDone();
     },
   });
   const values = useStore(form.store, (s) => s.values);
   const [machineOpened] = useState(operation.machineCode);
   const nowOn = operation.machineCode === machineOpened ? null : operation.machineCode;
-  // Held on the step as it was while it is on another machine: that one's own setup and speed are
-  // not a change someone made to these.
+  // Held while the step is on another machine: that one's own setup and speed are not a change
+  // someone made to these.
   const [record, setRecord] = useState(operation);
   if (nowOn === null && record !== operation) setRecord(operation);
   const shared = useSharedEdit({
@@ -724,26 +610,25 @@ function EditStepFields({
   });
 
   return (
-    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
-      <DialogHead title={<>Edit step {operation.seq}</>}>
-        {operation.machineCode} on job {job.woNo}. Planned days stay as they are; the hours on the
-        plan follow the new figures.
-      </DialogHead>
-
+    <FormFrame
+      form={form}
+      className="grid gap-5"
+      head={
+        <DialogHead title={<>Edit step {operation.seq}</>}>
+          {operation.machineCode} on job {job.woNo}. Planned days stay as they are; the hours on the
+          plan follow the new figures.
+        </DialogHead>
+      }
+      error={save.error}
+      onCancel={onDone}
+      save={nowOn === null && shared.notice === null ? "Save step" : undefined}
+    >
       <div className="grid gap-4">
-        <form.AppField name="operationCode">
-          {(f) => <f.SelectField label="Operation" options={operationOptions} />}
-        </form.AppField>
+        <ChoiceBox of={form} name="operationCode" label="Operation" options={operationOptions} />
         <div className="grid gap-4 sm:grid-cols-3">
-          <form.AppField name="setupMinutes">
-            {(f) => <f.NumberField label="Setup (min)" min={0} step={1} />}
-          </form.AppField>
-          <form.AppField name="runSpeed">
-            {(f) => <f.NumberField label="Run speed (/h)" min={0} step="any" />}
-          </form.AppField>
-          <form.AppField name="operators">
-            {(f) => <f.NumberField label="Crew" min={0} step={1} />}
-          </form.AppField>
+          <NumberBox of={form} name="setupMinutes" label="Setup (min)" min={0} step={1} />
+          <NumberBox of={form} name="runSpeed" label="Run speed (/h)" min={0} step="any" />
+          <NumberBox of={form} name="operators" label="Crew" min={0} step={1} />
         </div>
         {machine && (
           <p className="text-muted-foreground text-xs">
@@ -778,79 +663,38 @@ function EditStepFields({
       ) : (
         shared.notice
       )}
-      <Refusal message={serverError} />
-
-      <DialogButtons onCancel={onDone}>
-        {nowOn === null && shared.notice === null && (
-          <form.AppForm>
-            <form.SubmitButton>Save step</form.SubmitButton>
-          </form.AppForm>
-        )}
-      </DialogButtons>
-    </form>
+    </FormFrame>
   );
 }
 
-// ---------------------------------------------------------------------------------------
-// Remove a step
-
-export function RemoveOperationDialog({
-  job,
-  operation,
-  onOpenChange,
-}: {
-  readonly job: WorksOrder;
-  /** The step to remove; null closes the dialog. */
-  readonly operation: JobOperation | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  const remove = useAtomSet(deleteJobOperationAtom, { mode: "promiseExit" });
-  const [busy, setBusy] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
-
-  const close = (open: boolean) => {
-    if (!open) setServerError(null);
-    onOpenChange(open);
+export function RemoveOperationDialog({ job, operation, onOpenChange }: StepDialogProps) {
+  const remove = useSave(deleteJobOperationAtom, [productionKey], describeFailure);
+  const close = () => {
+    remove.refuse(null);
+    onOpenChange(false);
   };
-
-  const onRemove = async () => {
-    if (!operation) return;
-    setBusy(true);
-    setServerError(null);
-    const exit = await remove({
-      payload: { operationId: operation.id },
-      reactivityKeys: [productionKey],
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Removed ${operation.machineCode} from the route`, {
-        description: `Job ${job.woNo}`,
-      });
-      close(false);
-    } else {
-      setServerError(describeFailure(exit));
-    }
+  const onRemove = async ({ id, machineCode }: JobOperation) => {
+    if (!(await remove.run({ operationId: id }))) return;
+    toast.success(`Removed ${machineCode} from the route`, { description: `Job ${job.woNo}` });
+    close();
   };
-
   return (
-    <Dialog open={operation !== null} onOpenChange={close}>
-      <DialogContent className="sm:max-w-[440px]">
-        {operation && (
-          <div className="grid gap-5">
-            <DialogHead title={<>Remove {operation.machineCode} from the route?</>}>
-              Step {operation.seq} comes off job {job.woNo} and off the machine's schedule.
-            </DialogHead>
-            <Refusal message={serverError} />
-            <DialogButtons
-              onCancel={() => close(false)}
-              save="Remove step"
-              destructive
-              disabled={busy}
-              onSave={onRemove}
-            />
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={operation} onClose={close} className="sm:max-w-[440px]">
+      {(step) => (
+        <div className="grid gap-5">
+          <DialogHead title={<>Remove {step.machineCode} from the route?</>}>
+            Step {step.seq} comes off job {job.woNo} and off the machine's schedule.
+          </DialogHead>
+          <Refusal message={remove.error} />
+          <DialogButtons
+            onCancel={close}
+            save="Remove step"
+            destructive
+            disabled={remove.busy}
+            onSave={() => onRemove(step)}
+          />
+        </div>
+      )}
+    </DialogFor>
   );
 }
