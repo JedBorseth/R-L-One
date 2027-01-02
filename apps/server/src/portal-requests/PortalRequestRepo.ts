@@ -9,7 +9,6 @@ import {
   type RequestOrderInput,
   type RequestQuoteInput,
   StatusLinkInvalid,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -20,9 +19,10 @@ import { actorId } from "../shared/Actor.ts";
 import { runAfterCommit } from "../shared/afterCommit.ts";
 import { atOnce } from "../shared/atOnce.ts";
 import type { PageBounds } from "../shared/Paging.ts";
-import { invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
-import { hashToken, isTokenShaped } from "../status-links/token.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { atomic, rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
+import { given, oneOr } from "../shared/sqlParts.ts";
+import { openLink } from "../status-links/openLink.ts";
 import { RequestNotices } from "./RequestNotices.ts";
 
 /** The most items the customer's page offers to repeat. */
@@ -32,13 +32,11 @@ const MAX_LISTED = 100;
 /** The most requests a staff list returns. */
 const MAX_STAFF_LIST = 500;
 
-/** The link a token opens, if it is a live customer-wide link that takes requests. */
-const readGrant = rowsOf({ id: Schema.Int, customerCode: Schema.String });
 const readItems = rowsAs(PortalItem);
 const readViews = rowsAs(PortalRequestView);
 const readRequests = rowsAs(CustomerRequest);
 const readIds = rowsOf({ id: Schema.Int });
-const readCount = rowsOf({ n: Schema.Int });
+const readCount = rowAs(Schema.Struct({ n: Schema.Int }));
 const readLocked = rowsOf({ status: Schema.String });
 
 /**
@@ -96,13 +94,11 @@ const requestSelect = `
   LEFT JOIN specs s ON s.id = r.spec_id
   LEFT JOIN auth_user du ON du.id = r.decided_by`;
 
-const invalid = new StatusLinkInvalid();
-
 /** Text as stored: trimmed. Lengths are already capped by the contract and the table. */
 const clean = (text: string | undefined) => (text ?? "").trim();
 
 /** What a decision stores on the request. */
-export interface Outcome {
+interface Outcome {
   readonly quoteNo?: number;
   readonly orderNo?: number;
   readonly reply?: string | undefined;
@@ -122,14 +118,8 @@ export class PortalRequestRepo extends Context.Service<PortalRequestRepo>()(
 
       /** The link behind `token`; one neutral failure for anything that isn't a live one. */
       const grant = Effect.fn("PortalRequestRepo.grant")(function* (token: string) {
-        if (!isTokenShaped(token)) return yield* invalid;
-        const tokenHash = yield* hashToken(token);
-        const [link] = yield* sql`
-          SELECT id, customer_code AS "customerCode" FROM status_links
-          WHERE token_hash = ${tokenHash} AND revoked_at IS NULL AND allow_requests
-            AND order_no IS NULL AND (expires_on IS NULL OR expires_on >= current_date)
-        `.pipe(readGrant);
-        if (!link) return yield* invalid;
+        const link = yield* openLink(sql, token);
+        if (!link.allowRequests || link.orderNo !== null) return yield* new StatusLinkInvalid();
         return link;
       });
 
@@ -159,26 +149,45 @@ export class PortalRequestRepo extends Context.Service<PortalRequestRepo>()(
         return new PortalRequestsView({ items, requests });
       });
 
+      const countNew = (customerCode?: string) =>
+        sql`
+          SELECT count(*)::int AS n FROM portal_requests
+          WHERE status = 'new'
+            ${customerCode === undefined ? sql`` : sql`AND customer_code = ${customerCode}`}
+        `.pipe(
+          readCount,
+          Effect.map(({ n }) => n),
+        );
+
       /** Refuses another request while too many wait for staff. */
       const checkRoom = Effect.fn("PortalRequestRepo.checkRoom")(function* (customerCode: string) {
-        const [row] = yield* sql`
-          SELECT count(*)::int AS n FROM portal_requests
-          WHERE customer_code = ${customerCode} AND status = 'new'
-        `.pipe(readCount);
-        if ((row?.n ?? 0) >= MAX_OPEN_PORTAL_REQUESTS) {
-          return yield* new ValidationFailed({
-            message:
-              "You have too many requests waiting. Please wait for us to answer them, or contact your representative.",
-          });
+        if ((yield* countNew(customerCode)) >= MAX_OPEN_PORTAL_REQUESTS) {
+          return yield* invalid(
+            "You have too many requests waiting. Please wait for us to answer them, or contact your representative.",
+          );
         }
       });
 
-      /** The request just made, once the staff who answer it are told. */
-      const created = Effect.fn("PortalRequestRepo.created")(function* (
-        customerCode: string,
-        id: number,
+      /** Saves a request with the `columns` of its kind and tells the staff who answer it. */
+      const save = Effect.fn("PortalRequestRepo.save")(function* (
+        { id: linkId, customerCode }: { readonly id: number; readonly customerCode: string },
+        input: RequestQuoteInput | RequestOrderInput,
+        columns: Record<string, unknown>,
       ) {
-        const [request] = yield* views(customerCode, id);
+        yield* checkRoom(customerCode);
+        const [row] = yield* sql`
+          INSERT INTO portal_requests ${sql.insert({
+            customer_code: customerCode,
+            status_link_id: linkId,
+            contact_name: clean(input.contactName),
+            contact_email: clean(input.contactEmail),
+            contact_phone: clean(input.contactPhone),
+            notes: clean(input.notes),
+            ...columns,
+          })}
+          RETURNING id
+        `.pipe(readIds);
+        const [request] = yield* views(customerCode, row!.id);
         // In a savepoint: a problem telling staff never loses the customer's request.
         yield* notices.sent(customerCode, request!).pipe(
           sql.withTransaction,
@@ -191,84 +200,68 @@ export class PortalRequestRepo extends Context.Service<PortalRequestRepo>()(
         input: RequestQuoteInput,
       ) {
         const link = yield* grant(input.token);
-        const contactName = clean(input.contactName);
         const description = clean(input.description);
-        if (contactName === "" || description === "") {
-          return yield* new ValidationFailed({ message: "Give your name and what it is" });
+        if (clean(input.contactName) === "" || description === "") {
+          return yield* invalid("Give your name and what it is");
         }
-        yield* checkRoom(link.customerCode);
-        const [row] = yield* sql`
-          INSERT INTO portal_requests (kind, customer_code, status_link_id, contact_name,
-                                       contact_email, contact_phone, customer_ref, notes,
-                                       description, style, board_grade, dimensions, colours,
-                                       closure, quantities)
-          VALUES ('quote', ${link.customerCode}, ${link.id}, ${contactName},
-                  ${clean(input.contactEmail)}, ${clean(input.contactPhone)},
-                  ${clean(input.customerRef)}, ${clean(input.notes)}, ${description},
-                  ${clean(input.style)}, ${clean(input.boardGrade)}, ${clean(input.dimensions)},
-                  ${clean(input.colours)}, ${clean(input.closure)},
-                  ${[...input.quantities]}::integer[])
-          RETURNING id
-        `.pipe(readIds);
-        return yield* created(link.customerCode, row!.id);
+        return yield* save(link, input, {
+          kind: "quote",
+          customer_ref: clean(input.customerRef),
+          description,
+          style: clean(input.style),
+          board_grade: clean(input.boardGrade),
+          dimensions: clean(input.dimensions),
+          colours: clean(input.colours),
+          closure: clean(input.closure),
+          quantities: [...input.quantities],
+        });
       });
 
       const requestOrder = Effect.fn("PortalRequestRepo.requestOrder")(function* (
         input: RequestOrderInput,
       ) {
         const link = yield* grant(input.token);
-        const contactName = clean(input.contactName);
-        if (contactName === "") return yield* new ValidationFailed({ message: "Give your name" });
+        if (clean(input.contactName) === "") return yield* invalid("Give your name");
         if (input.wantedOn < businessDate()) {
-          return yield* new ValidationFailed({ message: "The date you want it by has passed" });
+          return yield* invalid("The date you want it by has passed");
         }
         // Only an item of the link's own customer that it has ordered before.
-        const [spec] = yield* sql`
+        const spec = yield* sql`
           SELECT s.id ${sql.literal(itemsFrom)}
           WHERE s.customer_code = ${link.customerCode} AND s.item_no = ${input.specNo}
             AND NOT s.archived AND o.ordered_on IS NOT NULL
-        `.pipe(readIds);
-        if (!spec) {
-          return yield* new ValidationFailed({ message: "That item can't be ordered here" });
-        }
-        yield* checkRoom(link.customerCode);
-        const [row] = yield* sql`
-          INSERT INTO portal_requests (kind, customer_code, status_link_id, contact_name,
-                                       contact_email, contact_phone, notes, spec_id, quantity,
-                                       customer_po, wanted_on)
-          VALUES ('order', ${link.customerCode}, ${link.id}, ${contactName},
-                  ${clean(input.contactEmail)}, ${clean(input.contactPhone)},
-                  ${clean(input.notes)}, ${spec.id}, ${input.quantity},
-                  ${clean(input.customerPo)}, ${input.wantedOn})
-          RETURNING id
-        `.pipe(readIds);
-        return yield* created(link.customerCode, row!.id);
+        `.pipe(readIds, oneOr(invalid("That item can't be ordered here")));
+        return yield* save(link, input, {
+          kind: "order",
+          spec_id: spec.id,
+          quantity: input.quantity,
+          customer_po: clean(input.customerPo),
+          wanted_on: input.wantedOn,
+        });
       });
 
       const list = Effect.fn("PortalRequestRepo.list")(function* (
         filter: CustomerRequestFilter & PageBounds,
       ) {
-        const where = [
-          ...(filter.kind === undefined ? [] : [sql`r.kind = ${filter.kind}`]),
-          ...(filter.status === undefined ? [] : [sql`r.status = ${filter.status}`]),
-          ...(filter.customerCode === undefined
-            ? []
-            : [sql`r.customer_code = ${filter.customerCode}`]),
-        ];
+        const where = given(
+          sql`true`,
+          filter.kind && sql`r.kind = ${filter.kind}`,
+          filter.status && sql`r.status = ${filter.status}`,
+          filter.customerCode && sql`r.customer_code = ${filter.customerCode}`,
+        );
         return yield* sql`
           ${sql.literal(requestSelect)}
-          ${where.length > 0 ? sql`WHERE ${sql.and(where)}` : sql``}
+          WHERE ${sql.and(where)}
           ORDER BY r.created_at DESC, r.id DESC
           LIMIT ${filter.limit ?? MAX_STAFF_LIST} OFFSET ${filter.offset ?? 0}
         `.pipe(readRequests);
       });
 
       const get = Effect.fn("PortalRequestRepo.get")(function* (id: number) {
-        const [request] = yield* sql`${sql.literal(requestSelect)} WHERE r.id = ${id}`.pipe(
+        return yield* sql`${sql.literal(requestSelect)} WHERE r.id = ${id}`.pipe(
           readRequests,
+          oneOr(notFound("CustomerRequest", id)),
         );
-        if (!request) return yield* notFound("CustomerRequest", id);
-        return request;
       });
 
       /**
@@ -276,16 +269,11 @@ export class PortalRequestRepo extends Context.Service<PortalRequestRepo>()(
        * found, or already decided.
        */
       const lockNew = Effect.fn("PortalRequestRepo.lockNew")(function* (id: number) {
-        const [row] = yield* sql`
+        const { status } = yield* sql`
           SELECT status FROM portal_requests WHERE id = ${id} FOR UPDATE
-        `.pipe(readLocked);
-        if (!row) return yield* notFound("CustomerRequest", id);
-        if (row.status !== "new") {
-          return yield* invalidState(
-            "CustomerRequest",
-            id,
-            `the request was already ${row.status}`,
-          );
+        `.pipe(readLocked, oneOr(notFound("CustomerRequest", id)));
+        if (status !== "new") {
+          return yield* invalidState("CustomerRequest", id, `the request was already ${status}`);
         }
         return yield* get(id);
       });
@@ -296,10 +284,9 @@ export class PortalRequestRepo extends Context.Service<PortalRequestRepo>()(
         status: "accepted" | "declined",
         outcome: Outcome,
       ) {
-        const by = yield* actorId;
         yield* sql`
           UPDATE portal_requests
-          SET status = ${status}, decided_at = now(), decided_by = ${by},
+          SET status = ${status}, decided_at = now(), decided_by = ${yield* actorId},
               reply = ${clean(outcome.reply)}, quote_no = ${outcome.quoteNo ?? null},
               order_no = ${outcome.orderNo ?? null}
           WHERE id = ${id}
@@ -308,17 +295,8 @@ export class PortalRequestRepo extends Context.Service<PortalRequestRepo>()(
         return yield* get(id).pipe(Effect.orDie);
       });
 
-      /** Requests waiting for staff, for the dashboard. */
-      const countNew = Effect.fn("PortalRequestRepo.countNew")(function* () {
-        const [row] = yield* sql`
-          SELECT count(*)::int AS n FROM portal_requests WHERE status = 'new'
-        `.pipe(readCount);
-        return row?.n ?? 0;
-      });
-
       /** A customer's call has no sign-in, so nothing else runs it in a transaction. */
-      const saved = <A, E>(call: Effect.Effect<A, E>) =>
-        call.pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die), runAfterCommit);
+      const saved = <A, E>(call: Effect.Effect<A, E>) => call.pipe(atomic(sql), runAfterCommit);
 
       return {
         portal,
@@ -328,7 +306,8 @@ export class PortalRequestRepo extends Context.Service<PortalRequestRepo>()(
         get,
         lockNew,
         decide,
-        countNew,
+        /** Requests waiting for staff, for the dashboard. */
+        countNew: () => countNew(),
       };
     }),
   },

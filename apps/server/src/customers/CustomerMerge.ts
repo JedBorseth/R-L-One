@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { invalidState } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
 
 /**
@@ -75,33 +75,27 @@ const AccountRow = Schema.Struct({
 });
 type AccountRow = typeof AccountRow.Type;
 const readAccounts = rowsAs(AccountRow);
-const decodeCounts = Schema.decodeUnknownEffect(CustomerMergePreview.fields.moves);
-const readKept = rowsOf({ count: Schema.Int });
+const readCounts = rowsAs(CustomerMergePreview.fields.moves.value);
+const readKept = rowAs(Schema.Struct({ count: Schema.Int }));
 const readIds = rowsOf({ id: Schema.Int });
 
 /** Why `from` can't be merged into `into`; empty when it can. */
-const refusals = (from: AccountRow, into: AccountRow): ReadonlyArray<string> => [
-  ...(from.mergedInto ? [`${from.code} was already merged into ${from.mergedInto}`] : []),
-  ...(into.mergedInto
-    ? [`${into.code} was itself merged into ${into.mergedInto}: merge into that one`]
-    : []),
-  ...(from.houseAccount || into.houseAccount
-    ? ["The house account holds RL's own items and can't be merged"]
-    : []),
-  ...(from.currencyCode !== into.currencyCode
-    ? [
-        `${from.code} trades in ${from.currencyCode} and ${into.code} in ${into.currencyCode}: their prices and balances can't be put together`,
-      ]
-    : []),
-  ...(from.accountType === "customer" && into.accountType === "prospect"
-    ? [`${into.code} is a prospect: merge it into ${from.code} instead`]
-    : []),
-  ...(from.creditStatus === "on_stop" && into.creditStatus !== "on_stop"
-    ? [
-        `${from.code} is on stop and ${into.code} isn't, so merging would release its orders: put ${into.code} on stop, or take ${from.code} off, first`,
-      ]
-    : []),
-];
+const refusals = (from: AccountRow, into: AccountRow): ReadonlyArray<string> =>
+  [
+    from.mergedInto && `${from.code} was already merged into ${from.mergedInto}`,
+    into.mergedInto &&
+      `${into.code} was itself merged into ${into.mergedInto}: merge into that one`,
+    (from.houseAccount || into.houseAccount) &&
+      "The house account holds RL's own items and can't be merged",
+    from.currencyCode !== into.currencyCode &&
+      `${from.code} trades in ${from.currencyCode} and ${into.code} in ${into.currencyCode}: their prices and balances can't be put together`,
+    from.accountType === "customer" &&
+      into.accountType === "prospect" &&
+      `${into.code} is a prospect: merge it into ${from.code} instead`,
+    from.creditStatus === "on_stop" &&
+      into.creditStatus !== "on_stop" &&
+      `${from.code} is on stop and ${into.code} isn't, so merging would release its orders: put ${into.code} on stop, or take ${from.code} off, first`,
+  ].filter((why): why is string => Boolean(why));
 
 /**
  * Merges a duplicate customer into the account that stays (docs/departures.md, "Duplicate
@@ -175,15 +169,15 @@ export class CustomerMerge extends Context.Service<CustomerMerge>()(
           SELECT 'statusLinks', count(*)::int FROM status_links
           WHERE customer_code = ${from.code} AND order_no IS NULL AND revoked_at IS NULL
             AND (expires_on IS NULL OR expires_on >= current_date)
-        `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
-        const [kept] = yield* sql`
+        `.pipe(readCounts);
+        const kept = yield* sql`
           SELECT count(*)::int AS count FROM customer_prices cp
           WHERE cp.live AND ${clashing(from.code, into.code)}
         `.pipe(readKept);
         return new CustomerMergePreview({
           intoName: into.name,
           moves: moves.filter((m) => m.count > 0),
-          pricesKept: kept?.count ?? 0,
+          pricesKept: kept.count,
           refusals: refusals(from, into),
         });
       });
@@ -344,53 +338,49 @@ export class CustomerMerge extends Context.Service<CustomerMerge>()(
         `;
       });
 
-      const merge = Effect.fn("CustomerMerge.merge")(
-        function* (input: MergeCustomersInput) {
-          const { from, into } = yield* load(input, true);
-          const [refusal] = refusals(from, into);
-          if (refusal !== undefined) return yield* refuse(from.code, refusal);
-          const by = yield* actorId;
-          // A pass for one order was given to the duplicate as it stood, not to the survivor.
-          yield* sql`
+      const merge = Effect.fn("CustomerMerge.merge")(function* (input: MergeCustomersInput) {
+        const { from, into } = yield* load(input, true);
+        const [refusal] = refusals(from, into);
+        if (refusal !== undefined) return yield* refuse(from.code, refusal);
+        const by = yield* actorId;
+        // A pass for one order was given to the duplicate as it stood, not to the survivor.
+        yield* sql`
             UPDATE credit_overrides SET cancelled_at = now(), cancelled_by = ${by}
             WHERE customer_code = ${from.code} AND used_at IS NULL AND cancelled_at IS NULL
           `;
-          yield* moveAddresses(from, into);
-          yield* movePrices(from.code, into.code);
-          yield* moveBoardSuppliers(from.code, into.code);
-          for (const table of MOVED_TABLES) {
-            yield* sql`
+        yield* moveAddresses(from, into);
+        yield* movePrices(from.code, into.code);
+        yield* moveBoardSuppliers(from.code, into.code);
+        for (const table of MOVED_TABLES) {
+          yield* sql`
               UPDATE ${sql.literal(table)} SET customer_code = ${into.code}
               WHERE customer_code = ${from.code}
             `;
-          }
-          yield* moveMentions(from.code, into.code);
-          // Accounts merged into the duplicate before now lead to the survivor.
-          yield* sql`
+        }
+        yield* moveMentions(from.code, into.code);
+        // Accounts merged into the duplicate before now lead to the survivor.
+        yield* sql`
             UPDATE customers SET merged_into_code = ${into.code}
             WHERE merged_into_code = ${from.code}
           `;
-          yield* sql`
+        yield* sql`
             UPDATE customers
             SET merged_into_code = ${into.code}, merged_at = now(), merged_by = ${by},
                 inactive = true, item_prefix = NULL, pipeline_stage = NULL, updated_at = now()
             WHERE code = ${from.code}
           `;
-          // The item letters go too, when the survivor has none of its own to number from.
-          if (from.itemPrefix !== null && into.itemPrefix === null) {
-            yield* sql`
+        // The item letters go too, when the survivor has none of its own to number from.
+        if (from.itemPrefix !== null && into.itemPrefix === null) {
+          yield* sql`
               UPDATE customers s
               SET item_prefix = ${from.itemPrefix},
                   next_item_no = greatest(s.next_item_no, d.next_item_no)
               FROM customers d WHERE s.code = ${into.code} AND d.code = ${from.code}
             `;
-          }
-          yield* sql`UPDATE customers SET updated_at = now() WHERE code = ${into.code}`;
-          return yield* customers.get(into.code as CustomerCode);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+        }
+        yield* sql`UPDATE customers SET updated_at = now() WHERE code = ${into.code}`;
+        return yield* customers.get(into.code as CustomerCode);
+      }, atomic(sql));
 
       return { preview, merge };
     }),

@@ -1,5 +1,4 @@
 import {
-  type CrmTask,
   CustomerActivity,
   type ListCustomerActivitiesInput,
   type LogCustomerActivityInput,
@@ -15,7 +14,7 @@ import { actorId } from "../shared/Actor.ts";
 import { checkedBy } from "../shared/atOnce.ts";
 import { References } from "../shared/index.ts";
 import { invalid } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { CrmTaskRepo } from "./CrmTaskRepo.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
 import { firstId, pageOf } from "./sqlHelpers.ts";
@@ -55,21 +54,18 @@ export class ActivityRepo extends Context.Service<ActivityRepo>()("rl-one/Activi
         `.pipe(readActivities, checkedBy(customers.ensureExists(input.customerCode)));
     });
 
-    const log = Effect.fn("ActivityRepo.log")(
-      function* (input: LogCustomerActivityInput) {
-        yield* customers.ensureExists(input.customerCode);
-        yield* references.check("outcomeCode", "outcome", input.outcomeCode);
-        if (input.contactId !== undefined) {
-          const [owner] = yield* sql`
+    const log = Effect.fn("ActivityRepo.log")(function* (input: LogCustomerActivityInput) {
+      yield* customers.ensureExists(input.customerCode);
+      yield* references.check("outcomeCode", "outcome", input.outcomeCode);
+      if (input.contactId !== undefined) {
+        const [owner] = yield* sql`
               SELECT customer_code AS "customerCode" FROM contacts WHERE id = ${input.contactId}
             `.pipe(readOwners);
-          if (owner?.customerCode !== input.customerCode) {
-            return yield* invalid(
-              `Contact ${input.contactId} is not one of ${input.customerCode}'s`,
-            );
-          }
+        if (owner?.customerCode !== input.customerCode) {
+          return yield* invalid(`Contact ${input.contactId} is not one of ${input.customerCode}'s`);
         }
-        const id = yield* firstId(sql`
+      }
+      const id = yield* firstId(sql`
             INSERT INTO customer_activities ${sql.insert({
               customer_code: input.customerCode,
               occurred_on: input.occurredOn,
@@ -79,35 +75,21 @@ export class ActivityRepo extends Context.Service<ActivityRepo>()("rl-one/Activi
               created_by: yield* actorId,
             })}
             RETURNING id
-          `).pipe(Effect.orDie);
-        let followUp: CrmTask | null = null;
-        if (input.followUp) {
-          followUp = yield* tasks
-            .create({
-              customerCode: input.customerCode,
-              taskTypeCode: input.followUp.taskTypeCode,
-              dueOn: input.followUp.dueOn,
-              ...(input.followUp.notes === undefined ? {} : { notes: input.followUp.notes }),
-              ...(input.followUp.assignedTo === undefined
-                ? {}
-                : { assignedTo: input.followUp.assignedTo }),
-            })
-            .pipe(
-              Effect.catchTag("UnknownReference", (error) =>
-                Effect.fail(
-                  new UnknownReference({ field: `followUp.${error.field}`, value: error.value }),
-                ),
+          `);
+      const followUp = !input.followUp
+        ? null
+        : yield* tasks.create({ customerCode: input.customerCode, ...input.followUp }).pipe(
+            Effect.catchTag("UnknownReference", (error) =>
+              Effect.fail(
+                new UnknownReference({ field: `followUp.${error.field}`, value: error.value }),
               ),
-              // No spec is named, so the spec lookup cannot fail.
-              Effect.catchTag("NotFound", Effect.die),
-            );
-        }
-        const [activity] = yield* sql`${select} WHERE a.id = ${id}`.pipe(readActivities);
-        return new LoggedActivity({ activity: activity!, followUp });
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+            ),
+            // No spec is named, so the spec lookup cannot fail.
+            Effect.catchTag("NotFound", Effect.die),
+          );
+      const [activity] = yield* sql`${select} WHERE a.id = ${id}`.pipe(readActivities);
+      return new LoggedActivity({ activity: activity!, followUp });
+    }, atomic(sql));
 
     return { list, log };
   }),

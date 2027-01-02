@@ -3,6 +3,7 @@ import {
   type AcceptQuoteRequestInput,
   type CustomerRequest,
   customerIntake,
+  type UnknownReference,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -11,7 +12,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { OrderEntry } from "../sales/OrderEntry.ts";
 import { invalid } from "../shared/refusals.ts";
+import { atomic } from "../shared/rows.ts";
 import { PortalRequestRepo } from "./PortalRequestRepo.ts";
+
+const unknownAsInvalid = (error: UnknownReference) => Effect.fail(invalid(error.message));
 
 /** The request's details, for the quote's internal notes. */
 const quoteNotes = (r: CustomerRequest): string =>
@@ -46,81 +50,64 @@ export class RequestDecisions extends Context.Service<RequestDecisions>()(
       const quotes = yield* QuoteRepo;
       const entry = yield* OrderEntry;
 
-      const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-        sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
-
       const kindOf = (r: CustomerRequest, kind: CustomerRequest["kind"]) =>
         r.kind === kind ? Effect.void : Effect.fail(invalid(`This is a ${r.kind} request`));
 
       const acceptQuote = Effect.fn("RequestDecisions.acceptQuote")(function* (
         input: AcceptQuoteRequestInput,
       ) {
-        return yield* transaction(
-          Effect.gen(function* () {
-            const r = yield* requests.lockNew(input.id);
-            yield* kindOf(r, "quote");
-            const quote = yield* quotes
-              .create(
-                {
-                  quoteType: input.quoteType,
-                  customerCode: r.customerCode,
-                  title: r.description,
-                  ...(r.customerRef === "" ? {} : { yourRef: r.customerRef }),
-                },
-                { intake: customerIntake(r), quantities: r.quantities },
-              )
-              .pipe(Effect.catchTag("UnknownReference", (e) => Effect.fail(invalid(e.message))));
-            yield* quotes.save({ quoteNo: quote.quoteNo, internalNotes: quoteNotes(r) }).pipe(
-              Effect.catchTags({
-                UnknownReference: (e) => Effect.fail(invalid(e.message)),
-              }),
-            );
-            return yield* requests.decide(r.id, "accepted", {
-              quoteNo: quote.quoteNo,
-              reply: input.reply,
-            });
-          }),
-        );
-      });
+        const r = yield* requests.lockNew(input.id);
+        yield* kindOf(r, "quote");
+        const quote = yield* quotes
+          .create(
+            {
+              quoteType: input.quoteType,
+              customerCode: r.customerCode,
+              title: r.description,
+              ...(r.customerRef === "" ? {} : { yourRef: r.customerRef }),
+            },
+            { intake: customerIntake(r), quantities: r.quantities },
+          )
+          .pipe(Effect.catchTag("UnknownReference", unknownAsInvalid));
+        yield* quotes
+          .save({ quoteNo: quote.quoteNo, internalNotes: quoteNotes(r) })
+          .pipe(Effect.catchTag("UnknownReference", unknownAsInvalid));
+        return yield* requests.decide(r.id, "accepted", {
+          quoteNo: quote.quoteNo,
+          reply: input.reply,
+        });
+      }, atomic(sql));
 
       const acceptOrder = Effect.fn("RequestDecisions.acceptOrder")(function* (
         input: AcceptOrderRequestInput,
       ) {
-        return yield* transaction(
-          Effect.gen(function* () {
-            const r = yield* requests.lockNew(input.id);
-            yield* kindOf(r, "order");
-            const customerPo = (input.customerPo ?? r.customerPo).trim();
-            const order = yield* entry.enter({
-              customerCode: r.customerCode,
-              ...(customerPo ? { customerPo } : {}),
-              ...(r.notes ? { specialInstructions: `Customer's note: ${r.notes}` } : {}),
-              lines: [
-                {
-                  specNo: r.specNo!,
-                  quantity: input.quantity ?? r.quantities[0]!,
-                  dueOn: input.dueOn ?? r.wantedOn!,
-                  ...(input.price === undefined ? {} : { price: input.price }),
-                  ...(input.acceptBelowMinimum ? { acceptBelowMinimum: true } : {}),
-                },
-              ],
-            });
-            return yield* requests.decide(r.id, "accepted", {
-              orderNo: order.orderNo,
-              reply: input.reply,
-            });
-          }),
-        );
-      });
+        const r = yield* requests.lockNew(input.id);
+        yield* kindOf(r, "order");
+        const customerPo = (input.customerPo ?? r.customerPo).trim();
+        const order = yield* entry.enter({
+          customerCode: r.customerCode,
+          ...(customerPo ? { customerPo } : {}),
+          ...(r.notes ? { specialInstructions: `Customer's note: ${r.notes}` } : {}),
+          lines: [
+            {
+              specNo: r.specNo!,
+              quantity: input.quantity ?? r.quantities[0]!,
+              dueOn: input.dueOn ?? r.wantedOn!,
+              ...(input.price === undefined ? {} : { price: input.price }),
+              ...(input.acceptBelowMinimum ? { acceptBelowMinimum: true } : {}),
+            },
+          ],
+        });
+        return yield* requests.decide(r.id, "accepted", {
+          orderNo: order.orderNo,
+          reply: input.reply,
+        });
+      }, atomic(sql));
 
       const decline = Effect.fn("RequestDecisions.decline")(function* (id: number, reply: string) {
-        return yield* transaction(
-          Effect.gen(function* () {
-            const r = yield* requests.lockNew(id);
-            return yield* requests.decide(r.id, "declined", { reply });
-          }),
-        );
-      });
+        const r = yield* requests.lockNew(id);
+        return yield* requests.decide(r.id, "declined", { reply });
+      }, atomic(sql));
 
       return { acceptQuote, acceptOrder, decline };
     }),

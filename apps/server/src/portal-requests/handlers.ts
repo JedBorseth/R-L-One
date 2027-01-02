@@ -1,10 +1,4 @@
-import {
-  CurrentUser,
-  CustomerRequest,
-  CustomerRequestRpcs,
-  Forbidden,
-  PortalRequestRpcs,
-} from "@rl-one/domain";
+import { CustomerRequest, CustomerRequestRpcs, PortalRequestRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
@@ -12,8 +6,10 @@ import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { CallOffRepo } from "../sales/CallOffRepo.ts";
 import { OrderEntryLive, SalesOrderLive } from "../sales/handlers.ts";
-import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
-import { offsetPage, onRows } from "../shared/Paging.ts";
+import { withContacts, withoutContacts } from "../shared/Contacts.ts";
+import { offsetPage } from "../shared/Paging.ts";
+import { needs } from "../shared/refusals.ts";
+import { eachOf, eachRowOf } from "../stock/redact.ts";
 import { PortalRequestRepo } from "./PortalRequestRepo.ts";
 import { RequestDecisions } from "./RequestDecisions.ts";
 import { decidePermission } from "./RequestNotices.ts";
@@ -31,22 +27,15 @@ export const PortalRequestHandlers = PortalRequestRpcs.toLayer(
 ).pipe(Layer.provide(PortalRequestRepo.layer));
 
 /** The customer's own contact details are blanked for staff without `contacts.view`. */
-const visible = <E, R>(request: Effect.Effect<CustomerRequest, E, R>) =>
-  Effect.gen(function* () {
-    const r = yield* request;
-    const user = yield* CurrentUser;
-    if (seesContacts(user)) return r;
-    // A class instance, not a spread copy: the RPC answer only encodes a `CustomerRequest`.
-    return new CustomerRequest({
-      ...r,
-      contactEmail: "",
-      contactPhone: "",
-      notes: withoutContacts(r.notes),
-    });
+const masked = (r: CustomerRequest) =>
+  // A class instance, not a spread copy: the RPC answer only encodes a `CustomerRequest`.
+  new CustomerRequest({
+    ...r,
+    contactEmail: "",
+    contactPhone: "",
+    notes: withoutContacts(r.notes),
   });
-
-const visibleAll = <E, R>(effect: Effect.Effect<ReadonlyArray<CustomerRequest>, E, R>) =>
-  Effect.flatMap(effect, (rows) => Effect.forEach(rows, (r) => visible(Effect.succeed(r))));
+const visible = withContacts(masked);
 
 /** Staff see and decide the requests (behind `Authentication`). */
 export const CustomerRequestHandlers = CustomerRequestRpcs.toLayer(
@@ -54,18 +43,16 @@ export const CustomerRequestHandlers = CustomerRequestRpcs.toLayer(
     const repo = yield* PortalRequestRepo;
     const decisions = yield* RequestDecisions;
     return {
-      listCustomerRequests: (filter) => visibleAll(repo.list(filter)),
-      pageCustomerRequests: (filter) => onRows(offsetPage(repo.list, filter), visibleAll),
+      listCustomerRequests: (filter) => repo.list(filter).pipe(withContacts(eachOf(masked))),
+      pageCustomerRequests: (filter) =>
+        offsetPage(repo.list, filter).pipe(withContacts(eachRowOf(masked))),
       getCustomerRequest: ({ id }) => visible(repo.get(id)),
       acceptQuoteRequest: (input) => visible(decisions.acceptQuote(input)),
       acceptOrderRequest: (input) => visible(decisions.acceptOrder(input)),
       declineCustomerRequest: ({ id, reply }) =>
         Effect.gen(function* () {
           const request = yield* repo.get(id);
-          const permission = decidePermission[request.kind];
-          if (!(yield* CurrentUser).can(permission)) {
-            return yield* new Forbidden({ permission });
-          }
+          yield* needs(decidePermission[request.kind]);
           return yield* visible(decisions.decline(id, reply));
         }),
     };

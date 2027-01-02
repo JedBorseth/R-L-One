@@ -1,7 +1,7 @@
-import { CurrentUser, type QuoteRequest, QuoteRequestRpcs } from "@rl-one/domain";
+import { type QuoteRequest, QuoteRequestRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
+import { withContacts, withoutContacts } from "../shared/Contacts.ts";
 import { offsetPage } from "../shared/Paging.ts";
 import { eachRowOf } from "../stock/redact.ts";
 import { QuoteRequestRepo } from "./QuoteRequestRepo.ts";
@@ -15,14 +15,6 @@ const maskRequest = (r: QuoteRequest): QuoteRequest => ({
   details: withoutContacts(r.details),
   closeNote: withoutContacts(r.closeNote),
 });
-
-const withContacts =
-  <A>(mask: (value: A) => A) =>
-  <E, R>(effect: Effect.Effect<A, E, R>) =>
-    Effect.gen(function* () {
-      const value = yield* effect;
-      return seesContacts(yield* CurrentUser) ? value : mask(value);
-    });
 
 /** Quote requests (domain QuoteRequest.ts). */
 export const QuoteRequestHandlers = QuoteRequestRpcs.toLayer(

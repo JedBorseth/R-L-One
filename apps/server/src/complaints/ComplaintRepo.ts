@@ -1,9 +1,8 @@
 import {
   businessDate,
-  type Complaint,
+  Complaint,
   ComplaintLink,
   type ComplaintLinkKind,
-  Complaint as ComplaintSchema,
   type CreateComplaintInput,
   type LinkComplaintInput,
   type ListComplaintsInput,
@@ -21,11 +20,11 @@ import type { PageBounds } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { given, oneOr, requireRecord } from "../shared/sqlParts.ts";
 
-const HeadRow = ComplaintSchema.mapFields(({ links, ...rest }) => rest);
+const HeadRow = Complaint.mapFields(({ links, ...rest }) => rest);
 const readHeads = rowsAs(HeadRow);
-const LinkRow = Schema.Struct({ ...ComplaintLink.fields, complaintId: Schema.Int });
-const readLinks = rowsAs(LinkRow);
+const readLinks = rowsOf({ ...ComplaintLink.fields, complaintId: Schema.Int });
 
 /** What a complaint is about, as checks and saves need it. */
 const AboutRow = Schema.Struct({
@@ -37,27 +36,26 @@ type About = typeof AboutRow.Type;
 const readAbout = rowsAs(AboutRow);
 
 /** A record a complaint may name: whose it is, and whether it still counts. */
-const TargetRow = Schema.Struct({
+const readTargets = rowsOf({
   /** Null for a job made for stock, which is nobody's. */
   customerCode: Schema.NullOr(Schema.String),
   status: Schema.String,
-  type: Schema.String,
-  despatchNo: Schema.NullOr(Schema.Int),
+  /** An invoice's. */
+  type: Schema.optionalKey(Schema.String),
+  /** A return's. */
+  despatchNo: Schema.optionalKey(Schema.NullOr(Schema.Int)),
 });
-const readTargets = rowsAs(TargetRow);
 const readIds = rowsOf({ id: Schema.Int });
 
-const LINKS: {
-  readonly [Kind in ComplaintLinkKind]: {
-    readonly entity: string;
-    readonly name: string;
-    readonly column: string;
-  };
-} = {
+const LINKS: Record<
+  ComplaintLinkKind | "despatch",
+  { readonly entity: string; readonly name: string; readonly column: string }
+> = {
   return: { entity: "CustomerReturn", name: "Return", column: "return_no" },
   order: { entity: "SalesOrder", name: "Order", column: "order_no" },
   job: { entity: "WorksOrder", name: "Job", column: "wo_no" },
   creditNote: { entity: "Invoice", name: "Credit note", column: "credit_note_no" },
+  despatch: { entity: "Despatch", name: "BOL", column: "despatch_no" },
 };
 
 /**
@@ -85,11 +83,10 @@ export class ComplaintRepo extends Context.Service<ComplaintRepo>()(
       `;
 
       /** Each complaint with its links, and the credit notes of its linked returns. */
-      const withLinks = (heads: ReadonlyArray<typeof HeadRow.Type>) =>
-        Effect.gen(function* () {
-          if (heads.length === 0) return [];
-          const ids = sql.in(heads.map((h) => h.complaintNo));
-          const links = yield* sql`
+      const withLinks = Effect.fnUntraced(function* (heads: ReadonlyArray<typeof HeadRow.Type>) {
+        if (heads.length === 0) return [];
+        const ids = sql.in(heads.map((h) => h.complaintNo));
+        const links = yield* sql`
             WITH linked AS (
               SELECT l.id, l.complaint_id AS "complaintId", l.return_no, l.order_no, l.wo_no,
                      l.credit_note_no
@@ -126,49 +123,43 @@ export class ComplaintRepo extends Context.Service<ComplaintRepo>()(
                                 AND o.credit_note_no = i.invoice_no)
             ORDER BY "complaintId", seq, no
           `.pipe(readLinks);
-          return heads.map(
-            (head): Complaint => ({
-              ...head,
-              links: links
-                .filter((l) => l.complaintId === head.complaintNo)
-                .map(({ complaintId, ...link }) => link),
-            }),
-          );
-        });
+        return heads.map(
+          (head): Complaint => ({
+            ...head,
+            links: links
+              .filter((l) => l.complaintId === head.complaintNo)
+              .map(({ complaintId, ...link }) => link),
+          }),
+        );
+      });
 
       const list = Effect.fn("ComplaintRepo.list")(function* (
         input: ListComplaintsInput & PageBounds,
       ) {
-        const where = [
+        const where = given(
           sql`true`,
-          ...(input.customerCode ? [sql`k.customer_code = ${input.customerCode}`] : []),
-          ...(input.orderNo
-            ? [
-                sql`(k.order_no = ${input.orderNo}
-                     OR EXISTS (SELECT 1 FROM despatch_lines dl
-                                JOIN sales_order_lines s ON s.id = dl.sales_order_line_id
-                                WHERE dl.despatch_no = k.despatch_no AND k.order_no IS NULL
-                                  AND s.order_no = ${input.orderNo})
-                     OR EXISTS (SELECT 1 FROM complaint_links l
-                                LEFT JOIN works_orders w ON w.wo_no = l.wo_no
-                                LEFT JOIN sales_order_lines s ON s.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
-                                WHERE l.complaint_id = k.id
-                                  AND (l.order_no = ${input.orderNo}
-                                       OR s.order_no = ${input.orderNo})))`,
-              ]
-            : []),
-          ...(input.despatchNo ? [sql`k.despatch_no = ${input.despatchNo}`] : []),
-          ...(input.returnNo
-            ? [
-                sql`EXISTS (SELECT 1 FROM complaint_links l
-                            WHERE l.complaint_id = k.id AND l.return_no = ${input.returnNo})`,
-              ]
-            : []),
-          ...(input.status ? [sql`k.status = ${input.status}`] : []),
-          ...(input.reasonCode ? [sql`k.reason_code = ${input.reasonCode}`] : []),
-          ...(input.raisedFrom ? [sql`k.raised_on >= ${input.raisedFrom}::date`] : []),
-          ...(input.raisedTo ? [sql`k.raised_on <= ${input.raisedTo}::date`] : []),
-        ];
+          input.customerCode && sql`k.customer_code = ${input.customerCode}`,
+          input.orderNo &&
+            sql`(k.order_no = ${input.orderNo}
+                 OR EXISTS (SELECT 1 FROM despatch_lines dl
+                            JOIN sales_order_lines s ON s.id = dl.sales_order_line_id
+                            WHERE dl.despatch_no = k.despatch_no AND k.order_no IS NULL
+                              AND s.order_no = ${input.orderNo})
+                 OR EXISTS (SELECT 1 FROM complaint_links l
+                            LEFT JOIN works_orders w ON w.wo_no = l.wo_no
+                            LEFT JOIN sales_order_lines s ON s.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
+                            WHERE l.complaint_id = k.id
+                              AND (l.order_no = ${input.orderNo}
+                                   OR s.order_no = ${input.orderNo})))`,
+          input.despatchNo && sql`k.despatch_no = ${input.despatchNo}`,
+          input.returnNo &&
+            sql`EXISTS (SELECT 1 FROM complaint_links l
+                        WHERE l.complaint_id = k.id AND l.return_no = ${input.returnNo})`,
+          input.status && sql`k.status = ${input.status}`,
+          input.reasonCode && sql`k.reason_code = ${input.reasonCode}`,
+          input.raisedFrom && sql`k.raised_on >= ${input.raisedFrom}::date`,
+          input.raisedTo && sql`k.raised_on <= ${input.raisedTo}::date`,
+        );
         const heads = yield* sql`
           ${select} WHERE ${sql.and(where)}
           ORDER BY k.raised_on DESC, k.id DESC
@@ -186,34 +177,31 @@ export class ComplaintRepo extends Context.Service<ComplaintRepo>()(
 
       /** The record `kind` and `no` name, belonging to `customerCode`. */
       const target = Effect.fn("ComplaintRepo.target")(function* (
-        kind: ComplaintLinkKind | "despatch",
+        kind: keyof typeof LINKS,
         no: number,
         customerCode: string,
       ) {
         const rows = {
           return: sql`
-            SELECT customer_code AS "customerCode", '' AS type, despatch_no AS "despatchNo",
+            SELECT customer_code AS "customerCode", despatch_no AS "despatchNo",
                    CASE WHEN cancelled_at IS NULL THEN 'recorded' ELSE 'cancelled' END AS status
             FROM customer_returns WHERE id = ${no}`,
           order: sql`
-            SELECT customer_code AS "customerCode", '' AS type, NULL::integer AS "despatchNo", status
-            FROM sales_orders WHERE order_no = ${no}`,
+            SELECT customer_code AS "customerCode", status FROM sales_orders WHERE order_no = ${no}`,
           job: sql`
-            SELECT o.customer_code AS "customerCode", '' AS type, NULL::integer AS "despatchNo",
-                   w.status
+            SELECT o.customer_code AS "customerCode", w.status
             FROM works_orders w
             LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
             LEFT JOIN sales_orders o ON o.order_no = l.order_no
             WHERE w.wo_no = ${no}`,
           creditNote: sql`
-            SELECT customer_code AS "customerCode", type, NULL::integer AS "despatchNo", status
+            SELECT customer_code AS "customerCode", type, status
             FROM invoices WHERE invoice_no = ${no}`,
           despatch: sql`
-            SELECT customer_code AS "customerCode", '' AS type, despatch_no AS "despatchNo", status
+            SELECT customer_code AS "customerCode", status
             FROM despatch_notes WHERE despatch_no = ${no}`,
         }[kind];
-        const { entity, name } =
-          kind === "despatch" ? { entity: "Despatch", name: "BOL" } : LINKS[kind];
+        const { entity, name } = LINKS[kind];
         const [row] = yield* rows.pipe(readTargets);
         if (!row) return yield* notFound(entity, no);
         if (kind === "creditNote" && row.type !== "credit_note") {
@@ -265,33 +253,26 @@ export class ComplaintRepo extends Context.Service<ComplaintRepo>()(
             `${name} ${no} is ${found.status}: there is nothing to link`,
           );
         }
-        const by = yield* actorId;
         yield* sql`
           INSERT INTO complaint_links (complaint_id, ${sql.literal(column)}, created_by)
-          VALUES (${complaintNo}, ${no}, ${by})
+          VALUES (${complaintNo}, ${no}, ${yield* actorId})
           ON CONFLICT DO NOTHING
         `.pipe(Effect.orDie);
       });
 
       const lock = Effect.fn("ComplaintRepo.lock")(function* (complaintNo: number) {
-        const [row] = yield* sql`
+        return yield* sql`
           SELECT customer_code AS "customerCode", order_no AS "orderNo",
                  despatch_no AS "despatchNo"
           FROM complaints WHERE id = ${complaintNo} FOR UPDATE
-        `.pipe(readAbout);
-        if (!row) return yield* notFound("Complaint", complaintNo);
-        return row;
+        `.pipe(readAbout, oneOr(notFound("Complaint", complaintNo)));
       });
 
       const create = Effect.fn("ComplaintRepo.create")(function* (input: CreateComplaintInput) {
         yield* references.check("reasonCode", "complaint_reason", input.reasonCode);
         yield* checkRaisedOn(input.raisedOn);
         const { customerCode, returnNo } = input;
-        const customers =
-          yield* sql`SELECT 1 AS id FROM customers WHERE code = ${customerCode}`.pipe(readIds);
-        if (customers.length === 0) {
-          return yield* notFound("Customer", customerCode);
-        }
+        yield* requireRecord(sql, "Customer", ["customers", "code"], customerCode);
         const returned =
           returnNo === undefined ? null : yield* target("return", returnNo, customerCode);
         const about: About = {
@@ -300,7 +281,6 @@ export class ComplaintRepo extends Context.Service<ComplaintRepo>()(
           despatchNo: input.despatchNo ?? returned?.despatchNo ?? null,
         };
         yield* checkAbout(about);
-        const by = yield* actorId;
         const [row] = yield* sql`
             INSERT INTO complaints ${sql.insert({
               customer_code: customerCode,
@@ -309,7 +289,7 @@ export class ComplaintRepo extends Context.Service<ComplaintRepo>()(
               reason_code: input.reasonCode,
               notes: input.notes?.trim() ?? "",
               raised_on: input.raisedOn ?? businessDate(),
-              created_by: by,
+              created_by: yield* actorId,
             })} RETURNING id
           `.pipe(readIds);
         const complaintNo = row!.id;
@@ -340,13 +320,7 @@ export class ComplaintRepo extends Context.Service<ComplaintRepo>()(
             return yield* invalid(`Order ${about.orderNo} is linked as the redo: unlink it first`);
           }
         }
-        const by = yield* actorId;
-        const statusChange =
-          status === undefined || status === before.status
-            ? {}
-            : status === "closed"
-              ? { status, closed_at: new Date(), closed_by: by }
-              : { status, closed_at: null, closed_by: null };
+        const closing = status === "closed";
         yield* sql`
             UPDATE complaints SET ${sql.update({
               order_no: about.orderNo,
@@ -356,7 +330,12 @@ export class ComplaintRepo extends Context.Service<ComplaintRepo>()(
               raised_on: input.raisedOn ?? before.raisedOn,
               outcome: input.outcome?.trim() ?? before.outcome,
               updated_at: new Date(),
-              ...statusChange,
+              ...(status !== undefined &&
+                status !== before.status && {
+                  status,
+                  closed_at: closing ? new Date() : null,
+                  closed_by: closing ? yield* actorId : null,
+                }),
             })} WHERE id = ${complaintNo}
           `.pipe(Effect.orDie);
         return yield* get(complaintNo);

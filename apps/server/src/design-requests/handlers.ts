@@ -14,10 +14,7 @@ const withoutAccount = (request: DesignRequest): DesignRequest => ({
 const forReader =
   <A>(mask: (value: A) => A) =>
   <E, R>(effect: Effect.Effect<A, E, R>) =>
-    Effect.gen(function* () {
-      const value = yield* effect;
-      return (yield* CurrentUser).can("sales.view") ? value : mask(value);
-    });
+    CurrentUser.use((user) => (user.can("sales.view") ? effect : Effect.map(effect, mask)));
 
 /** Design requests (domain DesignRequest.ts). */
 export const DesignRequestHandlers = DesignRequestRpcs.toLayer(

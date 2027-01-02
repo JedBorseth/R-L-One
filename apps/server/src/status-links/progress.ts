@@ -8,7 +8,7 @@ import { spanForward } from "../production/PlanSuggestions.ts";
  */
 
 /** One call-off of a line, in date order. */
-export interface CallOffFacts {
+interface CallOffFacts {
   readonly seq: number;
   readonly dueOn: IsoDate;
   readonly quantity: number;
@@ -50,7 +50,7 @@ export interface LineFacts {
 }
 
 /** The last operation the job runs here, as planned. */
-export interface PlannedOperation {
+interface PlannedOperation {
   readonly machineCode: string;
   readonly plannedOn: IsoDate;
   /** Set-up and run time for the whole planned quantity. */
@@ -108,7 +108,7 @@ const beingMade = (line: LineFacts): OrderProgress =>
         ? "scheduled"
         : "received";
 
-export interface DeliveryState {
+interface DeliveryState {
   readonly progress: OrderProgress;
   readonly eta: IsoDate | null;
 }

@@ -2,6 +2,7 @@ import { sizePattern, sizeSearch, sizeSpellings, typedSize } from "@rl-one/domai
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { rowAs } from "../shared/rows.ts";
 
 /** List paging: `limit` defaults to 100 and is capped at 500. */
 export const pageOf = (input: { readonly limit?: number; readonly offset?: number }) => ({
@@ -108,11 +109,8 @@ export const columnsOf = (
   return columns;
 };
 
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const readId = rowAs(Schema.Struct({ id: Schema.Int }));
 
 /** The `id` of the first row a `RETURNING id` statement gave back. */
 export const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-  );
+  Effect.map(readId(rows), ({ id }) => id);

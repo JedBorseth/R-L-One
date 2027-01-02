@@ -6,7 +6,7 @@ import {
   type ListQuoteRequestsInput,
   NO_ORDERING,
   QuoteIntake,
-  QuoteRequest as QuoteRequestSchema,
+  QuoteRequest,
   UnknownReference,
   type UpdateQuoteRequestInput,
 } from "@rl-one/domain";
@@ -15,22 +15,32 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { containsPattern } from "../customers/sqlHelpers.ts";
 import { actorId } from "../shared/Actor.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { given, oneOr, requireAccount } from "../shared/sqlParts.ts";
 import { QUOTE_REQUEST_STATUS, QuoteRequestNotices } from "./QuoteRequestNotices.ts";
 
-const decodeRequests = Schema.decodeUnknownEffect(Schema.Array(QuoteRequestSchema));
+const readRequests = rowsAs(QuoteRequest);
 const readIds = rowsOf({ id: Schema.Int });
 const readOwners = rowsOf({ customerCode: Schema.String });
 
-/** Who a request is from, once a change is applied. */
-interface Party {
-  readonly customerCode: string | null;
-  readonly company: string;
-  readonly contactId: number | null;
-}
+/** What a new request starts from. */
+const BLANK = {
+  customerCode: null,
+  company: "",
+  contactId: null,
+  contactName: "",
+  contactEmail: "",
+  contactPhone: "",
+  title: "",
+  details: "",
+  intake: {},
+  dueOn: null,
+  assignedTo: null,
+};
 
 /**
  * Quote requests (domain QuoteRequest.ts): what somebody asked us to price, who has it and by
@@ -68,106 +78,101 @@ export class QuoteRequestRepo extends Context.Service<QuoteRequestRepo>()(
         LEFT JOIN customers c ON c.code = r.customer_code
         LEFT JOIN contacts k ON k.id = r.contact_id
       `;
-      const decode = (rows: ReadonlyArray<unknown>) =>
-        decodeRequests(
-          rows.map((row) => {
-            const r = row as Record<string, unknown>;
-            return typeof r.quotes === "string" ? { ...r, quotes: JSON.parse(r.quotes) } : r;
-          }),
-        ).pipe(Effect.orDie);
-
       const list = Effect.fn("QuoteRequestRepo.list")(function* (
         input: ListQuoteRequestsInput & PageBounds,
       ) {
         const search = input.search?.trim() ?? "";
-        const like = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
-        const where = [
+        const like = containsPattern(search);
+        const where = given(
           sql`true`,
-          ...(input.status === undefined
-            ? []
-            : input.status === "open"
-              ? [sql`${STATUS_SQL} IN ('new', 'quoting')`]
-              : [sql`${STATUS_SQL} = ${input.status}`]),
-          ...(input.customerCode ? [sql`r.customer_code = ${input.customerCode}`] : []),
-          ...(input.assignedTo ? [sql`r.assigned_to = ${input.assignedTo.toLowerCase()}`] : []),
-          ...(input.unassigned ? [sql`r.assigned_to IS NULL`] : []),
-          ...(input.dueBefore ? [sql`r.due_on < ${input.dueBefore}::date`] : []),
-          ...(search === ""
-            ? []
-            : [
-                sql`(r.id::text = ${search} OR r.title ILIKE ${like} OR r.details ILIKE ${like}
-                     OR coalesce(c.name, r.company) ILIKE ${like} OR r.customer_code ILIKE ${like}
-                     OR r.contact_name ILIKE ${like}
-                     OR concat_ws(' ', k.forename, k.surname) ILIKE ${like})`,
-              ]),
-        ];
-        const rows = yield* sql`
+          input.status &&
+            (input.status === "open"
+              ? sql`${STATUS_SQL} IN ('new', 'quoting')`
+              : sql`${STATUS_SQL} = ${input.status}`),
+          input.customerCode && sql`r.customer_code = ${input.customerCode}`,
+          input.assignedTo && sql`r.assigned_to = ${input.assignedTo.toLowerCase()}`,
+          input.unassigned && sql`r.assigned_to IS NULL`,
+          input.dueBefore && sql`r.due_on < ${input.dueBefore}::date`,
+          search &&
+            sql`(r.id::text = ${search} OR r.title ILIKE ${like} OR r.details ILIKE ${like}
+                 OR coalesce(c.name, r.company) ILIKE ${like} OR r.customer_code ILIKE ${like}
+                 OR r.contact_name ILIKE ${like}
+                 OR concat_ws(' ', k.forename, k.surname) ILIKE ${like})`,
+        );
+        return yield* sql`
           ${select} WHERE ${sql.and(where)}
           ORDER BY (r.closed_at IS NOT NULL), r.closed_at DESC, r.due_on ASC NULLS LAST, r.id
           LIMIT ${input.limit ?? 100} OFFSET ${input.offset ?? 0}
-        `.pipe(Effect.orDie);
-        return yield* decode(rows);
+        `.pipe(readRequests);
       });
 
       const get = Effect.fn("QuoteRequestRepo.get")(function* (requestNo: number) {
-        const rows = yield* sql`${select} WHERE r.id = ${requestNo}`.pipe(Effect.orDie);
-        const [found] = yield* decode(rows);
-        if (!found) return yield* notFound("QuoteRequest", requestNo);
-        return found;
+        return yield* sql`${select} WHERE r.id = ${requestNo}`.pipe(
+          readRequests,
+          oneOr(notFound("QuoteRequest", requestNo)),
+        );
       });
 
-      /** Refuses a request from nobody, an unknown customer, or another customer's contact. */
-      const checkParty = Effect.fn("QuoteRequestRepo.checkParty")(function* (party: Party) {
-        const { customerCode, company, contactId } = party;
+      /**
+       * The columns of a request `before` once `input` is applied. Refuses one that asks for
+       * nothing, or is from nobody, an unknown customer, or another customer's contact.
+       */
+      const columnsFrom = Effect.fn("QuoteRequestRepo.columnsFrom")(function* (
+        input: Partial<CreateQuoteRequestInput> | UpdateQuoteRequestInput,
+        before: QuoteRequest | typeof BLANK,
+      ) {
+        const title = input.title?.trim() ?? before.title;
+        if (title === "") return yield* invalid("Say what is wanted");
+        const customerCode =
+          input.customerCode === undefined ? before.customerCode : input.customerCode;
+        const company =
+          input.company?.trim() ??
+          (customerCode === null && before.customerCode === null ? before.company : "");
+        // A contact is one customer's: changing the customer drops it.
+        const contactId =
+          input.contactId !== undefined
+            ? input.contactId
+            : customerCode === before.customerCode
+              ? before.contactId
+              : null;
         if (customerCode === null && company === "") {
           return yield* invalid("Say who is asking: a customer or a company");
         }
-        if (customerCode !== null) {
-          const known = yield* sql`SELECT 1 FROM customers WHERE code = ${customerCode}`.pipe(
-            Effect.orDie,
+        yield* requireAccount(sql, "customerCode", customerCode);
+        if (contactId !== null) {
+          const owner = yield* sql`
+            SELECT customer_code AS "customerCode" FROM contacts WHERE id = ${contactId}
+          `.pipe(
+            readOwners,
+            oneOr(new UnknownReference({ field: "contactId", value: String(contactId) })),
           );
-          if (known.length === 0) {
-            return yield* new UnknownReference({ field: "customerCode", value: customerCode });
+          if (owner.customerCode !== customerCode) {
+            return yield* invalid("That contact is another customer's");
           }
         }
-        if (contactId === null) return;
-        const [owner] = yield* sql`
-          SELECT customer_code AS "customerCode" FROM contacts WHERE id = ${contactId}
-        `.pipe(readOwners);
-        if (!owner) {
-          return yield* new UnknownReference({ field: "contactId", value: String(contactId) });
-        }
-        if (owner.customerCode !== customerCode) {
-          return yield* invalid("That contact is another customer's");
-        }
+        const { dueOn, assignedTo } = input;
+        return {
+          customer_code: customerCode,
+          company: customerCode === null ? company : "",
+          contact_id: contactId,
+          contact_name: input.contactName?.trim() ?? before.contactName,
+          contact_email: input.contactEmail?.trim() ?? before.contactEmail,
+          contact_phone: input.contactPhone?.trim() ?? before.contactPhone,
+          title,
+          details: input.details?.trim() ?? before.details,
+          intake: JSON.stringify(cleanIntake(input.intake ?? before.intake)),
+          due_on: dueOn === undefined ? before.dueOn : dueOn,
+          assigned_to:
+            assignedTo === undefined ? before.assignedTo : (assignedTo?.toLowerCase() ?? null),
+        };
       });
 
       const create = Effect.fn("QuoteRequestRepo.create")(function* (
         input: CreateQuoteRequestInput,
       ) {
-        const title = input.title.trim();
-        if (title === "") return yield* invalid("Say what is wanted");
-        const party: Party = {
-          customerCode: input.customerCode ?? null,
-          company: input.company?.trim() ?? "",
-          contactId: input.contactId ?? null,
-        };
-        yield* checkParty(party);
+        const columns = { ...(yield* columnsFrom(input, BLANK)), created_by: yield* actorId };
         const [row] = yield* sql`
-            INSERT INTO quote_requests ${sql.insert({
-              customer_code: party.customerCode,
-              company: party.customerCode === null ? party.company : "",
-              contact_id: party.contactId,
-              contact_name: input.contactName?.trim() ?? "",
-              contact_email: input.contactEmail?.trim() ?? "",
-              contact_phone: input.contactPhone?.trim() ?? "",
-              title,
-              details: input.details?.trim() ?? "",
-              intake: JSON.stringify(cleanIntake(input.intake ?? {})),
-              due_on: input.dueOn ?? null,
-              assigned_to: input.assignedTo?.toLowerCase() ?? null,
-              created_by: yield* actorId,
-            })} RETURNING id
+            INSERT INTO quote_requests ${sql.insert(columns)} RETURNING id
           `.pipe(readIds);
         const saved = yield* get(row!.id).pipe(Effect.orDie);
         yield* notices.waiting(saved);
@@ -191,49 +196,16 @@ export class QuoteRequestRepo extends Context.Service<QuoteRequestRepo>()(
             `Quote request ${requestNo} is closed: open it again to change it`,
           );
         }
-        if (input.title !== undefined && input.title.trim() === "") {
-          return yield* invalid("Say what is wanted");
-        }
-        const customerCode =
-          input.customerCode === undefined ? before.customerCode : input.customerCode;
-        const party: Party = {
-          customerCode,
-          company:
-            input.company?.trim() ??
-            (customerCode === null && before.customerCode === null ? before.company : ""),
-          // A contact is one customer's: changing the customer drops it.
-          contactId:
-            input.contactId !== undefined
-              ? input.contactId
-              : customerCode === before.customerCode
-                ? before.contactId
-                : null,
-        };
-        yield* checkParty(party);
-        const by = yield* actorId;
         yield* sql`
             UPDATE quote_requests SET ${sql.update({
-              customer_code: party.customerCode,
-              company: party.customerCode === null ? party.company : "",
-              contact_id: party.contactId,
-              contact_name: input.contactName?.trim() ?? before.contactName,
-              contact_email: input.contactEmail?.trim() ?? before.contactEmail,
-              contact_phone: input.contactPhone?.trim() ?? before.contactPhone,
-              title: input.title?.trim() ?? before.title,
-              details: input.details?.trim() ?? before.details,
-              intake: JSON.stringify(cleanIntake(input.intake ?? before.intake)),
-              due_on: input.dueOn === undefined ? before.dueOn : input.dueOn,
-              assigned_to:
-                input.assignedTo === undefined
-                  ? before.assignedTo
-                  : (input.assignedTo?.toLowerCase() ?? null),
+              ...(yield* columnsFrom(input, before)),
               close_note: closeNote?.trim() ?? (closed === false ? "" : before.closeNote),
               updated_at: new Date(),
-              ...(closed === undefined || closed === isClosed
-                ? {}
-                : closed
-                  ? { closed_at: new Date(), closed_by: by }
-                  : { closed_at: null, closed_by: null }),
+              ...(closed !== undefined &&
+                closed !== isClosed && {
+                  closed_at: closed ? new Date() : null,
+                  closed_by: closed ? yield* actorId : null,
+                }),
             })} WHERE id = ${requestNo}
           `.pipe(Effect.orDie);
         const saved = yield* get(requestNo);
@@ -256,7 +228,7 @@ export class QuoteRequestRepo extends Context.Service<QuoteRequestRepo>()(
   );
 }
 
-const RequestForQuote = Schema.Struct({
+const readForQuote = rowsOf({
   customerCode: Schema.NullOr(Schema.String),
   company: Schema.String,
   contactId: Schema.NullOr(Schema.Int),
@@ -268,7 +240,6 @@ const RequestForQuote = Schema.Struct({
   intake: QuoteIntake,
   closed: Schema.Boolean,
 });
-const readForQuote = rowsAs(RequestForQuote);
 
 /**
  * The request a new quote answers, locked so it can't be closed meanwhile, with the internal

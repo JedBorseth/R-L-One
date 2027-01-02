@@ -3,13 +3,11 @@ import {
   CurrentUser,
   DESIGN_REQUEST_STATUS_LABELS,
   DESIGNER_MOVES,
-  type DesignRequest,
-  DesignRequest as DesignRequestSchema,
+  DesignRequest,
   dateText,
   isDesignClosed,
   type ListDesignRequestsInput,
   type MoveDesignRequestInput,
-  UnknownReference,
   type UpdateDesignRequestInput,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -17,13 +15,15 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { columnsOf, containsPattern } from "../customers/sqlHelpers.ts";
 import { actorId } from "../shared/Actor.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { given, oneOr, requireAccount } from "../shared/sqlParts.ts";
 import { DesignRequestNotices } from "./DesignRequestNotices.ts";
 
-const readRequests = rowsAs(DesignRequestSchema);
+const readRequests = rowsAs(DesignRequest);
 const readIds = rowsOf({ id: Schema.Int });
 
 type Fields = Omit<UpdateDesignRequestInput, "requestNo">;
@@ -82,23 +82,17 @@ export class DesignRequestRepo extends Context.Service<DesignRequestRepo>()(
         input: ListDesignRequestsInput & PageBounds,
       ) {
         const search = input.search?.trim() ?? "";
-        const like = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
+        const like = containsPattern(search);
         const closed = sql`(r.status IN ('done', 'cancelled'))`;
-        const where = [
+        const where = given(
           sql`true`,
-          ...(input.status === undefined
-            ? []
-            : input.status === "open"
-              ? [sql`NOT ${closed}`]
-              : [sql`r.status = ${input.status}`]),
-          ...(search === ""
-            ? []
-            : [
-                sql`(r.id::text = ${search} OR r.title ILIKE ${like} OR r.details ILIKE ${like}
-                     OR coalesce(c.name, r.company) ILIKE ${like} OR s.item_no ILIKE ${like}
-                     OR r.cad_no ILIKE ${like})`,
-              ]),
-        ];
+          input.status &&
+            (input.status === "open" ? sql`NOT ${closed}` : sql`r.status = ${input.status}`),
+          search &&
+            sql`(r.id::text = ${search} OR r.title ILIKE ${like} OR r.details ILIKE ${like}
+                 OR coalesce(c.name, r.company) ILIKE ${like} OR s.item_no ILIKE ${like}
+                 OR r.cad_no ILIKE ${like})`,
+        );
         return yield* sql`
           ${select} WHERE ${sql.and(where)}
           ORDER BY ${closed}, CASE WHEN ${closed} THEN r.moved_at END DESC, r.rush DESC,
@@ -108,9 +102,10 @@ export class DesignRequestRepo extends Context.Service<DesignRequestRepo>()(
       });
 
       const get = Effect.fn("DesignRequestRepo.get")(function* (requestNo: number) {
-        const [found] = yield* sql`${select} WHERE r.id = ${requestNo}`.pipe(readRequests);
-        if (!found) return yield* notFound("DesignRequest", requestNo);
-        return found;
+        return yield* sql`${select} WHERE r.id = ${requestNo}`.pipe(
+          readRequests,
+          oneOr(notFound("DesignRequest", requestNo)),
+        );
       });
 
       /** The request as it stands, locked until the transaction ends. */
@@ -122,55 +117,25 @@ export class DesignRequestRepo extends Context.Service<DesignRequestRepo>()(
 
       /** The columns `input` sets. Refuses an unknown customer or item, and a blank title. */
       const columns = Effect.fnUntraced(function* (input: Fields) {
-        const set: Record<string, string | number | boolean | null> = {};
-        if (input.title !== undefined) {
-          set.title = input.title.trim();
-          if (set.title === "") {
-            return yield* invalid("Say what to draw");
-          }
+        const trimmed = Object.entries(input).map(([field, value]) => [
+          field,
+          typeof value === "string" ? value.trim() : value,
+        ]);
+        const set = columnsOf(Object.fromEntries(trimmed), ["itemNo"]);
+        if (set.title === "") return yield* invalid("Say what to draw");
+        if (input.customerCode) {
+          yield* requireAccount(sql, "customerCode", input.customerCode);
+          // The account names it from here on.
+          set.company = "";
         }
-        if (input.customerCode !== undefined) {
-          const code = input.customerCode;
-          if (code !== null) {
-            const known = yield* sql`SELECT 1 FROM customers WHERE code = ${code}`.pipe(
-              Effect.orDie,
-            );
-            if (known.length === 0) {
-              return yield* new UnknownReference({ field: "customerCode", value: code });
-            }
-            // The account names it from here on.
-            set.company = "";
-          }
-          set.customer_code = code;
-        }
-        if (input.company !== undefined && !input.customerCode) set.company = input.company.trim();
         if (input.itemNo !== undefined) {
           const itemNo = input.itemNo?.trim().toUpperCase() ?? "";
-          if (itemNo === "") set.spec_id = null;
-          else {
-            const [spec] = yield* sql`SELECT id FROM specs WHERE item_no = ${itemNo}`.pipe(readIds);
-            if (!spec) {
-              return yield* invalid(`There is no item ${itemNo}`);
-            }
-            set.spec_id = spec.id;
-          }
+          const [spec] = itemNo
+            ? yield* sql`SELECT id FROM specs WHERE item_no = ${itemNo}`.pipe(readIds)
+            : [];
+          if (itemNo && !spec) return yield* invalid(`There is no item ${itemNo}`);
+          set.spec_id = spec?.id ?? null;
         }
-        const text = {
-          details: input.details,
-          style: input.style,
-          inside_size: input.insideSize,
-          board: input.board,
-          closure: input.closure,
-          sheet_size: input.sheetSize,
-          print: input.print,
-          cad_no: input.cadNo,
-        };
-        for (const [column, value] of Object.entries(text)) {
-          if (value !== undefined) set[column] = value.trim();
-        }
-        if (input.sampleNeeded !== undefined) set.sample_needed = input.sampleNeeded;
-        if (input.rush !== undefined) set.rush = input.rush;
-        if (input.dueOn !== undefined) set.due_on = input.dueOn;
         return set;
       });
 
