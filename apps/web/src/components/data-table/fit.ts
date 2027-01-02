@@ -10,7 +10,7 @@ import {
   markRows,
 } from "@/components/data-table/facts";
 import { fewRows } from "@/components/data-table/few-rows";
-import { LINES, needsOf, type Said, SHARES, shareRoom } from "@/components/data-table/whole-text";
+import { LINES, needsOf, type Said, SHARES, shareRoom, squeezeInto } from "@/components/data-table/whole-text";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 /**
@@ -410,7 +410,7 @@ const TEXT = `:is(.truncate,${NAME}):not(${UNBROKEN},${UNBROKEN} *)`;
 const openRule = (cells: string, width: number): Rule => {
   const texts = `${cells} ${TEXT}`;
   return {
-    css: `@media screen{${cells}{max-width:none!important;white-space:normal!important}${cells} :not(${UNBROKEN},${UNBROKEN} *){min-width:0;white-space:normal!important;overflow-wrap:anywhere}${texts}{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${LINES};max-width:none;overflow:hidden}${texts} .truncate{display:inline}${cells} ${UNBROKEN}{white-space:nowrap!important}${cells} [data-ref]{flex-wrap:wrap}${codeRule(`${cells} ${NAME}`, LINES)}}`,
+    css: `@media screen{${cells}{max-width:none!important;white-space:normal!important;overflow-wrap:anywhere}${cells} :not(${UNBROKEN},${UNBROKEN} *){min-width:0;white-space:normal!important;overflow-wrap:anywhere}${texts}{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${LINES};max-width:none;overflow:hidden}${texts} .truncate{display:inline}${cells} ${UNBROKEN}{white-space:nowrap!important}${cells} [data-ref]{flex-wrap:wrap}${codeRule(`${cells} ${NAME}`, LINES)}}`,
     widths: { "min-width": width },
   };
 };
@@ -788,18 +788,19 @@ const cutter = (box: HTMLElement, wraps: () => boolean) => {
       const taken = words.map(wide);
       const room = box.clientWidth - (table.offsetWidth - taken.reduce((sum, w) => sum + w, 0));
       table.style.width = "";
-      for (const part of SHARES) {
-        const shares = shareRoom(
-          needs.map((need, i) => need(part).map((w) => Math.max(w, taken[i] ?? 0))),
-          room,
-        );
+      const needed = (part: number) =>
+        needs.map((need, i) => need(part).map((w) => Math.max(w, taken[i] ?? 0)));
+      for (const shares of [
+        ...SHARES.map((part) => shareRoom(needed(part), room)),
+        squeezeInto(needed(0.5), taken, room),
+      ]) {
         if (!shares) continue;
         lay(shares);
         opened = fitsIn(box);
-        if (opened && localStorage.getItem("fit-debug")) console.log("OPENED", part, room, JSON.stringify(shares));
+        if (opened && localStorage.getItem("fit-debug")) console.log("OPENED", room, JSON.stringify(shares));
         if (opened) return true;
       }
-      if (localStorage.getItem("fit-debug")) console.log("NOT OPENED", room, JSON.stringify(needs.map((n) => n(0.5))), JSON.stringify(taken));
+      if (localStorage.getItem("fit-debug")) console.log("NOT OPENED", room, JSON.stringify(needed(0.5)), JSON.stringify(taken));
       opened = false;
       width = Number.NaN;
       draw(was);

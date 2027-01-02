@@ -49,7 +49,7 @@ const widthOn = ({ words, beside }: Said, lines: number) => {
 
 /** What `share` of `widths` are no wider than. */
 const enoughFor = (widths: ReadonlyArray<number>, share: number) =>
-  widths.toSorted((a, b) => a - b)[Math.ceil(widths.length * share) - 1] ?? 0;
+  widths.toSorted((a, b) => a - b)[Math.max(0, Math.ceil(widths.length * share) - 1)] ?? 0;
 
 /** What a column needs for nearly all its cells on one line, on two, and so on up to `LINES`. */
 export const needsOf = (cells: ReadonlyArray<Said>) => {
@@ -94,4 +94,24 @@ export const shareRoom = (
     }
   }
   return at.map((level, column) => width(column, level));
+};
+
+/**
+ * For a table where not even half the cells of each column can be whole: every column gives the
+ * same part of what it has over the `least` it can be. Null when there is no room at all.
+ */
+export const squeezeInto = (
+  needs: ReadonlyArray<ReadonlyArray<number>>,
+  least: ReadonlyArray<number>,
+  room: number,
+): ReadonlyArray<number> | null => {
+  const wanted = needs.map((need) => need[LINES - 1] ?? 0);
+  const sum = (widths: ReadonlyArray<number>) => widths.reduce((all, width) => all + width, 0);
+  const over = sum(wanted) - sum(least);
+  const part = over > 0 ? Math.min(1, (room - sum(least)) / over) : 1;
+  if (part < 0) return null;
+  return wanted.map((width, i) => {
+    const own = least[i] ?? 0;
+    return Math.floor(own + (width - own) * part);
+  });
 };
