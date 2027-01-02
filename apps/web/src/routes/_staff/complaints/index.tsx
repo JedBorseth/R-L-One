@@ -1,11 +1,9 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { MessageSquareWarningIcon } from "lucide-react";
 import { useId, useState } from "react";
-
-import { ComplaintList } from "@/components/complaints/complaints";
+import { ComplaintDialog, ComplaintList } from "@/components/complaints/complaints";
+import { useListed } from "@/components/customers/code-choices";
 import { CustomerPicker } from "@/components/customers/customer-picker";
 import { Labelled } from "@/components/field-box";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
@@ -14,24 +12,17 @@ import { PagedView } from "@/components/paged-view";
 import { PeriodFilter } from "@/components/period-filter";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { openedLater } from "@/lib/preloadable";
 import { code, day, literal, searchParams, string } from "@/lib/search-params";
 import { complaintReasonsAtom, complaintsList } from "@/rpc/complaints";
 
-const ComplaintDialog = openedLater(() =>
-  import("@/components/complaints/complaint-dialog").then((m) => m.ComplaintDialog),
-);
-
 const complaintsSearch = searchParams({
   customer: string,
-  /** Open complaints unless it says otherwise. */
   status: literal(["closed", "all"] as const),
   reason: code,
   from: day,
   to: day,
 });
 
-/** What customers complained about, newest first, with what was done about each. */
 export const Route = createFileRoute("/_staff/complaints/")({
   validateSearch: complaintsSearch,
   component: ComplaintsPage,
@@ -43,7 +34,7 @@ function ComplaintsPage() {
   const mayRaise = useAccess().canCall("createComplaint");
   const [raising, setRaising] = useState(false);
   const customerId = useId();
-  const reasons = AsyncResult.getOrElse(useAtomValue(complaintReasonsAtom), () => []);
+  const reasons = useListed(complaintReasonsAtom);
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const list = complaintsList({

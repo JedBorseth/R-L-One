@@ -5,7 +5,6 @@ import { initials } from "@/lib/format";
 import { myPreferencesAtom } from "@/rpc/access";
 import { repCodesAtom } from "@/rpc/customers";
 
-/** Rep code → name, from the `rep` reference table (empty map until it loads). */
 export function useRepNames(): ReadonlyMap<string, string> {
   const result = useAtomValue(repCodesAtom);
   return useMemo(
@@ -17,7 +16,6 @@ export function useRepNames(): ReadonlyMap<string, string> {
   );
 }
 
-/** A rep shown as a small initials chip and their name (or code when unnamed). */
 export function RepLabel({ code }: { readonly code: string | null }) {
   const names = useRepNames();
   if (!code) return <span className="text-muted-foreground">—</span>;
@@ -35,10 +33,7 @@ export function RepLabel({ code }: { readonly code: string | null }) {
   );
 }
 
-/**
- * The sales rep the signed-in user is (Setup › Users): undefined until their preferences load,
- * null when they aren't one.
- */
+/** Undefined until their preferences load, null when they aren't a rep. */
 export function useMyRepCode(): string | null | undefined {
   const result = useAtomValue(myPreferencesAtom);
   if (AsyncResult.isSuccess(result)) return result.value.repCode;

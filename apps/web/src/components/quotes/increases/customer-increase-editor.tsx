@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
+import { fillsBox } from "@/lib/fills-box";
 import { cn } from "@/lib/utils";
 import { customerListAtom } from "@/rpc/customers";
 import { stylesAtom } from "@/rpc/estimating";
@@ -307,6 +308,7 @@ export function CustomerIncreaseEditor({
                             <Button
                               variant="ghost"
                               size="xs"
+                              {...fillsBox}
                               onClick={() =>
                                 setCustomer(c.customerCode, { pct: draft.defaultPct, reason: "" })
                               }

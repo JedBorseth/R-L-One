@@ -3,7 +3,7 @@ import { COMPLAINT_LINK_LABELS, type Complaint, type ComplaintLink } from "@rl-o
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { MessageSquareWarningIcon } from "lucide-react";
 import { useState } from "react";
-
+import { shownIf } from "@/components/customers/shown-if";
 import { type Column, DataTable } from "@/components/data-table";
 import {
   ComplaintLink as ComplaintNoLink,
@@ -26,11 +26,10 @@ import { openedLater } from "@/lib/preloadable";
 import { queryIf } from "@/rpc/allowed";
 import { type ComplaintFilter, complaintsList } from "@/rpc/complaints";
 
-const ComplaintDialog = openedLater(() =>
+export const ComplaintDialog = openedLater(() =>
   import("@/components/complaints/complaint-dialog").then((m) => m.ComplaintDialog),
 );
 
-/** The linked record's number, linked to its page. */
 export function LinkedNo({ link }: { readonly link: ComplaintLink }) {
   switch (link.kind) {
     case "return":
@@ -44,20 +43,17 @@ export function LinkedNo({ link }: { readonly link: ComplaintLink }) {
   }
 }
 
-/** Which badge a linked record's status takes. */
 export function LinkedStatus({ link }: { readonly link: ComplaintLink }) {
   const kind = { return: undefined, order: "order", job: "job", creditNote: "invoice" } as const;
   return <StatusBadge kind={kind[link.kind]} status={link.status} />;
 }
 
-/** What was done about a complaint: the records it led to, then the words written. */
 const doneAbout = (c: Complaint) =>
   [
     ...c.links.map((l) => `${COMPLAINT_LINK_LABELS[l.kind]} ${l.no}`),
     ...(c.outcome ? [c.outcome] : []),
   ].join(", ");
 
-/** Complaints as a table: all of them, or a customer's or an order's. */
 export function ComplaintList({
   complaints,
   showCustomer = false,
@@ -67,7 +63,6 @@ export function ComplaintList({
   readonly complaints: ReadonlyArray<Complaint>;
   readonly showCustomer?: boolean;
   readonly empty: string;
-  /** Export CSV above the table, under this file name (`DataTable`). */
   readonly exportAs?: string | undefined;
 }) {
   const columns: ReadonlyArray<Column<Complaint>> = [
@@ -77,23 +72,19 @@ export function ComplaintList({
       cell: (c) => <ComplaintNoLink complaintNo={c.complaintNo} />,
     },
     { header: "Raised", sort: (c) => c.raisedOn, cell: (c) => date(c.raisedOn) },
-    ...(showCustomer
-      ? ([
-          {
-            header: "Customer",
-            sort: (c) => c.customerName,
-            csv: [
-              { header: "Customer code", value: (c) => c.customerCode },
-              { header: "Customer", value: (c) => c.customerName },
-            ],
-            cell: (c) => (
-              <OneLine text={c.customerName}>
-                <CustomerLink code={c.customerCode} /> {c.customerName}
-              </OneLine>
-            ),
-          },
-        ] satisfies ReadonlyArray<Column<Complaint>>)
-      : []),
+    ...shownIf<Column<Complaint>>(showCustomer, {
+      header: "Customer",
+      sort: (c) => c.customerName,
+      csv: [
+        { header: "Customer code", value: (c) => c.customerCode },
+        { header: "Customer", value: (c) => c.customerName },
+      ],
+      cell: (c) => (
+        <OneLine text={c.customerName}>
+          <CustomerLink code={c.customerCode} /> {c.customerName}
+        </OneLine>
+      ),
+    }),
     {
       header: "Order",
       priority: "phone",
@@ -144,18 +135,15 @@ export function ComplaintList({
   );
 }
 
-/** What a complaint raised from a record's page is about. */
 export interface ComplaintAbout {
   readonly customerCode: string;
   readonly customerName: string;
   readonly orderNo?: number;
   readonly despatchNo?: number;
   readonly returnNo?: number;
-  /** What is known already, to start the notes with. */
   readonly notes?: string;
 }
 
-/** Opens a new complaint about the record the page shows; nothing for staff who can't. */
 export function RaiseComplaintButton({
   about,
   size,
@@ -167,7 +155,7 @@ export function RaiseComplaintButton({
   if (!useAccess().canCall("createComplaint")) return null;
   return (
     <>
-      <Button variant="outline" {...(size ? { size } : {})} onClick={() => setOpen(true)}>
+      <Button variant="outline" {...(size && { size })} onClick={() => setOpen(true)}>
         <MessageSquareWarningIcon />
         Raise complaint
       </Button>
@@ -176,17 +164,14 @@ export function RaiseComplaintButton({
   );
 }
 
-/**
- * The complaints about an order, a BOL, a return or a customer, on its page. Left out while
- * there are none, unless `always` (a tab of its own).
- */
+/** Left out while there are none, unless `always` (a tab of its own). */
 export function ComplaintsSection({
   filter,
   about,
   always = false,
 }: {
   readonly filter: ComplaintFilter;
-  /** What a complaint raised from here is about; left out where a button elsewhere raises it. */
+  /** Left out where a button elsewhere raises it. */
   readonly about?: ComplaintAbout;
   readonly always?: boolean;
 }) {
