@@ -3,10 +3,12 @@ import type { StocktakeDetail, StocktakeLine, StocktakePallet } from "@rl-one/do
 import type { OnLayout } from "@/components/pdf/kit/layout";
 import { PdfDocument } from "@/components/pdf/kit/page";
 import {
+  bold,
   listLook,
+  mono,
+  muted,
   type PdfColumn,
   PdfTable,
-  type Run,
   rowItems,
 } from "@/components/pdf/kit/report-table";
 import { timesSigns } from "@/components/pdf/kit/text";
@@ -25,7 +27,7 @@ import { BODY, contentPx, ListPage } from "./page";
  */
 
 /** A blank to write on: a pallet of a line, or a line the books have no pallet for. */
-export interface CountBlank {
+interface CountBlank {
   readonly key: string;
   readonly line: StocktakeLine;
   readonly pallet: StocktakePallet | null;
@@ -34,7 +36,7 @@ export interface CountBlank {
 }
 
 /** A sheet's blanks: one per pallet, a line's pallets together in number order. */
-export const countBlanks = (
+const countBlanks = (
   lines: ReadonlyArray<StocktakeLine>,
   pallets: ReadonlyArray<StocktakePallet>,
 ): ReadonlyArray<CountBlank> =>
@@ -67,13 +69,10 @@ const columns = (
         const size = boardSize(line.partNo, line.width16ths, line.length16ths);
         // Named in full on every row: an item's pallets run on to the next page, and one sheet
         // size is stocked in more than one board.
-        const look = first ? { weight: 600 as const } : { muted: true };
+        const named = (first ? bold : muted)(size ?? line.partNo);
         return size === null
-          ? [{ text: line.partNo, mono: true, ...look } satisfies Run]
-          : [
-              { text: size, ...look } satisfies Run,
-              { text: line.partNo, mono: true, muted: true, size: 10 } satisfies Run,
-            ];
+          ? [{ ...named, mono: true }]
+          : [named, { ...mono(line.partNo), muted: true, size: 10 }];
       },
     },
     {
@@ -86,9 +85,7 @@ const columns = (
     {
       header: "Pallet",
       cell: (b) =>
-        b.pallet === null
-          ? [{ text: "none", muted: true } satisfies Run]
-          : [{ text: `P${b.pallet.palletId}`, mono: true, weight: 600 } satisfies Run],
+        b.pallet === null ? [muted("none")] : [{ ...mono(`P${b.pallet.palletId}`), weight: 600 }],
     },
     {
       header: "Book",
@@ -100,7 +97,7 @@ const columns = (
       header: "Counted",
       cell: ({ line, first }) =>
         first && line.countedQty !== null
-          ? [LINE, { text: `${qty(line.countedQty)} counted so far`, muted: true, size: 10 }]
+          ? [LINE, { ...muted(`${qty(line.countedQty)} counted so far`), size: 10 }]
           : LINE,
     },
   ];
@@ -126,7 +123,7 @@ export function CountSheetsPdf({
   onLayout,
 }: {
   readonly print: CountSheetsPrint;
-  readonly onLayout?: OnLayout | undefined;
+  readonly onLayout: OnLayout;
 }) {
   const { stocktake, pallets, lines, showing } = print;
   const title = `Stocktake ${stocktake.id}`;

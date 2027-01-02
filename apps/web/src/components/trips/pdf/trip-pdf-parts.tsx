@@ -93,11 +93,10 @@ export function SheetTable<K extends string>({
     content: (key: K, column: SheetColumn) => ReactNode,
     head: boolean,
   ) =>
-    (Object.keys(of) as ReadonlyArray<K>).map((key) => {
-      const column = of[key];
+    Object.entries<SheetColumn | undefined>(of).map(([key, column]) => {
       if (!column) return null;
       const { width, right, style } = column;
-      const cell = content(key, column);
+      const cell = content(key as K, column);
       return (
         <View
           key={key}

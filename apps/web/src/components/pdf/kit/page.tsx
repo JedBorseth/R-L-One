@@ -108,10 +108,12 @@ export function PdfPage({
 export function PageFooter({
   label,
   always = false,
+  top = LETTER.height - 28,
 }: {
   /** What the pages are of ("Quote ZZQ1004"); the page count follows it. */
   readonly label: string;
   readonly always?: boolean;
+  readonly top?: number;
 }) {
   return (
     <Text
@@ -121,7 +123,7 @@ export function PageFooter({
         left: LETTER.margin,
         right: LETTER.margin,
         // From the top: react-pdf misplaces `render` text that is set from the bottom.
-        top: LETTER.height - 28,
+        top,
         fontSize: 7.5,
         textAlign: "right",
         color: COLORS.muted,
