@@ -109,6 +109,62 @@ test("Board to order says which order and customer each line is for, and what to
   }
 });
 
+test("Purchase orders by supplier keeps the price and what came in beside a long part number", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const mill = testCode();
+  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill} Containerboard` });
+  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `ZZ ${testCode()} C`,
+    description: "ZZ e2e board",
+  });
+  await rpc(request, "upsertSupplierMaterial", {
+    materialId: grade.id,
+    supplierCode: mill,
+    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 1250 }],
+  });
+  const partNo = `ZZ${testCode()} 200# WHITE C 48 X 96`;
+  const part = await rpc<{ id: number }>(request, "createPart", {
+    kind: "board",
+    partNo,
+    description: "ZZ white top sheet, 48 × 96, scored for the large carton",
+    materialId: grade.id,
+    deckle16ths: 768,
+    chop16ths: 1536,
+    isStockBoard: true,
+  });
+  await rpc(request, "createPurchaseOrder", {
+    type: "board",
+    supplierCode: mill,
+    lines: [{ partId: part.id, quantity: 12_500, price: 1250 }],
+  });
+
+  await page.goto(`/reports/purchase-orders-by-supplier?supplier=${mill}`);
+  await expect(page.getByRole("row").filter({ hasText: partNo })).toBeVisible({ timeout: 30_000 });
+  const box = page.locator("main [data-fit]").first();
+  for (const [width, columns] of [
+    [1280, ["Received"]],
+    [1366, ["Received", "Price"]],
+    [1440, ["Received", "Price"]],
+    [1920, ["Received", "Price"]],
+  ] as const) {
+    await test.step(`${width} wide`, async () => {
+      await page.setViewportSize({ width, height: 800 });
+      await expect
+        .poll(async () => {
+          const shown = await headings(page);
+          return {
+            missing: columns.filter((column) => !shown.includes(column)),
+            scrolls: await box.evaluate((el) => el.scrollWidth > el.clientWidth + 1),
+          };
+        })
+        .toEqual({ missing: [], scrolls: false });
+    });
+  }
+});
+
 test("a phone's lists never break a word in two", async ({ page, request }) => {
   test.setTimeout(90_000);
   const job = await jobToBuyFor(request);

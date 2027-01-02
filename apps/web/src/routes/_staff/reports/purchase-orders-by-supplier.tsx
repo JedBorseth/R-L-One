@@ -2,6 +2,7 @@ import type { IsoDate, PurchaseOrderBookLine } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { SupplierFilter } from "@/components/account-filter";
 import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
+import { OneLine } from "@/components/one-line";
 import { PeriodFilter } from "@/components/period-filter";
 import {
   poColumns as c,
@@ -70,21 +71,26 @@ function PurchaseOrdersBySupplierPage() {
   });
 
   // The unit is beside the quantity on screen, where a column of its own took the room of what was
-  // ordered when and what came in. Where there isn't room the price goes before those do, and on
-  // the narrowest screens the unit is in the tooltip.
+  // ordered when and what came in. Where there isn't room it goes before any of those, into the
+  // tooltip. A long part number and the description take a second line, which leaves the price its
+  // room on a laptop.
   const columns: ReadonlyArray<ReportColumn<PurchaseOrderBookLine>> = [
     c.ordered,
     c.po,
     c.due,
-    c.part,
-    c.description,
+    { ...c.part, manyLines: true, className: "min-w-36" },
+    {
+      ...c.description,
+      className: "",
+      cell: (l) => <OneLine className="max-w-56">{l.description}</OneLine>,
+    },
     {
       ...c.quantity,
       priority: "phone",
       cell: (l) => (
         <span title={`${formatNumber(l.quantity)} ${countWord(l.unitCode, l.quantity)}`}>
           {formatNumber(l.quantity)}
-          <span className="text-muted-foreground max-[1340px]:hidden">
+          <span data-aside="note" className="text-muted-foreground">
             {" "}
             {countWord(l.unitCode, l.quantity)}
           </span>
