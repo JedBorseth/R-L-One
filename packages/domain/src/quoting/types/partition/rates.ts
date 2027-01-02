@@ -2,15 +2,11 @@ import { mergeRates, num } from "../../common.ts";
 import type { QuotingContext } from "../../types.ts";
 
 /**
- * The partitions rate table (rates key "partition"), shaped like rl-erp's
- * `settings.quoting.partition` (legacy/js/templates/partition.js `DEF`) so its saved values
- * carry across 1:1. rl-erp's `workcenterId` becomes `machineCode` (an RL One machine).
- *
- * Every number here is a MADE-UP placeholder: the owner's rates are loaded by the importer or
- * typed on the Quoting rates screen.
+ * Rates key "partition", shaped like rl-erp's `settings.quoting.partition` so its saved values
+ * carry across. Every number here is a MADE-UP placeholder for the owner's rates.
  */
 
-/** A machine row (rl-erp PART Hourly). $/pc = (wages × (1 + benefits) + machine) ÷ pcs/hr. */
+/** $/pc = (wages × (1 + benefits) + machine) ÷ pcs/hr. */
 export interface PartitionMachine {
   readonly label: string;
   /** Wages $/hr, or the machine's total $/hr when `noBen`. */
@@ -43,7 +39,7 @@ export const PARTITION_MACHINE_ORDER = [
 ] as const;
 export type PartitionMachineKey = (typeof PARTITION_MACHINE_ORDER)[number];
 
-/** A cell count (rl-erp PART TABLES A73:G88): pieces each way and manual assembly $. */
+/** Pieces each way and manual assembly $. */
 export interface PartitionCell {
   readonly name: string;
   readonly long: number;
@@ -56,70 +52,51 @@ export interface PartitionCell {
 
 export interface PartitionRates {
   readonly machines: Readonly<Record<PartitionMachineKey, PartitionMachine>>;
-  /** Waste on top of the sheet layout, %: rl-erp's spoilage allowance, priced on the sheets. */
+  /** On top of the sheet layout, %. */
   readonly wastePct: number;
-  /**
-   * Extra stock sheets taken for spoilage, % (Trello card 121, Mike: "stock sheets: allow 5%
-   * extra"). Sheets ordered to a custom size, or cut off the roll, take none: the order quantity
-   * ÷ the number up. RL One only, so the importer keeps the stored value.
-   */
+  /** Extra stock sheets for spoilage, %. Custom sheets and sheets off the roll take none. */
   readonly stockSpoilagePct: number;
-  /**
-   * Die cut: trim around the whole die on each side, inches (card 121: 0.5", so the sheet is 1"
-   * bigger than the die each way). A quote can change it. RL One only.
-   */
+  /** Trim round the whole die on each side, inches. A quote can change it. */
   readonly dieTrim: number;
-  /** Air cells: inches from the box wall to the extra piece. A quote can change it. RL One only. */
+  /** Inches from the box wall to the extra piece. A quote can change it. */
   readonly airCell: number;
   /** Default corrugated stock sheet, inches. */
   readonly stock: { readonly w: number; readonly l: number };
-  /** Chipboard roll stock widths, inches. */
   readonly rollWidths: ReadonlyArray<number>;
-  /** Longest sheet the roll is sheeted to, inches. */
   readonly maxSheetL: number;
   /** Hand stripping $ per piece per difficulty level. */
   readonly stripPerPc: number;
   /** Manual assembly $/hr (labour hours and the route's speed). */
   readonly manualHourly: number;
-  /** Production charge per run, $. */
   readonly productionCharge: number;
   /** Partitions in the "<5,000 sq ft" column. */
   readonly smallQty: number;
-  /** Default gross profit, %. */
   readonly gpPct: number;
   /** mm → inches. */
   readonly metricFactor: number;
   /** 40pt chipboard $/MSF by total sq ft bracket (<5,000 · 5,000 · 10,000 · 25,000 · 50,000). */
   readonly chip: { readonly label: string; readonly prices: ReadonlyArray<number> };
-  /**
-   * Chipboard is bought off the roll by weight, per ton (rl-erp round 22): pounds per MSF, $ per
-   * ton and pounds in a ton. Only for ordering the rolls; quotes price by `chip`'s $/MSF.
-   */
+  /** Only for ordering the rolls, bought by weight; quotes price by `chip`'s $/MSF. */
   readonly chipRoll: {
     readonly lbPerMSF: number;
     readonly perTon: number;
     readonly tonLbs: number;
   };
   readonly cells: ReadonlyArray<PartitionCell>;
-  /** Default sq ft brackets and quantities. */
   readonly columns: ReadonlyArray<number>;
   readonly qtyColumns: ReadonlyArray<number>;
   /**
-   * Thickness for the cell size, inches: 40pt = 1/16" (owner), corrugated = the boxes' flute
-   * calipers (read from the boxes rate table's `allow` when it has one).
+   * Thickness for the cell size, inches; the boxes rates' `allow` wins for corrugated once saved.
    */
   readonly cal: Readonly<Record<string, number>>;
-  /** RL One machines for the hand steps (rl-erp wc_assembly / wc_stripping). */
+  /** The hand steps' machines on a won quote's route. */
   readonly manualMachineCode: string | null;
   readonly stripMachineCode: string | null;
-  /**
-   * Partitions in a bundle when a quote leaves it blank: a multiple of 5 (Trello card 56, RL
-   * One only). The pallet, stack height and truck are the box quotes' (boxes rates).
-   */
+  /** When a quote leaves it blank: a multiple of 5. */
   readonly bundleQty: number;
   /**
-   * Board thicknesses a piece adds to a collapsed assembled partition (RL One only): it is
-   * (long + short pieces) × this × the board caliper thick. 1 = the pieces lie flat on one another.
+   * Board thicknesses a piece adds to a collapsed partition: 1 = the pieces lie flat on one
+   * another.
    */
   readonly collapsedBoardsPerPiece: number;
 }
@@ -132,7 +109,7 @@ export const PARTITION_DEFAULT_CELL: PartitionCell = {
   manual: 0.1,
 };
 
-/** rl-erp CELLS: names and piece counts are the table's; the assembly $ are placeholders. */
+/** The assembly $ are placeholders. */
 const CELLS: ReadonlyArray<PartitionCell> = [
   { name: "4 cell", long: 1, short: 1, manual: 0.05 },
   { name: "6 cell", long: 1, short: 2, manual: 0.05 },
@@ -152,7 +129,6 @@ const CELLS: ReadonlyArray<PartitionCell> = [
   { name: "PAD", long: 0.5, short: 0.5, manual: 0, pad: true },
 ];
 
-/** Sq ft brackets of the chipboard row. */
 export const PARTITION_CHIP_BRACKETS: ReadonlyArray<string> = [
   "<5,000",
   "5,000",
@@ -221,7 +197,7 @@ export const defaultPartitionRates = (): PartitionRates => ({
   gpPct: 40,
   metricFactor: 0.03937,
   chip: { label: "40pt chipboard", prices: [100, 90, 80, 75, 70] },
-  // A ton is 2,000 lb (a unit, not a rate); the weight and price are placeholders.
+  // A ton is 2,000 lb (a unit, not a rate).
   chipRoll: { lbPerMSF: 100, perTon: 800, tonLbs: 2000 },
   cells: CELLS,
   columns: [5000, 10000, 25000, 50000],
@@ -229,12 +205,12 @@ export const defaultPartitionRates = (): PartitionRates => ({
   cal: { chip: 0.0625, E: 0.0625, F: 0.03125, B: 0.125, C: 0.15625, EB: 0.1875, BC: 0.25 },
   manualMachineCode: null,
   stripMachineCode: null,
-  // Trello card 56: bundles of 5, 10, 15, 20 or 25; RL usually bundles 15.
+  // RL usually bundles 15.
   bundleQty: 15,
   collapsedBoardsPerPiece: 1,
 });
 
-/** The saved table merged over the defaults (rl-erp `rates()`: an empty cell list keeps the defaults). */
+/** An empty saved cell list keeps the defaults. */
 export const partitionRates = (ctx: QuotingContext): PartitionRates => {
   const d = defaultPartitionRates();
   const R = mergeRates(d, ctx.savedRates("partition"));

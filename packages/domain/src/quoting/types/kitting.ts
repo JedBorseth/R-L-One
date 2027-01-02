@@ -27,18 +27,15 @@ import type {
 import { div, gpFraction, isRecord, recordOf, wholeQuantities } from "./shared.ts";
 
 /**
- * Kitted (rl-erp `legacy/js/templates/laminate.js`, type 'kitting', CONTRACT-10 round 19), and
- * what goes in the kit, which rl-erp left out: each item or bought-in part at how many a kit takes
- * × what one costs at the quantity the kits need. Any number of labour lines (task, people, $/hr each, set-up
- * minutes), each by kits per hour (crew), labour minutes per kit, or fixed hours per person;
- * other costs per kit or per job; price = cost ÷ (1 − margin). Quantity columns only.
+ * Kitted (rl-erp `legacy/js/templates/laminate.js`, which left the parts out): what goes in the kit at
+ * how many a kit takes × what one costs at the quantity needed, labour lines and other costs;
+ * price = cost ÷ (1 − margin). Quantity columns only.
  *
  * One labour line for q kits (person-hours × $/hr each):
  *   set-up   = set-up min ÷ 60 × people            (the whole crew sets up)
  *   kits/hr  = q ÷ kits per hour × people
  *   min/kit  = q × minutes per kit ÷ 60            (labour minutes; people only shorten the time)
  *   hours    = hours × people                      (per person, whatever the quantity)
- * The selling price per kit is rounded like every quote's unit price (3 dp).
  */
 
 type KittingBasis = "perHr" | "minPer" | "hours";
@@ -48,7 +45,6 @@ export interface KittingLine {
   readonly id: string;
   readonly task: string;
   readonly people: number;
-  /** CAD per hour, each person. */
   readonly rate: number;
   /** The rate table's $/hr when the line was added: a `rate` that differs was typed. */
   readonly setupRate?: number;
@@ -74,20 +70,19 @@ export interface KittingCost {
 export interface KittingPart {
   readonly id: string;
   readonly kind: "item" | "part" | "quote";
-  /** The item's number; "" until one is picked, and for a bought-in part. */
+  /** "" until one is picked, and for a bought-in part. */
   readonly itemNo: string;
-  /** The bought-in part; 0 until one is picked, and for an item. */
+  /** 0 until one is picked, and for an item. */
   readonly partId: number;
-  /** The quote it is priced on, for a part that is no item yet; left out for the others. */
+  /** For a part that is no item yet. */
   readonly quoteNo?: number;
-  /** What it is, for the costing rows and the customer's requirements. */
   readonly name: string;
   readonly per: number;
   /** What one costs, typed; null takes `costs`. */
   readonly cost: number | null;
-  /** What one costs when so many kits are made, typed for each; takes the place of `cost`. */
+  /** Typed for each number of kits; takes the place of `cost`. */
   readonly costAt?: ReadonlyArray<{ readonly kits: number; readonly cost: number }>;
-  /** What one costs at each quantity, as RL One had it when the part was picked. */
+  /** As RL One had it when the part was picked. */
   readonly costs: ReadonlyArray<{ readonly qty: number; readonly cost: number }>;
 }
 
@@ -104,16 +99,13 @@ export interface KittingInputs extends BaseInputs {
 }
 
 export interface KittingRates {
-  /** New labour lines start at this $/hr each. */
   readonly ratePerPerson: number;
   readonly marginPct: number;
-  /** Quantities a new quote starts with. */
   readonly columns: ReadonlyArray<number>;
-  /** RL One addition: the machine (work centre) a won quote's kitting steps land on. */
   readonly machineCode: string | null;
 }
 
-/** PLACEHOLDER rates (made-up round numbers) until the owner enters the real ones. */
+/** PLACEHOLDER rates. */
 export const KITTING_DEFAULT_RATES: KittingRates = {
   ratePerPerson: 30,
   marginPct: 30,
@@ -130,7 +122,6 @@ export const KITTING_BASES: ReadonlyArray<{
   { value: "hours", label: "Fixed hours" },
 ];
 
-/** The next free id with a prefix ("k1", "k2" ...), deterministic. */
 const nextKittingId = (prefix: string, taken: ReadonlyArray<{ readonly id: string }>) => {
   const used = new Set(taken.map((x) => x.id));
   let i = taken.length + 1;
@@ -175,7 +166,7 @@ export const newKittingPart = (
   costs: [],
 });
 
-/** Whether a row names something yet; one that doesn't costs nothing and is not converted. */
+/** A row that names nothing yet costs nothing and is not converted. */
 export const isPickedPart = (p: KittingPart) =>
   p.kind === "item"
     ? p.itemNo.trim() !== ""
@@ -191,10 +182,8 @@ const partName = (p: KittingPart) =>
       : p.name || "Bought-in part";
 
 /**
- * What one of a part costs when `kits` are made: the cost typed (for that many kits, when each
- * quantity has its own), else the item's or the part's quote's at the quantity they need, which
- * is its break at or below that (a smaller run than any takes the smallest break). Null when
- * nothing says.
+ * The cost typed, else the item's or the part's quote's break at or below the quantity the kits
+ * need (a smaller run than any takes the smallest). Null when nothing says.
  */
 export const kittingPartCost = (p: KittingPart, kits: number): number | null => {
   if (p.costAt !== undefined) return atOrBelow(p.costAt, (c) => c.kits, kits)?.cost ?? null;
@@ -202,7 +191,6 @@ export const kittingPartCost = (p: KittingPart, kits: number): number | null => 
   return atOrBelow(p.costs, (c) => c.qty, kits * p.per)?.cost ?? null;
 };
 
-/** The entry at the largest quantity that is not over `quantity`, else the smallest one. */
 const atOrBelow = <T>(
   list: ReadonlyArray<T>,
   of: (x: T) => number,
@@ -212,7 +200,6 @@ const atOrBelow = <T>(
   return sorted.filter((x) => of(x) <= quantity).at(-1) ?? sorted[0];
 };
 
-/** The part costs a kit's quantities can't be trusted at, for the warnings. */
 const costDoubts = (parts: ReadonlyArray<KittingPart>, quantities: ReadonlyArray<number>) =>
   parts.flatMap((p) => {
     if (p.costAt !== undefined) return [];
@@ -238,7 +225,6 @@ const costDoubts = (parts: ReadonlyArray<KittingPart>, quantities: ReadonlyArray
 
 const unitText = (v: number) => roundUnitPrice(v).toFixed(3);
 
-/** One labour line for q kits: cost, person-hours and elapsed hours. */
 export const kittingLineCost = (l: KittingLine, q: number) => {
   const ppl = Math.max(0, l.people);
   const setupH = l.setupMin / 60;
@@ -254,7 +240,6 @@ const money = (v: number) => `$${v.toFixed(2)}`;
 const str = (v: unknown, d = "") =>
   typeof v === "string" ? v : typeof v === "number" ? String(v) : d;
 
-/** One row of the kit's cost: a part, a labour line or another cost. */
 interface KitRow {
   readonly key: string;
   readonly label: string;
@@ -379,7 +364,6 @@ const describe = (I: KittingInputs): QuoteDescription => ({
   title: I.desc ? `Kitting: ${I.desc}` : "Kitting",
   dims: null,
   dimsAre: null,
-  // Kits with parts say what is in one, whether or not anybody wrote it out again.
   lines: [
     I.desc
       ? `Kitting: ${I.desc}`
@@ -454,7 +438,7 @@ const defaults = (ctx: QuotingContext): KittingInputs => {
   };
 };
 
-/** Every line's $/hr brought up to the rate table's, but for those typed (`copied-rates.ts`). */
+/** But for those typed (`copied-rates.ts`). */
 const atTodaysRates = (I: KittingInputs, ctx: QuotingContext): KittingInputs => {
   const today = kittingRates(ctx).ratePerPerson;
   return {
@@ -467,7 +451,7 @@ const atTodaysRates = (I: KittingInputs, ctx: QuotingContext): KittingInputs => 
   };
 };
 
-/** A stored list's records; one with no id, or an id an earlier one has, is given the next. */
+/** One with no id, or an id an earlier one has, is given the next. */
 const readList = <T>(
   raw: unknown,
   prefix: string,
@@ -496,7 +480,7 @@ const readLine = (o: Readonly<Record<string, unknown>>, rate: number) => ({
   setupMin: num(o.setupMin),
 });
 
-/** What one costs at each quantity, whose field is `key`; rows that don't say both are dropped. */
+/** Rows that don't say both are dropped. */
 const readCosts = <K extends string>(raw: unknown, key: K) =>
   (Array.isArray(raw) ? raw : [])
     .map(recordOf)

@@ -27,7 +27,6 @@ export const readKeys = <V, K extends string>(
   read: (v: unknown, fallback: V) => V,
 ) => Object.fromEntries(keys.map((key) => [key, read(raw[key], defaults[key])])) as Record<K, V>;
 
-/** A stored board's upgrades. */
 export const readUpgrades = (v: unknown): Record<string, boolean | string> =>
   Object.fromEntries(
     Object.entries(recordOf(v)).filter(

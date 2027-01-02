@@ -5,17 +5,16 @@ import { DIE_CUTTER_LABELS } from "./boxes/geometry.ts";
 import type { DieCutter } from "./boxes/inputs.ts";
 
 /**
- * Whether the sheet a die cut quote asks for goes through its die cutter: the sheet limits typed
- * on Setup › Machines for the machine its rate row names (docs/quoting.md, "Die cut sheets and the
- * machine"). A warning, never a refusal. A machine with no limits is said to have none, so nobody
- * takes silence for a sheet that fits.
+ * Whether what a quote asks for goes through its machines, by the sheet limits on Setup › Machines
+ * (docs/quoting.md, "Die cut sheets and the machine"). A warning, never a refusal. A machine with
+ * no limits is said to have none, so nobody takes silence for a sheet that fits.
  */
 
 const misfitsText = (misfits: ReadonlyArray<SheetMisfit>) => misfits.map(misfitText).join(", and ");
 const misfitText = (m: SheetMisfit) =>
   `${m.limit === "max" ? "over" : "under"} the ${inchesText(m.limit16ths / 16)} in ${m.limit === "max" ? "most" : "least"} it takes in ${m.dimension}`;
 
-/** A machine a box quote runs on: what staff call it, and the RL One machine its rate row names. */
+/** What staff call it, and the RL One machine its rate row names. */
 interface FitMachine {
   readonly label: string;
   readonly code: string | null;
@@ -41,14 +40,9 @@ const limitsOf = (m: ReturnType<typeof machineOf>): Limits | null => {
 const misfits = (limits: Limits, w: number, l: number) =>
   sheetMisfits(limits, { width16ths: Math.round(w * 16), length16ths: Math.round(l * 16) });
 
-/** What the price panel calls the line that says whether the blank fits. */
 export const FITS_MACHINES = "Fits the machines";
 
-/**
- * Whether a box's blank goes through the machines ticked on its quote, by the same limits as a die
- * cut sheet's. A machine with none is named, and so is a quote with no machine: a box is never
- * priced as if somebody had checked that it can be made. The blank may be fed either way round.
- */
+/** A box quote with no machine is named too. The blank may be fed either way round. */
 export const withBlankFit = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
   machinesOf: (inputs: I, ctx: QuotingContext) => ReadonlyArray<FitMachine>,
@@ -90,9 +84,7 @@ export const withBlankFit = <I extends BaseInputs>(
 
 export const withCutterFit = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
-  /** The cutter the inputs are die cut on; null when they are not die cut. */
   cutterOf: (inputs: I) => DieCutter | null,
-  /** The RL One machine code each cutter's rate row names. */
   codeOf: (cutter: DieCutter, ctx: QuotingContext) => string | null | undefined,
 ): QuoteEngine<I> => ({
   ...engine,

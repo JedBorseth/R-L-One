@@ -70,36 +70,29 @@ import { BOX_CENTRE, noCentreRate, withEveryMachine } from "./custom-centres.ts"
 import { flagIf, isRecord, numOrNull, readUpgrades, recordOf } from "./shared.ts";
 
 /**
- * Custom (free-form) quote: rl-erp's round-1 costing engine (`legacy/js/calc.js`) and the custom
- * quote editor in `legacy/js/modules/quotes.js` (docs/CONTRACT.md). Inputs and rate rows keep
- * rl-erp's field names (`board[]`, `ops[]`, `extras[]`, `tooling[]`, `freight`, `wastePct`,
- * `marginPct`, `overheadPct`; work centres `ratePerHr`, `crew`, `defaultSetupMin`, ...).
+ * Custom (free-form) quote: rl-erp's costing engine (`legacy/js/calc.js`) and custom quote editor
+ * (docs/CONTRACT.md). Inputs and rate rows keep rl-erp's field names.
  *
- * Costing model (CAD), per quantity column:
- *  Board     each line: sheets = ⌈qty × piecesPerUnit ÷ outs × (1 + waste %)⌉.
- *            Cost per sheet, first match wins:
- *              1. `costPerSheet` typed on the line;
- *              2. the line's board (`BoardSpec`): `msfOverride` if typed, else the price books
- *                 (`ctx.board.resolve`, the line's own MSF picks the tier) × the sheet's sq ft ÷ 1000.
- *                 This replaces rl-erp's stocked sheet item scaled by area: the books price per MSF,
- *                 so any sheet size is priced at its grade's $/MSF. A book's per-order set-up charge
- *                 is added to the line once per order, as on the box types.
- *  Labour    Σ ops (setupMin ÷ 60 + units ÷ runPerHr) × the work centre's ratePerHr. The rate is
- *            burdened for the centre's standard crew; an op's `crew` scales it by crew ÷ standard crew.
- *            Units are sheets (all board lines, or the line `boardIdx`) or finished units.
- *  Overhead  overheadPct (the quote's, else settings.overheadPct) × labour.
- *  Extras    per unit × qty or per job; `markup` true → in the margin base, false → passed through at cost.
- *  Tooling   separate → its own one-time charge (not in cost or price); amortize → in the price at cost;
- *            absorb → in the cost only (lowers the real margin).
- *  Freight   separate → its own charge; include → in the price at cost.
- *  Price     (board + labour + overhead + marked-up extras) ÷ (1 − margin) + pass-throughs; the unit
- *            price is rounded (3 dp); the minimum order charge (rate table)
- *            lifts the total. Margin shown is the real margin: (price − total cost) ÷ price.
+ * Per quantity column, CAD:
+ *   Board     each line: sheets = ⌈qty × piecesPerUnit ÷ outs × (1 + waste %)⌉.
+ *             Cost per sheet: `costPerSheet` typed on the line, else `msfOverride`, else the price
+ *             books (the line's own MSF picks the tier) × the sheet's sq ft ÷ 1000. A book's
+ *             per-order set-up charge is added to the line once.
+ *   Labour    Σ ops (setupMin ÷ 60 + units ÷ runPerHr) × the work centre's ratePerHr, which is
+ *             burdened for its standard crew; an op's `crew` scales it. Units are sheets (all
+ *             board lines, or the line `boardIdx`) or finished units.
+ *   Overhead  overheadPct (the quote's, else settings.overheadPct) × labour.
+ *   Extras    per unit × qty or per job; `markup` true → in the margin base, false → at cost.
+ *   Tooling   separate → its own one-time charge; amortize → in the price at cost; absorb → in the
+ *             cost only (lowers the real margin).
+ *   Freight   separate → its own charge; include → in the price at cost.
+ *   Price     (board + labour + overhead + marked-up extras) ÷ (1 − margin) + pass-throughs, the
+ *             unit price rounded (3 dp); the minimum order charge lifts the total. Margin shown is
+ *             the real one: (price − total cost) ÷ price.
  */
 
-/** One sheet the job is cut from (rl-erp `quote.board[]`). */
+/** One sheet the job is cut from. */
 export interface CustomBoardLine {
-  /** What it is for: "Box", "Insert", "Header / riser". */
   readonly desc: string;
   /** Inches, the sheet as ordered. */
   readonly sheetW: number;
@@ -108,32 +101,30 @@ export interface CustomBoardLine {
   readonly outs: number;
   /** Pieces of this sheet in one finished unit. */
   readonly piecesPerUnit: number;
-  /** CAD per sheet typed on the quote; null = price from the board. */
+  /** CAD, typed; null = priced from the board. */
   readonly costPerSheet: number | null;
-  /** The board, priced from the books (rl-erp's stocked sheet item); null = typed $/sheet only. */
+  /** Null = typed $/sheet only. */
   readonly board: BoardSpec | null;
-  /** CAD per MSF typed instead of the books (or when the books cannot price the board). */
+  /** CAD per MSF, typed instead of the books. */
   readonly msfOverride: number | null;
   /** The sheet was chosen from stock; absent once its size is typed. */
   readonly stock?: true;
   /**
-   * The die the quote's blank is cut with: its number out, finished size and trim, which set the
-   * line's outs and, unless it is a stock sheet, its sheet size. The first line of a die-cut quote
-   * only; left out when the sheet and outs are typed.
+   * The die the blank is cut with, which sets the line's outs and, unless it is a stock sheet, its
+   * sheet size. The first line of a die-cut quote only.
    */
   readonly dieSheet?: DieSheet;
 }
 
-/** One step of the job (rl-erp `quote.ops[]`). */
+/** One step of the job. */
 export interface CustomOp {
   /** Key of a work centre in the rate table, or of another machine (`custom-centres.ts`). */
   readonly workcenterId: string;
   readonly desc: string;
   readonly setupMin: number;
-  /** Units (see `basis`) per hour. */
   readonly runPerHr: number;
   readonly basis: "sheets" | "units";
-  /** Sheets basis only: count one board line (index) instead of all of them. */
+  /** Sheets basis: count this board line instead of all of them. */
   readonly boardIdx: number | null;
   /** People on it when not the work centre's standard crew; null = standard. */
   readonly crew: number | null;
@@ -161,17 +152,15 @@ export interface CustomTooling {
 export interface CustomInputs extends BaseInputs {
   /** RSC, HSC, FOL, Tray, Die-cut, Pad, Partition, Display, Insert, Custom. */
   readonly style: string;
-  /** Inside dimensions, inches (0 = not given). */
   readonly dims: { readonly L: number; readonly W: number; readonly D: number };
-  /** The blank chosen with "Suggest blank", inches. */
+  /** Inches. */
   readonly blank: { readonly w: number; readonly l: number } | null;
-  /** Said on the customer's copy and the item; its cost is in the operations, extras and tooling. */
+  /** Only said: its cost is in the operations, extras and tooling. */
   readonly print?: JobPrint;
-  /** The number of the cutting die it runs on, new or existing. */
   readonly dieRef?: string;
   /**
-   * Hand holes only recorded for the item, on a quote saved when cutting them was one of the
-   * operations. Ticked now, they are priced as on every type (`rateExtras`).
+   * Only recorded, on a quote saved when cutting them was one of the operations; ticked now, they
+   * are priced (`rateExtras`).
    */
   readonly handHoles?: true;
   readonly board: ReadonlyArray<CustomBoardLine>;
@@ -187,36 +176,28 @@ export interface CustomInputs extends BaseInputs {
   readonly overheadPct: number | null;
 }
 
-/** A costing centre (rl-erp `workcenters`). */
 export interface CustomWorkCentre {
   readonly key: string;
   readonly name: string;
   readonly kind: "machine" | "manual" | "outside";
   /** Burdened labour + machine CAD per hour, for the standard crew. */
   readonly ratePerHr: number;
-  /** Standard crew the rate is for. */
   readonly crew: number;
   readonly defaultSetupMin: number;
   readonly defaultRunPerHr: number;
   /** What it counts: sheets → new ops count sheets. */
   readonly unitLabel: "sheets" | "pcs" | "boxes";
   readonly active: boolean;
-  /** RL One machine a won quote's route step lands on. */
   readonly machineCode: string | null;
-  /**
-   * The outside process a supplier does this work with (`kind` "outside"): a won quote's step
-   * is then outwork, on the machine named above. Null when none is set.
-   */
+  /** `kind` "outside": the won quote's step is outwork with this process, on the machine above. */
   readonly outsideProcessCode?: string | null;
 }
 
 export interface CustomRates {
   readonly defaultMarginPct: number;
-  /** Board waste %, added to sheets. */
   readonly defaultWastePct: number;
   /** CAD; a quote's total is never under it (0 = none). */
   readonly minOrderCharge: number;
-  /** Quantity breaks a new quote starts with. */
   readonly columns: ReadonlyArray<number>;
   readonly workcenters: ReadonlyArray<CustomWorkCentre>;
 }
@@ -243,10 +224,7 @@ const wc = (
   machineCode: null,
 });
 
-/**
- * PLACEHOLDER rates: made-up round numbers so a new quote prices. The owner's real work-centre
- * rates are entered on the Quoting rates screen (or imported from rl-erp, keys match).
- */
+/** PLACEHOLDER rates, made up so a new quote prices. Keys match rl-erp's. */
 export const CUSTOM_DEFAULT_RATES: CustomRates = {
   defaultMarginPct: 25,
   defaultWastePct: 5,
@@ -300,7 +278,6 @@ export const CUSTOM_QUICK_OPS: ReadonlyArray<readonly [string, string]> = [
   ["wc_pack", "Bundle & pallet"],
 ];
 
-/** Typical routings to start from: [what, its quick steps]. */
 const STARTERS: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = [
   ["RSC on folder-gluer", ["wc_ffg", "wc_pack"]],
   ["Die-cut box", ["wc_flatbed", "wc_glue", "wc_pack"]],
@@ -326,7 +303,6 @@ export const newCustomBoardLine = (desc = ""): CustomBoardLine => ({
 const centreOf = (rates: CustomRates, key: string): CustomWorkCentre | undefined =>
   rates.workcenters.find((w) => w.key === key);
 
-/** A new op on a work centre, with its default set-up, speed and counting basis. */
 export const newCustomOp = (rates: CustomRates, workcenterId: string, desc?: string): CustomOp => {
   const w = centreOf(rates, workcenterId);
   return {
@@ -342,8 +318,7 @@ export const newCustomOp = (rates: CustomRates, workcenterId: string, desc?: str
 
 /**
  * What does a ready-made step's work once its own work centre is switched off: the Boxes rates'
- * machines (RL prints and glues on two), or the machine in Setup named for it. A step nothing does
- * any more has none.
+ * machines, or the machine in Setup named for it.
  */
 const STAND_INS: Readonly<
   Record<string, ReadonlyArray<{ readonly at: string | RegExp; readonly label?: string }>>
@@ -359,8 +334,8 @@ const STAND_INS: Readonly<
 };
 
 /**
- * A ready-made step on work centres that are switched on, so it does not start on one nobody uses
- * and leave converting to ask for its machine. Empty when nothing does that work any more.
+ * Only on work centres switched on, so converting never asks for a machine nobody uses. Empty when
+ * nothing does that work any more.
  */
 export const readyMadeSteps = (
   rates: CustomRates,
@@ -376,7 +351,7 @@ export const readyMadeSteps = (
   return found.every((op) => op !== null) ? found : [];
 };
 
-/** The typical routings that can be made on work centres switched on: the first step at least. */
+/** Those whose first step, at least, can be made on a work centre switched on. */
 export const readyMadeRoutings = (
   rates: CustomRates,
 ): ReadonlyArray<{ readonly label: string; readonly ops: ReadonlyArray<CustomOp> }> =>
@@ -400,16 +375,13 @@ const FLUTE_ALLOW: Readonly<Record<string, number>> = {
   BC: 0.3125,
   CB: 0.3125,
 };
-/** Whether a blank suggestion has the flute's own allowance (else it takes C's). */
+/** Else a blank suggestion takes C's allowance. */
 export const customFluteListed = (flute: string): boolean =>
   FLUTE_ALLOW[flute.toUpperCase()] !== undefined;
 const GLUE_FLAP = 1.375;
 export const CUSTOM_BLANK_STYLES: ReadonlyArray<string> = ["RSC", "HSC", "FOL", "Tray"];
 
-/**
- * Suggested blank {w, l} (to the next 1/16") from inside dims for RSC / HSC / FOL / Tray;
- * null for other styles (draw them in ArtiosCAD). l runs around the box, w flap to flap.
- */
+/** To the next 1/16"; l runs around the box, w flap to flap. Null for other styles. */
 export const customSuggestBlank = (
   style: string,
   dims: { readonly L: number; readonly W: number; readonly D: number },
@@ -431,7 +403,7 @@ export const customSuggestBlank = (
   return size ? { w: ceil16(size[0]), l: ceil16(size[1]) } : null;
 };
 
-/** Blanks that fit on a sheet, either way round (simple grid). */
+/** Either way round, in a simple grid. */
 export const customOutsOnSheet = (
   blank: { readonly w: number; readonly l: number } | null,
   sheetW: number,
@@ -470,7 +442,6 @@ export const customDieCut = (I: Pick<CustomInputs, "style" | "dieRef">): boolean
 
 type DieInputs = Pick<CustomInputs, "style" | "dieRef" | "blank" | "board">;
 
-/** The die the first line is cut with, on its sheet; null when it has none. */
 export const customDieLayout = (I: DieInputs): DieSheetLayout | null => {
   const line = I.board[0];
   if (!line?.dieSheet || !I.blank || !customDieCut(I)) return null;
@@ -478,7 +449,6 @@ export const customDieLayout = (I: DieInputs): DieSheetLayout | null => {
   return line.stock ? dieOnSheet(lay, line.sheetW, line.sheetL) : lay;
 };
 
-/** The first line's sheet and outs, as its die sets them. */
 export const withCustomDie = <I extends DieInputs>(I: I): I => {
   const lay = customDieLayout(I);
   const [line, ...rest] = I.board;
@@ -561,7 +531,6 @@ const sqftOf = (ln: CustomBoardLine) => (num(ln.sheetW) * num(ln.sheetL)) / 144;
 const hasSize = (ln: CustomBoardLine) => ln.sheetW > 0 && ln.sheetL > 0;
 const outsOf = (ln: CustomBoardLine) => (ln.outs > 0 ? ln.outs : 1);
 
-/** Sheets for `qty` units: ⌈qty × pieces ÷ outs × (1 + waste %)⌉. */
 const sheetsFor = (ln: CustomBoardLine, qty: number, wastePct: number): number =>
   qty > 0 && ln.piecesPerUnit > 0
     ? Math.ceil(((qty * ln.piecesPerUnit) / outsOf(ln)) * (1 + wastePct / 100) - 1e-9)
@@ -570,14 +539,13 @@ const sheetsFor = (ln: CustomBoardLine, qty: number, wastePct: number): number =
 interface LineCost {
   readonly costPerSheet: number;
   readonly source: CustomCostSource;
-  /** CAD per MSF used (book or typed), when priced by area. */
+  /** When priced by area. */
   readonly perMSF: number | null;
-  /** Per-order board set-up, CAD (price books only). */
+  /** Per order, CAD. */
   readonly setup: number;
   readonly resolution: BoardResolution | null;
 }
 
-/** Cost per sheet (CAD) of one board line for an order of `msf` of it. */
 const lineSheetCost = (line: CustomBoardLine, ctx: QuotingContext, msf: number): LineCost => {
   const unpriced = {
     costPerSheet: 0,
@@ -629,7 +597,6 @@ const effective = (I: CustomInputs, R: CustomRates, ctx: QuotingContext) => ({
   overheadPct: Math.max(0, I.overheadPct ?? ctx.settings.overheadPct),
 });
 
-/** One quantity break (calc.js `quoteOne`). */
 const customBreak = (I: CustomInputs, R: CustomRates, ctx: QuotingContext, qtyIn: number) => {
   const qty = num(qtyIn);
   const eff = effective(I, R, ctx);
@@ -704,7 +671,6 @@ const customBreak = (I: CustomInputs, R: CustomRates, ctx: QuotingContext, qtyIn
   return {
     qty,
     gpPct,
-    /** The rows' values (`ROWS`). */
     figures: {
       sheets,
       sqft: r2(sqft),
@@ -761,7 +727,6 @@ const ROWS: ReadonlyArray<CalcRow> = [
   { key: "separate", label: "Billed separately", fmt: "money" },
 ];
 
-/** The rows, with the insert charge under the board when a line has one. */
 const rowsOf = (columns: ReadonlyArray<CalcColumn>): ReadonlyArray<CalcRow> =>
   columns.some((c) => c.values.insertCharge)
     ? ROWS.flatMap((r) =>
@@ -773,14 +738,10 @@ const rowsOf = (columns: ReadonlyArray<CalcColumn>): ReadonlyArray<CalcRow> =>
 
 const lineName = (ln: CustomBoardLine, i: number) => ln.desc || `Board line ${i + 1}`;
 const sheetSizeText = (ln: CustomBoardLine) => dimsText(ln.sheetW, ln.sheetL);
-/** Why the books gave a line's board no price. */
 const noPriceReason = (res: BoardResolution | null | undefined, fallback: string) =>
   res?.ok ? "the price book gives $0/MSF" : (res?.reason ?? fallback);
 
-/**
- * A break whose board line has no cost (no book prices it, no $/MSF or $/sheet typed, or no
- * sheet size to price by area) is unpriced (`CalcColumn.unpriced`).
- */
+/** A break with a board line that has no cost is unpriced (`CalcColumn.unpriced`). */
 const unpricedOf = (I: CustomInputs, b: CustomBreak): { readonly unpriced?: string } => {
   if (!(b.qty > 0)) return {};
   for (const [i, ln] of I.board.entries()) {
@@ -827,7 +788,7 @@ const orderSheetsFor = (
     ];
   });
 
-/** Column values: the rows, plus per-line / per-op details the form shows as live hints. */
+/** The rows, plus what the form shows as live hints. */
 const columnValues = (b: CustomBreak): Record<string, number | string | null> => {
   const v: Record<string, number | string | null> = { ...b.figures };
   b.lines.forEach((l, i) => {
@@ -1001,7 +962,6 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
 const dimsOf = (I: CustomInputs) =>
   I.dims.L > 0 && I.dims.W > 0 ? { length: I.dims.L, width: I.dims.W, depth: I.dims.D } : null;
 
-/** "12 × 10 × 8", less a size not given. */
 const insideText = ({ dims: { L, W, D } }: CustomInputs) =>
   dimsText(...[L, W, D].filter((x) => x > 0));
 
@@ -1058,7 +1018,7 @@ const saysDie = (I: CustomInputs): boolean =>
       (t.cost > 0 || t.toConfirm === true || isFreeTooling(t.status)),
   );
 
-/** A new die is quoted, in the tooling lines or billed once: the number is then that die's. */
+/** A new die is charged, so the number is that die's. */
 const chargesDie = (I: CustomInputs): boolean =>
   [
     ...I.tooling.map((t) => ({ ...t, label: t.desc, amount: t.cost })),
@@ -1070,7 +1030,7 @@ const chargesDie = (I: CustomInputs): boolean =>
       (t.toConfirm === true || t.amount > 0),
   );
 
-/** Each blank's share of a line's sheet, for a line with no blank typed: strips across its length. */
+/** For a line with no blank typed: strips across its length. */
 const sheetShare = (ln: CustomBoardLine) => {
   const outs = Math.round(outsOf(ln));
   return {
@@ -1079,7 +1039,6 @@ const sheetShare = (ln: CustomBoardLine) => {
     layout: { across: 1, along: outs, turned: false },
   };
 };
-/** The stock sheet a line is cut from, which its job takes from stock. */
 const lineStockSheet = (ln: CustomBoardLine | undefined) =>
   ln?.stock || ln?.board?.custom?.stockPartNo ? { stockSheet: { w: ln.sheetW, l: ln.sheetL } } : {};
 const SHARE_NOTE = "Blank worked out from the sheet and its number out: check it on the item";
@@ -1140,10 +1099,9 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
   const share = !I.blank && first && hasSize(first) ? sheetShare(first) : null;
   const d = describe(I, ctx);
   const orderSheets = orderSheetsFor(I, b, ctx, eff.wastePct);
-  // Several board lines (a box and its insert), or one line of several pieces a unit: each line
-  // is an item of its own and the unit a kit of them (docs/quoting.md, "Pieces"), so the job
-  // counts every piece. A sheet-basis step that names a line cuts that line;
-  // one that counts every line runs on each; a unit-basis step is the unit's own (assembly).
+  // Several board lines, or several pieces a unit: each line is an item and the unit a kit of them
+  // (docs/quoting.md, "Pieces"). A sheet-basis step cuts the line it names, or every line; a
+  // unit-basis step is the unit's own.
   const made = I.board
     .map((ln, i) => ({ ln, i }))
     .filter(({ ln }) => hasSize(ln) && ln.piecesPerUnit > 0);
@@ -1216,13 +1174,12 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
   };
 };
 
-/** The custom rate table in use: saved values merged over the placeholders. */
 export const customRates = (ctx: QuotingContext): CustomRates =>
   mergeRates(CUSTOM_DEFAULT_RATES, ctx.savedRates("custom"));
 
 /**
- * The table a quote's operations pick from and are priced on: the custom rate table and every
- * other machine RL has (`withEveryMachine`). The rates screen edits `customRates` alone.
+ * What a quote is priced on: the custom table and every other machine RL has. The rates screen
+ * edits `customRates` alone.
  */
 export const customRatesInUse = (ctx: QuotingContext): CustomRates =>
   withEveryMachine(customRates(ctx), ctx);

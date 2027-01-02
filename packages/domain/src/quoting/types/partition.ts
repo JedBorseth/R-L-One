@@ -112,15 +112,11 @@ export * from "./partition/rates.ts";
 export * from "./partition/sets.ts";
 
 /**
- * Partitions (rl-erp legacy/js/templates/partition.js, PARTITIONS COSTING in partition.xlsm,
- * rounds 17, 18 and 20 of rl-erp's docs/CONTRACT-10.md).
+ * Partitions (rl-erp legacy/js/templates/partition.js).
  *
  *   pieces           long pieces H × L and short pieces H × W from the cell count (a pad is one W × L piece)
- *   layout           whole partitions on one sheet (`partition/sets.ts`), or each piece on its own sheet:
- *                    chipboard: across a roll width (least trim), sheet length = whole pieces ≤ maxSheetL;
- *                    corrugated: on a stock sheet, or a custom no-trim sheet; or sheets typed by hand ('manual')
- *   sq ft / partition = Σ pieces × sheet area ÷ number up × (1 + waste)   (sets: sheet area ÷ sets × (1 + waste);
- *                    manual: piece area × (1 + waste))
+ *   sq ft / partition = Σ pieces × sheet area ÷ number up × (1 + waste)
+ *                    (whole partitions: sheet area ÷ sets; typed by hand: piece area)
  *   material         = $/MSF × sq ft ÷ 1000 (chipboard row by total sq ft, or the price books)
  *   machines         $/pc = (wages × (1 + benefits) + machine $/hr) ÷ speed × (pieces | sheets | 1) per partition
  *   set-up           = Σ ticked machines' set-up ÷ partitions (slotter twice unless square with the same slots)
@@ -132,36 +128,29 @@ export const PARTITION_DIE_CUTTERS = ["rotary", "flatbed", "handfed"] as const;
 type PartitionDieCutter = (typeof PARTITION_DIE_CUTTERS)[number];
 
 /**
- * How a partition is cut (Trello card 121): slotted or die cut, and the pieces cut together on
- * one sheet or each on its own.
+ * How a partition is cut (Trello card 121).
  *
  *   slotted, together    pieces in strips on one sheet (`partition/sets.ts`), no trim
  *   slotted, separately  a sheet for each piece, mostly a stock sheet (`partition/layout.ts`)
  *   die cut, together    one die making whole partitions, trim round it (`partition/dies.ts`)
  *   die cut, separately  a die for each piece, each with its own number out
  *
- * A quote saved before card 121 has no `cutting` and is priced as it was saved (machines ticked
- * by hand, `sheet.layout`, material from the sheet area or ordered sheets) until someone
- * switches it.
+ * A quote saved before card 121 has no `cutting` and is priced as it was saved (machines ticked by
+ * hand, `sheet.layout`, material from the sheet area or ordered sheets) until someone switches it.
  */
 export interface PartitionCutting {
   readonly method: "slotted" | "diecut";
-  /** The pieces of a partition cut from the same sheet (or die); false = each on its own. */
   readonly together: boolean;
-  /** Die cut: trim round the die on each side, inches. */
+  /** Trim round the die on each side, inches. */
   readonly dieTrim: number;
-  /**
-   * Die cut, pieces separately: each piece's die (a pad's is `long`). Die cut together uses
-   * `sheet.sets` for the partitions a die.
-   */
+  /** Pieces cut separately (a pad's is `long`); together uses `sheet.sets`. */
   readonly dies: { readonly long: PartitionDieInput; readonly short: PartitionDieInput };
-  /** The short pieces' new die, one-time $ (die cut separately; 0 = an existing die). */
+  /** The short pieces' new die, one-time $ (0 = an existing die). */
   readonly die2Cost: number;
   readonly die2ToConfirm?: true;
   readonly die2Status?: ToolingStatus;
 }
 
-/** A sheet-to-order line as the estimator left it. */
 export interface PartitionOrderLine {
   readonly key: string;
   /** Size and number up follow the layout (or the piece) until the estimator types them. */
@@ -174,8 +163,8 @@ export interface PartitionOrderLine {
 }
 
 /**
- * Narrow empty cells along the outside walls, so what is packed does not touch the box: a short
- * piece more at each end, a long piece more along each side.
+ * Narrow empty cells along the outside walls, so what is packed does not touch the box: a piece
+ * more at each end, or along each side.
  */
 interface PartitionAirCells {
   readonly ends: boolean;
@@ -194,7 +183,6 @@ export interface PartitionInputs extends DieProcessInputs {
   readonly L: number;
   readonly W: number;
   readonly H: number;
-  /** The same in mm, used when `metric`. */
   readonly mmL: number;
   readonly mmW: number;
   readonly mmH: number;
@@ -203,9 +191,9 @@ export interface PartitionInputs extends DieProcessInputs {
   /** Chipboard $/MSF by bracket for this quote (seeded from the rates). */
   readonly chipPrices: ReadonlyArray<number>;
   readonly board: BoardSpec;
-  /** Corrugated: your $/MSF instead of the price books (null = price book). */
+  /** Your $/MSF instead of the price books (null = price books). */
   readonly msfOverride: number | null;
-  /** The customer supplies the material: the price is the full price less the material. */
+  /** The customer supplies the material: it comes out of the price. */
   readonly boardSupplied?: true;
   readonly airCells?: PartitionAirCells;
   readonly sheeter: boolean;
@@ -221,7 +209,6 @@ export interface PartitionInputs extends DieProcessInputs {
   readonly dieCost: number;
   readonly dieToConfirm?: true;
   readonly dieStatus?: ToolingStatus;
-  /** The die's number, new or existing. */
   readonly dieRef?: string;
   /** Unticked = shipped knocked down. */
   readonly assembly: boolean;
@@ -234,7 +221,6 @@ export interface PartitionInputs extends DieProcessInputs {
     readonly stockL: number;
     /** Chipboard roll width; 0 = least trim of the stock widths. */
     readonly rollW: number;
-    /** Longest sheet off the roll. */
     readonly maxL: number;
     /** Without `cutting`: whole partitions on one sheet, or each piece on a sheet of its own. */
     readonly layout: "sets" | "pieces";
@@ -269,26 +255,22 @@ interface PartitionPart {
   readonly l: number;
   /** Pieces per partition. */
   readonly ppu: number;
-  /** Sq ft of one piece. */
   readonly sq: number;
   readonly lay: PartitionPieceLayout | null;
 }
 
-/** The sheet the pieces come off: chipboard is cut off the roll, or its size is typed by hand. */
+/** "roll": chipboard; "manual": sheets typed by hand. */
 type SheetMode = "roll" | "stock" | "custom" | "manual";
 type PartitionGeometry = ReturnType<typeof partitionGeometry>;
 
-/** Inches to four places: a size from millimetres or a cell falls between sixteenths. */
 const inText = (v: number) => String(r4(num(v)));
 /** "40 × 54", inches. */
 const byText = (...sizes: ReadonlyArray<number>) => sizes.map(inText).join(" × ");
-/** An inch size worked out from millimetres, as a person reads it: the mm are the exact ones. */
+/** Inches worked out from millimetres, as a person reads them. */
 const nearInches = (v: number) => String(Math.round(num(v) * 100) / 100);
 const money = (v: number) => `${v < 0 ? "-" : ""}${moneyText(Math.abs(v))}`;
-/** `v` when it is a number above 0, else `fallback`. */
 const aboveZero = (v: unknown, fallback: number) => (num(v) > 0 ? num(v) : fallback);
 
-/** ", air cells 0.5\" at the ends and sides"; blank for none. */
 const airText = ({ air }: PartitionGeometry): string =>
   air
     ? `, air cells ${inText(air.width)}" at the ${(["ends", "sides"] as const).filter((k) => air[k]).join(" and ")}`
@@ -323,17 +305,15 @@ const cellOf = (I: PartitionInputs, R: PartitionRates): PartitionCell => {
   return { ...cell, long, short, manual: num(cell.manual) * more };
 };
 
-/** Whole partitions on one sheet, laid out or typed by hand: one sheet line, not one a piece. */
+/** Whole partitions on one sheet: one sheet line, not one a piece. */
 const setsLayoutOf = (I: PartitionInputs, cell: PartitionCell) =>
   !cell.pad && (I.cutting ? I.cutting.together : I.sheet.layout === "sets");
 
-/** What a quote's box for extra sheets is called: a partition cut card 121's way asks for spoilage. */
+/** Card 121's way asks for spoilage. */
 export const oversWordOf = (quoteType: string, inputs: unknown): OversWord =>
   quoteType === "partition" && isRecord(inputs) && inputs.cutting ? "spoilage" : "overs";
 
-/** Die cut under card 121's rules (trim round the die, a die a piece when cut separately). */
 const cutDie = (I: PartitionInputs) => I.cutting?.method === "diecut";
-/** Card 121's die trim, each side, inches; 0 when not die cut that way. */
 const dieTrimOf = (I: PartitionInputs) => (cutDie(I) ? Math.max(0, num(I.cutting?.dieTrim)) : 0);
 const NO_DIE: PartitionDieInput = { out: 0, w: 0, l: 0 };
 const dieInputOf = (I: PartitionInputs, key: PartitionPart["key"]): PartitionDieInput =>
@@ -346,14 +326,12 @@ const rollWidthsOf = (I: PartitionInputs, R: PartitionRates) =>
 const longestSheetOf = (I: PartitionInputs, R: PartitionRates) =>
   aboveZero(I.sheet.maxL, R.maxSheetL);
 
-/** Inches as the millimetres the form shows, to a tenth. */
 export const partitionMm = (inches: number, { metricFactor: f }: PartitionRates) =>
   round(num(inches) / (f > 0 ? f : 0.03937), 1);
 
 /**
- * Ticks or unticks "Metric (mm)", carrying the box's sizes over to the unit it goes to. A size
- * that was a whole sixteenth comes back as that sixteenth, and one typed in millimetres comes
- * back as typed, so ticking and unticking changes nothing.
+ * Carries the sizes over to the other unit, exactly: a whole sixteenth comes back as that
+ * sixteenth and typed millimetres as typed.
  */
 export const partitionWithMetric = (
   I: PartitionInputs,
@@ -428,7 +406,6 @@ export const partitionGeometry = (I: PartitionInputs, R: PartitionRates) => {
     set !== null
       ? set.sets > 0
       : mode !== "manual" && parts.every((p) => p.lay !== null && p.lay.up > 0);
-  // The sheet area each piece (or set) uses, trim included; the pieces' own when nothing is laid out.
   const area = !laid
     ? pieceArea
     : set !== null
@@ -444,7 +421,6 @@ export const partitionGeometry = (I: PartitionInputs, R: PartitionRates) => {
     H,
     long,
     short,
-    /** Sq ft per partition (with trim and waste). */
     sqft: (area * wf) / 144,
     /** Pieces per partition. */
     pieces: cell.pad ? 1 : long + short,
@@ -468,8 +444,7 @@ export const partitionGeometry = (I: PartitionInputs, R: PartitionRates) => {
 type MachinesOn = Readonly<Record<PartitionMachineKey | "strip", boolean>>;
 
 export const partitionMachinesOn = (I: PartitionInputs): MachinesOn => {
-  // The cutting method decides the slotter or the die cutter; without one, the ticks do, and
-  // chipboard is always die cut (round 18).
+  // A quote from before card 121 goes by the ticks, and its chipboard is always die cut.
   const dieCut = I.cutting ? cutDie(I) : I.diecut || I.material !== "board";
   const dc = dieCut ? I.dcMachine : null;
   return {
@@ -491,26 +466,19 @@ const isDW = (I: PartitionInputs) => I.material === "board" && I.board.wall === 
 const machSpeed = (mc: PartitionMachine, dw: boolean) =>
   dw && num(mc.pcsHrDW) > 0 ? num(mc.pcsHrDW) : num(mc.pcsHr);
 const wagesPerHr = (mc: PartitionMachine, ben: number) => num(mc.wages) * (mc.noBen ? 1 : 1 + ben);
-/** $ per piece / sheet / partition (rl-erp PART Hourly row 20). */
 export const partitionMachPerPc = (mc: PartitionMachine, ben: number, dw: boolean) =>
   mc.perPc !== null && Number.isFinite(Number(mc.perPc))
     ? Number(mc.perPc)
     : div(wagesPerHr(mc, ben) + num(mc.machine), machSpeed(mc, dw));
-/** Set-up $ per run (PART Hourly rows 16/17). */
+/** Set-up $ per run. */
 export const partitionMachSetup = (mc: PartitionMachine, ben: number) =>
   num(mc.setupHrs) * (mc.setupRate === null ? wagesPerHr(mc, ben) : num(mc.setupRate));
 
-/**
- * Round 20: the slotter is set up once for the long pieces and once for the short ones, unless
- * the partition is square with the same number of slots both ways. Pads have one piece.
- */
+/** Set up once for the long pieces and once for the short, unless square with the same slots. */
 const slotterSetups = (g: PartitionGeometry) =>
   !g.cell.pad && !(Math.abs(g.L - g.W) < 1e-6 && g.long === g.short) ? 2 : 1;
 
-/**
- * Card 121: dies (and die cutter set-ups) a run takes. Pieces cut separately take a die each,
- * unless they are the same piece (as the slotter's set-ups); together, or a pad, one.
- */
+/** Pieces die cut separately take a die each, unless they are the same piece. */
 const diesFor = (I: PartitionInputs, g: PartitionGeometry) =>
   cutDie(I) && !setsLayoutOf(I, g.cell) && !g.cell.pad
     ? Math.min(slotterSetups(g), g.parts.filter((p) => p.ppu > 0).length || 1)
@@ -530,10 +498,9 @@ const plainBoardLabel = (I: PartitionInputs, ctx: QuotingContext) =>
 const boardLabelOf = (I: PartitionInputs, ctx: QuotingContext) =>
   `${plainBoardLabel(I, ctx)}${I.boardSupplied ? ` (${CUSTOMER_BOARD_TEXT})` : ""}`;
 
-/** The one sheet line of the "sets" layout. */
 export const PARTITION_SET_KEY = "set";
 
-/** The number out typed for the layout of whole partitions, or of one kind of piece; 0 for none. */
+/** Typed for the whole partitions, or for one kind of piece; 0 for none. */
 const typedOnLayout = (
   I: PartitionInputs,
   g: PartitionGeometry,
@@ -544,7 +511,6 @@ const typedOnLayout = (
   return cutDie(I) ? wholeNumber(dieInputOf(I, part.key).out) : 0;
 };
 
-/** The largest sheets the layout may use: the stock sheet, or the longest off each roll. */
 const largestSheets = (I: PartitionInputs, R: PartitionRates, g: PartitionGeometry) =>
   (g.mode === "roll"
     ? rollWidthsOf(I, R).map((w) => ({ w, l: longestSheetOf(I, R) }))
@@ -557,8 +523,8 @@ interface SheetSize {
 }
 
 /**
- * The sheet and number of a layout that can't hold the number typed for it: once that number is
- * kept, the sheets to order follow it, on the largest sheet the layout may use.
+ * For a number typed that the layout can't hold but staff kept: the sheets to order follow it, on
+ * the largest sheet the layout may use.
  */
 const keptOnLayout = (
   I: PartitionInputs,
@@ -573,10 +539,7 @@ const keptOnLayout = (
   return { sheetW: sheet.w, sheetL: sheet.l, up };
 };
 
-/**
- * One order line per piece type, or one for the whole partitions ("sets"); stored lines keep
- * the estimator's size, up and overs.
- */
+/** Stored lines keep the estimator's size, up and overs. */
 const orderLinesOf = (
   I: PartitionInputs,
   g: PartitionGeometry,
@@ -584,8 +547,7 @@ const orderLinesOf = (
 ): ReadonlyArray<SheetLine> => {
   const boardLabel = boardLabelOf(I, ctx);
   const R = partitionRates(ctx);
-  // Card 121: stock sheets take extra for spoilage; custom sheets and the roll none. Before it,
-  // the settings' overs.
+  // Since card 121 only stock sheets take extra; before it, the settings' overs.
   const spoilage = Math.max(
     0,
     !I.cutting ? num(ctx.settings.oversPct) : g.mode === "stock" ? R.stockSpoilagePct : 0,
@@ -650,7 +612,6 @@ const mostOnSheet = (
   );
 };
 
-/** The numbers a sheet typed above what the pieces' sheet, or their layout, can hold. */
 export const partitionOverLayout = (
   I: PartitionInputs,
   ctx: QuotingContext,
@@ -669,7 +630,6 @@ export const partitionOverLayout = (
 };
 
 const sizeText = (w: number, l: number) => (w > 0 && l > 0 ? byText(w, l) : "—");
-/** "4 up". Always whole: a number up is rounded as it is read. */
 const upText = (u: number) => `${u} up`;
 
 type Layout = PartitionSetLayout | PartitionPieceLayout;
@@ -680,22 +640,17 @@ const onSheetText = (lay: Layout) =>
 const trimText = (lay: Layout) =>
   lay.trimPct > 0.05 ? ` · trim ${lay.trimPct.toFixed(1)}%` : " · no trim";
 
-/** "4 up on 40 × 54 · 4 rows of 2 long + 3 short · no trim". */
 const setText = (lay: PartitionSetLayout) =>
   `${lay.sets} up ${onSheetText(lay)} · ${partitionStripsText(lay)}, rows ${
     lay.run === "length" ? "along the Length" : "across the Width"
   }${trimText(lay)}`;
 
-/** "4 up (2 × 2) on 40 × 54 · no trim"; null when the piece is not laid out. */
 const layText = ({ lay }: PartitionPart) =>
   lay && lay.up > 0
     ? `${lay.up} up (${lay.cols} × ${lay.rows}) ${onSheetText(lay)}${trimText(lay)}`
     : null;
 
-/**
- * "Die cut, pieces separately: a die for each piece, 1\" trim": both sides of the trim together,
- * as every die-cut quote says it. Blank for a quote from before card 121.
- */
+/** The trim is both sides together, as every die-cut quote says it. Blank before card 121. */
 const cuttingTextOf = (I: PartitionInputs, g: PartitionGeometry, dies: number) => {
   const c = I.cutting;
   if (!c) return "";
@@ -712,7 +667,7 @@ const cuttingTextOf = (I: PartitionInputs, g: PartitionGeometry, dies: number) =
     : `Die cut, pieces separately: ${dies === 2 ? "a die for each piece" : "one die (the pieces are the same)"}${trim}`;
 };
 
-/** Round 17/18: approximate cell size from the box size, cell count and thickness. */
+/** Approximate: from the box size, cell count and thickness. */
 export const partitionCellSize = (
   I: PartitionInputs,
   g: PartitionGeometry,
@@ -722,7 +677,7 @@ export const partitionCellSize = (
   let cal = num(R.cal.chip) || 0.0625;
   if (I.material === "board") {
     const f = String(I.board.flute ?? "").toUpperCase();
-    // The boxes' allowance table (the same calipers the boxes use), when it has been saved.
+    // The same calipers the boxes use, when their table has been saved.
     const allow = recordOf(recordOf(ctx.savedRates("boxes")).allow);
     const key = isRecord(allow[f]) || R.cal[f] !== undefined ? f : isDW(I) ? "BC" : "C";
     cal = aboveZero(recordOf(allow[key]).cal, num(R.cal[key]));
@@ -734,11 +689,7 @@ export const partitionCellSize = (
   };
 };
 
-/**
- * How the partitions go on a pallet (`partition/pallet.ts`): assembled partitions collapsed
- * flat, or pads flat, in bundles on the box quotes' pallet. A partition shipped knocked down has
- * no worked-out pallet: only a typed quantity per pallet, else null.
- */
+/** Shipped knocked down has no worked-out pallet: only a typed quantity, else null. */
 const palletOf = (
   I: PartitionInputs,
   g: PartitionGeometry,
@@ -776,7 +727,6 @@ const sum = (values: ReadonlyArray<number>) => values.reduce((a, b) => a + b, 0)
 /** A piece with no size yet is endlessly many up: as one. */
 const sheetsPerPartition = (l: SheetLine) => l.piecesPerUnit / numOr(l.up, 1);
 
-/** Everything about a quote that its quantities share. */
 const prepare = (I: PartitionInputs, ctx: QuotingContext) => {
   const R = partitionRates(ctx);
   const g = partitionGeometry(I, R);
@@ -789,7 +739,6 @@ const prepare = (I: PartitionInputs, ctx: QuotingContext) => {
   const dieN = diesFor(I, g);
   const setupsOf = (k: PartitionMachineKey) =>
     k === "slotter" ? slotN : isDieCutter(k) ? dieN : 1;
-  /** Pieces, sheets or partitions a machine runs for one partition. */
   const unitsPer = (mc: PartitionMachine) =>
     mc.basis === "partition" ? 1 : mc.basis === "sheet" ? sheetsPer : g.pieces;
   const running = COST_ORDER.filter((k) => on[k]);
@@ -806,7 +755,6 @@ const prepare = (I: PartitionInputs, ctx: QuotingContext) => {
     dw,
     sheetsPer,
     slotN,
-    /** Dies, so die cutter set-ups, a run takes (card 121). */
     dieN,
     setupsOf,
     unitsPer,
@@ -826,7 +774,7 @@ const prepare = (I: PartitionInputs, ctx: QuotingContext) => {
     disc: Math.max(0, Math.min(100, num(I.discountPct))) / 100,
     usd: aboveZero(ctx.settings.usdSell, 1.32),
     fromSheets: I.costFromSheets && !I.cutting,
-    /** Card 121: the board is the whole sheets (or roll) used, with the quote's waste on top. */
+    /** The board is the whole sheets (or roll) used, with the quote's waste on top. */
     sheetsUsed: I.cutting !== undefined,
     pallet,
     perPallet: pallet?.facts.perPallet ?? 0,
@@ -838,7 +786,6 @@ interface ColSpec {
   readonly key: string;
   readonly label: string;
   readonly qty: number;
-  /** Sq ft column: its bracket. */
   readonly bracket: number | null;
   readonly bIdx: number;
 }
@@ -887,7 +834,7 @@ const chipPrice = (I: PartitionInputs, R: PartitionRates, idx: number) => {
   return v === undefined || !Number.isFinite(v) ? num(p[p.length - 1]) : v;
 };
 
-/** Your own $/MSF, 0 when none is in use: a board typed on the quote carries its own price. */
+/** 0 when none is in use: a board typed on the quote carries its own price. */
 const typedMsf = (I: PartitionInputs) => (I.board.custom ? 0 : num(I.msfOverride));
 
 /** A sheet as the books price it: its short side is the width. */
@@ -896,10 +843,7 @@ const shortSideFirst = (s: SheetSize): SheetSize => ({
   sheetL: Math.max(s.sheetW, s.sheetL),
 });
 
-/**
- * The laid-out sheets the board is bought in, each with its share of the partition's board: a
- * book may charge more for a small sheet. Empty when nothing is laid out (typed by hand).
- */
+/** Each laid-out sheet with its share of the board: a book may charge more for a small sheet. */
 const boardSheets = (
   g: PartitionGeometry,
 ): ReadonlyArray<{ readonly size: SheetSize; readonly area: number }> => {
@@ -925,7 +869,7 @@ const priceColumn = (C: Prepared, c: ColSpec): Priced => {
   const orderSheets = C.lines.map((l) => sheetOrder(l, qty));
   const orderMsf = sum(orderSheets.map((o) => o.msf));
   const boardWarnings: Array<string> = [];
-  /** Each sheet's book price: the insert charge is once an order, on the whole board. */
+  /** The insert charge is once an order, on the whole board. */
   const bought: Array<BoardResolution> = [];
   let firstBp: BoardResolution | null = null;
   let unpriced: string | null = null;
@@ -955,9 +899,8 @@ const priceColumn = (C: Prepared, c: ColSpec): Priced => {
   let msfPrice = 0;
   let material = 0;
   if ((C.sheetsUsed || C.fromSheets) && qty > 0) {
-    // `sheetsUsed`: whole sheets for the quantity (roll sheets at the roll's full width) with the
-    // quote's waste on top; the stock sheets' spoilage is in what is taken from stock, not the
-    // price. `fromSheets`: the sheets ordered, overs included.
+    // `sheetsUsed`: roll sheets at the roll's full width; the stock sheets' spoilage is taken from
+    // stock, not priced. `fromSheets`: the sheets ordered, overs included.
     const sqft = orderSheets.map((o) =>
       C.sheetsUsed
         ? ((o.sheetsNet * o.sheetW * o.sheetL) / 144) * (1 + g.waste / 100)
@@ -988,7 +931,7 @@ const priceColumn = (C: Prepared, c: ColSpec): Priced => {
   const setup = div(C.setupTotal, qty);
   const bSetup = div(boardSetup, qty);
   const insert = div(Math.max(0, ...bought.map((bp) => insertChargeOf(bp, material * qty))), qty);
-  // rl-erp's order, so the floats match, then RL One's insert charge.
+  // rl-erp's order, so the floats match.
   const prodPer =
     production +
     perMach.slotter +
@@ -1071,14 +1014,12 @@ const priceColumn = (C: Prepared, c: ColSpec): Priced => {
 
 interface Die {
   readonly key: "die" | "die2";
-  /** What it cuts, when the run takes two (card 121). */
   readonly of: "" | "long pieces" | "short pieces";
   readonly cost: number;
   readonly toConfirm: true | undefined;
   readonly status: ToolingStatus | undefined;
 }
 
-/** The dies a die-cut run takes. */
 const diesOf = (I: PartitionInputs, dieN: number): ReadonlyArray<Die> => {
   const first = {
     key: "die",
@@ -1322,10 +1263,7 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Cal
   };
 };
 
-/**
- * Round 17: a quantity close to the next material price break (chipboard by total sq ft, or
- * the board book's next tier), offered with its price.
- */
+/** A quantity close to the next material price break, offered with its price. */
 const nearBreakList = (C: Prepared, priced: ReadonlyArray<Priced>): ReadonlyArray<NearBreak> => {
   const { I, g, ctx } = C;
   if (I.columns.mode !== "qty" || !(g.sqft > 0)) return [];
@@ -1360,7 +1298,7 @@ const nearBreakList = (C: Prepared, priced: ReadonlyArray<Priced>): ReadonlyArra
   });
 };
 
-/** Round 17: price the other corrugated sheet choice (stock ↔ custom no-trim), offered where cheaper. */
+/** The other corrugated sheet choice (stock ↔ custom), offered where cheaper. */
 const sheetAlternative = (
   C: Prepared,
   columns: ReadonlyArray<CalcColumn>,
@@ -1421,8 +1359,8 @@ const normalizeBoard = (raw: unknown, d: BoardSpec): BoardSpec => {
 const chipKey = (i: number) => `chip${i}`;
 
 /**
- * The chipboard's $/MSF at today's Setup prices (`copied-rates.ts`). A quote with no record of
- * them, on a stock of another name, keeps its own: the prices are that stock's.
+ * A quote with no record of Setup's prices, on a stock of another name, keeps its own: they are
+ * that stock's.
  */
 const partitionAtTodaysRates = (I: PartitionInputs, ctx: QuotingContext): PartitionInputs => {
   const R = partitionRates(ctx);
@@ -1493,7 +1431,6 @@ const partitionDefaults = (ctx: QuotingContext): PartitionInputs => {
   };
 };
 
-/** A new quote's cutting: pieces together, the rates' die trim, dies worked out. */
 export const defaultCutting = (
   method: PartitionCutting["method"],
   R: PartitionRates,
@@ -1510,7 +1447,7 @@ const normalizeDie = (raw: unknown): PartitionDieInput => {
   return { out: wholeNumber(d.out), w: aboveZero(d.w, 0), l: aboveZero(d.l, 0) };
 };
 
-/** A stored cutting, or none for a quote saved before card 121 (it keeps its prices). */
+/** None on a quote saved before card 121, which keeps its prices. */
 const normalizeCutting = (raw: unknown, R: PartitionRates): Pick<PartitionInputs, "cutting"> => {
   if (!isRecord(raw)) return {};
   const d = defaultCutting(raw.method === "slotted" ? "slotted" : "diecut", R);
@@ -1530,9 +1467,8 @@ const normalizeCutting = (raw: unknown, R: PartitionRates): Pick<PartitionInputs
 };
 
 /**
- * Switches a quote to card 121's cutting: slotted or die cut as its machines were ticked, its
- * pieces together or not as it was laid out. Its price can change (whole sheets, spoilage, die
- * trim); that is what switching is for.
+ * Switches an older quote to card 121's cutting, as its machines were ticked and its pieces laid
+ * out. Its price can change.
  */
 export const partitionWithCutting = (I: PartitionInputs, ctx: QuotingContext): PartitionInputs => {
   if (I.cutting) return I;
@@ -1588,8 +1524,8 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
           : d.sheet.mode,
       ...readKeys(sheet, d.sheet, ["stockW", "stockL", "maxL"], numOr),
       rollW: sizeOr(sheet.rollW, d.sheet.rollW),
-      // A quote saved before whole partitions on one sheet (Trello card 54) keeps each piece on
-      // its own sheet, and so its prices, until someone changes it.
+      // A quote saved before whole partitions (Trello card 54) keeps its pieces apart, and so its
+      // prices.
       layout: sheet.layout === "sets" ? "sets" : "pieces",
       sets: wholeNumber(sheet.sets),
     },
@@ -1616,14 +1552,14 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
   };
 };
 
-/** The size as the customer gave it in millimetres; null on a partition quoted in inches. */
+/** Null on a partition quoted in inches. */
 const mmText = (I: PartitionInputs) =>
   I.metric ? `${[I.mmL, I.mmW, I.mmH].map(num).join(" × ")} mm` : null;
 
 const partitionDescribe = (I: PartitionInputs, ctx: QuotingContext): QuoteDescription => {
   const g = partitionGeometry(I, partitionRates(ctx));
   const material = `${plainBoardLabel(I, ctx)}${I.boardSupplied ? ", supplied by you" : ""}`;
-  // A size given in millimetres is the customer's own, with the inches it makes beside it.
+  // Millimetres are the customer's own size; the inches go beside it.
   const mm = mmText(I);
   const size = mm
     ? `${mm} (${[g.L, g.W, g.H].map(nearInches).join(" × ")} in)`
@@ -1644,14 +1580,12 @@ const partitionDescribe = (I: PartitionInputs, ctx: QuotingContext): QuoteDescri
   };
 };
 
-/** The chipboard a partition is made of, as the quote names it. */
 const chipGradeOf = (I: PartitionInputs, R: PartitionRates) => I.chipLabel || R.chip.label;
 
-/** The layout behind a sheet line. */
 const layoutOfLine = (g: PartitionGeometry, key: string): Layout | null =>
   key === PARTITION_SET_KEY ? g.set : (g.parts.find((p) => p.key === key)?.lay ?? null);
 
-/** Chipboard off the roll: the rolls behind the sheets to order (none for corrugated). */
+/** The rolls behind the sheets to order, for chipboard. */
 const rollOrdersOf = (
   I: PartitionInputs,
   g: PartitionGeometry,
@@ -1699,7 +1633,6 @@ const rollOrdersOf = (
 const rollOrderText = (r: RollOrder) =>
   `${r.key === PARTITION_SET_KEY ? "Sheet" : `Sheet ${r.label.toLowerCase()}`} off a ${r.grade} roll ${inText(r.rollW)}" wide: ${intText(r.sheets)} sheets × ${inText(r.sheetL)} in (${intText(r.linFt)} lin ft, ${r.msf} MSF, about ${intText(r.lbs)} lb). Order by weight: ${r.tons} tons at ${money(r.perTon)}/ton`;
 
-/** "Cut long pieces 13 × 12: 4 up (2 × 2) from 48 × 80 stock sheet, trim 3.0%", as the job says it. */
 const cutNote = (p: PartitionPart, mode: SheetMode) => {
   const { lay } = p;
   if (!lay || !(lay.up > 0)) return [];
@@ -1716,7 +1649,6 @@ const cutNote = (p: PartitionPart, mode: SheetMode) => {
   ];
 };
 
-/** What the job says of a die: whose it is, or that it has to be made. */
 const dieNote = (d: Die) => {
   const name = d.of ? `Die for the ${d.of}` : "Die";
   if (isFreeTooling(d.status)) {
@@ -1726,13 +1658,12 @@ const dieNote = (d: Die) => {
   return d.cost > 0 ? [`${name}: new die needed (quoted ${money(d.cost)})`] : [];
 };
 
-/** Hand stripping speed on the route, sheets per hour (rl-erp's fixed 1,000). */
+/** rl-erp's fixed speed. */
 const STRIP_SHEETS_PER_HOUR = 1000;
 
 const partitionRoute = (C: Prepared): ReadonlyArray<SpecRouteDraft> => {
   const { I, R, g, on } = C;
-  // The job counts partitions, so every step's speed is partitions an hour: the machine's
-  // pieces, sheets or partitions an hour over what one partition takes.
+  // The job counts partitions, so every step's speed is partitions an hour.
   const step = (
     machineKey: string,
     label: string,
@@ -1759,7 +1690,7 @@ const partitionRoute = (C: Prepared): ReadonlyArray<SpecRouteDraft> => {
       mc.machineCode,
     );
   };
-  /** A set-up, and a step, for each piece size (round 20) or die (card 121). */
+  /** A step for each piece size, or die. */
   const perPiece = (k: PartitionMachineKey) =>
     g.parts
       .filter((p) => p.ppu > 0)
@@ -1811,10 +1742,7 @@ const partitionRoute = (C: Prepared): ReadonlyArray<SpecRouteDraft> => {
   ];
 };
 
-/**
- * A partition is one item with one price, its pieces tracked underneath (card 121), never a kit
- * of pieces.
- */
+/** One item with its pieces tracked underneath, never a kit. */
 const partitionToSpec = (
   I: PartitionInputs,
   column: CalcColumn,
@@ -1870,7 +1798,6 @@ const partitionToSpec = (
   ];
   const together = setsLayoutOf(I, g.cell);
   const stock = g.mode === "stock";
-  /** A piece as a blank on the sheet it is cut from, as ordered. */
   const blankOf = (part: PartitionPart | undefined, key: string) => {
     const s = sheets.find((x) => x.key === key) ?? C.lines.find((x) => x.key === key);
     return {
@@ -1884,8 +1811,7 @@ const partitionToSpec = (
   };
   const made = g.parts.filter((p) => p.ppu > 0);
   const first = made[0] ?? g.parts[0];
-  // Pieces cut separately: the long pieces (or the pad) are the item's blank, the short pieces
-  // its second, each on its own sheet. Together: one sheet of whole partitions.
+  // Separately: the long pieces (or the pad) are the item's blank, the short its second.
   const second =
     !together && first?.key === "long" ? made.find((p) => p.key === "short") : undefined;
   const partition: SpecPartition = {
@@ -1955,7 +1881,6 @@ const partitionToSpec = (
   };
 };
 
-/** Partitions. Rates key "partition". */
 export const partitionEngine: QuoteEngine<PartitionInputs> = {
   id: "partition",
   title: "Partitions",
@@ -1975,7 +1900,7 @@ export const partitionEngine: QuoteEngine<PartitionInputs> = {
   rates: partitionRates,
 };
 
-/** For the form: geometry, machines and set-ups behind the live hints. */
+/** For the form's live hints. */
 export const partitionHints = (inputs: PartitionInputs, ctx: QuotingContext) => {
   const C = prepare(inputs, ctx);
   const { g } = C;
@@ -1987,32 +1912,27 @@ export const partitionHints = (inputs: PartitionInputs, ctx: QuotingContext) => 
     doubleWall: C.dw,
     slotterSetups: C.slotN,
     dies: C.dieN,
-    /** How it is cut, in words; "" for a quote from before card 121. */
     cuttingText: cuttingTextOf(inputs, g, C.dieN),
     setupTotal: C.setupTotal,
     sheetsPerPartition: C.sheetsPer,
     orderLines: C.lines,
-    /** The (first) sheet the board is priced in, short side first; undefined when none is laid out. */
+    /** The (first) sheet the board is priced in; undefined when none is laid out. */
     boardSheet:
       C.fromSheets || C.sheetsUsed
         ? C.lines[0] && shortSideFirst(C.lines[0])
         : boardSheets(g)[0]?.size,
     cellSize: g.cell.pad ? null : partitionCellSize(inputs, g, C.R, ctx),
     layoutText: layText,
-    /** Whole partitions on one sheet: the layout in words, null when none fits. */
     setText: g.set !== null && g.set.sets > 0 ? setText(g.set) : null,
     pallet: C.pallet,
   };
 };
 
-/** What a partition shipped the other way from the quote's own is called. */
+/** The other way from the quote's own. */
 export const otherAssemblyLabel = (inputs: Pick<PartitionInputs, "assembly">): string =>
   inputs.assembly ? "Shipped unassembled" : "Assembled";
 
-/**
- * `engine` with the price the other way beside the quote's own, assembled or not
- * (`bothWays`): the same quote priced twice.
- */
+/** With `bothWays`, the same quote is priced twice: assembled and not. */
 export const withOtherAssembly = (
   engine: QuoteEngine<PartitionInputs>,
 ): QuoteEngine<PartitionInputs> => {

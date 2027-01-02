@@ -4,22 +4,20 @@ import { BOXES_RATES_KEY, type BoxMachineRate, boxesRates, machineCalc } from ".
 import type { CustomRates, CustomWorkCentre } from "./custom.ts";
 
 /**
- * Every machine RL has, for a Custom quote's operations (docs/quoting.md, "Every machine on a
- * Custom quote"). Nobody keeps a second list: beside its own work centres (Quoting rates ›
- * Custom), a Custom quote offers the Boxes rates' machines at those rates, and then each active
- * machine in Setup that no rate names, at Setup's own rate. The extra ones are added when a quote
- * is priced and never saved with the custom rate table, so a rate has one home.
+ * A Custom quote offers, beside its own work centres, the Boxes rates' machines at those rates and
+ * each active machine in Setup that no rate names (docs/quoting.md, "Every machine on a Custom
+ * quote"). The extra ones are added when a quote is priced and never saved with the custom rate
+ * table, so a rate has one home.
  *
- * A machine with no rate is offered all the same, at $0: the form and the warnings say so
- * (`noCentreRate`), as a made-up figure would look like a real one.
+ * A machine with no rate is offered at $0 and said to have none (`noCentreRate`).
  */
 
-/** The key of a Boxes rates' machine on a custom operation: "box:aopack". */
+/** "box:aopack". */
 export const BOX_CENTRE = "box:";
-/** The key of a machine only Setup has: "machine:ZZ1". */
+/** "machine:ZZ1". */
 export const SETUP_CENTRE = "machine:";
 
-/** Boxes rates' machines the custom table has a work centre for, by the centre's key. */
+/** The custom table's own work centres for Boxes rates' machines. */
 const OWN_CENTRE: Readonly<Record<string, string>> = {
   wc_flatbed: "flatbed",
   wc_rotary: "rotary",
@@ -27,7 +25,6 @@ const OWN_CENTRE: Readonly<Record<string, string>> = {
 };
 const NOT_OFFERED: ReadonlySet<string> = new Set([...Object.values(OWN_CENTRE), "tbd"]);
 
-/** The Boxes rates' machine a custom operation runs on, by its work centre's key; null for others. */
 export const boxMachineOfCentre = (key: string): string | null =>
   key.startsWith(BOX_CENTRE) ? key.slice(BOX_CENTRE.length) : (OWN_CENTRE[key] ?? null);
 
@@ -68,9 +65,8 @@ const setupCentre = (m: QuotingMachine): CustomWorkCentre => {
 };
 
 /**
- * The custom rate table with every machine RL has. Its own work centres come first and stay as
- * they are, so a saved quote prices as it did; one that shares a Boxes rates' machine and names
- * none itself takes that machine, so its step reaches the route.
+ * Its own work centres come first and stay as they are, so a saved quote prices as it did; one
+ * that shares a Boxes rates' machine and names none takes that machine.
  */
 export const withEveryMachine = (rates: CustomRates, ctx: QuotingContext): CustomRates => {
   const boxes = boxesRates(ctx.savedRates(BOXES_RATES_KEY)).machines;
@@ -90,7 +86,6 @@ export const withEveryMachine = (rates: CustomRates, ctx: QuotingContext): Custo
   return { ...rates, workcenters: [...listed, ...others] };
 };
 
-/** What to say of an operation whose work centre has no hourly rate; null when it has one. */
 export const noCentreRate = (w: CustomWorkCentre): string | null =>
   w.ratePerHr > 0
     ? null

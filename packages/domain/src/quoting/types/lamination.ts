@@ -58,15 +58,12 @@ import {
 } from "./shared.ts";
 
 /**
- * Laminated (rl-erp `legacy/js/templates/laminate.js`, type 'lamination', CONTRACT-10 round 19):
- * corrugated to corrugated, an outer and an inner piece laminated face to face. Quantity columns
- * only. OWNER: lamination agent.
+ * Laminated (rl-erp `legacy/js/templates/laminate.js`): an outer and an inner corrugated piece
+ * laminated face to face. Quantity columns only.
  *
- * Each piece is RSC / HSC / FOL / sleeve with its own board, run on the AOpack or the Jumbo (the
- * outer can be Jumbo printing: colours, coverage, plates), with its own glue tab. Each is priced
- * on the Slotted boxes engine (`priceSlottedPiece`: flute allowances, blank, scores, board price
- * books, small runs, print set-up and ink) with gluing off and no margin, at
- * made = ⌈laminated pieces × (1 + spoilage %)⌉. For Q good laminated pieces (f = made ÷ Q):
+ * Each piece has its own board, machine and glue tab, and is priced on the Slotted boxes engine
+ * (`priceSlottedPiece`) with gluing off and no margin, at made = ⌈laminated pieces × (1 + spoilage
+ * %)⌉. For Q good laminated pieces (f = made ÷ Q):
  *
  *   pieces      = (outer cost/pc + inner cost/pc) × f
  *   set-up      = set-up min ÷ 60 × crew × $/hr each ÷ Q
@@ -75,23 +72,14 @@ import {
  *   price       = (pieces + set-up + laminating + glue) ÷ (1 − margin) + both pieces' print add-on × f
  *   labour hrs  = (set-up min ÷ 60 + made ÷ pieces/hr) × crew + both pieces' labour hours
  *
- * Sizes: the outer is made to its own typed inside size (the box inside until one is typed).
  * The inner is always a sleeve, glued flat to the back of the outer's body (rl-erp fitted the
- * outer over an inner box: docs/departures.md). Until staff give it its own size
- * (`inner.ownSize`) it is made to the outer's size with the outer's glue tab, and a won quote's
- * spec cuts it to the outer's blank and scores. With its own inside size and glue tab it is
- * priced on its own blank, and a won quote's spec keeps that blank and its panels
- * (`SpecDraft.innerSize`). Plates are a one-time charge. rl-erp's lamination has no kitting
- * add-on (kitting is its own quote type).
+ * outer over an inner box: docs/departures.md). Until staff give it its own size (`inner.ownSize`)
+ * it is made to the outer's, and a won quote's spec cuts it to the outer's blank and scores; with
+ * its own it keeps its blank and panels (`SpecDraft.innerSize`).
  *
  * Quoted by the blank size (`sizeBy: "blank"`, for octagons and other shapes the box formulas
- * don't lay out): the outer is cut to the typed blank and the inner to the same blank or its
- * own, each priced as a flat piece (`priceFlatPiece`) on its own board and machine; no style,
- * glue tab or scores are worked out.
- *
- * RL One additions: a manual $/MSF per piece (as on boxes, for a board the books can't price),
- * the rate table's `machineCode` for the laminator step of a won quote's route, and quoting by
- * the blank size.
+ * don't lay out), each piece is a flat piece (`priceFlatPiece`): no style, glue tab or scores are
+ * worked out.
  */
 
 export type LaminationMachine = "aopack" | "jumbo" | "jumboprint";
@@ -102,43 +90,39 @@ export interface LaminationPiece {
   readonly flaps: FlapStyle;
   readonly board: BoardSpec;
   /**
-   * The piece's inside size, inches; null = not typed. Until L, W (and D, unless a sleeve) are
-   * typed the outer is made to the box inside. The inner reads its own only with `ownSize`.
+   * Inside size, inches; null = not typed. Until they are typed in full the outer is made to the
+   * box inside. The inner reads its own only with `ownSize`.
    */
   readonly L: number | null;
   readonly W: number | null;
   readonly D: number | null;
   /**
-   * The inner has a size of its own: its inside size and glue tab, or its blank when the quote
-   * is quoted by the blank. False (always, for the outer): it is the outer's size. Quotes saved
-   * before the inner could have its own size read as false, so they price as they did.
+   * The inner has its own inside size and glue tab, or its own blank. False for the outer, and on
+   * quotes saved before the inner could.
    */
   readonly ownSize: boolean;
-  /** The inner's own blank, inches (across the flutes × along), when quoted by the blank. */
+  /** The inner's own, inches (across the flutes × along), when quoted by the blank. */
   readonly blankW: number | null;
   readonly blankL: number | null;
-  /** The inner is never printed. */
   readonly machine: LaminationMachine;
   readonly glueTab: number;
-  /** Jumbo printing (outer only). */
+  /** The outer only. */
   readonly print: BoxesInputs["print"];
-  /** Manual $/MSF (CAD) instead of the price books; null = price books. RL One addition. */
+  /** $/MSF (CAD) typed instead of the price books. */
   readonly msfOverride: number | null;
-  /** The stock sheet it is cut from; null (the usual) = its blank is ordered. */
+  /** Null (the usual) = its blank is ordered. */
   readonly stockSheet: PieceStockSheet | null;
-  /** The piece is joined from two sheets, being too big for one; left out for one. */
+  /** Joined from two sheets, being too big for one. */
   readonly twoSheets?: true;
-  /** The customer supplies this piece's board: no material in the price. */
+  /** No material in the price. */
   readonly boardSupplied?: true;
 }
 
 export interface LaminationLam {
   readonly setupMin: number;
-  /** People on the laminator. */
   readonly crew: number;
   /** $/hr each. */
   readonly ratePerPerson: number;
-  /** Laminated pieces per hour. */
   readonly speed: number;
   /** Glue, $/MSF of the smaller blank. */
   readonly adhesivePerMSF: number;
@@ -147,23 +131,18 @@ export interface LaminationLam {
 }
 
 export interface LaminationInputs extends LaminationDieCutInputs {
-  /** The finished box inside, inches. */
   readonly L: number;
   readonly W: number;
   readonly D: number;
-  /**
-   * "inside": each piece's blank is worked out from its style and inside size. "blank": both
-   * pieces are cut to the typed blank (`blankW` × `blankL`), as for an octagon.
-   */
+  /** "inside": worked out from style and inside size. "blank": cut to the typed blank. */
   readonly sizeBy: LaminationSizeBy;
-  /** The typed blank, inches: across the flutes × along. Read when `sizeBy` is "blank". */
+  /** Inches, across the flutes × along. */
   readonly blankW: number;
   readonly blankL: number;
   readonly outer: LaminationPiece;
   readonly inner: LaminationPiece;
   /**
-   * Hand holes, cut in both pieces so they go through the laminated wall. Left out without, and
-   * when quoted by the blank, which is not a box with sides to lift.
+   * Cut in both pieces. Left out when quoted by the blank, which is not a box with sides to lift.
    */
   readonly handHoles?: true;
   readonly lam: LaminationLam;
@@ -171,16 +150,15 @@ export interface LaminationInputs extends LaminationDieCutInputs {
   readonly marginPct: number;
 }
 
-/** The rate table "lamination" (rl-erp `settings.quoting.lamination`); new quotes copy it. */
+/** Rates key "lamination"; new quotes copy it. */
 export interface LaminationRateTable extends LaminationLam {
   readonly marginPct: number;
-  /** Quantities a new quote starts with. */
   readonly columns: ReadonlyArray<number>;
-  /** RL One machine the laminator step of a won quote lands on. */
+  /** The laminator step's machine on a won quote. */
   readonly machineCode: string | null;
 }
 
-/** PLACEHOLDER rates (made-up round numbers) until the owner enters the real ones. */
+/** PLACEHOLDER rates. */
 export const LAMINATION_DEFAULT_RATES: LaminationRateTable = {
   setupMin: 20,
   crew: 2,
@@ -231,7 +209,6 @@ export const newLaminationBoard = (flute: string): BoardSpec => ({
   supplier: "auto",
 });
 
-/** A new piece (rl-erp `newPiece`): an HSC outer on C flute on the Jumbo, a sleeve inner on B flute on the AOpack. */
 const newLaminationPiece = (which: LaminationPieceKey): LaminationPiece => ({
   ...(which === "outer"
     ? { flaps: "HSC", board: newLaminationBoard("C"), machine: "jumbo" }
@@ -315,13 +292,13 @@ const normalizePiece = (raw: unknown, which: LaminationPieceKey): LaminationPiec
   };
 };
 
-/** What a laminated piece or layer says beside its size and board; nothing on older quotes. */
+/** Nothing on older quotes. */
 export const laminationPieceFlags = (o: Readonly<Record<string, unknown>>) => ({
   ...flagIf(o, "twoSheets"),
   ...flagIf(o, "boardSupplied"),
 });
 
-/** The laminator's figures, and which say how the job runs rather than a price (`copied-rates.ts`). */
+/** True for those that say how the job runs rather than a price (`copied-rates.ts`). */
 const LAM_FIGURES: Readonly<Record<keyof LaminationLam, boolean>> = {
   setupMin: true,
   crew: true,
@@ -336,16 +313,13 @@ const lamFigures = <T>(of: (key: keyof LaminationLam) => T) =>
     (Object.keys(LAM_FIGURES) as Array<keyof LaminationLam>).map((key) => [key, of(key)]),
   ) as Record<keyof LaminationLam, T>;
 
-/** The laminator's figures as saved, each missing one taking the fallback's. */
 export const normalizeLaminationLam = (raw: unknown, d: LaminationLam): LaminationLam => {
   const lam = recordOf(raw);
   return lamFigures((key) => sizeOr(lam[key], d[key]));
 };
 
-/** The laminator's figures a new quote copies from the rate table. */
 export const laminationLamOf = (R: LaminationRateTable): LaminationLam => lamFigures((k) => R[k]);
 
-/** The laminator's figures brought up to the rate table's (`copied-rates.ts`). */
 export const laminationAtTodaysRates = <
   I extends { readonly lam: LaminationLam; readonly setupFigures?: SetupFigures },
 >(
@@ -392,11 +366,9 @@ export const laminationOuterTyped = ({ outer: p }: Pick<LaminationInputs, "outer
 export const laminationInnerTyped = ({ inner: p }: Pick<LaminationInputs, "inner">): boolean =>
   p.ownSize && num(p.L) > 0 && num(p.W) > 0 && num(p.D) > 0;
 
-/** Quoted by the typed blank, not by style and inside size. */
 export const laminationByBlank = (I: Pick<LaminationInputs, "sizeBy">): boolean =>
   I.sizeBy === "blank";
 
-/** The inside size each piece is made to (rl-erp `pieceDims`). */
 export const laminationPieceDims = (
   I: LaminationInputs,
 ): Readonly<Record<LaminationPieceKey, LaminationDims>> => {
@@ -411,8 +383,7 @@ interface Blank {
 }
 
 /**
- * Each piece's blank when quoted by the blank, inches (w across the flutes): the outer's is the
- * typed blank; the inner's is its own once both sides are typed, else the outer's.
+ * When quoted by the blank, inches: the inner's own once both sides are typed, else the outer's.
  */
 export const laminationPieceBlanks = (
   I: LaminationInputs,
@@ -423,8 +394,8 @@ export const laminationPieceBlanks = (
 };
 
 /**
- * The inner has a size of its own that differs from the outer's, as the quote is sized: also
- * when only one of them is joined from two sheets.
+ * It differs from the outer's as the quote is sized, or only one of them is joined from two
+ * sheets.
  */
 export const laminationInnerOwnSize = (I: LaminationInputs): boolean => {
   if (I.inner.twoSheets !== I.outer.twoSheets) return true;
@@ -442,10 +413,7 @@ export const laminationInnerOwnSize = (I: LaminationInputs): boolean => {
   );
 };
 
-/**
- * The outer's blank as its style and inside size lay it out, inches (w across the flutes): what
- * the blank starts from when the quote switches to quoting by the blank size.
- */
+/** As its style and inside size lay it out: what switching to quoting by the blank starts from. */
 export const laminationOuterBlank = (I: LaminationInputs, ctx: QuotingContext): Blank =>
   laminationPieceBlank({ ...I, sizeBy: "inside" }, "outer", ctx);
 
@@ -464,7 +432,7 @@ export const laminationSheetType: LaminationSheetType<LaminationInputs> = {
   }),
 };
 
-/** One piece's blank as priced, inches (w across the flutes): what a stock sheet is cut into. */
+/** As priced, inches: what a stock sheet is cut into. */
 export const laminationPieceBlank = (
   I: LaminationInputs,
   which: LaminationPieceKey,
@@ -478,10 +446,6 @@ export const laminationPieceBlank = (
   return { w, l };
 };
 
-/**
- * A piece priced at the made quantities: on the Slotted boxes engine, or as a flat piece cut to
- * the typed blank.
- */
 const pricePiece = (
   I: LaminationInputs,
   which: LaminationPieceKey,
@@ -509,7 +473,6 @@ const pricePieces = (I: LaminationInputs, made: ReadonlyArray<number>, ctx: Quot
 /** What either laminated type's columns are worked out from. */
 type Laminated = Pick<LaminationInputs, "gpByCol" | "lam" | "marginPct">;
 
-/** Good laminated pieces → pieces made, with the lamination spoilage. */
 export const laminationMade = (I: Laminated, q: number) =>
   ceilInt(q * (1 + Math.max(0, num(I.lam.spoilPct)) / 100));
 
@@ -517,7 +480,6 @@ export const laminationMade = (I: Laminated, q: number) =>
 export const laminatorRuns = (layers: ReadonlyArray<{ readonly twoSheets?: true }>): 1 | 2 =>
   layers.length > 0 && layers.every((l) => l.twoSheets) ? 2 : 1;
 
-/** A piece's sheet to order, keyed and labelled by the piece it is for. */
 export const relabelLaminationSheet = (
   s: OrderSheet,
   which: string,
@@ -616,7 +578,6 @@ export const laminationBoardRows = (
 export const laminatingText = (L: LaminationLam, setupNote: string, glueNote: string) =>
   `${num(L.crew)} people × ${money(num(L.ratePerPerson))}/hr · set-up ${num(L.setupMin)} min${setupNote} · ${intText(num(L.speed))} pcs/hr · glue ${money(num(L.adhesivePerMSF))}/MSF${glueNote} · spoilage ${num(L.spoilPct)}%`;
 
-/** The whole calculation: the pieces' rows with the laminating and price rows, and the plates. */
 export const laminationResult = (
   pieces: ReadonlyArray<PricedPiece>,
   columns: ReadonlyArray<CalcColumn>,
@@ -658,7 +619,6 @@ export const laminationResult = (
   };
 };
 
-/** A board for the job notes, and whose it is. */
 export const laminationBoardText = (
   p: Pick<LaminationPiece, "board" | "boardSupplied">,
   ctx: QuotingContext,
@@ -680,7 +640,6 @@ export const laminationSheetOf = (
     : {};
 };
 
-/** One pass through the laminator on the route. */
 export const laminatorStep = (
   L: LaminationLam,
   what: string,
@@ -880,7 +839,6 @@ const describe = (I: LaminationInputs, ctx: QuotingContext): QuoteDescription =>
   };
 };
 
-/** What one piece puts on a won quote's spec. */
 interface PieceCut {
   readonly sheets: ReadonlyArray<OrderSheet>;
   readonly notes: ReadonlyArray<string>;
@@ -888,10 +846,9 @@ interface PieceCut {
 }
 
 /**
- * A sleeve's blank (height × length) and the panels scored across it, inches. Of its own size it
- * is as the boxes engine lays it out; following the outer, as the docket works it out
- * (`innerSleeveOf`): as tall as the outer's depth score, as long as its blank and scored where its
- * panels are. Null when there is no size or the outer has no scores to cut it to.
+ * A sleeve's blank (height × length) and the panels scored across it, inches: of its own size, as
+ * the boxes engine lays it out; else as the docket works it out (`innerSleeveOf`) from the outer's
+ * scores. Null when there is nothing to cut it to.
  */
 const sleeveBlank = (I: LaminationInputs, outer: SpecDraft, inner: SpecDraft) => {
   if (laminationInnerOwnSize(I)) {
@@ -918,7 +875,7 @@ const sleeveBlank = (I: LaminationInputs, outer: SpecDraft, inner: SpecDraft) =>
   );
 };
 
-/** The inner sleeve, cut one to a sheet its blank's size or from its stock sheet. */
+/** One to a sheet its blank's size, or from its stock sheet. */
 const sleeveCut = (
   I: LaminationInputs,
   outer: SpecDraft,
@@ -976,7 +933,6 @@ const sleeveCut = (
   };
 };
 
-/** Quoted by the blank, a piece is cut to it, one to a sheet. */
 const blankCut = (
   I: LaminationInputs,
   which: LaminationPieceKey,
@@ -1005,7 +961,7 @@ const blankCut = (
 
 /**
  * The spec is the outer's, with the inner sleeve's board and, when it doesn't follow the outer's
- * scores, its size. Quoted by the blank it has no scores, so the sleeve keeps its blank.
+ * scores, its size.
  */
 const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): SpecDraft => {
   const q = num(column.qty);
@@ -1107,7 +1063,6 @@ const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): S
   };
 };
 
-/** Laminated (rl-erp legacy/js/templates/laminate.js, 'lamination'). Rates key "lamination". */
 export const laminationEngine: QuoteEngine<LaminationInputs> = {
   id: "lamination",
   title: "Laminated",

@@ -6,9 +6,9 @@ import { beforeCost, laminatedStepRoute, withLaminatedStep } from "./lamination-
 import { isRecord, recordOf } from "./shared.ts";
 
 /**
- * Gluing the joint of a laminated product (docs/quoting.md, "Gluing a laminated quote"), on the
- * Boxes rates' gluing machine and difficulty. A product joined from two sheets has two joints:
- * each is a pass, on one set-up. For Q good pieces (f = made ÷ Q):
+ * Gluing the joint of a laminated product on the Boxes rates' gluing machine (docs/quoting.md,
+ * "Gluing a laminated quote"). A product joined from two sheets has two joints: each is a pass, on
+ * one set-up. For Q good pieces (f = made ÷ Q):
  *
  *   gluing = (set-up ÷ Q + $/hr ÷ pieces/hr × difficulty × joints × f) ÷ (1 − margin)
  */
@@ -18,7 +18,7 @@ export interface LaminationGluing {
 }
 
 export interface LaminationGluingInputs extends BaseInputs {
-  /** The joint is glued after laminating; left out when the quote does not price it. */
+  /** Left out when the quote does not price it. */
   readonly gluing?: LaminationGluing;
 }
 
@@ -34,9 +34,8 @@ const NOT_GLUED =
   "Gluing the joint is not in this price. Tick Glue the joint unless the box is sold flat or closed another way.";
 
 /**
- * A laminated type's `engine` with gluing its joint; `jointsOf` counts them. A new quote whose
- * product has a glue tab (`hasTab`) starts with it glued, as a slotted box does, and one that has a
- * tab and no gluing says so.
+ * A new quote whose product has a glue tab (`hasTab`) starts glued, as a slotted box does; one
+ * that has a tab and no gluing says so.
  */
 export const withLaminationGluing = <I extends LaminationGluingInputs>(
   engine: QuoteEngine<I>,

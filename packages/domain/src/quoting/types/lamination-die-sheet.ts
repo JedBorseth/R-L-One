@@ -24,23 +24,20 @@ import { boxesRatesOf } from "./boxes.ts";
 import { wholeQuantities } from "./shared.ts";
 
 /**
- * A laminated product cut several out of one laminated sheet (docs/quoting.md, "Die cutting a
- * laminated quote"). Its boards are bought, printed and laminated at the sheet size (the die's
- * finished size and the trim) and the die cuts the pieces out afterwards, so the laminated engine
- * prices the sheet, at ⌈pieces ÷ number out⌉ sheets, and each figure is shared among its pieces.
+ * Several pieces cut out of one laminated sheet (docs/quoting.md, "Die cutting a laminated
+ * quote"). The boards are bought, printed and laminated at the sheet size, so the laminated engine
+ * prices ⌈pieces ÷ number out⌉ sheets and each figure is shared among its pieces.
  */
 
 export interface LaminationSheetType<I> {
   /**
-   * The laminated piece the die cuts out, inches; null when it can't be laid out: a box quoted by
-   * its inside size, an inner of another size, or a piece joined from two sheets.
+   * The piece the die cuts out, inches; null when it can't be laid out: a box quoted by its inside
+   * size, an inner of another size, or a piece joined from two sheets.
    */
   readonly piece: (inputs: I) => { readonly w: number; readonly l: number } | null;
-  /** The inputs with every board cut to a sheet instead of the piece. */
   readonly onSheet: (inputs: I, sheetW: number, sheetL: number) => I;
 }
 
-/** The die laid out on its sheet; null when the quote has none or the piece can't be laid out. */
 export const laminationDieLayout = <I>(
   type: LaminationSheetType<I>,
   inputs: I,
@@ -63,7 +60,6 @@ const outOfSheet = (s: OrderSheet, lay: DieSheetLayout): OrderSheet => ({
   up: s.up * lay.out,
 });
 
-/** A column priced per laminated sheet, as a column of `qty` pieces. */
 const perPieceColumn = (col: CalcColumn, qty: number, lay: DieSheetLayout): CalcColumn => {
   const share = col.qty / qty;
   const cost = col.costPerPc * share;
@@ -123,7 +119,6 @@ const sheetWords = (
     })),
 ];
 
-/** The quote priced on its die's sheet. */
 export const calcOnDieSheet = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
   type: LaminationSheetType<I>,
@@ -172,9 +167,8 @@ type Cut = Pick<
 >;
 
 /**
- * A board bought at the sheet size as the item keeps it: the finished piece, the number out and
- * the sheet. A stock sheet that gives more than one laminated sheet keeps only its number out, as
- * its own trim is not the die's.
+ * A stock sheet that gives more than one laminated sheet keeps only its number out: its own trim
+ * is not the die's.
  */
 const pieceCut = (
   draft: Pick<SpecPieceDraft, "numberUp" | "orderedSheet">,
@@ -198,7 +192,6 @@ const pieceCut = (
   };
 };
 
-/** The item of a quote priced on its die's sheet: each board's sheets, and the pieces out of them. */
 export const specOnDieSheet = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
   type: LaminationSheetType<I>,

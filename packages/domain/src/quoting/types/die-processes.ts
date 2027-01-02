@@ -15,11 +15,10 @@ import { type CuttingDie, type DieCutter, readDie } from "./boxes/inputs.ts";
 import { isRecord, recordOf } from "./shared.ts";
 
 /**
- * A die cutting process per break (docs/quoting.md, "A process for each break"): a short run on
- * the flatbed and a long one on the rotary, on one quote. The quote's own process is for its
- * smallest quantities; each of these takes over from the quantity it names. Every break is the
- * whole quote priced on its process, so its number up, stripping and set-ups are its own, and the
- * item takes the process of the break ordered.
+ * A short run on the flatbed and a long one on the rotary, on one quote (docs/quoting.md, "A
+ * process for each break"). The quote's own process is for its smallest quantities; each of these
+ * takes over from the quantity it names. Every break is the whole quote priced on its process, and
+ * the item takes the process of the break ordered.
  */
 export interface DieProcess {
   /** Breaks of this many and up run on it, until a larger one takes over. */
@@ -27,28 +26,25 @@ export interface DieProcess {
   readonly machine: DieCutter;
   /** Hand stripping difficulty, 0 (none) to 4. */
   readonly stripDiff: number;
-  /** Pieces the die cuts at a time; left out for the quote's own. */
+  /** Number up; left out for the quote's own. */
   readonly up?: number;
-  /** The sheet it runs, inches; left out for the quote's own. */
+  /** Inches; left out for the quote's own. */
   readonly sheetW?: number;
   readonly sheetL?: number;
-  /** Its die: another machine takes another one. */
   readonly die: CuttingDie;
 }
 
 export const MAX_DIE_PROCESSES = 3;
 
 export interface DieProcessInputs extends BaseInputs {
-  /** In order of quantity; left out when every break runs on the quote's own process. */
+  /** In order of quantity. */
   readonly dieProcesses?: ReadonlyArray<DieProcess>;
 }
 
-/** How a quote type says how it is die cut. */
 interface DieProcessType<I> {
   readonly isDieCut: (inputs: I) => boolean;
   /** The die cutters it runs on; a process on another runs on the first. */
   readonly cutters: ReadonlyArray<DieCutter>;
-  /** The inputs run on a process instead of the quote's own. */
   readonly on: (inputs: I, process: DieProcess, ctx: QuotingContext) => I;
   /** A process's number out above what its own sheet holds, when `on` can't show it. */
   readonly over?: (
@@ -83,7 +79,6 @@ const readProcesses = (
     .slice(0, MAX_DIE_PROCESSES);
 };
 
-/** The process a quantity runs on; null for the quote's own. */
 export const dieProcessAt = (
   processes: ReadonlyArray<DieProcess>,
   qty: number,
@@ -99,16 +94,15 @@ const processSummary = (p: DieProcess) => ({
   ].join(" · "),
 });
 
-/** The quote priced on one process, and the breaks that take it. */
 interface Run {
-  /** null for the quote's own process. */
+  /** Null for the quote's own. */
   readonly process: DieProcess | null;
   readonly result: CalcResult;
 }
 
 /**
- * The runs' rows as one table. A row two runs word differently ("÷ 2 up", "÷ 4 up") is a row
- * each; `split` lists those, whose values a break shows only on its own run's row.
+ * A row two runs word differently ("÷ 2 up", "÷ 4 up") is a row each; `split` lists those, whose
+ * values a break shows only on its own run's row.
  */
 const mergeRows = (runs: ReadonlyArray<Run>) => {
   const split = new Set<string>();
@@ -240,7 +234,6 @@ const priceOnProcesses = <I extends DieProcessInputs>(
   };
 };
 
-/** A type's `engine` with a die cutting process of their own for its larger breaks. */
 export const withDieProcesses = <I extends DieProcessInputs>(
   engine: QuoteEngine<I>,
   type: DieProcessType<I>,

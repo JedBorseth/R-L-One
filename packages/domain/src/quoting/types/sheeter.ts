@@ -31,8 +31,8 @@ import { partitionRates } from "./partition/rates.ts";
 import { boolOr, div, gpFraction, isRecord, r3, readKeys, recordOf } from "./shared.ts";
 
 /**
- * Sheeter & laminating (rl-erp legacy/js/templates/sheeter.js, SHEETER COSTING in
- * partition.xlsm). Linerboard / chipboard sheets cut from roll stock priced per ton:
+ * Linerboard and chipboard sheets cut from roll stock priced per ton (rl-erp
+ * legacy/js/templates/sheeter.js):
  *
  *   sheets / MSF   = 1000 ÷ (W × L ÷ 144)
  *   weight / sheet = lb per MSF ÷ sheets per MSF
@@ -44,7 +44,7 @@ import { boolOr, div, gpFraction, isRecord, r3, readKeys, recordOf } from "./sha
  *   US$            = CAD ÷ usdSell
  */
 
-/** A reference roll stock price (rl-erp SHEETER COSTING E2:G6). */
+/** A reference roll stock. */
 export interface SheeterChip {
   readonly label: string;
   /** lb per MSF. */
@@ -55,13 +55,12 @@ export interface SheeterChip {
   readonly convert?: number;
 }
 
-/** Rates key "sheeter", shaped like rl-erp's `settings.quoting.sheeter`. Numbers are placeholders. */
+/** Rates key "sheeter". Numbers are placeholders. */
 export interface SheeterRates {
-  /** Board waste on the sheet cost, %. */
+  /** On the sheet cost, %. */
   readonly wastePct: number;
   /** Convert + overhead $/sheet. */
   readonly convert: number;
-  /** Transportation $/sheet. */
   readonly transport: number;
   readonly markupPct: number;
   /** Laminating glue $/sheet, pieces/hr and $/hr. */
@@ -73,7 +72,6 @@ export interface SheeterRates {
   readonly chips: ReadonlyArray<SheeterChip>;
   readonly columns: ReadonlyArray<number>;
   readonly sqftColumns: ReadonlyArray<number>;
-  /** RL One machines for the route. */
   readonly sheeterMachineCode: string | null;
   readonly laminatorMachineCode: string | null;
 }
@@ -105,7 +103,7 @@ export const defaultSheeterRates = (): SheeterRates => ({
 export const sheeterRates = (ctx: QuotingContext): SheeterRates =>
   mergeRates(defaultSheeterRates(), ctx.savedRates("sheeter"));
 
-/** The sheet's roll-length calculators (A44:F61). */
+/** The roll-length calculators' starting figures. */
 export const SHEETER_DEFAULT_ROLLS = {
   /** Length from diameter (in): roll OD, core OD, thickness pt. */
   do: 60,
@@ -133,29 +131,27 @@ export const SHEETER_DEFAULT_ROLLS = {
 export type SheeterRolls = Readonly<typeof SHEETER_DEFAULT_ROLLS>;
 const ROLL_KEYS = Object.keys(SHEETER_DEFAULT_ROLLS) as ReadonlyArray<keyof SheeterRolls>;
 
-/** Roll-length helpers, the sheet's own formulas (approximate: no productivity losses). */
+/** The costing sheet's own formulas (approximate: no productivity losses). */
 export const sheeterRollCalc = (r: SheeterRolls) => ({
-  /** Feet, from OD and core in inches and caliper in points (B48). */
+  /** Feet, from inches and points. */
   ftByDia: div(1000 * 3.1426 * (num(r.do) ** 2 - num(r.di) ** 2), num(r.pt) * 48),
-  /** Metres, from weight in kg (F49). */
+  /** Metres, from weight. */
   mByWeight: div(100000 * (num(r.grossKg) - num(r.coreKg)), num(r.widthCm) * num(r.gsm)),
-  /** Metres, from OD and core in cm and caliper in µm (B55). */
+  /** Metres, from cm and µm. */
   mByDia: div(1000 * 3.1426 * (num(r.doCm) ** 2 - num(r.diCm) ** 2), num(r.micron) * 40),
-  /** Feet, from weight in lb (F57). */
+  /** Feet, from weight. */
   ftByWeight: div(58590 * (num(r.grossLb) - num(r.coreLb)), num(r.widthIn) * num(r.gsm2)),
   /** 12 pt = 270 g/m² (E61). */
   gsm: (num(r.ptConv) * 270) / 12,
-  /** density × points = lb per 1,000 sq ft (B35). */
+  /** Density × points. */
   lbMSF: num(r.density) * num(r.densPt),
 });
 
 export interface SheeterInputs extends BaseInputs {
   readonly columns: ColumnsInput;
-  /** Roll stock name. */
   readonly material: string;
   readonly costPerTon: number;
   readonly weightPerMSF: number;
-  /** Sheet size, inches. */
   readonly sheetW: number;
   readonly sheetL: number;
   /** $ per sheet. */
@@ -171,7 +167,6 @@ export interface SheeterInputs extends BaseInputs {
   readonly rolls: SheeterRolls;
 }
 
-/** The per-sheet maths (rl-erp `perSheet`). */
 export const sheeterPerSheet = (I: SheeterInputs, R: SheeterRates) => {
   const W = num(I.sheetW);
   const L = num(I.sheetL);
@@ -327,13 +322,11 @@ const sheeterCalc = (I: SheeterInputs, ctx: QuotingContext): CalcResult => {
   return { columns, rows, summary, warnings, nearBreaks: [], oneTime: [], alternatives: [] };
 };
 
-/** The reference stock a quote's material names, if Setup lists it. */
 export const rollStockNamed = (material: string, R: SheeterRates): SheeterChip | undefined => {
   const name = material.trim().toLowerCase();
   return R.chips.find((c) => c.label.trim().toLowerCase() === name);
 };
 
-/** What Setup says today for the figures a sheeter quote copies. */
 const sheeterSetup = (material: string, R: SheeterRates) => {
   const chip = rollStockNamed(material, R);
   return {
@@ -347,7 +340,7 @@ const sheeterSetup = (material: string, R: SheeterRates) => {
   };
 };
 
-/** The quote on a reference stock from Setup: its price, weight and convert charge. */
+/** Takes the stock's price, weight and convert charge. */
 export const sheeterWithStock = (
   I: SheeterInputs,
   chip: SheeterChip,
@@ -369,7 +362,6 @@ export const sheeterWithStock = (
   };
 };
 
-/** The roll price, charges and laminating at today's Setup figures (`copied-rates.ts`). */
 const sheeterAtTodaysRates = (I: SheeterInputs, ctx: QuotingContext): SheeterInputs => {
   const today = sheeterSetup(I.material, sheeterRates(ctx));
   const keys = Object.keys(today) as Array<keyof typeof today>;
@@ -435,9 +427,8 @@ const sheeterDescribe = (I: SheeterInputs): QuoteDescription => {
 };
 
 /**
- * The roll behind the sheets: of the roll widths bought (the partition rates' list, the one
- * place they are kept), the one that wastes least. A sheet wider than every roll gets one its
- * own width, to be sorted out by whoever buys it.
+ * Of the roll widths bought (the partition rates' list), the one that wastes least. A sheet wider
+ * than every roll gets one its own width, for whoever buys it to sort out.
  */
 const sheeterRollOrders = (
   I: SheeterInputs,
@@ -545,7 +536,6 @@ const sheeterToSpec = (I: SheeterInputs, column: CalcColumn, ctx: QuotingContext
   };
 };
 
-/** Sheeter & laminating. Rates key "sheeter". */
 export const sheeterEngine: QuoteEngine<SheeterInputs> = {
   id: "sheeter",
   title: "Sheeter & laminating",

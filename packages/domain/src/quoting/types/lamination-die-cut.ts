@@ -24,36 +24,28 @@ import {
 import { isRecord, recordOf } from "./shared.ts";
 
 /**
- * Die cutting a laminated product after it is laminated (docs/quoting.md, "Die cutting a
- * laminated quote"): one laminated piece to a stroke, or as many as the die cuts out, on the Boxes
- * rates' die cutters. With a `sheet` the boards are bought and laminated at the die's sheet size
- * (`lamination-die-sheet.ts`). The laminated board is at least two walls thick, so a cutter runs
- * at its double-wall speed. For Q good pieces (f = made ÷ Q):
+ * Die cutting a product after it is laminated, on the Boxes rates' die cutters (docs/quoting.md,
+ * "Die cutting a laminated quote"). With a `sheet` the boards are bought and laminated at the
+ * die's sheet size (`lamination-die-sheet.ts`). The laminated board is at least two walls thick,
+ * so a cutter runs at its double-wall speed. For Q good pieces (f = made ÷ Q):
  *
  *   die cutting = (set-up ÷ Q + $/hr ÷ strokes/hr ÷ number out × f + stripping (flatbed) × f) ÷ (1 − margin)
- *
- * The die is a one-time charge, as on a die-cut quote.
  */
 
 export interface LaminationDieCut {
   readonly machine: DieCutter;
   /** Flatbed and handfed hand stripping difficulty 0-4. */
   readonly stripDiff: number;
-  /**
-   * Laminated pieces the die cuts to a stroke when they are laminated one by one; left out for
-   * one. Read when the product can't be laid out on a sheet or has no `sheet`.
-   */
+  /** Pieces to a stroke when they are laminated one by one; left out for one. */
   readonly numberOut?: number;
   /**
-   * The die's number out, finished size and trim, on a product laminated a sheet at a time; left
-   * out on quotes saved before there was one, which laminate each piece on its own.
+   * For a product laminated a sheet at a time; quotes saved before there was one laminate each
+   * piece on its own.
    */
   readonly sheet?: DieSheet;
-  /** The die's number, and its one-time cost (or still to be confirmed) when it is a new one. */
   readonly die: CuttingDie;
 }
 
-/** The inputs of a type that can be die cut after laminating; left out when it is not. */
 export interface LaminationDieCutInputs extends BaseInputs {
   readonly dieCut?: LaminationDieCut;
 }
@@ -67,7 +59,6 @@ export const newLaminationDieCut = (trim?: number): LaminationDieCut => ({
   die: { cost: 0, number: "" },
 });
 
-/** Laminated pieces cut to a stroke, laminated one by one. */
 export const laminationNumberOut = (dc: Pick<LaminationDieCut, "numberOut">): number =>
   Math.max(1, Math.round(num(dc.numberOut)) || 1);
 
@@ -85,7 +76,6 @@ const readDieCut = (raw: unknown): LaminationDieCut | null => {
   };
 };
 
-/** "die ZZ-1", "new die", "new die ZZ-1": the die for the job notes. */
 const dieNoteText = (die: CuttingDie): string => {
   const has = isExistingDie(die) || isFreeTooling(die.status);
   return [has ? "die" : "new die", die.number].filter(Boolean).join(" ");
@@ -103,7 +93,6 @@ const cutOf = <I extends LaminationDieCutInputs>(
   return { dc, lay, out, cutter: dc && cutterOf(dc, out, ctx) };
 };
 
-/** The cutter as this job runs it: its set-up, its double-wall speed and what they cost. */
 const cutterOf = (dc: LaminationDieCut, out: number, ctx: QuotingContext) => {
   const R = boxesRatesOf(ctx);
   const row = R.machines.find((m) => m.key === dc.machine);
@@ -117,10 +106,7 @@ const cutterOf = (dc: LaminationDieCut, out: number, ctx: QuotingContext) => {
   };
 };
 
-/**
- * The columns with a step after the laminator: `costsOf` its costs a piece by row, for the good
- * pieces and the pieces made, and its hours.
- */
+/** The columns with a step after the laminator; `costsOf` gives the step's costs a piece by row. */
 export const withLaminatedStep = (
   columns: ReadonlyArray<CalcColumn>,
   step: { readonly setupHrs: number; readonly pcsPerHr: number },
@@ -167,7 +153,6 @@ export const laminatedStepRoute = (
   machineCode: machineCode ?? null,
 });
 
-/** Rows of a step after the laminator, put in above the total cost. */
 export const beforeCost = (
   rows: ReadonlyArray<CalcRow>,
   added: ReadonlyArray<CalcRow>,
@@ -176,7 +161,6 @@ export const beforeCost = (
   return [...rows.slice(0, at), ...added, ...rows.slice(at)];
 };
 
-/** A laminated type's `engine` with die cutting after the laminator. */
 export const withLaminationDieCut = <I extends LaminationDieCutInputs>(
   engine: QuoteEngine<I>,
   type: LaminationSheetType<I>,

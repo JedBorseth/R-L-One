@@ -1,20 +1,14 @@
 /**
- * Die-cut partition layouts (Trello card 121, Mike, December 2026): "Die cut, together: one die
- * making 1, 2 or more full partitions. Die cut, separately: a die for each piece. The number
- * out doesn't have to match." A die-cut sheet has trim all round the die: "0.5" around the
- * whole die size, so the sheet is 1" bigger than the die in width and in length. A 20 x 25 die
- * needs a 21 x 26 sheet."
+ * Die-cut partition layouts (Trello card 121): pieces sit in the die on common lines as slotted
+ * ones do (`layout.ts`, `sets.ts`), then the sheet has trim all round the whole die: 0.5" makes a
+ * 20 × 25 die a 21 × 26 sheet.
  *
- * Slotted pieces are cut on common lines with no trim (`layout.ts`, `sets.ts`); a die is laid
- * out the same way, then the trim is added round it:
- *
- *   custom  the die is the most pieces (or the least-trim whole partitions) that fit inside the
- *           largest sheet less the trim; the sheet is the die plus the trim
+ *   custom  the most pieces (or the least-trim whole partitions) inside the largest sheet less
+ *           the trim; the sheet is the die plus the trim
  *   stock   the sheet is the stock sheet; the die is what fits inside it less the trim
- *   roll    chipboard: the sheet is a roll width wide, the die across it less the trim, and the
- *           sheet as long as the die plus the trim
+ *   roll    a roll width wide, and as long as the die plus the trim
  *
- * A number out typed by hand fixes the die's count; a die size typed by hand fixes its size.
+ * A number out or a die size typed by hand fixes it.
  */
 import { fit, r3 } from "../shared.ts";
 import { NO_PARTITION_PIECE, type PartitionPieceLayout, partitionPieceTurns } from "./layout.ts";
@@ -30,19 +24,14 @@ import {
 
 /** A die as the estimator left it: 0 = worked out. */
 export interface PartitionDieInput {
-  /** Pieces the die cuts. */
   readonly out: number;
-  /** The die's size, inches. */
   readonly w: number;
   readonly l: number;
 }
 
 const EPS = 1e-9;
 
-/**
- * The sheet a die runs on. "custom": the die plus the trim, inside `w` × `l`; "stock": that sheet;
- * "roll": one of `widths` wide and as long as the die plus the trim, up to `maxL`.
- */
+/** "custom": inside `w` × `l`; "stock": that sheet; "roll": one of `widths`, up to `maxL` long. */
 type DieRoom =
   | { readonly mode: "custom" | "stock"; readonly w: number; readonly l: number }
   | { readonly mode: "roll"; readonly widths: ReadonlyArray<number>; readonly maxL: number };
@@ -50,7 +39,6 @@ type DieRoom =
 interface Grid {
   readonly cols: number;
   readonly rows: number;
-  /** The die's size: cols × the piece across, rows × the piece along. */
   readonly w: number;
   readonly l: number;
 }
@@ -70,8 +58,8 @@ const mostGrid = (pw: number, pl: number, maxW: number, maxL: number): Grid | nu
 };
 
 /**
- * A die of exactly `out` pieces in a grid inside `maxW` × `maxL`: of the ways that fit, the most
- * compact (the shorter longest side, then the narrower). null when none fits.
+ * Exactly `out` pieces in a grid: of the ways that fit, the most compact (the shorter longest
+ * side, then the narrower).
  */
 const gridOf = (pw: number, pl: number, out: number, maxW: number, maxL: number): Grid | null => {
   let best: Grid | null = null;
@@ -94,7 +82,6 @@ const gridOf = (pw: number, pl: number, out: number, maxW: number, maxL: number)
   return best;
 };
 
-/** A die's grid: typed size and count, a typed count, or the most that fit. */
 const dieGrid = (
   pw: number,
   pl: number,
@@ -161,7 +148,7 @@ export const partitionPieceDie = (
   return best ?? NO_PARTITION_PIECE;
 };
 
-/** The size whole-partition strips take: strips × H one way, the longest strip the other. */
+/** Strips × H one way, the longest strip the other. */
 const extentOf = (lay: PartitionSetLayout, h: number) => {
   const across = lay.strips * h;
   const along = Math.max(0, ...lay.patterns.map((p) => p.used));
@@ -169,9 +156,8 @@ const extentOf = (lay: PartitionSetLayout, h: number) => {
 };
 
 /**
- * One die making whole partitions (die cut, pieces cut together): the strips laid out inside
- * the sheet less the trim, as slotted whole partitions are (`sets.ts`), with the die their
- * size and the trim round it. `typed` partitions a die, or 0 for the layout's own.
+ * One die making whole partitions, in strips as slotted ones are. `typed` partitions a die, or 0
+ * for the layout's own.
  */
 export const partitionSetDie = (
   pieces: PartitionSetPieces,

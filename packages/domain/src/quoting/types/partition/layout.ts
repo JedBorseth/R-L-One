@@ -1,8 +1,8 @@
 import { fit, r3 } from "../shared.ts";
 
 /**
- * Sheet layouts for partition pieces (rl-erp partition.js rounds 17 and 18). Pieces are cut on
- * common lines (no gaps between them), so the number up is whole pieces across × along.
+ * A sheet for each piece type. Pieces are cut on common lines, so the number up is whole pieces
+ * across × along.
  */
 
 export interface PartitionPieceLayout {
@@ -10,18 +10,16 @@ export interface PartitionPieceLayout {
   readonly up: number;
   readonly cols: number;
   readonly rows: number;
-  /** The sheet cut from, inches. */
   readonly sheetW: number;
   readonly sheetL: number;
   /** Sheet area not used by pieces, %. */
   readonly trimPct: number;
-  /** Chipboard off the roll: the roll width used. */
   readonly roll?: boolean;
   readonly rollW?: number;
   /** Stock / custom layouts: the no-trim sheet and the stock sheet. */
   readonly custom?: { readonly sheetW: number; readonly sheetL: number };
   readonly stock?: { readonly sheetW: number; readonly sheetL: number };
-  /** Die cut (Trello card 121): the die's size inside the sheet's trim, inches. */
+  /** Die cut: the die's size inside the sheet's trim, inches. */
   readonly die?: { readonly w: number; readonly l: number };
 }
 
@@ -42,9 +40,8 @@ export const partitionPieceTurns = (pw: number, pl: number) =>
   ] as const;
 
 /**
- * Round 18: a piece laid across a roll width, picking the least trim of `widths` (or the one
- * chosen), and the sheet length is whole pieces up to `maxL`, so trim is only across the width.
- * Ties go to the most pieces up.
+ * Across the roll width with the least trim (ties: the most up); the sheet is whole pieces long,
+ * up to `maxL`, so only the width has trim.
  */
 export const partitionRollLayout = (
   pw: number,
@@ -77,15 +74,11 @@ export const partitionRollLayout = (
   return best?.lay ?? NO_PARTITION_PIECE;
 };
 
-/** One way round on the sheet, and the sheet cut down to it. */
 type Turn = Pick<PartitionPieceLayout, "up" | "cols" | "rows"> & {
   readonly sheet: NonNullable<PartitionPieceLayout["custom"]>;
 };
 
-/**
- * Round 17: one piece type on a stock sheet, in the orientation that fits more; 'custom'
- * shrinks the sheet to the pieces (no trim).
- */
+/** On a stock sheet, the way round that fits more; "custom" shrinks the sheet to the pieces. */
 export const partitionSheetLayout = (
   pw: number,
   pl: number,

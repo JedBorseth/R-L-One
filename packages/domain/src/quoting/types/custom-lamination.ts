@@ -50,14 +50,12 @@ import type { LaminationSheetType } from "./lamination-die-sheet.ts";
 import { isRecord, readKeys, recordOf, sizeOr, wholeQuantities } from "./shared.ts";
 
 /**
- * Custom laminated (RL One, no rl-erp template): flat sheets, all cut to one blank, laminated
- * face to face. Like Laminated, but with as many layers as the job needs, each on its own
- * board. Quantity columns only; the laminator figures come from the "lamination" rate table.
+ * Flat sheets, all cut to one blank, laminated face to face: like Laminated, with as many layers
+ * as the job needs, each on its own board. Quantity columns only.
  *
- * Each layer is priced as a flat piece (`priceFlatPiece`: the board price books, small runs, an
- * optional machine, and for the first layer Jumbo printing) at
- * made = ⌈laminated pieces × (1 + spoilage %)⌉. Every join between two layers is a laminator
- * pass with its own glue line. For Q good pieces (f = made ÷ Q, joins = layers − 1):
+ * Each layer is priced as a flat piece (`priceFlatPiece`) at made = ⌈laminated pieces × (1 +
+ * spoilage %)⌉. Every join between two layers is a laminator pass with its own glue line. For Q
+ * good pieces (f = made ÷ Q, joins = layers − 1):
  *
  *   layers      = Σ layer cost/pc × f
  *   set-up      = joins × set-up min ÷ 60 × crew × $/hr each ÷ Q
@@ -66,30 +64,30 @@ import { isRecord, readKeys, recordOf, sizeOr, wholeQuantities } from "./shared.
  *   price       = (layers + set-up + laminating + glue) ÷ (1 − margin) + the print add-on × f
  *   labour hrs  = joins × (set-up min ÷ 60 + made ÷ pieces/hr) × crew + the layers' labour hours
  *
- * A won quote's spec is a kit of one item per layer (its blank, sheet, board and machine
- * step), the laminator passes being the finished unit's own steps.
+ * A won quote's spec is a kit of one item per layer; the laminator passes are the unit's own
+ * steps.
  */
 
 export type CustomLaminationMachine = "none" | "aopack" | "jumbo" | "jumboprint";
 
 export interface CustomLaminationLayer {
   readonly board: BoardSpec;
-  /** Manual $/MSF (CAD) instead of the price books; null = price books. */
+  /** $/MSF (CAD) typed instead of the price books. */
   readonly msfOverride: number | null;
-  /** The machine the layer runs on before laminating; none = bought to size. */
+  /** Before laminating; none = bought to size. */
   readonly machine: CustomLaminationMachine;
-  /** Jumbo printing (the first layer only). */
+  /** The first layer only. */
   readonly print: BoxesInputs["print"];
-  /** The stock sheet it is cut from; null (the usual) = the blank is ordered. */
+  /** Null (the usual) = the blank is ordered. */
   readonly stockSheet: PieceStockSheet | null;
-  /** The layer is laid up from two sheets, being too big for one; left out for one. */
+  /** Laid up from two sheets, being too big for one. */
   readonly twoSheets?: true;
-  /** The customer supplies this layer's board: no material in the price. */
+  /** No material in the price. */
   readonly boardSupplied?: true;
 }
 
 export interface CustomLaminationInputs extends LaminationDieCutInputs {
-  /** The blank every layer is cut to, inches: across the flutes × along. */
+  /** Inches, across the flutes × along. */
   readonly blankW: number;
   readonly blankL: number;
   /** Layer 1 is the outside face. Two or more. */
@@ -109,7 +107,6 @@ export const CUSTOM_LAMINATION_MACHINES: Readonly<Record<CustomLaminationMachine
   jumboprint: "Jumbo printing",
 };
 
-/** A new layer: C flute single wall, bought to size. */
 export const newCustomLaminationLayer = (): CustomLaminationLayer => ({
   board: newLaminationBoard("C"),
   msfOverride: null,
@@ -168,7 +165,6 @@ const normalize = (raw: unknown, ctx: QuotingContext): CustomLaminationInputs =>
   };
 };
 
-/** The laminated piece a die cuts out of a laminated sheet, when it can be laid out on one. */
 export const customLaminationSheetType: LaminationSheetType<CustomLaminationInputs> = {
   piece: (I) =>
     I.layers.every((l) => !l.twoSheets) && num(I.blankW) > 0 && num(I.blankL) > 0
@@ -177,7 +173,6 @@ export const customLaminationSheetType: LaminationSheetType<CustomLaminationInpu
   onSheet: (I, blankW, blankL) => ({ ...I, blankW, blankL }),
 };
 
-/** Every layer priced as a flat piece cut to the blank, at the made quantities. */
 const priceLayers = (I: CustomLaminationInputs, made: ReadonlyArray<number>, ctx: QuotingContext) =>
   I.layers.map((l) => priceFlatPiece({ ...l, W: num(I.blankW), L: num(I.blankL) }, made, ctx));
 
@@ -305,7 +300,6 @@ const describe = (I: CustomLaminationInputs, ctx: QuotingContext): QuoteDescript
   };
 };
 
-/** "2 and 3", "2, 3 and 4". */
 const listText = (n: ReadonlyArray<number>) => `${n.slice(0, -1).join(", ")} and ${n.at(-1)}`;
 
 const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingContext): SpecDraft => {
@@ -410,7 +404,6 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
   };
 };
 
-/** Custom laminated: any number of flat layers cut to one blank. Rates key "lamination". */
 export const customLaminationEngine: QuoteEngine<CustomLaminationInputs> = {
   id: "custom_lamination",
   title: "Custom laminated",
