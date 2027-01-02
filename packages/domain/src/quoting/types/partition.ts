@@ -99,8 +99,10 @@ import {
   isRecord,
   numOrNull,
   r3,
+  readKeys,
   readUpgrades,
   recordOf,
+  sizeOr,
 } from "./shared.ts";
 
 export * from "./partition/dies.ts";
@@ -272,32 +274,9 @@ interface PartitionPart {
   readonly lay: PartitionPieceLayout | null;
 }
 
-interface PartitionGeometry {
-  readonly cell: PartitionCell;
-  readonly L: number;
-  readonly W: number;
-  readonly H: number;
-  readonly long: number;
-  readonly short: number;
-  /** Sq ft per partition (with trim and waste). */
-  readonly sqft: number;
-  /** Pieces per partition. */
-  readonly pieces: number;
-  readonly parts: ReadonlyArray<PartitionPart>;
-  readonly mode: "roll" | "stock" | "custom" | "manual";
-  /** Whole partitions on one sheet; null for a pad, a sheet typed by hand, or each piece on its own. */
-  readonly set: PartitionSetLayout | null;
-  /** Every part laid out (or, with sets, at least one set fits). */
-  readonly laid: boolean;
-  readonly waste: number;
-  readonly pieceSqft: number;
-  readonly ruleLarge: number;
-  readonly ruleSmall: number;
-  /** Cells for what is packed, not counting air cells. */
-  readonly cellsAlong: number;
-  readonly cellsAcross: number;
-  readonly air: PartitionAirCells | null;
-}
+/** The sheet the pieces come off: chipboard is cut off the roll, or its size is typed by hand. */
+type SheetMode = "roll" | "stock" | "custom" | "manual";
+type PartitionGeometry = ReturnType<typeof partitionGeometry>;
 
 /** Inches to four places: a size from millimetres or a cell falls between sixteenths. */
 const inText = (v: number) => String(r4(num(v)));
@@ -315,8 +294,7 @@ const airText = ({ air }: PartitionGeometry): string =>
     ? `, air cells ${inText(air.width)}" at the ${(["ends", "sides"] as const).filter((k) => air[k]).join(" and ")}`
     : "";
 
-/** Chipboard is cut off the roll; corrugated from stock or custom sheets. */
-const sheetModeOf = (I: PartitionInputs): PartitionGeometry["mode"] => {
+const sheetModeOf = (I: PartitionInputs): SheetMode => {
   if (I.sheet.mode !== "stock" && I.sheet.mode !== "custom") return "manual";
   return I.material !== "board" ? "roll" : I.sheet.mode;
 };
@@ -395,7 +373,7 @@ export const partitionWithMetric = (
   return { ...I, metric, L: inches(I.mmL), W: inches(I.mmW), H: inches(I.mmH) };
 };
 
-export const partitionGeometry = (I: PartitionInputs, R: PartitionRates): PartitionGeometry => {
+export const partitionGeometry = (I: PartitionInputs, R: PartitionRates) => {
   const cell = cellOf(I, R);
   const air = airCellsOf(I, cell);
   const inches = (own: number, mm: number) => (I.metric ? num(mm) * R.metricFactor : num(own));
@@ -431,7 +409,11 @@ export const partitionGeometry = (I: PartitionInputs, R: PartitionRates): Partit
       ? partitionRollLayout(p.w, p.l, widths, maxL)
       : partitionSheetLayout(p.w, p.l, SW, SL, mode);
   };
-  const parts = raw.map((p) => ({ ...p, sq: (p.w * p.l) / 144, lay: layoutOf(p) }));
+  const parts: ReadonlyArray<PartitionPart> = raw.map((p) => ({
+    ...p,
+    sq: (p.w * p.l) / 144,
+    lay: layoutOf(p),
+  }));
   const setOf = (): PartitionSetLayout | null => {
     if (mode === "manual" || !sets) return null;
     const typed = wholeNumber(I.sheet.sets);
@@ -462,16 +444,21 @@ export const partitionGeometry = (I: PartitionInputs, R: PartitionRates): Partit
     H,
     long,
     short,
+    /** Sq ft per partition (with trim and waste). */
     sqft: (area * wf) / 144,
+    /** Pieces per partition. */
     pieces: cell.pad ? 1 : long + short,
     parts,
     mode,
+    /** Whole partitions on one sheet; null for a pad, a sheet typed by hand, or each piece on its own. */
     set,
+    /** Every part laid out (or, with sets, at least one set fits). */
     laid,
     waste,
     pieceSqft: pieceArea / 144,
     ruleLarge: 2 * L + 2 * H + H * short,
     ruleSmall: 2 * W + 2 * H + H * long,
+    /** Cells for what is packed, not counting air cells. */
     cellsAlong: cell.pad ? 0 : short + 1 - (air?.ends ? 2 : 0),
     cellsAcross: cell.pad ? 0 : long + 1 - (air?.sides ? 2 : 0),
     air,
@@ -623,7 +610,7 @@ const orderLinesOf = (
       sheetL,
       up: lay ? lay.up : Math.max(1, Math.round(numOr(typed?.up, 1))),
       piecesPerUnit,
-      oversPct: Math.max(0, numOr(typed?.oversPct, spoilage)),
+      oversPct: sizeOr(typed?.oversPct, spoilage),
       boardLabel,
       pieceSqft,
     };
@@ -1533,7 +1520,7 @@ const normalizeCutting = (raw: unknown, R: PartitionRates): Pick<PartitionInputs
     cutting: {
       method: d.method,
       together: boolOr(raw.together, d.together),
-      dieTrim: Math.max(0, numOr(raw.dieTrim, d.dieTrim)),
+      dieTrim: sizeOr(raw.dieTrim, d.dieTrim),
       dies: { long: normalizeDie(dies.long), short: normalizeDie(dies.short) },
       die2Cost: aboveZero(raw.die2Cost, 0),
       ...flagIf(raw, "die2ToConfirm"),
@@ -1564,7 +1551,6 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
   const d = partitionDefaults(ctx);
   if (!isRecord(raw)) return d;
   const R = partitionRates(ctx);
-  const custom = recordOf(raw.custom);
   const sheet = recordOf(raw.sheet);
   const pallet = recordOf(raw.pallet);
   const { status: dieStatus } = toolingStatusIf(raw.dieStatus);
@@ -1577,49 +1563,31 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
   return {
     columns: normalizeColumns(raw.columns, d.columns),
     cellType: str(raw.cellType, d.cellType),
-    custom: {
-      long: numOr(custom.long, d.custom.long),
-      short: numOr(custom.short, d.custom.short),
-      manual: numOr(custom.manual, d.custom.manual),
-    },
-    metric: boolOr(raw.metric, d.metric),
-    L: numOr(raw.L, d.L),
-    W: numOr(raw.W, d.W),
-    H: numOr(raw.H, d.H),
-    mmL: numOr(raw.mmL, d.mmL),
-    mmW: numOr(raw.mmW, d.mmW),
-    mmH: numOr(raw.mmH, d.mmH),
+    custom: readKeys(recordOf(raw.custom), d.custom, ["long", "short", "manual"], numOr),
+    ...readKeys(raw, d, ["L", "W", "H", "mmL", "mmW", "mmH", "gpPct", "discountPct"], numOr),
+    ...readKeys(raw, d, ["dieCost", "wastePct"], sizeOr),
+    ...readKeys(raw, d, ["metric", "strip", "assembly", "costFromSheets"], boolOr),
+    ...readKeys(raw, d, ["sheeter", "guillotine", "slotter", "diecut"], boolOr),
     material: raw.material === "board" ? "board" : "chip",
     chipLabel: str(raw.chipLabel, d.chipLabel),
     chipPrices: d.chipPrices.map((v, i) => numOr(chipPrices[i], v)),
     board: normalizeBoard(raw.board, d.board),
     msfOverride: numOrNull(raw.msfOverride),
     ...flagIf(raw, "boardSupplied"),
-    ...(ends || sides
-      ? { airCells: { ends, sides, width: Math.max(0, numOr(air.width, R.airCell)) } }
-      : {}),
-    sheeter: boolOr(raw.sheeter, d.sheeter),
-    guillotine: boolOr(raw.guillotine, d.guillotine),
-    slotter: boolOr(raw.slotter, d.slotter),
-    diecut: boolOr(raw.diecut, d.diecut),
+    ...(ends || sides ? { airCells: { ends, sides, width: sizeOr(air.width, R.airCell) } } : {}),
     dcMachine: PARTITION_DIE_CUTTERS.find((m) => m === raw.dcMachine) ?? "rotary",
-    strip: boolOr(raw.strip, d.strip),
     stripDiff: Math.max(1, Math.min(3, Math.round(numOr(raw.stripDiff, d.stripDiff)))),
-    dieCost: Math.max(0, numOr(raw.dieCost, d.dieCost)),
     ...flagIf(raw, "dieToConfirm"),
     ...(dieStatus ? { dieStatus } : {}),
     ...(dieRef ? { dieRef } : {}),
-    assembly: boolOr(raw.assembly, d.assembly),
     ...flagIf(raw, "bothWays"),
     sheet: {
       mode:
         sheet.mode === "stock" || sheet.mode === "custom" || sheet.mode === "manual"
           ? sheet.mode
           : d.sheet.mode,
-      stockW: numOr(sheet.stockW, d.sheet.stockW),
-      stockL: numOr(sheet.stockL, d.sheet.stockL),
-      rollW: Math.max(0, numOr(sheet.rollW, d.sheet.rollW)),
-      maxL: numOr(sheet.maxL, d.sheet.maxL),
+      ...readKeys(sheet, d.sheet, ["stockW", "stockL", "maxL"], numOr),
+      rollW: sizeOr(sheet.rollW, d.sheet.rollW),
       // A quote saved before whole partitions on one sheet (Trello card 54) keeps each piece on
       // its own sheet, and so its prices, until someone changes it.
       layout: sheet.layout === "sets" ? "sets" : "pieces",
@@ -1632,12 +1600,8 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
       palletL: positiveOrNull(pallet.palletL),
       loadHeight: positiveOrNull(pallet.loadHeight),
     },
-    wastePct: Math.max(0, numOr(raw.wastePct, d.wastePct)),
-    gpPct: numOr(raw.gpPct, d.gpPct),
     ...gpByColIfAny(raw),
     ...setupFiguresPart(raw),
-    discountPct: numOr(raw.discountPct, d.discountPct),
-    costFromSheets: boolOr(raw.costFromSheets, d.costFromSheets),
     orderSheets: Array.isArray(raw.orderSheets)
       ? raw.orderSheets.filter(isRecord).map((o) => ({
           key: str(o.key, ""),
@@ -1736,7 +1700,7 @@ const rollOrderText = (r: RollOrder) =>
   `${r.key === PARTITION_SET_KEY ? "Sheet" : `Sheet ${r.label.toLowerCase()}`} off a ${r.grade} roll ${inText(r.rollW)}" wide: ${intText(r.sheets)} sheets × ${inText(r.sheetL)} in (${intText(r.linFt)} lin ft, ${r.msf} MSF, about ${intText(r.lbs)} lb). Order by weight: ${r.tons} tons at ${money(r.perTon)}/ton`;
 
 /** "Cut long pieces 13 × 12: 4 up (2 × 2) from 48 × 80 stock sheet, trim 3.0%", as the job says it. */
-const cutNote = (p: PartitionPart, mode: PartitionGeometry["mode"]) => {
+const cutNote = (p: PartitionPart, mode: SheetMode) => {
   const { lay } = p;
   if (!lay || !(lay.up > 0)) return [];
   const die = lay.die ? `, die ${byText(lay.die.w, lay.die.l)}` : "";

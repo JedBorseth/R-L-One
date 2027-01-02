@@ -28,7 +28,7 @@ import type {
 } from "../types.ts";
 import { money } from "./boxes/calc.ts";
 import { partitionRates } from "./partition/rates.ts";
-import { boolOr, div, gpFraction, isRecord, r3, recordOf } from "./shared.ts";
+import { boolOr, div, gpFraction, isRecord, r3, readKeys, recordOf } from "./shared.ts";
 
 /**
  * Sheeter & laminating (rl-erp legacy/js/templates/sheeter.js, SHEETER COSTING in
@@ -106,50 +106,32 @@ export const sheeterRates = (ctx: QuotingContext): SheeterRates =>
   mergeRates(defaultSheeterRates(), ctx.savedRates("sheeter"));
 
 /** The sheet's roll-length calculators (A44:F61). */
-export interface SheeterRolls {
+export const SHEETER_DEFAULT_ROLLS = {
   /** Length from diameter (in): roll OD, core OD, thickness pt. */
-  readonly do: number;
-  readonly di: number;
-  readonly pt: number;
-  /** Length from weight (metric): gross kg, core kg, width cm, g/m². */
-  readonly grossKg: number;
-  readonly coreKg: number;
-  readonly widthCm: number;
-  readonly gsm: number;
-  /** Length from diameter (metric): roll OD cm, core OD cm, thickness µm. */
-  readonly doCm: number;
-  readonly diCm: number;
-  readonly micron: number;
-  /** Length from weight (imperial): gross lb, core lb, width in, g/m². */
-  readonly grossLb: number;
-  readonly coreLb: number;
-  readonly widthIn: number;
-  readonly gsm2: number;
-  /** Conversions: points → g/m², density × points → lb/MSF. */
-  readonly ptConv: number;
-  readonly density: number;
-  readonly densPt: number;
-}
-
-export const SHEETER_DEFAULT_ROLLS: SheeterRolls = {
   do: 60,
   di: 12,
   pt: 16.5,
+  /** Length from weight (metric): gross kg, core kg, width cm, g/m². */
   grossKg: 510,
   coreKg: 10,
   widthCm: 100,
   gsm: 100,
+  /** Length from diameter (metric): roll OD cm, core OD cm, thickness µm. */
   doCm: 100,
   diCm: 16,
   micron: 200,
+  /** Length from weight (imperial): gross lb, core lb, width in, g/m². */
   grossLb: 2623,
   coreLb: 22,
   widthIn: 34.75,
   gsm2: 309,
+  /** Conversions: points → g/m², density × points → lb/MSF. */
   ptConv: 15.5,
   density: 2.75,
   densPt: 28,
 };
+export type SheeterRolls = Readonly<typeof SHEETER_DEFAULT_ROLLS>;
+const ROLL_KEYS = Object.keys(SHEETER_DEFAULT_ROLLS) as ReadonlyArray<keyof SheeterRolls>;
 
 /** Roll-length helpers, the sheet's own formulas (approximate: no productivity losses). */
 export const sheeterRollCalc = (r: SheeterRolls) => ({
@@ -426,29 +408,15 @@ const sheeterDefaults = (ctx: QuotingContext): SheeterInputs => {
 const sheeterNormalize = (raw: unknown, ctx: QuotingContext): SheeterInputs => {
   const d = sheeterDefaults(ctx);
   if (!isRecord(raw)) return d;
-  const n = (k: keyof SheeterInputs) => numOr(raw[k], d[k] as number);
-  const rollsRaw = recordOf(raw.rolls);
-  const rolls = Object.fromEntries(
-    Object.entries(SHEETER_DEFAULT_ROLLS).map(([k, v]) => [k, numOr(rollsRaw[k], v)]),
-  ) as unknown as SheeterRolls;
   return {
     columns: normalizeColumns(raw.columns, d.columns),
     material: typeof raw.material === "string" ? raw.material : d.material,
-    costPerTon: n("costPerTon"),
-    weightPerMSF: n("weightPerMSF"),
-    sheetW: n("sheetW"),
-    sheetL: n("sheetL"),
-    convert: n("convert"),
-    transport: n("transport"),
-    addTransport: boolOr(raw.addTransport, d.addTransport),
-    markupPct: n("markupPct"),
+    ...readKeys(raw, d, ["costPerTon", "weightPerMSF", "sheetW", "sheetL", "markupPct"], numOr),
+    ...readKeys(raw, d, ["convert", "transport", "lamGlue", "lamPcsHr", "lamHourly"], numOr),
+    ...readKeys(raw, d, ["addTransport", "laminate"], boolOr),
     ...gpByColIfAny(raw),
-    laminate: boolOr(raw.laminate, d.laminate),
-    lamGlue: n("lamGlue"),
-    lamPcsHr: n("lamPcsHr"),
-    lamHourly: n("lamHourly"),
     ...setupFiguresPart(raw),
-    rolls,
+    rolls: readKeys(recordOf(raw.rolls), SHEETER_DEFAULT_ROLLS, ROLL_KEYS, numOr),
   };
 };
 

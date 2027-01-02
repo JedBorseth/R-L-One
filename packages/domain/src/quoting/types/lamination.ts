@@ -51,7 +51,9 @@ import {
   isRecord,
   numOrNull,
   pickSet,
+  readKeys,
   recordOf,
+  sizeOr,
   wholeQuantities,
 } from "./shared.ts";
 
@@ -305,7 +307,7 @@ const normalizePiece = (raw: unknown, which: LaminationPieceKey): LaminationPiec
     blankL: ownSize ? sizeOrNull(o.blankL) : null,
     // Only the outer is printed.
     machine: inner && machine === "jumboprint" ? "jumbo" : machine,
-    glueTab: Math.max(0, numOr(o.glueTab, d.glueTab)),
+    glueTab: sizeOr(o.glueTab, d.glueTab),
     print: normalizePrint(o.print, d.print),
     msfOverride: msf > 0 ? msf : null,
     stockSheet: readPieceStockSheet(o.stockSheet),
@@ -337,7 +339,7 @@ const lamFigures = <T>(of: (key: keyof LaminationLam) => T) =>
 /** The laminator's figures as saved, each missing one taking the fallback's. */
 export const normalizeLaminationLam = (raw: unknown, d: LaminationLam): LaminationLam => {
   const lam = recordOf(raw);
-  return lamFigures((key) => Math.max(0, numOr(lam[key], d[key])));
+  return lamFigures((key) => sizeOr(lam[key], d[key]));
 };
 
 /** The laminator's figures a new quote copies from the rate table. */
@@ -364,12 +366,8 @@ const normalize = (raw: unknown, ctx: QuotingContext): LaminationInputs => {
   const sizeBy = raw.sizeBy === "blank" ? "blank" : "inside";
   return {
     columns: { mode: "qty", values: normalizeColumns(raw.columns, d.columns).values },
-    L: Math.max(0, numOr(raw.L, d.L)),
-    W: Math.max(0, numOr(raw.W, d.W)),
-    D: Math.max(0, numOr(raw.D, d.D)),
     sizeBy,
-    blankW: Math.max(0, numOr(raw.blankW, d.blankW)),
-    blankL: Math.max(0, numOr(raw.blankL, d.blankL)),
+    ...readKeys(raw, d, ["L", "W", "D", "blankW", "blankL"], sizeOr),
     outer: normalizePiece(raw.outer, "outer"),
     inner: normalizePiece(raw.inner, "inner"),
     ...(sizeBy === "inside" ? flagIf(raw, "handHoles") : {}),

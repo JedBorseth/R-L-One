@@ -16,6 +16,17 @@ export const numOrNull = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+/** A number not below 0, or `fallback` when it is missing, blank or not one. */
+export const sizeOr = (v: unknown, fallback: number) => Math.max(0, numOr(v, fallback));
+
+/** The `keys` of a stored record as `read` reads them, each missing one taking its default. */
+export const readKeys = <V, K extends string>(
+  raw: Readonly<Record<string, unknown>>,
+  defaults: Readonly<Record<K, V>>,
+  keys: ReadonlyArray<K>,
+  read: (v: unknown, fallback: V) => V,
+) => Object.fromEntries(keys.map((key) => [key, read(raw[key], defaults[key])])) as Record<K, V>;
+
 /** A stored board's upgrades. */
 export const readUpgrades = (v: unknown): Record<string, boolean | string> =>
   Object.fromEntries(

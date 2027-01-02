@@ -47,7 +47,7 @@ import {
 } from "./lamination.ts";
 import type { LaminationDieCutInputs } from "./lamination-die-cut.ts";
 import type { LaminationSheetType } from "./lamination-die-sheet.ts";
-import { isRecord, recordOf, wholeQuantities } from "./shared.ts";
+import { isRecord, readKeys, recordOf, sizeOr, wholeQuantities } from "./shared.ts";
 
 /**
  * Custom laminated (RL One, no rl-erp template): flat sheets, all cut to one blank, laminated
@@ -159,8 +159,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): CustomLaminationInputs =>
   while (layers.length < CUSTOM_LAMINATION_MIN_LAYERS) layers.push(newCustomLaminationLayer());
   return {
     columns: { mode: "qty", values: normalizeColumns(raw.columns, d.columns).values },
-    blankW: Math.max(0, numOr(raw.blankW, d.blankW)),
-    blankL: Math.max(0, numOr(raw.blankL, d.blankL)),
+    ...readKeys(raw, d, ["blankW", "blankL"], sizeOr),
     layers,
     lam: normalizeLaminationLam(raw.lam, d.lam),
     marginPct: numOr(raw.marginPct, d.marginPct),
