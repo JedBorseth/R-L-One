@@ -83,12 +83,19 @@ const stop = (event: Event) => {
 interface Before {
   readonly box: HTMLInputElement | HTMLTextAreaElement;
   readonly value: string;
+  /** What was marked in it, or where its cursor was; null in a box that doesn't say. */
+  readonly start: number | null;
+  readonly end: number | null;
 }
-const putBack = ({ box, value }: Before) => {
-  if (!box.isConnected || box.value === value) return;
-  // Past React's own setter, so the screen is told as when it is typed.
-  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box), "value")?.set?.call(box, value);
-  box.dispatchEvent(new Event("input", { bubbles: true }));
+const putBack = ({ box, value, start, end }: Before) => {
+  if (!box.isConnected) return;
+  if (box.value !== value) {
+    // Past React's own setter, so the screen is told as when it is typed.
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box), "value")?.set?.call(box, value);
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  // The screen has drawn the box again by now. A number that was marked is typed over next.
+  if (start !== null && document.activeElement === box) box.setSelectionRange(start, end);
 };
 
 /** Listens until what it gives back is called. */
@@ -153,7 +160,12 @@ const hear = (page: Window): (() => void) => {
       const { began, scan } = burst.key(key, event.timeStamp);
       if (began) {
         const box = at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement ? at : null;
-        before = box && { box, value: box.value };
+        before = box && {
+          box,
+          value: box.value,
+          start: box.selectionStart,
+          end: box.selectionEnd,
+        };
       }
       const boxed = place !== "none" && place !== "list";
       if (scan !== null && (!boxed || isScanInBox(scan, place === "count" && !isDateBox(at)))) {
