@@ -29,6 +29,9 @@ const codeKeys = new Set([
   "keywords",
 ]);
 
+/** The server's refusals (`shared/refusals.ts`) whose first argument is that `entity`. */
+const namesEntity = new Set(["notFound", "invalidState"]);
+
 /** Places the old word must stay, each with why. */
 export const allowed: ReadonlyArray<{ readonly file: string; readonly text: string }> = [
   // The skill's trigger words, so a question that says "despatch" still finds the guide.
@@ -101,6 +104,12 @@ function scanSource(path: string): Hit[] {
         if (key === undefined || !codeKeys.has(key)) visit(n.value);
         return;
       }
+      case "CallExpression":
+        if (namesEntity.has(keyName(n.callee as never) ?? "")) {
+          visit((n.arguments as ReadonlyArray<unknown>).slice(1));
+          return;
+        }
+        break;
       case "Literal":
         if (typeof n.value === "string") add(n.value, n.start);
         return;
