@@ -67,8 +67,8 @@ const readRetained = rowsAs(RetainedPallet);
 const readAsAt = rowsOf({ asAt: IsoDate });
 
 /**
- * Who the stock that came over from the old system is booked in by: its own import and the
- * accounting stock list's (`STOCK_IMPORT_USER`, whose code the deployed worker doesn't carry).
+ * Who stock from the old system is booked in by: its own import, and the accounting stock list's
+ * (`STOCK_IMPORT_USER`, which the deployed worker doesn't carry).
  */
 const STOCK_IMPORTERS: ReadonlyArray<string> = [IMPORT_USER.id, "inventory-import"];
 
@@ -86,8 +86,8 @@ export class StockReportRepo extends Context.Service<StockReportRepo>()(
         );
 
       /**
-       * The valuation at the end of `asAt` of the parts `where` keeps, a line each of `columns`
-       * up to the limit, with the totals of all of them.
+       * The valuation at the end of `asAt`: a line each of `columns` up to the limit, and the
+       * totals of all.
        */
       const valued = (
         asAt: IsoDate,

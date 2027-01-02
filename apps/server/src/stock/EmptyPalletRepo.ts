@@ -30,20 +30,17 @@ import { holdNumbers } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 
 /**
- * Empty pallets (Trello card 110, docs/empty-pallets.md). Pallet sizes are `pallet_type` codes;
- * a stocked size also has a part (kind `other`) with an `empty_pallet_sizes` row, so its stock
- * is ordinary lots and every change is a stock movement with who and when.
+ * Empty pallets (docs/empty-pallets.md). Pallet sizes are `pallet_type` codes; a stocked size also
+ * has a part (kind `other`) with an `empty_pallet_sizes` row, so its stock is ordinary lots.
  */
 
-/** The stock movement reference of a count typed on Empty pallets. */
 export const COUNT_REFERENCE = "Empty pallet count";
 const REUSE_REFERENCE = "Reused pallets";
 const TAKE_OFF_REFERENCE = "Empty pallets taken off";
 
 /**
- * Open jobs `jw` that will still put goods on pallets: open or in progress, not a sample, with
- * some of their quantity not yet booked to stock. `pallets` is what is left over the item's
- * pallet quantity, rounded up (1 when the item has no pallet quantity).
+ * Open jobs `jw` that will still put goods on pallets, and how many: what is left to book over the
+ * item's pallet quantity, 1 when it has none.
  */
 const JOB_PALLETS = `
   SELECT jw.wo_no, jw.due_on, jp.part_no, jp.customer_code, jv.pallet_type_code,
@@ -175,7 +172,6 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
           ${sql.literal(SIZE_ORDER)}
         `.pipe(readSizes);
 
-      /** A stocked, active size, locked for the rest of the transaction. */
       const lockStocked = Effect.fn("EmptyPalletRepo.lockStocked")(function* (code: string) {
         const [row] = yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", p.active, spp.price::float8 AS price
@@ -460,7 +456,6 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
               .filter((size) => size.quantity > 0),
           ),
         );
-      /** How many sizes Pallets to order suggests ordering: the To order page's Empty pallets tab. */
       const countToOrder = Effect.fn("EmptyPalletRepo.countToOrder")(function* () {
         return (yield* sizesToOrder()).length;
       });

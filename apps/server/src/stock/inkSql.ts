@@ -89,9 +89,10 @@ export const INK_BELOW_MIN_COUNT = `(SELECT count(*)::int FROM ${INKS_FROM}
   WHERE ip.active AND ${INK_BELOW_MIN})`;
 
 /**
- * The inks job `w` (its item's spec version `v`) waits for, as a JSON array of `JobInkStatus`: each ink its item's
- * plate prints with, none booked against the job yet, that free stock does not cover (on order
- * when what is on order does, late once that is due before `today`, an SQL date; else to order).
+ * The inks job `w` (its item's spec version `v`) waits for, as a JSON array of `JobInkStatus`: each
+ * ink its item's plate prints with, none booked against the job yet, that free stock does not cover
+ * (on order when what is on order does, late once that is due before `today`, an SQL date; else to
+ * order).
  */
 export const jobInk = (today: string) => `coalesce((
   SELECT json_agg(json_build_object('colour', x.colour, 'state', x.state, 'poNo', x.po_no,

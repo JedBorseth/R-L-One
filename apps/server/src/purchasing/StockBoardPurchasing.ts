@@ -88,18 +88,12 @@ const readPo = rowsOf({
 });
 
 /**
- * Board stock (OrderlineBOX `PCKm007`, with `PCKp042`'s minimum stock rule): every stock sheet
- * size with its sheets on hand, allocated to jobs, on order for stock and needed by open jobs,
- * against its minimum and re-order level, with the suppliers that sell its grade priced for the
- * sheets that would bring it back up. A buyer ticks the sizes and raises the board POs; nothing
- * is ordered by itself.
+ * Board stock: every stock sheet size against its minimum and re-order level, with the suppliers of
+ * its grade priced for the sheets that bring it back up. A buyer ticks the sizes to raise POs for.
  *
- * Available is `partFigures`' one figure, as the Board to order page and the stock reports show
- * it: what is free and on order for stock, less what open jobs still need with no board held or on
- * order for them. Board on order for a job is left out of it: goods in holds it for that job, so it
- * never tops up the stock. Below 0 open jobs are short, and the size is due a re-order with no
- * minimum set; unless it is a custom size they are to have bought for them (`toBuyForJobs`),
- * which Board to order does.
+ * Available is `partFigures`' one figure. Board on order for a job is not in it: goods in holds it
+ * for that job. Below 0 open jobs are short and the size is due whatever its minimum, unless it is
+ * a custom size to buy for the jobs (`toBuyForJobs`), which Board to order does.
  */
 export class StockBoardPurchasing extends Context.Service<StockBoardPurchasing>()(
   "rl-one/purchasing/StockBoardPurchasing",
@@ -110,8 +104,8 @@ export class StockBoardPurchasing extends Context.Service<StockBoardPurchasing>(
       const quotingSetup = yield* QuotingSetupRepo;
 
       /**
-       * The company's purchase lead time, and the weeks of board issue history RL One has:
-       * usage over a window longer than that is averaged over the history instead.
+       * The company's purchase lead time, and the weeks of board issues on record: usage over a
+       * longer window is averaged over those.
        */
       const loadContext = sql`
         SELECT coalesce((SELECT purchase_lead_days FROM system_parameters), 0)::float8
@@ -126,7 +120,6 @@ export class StockBoardPurchasing extends Context.Service<StockBoardPurchasing>(
       const build = Effect.fn("StockBoardPurchasing.build")(function* (
         input: Sent["listStockBoard"] & {
           readonly partIds?: ReadonlyArray<number>;
-          /** The PO being added to: its supplier's prices are read in its currency, at its rate. */
           readonly po?: { readonly supplierCode: string; readonly currency: PriceCurrency };
         },
       ) {
@@ -218,7 +211,6 @@ export class StockBoardPurchasing extends Context.Service<StockBoardPurchasing>(
           const level = stockBoardLevel(figures);
           const reorderSheets = stockBoardReorderSheets(figures);
           const sheetFt2 = sheetFt2Of(p.width16ths, p.length16ths);
-          // Price the sheets to order, or one sheet's worth when none are due.
           const sheets = Math.max(reorderSheets, 1);
           const sellers = selling.sellersOf(p);
           const priced = sellers.map((terms) => ({

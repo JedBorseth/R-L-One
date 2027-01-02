@@ -13,10 +13,7 @@ import { WORKS_ORDER_JOINS } from "../production/rows.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { JOB_GRADE, JOB_GRADE_JOINS, JOB_SHEETS, rollHolds, sheetInches } from "./jobRolls.ts";
 
-/**
- * What open jobs need of each roll grade (docs/roll-stock.md, "Job demand"): shared by Roll stock
- * and the stock lists' Required figure (`partFigures`). Plain functions over `SqlClient`.
- */
+/** What open jobs need of each roll grade (docs/roll-stock.md, "Job demand"). */
 
 const JobRow = Schema.Struct({
   woNo: Schema.Int,
@@ -61,15 +58,14 @@ export const GRADES_SQL = `
   FROM roll_grades g
   LEFT JOIN suppliers su ON su.code = g.supplier_code`;
 
-/** What open jobs' plans hold for each job: its pounds, and the rolls they are on. */
 type HeldByJob = ReadonlyMap<
   number,
   { readonly lbs: number; readonly rolls: ReadonlyArray<string> }
 >;
 
 /**
- * Each job's demand on its grade's best roll width, from rows already read. The jobs are read
- * after the grades, so a job on a grade added in between is left for the next read.
+ * Each job's demand on its grade's best roll width. The jobs are read after the grades, so a job on
+ * a grade added in between waits for the next read.
  */
 export const jobDemandOf = (
   jobs: ReadonlyArray<typeof JobRow.Type>,
@@ -131,7 +127,6 @@ export const jobDemandOf = (
   });
 };
 
-/** Every roll grade, by code. */
 export const rollGrades = (sql: SqlClient.SqlClient) =>
   sql.unsafe(`${GRADES_SQL} ORDER BY lower(g.code)`).pipe(readGrades);
 
@@ -174,7 +169,6 @@ export const rollDemandJobs = (sql: SqlClient.SqlClient) =>
     `)
     .pipe(readJobs);
 
-/** What an open job still needs of a roll part, in pounds. */
 export interface RollNeed {
   readonly partId: number;
   readonly woNo: number;
@@ -182,9 +176,8 @@ export interface RollNeed {
 }
 
 /**
- * Every open job's need of the roll parts: what its plans hold on each part's rolls, and the rest
- * on the part of its best width (the oldest active one, when several share a grade and width). A
- * width with no roll part yet has nothing to show it on; Roll stock lists it.
+ * Every open job's need of the roll parts: what its plans hold on each, and the rest on the part of
+ * its best width (the oldest active one). A width with no roll part is only on Roll stock.
  */
 export const rollNeeds = Effect.fn("rollDemand.needs")(function* (sql: SqlClient.SqlClient) {
   const [grades, held, jobs, parts] = yield* Effect.all([

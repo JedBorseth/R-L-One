@@ -19,7 +19,9 @@ const readIds = rowsOf({ id: Schema.Int });
 const readUnits = rowsOf({ unitCode: Schema.String });
 
 type Sent = Payloads<typeof PurchasingRpcs>;
-/** What each supplier charges for a bought-in product: what a stocked-product PO line starts from. */
+/**
+ * What each supplier charges for a bought-in product: what a stocked-product PO line starts from.
+ */
 export class SupplierPartPrices extends Context.Service<SupplierPartPrices>()(
   "rl-one/purchasing/SupplierPartPrices",
   {
@@ -27,7 +29,9 @@ export class SupplierPartPrices extends Context.Service<SupplierPartPrices>()(
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
 
-      /** What is bought into stock: finished parts bought in to receive to it, and "Other" parts. */
+      /**
+       * What is bought into stock: finished parts bought in to receive to it, and "Other" parts.
+       */
       const boughtInFrom = sql`
         FROM parts p
         LEFT JOIN spec_versions v ON v.id = p.spec_version_id

@@ -56,7 +56,6 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const widthText = (inches: number) => String(r3(inches));
 const intText = (v: number) => Math.round(v).toLocaleString("en-CA");
 
-/** The need for a roll line's grade and width, before its sheets are counted. */
 const noSheets = (r: RollOrder) => ({
   grade: r.grade.trim(),
   rollWidthIn: r3(r.rollW),
@@ -84,10 +83,8 @@ const groupRolls = (rolls: ReadonlyArray<RollOrder>) => {
 };
 
 /**
- * Chipboard roll purchasing (rl-erp CONTRACT-10 round 22, "Create roll PO"): the rolls a
- * won chipboard partition or sheeter quote needs, and a board PO for them in one action. Rolls are
- * bought by the ton and go to general stock; each roll part's width and basis weight turn
- * the MSF the job needs into pounds to order.
+ * The rolls a won chipboard partition or sheeter quote needs, and a board PO for them. Rolls are
+ * bought by the ton and go to general stock.
  */
 export class RollPurchasing extends Context.Service<RollPurchasing>()(
   "rl-one/purchasing/RollPurchasing",
@@ -141,9 +138,8 @@ export class RollPurchasing extends Context.Service<RollPurchasing>()(
         );
 
       /**
-       * The roll grade to buy: the one the item was given when the quote was converted (or
-       * since), else the one the quote's roll stock matches, so its rolls are the roll parts
-       * its jobs count against. Null when neither is a roll grade.
+       * The roll grade to buy: the one the item has, else the one the quote's roll stock matches,
+       * so its rolls are the parts its jobs count against. Null when neither is one.
        */
       const gradeToBuy = Effect.fn("RollPurchasing.gradeToBuy")(function* (
         specNo: string | null,

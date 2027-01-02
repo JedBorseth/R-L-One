@@ -25,10 +25,8 @@ import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 
 /**
- * The roll a job is sheeted off (Trello card 99, docs/roll-stock.md "Planning a job's roll").
- * A plan (`job_rolls`) holds linear feet on a roll for an open job until the run is booked; the
- * feet are worked out from the job's sheet size and quantity unless the planner typed them.
- * Plain functions over `SqlClient`, so roll stock and production booking share them.
+ * The roll a job is sheeted off (docs/roll-stock.md "Planning a job's roll"). A plan (`job_rolls`)
+ * holds linear feet on a roll for an open job until the run is booked.
  */
 
 const OPEN = ["open", "in_progress"];
@@ -120,8 +118,8 @@ export const sheetInches = (job: Pick<Facts, "sheetWidth16ths" | "sheetLength16t
 });
 
 /**
- * Each of `woNos`' sheet, sheets and roll grade. `issued` is the rolls it has been issued, planned
- * or not, less what came back: one row an issue, in the order used.
+ * Each of `woNos`' sheet, sheets and roll grade. `issued` is a row per issue of a roll, less what
+ * came back, in the order used.
  */
 const jobFacts = (sql: SqlClient.SqlClient, woNos: ReadonlyArray<number>) =>
   woNos.length === 0
@@ -183,8 +181,7 @@ interface Worked {
 }
 
 /**
- * One job's unused plans with their feet worked out, given the rolls it has used and what each
- * planned roll has free to it.
+ * One job's unused plans with their feet, given the rolls used and what each planned one has free.
  */
 const workJob = (
   facts: Facts | undefined,
@@ -411,7 +408,6 @@ export const loadJobRolls = Effect.fn("jobRolls.load")(function* (
 
 const jobState = (woNo: number, message: string) => invalidState("WorksOrder", woNo, message);
 
-/** Locks an open job for a change to its rolls. */
 const lockOpenJob = Effect.fn("jobRolls.lockOpenJob")(function* (
   sql: SqlClient.SqlClient,
   woNo: number,
@@ -497,7 +493,6 @@ export const planJobRoll = Effect.fn("jobRolls.plan")(function* (
   return yield* loadJobRolls(sql, woNo);
 });
 
-/** Takes an unused roll off its job's plan. */
 export const removeJobRoll = Effect.fn("jobRolls.remove")(function* (
   sql: SqlClient.SqlClient,
   planId: number,
@@ -535,9 +530,8 @@ export interface RollToUse {
 }
 
 /**
- * What booking job `woNo`'s run uses off its planned rolls: each unused plan at the feet booked
- * (`given`), else its planned feet. Plans booked at 0 feet are taken off the plan. The caller
- * issues each roll and marks its plan used (`markRollUsed`).
+ * What booking job `woNo`'s run uses off its planned rolls, at the feet booked (`given`) else
+ * planned. The caller issues each roll and marks its plan used (`markRollUsed`).
  */
 export const rollsToUse = Effect.fn("jobRolls.toUse")(
   function* (
@@ -546,7 +540,6 @@ export const rollsToUse = Effect.fn("jobRolls.toUse")(
     given: ReadonlyArray<{ readonly planId: number; readonly linFt: number }>,
   ) {
     if (given.length === 0) {
-      // Most jobs have no roll planned: one cheap look before working anything out.
       const any = yield* sql`
         SELECT id FROM job_rolls WHERE wo_no = ${woNo} AND used_at IS NULL LIMIT 1
       `;
@@ -587,9 +580,8 @@ export const rollsToUse = Effect.fn("jobRolls.toUse")(
 );
 
 /**
- * Marks job `woNo`'s unused plans on `palletIds` used by material issue `issueId`, at the feet
- * that issue's pounds give. Any issue of a planned roll to its job does this, so "Use on job"
- * on Roll stock and booking the run never take the same feet twice.
+ * Marks job `woNo`'s unused plans on `palletIds` used by issue `issueId`. Any issue of a planned
+ * roll to its job does this, so "Use on job" and booking the run never take the same feet twice.
  */
 export const markRollUsed = (
   sql: SqlClient.SqlClient,

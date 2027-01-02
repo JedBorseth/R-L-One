@@ -41,7 +41,6 @@ export interface MarkRackTrimInput {
   readonly note?: string;
 }
 
-/** The board issued to a job its leftovers were cut from, and how many of its sheets. */
 export interface LeftoversFrom {
   readonly partId: number;
   readonly sheets: number;
@@ -91,9 +90,8 @@ const MOVE_SELECT = `
   trim_moves t JOIN parts tp ON tp.id = t.part_id LEFT JOIN parts fp ON fp.id = t.from_part_id`;
 
 /**
- * Board by the sheet and trim (docs/departures.md, "Board is tracked by the sheet, by PO" and
- * "Trim is reused at $0"): board lots per PO, recall tracing by PO, Move to trim, trim added by
- * hand and rack trim.
+ * Board lots and trim (docs/departures.md, "Board is tracked by the sheet, by PO" and "Trim is
+ * reused at $0").
  */
 export class BoardLotRepo extends Context.Service<BoardLotRepo>()("rl-one/stock/BoardLotRepo", {
   make: Effect.gen(function* () {
@@ -141,7 +139,6 @@ export class BoardLotRepo extends Context.Service<BoardLotRepo>()("rl-one/stock/
           LIMIT 500
         `);
 
-    /** A job's status; refused when there is no such job. */
     const jobStatus = Effect.fn("BoardLotRepo.jobStatus")(function* (woNo: number) {
       const [job] = yield* sql<{ status: string }>`
           SELECT status FROM works_orders WHERE wo_no = ${woNo}
@@ -264,8 +261,8 @@ export class BoardLotRepo extends Context.Service<BoardLotRepo>()("rl-one/stock/
     });
 
     /**
-     * The tracked trim part of a grade and size, made when there is none. Trim parts made
-     * before tracking (the generic trim part) are never reused for new trim.
+     * The tracked trim part of a grade and size, made when there is none; trim parts made before
+     * tracking are never reused.
      */
     const trimPart = Effect.fn("BoardLotRepo.trimPart")(function* (
       materialId: number,
@@ -315,8 +312,7 @@ export class BoardLotRepo extends Context.Service<BoardLotRepo>()("rl-one/stock/
     });
 
     /**
-     * Whether a lot is under the trim cut-off (or smaller than the minimum sheet); refused
-     * then unless staff said to track it anyway.
+     * Whether a lot is under the trim cut-off; refused then unless staff said to track it anyway.
      */
     const checkCutOff = Effect.fn("BoardLotRepo.checkCutOff")(function* (
       lot: Pick<AddTrimLotInput, "quantity" | "width16ths" | "length16ths" | "acceptBelowCutOff">,
@@ -450,7 +446,6 @@ export class BoardLotRepo extends Context.Service<BoardLotRepo>()("rl-one/stock/
             );
           }
         }
-        // Free sheets only, oldest lot first: board held for a job is that job's.
         const candidates = yield* freeLots(
           from.id,
           input.fromPoRef === undefined ? undefined : normalisePoRef(input.fromPoRef),

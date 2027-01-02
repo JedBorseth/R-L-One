@@ -148,7 +148,6 @@ export const decisionSummary = (d: BoardDecision): string => {
   return "";
 };
 
-/** What a decision is before anything is chosen, or chosen again. */
 const UNDECIDED = {
   choice: null,
   stock_part_id: null,
@@ -166,10 +165,8 @@ const UNDECIDED = {
 };
 
 /**
- * Board sourcing decisions (domain BoardDecision.ts): the office sends a job, the decider
- * chooses stock sheets or an order or sends it back, and the office processes it. An order is
- * raised through `BoardPurchasing.raise`, the same path as Board to order, so a job whose
- * board is already covered is never ordered twice.
+ * Board sourcing decisions (domain BoardDecision.ts). An order is raised through
+ * `BoardPurchasing.raise`, as Board to order does, so a job already covered is never ordered twice.
  */
 export class BoardDecisions extends Context.Service<BoardDecisions>()(
   "rl-one/purchasing/BoardDecisions",
@@ -237,7 +234,6 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
         LEFT JOIN suppliers su ON su.code = d.supplier_code
       `;
 
-      /** Decisions matching `where`, each with its history. */
       const fetch = Effect.fn("BoardDecisions.fetch")(function* (
         where: Statement.Fragment,
         order: "newest" | "oldest",
@@ -303,10 +299,9 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
       });
 
       /**
-       * Tells who sent decision `id` for a decision (`sender`), or who last sent it back
-       * (`returner`), what just happened to it, on the bell and their devices (a `change`
-       * notification on the job, docs/notifications.md). Nobody is told of their own step, and
-       * only staff who can open Board decisions are told.
+       * Tells who sent decision `id` (`sender`), or who last sent it back (`returner`), what
+       * happened to it. Nobody is told of their own step, and only staff who can open Board
+       * decisions are told.
        */
       const tell = Effect.fn("BoardDecisions.tell")(function* (
         id: number,
@@ -461,9 +456,8 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
       });
 
       /**
-       * Runs a change to a decision on job `woNo`, then voids the job sheet already printed when
-       * the change put the job on stock sheets, on others, or off them: that copy prints the
-       * wrong board. A decision to order leaves the item's own board on it, so it stands.
+       * Runs a change to a decision on job `woNo`, then voids the printed job sheet when the change
+       * put the job on stock sheets, on others, or off them: that copy prints the wrong board.
        */
       const voidingSheet = (woNo: number) =>
         Effect.fnUntraced(function* <A, E, R>(change: Effect.Effect<A, E, R>) {
@@ -483,8 +477,8 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
         });
 
       /**
-       * The job's blank, whether it may turn, and the blanks it takes. No blank for a partition
-       * with no pieces on file: the one its item has is no piece of it, so nothing is fitted.
+       * The job's blank, whether it may turn, and the blanks it takes. A partition with no pieces
+       * on file has none: its item's blank is no piece of it.
        */
       const jobFacts = Effect.fn("BoardDecisions.jobFacts")(function* (woNo: number) {
         const [job] = yield* sql`
@@ -672,7 +666,9 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
         return yield* get(row.id);
       }, atomic(sql));
 
-      /** Issues a stock decision's sheets to its job, unless it is an order or has board already. */
+      /**
+       * Issues a stock decision's sheets to its job, unless it is an order or has board already.
+       */
       const issueDecided = Effect.fn("BoardDecisions.issueDecided")(function* (
         decision: BoardDecision,
         { wasDecidedAt, ...issue }: IssueDecidedBoardInput,
@@ -697,14 +693,13 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
           ...issue,
           woNo: decision.woNo,
           partId: decision.stockPartId,
-          // The decision is the say-so for a sheet that is not the board the spec names.
           substitute: true,
         });
       });
 
       /**
-       * With `issue`, a stock decision's sheets are issued to the job in the same transaction, so
-       * a refused issue leaves the decision waiting to be processed.
+       * With `issue`, a stock decision's sheets are issued in the same transaction, so a refused
+       * issue leaves the decision waiting.
        */
       const process = Effect.fn("BoardDecisions.process")(function* (
         input: Sent["processBoardDecision"],
@@ -712,8 +707,7 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
         yield* holdNumbers(sql, "purchase");
         const by = yield* actorId;
         if (input.issue !== undefined) {
-          // The job before its decision, as `send` locks them, so the two can't wait on each
-          // other; and nobody can issue its board from the job's page meanwhile.
+          // The job before its decision, as `send` locks them, so the two can't wait on each other.
           yield* sql`
               SELECT wo_no FROM works_orders
               WHERE wo_no = (SELECT wo_no FROM board_decisions WHERE id = ${input.id})
@@ -735,8 +729,7 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
             withMillScores: decision.withMillScores,
           });
         }
-        // The other components as Board to order proposes them now: one covered since is left
-        // out, one it can't propose stays there and the history says so.
+        // One covered since is left out; one it can't propose stays there, and the history says so.
         const others = decision.withOtherComponents ? yield* board.othersFor(decision.woNo) : [];
         const toOrder = others.filter((p) => p.problem === null && p.sheets > 0);
         for (const p of toOrder) {
@@ -817,8 +810,8 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
       }, atomic(sql));
 
       /**
-       * Every stock board sheet with free stock, of any grade, for the stock board picker: what is
-       * left of it past the jobs it is promised to, but for job `woNo`'s own.
+       * Every stock board sheet with free stock past the jobs it is promised to, but for `woNo`'s
+       * own.
        */
       const stockSheets = Effect.fn("BoardDecisions.stockSheets")(function* (woNo?: number) {
         const rows = yield* sql`
@@ -861,8 +854,8 @@ export class BoardDecisions extends Context.Service<BoardDecisions>()(
       });
 
       /**
-       * Board to order's "Use stock board": sends the job for a decision when it has none open
-       * (or sends a returned one again), then decides stock sheets on it.
+       * Board to order's "Use stock board": sends the job for a decision if need be, then decides
+       * on stock sheets.
        */
       const useStock = Effect.fn("BoardDecisions.useStock")(function* (
         input: Sent["useStockBoardForJob"],

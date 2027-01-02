@@ -75,10 +75,7 @@ import { given } from "./sqlParts.ts";
 type Sent = Payloads<typeof PurchasingRpcs>;
 type DueRange = Sent["listJobBoardProposals"];
 type RaiseJobBoardInput = Sent["raiseJobBoardPurchaseOrders"] & {
-  /**
-   * Put the lines for its supplier on this board PO, one that has not gone to the supplier yet,
-   * instead of raising another.
-   */
+  /** Put the lines for its supplier on this unsent board PO instead of raising another. */
   readonly addToPoNo?: number;
 };
 
@@ -136,12 +133,10 @@ const JobRow = Schema.Struct({
   crossScores16ths: Schema.Array(Schema.Int),
   /** The second component's mill scores; empty when it has none. */
   component2MillScores16ths: Schema.Array(Schema.Int),
-  /** The sleeve's own blank and cross scores; 0 and empty when it is the outer's size. */
   innerBlankWidth16ths: Schema.Int,
   innerBlankLength16ths: Schema.Int,
   innerCrossScores16ths: Schema.Array(Schema.Int),
   innerPieces: Schema.Int,
-  /** The job's board by grade and size, for a sleeve bought for it (else empty). */
   boardCover: Schema.Array(Schema.Struct({ ...Sheet.fields, ...Cover.fields })),
   /** A partition with no pieces on file: its sheets can't be worked out. */
   piecesUnknown: Schema.Boolean,
@@ -160,12 +155,10 @@ const JobRow = Schema.Struct({
   orderTrimLength16ths: Schema.Int,
   dieCut: Schema.Boolean,
   partition: Schema.NullOr(SpecPartition),
-  /** The stock sheets decided for it, and its own sheets still needed for what they leave. */
   decidedPartNo: Schema.NullOr(Schema.String),
   decidedSheets: Schema.NullOr(Schema.Number),
   decidedUp: Schema.NullOr(Schema.Number),
   decidedRest: Schema.Number,
-  /** Held for it or issued to it of that stock sheet, past those decided and their overage. */
   decidedExtra: Schema.Number,
   /** Sheets that came for it but are not what was ordered, by the board that was. */
   setAside: Schema.Array(
@@ -253,18 +246,9 @@ interface ComponentNeed {
   readonly millScores16ths: ReadonlyArray<number>;
 }
 /**
- * The components a job needs board for. The first is the spec's blank on the spec's sheet (the
- * one ordered for the job, else the blank times the number out plus trim, as the job sheet
- * works it out). A spec with a second component's blank adds a second, on a sheet of that blank
- * times its number out. A one-component job is covered by its board of any size; with a second
- * component, board of the second's sheet size covers the second and the rest the first, and
- * when both sheets are one size the first takes what it needs and the second the rest. The
- * outer's components are left out when its board is not mill board to propose (a stock sheet);
- * a board decision that cuts the first from stock sheets leaves out only the first, or keeps
- * it for the blanks those sheets do not make.
- *
- * A laminated job whose sleeve is bought for it adds the sleeve (`sleeveOf`); board of the
- * sleeve's grade and sheet size covers the sleeve and not the outer.
+ * The components a job needs board for: the outer's first and second (`outerOf`), and a laminated
+ * job's inner sleeve bought for it (`sleeveOf`). A board decision that cuts the first from stock
+ * sheets leaves it out, or keeps it for the blanks those sheets do not make.
  */
 const componentsOf = (job: JobRow): ReadonlyArray<ComponentNeed> => {
   const sleeve = sleeveOf(job);
@@ -275,12 +259,9 @@ const componentsOf = (job: JobRow): ReadonlyArray<ComponentNeed> => {
 };
 
 /**
- * A laminated job's inner sleeve, when the item names the sleeve's grade and supplier: one
- * sheet a box (or one for the die's number out, `innerNumberOut`), the sleeve's own blank when
- * the item gives it one, else as tall as the outer's depth score and as long as its blank
- * (`innerSleeveOf`), as the job sheet and the job's board count it. Its cover is board of its grade at its sheet
- * size; when that is also the outer's first sheet (grade and size), the outer takes what it
- * needs first. `bySize` is the sleeve's cover at a sheet size, to take from the outer's.
+ * A laminated job's inner sleeve, when the item names its grade and supplier, as the job sheet
+ * counts it. Its cover is board of its grade and size; when the outer's first sheet is the same,
+ * the outer takes what it needs first.
  */
 const sleeveOf = (job: JobRow) => {
   if (job.innerMaterialId === null || job.innerGrade === null || job.innerSupplierCode === null) {
@@ -328,7 +309,11 @@ const sleeveOf = (job: JobRow) => {
   };
 };
 
-/** The outer's components (`componentsOf`), less the sleeve's cover when there is a sleeve. */
+/**
+ * The outer's components, less the sleeve's cover; none when its board is a stock sheet. With a
+ * second component, board of the second's sheet size covers the second and the rest the first;
+ * when both sheets are one size the first takes what it needs.
+ */
 const outerOf = (
   job: JobRow,
   sleeve: ReturnType<typeof sleeveOf>,
@@ -359,7 +344,7 @@ const outerOf = (
             length16ths: job.blankLength16ths * job.numberOutChop + job.trimChop16ths,
           }
         : noSheet;
-  // The order sheet bought (Trello card 101): press sheets across and along, plus extra trim.
+  // The order sheet: press sheets across and along, plus extra trim.
   const layout = {
     across: Math.max(1, job.orderAcross),
     along: Math.max(1, job.orderAlong),
@@ -409,7 +394,6 @@ const outerOf = (
   }
   const numberUp2 = Math.max(1, job.numberOutDeckle2 * job.numberOutChop2);
   const blanks2 = job.jobQuantity * Math.max(1, job.pieces2PerBox);
-  // Its own sheet when the item has one (a partition's short pieces, Trello card 121).
   const sheet2 = secondSheetOf(job);
   const cover2 = coverLess(
     job.cover2,
@@ -440,7 +424,6 @@ const outerOf = (
 const shortOf = (p: BoardProposal) =>
   Math.max(Math.ceil(p.neededSheets - p.orderedSheets - p.heldSheets - p.issuedSheets - 1e-6), 0);
 
-/** A proposal's key: its job and component. */
 const proposalKey = (worksOrderNo: number, component: number) => `${worksOrderNo}/${component}`;
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -490,23 +473,15 @@ const TAKES_BOARD = `w.status IN ('open', 'in_progress') AND NOT v.bought_in
 const BUYS_BOARD = `NOT ${RACK_TRIM} AND NOT ${ROLL_FOR_JOB} AND NOT ${ORDER_SHIPPED}`;
 
 /**
- * Job board purchasing (go-live questionnaire U1 and U2, 2026-12-14): RL One proposes a board
- * PO line for every job that needs corrugated sheets and is short of them, and a buyer confirms
- * the lines to raise. A job with nothing on order, held or issued is proposed in full; a job
- * that has some is proposed for the rest (a top-up) once it is short by more than the
- * supplier's tolerance, so a delivery a few sheets short does not keep it on the list. A proposal orders exactly the sheets the job needs at
- * the spec's sheet size from the spec's board supplier (else the cheapest that sells the grade),
- * priced from that supplier's area bands; `boardOrderHints` tells the buyer when the supplier's
- * minimum, a price break, another supplier or a stock sheet would change that. Nothing is
- * ordered until the buyer confirms. A spec with a second component's blank gets a second
- * proposal for that component's sheet, on the same grade and supplier, with its own cover; a
- * laminated job's inner sleeve bought for it gets one for the sleeve's sheets, on the sleeve's
- * grade and supplier (`sleeveOf`).
+ * Job board purchasing: RL One proposes a board PO line for every job short of corrugated sheets,
+ * and a buyer confirms the lines to raise. A job with some board is proposed for the rest only once
+ * it is short by more than the supplier's tolerance, so a delivery a few sheets short does not keep
+ * it here.
  *
- * Sheets of a component's own grade and size left over from another job are free stock nobody
- * else would use, so they count as cover: the proposal orders only what they leave short, and
- * raising it holds them for the job. A job they cover whole stays on the list, with nothing to
- * order, until they are held for it (`holdFree`), so they cannot go to another job unnoticed.
+ * Free sheets of a component's own grade and size left over from another job count as cover: the
+ * proposal orders only what they leave short, and raising it holds them. A job they cover whole
+ * stays listed, with nothing to order, until they are held for it (`holdFree`), so no other job
+ * takes them.
  */
 export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
   "rl-one/purchasing/BoardPurchasing",
@@ -519,8 +494,8 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
       const ledger = yield* StockLedger;
 
       /**
-       * What already covers job `w`'s board, in sheets: still to come on its board PO lines, on
-       * pallets held for it, and issued to it net of returns. Only boards `bp` that are `which`.
+       * What already covers job `w`'s board, in sheets: on its PO lines, held for it and issued to
+       * it. Only boards `bp` that are `which`.
        */
       const coverOf = (which: Statement.Fragment = sql`true`) => {
         const board = sql`bp.kind = 'board' AND ${which}`;
@@ -543,10 +518,8 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
         const { ordered, held, issued } = coverOf(which);
         return sql`json_build_object('ordered', ${ordered}, 'held', ${held}, 'issued', ${issued})`;
       };
-      // Not the stock sheet a board decision chose: it covers what it was decided for, and the
-      // rest is counted without it.
+      // The decided stock sheet covers what it was decided for; the rest is counted without it.
       const notDecided = sql`bp.id IS DISTINCT FROM ${sql.literal(DECIDED_STOCK_PART)}`;
-      // The decided stock sheet held for job `w` or issued to it, net of returns.
       const decidedCover = sql`(
           coalesce((SELECT sum(pl.quantity) FROM pallets pl
                     WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0
@@ -555,7 +528,6 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
           + coalesce((SELECT sum(i.quantity) FROM material_issues i
                       WHERE i.wo_no = w.wo_no
                         AND i.part_id = ${sql.literal(DECIDED_STOCK_PART)}), 0))`;
-      // Job `w`'s board by part, as `coverOf` counts it, with each part's grade and size.
       const boardCover = sql`coalesce((
           SELECT json_agg(json_build_object(
                    'materialId', bp.material_id, 'deckle16ths', bp.deckle_16ths,
@@ -636,18 +608,15 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
         );
 
       /**
-       * Proposals for open jobs short of board, or for the given jobs only. A job a board
-       * decision put on stock sheets is not short of mill board for its first component, unless
-       * those sheets make too few of it: then the rest is; a second component's is still bought. `includeCovered` proposes for
-       * the given jobs whatever covers their board, and whatever was decided.
+       * Proposals for open jobs short of board, or for the given jobs only, where `includeCovered`
+       * proposes whatever covers their board and whatever was decided.
        */
       const build = Effect.fn("BoardPurchasing.build")(function* (
         woNos?: ReadonlyArray<number>,
         range: DueRange = {},
         includeCovered = false,
       ) {
-        // The outer's board is mill board to propose: its item names a grade and no stock
-        // sheet. A laminated job's sleeve bought for it is proposed either way.
+        // The item names a grade and no stock sheet. A sleeve is proposed either way.
         const outerOnMill = sql`(sm.id IS NOT NULL AND v.stock_board_part_id IS NULL)`;
         const firstOnStock = includeCovered
           ? sql`false`
@@ -759,7 +728,6 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
           ORDER BY active DESC, is_stock_board, id
         `.pipe(readBoardParts);
 
-        // Stock sheets with free stock; matched to each job's grade below.
         const stockRows = yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", m.id AS "materialId", m.grade,
                  m.flute_code AS "fluteCode", p.deckle_16ths AS "deckle16ths",
@@ -962,7 +930,6 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
 
       const proposals = (range?: DueRange) => build(undefined, range);
 
-      /** How many jobs `proposals` lists: the dashboard's "Jobs needing board" and the Board tab. */
       const countToOrder = Effect.fn("BoardPurchasing.countToOrder")(function* () {
         return new Set((yield* build()).map((p) => p.worksOrderNo)).size;
       });
@@ -985,9 +952,8 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
       });
 
       /**
-       * The board part of the proposal's grade and size, added when there is none. Its part
-       * number keeps the grade's first 10 characters, as the Stock screen names board; when
-       * another board already has that number, the part is named with the whole grade.
+       * The board part of the proposal's grade and size, added when there is none: named with the
+       * grade's first 10 characters, or the whole grade when another board has that number.
        */
       const boardPartOf = Effect.fn("BoardPurchasing.boardPartOf")(function* (
         proposal: BoardProposal,
@@ -1178,7 +1144,6 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
         return orders;
       }, atomic(sql));
 
-      /** The proposals for the given jobs: none for a job that is not short of mill board. */
       const forJobs = (woNos: ReadonlyArray<number>) =>
         woNos.length === 0 ? Effect.succeed([]) : build(woNos);
 
@@ -1187,13 +1152,11 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
        * sheets), for a board decision; null for a job on no mill board.
        */
       const forDecision = Effect.fn("BoardPurchasing.forDecision")(function* (woNo: number) {
-        // The decision is the job's: its first component's sheet. A job whose outer is on a
-        // stock sheet has none, even when its inner sleeve is bought for it.
         const proposals = yield* build([woNo], {}, true);
         return proposals.find((p) => p.component === 1) ?? null;
       });
 
-      /** The proposals for a job's components a board decision does not choose for: all but the first. */
+      /** The proposals for a job's components but the first, which a board decision chooses for. */
       const othersFor = Effect.fn("BoardPurchasing.othersFor")(function* (woNo: number) {
         return (yield* build([woNo])).filter((p) => p.component !== 1);
       });

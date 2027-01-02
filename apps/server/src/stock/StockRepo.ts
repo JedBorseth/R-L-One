@@ -76,18 +76,14 @@ const readValuation = rowsOf({
   lines: Schema.Array(StockValuationLine),
 });
 
-/** Sixteenths as decimal inches for a part number: 768 → "48", 628 → "39.25". */
 const partNoInches = (sixteenths: number) => inchesText(sixteenths / 16);
 
 /**
- * The part number a new board part gets when none is given: the grade and the sheet's width
- * x length in inches, "ECT 32 C-48x96", "ECT 32 C-39.25x78.5". Board parts numbered before
- * (and those imported from OrderlineBOX) keep their sixteenths, "ECT 32 C-0768x1536": four
- * digits read as millimetres, so new numbers are in inches.
+ * The part number a new board part gets: "ECT 32 C-39.25x78.5". In inches: four digits read as
+ * millimetres. Older ones keep their sixteenths, "ECT 32 C-0768x1536".
  */
 export const newBoardPartNo = (grade: string, width16ths: number, length16ths: number) =>
   `${grade}-${partNoInches(width16ths)}x${partNoInches(length16ths)}`;
-/** A roll width for a part number: 42 → "42", 42.5 → "42.5". */
 const widthText = (inches: number) => String(Math.round(inches * 1000) / 1000);
 
 /** The part number a roll gets when none is given: `ROLL <GRADE> <width>"`. */
@@ -106,20 +102,14 @@ const otherPart = (
 const hasTwice = (pallets: ReadonlyArray<{ readonly palletId: number }>) =>
   new Set(pallets.map((p) => p.palletId)).size !== pallets.length;
 
-/** A pallet to add to a part's stock. */
 type NewPallet = Omit<NonNullable<Sent["adjustPalletStock"]["add"]>, "pallets">;
 
-/**
- * Parts, pallets and the stock ledger queries. Every quantity change goes through
- * `StockLedger`, which writes the movement row.
- */
 export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const references = yield* References;
     const ledger = yield* StockLedger;
 
-    // Physical and allocated stock from open pallets; on order from open PO lines.
     const partFrom = sql`
         FROM parts p
         LEFT JOIN materials m ON m.id = p.material_id
@@ -216,11 +206,8 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
       );
 
     /**
-     * What a new pallet costs per unit when no cost is given. A finished part takes its
-     * item's cost, as the old system's Adjust Pallet Stock fills in the spec cost: the
-     * costing of the break at or below the pallet's quantity, or of the smallest break for
-     * a smaller pallet. A part with no item, or an item never costed, takes the part's own
-     * unit cost, else 0.
+     * What a new pallet costs per unit when no cost is given: its item's costing at the break at or
+     * below its quantity (else the smallest), else the part's own unit cost, else 0.
      */
     const newPalletCost = Effect.fn("StockRepo.newPalletCost")(function* (
       part: StockPart,
@@ -431,7 +418,6 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
             key: String(partId),
           });
 
-    /** What both kinds of adjustment check, and what their movements say. */
     const openAdjustment = Effect.fn("StockRepo.openAdjustment")(function* (
       input: Pick<
         Sent["adjustStock"],
@@ -461,7 +447,6 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
       return { part, note };
     });
 
-    /** What the ledger is given for a pallet an adjustment adds. */
     const newPallet = Effect.fn("StockRepo.newPallet")(function* (
       { part, note }: Effect.Success<ReturnType<typeof openAdjustment>>,
       add: NewPallet,
@@ -554,11 +539,7 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
       return yield* getPart(part.id);
     }, atomic(sql));
 
-    /**
-     * Used in warehouse: stock taken for RL's own warehouse team, as `warehouse_use`
-     * movements (their own type, with who and when), from one pallet or from free pallets
-     * oldest first. Stock allocated to a job is left alone.
-     */
+    /** Stock taken for RL's own warehouse team, from one pallet or from free ones oldest first. */
     const recordWarehouseUse = Effect.fn("StockRepo.recordWarehouseUse")(function* (
       input: Sent["recordWarehouseUse"],
     ) {
@@ -662,7 +643,7 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
       return yield* findBoth(pallet.id, newPalletId);
     }, atomic(sql));
 
-    /** Put whole pallets somewhere else, all or none; returned in the order given. */
+    /** Moves whole pallets, all or none; returned in the order given. */
     const movePallets = Effect.fn("StockRepo.movePallets")(function* (
       moves: ReadonlyArray<PalletMove>,
     ) {
@@ -801,7 +782,6 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
 
     const listMovements = Effect.fn("StockRepo.listMovements")(function* (
       input: Sent["listStockMovements"] & {
-        /** Left out, by when each was keyed. */
         readonly byDay?: "newest" | "oldest";
       },
     ) {
@@ -836,10 +816,8 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
     });
 
     /**
-     * Stock on hand at the end of `asAt`, from the ledger, in one statement. With no day it is
-     * what is on hand now, as the stock list counts it: a BOL dated ahead has taken its boxes,
-     * so their value goes with them. `dayEnd` is the value at the end of the day either way,
-     * and `datedLater` what makes the two differ.
+     * Stock on hand at the end of `asAt`, or now, when a BOL dated ahead has taken its boxes and
+     * their value. `dayEnd` is the day's end either way; `datedLater` is the difference.
      */
     const valuation = Effect.fn("StockRepo.valuation")(function* (input: Sent["stockValuation"]) {
       const where = given(
@@ -927,7 +905,6 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
       });
     });
 
-    /** What each asset account's stock was adjusted by, by cause. */
     const adjustmentTotals = Effect.fn("StockRepo.adjustmentTotals")(function* (
       from: string,
       to: string,
@@ -958,9 +935,8 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
     const minimumStockList = Effect.fn("StockRepo.minimumStockList")(function* (
       input: Sent["minimumStockList"],
     ) {
-      // The figure each mode compares with the minimum. Stock held or on order for a job is
-      // that job's: it is not free, and it meets that job's need, not the minimum. Board is
-      // always less what open jobs still need of it as stock, as on Board inventory (partFigures).
+      // Stock held or on order for a job meets that job's need, not the minimum; board is always
+      // less what open jobs still need of it, as on Board inventory (partFigures).
       const available = sql`(CASE WHEN p.kind = 'board' THEN av.for_stock
                                     ELSE s.free + o.on_order_stock END)`;
       const measure = {

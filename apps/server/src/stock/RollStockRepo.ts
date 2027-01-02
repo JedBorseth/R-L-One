@@ -42,10 +42,7 @@ import {
 import { addRollPart } from "./rollGrades.ts";
 import { StockRepo } from "./StockRepo.ts";
 
-/**
- * Roll stock (Trello card 72, docs/roll-stock.md): the roll grades and the conversions they drive,
- * each roll supplier's truck, the rolls in stock, the job demand on them and the truck to order.
- */
+/** Roll stock (docs/roll-stock.md). */
 
 const readRules = rowsOf({ ...RollSupplierRule.fields, currencyCode: Schema.String });
 const readRolls = rowsOf(
@@ -76,7 +73,6 @@ const intText = (v: number) => Math.round(v).toLocaleString("en-CA");
 /** How long back the top-up looks at what each width was used for. */
 const USAGE_DAYS = 90;
 
-/** A grade and width with nothing of it counted yet. */
 const noRolls = (grade: string, widthIn: number, lbPerMsf: number) => ({
   grade,
   widthIn,
@@ -255,9 +251,8 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
         `.pipe(readParts);
 
     /**
-     * The last price paid for a roll, in the currency of the PO it is wanted for: what was paid
-     * came to at its own PO's rate, at today's. Null when it was never bought, or there is no
-     * rate.
+     * The last price paid for a roll, brought home at its own PO's rate and out at today's. Null
+     * when never bought, or with no rate.
      */
     const lastPriceIn = (
       part: RollPart | undefined,
@@ -410,7 +405,6 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
       const byKey = new Map(entries.map((a) => [keyOf(a.grade, a.widthIn), a]));
       const rates = yield* buyingRates(sql);
       return suppliers.map((s) => {
-        // The supplier's stocked widths: those set up on its active grades.
         const widths = all
           .filter((g) => g.active && g.supplierCode === s.supplierCode)
           .flatMap((g) => g.widths.map((w) => byKey.get(keyOf(g.code, w.widthIn))!));
@@ -420,8 +414,7 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
             rollLbs: a.rollLbs ?? 0,
             onHandLbs: a.lbs,
             onOrderLbs: a.onOrderLbs,
-            // Feet held on rolls are spoken for: on hand still counts them, so they are
-            // demand too, once.
+            // On hand still counts held feet, so they are demand too.
             demandLbs: a.demandLbs + a.heldLbs,
             minRolls: a.minRolls,
             usageLbs: Math.max(0, a.usedLbs) + a.demandLbs + a.heldLbs,
@@ -457,7 +450,6 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
       });
     });
 
-    /** Grade widths short now: below their minimum, or demand over stock (the dashboard). */
     const countToOrder = Effect.fn("RollStockRepo.countToOrder")(function* () {
       return (yield* widthFigures()).entries.filter(isShort).length;
     });

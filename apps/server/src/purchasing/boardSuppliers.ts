@@ -60,7 +60,6 @@ export const supplierTerms = (sql: SqlClient.SqlClient, codes: ReadonlyArray<str
         readTerms,
       );
 
-/** A sheet of board to price. */
 interface Sheet {
   readonly materialId: number;
   readonly grade: string;
@@ -106,7 +105,6 @@ export const boardSuppliers = Effect.fn("boardSuppliers")(function* (
   const bookBands = fromBooks ? priceBookBands(yield* quotingSetup) : null;
   const lastPaidTo = yield* lastPaidPrices(sql, materialIds);
 
-  /** The suppliers that sell a sheet's grade, with their prices for the sheet. */
   const sellersOf = (sheet: Sheet): ReadonlyArray<Seller> =>
     suppliers
       .filter((s) => s.materialId === sheet.materialId)

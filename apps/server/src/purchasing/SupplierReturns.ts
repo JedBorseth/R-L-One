@@ -78,9 +78,9 @@ const qty = (value: number) => Math.round(value * 100) / 100;
 /**
  * Goods sent back to a supplier from a receipt line (OrderlineBOX `PCKt001err`), or kept for a
  * credit ("Retain Stock"). Billed goods are always to be credited, even when they are to be sent
- * again, since the replacement is billed on its own (docs/departures.md, "Returning goods a supplier
- * has billed"). A credit asked for when they came in is settled by the return, and one the supplier
- * has given is not asked for again.
+ * again, since the replacement is billed on its own (docs/departures.md, "Returning goods a
+ * supplier has billed"). A credit asked for when they came in is settled by the return, and one the
+ * supplier has given is not asked for again.
  */
 export class SupplierReturns extends Context.Service<SupplierReturns>()(
   "rl-one/purchasing/SupplierReturns",
@@ -184,8 +184,8 @@ export class SupplierReturns extends Context.Service<SupplierReturns>()(
           `.pipe(readIds);
         if (!owner) return yield* notFound("GoodsReceiptLine", key);
         yield* sql`SELECT po_no FROM purchase_orders WHERE po_no = ${owner.id} FOR UPDATE`;
-        // In a later statement: summed in the locking one, an invoice matched while this waited would be
-        // missed and no credit asked for its goods.
+        // In a later statement: summed in the locking one, an invoice matched while this waited
+        // would be missed and no credit asked for its goods.
         yield* sql`
             SELECT gl.id FROM goods_receipt_lines gl
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
@@ -247,7 +247,8 @@ export class SupplierReturns extends Context.Service<SupplierReturns>()(
             left,
           );
         }
-        // Goods not billed yet go back first. Goods kept for a credit are claimed off what was billed.
+        // Goods not billed yet go back first. Goods kept for a credit are claimed off what was
+        // billed.
         const unbilled = retain
           ? 0
           : Math.max(qty(line.quantity - line.invoiced - (line.returnedOut - line.billedOut)), 0);

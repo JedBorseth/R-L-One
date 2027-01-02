@@ -154,9 +154,9 @@ const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /**
  * Supplier invoices matched to the goods receipts they bill (OrderlineBOX `PCKt017`), and what has
- * been received and not matched (`PCKp066`). Goods billed and not received are a line of the PO line
- * they are of until they come or are credited (`purchase_billed_ahead`). Credit notes are kept with
- * them, below zero.
+ * been received and not matched (`PCKp066`). Goods billed and not received are a line of the PO
+ * line they are of until they come or are credited (`purchase_billed_ahead`). Credit notes are kept
+ * with them, below zero.
  */
 export class PurchaseInvoices extends Context.Service<PurchaseInvoices>()(
   "rl-one/purchasing/PurchaseInvoices",
@@ -747,7 +747,8 @@ export class PurchaseInvoices extends Context.Service<PurchaseInvoices>()(
           }
         }
         const currencyCode = existing?.currencyCode ?? supplier.currencyCode;
-        // The invoice keyed in a second time, thinking it had not saved, would bill its delivery twice.
+        // The invoice keyed in a second time, thinking it had not saved, would bill its delivery
+        // twice.
         if (existing && charges.length > 0) {
           const already = yield* sql`
               SELECT lower(btrim(description)) AS description, value::float8 AS value
@@ -771,8 +772,8 @@ export class PurchaseInvoices extends Context.Service<PurchaseInvoices>()(
         }
 
         // Locked, then read in a later statement: summed in the locking one, an invoice or return
-        // committed while this waited would be missed, and two invoices could both bill the same goods.
-        // The receipt header first, as cancelling a receipt locks it.
+        // committed while this waited would be missed, and two invoices could both bill the same
+        // goods. The receipt header first, as cancelling a receipt locks it.
         if (ids.length > 0) {
           yield* sql`
               SELECT g.grn_no FROM goods_receipts g
@@ -1214,8 +1215,8 @@ export class PurchaseInvoices extends Context.Service<PurchaseInvoices>()(
           yield* requireFreeNumber(invoice.supplierCode, invoiceNo, taken, invoice.id);
         }
         const invoiceDate = input.invoiceDate ?? invoice.invoiceDate;
-        // One counted in a period since closed stays in it (`date_supplier_invoice`), so all but its tax,
-        // which would change what the period closed with, can still be put right.
+        // One counted in a period since closed stays in it (`date_supplier_invoice`), so all but
+        // its tax, which would change what the period closed with, can still be put right.
         yield* openPeriodStart(sql);
         if (input.taxes !== undefined) {
           const day = yield* closedOn(invoice.id);

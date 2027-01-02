@@ -41,14 +41,11 @@ const readPallets = rowsOf({
   firstSplit: Schema.Int,
 });
 
-/** Quantities are held to two decimals; compare them in hundredths. */
 const cents = (n: number) => Math.round(n * 100);
 
 /**
- * Stock by location for customers (Customer Location Stock `PCKp048`, Transfer Customer
- * Location Stock `PCKt019`) and by warehouse bin (Located Stock `PCKp078`). A customer location
- * is a `location` code whose attributes name a customer: one stock system, with some locations
- * at customers' own sites.
+ * Stock by customer location and by warehouse bin. A customer location is a `location` code whose
+ * attributes name a customer.
  */
 export class CustomerLocationRepo extends Context.Service<CustomerLocationRepo>()(
   "rl-one/stock/CustomerLocationRepo",
@@ -191,13 +188,11 @@ ${sql.literal(PALLET_TOTALS)},
             if (remaining === 0) break;
             const whole = cents(pallet.quantity);
             if (remaining >= whole) {
-              // The whole pallet moves and keeps its history.
               yield* ledger
                 .relocate(pallet.id, line.toLocationCode, { reference: out, toReference: into })
                 .pipe(Effect.orDie);
               remaining -= whole;
             } else {
-              // Part of a pallet: split it onto a new pallet at the new location.
               const quantity = remaining / 100;
               yield* ledger
                 .take({ type: "transfer_out", palletId: pallet.id, quantity, reference: out })

@@ -64,7 +64,6 @@ const readLineRows = rowsOf({
   movedAt: Schema.NullOr(Schema.Date),
 });
 
-/** `lineSelect`'s rows, with what moved since the count put together. */
 const readLines = <E, R>(query: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
   query.pipe(
     readLineRows,
@@ -87,7 +86,6 @@ const readHeader = rowsOf({
   customerCode: Schema.NullOr(Schema.String),
 });
 const placedPart = {
-  /** The count's place in what was sent. */
   n: Schema.Int,
   partId: Schema.Int,
   partNo: Schema.String,
@@ -171,16 +169,14 @@ export class StocktakeRepo extends Context.Service<StocktakeRepo>()("rl-one/stoc
     const references = yield* References;
     const ledger = yield* StockLedger;
 
-    /** Stock now at line `l`'s part and location. */
     const stockNow = sql`
         coalesce((SELECT sum(pl.quantity) FROM pallets pl
                   WHERE pl.part_id = l.part_id AND pl.location_code = l.location_code
                     AND pl.quantity > 0), 0)
       `;
     /**
-     * Line `l`'s variance on stocktake `s`, with its counted total `c.counted`: what posting
-     * moves stock by while counting (counted − stock now), what it did once posted, and
-     * counted − book on a cancelled stocktake.
+     * Line `l`'s variance on stocktake `s`: counted − stock now while counting, what it moved stock
+     * by once posted, and counted − book when cancelled.
      */
     const varianceOf = sql`
         CASE WHEN l.posted_delta IS NOT NULL THEN l.posted_delta
@@ -189,14 +185,12 @@ export class StocktakeRepo extends Context.Service<StocktakeRepo>()("rl-one/stoc
       `;
 
     /**
-     * What posting does to each pallet of line `l` counted at `total`: one row per pallet
-     * changed, with its own cost. The figure on the screen and the posting both read this, so
-     * they agree.
+     * What posting does to each pallet of line `l` counted at `total`, one row per pallet changed.
+     * The screen's figure and the posting both read it, so they agree.
      *
-     * A pallet counted by its number is set to that count. What was counted by part number
-     * (or picked from the list) is the stock on the line's other pallets: a shortage empties
-     * free pallets first, smallest first, rather than nibbling at every one; a surplus joins
-     * the oldest free one, or a new pallet (`pallet_id` null) when there is none.
+     * A pallet counted by its number is set to that count. The rest of the count is the line's
+     * other pallets': a shortage empties free ones first, smallest first; a surplus joins the
+     * oldest free one, or a new pallet (`pallet_id` null).
      */
     const movesOf = (total: Statement.Fragment) => sql`
         WITH tallied AS (
@@ -247,10 +241,9 @@ export class StocktakeRepo extends Context.Service<StocktakeRepo>()("rl-one/stoc
       `;
 
     /**
-     * Joins line `l` (of stocktake `s`) to `mv`, the stock moved here since it was counted: after
-     * its first count, or after the freeze when nobody has counted it. A count is of the stock
-     * there when it was made, so posting it later undoes such a movement. `moved` is false when
-     * what moved came to nothing, unless it changed a pallet of a line counted by pallet.
+     * Joins line `l` (of stocktake `s`) to `mv`, the stock moved since its first count, or since
+     * the freeze when not counted: posting the count undoes it. `moved` is false when it came to
+     * nothing, unless it changed a pallet of a line counted by pallet.
      */
     const movedJoin = sql`
         CROSS JOIN LATERAL (
@@ -310,8 +303,7 @@ export class StocktakeRepo extends Context.Service<StocktakeRepo>()("rl-one/stoc
       `;
 
     /**
-     * Joins line `l` (of stocktake `s`) to its counts `c` (total, how many, the last one and
-     * who entered it; no row when nobody counted) and its variance `v`.
+     * Joins line `l` (of stocktake `s`) to its counts `c` (none when not counted) and variance `v`.
      */
     const countsJoin = sql`
         LEFT JOIN LATERAL (
@@ -504,8 +496,7 @@ export class StocktakeRepo extends Context.Service<StocktakeRepo>()("rl-one/stoc
         }
         yield* sql`DELETE FROM stocktake_lines WHERE id IN (SELECT l.id ${elsewhere})`;
       }
-      // Number the count sheets: each location starts a sheet, and a sheet takes at most
-      // `linesPerSheet` lines in part number order.
+      // Each location starts a sheet of at most `linesPerSheet` lines.
       yield* sql`
             UPDATE stocktake_lines t SET sheet_no = o.sheet_no
             FROM (
@@ -529,15 +520,12 @@ export class StocktakeRepo extends Context.Service<StocktakeRepo>()("rl-one/stoc
     }, atomic(sql));
 
     /**
-     * Takes counts, each onto its line: one typed on the count screen, or a file of them. Says
-     * for each where it went, or why it wasn't taken, in the order given; it fails only for the
-     * whole stocktake (no such one, or it is over).
+     * Takes counts, each onto its line, and says in order where each went or why it wasn't taken.
      *
-     * Stock that has a count is not counted again without asking (`AlreadyCounted`): the same
-     * pallet; by part number, anything counted on the line; by pallet, what was counted by part
-     * number. The lines are locked first, so of two people counting one item at the same moment
-     * the second sees the first one's count and is asked too. Only counts from before are asked
-     * about: a file's own rows for one part are several stacks.
+     * Stock with a count is not counted again without asking (`AlreadyCounted`): the same pallet;
+     * by part number, anything counted on the line; by pallet, what was counted by part number. The
+     * lines are locked first, so the second of two people counting one item is asked too. A file's
+     * own rows for one part are several stacks, so only counts from before are asked about.
      */
     const enter = Effect.fn("StocktakeRepo.enter")(function* (
       stocktakeId: number,
@@ -613,8 +601,8 @@ export class StocktakeRepo extends Context.Service<StocktakeRepo>()("rl-one/stoc
             const unknown = badLocations.get(input.locationCode);
             if (unknown) return unknown;
             location = input.locationCode;
-            // Most often the wrong location was chosen. Counted there, the stock would be in
-            // both places once the line it is really on is left as it is.
+            // Most often the wrong location was chosen: counted there, the stock would be in both
+            // places.
             if (
               header.locationCode === null &&
               at.length > 0 &&
@@ -658,8 +646,8 @@ export class StocktakeRepo extends Context.Service<StocktakeRepo>()("rl-one/stoc
         `${l.partId}\n${l.locationCode}`;
       const lineAt = new Map(lines.map((l) => [keyOf(l), l.id]));
       const placed = places.flatMap((place) => ("_tag" in place ? [] : [place]));
-      // Stock found off the frozen list gets a line. Two people finding it at once: the second
-      // waits here, and takes the first one's line. In one order, so two files never deadlock.
+      // Stock found off the frozen list gets a line; a second finder waits here and takes the first
+      // one's. In one order, so two files never deadlock.
       const missing = new Map(
         placed
           .filter((place) => !lineAt.has(keyOf(place)))
@@ -845,7 +833,6 @@ ORDER BY id FOR NO KEY UPDATE
                        AS i(line_id int, pallet_id int, quantity numeric, scanned_code text)
                 RETURNING id
               `.pipe(readIds);
-      // A line added for a count that wasn't taken after all.
       if (added.length > 0) {
         yield* sql`
             DELETE FROM stocktake_lines l WHERE l.id IN ${sql.in(added)}
@@ -986,8 +973,7 @@ ORDER BY id FOR NO KEY UPDATE
     ) {
       yield* requireWhole(yield* lockCount(id), quantity);
       const me = yield* actorId;
-      // Whoever corrects it answers for the figure. `counted_at` stays: the stock was counted
-      // then, and what moved since still did.
+      // `counted_at` stays: the stock was counted then, and what moved since still did.
       yield* sql`
             UPDATE stocktake_counts SET quantity = ${quantity}, counted_by = ${me},
                    via_ai = DEFAULT
@@ -1008,7 +994,6 @@ ORDER BY id FOR NO KEY UPDATE
         { zeroUncounted = false, confirmMoved = [] }: Omit<Sent["postStocktake"], "id">,
       ) {
         yield* lockHeader(id, "UPDATE");
-        // The pallets posting may change, held as they are from here on.
         yield* sql`
             SELECT pl.id FROM pallets pl
             JOIN stocktake_lines l ON l.part_id = pl.part_id AND l.location_code = pl.location_code
@@ -1044,9 +1029,8 @@ ORDER BY id FOR NO KEY UPDATE
         if (!zeroUncounted && lines.every((line) => line.counted === null)) {
           return yield* invalid("Nothing has been counted yet");
         }
-        // Counts post against stock as it is now. Where stock moved after a line was counted,
-        // its count would undo the movement, so each such line waits for the supervisor to say
-        // its count is right, of the stock they looked at.
+        // A count of stock that has moved since would undo the movement, so each such line waits
+        // for the supervisor to say its count is right.
         const toPost = lines.filter((line) => line.counted !== null || zeroUncounted);
         const looked = new Map(confirmMoved.map((line) => [line.lineId, line.currentQty]));
         const moved = toPost.filter(
@@ -1080,7 +1064,7 @@ ORDER BY id FOR NO KEY UPDATE
             WHERE l.stocktake_id = ${id} AND ${counted}
             ORDER BY l.id, m.pallet_id
           `.pipe(readMoves);
-        // What the lines moved by, read from the same moves before they change the pallets.
+        // Read before the moves change the pallets.
         yield* sql`
             UPDATE stocktake_lines t SET posted_delta = x.delta, posted_value = x.value
             FROM (

@@ -43,10 +43,9 @@ const readNeeds = rowsOf({
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /**
- * Purchasing for a kit's bought-in components (docs/departures.md, "Kits"). As with
- * job board (`BoardPurchasing`), RL One proposes a PO line for what each open kit job is short
- * of, and a buyer confirms the lines to raise. The lines name the kit job, so what arrives is
- * held for the kit.
+ * Buys a kit's bought-in components (docs/departures.md, "Kits"): RL One proposes what each open
+ * kit job is short of and a buyer confirms. The lines name the kit job, so what arrives is held for
+ * it.
  */
 export class KitPartPurchasing extends Context.Service<KitPartPurchasing>()(
   "rl-one/purchasing/KitPartPurchasing",

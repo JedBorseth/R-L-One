@@ -48,9 +48,8 @@ import {
 import { checkUnitChange } from "./unitChange.ts";
 
 /**
- * Ink stock (docs/ink.md): the ink parts, the plate colours linked to them, what each job
- * prints with, the inks to order and the ink PO. An ink is an `other` part with an `ink_parts`
- * row, so stock, goods in, stocktakes and the valuation treat it as any stocked part.
+ * Ink stock (docs/ink.md). An ink is an `other` part with an `ink_parts` row, so stock, goods in,
+ * stocktakes and the valuation treat it as any stocked part.
  */
 
 const readInks = rowsAs(Ink);
@@ -83,7 +82,6 @@ const readCountPallets = rowsOf({
   createdAt: Schema.Date,
 });
 
-/** A pallet quantity: two places, as the ledger keeps it. */
 const round2 = (n: number) => Math.round(n * 100) / 100;
 /** "40", "12.5": an amount for a count's reason. */
 const amountText = (n: number) => String(round2(n));
@@ -160,7 +158,6 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
       );
     const upsert = Effect.fn("InkRepo.upsert")(function* (
       input: UpsertInkInput,
-      /** They may see costs, and so set a price. */
       mayPrice: boolean,
     ) {
       const colour = input.colour.trim();
@@ -340,7 +337,6 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
         const missing = partIds.find((id) => !inks.some((i) => i.id === id));
         if (missing !== undefined) return yield* notFound("Ink", missing);
       }
-      // Links for colours no longer on the plate go.
       yield* sql`
             DELETE FROM plate_inks
             WHERE tooling_id = ${row.id} AND NOT (colour = ANY (${row.colours}::text[]))
@@ -522,12 +518,9 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
     }, atomic(sql));
 
     /**
-     * A count of an ink on the shelf: on hand becomes what was counted. Less than on hand
-     * comes off free pallets oldest first, then pallets held for a job; more goes on the
-     * newest free pallet (at its cost), or a new one at the last cost paid. Each change is an
-     * adjustment in the stock ledger whose reason gives the old and new amounts; the count is
-     * kept in `ink_counts`, even when it finds what was on hand. Material already booked to
-     * jobs, and so their cost, is left alone.
+     * On hand becomes what was counted. Less comes off free pallets oldest first, then pallets held
+     * for a job; more goes on the newest free pallet at its cost, or a new one at the last cost
+     * paid. The count is kept in `ink_counts` even when it finds what was on hand.
      */
     const count = Effect.fn("InkRepo.count")(function* (input: CountInkInput) {
       const [part] = yield* sql`

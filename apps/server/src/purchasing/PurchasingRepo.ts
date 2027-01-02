@@ -114,7 +114,10 @@ export type ListPurchaseOrderLinesInput = Sent["listPurchaseOrderLines"] & {
 };
 
 export interface PurchaseOrderLineToRaise extends NewPurchaseOrderLine {
-  /** The mill scores board for a job can be ordered with; the item's (`itemMillScores`) unless given. */
+  /**
+   * The mill scores board for a job can be ordered with; the item's (`itemMillScores`) unless
+   * given.
+   */
   readonly millScores16ths?: ReadonlyArray<number>;
   readonly jobOperation?: {
     readonly id: number;
@@ -339,7 +342,10 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       const outstanding = sql`(CASE WHEN l.status IN ('open', 'part_received')
                                     THEN greatest(l.quantity - l.received_qty, 0) ELSE 0 END)`;
 
-      /** A board line's linerboard combination: its job's item's own when that buys this grade, else the grade's. */
+      /**
+       * A board line's linerboard combination: its job's item's own when that buys this grade, else
+       * the grade's.
+       */
       const boardCombinationOfLine = sql`(CASE WHEN pt.kind = 'board' THEN coalesce(
         (SELECT v.board_combination
          FROM works_orders bw
@@ -534,7 +540,9 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
             })
           : Effect.void;
 
-      /** What the order line PO line `id` was bought for has had shipped straight from the supplier. */
+      /**
+       * What the order line PO line `id` was bought for has had shipped straight from the supplier.
+       */
       const deliveredDirect = (id: number) =>
         sql`
           SELECT coalesce(sum(dl.quantity), 0)::float8 AS quantity
@@ -1012,9 +1020,9 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       });
 
       /**
-       * The mill scores board part `partId` is ordered with for job `woNo`: its item's, when the part is
-       * the item's own grade at the width of its first component's sheet, as Board to order has it. So
-       * a second component, an inner sleeve or another board takes none.
+       * The mill scores board part `partId` is ordered with for job `woNo`: its item's, when the
+       * part is the item's own grade at the width of its first component's sheet, as Board to order
+       * has it. So a second component, an inner sleeve or another board takes none.
        */
       const itemMillScores = Effect.fn("PurchasingRepo.itemMillScores")(function* (
         partId: number,
@@ -1049,8 +1057,8 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       });
 
       /**
-       * The delivery address a PO delivered to the customer keeps: null for a back-to-back PO with a
-       * sales order, which goes wherever that order goes.
+       * The delivery address a PO delivered to the customer keeps: null for a back-to-back PO with
+       * a sales order, which goes wherever that order goes.
        */
       const customerDeliveryOf = Effect.fn("PurchasingRepo.customerDeliveryOf")(function* (
         type: string,
@@ -1120,8 +1128,8 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       });
 
       /**
-       * The supplier's price per MSF for `ft2` of a board part, in the order's currency: from its own
-       * bands for the grade, else its linked price book; 0 when it has none.
+       * The supplier's price per MSF for `ft2` of a board part, in the order's currency: from its
+       * own bands for the grade, else its linked price book; 0 when it has none.
        */
       const supplierBoardPrice = Effect.fn("PurchasingRepo.supplierBoardPrice")(function* (
         supplierCode: string,
@@ -1151,8 +1159,8 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       });
 
       /**
-       * Today plus the purchase lead time (PCKs014), or the next day the plant is open to receive; null
-       * while the lead time is 0.
+       * Today plus the purchase lead time (PCKs014), or the next day the plant is open to receive;
+       * null while the lead time is 0.
        */
       const proposedDueOn = sql`
         SELECT plant_open_day(current_date + purchase_lead_days)::text AS value FROM system_parameters
@@ -1634,8 +1642,8 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       }, atomic(sql));
 
       /**
-       * The supplier a PO can still move to. Its prices are kept, never converted, so they must be in
-       * the new one's currency.
+       * The supplier a PO can still move to. Its prices are kept, never converted, so they must be
+       * in the new one's currency.
        */
       const supplierToMoveTo = Effect.fn("PurchasingRepo.supplierToMoveTo")(function* (
         header: typeof HeaderLockRow.Type,
@@ -2119,9 +2127,9 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       });
 
       /**
-       * Stock is costed at the PO's exchange rate, so a foreign one is never received without: costed
-       * one-for-one, US$10,000 of board would go in as $10,000 CAD. A US-dollar PO takes and keeps the
-       * latest Bank of Canada rate, at most a week old.
+       * Stock is costed at the PO's exchange rate, so a foreign one is never received without:
+       * costed one-for-one, US$10,000 of board would go in as $10,000 CAD. A US-dollar PO takes and
+       * keeps the latest Bank of Canada rate, at most a week old.
        */
       const settleExchangeRate = Effect.fn("PurchasingRepo.settleExchangeRate")(function* (
         poNo: number,
@@ -2278,7 +2286,8 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
                 `The pallets of line ${line.lineNo} must add up to ${request.quantity}`,
               );
             }
-            // A finer figure would round on each pallet alone, and the pallets hold more or less than came.
+            // A finer figure would round on each pallet alone, and the pallets hold more or less
+            // than came.
             if (request.pallets.some((p) => Math.abs(p.quantity - qty(p.quantity)) > 1e-9)) {
               return yield* invalid(`The pallets of line ${line.lineNo} take at most 2 decimals`);
             }
@@ -2338,8 +2347,8 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         // Ids are handed out in the order of the lines.
         const grnLineIds = grnLines.map((l) => l.id).sort((a, b) => a - b);
 
-        // Written together at the end, and before a step that passes a line on to its job or the tooling
-        // register, which reads them.
+        // Written together at the end, and before a step that passes a line on to its job or the
+        // tooling register, which reads them.
         let arrived: Array<ReceiveInput> = [];
         let totals: Array<{ id: number; quantity: number; complete: boolean }> = [];
         const writeArrived = Effect.gen(function* () {
@@ -2667,8 +2676,8 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
 
       /**
        * Undoes a goods receipt booked by mistake: its pallets, received quantities, follow-ups and
-       * outwork. One delivered straight to the customer, which the order desk may cancel too, needs a
-       * reason.
+       * outwork. One delivered straight to the customer, which the order desk may cancel too, needs
+       * a reason.
        */
       const cancelGoodsReceipt = Effect.fn("PurchasingRepo.cancelGoodsReceipt")(function* (input: {
         readonly grnNo: number;
@@ -3046,7 +3055,9 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         return toCancel.length;
       }, atomic(sql));
 
-      /** Calls a job step off against an outwork PO, printed or not: a blanket PO is there for it. */
+      /**
+       * Calls a job step off against an outwork PO, printed or not: a blanket PO is there for it.
+       */
       const addCallOffLine = Effect.fn("PurchasingRepo.addCallOffLine")(
         function* (input: {
           readonly poNo: number;

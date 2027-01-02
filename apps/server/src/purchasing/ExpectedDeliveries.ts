@@ -30,16 +30,15 @@ export interface ListInput {
   readonly kinds?: ReadonlyArray<DeliveryKind>;
   readonly supplierCode?: string;
   readonly to?: IsoDate;
-  /** These lines only (what a write returns). */
   readonly ids?: ReadonlyArray<number>;
 }
 
-/** Drop-shipped to a customer: it never comes here, so the screen leaves it out. */
+/** Not drop-shipped to a customer. */
 const COMES_HERE = `po.deliver_to <> 'customer'`;
 
 /**
- * The collection trip that fetches PO line `l` (our pickups): the one still to collect it,
- * else the last that collected some of it (on our truck, not yet booked in).
+ * The collection trip that fetches PO line `l`: the one still to collect it, else the last that
+ * did.
  */
 const PICKUP_TRIP = `
   LEFT JOIN LATERAL (
@@ -51,13 +50,9 @@ const PICKUP_TRIP = `
     LIMIT 1
   ) pk ON true`;
 
-/** A line still to come: open or part received, with something outstanding. */
 const STILL_TO_COME = `l.status IN ('open', 'part_received') AND l.quantity > l.received_qty`;
 
-/**
- * PO lines the screen lists, as rows with the day each is expected (`eta_on`): what "Goods due in
- * today" counts.
- */
+/** PO lines the screen lists, with the day each is expected: "Goods due in today" counts them. */
 export const EXPECTED_HERE = `
   SELECT ${EXPECTED_ON("l")} AS eta_on
   FROM purchase_order_lines l
@@ -65,9 +60,8 @@ export const EXPECTED_HERE = `
   WHERE ${STILL_TO_COME} AND ${COMES_HERE}`;
 
 /**
- * Expected deliveries (domain ExpectedDelivery.ts): PO lines still to come, by the day the
- * office expects them, with the ETA kept apart from the line's due date and every change of it
- * recorded with who, when and a note.
+ * PO lines still to come, by the day the office expects them: the ETA is kept apart from the due
+ * date, with a record of every change (domain ExpectedDelivery.ts).
  */
 export class ExpectedDeliveries extends Context.Service<ExpectedDeliveries>()(
   "rl-one/purchasing/ExpectedDeliveries",
@@ -84,9 +78,7 @@ export class ExpectedDeliveries extends Context.Service<ExpectedDeliveries>()(
           to && sql`(x."etaOn" IS NULL OR x."etaOn"::date <= ${to}::date)`,
           ids && sql`x."poLineId" IN ${sql.in(ids)}`,
         );
-        // The customer and job a line is for, as the order book finds them: its sales order
-        // line, else its job; the customer is that order's, else the PO's sales order's, else
-        // the finished part's.
+        // The customer and job a line is for, as the order book finds them.
         return yield* sql`
           SELECT x.*,
                  CASE WHEN x."etaOn"::date < ${today}::date THEN 'late'
@@ -252,8 +244,7 @@ export class ExpectedDeliveries extends Context.Service<ExpectedDeliveries>()(
         yield* Effect.gen(function* () {
           yield* lockStillToCome(ids);
           const late = yield* newlyLate(ids, input.etaOn);
-          // What each line was expected on before (the ETA set, else its trip day, else its
-          // due date), recorded with the change, then the new ETA.
+          // `cur` is what each line was expected on before, recorded with the change.
           yield* sql`
             WITH cur AS (
               SELECT l.id, coalesce(e.eta_on, pk.trip_date, l.due_on) AS from_on,
@@ -282,7 +273,6 @@ export class ExpectedDeliveries extends Context.Service<ExpectedDeliveries>()(
               confirmed = EXCLUDED.confirmed, updated_by = EXCLUDED.updated_by,
               updated_at = now()
           `.pipe(tellingLateArrivals(sql, ids));
-          // Tells whoever watches the orders that goods for them come after the orders are due.
           const told = new Map(late.map((l) => [`${l.orderNo} ${l.poNo}`, l]));
           for (const { orderNo, poNo } of told.values()) {
             yield* sql`SELECT note_order_change(${orderNo}::int, 'goods_late', 'purchaseOrder', ${String(poNo)})`;

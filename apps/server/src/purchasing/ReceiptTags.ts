@@ -16,9 +16,9 @@ const readReceipts = rowsOf({
 const readLines = rowsAs(GoodsReceiptTag);
 
 /**
- * What the load tags of received pallets, and of received stacks of board, say. A finished pallet's tag comes from its job; goods
- * bought in may have no job, so this reads what the PO line knows of whose they are: its order
- * line, else its job's, else the customer of the item itself.
+ * What the load tags of received pallets, and of received stacks of board, say. A finished pallet's
+ * tag comes from its job; goods bought in may have no job, so this reads what the PO line knows of
+ * whose they are: its order line, else its job's, else the customer of the item itself.
  */
 export class ReceiptTags extends Context.Service<ReceiptTags>()("rl-one/purchasing/ReceiptTags", {
   make: Effect.gen(function* () {
