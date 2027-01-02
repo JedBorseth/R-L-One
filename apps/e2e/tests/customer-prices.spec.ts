@@ -2,7 +2,17 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
-import { contains, fillIn, linksTo, openPage, press, rowWith, savedFile, says } from "./screen.ts";
+import {
+  contains,
+  fillIn,
+  linksTo,
+  openDialog,
+  openPage,
+  press,
+  rowWith,
+  savedFile,
+  says,
+} from "./screen.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
 test.use({ viewport: { width: 1920, height: 900 } });
