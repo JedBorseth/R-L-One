@@ -5,9 +5,8 @@ import { HELD_PALLETS } from "./kitRows.ts";
 import { readIds } from "./rows.ts";
 
 /**
- * Puts components still held for a finished or cancelled kit job (overs, or parts bought in
- * round quantities) back to free stock. Does nothing for any other job. Runs in the caller's
- * transaction.
+ * Of a finished or cancelled kit job: overs, or parts bought in round quantities. Does nothing for
+ * any other job. Joins the caller's transaction.
  */
 export const freeHeldComponents = Effect.fn("freeHeldComponents")(function* (
   sql: SqlClient.SqlClient,

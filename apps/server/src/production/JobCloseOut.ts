@@ -43,10 +43,9 @@ const readOpenReceipts = rowsOf({ id: Schema.Int, net: Schema.Number, inStock: S
 const readCloseOuts = rowsOf({ ...JobCloseOut.fields, warnings: Schema.String });
 
 const EPSILON = 0.000_001;
-/** To the hundredth a quantity is stored to. */
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Takes `quantity` off `items` in turn, each up to what it `has`; what to take off which. */
+/** In turn, each up to what it `has`. */
 const takeFrom = <T>(items: ReadonlyArray<T>, quantity: number, has: (item: T) => number) => {
   const takes: Array<{ readonly item: T; readonly take: number }> = [];
   let left = quantity;
@@ -76,8 +75,8 @@ const COLUMNS = `
   c.warnings, c.reason, u.name AS "createdBy", c.created_at AS "createdAt"`;
 
 /**
- * Splits `quantity` over `count` pallets: full pallets of the item's pallet quantity when the
- * count is what that makes, else as evenly as whole boxes allow.
+ * Full pallets of the item's pallet quantity when `count` is what that makes, else as evenly as
+ * whole boxes allow.
  */
 export const splitPallets = (quantity: number, count: number, palletQty: number) => {
   const planned = palletsFor(quantity, palletQty);
@@ -99,9 +98,8 @@ export const splitPallets = (quantity: number, count: number, palletQty: number)
 };
 
 /**
- * Reconciling a job: planned against actual, and the moves that make stock and the job's cost
- * agree with what really happened, all in one transaction made of the same issues, returns,
- * bookings and receipt amendments staff make by hand (docs/departures.md, "Close-out checks").
+ * All in one transaction made of the same issues, returns, bookings and receipt amendments staff
+ * make by hand (docs/departures.md, "Close-out checks").
  */
 export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
   "rl-one/production/JobCloseOut",
@@ -139,7 +137,7 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
 
       const list = (woNo: number) => select({ woNo }).pipe(Effect.withSpan("JobCloseOut.list"));
 
-      /** Returns `quantity` of a part issued to the job, from its latest issues back. */
+      /** From its latest issues back. */
       const returnBoard = Effect.fn("JobCloseOut.returnBoard")(function* (
         woNo: number,
         partId: number,
@@ -179,7 +177,6 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
           if (!read) return yield* notFound("WorksOrder", job.woNo);
           const { facts, own } = read;
 
-          // The board really run, and what a sheet of it gives.
           let board: typeof BoardPart.Type | null = null;
           let switched = false;
           let numberUp: number | null = null;
@@ -227,7 +224,6 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
 
           // 1. Board: what was not run goes back; the board run is issued up to what was used.
           const issuedSheets = facts.boards.reduce((sum, b) => sum + b.sheets, 0);
-          // Unused sheets the leftovers moved to trim were cut from.
           let trimmedSheets = 0;
           if (board !== null) {
             for (const issued of facts.boards) {
@@ -273,8 +269,8 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
             });
           }
 
-          // 2. Scrap on the steps, and good made on the last (a sample's count, or stock booked
-          // beyond what the machine was booked with, as when the floor booked on paper).
+          // 2. Scrap on the steps, and good made on the last: a sample's count, or stock booked
+          // beyond what the machine was booked with.
           const steps = yield* sql`
             SELECT id, scrapped_qty::float8 AS scrapped FROM job_operations
             WHERE wo_no = ${job.woNo} ORDER BY seq DESC
@@ -290,7 +286,7 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
                 return yield* invalid("the job has no steps to book scrap or good on");
               }
             } else {
-              // Less scrap comes off the steps that have it, from the last back.
+              // From the last step that has it, back.
               const changes = new Map(
                 scrapDelta > 0
                   ? [[last.id, scrapDelta]]
@@ -358,8 +354,7 @@ export class JobCloseOutService extends Context.Service<JobCloseOutService>()(
                 });
               }
             } else if (change < -EPSILON) {
-              // Only stock still on the job's pallets can come back off; what has shipped
-              // can't be un-made here (docs/departures.md, "Close-out checks").
+              // What has shipped can't be un-made here (docs/departures.md, "Close-out checks").
               const canTake = open.reduce((sum, r) => sum + Math.min(r.inStock, r.net), 0);
               if (canTake + EPSILON < -change) {
                 return yield* refuse(

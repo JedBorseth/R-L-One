@@ -8,10 +8,9 @@ export const voidNote = (printedAt: Date, because: string) =>
   `Job sheet printed ${dateText(businessDate(printedAt))} is void: ${because}`;
 
 /**
- * Voids the copy of a job's sheet already printed, saying what changed since: the job page, the
- * plan and the floor tablets ask for a new one until it is printed again, and the new one says
- * which copy it replaces. Nothing to do when no copy is out, so a note about an earlier copy
- * still on the floor stays. Answers whether a copy was voided. Joins the caller's transaction.
+ * Voids the printed copy of a job's sheet, saying why: screens ask for a new one until it is
+ * printed again. Nothing to do when no copy is out, so a note about an earlier one stays. Answers
+ * whether one was voided. Joins the caller's transaction.
  */
 export const voidJobSheet = Effect.fn("voidJobSheet")(function* (
   sql: SqlClient.SqlClient,
@@ -32,10 +31,9 @@ export const voidJobSheet = Effect.fn("voidJobSheet")(function* (
 }, Effect.orDie);
 
 /**
- * Voids the printed copy when a job's quantity changes, and when its due date does while nobody
- * has started it: once it runs, the date on the paper steers nothing and a void copy would warn
- * at every booking. The note names what the copy says, not the new figures: the job may change
- * again before the sheet is printed. Call it before the job is changed.
+ * Voids it when the quantity changes, or the due date of a job not started: once it runs, that date
+ * steers nothing and a void copy would warn at every booking. The note says what the copy says, not
+ * the new figures, which may change again. Call it before the job is changed.
  */
 export const voidSheetFor = Effect.fn("voidSheetFor")(function* (
   sql: SqlClient.SqlClient,
@@ -59,8 +57,8 @@ export const voidSheetFor = Effect.fn("voidSheetFor")(function* (
 });
 
 /**
- * Notes, for `ChangeNotices.send`, that the office changed a job: Production staff are told as
- * the call ends (docs/notifications.md, "Jobs the office changes"). `what` is a sentence or two.
+ * Production staff are told as the call ends (docs/notifications.md, "Jobs the office changes").
+ * `what` is a sentence or two.
  */
 export const noteJobChange = (sql: SqlClient.SqlClient, woNo: number, what: string) =>
   sql`
@@ -70,10 +68,9 @@ export const noteJobChange = (sql: SqlClient.SqlClient, woNo: number, what: stri
   `.pipe(Effect.orDie, Effect.asVoid);
 
 /**
- * The steps still to do that are planned after `dueOn`, on job `woNo`, the jobs split from it
- * and its kit's component jobs: "Its steps are planned after 01/08/27: ZZ Guillotine on
- * 01/14/27, ZZ Gluer on 01/15/27". Null when none is. A due date brought forward does not move the plan:
- * planning does (docs/departures.md), so whoever moves it and Production are told.
+ * "Its steps are planned after 01/08/27: ZZ Guillotine on 01/14/27", for job `woNo`, those split
+ * from it and its kit's components; null when none is. An earlier due date does not move the plan
+ * (docs/departures.md), so whoever moves it and Production are told.
  */
 export const plannedAfterDue = Effect.fn("plannedAfterDue")(function* (
   sql: SqlClient.SqlClient,
@@ -102,7 +99,6 @@ export const plannedAfterDue = Effect.fn("plannedAfterDue")(function* (
   return `${steps.length === 1 ? "A step is" : "Its steps are"} planned after ${dateText(dueOn)}: ${said.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 }, Effect.orDie);
 
-/** What staff do about a copy of the sheet a change voided, after what changed. */
 export const REPRINT = " Reprint its job sheet: the printed copy is out of date.";
 
 const count = (n: number) => n.toLocaleString("en-CA");

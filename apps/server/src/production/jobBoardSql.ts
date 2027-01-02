@@ -20,18 +20,15 @@ import {
 } from "./rows.ts";
 
 /**
- * A job's board and where it is (domain `JobBoard`), as one JSON column, for job `w` joined to
- * its part `p` and spec version `v` (`WORKS_ORDER_JOINS`). Null when the spec names no board.
- * A board decision's stock sheet counts as the job's stock sheet. Free stock counts for the job
- * only past what jobs promised the same sheet before it still need (`boardPromises.ts`).
- * Shared by the Production Plan, the machine schedule and the machines' tablets, so all three
- * agree with each other and with the board status (`boardSql.ts`).
+ * Domain `JobBoard` as one JSON column, for job `w` with `WORKS_ORDER_JOINS`. Null when the spec
+ * names no board. A board decision's stock sheet counts as the job's. Free stock counts only past
+ * what jobs promised the sheet earlier still need (`boardPromises.ts`). The plan, the schedule and
+ * the tablets share it, so they agree with the board status (`boardSql.ts`).
  */
 
 /**
- * Sheets job `w`'s main blank needs, as they are bought, held and issued (order sheets):
- * quantity x pieces per box / (number up x press sheets on an order sheet), rounded up, no overs.
- * 0 for a partition with no pieces on file, whose sheets are not known.
+ * As they are bought, held and issued: quantity x pieces per box / (number up x press sheets on an
+ * order sheet), rounded up, no overs. 0 for a partition with no pieces on file.
  */
 export const FIRST_SHEETS = `(CASE WHEN ${PARTITION_WITHOUT_PIECES} THEN 0 ELSE
   ${orderSheetsFor(`w.quantity * ${PIECES_PER_BOX}`)} END)`;
@@ -111,7 +108,7 @@ export const JOB_BOARD_JSON = `(
   ) jhl
   WHERE ${NAMES_BOARD})`;
 
-/** Job `w`'s machines in route order, e.g. "JLP GL1"; a supplier's step is "outwork". */
+/** In route order, e.g. "JLP GL1"; a supplier's step is "outwork". */
 export const ROUTE_TEXT = `coalesce((
   SELECT string_agg(${placeOf("ro")}, ' ' ORDER BY ro.seq) FROM job_operations ro
   WHERE ro.wo_no = w.wo_no), '')`;

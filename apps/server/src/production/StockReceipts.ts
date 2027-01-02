@@ -30,27 +30,25 @@ const readReceiptLocks = rowsOf({
   reversed: Schema.Boolean,
   isKit: Schema.Boolean,
   amendsId: Schema.NullOr(Schema.Int),
-  /** Amendments made to it. */
   amendments: Schema.Int,
-  /** The receipt with its amendments. */
+  /** With its amendments. */
   netQuantity: Schema.Number,
   jobStatus: Schema.String,
   partId: Schema.Int,
-  /** The job its boxes are held for; null when they are free stock. */
+  /** Null when its boxes are free stock. */
   heldForWoNo: Schema.NullOr(Schema.Int),
 });
 
 const readReceiptPallets = rowsOf({
   id: Schema.Int,
   quantity: Schema.Number,
-  /** What the receipt put on it. */
   produced: Schema.Number,
-  /** Stock movements on the pallet besides the receipt's own. */
+  /** Besides the receipt's own. */
   otherMovements: Schema.Int,
   despatched: Schema.Boolean,
 });
 
-/** A pallet a receipt made, or one split off it, as an amendment reads it. */
+/** Or one split off it. */
 const readAmendPallets = rowsOf({
   id: Schema.Int,
   splitOff: Schema.Boolean,
@@ -60,13 +58,11 @@ const readAmendPallets = rowsOf({
   despatched: Schema.Boolean,
 });
 
-/** Float tolerance for quantities stored with 2 decimals. */
 const EPSILON = 0.000_001;
 
 /**
- * Finished stock receipts put right after the event. A receipt is reversed by a receipt of the
- * negative quantity pointing at it, which takes the stock back off the pallets it made; only
- * while nothing else has happened to those pallets, so the stock and its history agree.
+ * A receipt is reversed by one of the negative quantity pointing at it, only while nothing else has
+ * happened to its pallets, so the stock and its history agree.
  */
 export class StockReceipts extends Context.Service<StockReceipts>()(
   "rl-one/production/StockReceipts",
@@ -81,7 +77,6 @@ export class StockReceipts extends Context.Service<StockReceipts>()(
           Effect.map(only),
         );
 
-      /** Locks a receipt and its job. */
       const lockReceipt = Effect.fn("StockReceipts.lockReceipt")(function* (receiptId: number) {
         const [receipt] = yield* sql`
           SELECT r.id, r.wo_no AS "woNo", r.quantity::float8 AS quantity,
@@ -104,7 +99,6 @@ export class StockReceipts extends Context.Service<StockReceipts>()(
         return receipt;
       });
 
-      /** Saves a receipt that takes back or amends `receipt`. */
       const addReceipt = Effect.fnUntraced(function* (
         receipt: { readonly woNo: number; readonly unitCost: number },
         rest: { readonly quantity: number; readonly reason: string } & (
@@ -190,7 +184,7 @@ export class StockReceipts extends Context.Service<StockReceipts>()(
               reasonText,
             });
           }
-          // The empty pallets the booking used go back into stock (docs/empty-pallets.md).
+          // docs/empty-pallets.md
           yield* returnEmptyPallets(sql, ledger, bookedAs, {
             reference,
             reasonText,
@@ -204,9 +198,8 @@ export class StockReceipts extends Context.Service<StockReceipts>()(
       );
 
       /**
-       * Changes what a receipt put into stock, its stock with it (OrderlineBOX's amend of a BTS
-       * booking): less is taken back off its pallets from the first on, those split off them
-       * last, more goes on the last pallet it made still in stock. Despatched pallets are left
+       * OrderlineBOX's amend of a BTS booking: less comes off its pallets from the first on, those
+       * split off them last; more goes on the last one still in stock. Despatched pallets are left
        * alone.
        */
       const amend = Effect.fn("StockReceipts.amend")(
@@ -291,7 +284,7 @@ export class StockReceipts extends Context.Service<StockReceipts>()(
                 reference,
                 reasonText,
               });
-              // A new pallet takes an empty one off stock (docs/empty-pallets.md).
+              // docs/empty-pallets.md
               yield* useEmptyPallets(sql, ledger, [palletId], { reference });
               yield* freeJobOvers(sql, ledger, receipt.woNo);
             }

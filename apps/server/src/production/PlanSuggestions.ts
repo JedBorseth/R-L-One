@@ -21,37 +21,35 @@ import {
 import { dueBack, WHOLE_ITEM_PO } from "./outworkSql.ts";
 import { ON_PLAN } from "./shippedOut.ts";
 
-/** An operation still to do, as the suggester sees it. */
 export interface SuggestOperation {
   readonly id: number;
   readonly seq: number;
   readonly machineCode: string;
   readonly plannedOn: string | null;
-  /** Setup plus the remaining quantity at the run speed. */
   readonly machineHours: number;
-  /** A supplier does it: never suggested. `dueBackOn` is when, if it is on order. */
+  /** Never suggested. `dueBackOn` is set once it is on order. */
   readonly outside?: boolean;
   readonly dueBackOn?: string | null;
 }
 
-/** An open job with at least one unplanned operation, its operations still to do by seq. */
+/** Operations still to do, by seq. */
 export interface SuggestJob {
   readonly woNo: number;
   readonly dueOn: string;
   readonly operations: ReadonlyArray<SuggestOperation>;
-  /** A kit's part: the day the kit's first step is planned, which the part is made before. */
+  /** The day its kit's first step is planned. */
   readonly neededBefore?: string | null;
-  /** A kit: the last day any of its parts is planned to be made; it is put together after. */
+  /** The last day any of its parts is planned. */
   readonly partsUntil?: string | null;
 }
 
-/** Longest run, in working days, one operation may span. */
+/** In working days. */
 const MAX_SPAN = 120;
 const EPSILON = 1e-9;
 
 /**
- * The day an operation of `hours` reaches, going from `from` over the machine's normal working
- * days the way `next` goes, and how many days it spans.
+ * The day `hours` from `from` reach over normal working days, going the way `next` goes, and how
+ * many days it spans.
  */
 const spanFrom = (
   view: CalendarView,
@@ -72,10 +70,7 @@ const spanFrom = (
   return { day, days };
 };
 
-/**
- * The last day of an operation of `hours` that starts on `start` (which may be a catch-up
- * day it was planned on by hand), going forward over normal working days.
- */
+/** `start` may be a catch-up day it was planned on by hand. */
 export const spanForward = (view: CalendarView, machine: string, start: IsoDate, hours: number) => {
   const { day: end, days } = spanFrom(view, machine, start, hours, nextNormalDay);
   return { end, days };
@@ -84,21 +79,15 @@ export const spanForward = (view: CalendarView, machine: string, start: IsoDate,
 const later = (a: IsoDate, b: IsoDate): IsoDate => (a > b ? a : b);
 
 /**
- * Suggested days for a job's unplanned operations. Works back from the due date: the last
- * operation ends `bufferDays` working days before it, and each earlier one ends on its
- * machine's working day before the next one starts (operations already planned stay where
- * they are and bound the ones before them). An operation spans as many of its machine's
- * normal working days as its machine hours need; catch-up days are never counted.
+ * Suggested days for a job's unplanned operations. Back from the due date: the last ends
+ * `bufferDays` working days before it, each earlier one on its machine's working day before the
+ * next starts. Planned ones stay and bound the ones before them; catch-up days are never counted.
  *
- * Then forward from today: no operation is suggested before today or before the operation
- * ahead of it ends, so a job that is already behind is suggested as soon as it can run and
- * flagged `late`.
+ * Then forward from today, so a job already behind is suggested as soon as it can run and flagged
+ * `late`.
  *
- * A kit's parts are made before the kit's first step, and the kit is put together after the last
- * of them.
- *
- * A step done outside is not suggested. Once it is on order, the steps before it must be done
- * by the day it is due back, and the ones after it start later than that day.
+ * A kit's parts are made before its first step. Steps before one on order outside are done by the
+ * day it is due back, and those after it start later than that day.
  */
 export function suggestJob(
   job: SuggestJob,
@@ -110,7 +99,7 @@ export function suggestJob(
   const last = ops[ops.length - 1];
   if (!last || ops.every((o) => o.outside || o.plannedOn !== null)) return [];
 
-  // Backwards: the latest start of each unplanned operation.
+  // Backwards: the latest start of each.
   let finishBy = previousNormalDay(view, last.machineCode, job.dueOn);
   for (let i = 0; i < bufferDays; i++) {
     finishBy = previousNormalDay(view, last.machineCode, finishBy, true);
@@ -201,7 +190,7 @@ const readOperationRows = rowsOf({
   outside: Schema.Boolean,
   dueBackOn: Schema.NullOr(Schema.String),
 });
-/** A kit's part's last step still to do, or a kit's first, and the day it is planned on. */
+/** A part's last step still to do, or a kit's first. */
 const readKitSteps = rowsOf({
   woNo: Schema.Int,
   machineCode: Schema.String,
@@ -209,20 +198,18 @@ const readKitSteps = rowsOf({
   machineHours: Schema.Number,
 });
 
-/** Machine hours still to do on an operation `o`: setup plus remaining at the run speed. */
 const MACHINE_HOURS = `(o.setup_minutes / 60.0
   + CASE WHEN o.run_speed > 0
          THEN greatest(o.planned_qty - o.booked_qty - o.scrapped_qty, 0) / o.run_speed
          ELSE 0 END)::float8`;
 
-/** Days of dated calendar rows read around the jobs' dates; further out, the week alone. */
+/** Days of dated calendar rows read around the jobs; further out, the week alone. */
 const LOOK_BACK = 240;
 const LOOK_AHEAD = 240;
 
 /**
- * Suggested plan dates (go-live questionnaire P12): worked back from each job's due date.
- * A new job is planned on them as it is made (`plan`, owner decision 2026-12-16); for steps
- * still unplanned they are offered to the planner and saved when accepted.
+ * Worked back from each job's due date (go-live questionnaire P12). A new job is planned on them as
+ * it is made (owner decision 2026-12-16); otherwise the planner accepts them.
  */
 export class PlanSuggestions extends Context.Service<PlanSuggestions>()(
   "rl-one/production/PlanSuggestions",
@@ -254,7 +241,6 @@ export class PlanSuggestions extends Context.Service<PlanSuggestions>()(
                         AND u.outside_process_code IS NULL)`);
         }
         if (filter.woNo !== undefined) where.push(sql`w.wo_no = ${filter.woNo}`);
-        // Of every job, only those with something left to make.
         else where.push(sql.literal(ON_PLAN));
         if (filter.operationIds !== undefined) {
           where.push(sql`w.wo_no IN (SELECT wo_no FROM job_operations
@@ -345,10 +331,7 @@ export class PlanSuggestions extends Context.Service<PlanSuggestions>()(
 
       const suggest = ({ woNo }: PlanSuggestionsInput) => compute({ woNo }, false);
 
-      /**
-       * Saves the suggestions for `operationIds` (every one, without it) as plan dates, leaving any
-       * operation planned meanwhile alone; returns those applied.
-       */
+      /** Leaves any operation planned meanwhile alone; returns those applied. */
       const apply = Effect.fnUntraced(function* (
         filter: Parameters<typeof compute>[0],
         operationIds: ReadonlyArray<number> | undefined,
@@ -368,25 +351,22 @@ export class PlanSuggestions extends Context.Service<PlanSuggestions>()(
         return applied;
       });
 
-      /** Plans each listed operation on its current suggestion; returns those applied. */
+      /** Returns those applied. */
       const accept = Effect.fn("PlanSuggestions.accept")(
         ({ operationIds }: AcceptPlanSuggestionsInput) => apply({ operationIds }, operationIds),
         sql.withTransaction,
         Effect.orDie,
       );
 
-      /**
-       * Plans a job's unplanned machine steps on their suggestions (only `operationIds`, when
-       * given); returns those applied. Joins the caller's transaction: used as a job is made.
-       */
+      /** Returns those applied. Joins the caller's transaction: used as a job is made. */
       const plan = Effect.fn("PlanSuggestions.plan")(
         (woNo: number, operationIds?: ReadonlyArray<number>) => apply({ woNo }, operationIds),
         Effect.orDie,
       );
 
       /**
-       * Plans a new kit's steps again once its parts' jobs are planned, when they leave it no time:
-       * it is put together after the last of them. Joins the caller's transaction.
+       * Plans a new kit's steps again when its parts' jobs leave it no time. Joins the caller's
+       * transaction.
        */
       const planAfterParts = Effect.fn("PlanSuggestions.planAfterParts")(function* (
         kitWoNo: number,
@@ -401,9 +381,8 @@ export class PlanSuggestions extends Context.Service<PlanSuggestions>()(
       });
 
       /**
-       * The days a job's machine steps still to do would go on worked back from its due date
-       * afresh, whatever days they have now (`replanWorksOrder` with no start day). Only locked
-       * dates stay, and bound the steps around them. Saves nothing.
+       * Worked back from the due date whatever days the steps have now; only locked dates stay.
+       * Saves nothing.
        */
       const afresh = (woNo: number) => compute({ woNo, afresh: true }, false);
 

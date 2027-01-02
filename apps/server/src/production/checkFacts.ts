@@ -63,7 +63,6 @@ const readFacts = rowsOf({
 });
 const readQuoting = rowsOf({ value: Schema.Unknown });
 
-/** A board part as the checks need it: its sheet and grade. */
 export interface BoardPartFacts {
   readonly id: number;
   readonly width16ths: number | null;
@@ -71,19 +70,19 @@ export interface BoardPartFacts {
   readonly materialId: number | null;
 }
 
-/** What a job's own board is: its stock sheet, or the mill grade bought for it. */
+/** Its stock sheet, or the mill grade bought for it. */
 export interface OwnBoard {
   readonly partId: number | null;
   readonly materialId: number | null;
 }
 
-/** The part is the job's own board (`issueMaterial` issues anything else as a substitute). */
+/** `issueMaterial` issues anything else as a substitute. */
 export const isOwnBoard = (own: OwnBoard, part: Pick<BoardPartFacts, "id" | "materialId">) =>
   part.id === own.partId || (own.materialId !== null && part.materialId === own.materialId);
 
 /**
- * Blanks the job gets out of a sheet of `part`: its own board's number up, else what the
- * part's size gives (`boardUse`); null when that can't be worked out.
+ * Its own board's number up, else what the part's size gives (`boardUse`); null when that can't be
+ * worked out.
  */
 export const numberUpOf = (
   facts: Pick<JobCheckFacts, "layout" | "plannedSheets" | "plannedNumberUp">,
@@ -96,8 +95,8 @@ export const numberUpOf = (
 };
 
 /**
- * What job `woNo`'s close-out checks read (domain `JobCheckFacts`), and its own board. Joins the
- * caller's transaction. Undefined when there is no such job.
+ * Domain `JobCheckFacts`, and the job's own board. Joins the caller's transaction. Undefined when
+ * there is no such job.
  */
 export const readJobCheckFacts = (sql: SqlClient.SqlClient, woNo: number) =>
   Effect.gen(function* () {

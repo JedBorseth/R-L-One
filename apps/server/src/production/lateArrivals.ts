@@ -12,15 +12,13 @@ import { WORKS_ORDER_JOINS } from "./rows.ts";
 import { ON_PLAN } from "./shippedOut.ts";
 import { PREVIOUS_OPERATION_JOIN, stepDone } from "./stepSql.ts";
 
-/** A step `o` of ours, planned and still to do. */
 const PLANNED_STEP = `(o.wo_no = w.wo_no AND o.planned_on IS NOT NULL AND NOT ${stepDone("o")}
   AND ${IN_HOUSE})`;
 
 /**
- * Jobs `w` planned to run before what they wait for is due in (domain `arrivesAfterRun`), one row
- * a job and kind: `wo_no`, `waits_for` ('board' or 'outwork'), `po_no`, `expected_on`, and the
- * first step it is too late for, `machine_code` on `planned_on`. A job with all the sheets it
- * needs, whatever else is on order, is not waiting. `which`: a condition on `w` to narrow it.
+ * Jobs `w` planned to run before what they wait for is due in (domain `arrivesAfterRun`), one row a
+ * job and kind, with the first step it is too late for. A job with all the sheets it needs is not
+ * waiting. `which`: a condition on `w`.
  */
 export const lateArrivalsSql = (which = "true") => `(
   WITH candidates AS MATERIALIZED (
@@ -73,7 +71,6 @@ const readArrivals = rowsOf({
   plannedOn: IsoDate,
 });
 
-/** The late arrivals of the jobs that PO lines `poLineIds` are for. */
 const lateFor = (sql: SqlClient.SqlClient, poLineIds: ReadonlyArray<number>) =>
   Effect.gen(function* () {
     const jobs = yield* sql<{ woNo: number }>`
@@ -96,10 +93,9 @@ const lateFor = (sql: SqlClient.SqlClient, poLineIds: ReadonlyArray<number>) =>
   }).pipe(Effect.orDie);
 
 /**
- * Makes `change`, which may move the day PO lines `poLineIds` are expected, and notes for
- * Production every job it leaves planned to run before its board, or its work back from a
- * supplier, is due in (docs/notifications.md, "Goods due after the job runs"). Only what the
- * change made late, or later, is said. Joins the caller's transaction.
+ * Makes `change`, which may move the day PO lines `poLineIds` are expected, and tells Production of
+ * every job it leaves running before its goods are in (docs/notifications.md, "Goods due after the
+ * job runs"). Only what it made late, or later, is said. Joins the caller's transaction.
  */
 export const tellingLateArrivals =
   (sql: SqlClient.SqlClient, poLineIds: ReadonlyArray<number>) =>

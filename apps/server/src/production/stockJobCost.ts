@@ -1,10 +1,9 @@
 import type * as SqlClient from "effect/sql/SqlClient";
 
 /**
- * With no order line to take a cost price from, a job for stock values what it makes at the
- * spec's cost for the job's quantity: its break at or below it, else its smallest break. A
- * kit's component jobs are costed by the kit (`KitJobs`), and a sample's boxes are not
- * valued.
+ * With no order line's cost price, a job for stock values what it makes at the spec's break at or
+ * below its quantity, else its smallest. Not a kit's components (`KitJobs` costs them) nor a
+ * sample's boxes.
  */
 export const setStockCost = (sql: SqlClient.SqlClient, woNo: number) => sql`
   UPDATE works_orders w

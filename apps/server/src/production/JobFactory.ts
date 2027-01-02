@@ -13,7 +13,6 @@ import { DEFAULT_OUTSIDE_PROCESS } from "./operationFlags.ts";
 import { OUTWORK_PO_NOS } from "./outworkSql.ts";
 import { PlanSuggestions } from "./PlanSuggestions.ts";
 
-/** A step of a spec's route, as the `job_operations` columns a job's step takes from it. */
 const RouteStep = Schema.Struct({
   seq: Schema.Int,
   machine_code: Schema.String,
@@ -35,24 +34,17 @@ const JobProgressRow = Schema.Struct({
   bookings: Schema.Int,
   receipts: Schema.Int,
   issues: Schema.Int,
-  /** Purchase orders for steps done outside, or for the whole item. */
+  /** For steps done outside, or for the whole item. */
   outworkPoNos: Schema.Array(Schema.Int),
 });
 const readProgress = rowsAs(JobProgressRow);
 
-/**
- * How far the job of a sales order line or a sample has got, for deciding whether it can follow
- * a change to them.
- */
+/** For deciding whether the job can follow a change to its line or sample. */
 export type JobProgress = typeof JobProgressRow.Type & {
-  /** Jobs split off it that are not cancelled (`JobSplits`). */
+  /** Not the cancelled ones. */
   readonly splits: ReadonlyArray<number>;
-  /**
-   * Open or in progress with nothing booked, received or issued, and not split: its quantity can
-   * change.
-   */
+  /** Nothing booked, received or issued, and not split. */
   readonly quantityCanChange: boolean;
-  /** Open or in progress: its due date can move. */
   readonly dueCanMove: boolean;
   /** Why the quantity cannot change, or what to check when it does. */
   readonly notes: ReadonlyArray<string>;
@@ -64,42 +56,32 @@ interface NewWorksOrder {
   readonly woNo: number;
   /** Null for a stock job. */
   readonly salesOrderLineId: number | null;
-  /** The sample request the job makes. */
   readonly specSampleId?: number | undefined;
-  /** The order line's own job, when this one makes more for the line beside it (`JobSplits`). */
+  /** The order line's own job, when this one makes more for the line beside it. */
   readonly splitFrom?: number | undefined;
-  /** The customer return's line whose scrapped goods the job makes again. */
+  /** Whose scrapped goods the job makes again. */
   readonly customerReturnLineId?: number | undefined;
   readonly partId: number;
   readonly quantity: number;
   readonly dueOn: IsoDate;
-  /** The kit it makes a part of: it is planned to be made before the kit's first step. */
+  /** The part is planned to be made before the kit's first step. */
   readonly kitWoNo?: number | undefined;
-  /** Default to the spec version's job notes and special requirements. */
+  /** Default to the spec version's. */
   readonly jobNotes?: string | undefined;
   readonly specialRequirements?: string | undefined;
 }
 
 /**
- * Creates a works order with the part's spec route: one operation per machine step, each
- * with the job quantity, each planned on its suggested day (`PlanSuggestions`: back from the
- * due date less the buffer, a machine's working day before the next; from today when the job
- * is already behind). Planners move them on the planning board.
- *
- * A step the spec has done outside keeps its outside process: it waits to be ordered from a
- * supplier (domain Outwork.ts) instead of being planned.
- *
- * Issuing material and booking to stock are not route steps: they are recorded as material
- * issues and job receipts (docs/departures.md, "Routing holds machine steps only").
- *
- * Joins the caller's transaction. Used by sales order entry, stock jobs and samples.
+ * Creates a works order with the part's spec route, each step planned on its suggested day
+ * (`PlanSuggestions`). An outside step waits to be ordered from a supplier (domain Outwork.ts).
+ * Issuing material and booking to stock are not steps (docs/departures.md, "Routing holds machine
+ * steps only"). Joins the caller's transaction.
  */
 export class JobFactory extends Context.Service<JobFactory>()("rl-one/production/JobFactory", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const suggestions = yield* PlanSuggestions;
 
-    /** The machine steps of a part's spec route, in order. */
     const routeOf = (partId: number) =>
       sql`
             SELECT r.seq, r.machine_code,
@@ -122,7 +104,6 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
             ORDER BY r.seq
           `.pipe(readRoute);
 
-    /** Gives the job the steps of `route`, each planned for the whole job. */
     const addSteps = (
       woNo: number,
       quantity: number,
@@ -162,7 +143,7 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
               created_by: yield* actorId,
             })}
           `;
-      // Noted for `ChangeNotices.send`, which tells Production staff as the call ends.
+      // Production staff are told as the call ends.
       const noted = sql`
           SELECT set_config('rlone.new_jobs',
                             concat_ws(',', nullif(current_setting('rlone.new_jobs', true), ''),
@@ -171,19 +152,19 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
 
       if (route.length > 0) {
         yield* addSteps(input.woNo, input.quantity, route);
-        // Planned on its suggested days straight away (owner decision 2026-12-16).
+        // Planned straight away (owner decision 2026-12-16).
         yield* Effect.all([noted, suggestions.plan(input.woNo)], { concurrency: "unbounded" });
       } else {
         yield* noted;
       }
     }, Effect.orDie);
 
-    /** The job matching `where` (over `works_orders w`), at most one. */
+    /** At most one. */
     const progressOf = Effect.fn("JobFactory.progressOf")(function* (
       where: ReturnType<typeof sql.and>,
     ) {
-      // Lock the job, then count what has been done on it: counted in the locking statement,
-      // a booking committed while it waited would be missed and a started job resized.
+      // Lock, then count: counted in the locking statement, a booking committed while it waited
+      // would be missed and a started job resized.
       yield* sql`SELECT w.wo_no FROM works_orders w WHERE ${where} FOR UPDATE`;
       const [row] = yield* sql`
             SELECT w.wo_no AS "woNo", w.status, w.quantity::float8 AS quantity,
@@ -232,20 +213,17 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
       } satisfies JobProgress;
     }, Effect.orDie);
 
-    /** The job of a sales order line, locked for the caller's transaction; none if it has none. */
+    /** Locked for the caller's transaction. */
     const progressOfLine = (lineId: number) =>
       progressOf(sql.and([sql`w.sales_order_line_id = ${lineId}`]));
-    /** Any one job, locked likewise. */
     const progressOfJob = (woNo: number) => progressOf(sql.and([sql`w.wo_no = ${woNo}`]));
-    /** The job making a sample, locked likewise; a cancelled one does not count. */
+    /** A cancelled one does not count. */
     const progressOfSample = (sampleId: number) =>
       progressOf(sql.and([sql`w.spec_sample_id = ${sampleId}`, sql`w.status <> 'cancelled'`]));
 
     /**
-     * Moves a job with its sales order line: a new quantity (each operation's planned quantity
-     * scales with it) and a new due date. A copy of its job sheet already printed is void once
-     * the quantity changes, and once the due date does on a job not started yet; answers whether
-     * the job's own was. The caller checks `JobProgress` first.
+     * Moves a job with its order line. Its printed sheet is void once the quantity changes, or the
+     * due date of a job not started; answers whether it was. The caller checks `JobProgress` first.
      */
     const follow = Effect.fn("JobFactory.follow")(function* (input: {
       readonly woNo: number;
@@ -274,7 +252,7 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
       const sheetVoided = yield* voidSheetFor(sql, own, input);
       for (const split of splits) yield* voidSheetFor(sql, split, { dueOn: input.dueOn });
       if (input.quantity !== undefined) {
-        // Operations keep their share of the job: a manually changed planned quantity scales.
+        // A planned quantity changed by hand scales.
         yield* sql`
               UPDATE job_operations o
               SET planned_qty = CASE WHEN w.quantity > 0
@@ -298,11 +276,9 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
     }, Effect.orDie);
 
     /**
-     * Puts a job nothing has been done on onto another part, with its sales order line: its
-     * job sheet prints the new item and is to be printed again, and notes copied from the old
-     * item are replaced by the new one's. Steps stay as planned when the new item's route has
-     * the same machines and operations in the same order; otherwise they are replaced by its
-     * route and planned on their suggested days. The caller checks `JobProgress` first.
+     * Puts a job nothing has been done on onto another part, with its order line. Steps stay as
+     * planned when the new route has the same machines and operations in the same order, else they
+     * are replaced and planned. The caller checks `JobProgress` first.
      */
     const moveToPart = Effect.fn("JobFactory.moveToPart")(function* (input: {
       readonly woNo: number;
@@ -325,8 +301,7 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
         job !== undefined &&
         job.steps.length === steps.length &&
         job.steps.every((step, i) => step === steps[i]);
-      // A copy printed for the old item is void: the floor and job page say so until the
-      // sheet is printed again, and the new sheet says which copy it replaces.
+      // The sheet printed for the old item is void, and the new one says which copy it replaces.
       const printedAt = job?.printedAt == null ? null : new Date(job.printedAt);
       const note = printedAt && voidNote(printedAt, `item changed to ${input.partNo}`);
       // Notes copied from the old item follow the item; notes typed on the job stay.
@@ -363,7 +338,6 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
 
     return {
       create,
-      /** Plans a new kit after its parts' jobs, once they are made (`PlanSuggestions`). */
       planAfterParts: suggestions.planAfterParts,
       progressOfLine,
       progressOfJob,

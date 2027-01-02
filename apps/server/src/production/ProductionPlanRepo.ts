@@ -18,14 +18,10 @@ import {
 } from "./rows.ts";
 import { NEXT_PLACE } from "./stepSql.ts";
 
-/**
- * The Production Plan (OrderlineBOX PCKe026): jobs due in a range with their order line,
- * route and board. Filtering on the board is the material availability view.
- */
+/** OrderlineBOX PCKe026. Filtering on the board is the material availability view. */
 
 const readRows = rowsAs(ProductionPlanRow);
 
-/** Rows on one call; the plan is a working list, not a report over years. */
 const MAX_ROWS = 500;
 
 export class ProductionPlanRepo extends Context.Service<ProductionPlanRepo>()(
@@ -69,7 +65,7 @@ export class ProductionPlanRepo extends Context.Service<ProductionPlanRepo>()(
               : sql`(j.board IS NOT NULL AND NOT (j.board ->> 'inStock')::boolean)`;
         // A job's board is slow to work out. Filtering on it, choose the jobs by everything else
         // first (OFFSET 0 keeps Postgres from working it out for every job due, several times);
-        // not filtering on it, only the jobs on the page need it.
+        // else only the page's jobs need it.
         const filtersBoard = board !== "all";
         return yield* sql`
           SELECT j.* FROM (

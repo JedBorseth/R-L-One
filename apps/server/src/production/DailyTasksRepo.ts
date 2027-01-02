@@ -21,20 +21,16 @@ import { NEXT_PLACE } from "./stepSql.ts";
 const decodeDailyTasks = Schema.decodeUnknownEffect(DailyTasks);
 const readUpcoming = rowsAs(UpcomingJob);
 
-/** How far back a new day's sheet looks for the one to start from. */
+/** For the sheet a new day's starts from. */
 const LOOK_BACK_DAYS = 14;
 
-/**
- * The daily tasks sheet, one per day, kept as the planner last left it. It is the planner's
- * own paper: nothing on it changes the plan or the crew.
- */
+/** The planner's own paper: nothing on it changes the plan or the crew. */
 export class DailyTasksRepo extends Context.Service<DailyTasksRepo>()(
   "rl-one/production/DailyTasksRepo",
   {
     make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
-      /** The day's sheet as it was last kept. */
       const keptOn = (day: IsoDate) =>
         sql<{ sheet: unknown; updatedAt: Date; updatedBy: string | null }>`
           SELECT s.sheet, s.updated_at AS "updatedAt",
@@ -47,7 +43,7 @@ export class DailyTasksRepo extends Context.Service<DailyTasksRepo>()(
           Effect.orDie,
         );
 
-      /** The day's sheet if one was kept, and the latest kept in the two weeks before it. */
+      /** And the latest kept in the two weeks before it. */
       const get = Effect.fn("DailyTasksRepo.get")(function* (day: IsoDate) {
         const kept = yield* keptOn(day);
         const [previous] = yield* sql<{ day: string; sheet: unknown }>`
@@ -63,7 +59,7 @@ export class DailyTasksRepo extends Context.Service<DailyTasksRepo>()(
         }).pipe(Effect.orDie);
       });
 
-      /** Keeps the day's sheet; refused when it was changed since `was`. Gives the new `updatedAt`. */
+      /** Refused when it was changed since `was`. Gives the new `updatedAt`. */
       const save = Effect.fn("DailyTasksRepo.save")(function* (input: SaveDailyTasksInput) {
         const by = yield* actorId;
         return yield* Effect.gen(function* () {
@@ -97,7 +93,7 @@ export class DailyTasksRepo extends Context.Service<DailyTasksRepo>()(
         yield* sql`DELETE FROM daily_task_sheets WHERE day = ${day}::date`.pipe(Effect.orDie);
       });
 
-      /** Outstanding jobs due from `from` (any time before, without it) to `through`. */
+      /** Without `from`, any time before. */
       const upcoming = Effect.fn("DailyTasksRepo.upcoming")(function* ({
         from,
         through,

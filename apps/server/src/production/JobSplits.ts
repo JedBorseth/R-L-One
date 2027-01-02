@@ -23,27 +23,26 @@ import { hasWork, IS_KIT, RACK_TRIM, readIds } from "./rows.ts";
 import { requireNoTimer, timerRunsOn } from "./runningTimers.ts";
 import { setStockCost } from "./stockJobCost.ts";
 
-/** What decides whether a job can be split or merged. */
 const JobFacts = Schema.Struct({
   woNo: Schema.Int,
   status: Schema.String,
   quantity: Schema.Number,
   dueOn: IsoDate,
   partId: Schema.Int,
-  /** The order line the job is made for, through the job it was split from if it was. */
+  /** Through the job it was split from, if it was. */
   lineId: Schema.NullOr(Schema.Int),
-  /** The job is the line's own, not one split off it. */
+  /** Not one split off it. */
   ownsLine: Schema.Boolean,
   splitFrom: Schema.NullOr(Schema.Int),
-  /** A kit's job, a component of one or a sample's: each is tied to what it is made for. */
+  /** To what it is made for: a kit's job, a component's or a sample's. */
   tied: Schema.Boolean,
   started: Schema.Boolean,
   timerRunning: Schema.Boolean,
   held: Schema.Boolean,
   outworkPoNos: Schema.Array(Schema.Int),
-  /** Open purchase orders for the job's material, or for its order line's. */
+  /** For its material, or its order line's. */
   boardPoNos: Schema.Array(Schema.Int),
-  /** Its board is with the person who decides it, decided from stock, or a roll is planned. */
+  /** Or sent for a decision, or a roll is planned. */
   boardDecided: Schema.Boolean,
   jobNotes: Schema.String,
   specialRequirements: Schema.String,
@@ -76,7 +75,7 @@ const FACTS = `
          w.job_notes AS "jobNotes", w.special_requirements AS "specialRequirements"
   FROM works_orders w`;
 
-/** Why a job can't be split or merged now; null when it can. */
+/** Null when it can be split or merged now. */
 const problem = (job: JobFacts): string | null => {
   if (job.status !== "open" && job.status !== "in_progress") {
     return `job is ${job.status.replace("_", " ")}`;
@@ -95,15 +94,14 @@ const problem = (job: JobFacts): string | null => {
   return null;
 };
 
-/** `kept` with each of `others` it does not already say, on lines of their own. */
+/** Without repeating what `kept` already says. */
 const joined = (kept: string, others: ReadonlyArray<string>) =>
   [...new Set([kept, ...others].map((note) => note.trim()).filter(Boolean))].join("\n");
 
 /**
- * Splits a job nothing was done on in two, and merges such jobs into one (docs/departures.md, "A
- * job can be split, and jobs merged"). An order line keeps its own job; jobs split off it point
- * at that one (`split_from_wo_no`), and what they make is held for the line under its number, so
- * despatch finds the boxes of them all.
+ * docs/departures.md, "A job can be split, and jobs merged". Jobs split off an order line's own
+ * point at it (`split_from_wo_no`), and what they make is held under its number, so despatch finds
+ * the boxes of them all.
  */
 export class JobSplits extends Context.Service<JobSplits>()("rl-one/production/JobSplits", {
   make: Effect.gen(function* () {
@@ -113,7 +111,7 @@ export class JobSplits extends Context.Service<JobSplits>()("rl-one/production/J
     const jobs = yield* JobFactory;
     const suggestions = yield* PlanSuggestions;
 
-    /** The jobs, locked in number order, then read: what a booking saved meanwhile counts. */
+    /** Locked in number order, then read: what a booking saved meanwhile counts. */
     const lock = Effect.fn("JobSplits.lock")(function* (woNos: ReadonlyArray<number>) {
       yield* sql`
           SELECT wo_no FROM works_orders WHERE ${sql.in("wo_no", woNos)} ORDER BY wo_no FOR UPDATE
@@ -145,7 +143,7 @@ export class JobSplits extends Context.Service<JobSplits>()("rl-one/production/J
         );
       }
       const woNo = yield* sequences.next("job");
-      // A job split again belongs to the line's own job, like the others split off it.
+      // A job split again belongs to the line's own job, like the others.
       const from = job!.lineId === null ? job!.woNo : (job!.splitFrom ?? job!.woNo);
       yield* sql`
             INSERT INTO works_orders (wo_no, split_from_wo_no, part_id, quantity, due_on, job_notes,
@@ -158,7 +156,7 @@ export class JobSplits extends Context.Service<JobSplits>()("rl-one/production/J
                    cad_ready_by, rush, customer_return_line_id, ${yield* actorId}
             FROM works_orders WHERE wo_no = ${job!.woNo}
           `;
-      // The steps as they are on the job, changes made to its route included.
+      // As they are on the job, changes made to its route included.
       yield* sql`
             INSERT INTO job_operations (wo_no, seq, machine_code, operation_code, setup_minutes,
                                         run_speed, operators, outside_process_code, piece,
@@ -168,7 +166,7 @@ export class JobSplits extends Context.Service<JobSplits>()("rl-one/production/J
                    round(planned_qty * ${input.quantity}::numeric / ${job!.quantity}::numeric)
             FROM job_operations WHERE wo_no = ${job!.woNo}
           `;
-      // A sheet already printed says the old quantity. Voided first, so it says why.
+      // Voided before the quantity changes, so it says why.
       yield* voidJobSheet(sql, job!.woNo, `part of the job was split off to job ${woNo}`);
       yield* jobs.follow({ woNo: job!.woNo, quantity: job!.quantity - input.quantity });
       yield* suggestions.plan(woNo);
@@ -209,7 +207,6 @@ export class JobSplits extends Context.Service<JobSplits>()("rl-one/production/J
         }
         const reference = `WO ${kept.woNo} merged with ${otherNos.join(", ")}`;
         for (const job of others) {
-          // Board in and held for the job goes with its quantity.
           const pallets = yield* sql`
               SELECT id FROM pallets WHERE works_order_no = ${job.woNo} AND quantity > 0
               ORDER BY id FOR UPDATE
@@ -246,7 +243,7 @@ export class JobSplits extends Context.Service<JobSplits>()("rl-one/production/J
                 )}
             WHERE wo_no = ${kept.woNo}
           `;
-        // A rush stock job makes the job it joins rush; a line's jobs take it from the line.
+        // A line's jobs take it from the line.
         yield* sql`
             UPDATE works_orders SET rush = true
             WHERE wo_no = ${kept.woNo} AND NOT rush

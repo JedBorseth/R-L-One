@@ -30,7 +30,6 @@ import {
 import { StockReceipts } from "./StockReceipts.ts";
 import { WorksOrderRepo } from "./WorksOrderRepo.ts";
 
-/** Production services; require a `SqlClient` and the shared services. */
 export const ProductionLive = Layer.mergeAll(
   WorksOrderRepo.layer,
   BookingService.layer,
@@ -69,7 +68,6 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
     const job = visible(redactWorksOrder);
     const issue = visible(redactIssue);
     const receipt = visible(redactReceipt);
-    /** The job a save answers the number of. */
     const jobOf = <E, R>(save: Effect.Effect<number, E, R>) =>
       job(save.pipe(Effect.flatMap((woNo) => Effect.orDie(jobs.get(woNo)))));
     return {

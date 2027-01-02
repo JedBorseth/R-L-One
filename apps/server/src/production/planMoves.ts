@@ -3,29 +3,27 @@ import * as Arr from "effect/Array";
 import { type CalendarView, nextNormalDay } from "./Calendar.ts";
 
 /**
- * Moving steps on the plan, worked out without the database. The steps the moves can touch are
- * read and locked once, the moves are made here one after another, and what changed is saved in
- * a few statements: a day of 200 cards costs no more round trips than a day of one.
+ * Moving steps on the plan, without the database: steps are read and locked once, moved here one
+ * after another, and saved in a few statements, so a day of 200 cards costs no more round trips
+ * than a day of one.
  */
 
-/** A step as the plan sees it, and what it takes from a machine it moves to. */
 export interface PlanStep {
   readonly id: number;
   readonly woNo: number;
   readonly seq: number;
   readonly machineCode: string;
-  /** What the machine is planned on: the run order of a day is kept per planning resource. */
+  /** A day's run order is kept per planning resource. */
   readonly resourceCode: string;
   readonly operationCode: string | null;
   readonly plannedOn: string | null;
   readonly sequenceOnDay: number | null;
   readonly dateLocked: boolean;
   readonly complete: boolean;
-  /** Its job's order has all shipped, so it is off the plan and holds no place in a day. */
+  /** Off the plan: it holds no place in a day. */
   readonly shippedOut: boolean;
-  /** A supplier does it. */
   readonly outside: boolean;
-  /** Set once it has changed machine: the standards it takes from the new one. */
+  /** Set once it has changed machine. */
   readonly standards?: StepStandards;
 }
 
@@ -35,20 +33,19 @@ export interface StepStandards {
   readonly operators: number;
 }
 
-/** The machine a step moves to, as the step takes it on. */
 export type NewMachine = Pick<PlanStep, "machineCode" | "resourceCode" | "operationCode"> & {
   readonly standards: StepStandards;
 };
 
 const placeOf = (step: PlanStep) => step.sequenceOnDay ?? Number.POSITIVE_INFINITY;
-/** Run order: the place on the day, those without one last, then by job and step. */
+/** Those without a place last, then by job and step. */
 const byRunOrder = (a: PlanStep, b: PlanStep) =>
   placeOf(a) === placeOf(b) ? a.woNo - b.woNo || a.seq - b.seq : placeOf(a) - placeOf(b);
 
 /**
- * The steps that move so none of a job's runs before the one planned on `plannedOn`: each goes
- * to its machine's next working day after the step before it. `later` is the job's later steps
- * still to do, in order; a locked or unplanned one stays as it is.
+ * The steps that move so none of a job's runs before the one planned on `plannedOn`: each goes to
+ * its machine's next working day after the one before. `later`: the job's later steps still to do,
+ * in order; a locked or unplanned one stays.
  */
 export function pushedLater(
   later: ReadonlyArray<Pick<PlanStep, "id" | "machineCode" | "plannedOn" | "dateLocked">>,
@@ -71,11 +68,10 @@ export function pushedLater(
 }
 
 /**
- * The steps that move when a job's later steps follow on from the one planned on `plannedOn`:
- * each goes to its machine's next working day after the step before it, when that is sooner than
- * its day now (or it would run before that step). A locked step stays and the ones after follow
- * it. Nothing is brought past a step with no day, or one a supplier does: when those are done is
- * not the plan's to say.
+ * The steps that move when a job's later ones follow on from the one planned on `plannedOn`: each
+ * goes to its machine's next working day after the one before, when that is sooner than its day
+ * now. A locked step stays. Nothing is brought past a step with no day, or a supplier's: when those
+ * are done is not the plan's to say.
  */
 function broughtForward(
   later: ReadonlyArray<
@@ -88,7 +84,6 @@ function broughtForward(
   let previous = plannedOn;
   for (const [i, next] of later.entries()) {
     if (next.plannedOn === null || next.outside) {
-      // The rest only follow as any move has them follow.
       return [...moved, ...pushedLater(later.slice(i), previous, view)];
     }
     if (next.dateLocked) {
@@ -108,10 +103,8 @@ function broughtForward(
 
 export type PlanBoard = ReturnType<typeof planBoard>;
 
-/** What a move can change of a step. */
 const MOVES = ["plannedOn", "sequenceOnDay", "dateLocked", "machineCode"] as const;
 
-/** The plan as `steps` have it, to make moves on. */
 export function planBoard(steps: ReadonlyArray<PlanStep>, view: CalendarView) {
   const before = new Map(steps.map((s) => [s.id, s]));
   const now = new Map(before);
@@ -147,9 +140,8 @@ export function planBoard(steps: ReadonlyArray<PlanStep>, view: CalendarView) {
   return {
     step: (id: number) => now.get(id),
     /**
-     * Puts a step on a day at a place in its resource's run order (last when none is given),
-     * renumbers the others around it and pushes the job's later steps after it (or, with
-     * `bringLater`, has them follow on from it).
+     * Last in the resource's run order when no place is given. Pushes the job's later steps after
+     * it or, with `bringLater`, has them follow on from it.
      */
     place: (
       id: number,
@@ -183,21 +175,20 @@ export function planBoard(steps: ReadonlyArray<PlanStep>, view: CalendarView) {
       });
       pushAfter(id, day, bringLater);
     },
-    /** Puts a step on a day with no place in its run order, and pushes the job's later steps. */
+    /** With no place in the run order; pushes the job's later steps. */
     reschedule: (id: number, day: IsoDate) => {
       change(id, { plannedOn: day, sequenceOnDay: null });
       pushAfter(id, day);
     },
     clear: (id: number) => change(id, { plannedOn: null, sequenceOnDay: null, dateLocked: false }),
     /**
-     * What to save, as sets to save one after another. Each step is at most once in a set, and in
-     * the n-th as it was after its n-th change, so its change history reads as if every move had
-     * been saved on its own.
+     * Sets to save one after another. A step is at most once in a set, in the n-th as it was after
+     * its n-th change, so its change history reads as if every move had been saved on its own.
      */
     changes: (): ReadonlyArray<ReadonlyArray<PlanStep>> => sets,
     /** Only where each changed step ended up. */
     outcome: () => [...timesChanged.keys()].map((id) => now.get(id)!),
-    /** The steps now on another day than they started on, with each as it started. */
+    /** With each as it started. */
     shifted: () =>
       [...timesChanged.keys()]
         .map((id) => ({ step: now.get(id)!, was: before.get(id)! }))

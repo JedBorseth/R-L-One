@@ -2,20 +2,16 @@ import type { IsoDate } from "@rl-one/domain";
 import * as Arr from "effect/Array";
 import { type CalendarView, nextNormalDay, previousNormalDay } from "./Calendar.ts";
 
-/**
- * Changing the order of a job's steps (`reorderJobOperations`), worked out without the
- * database: the step numbers the new order takes, and what it does to the plan.
- */
+/** Without the database: the step numbers the new order takes, and what it does to the plan. */
 
-/** A step of the job, as reordering sees it. */
 export interface ReorderStep {
   readonly id: number;
   readonly seq: number;
   readonly machineCode: string;
-  /** What the machine is planned on: the run order of a day is kept per planning resource. */
+  /** A day's run order is kept per planning resource. */
   readonly resourceCode: string;
   readonly complete: boolean;
-  /** A supplier does it: it has no planned day, and is due back on `dueBackOn` once ordered. */
+  /** No planned day; due back on `dueBackOn` once ordered. */
   readonly outside: boolean;
   readonly dueBackOn: string | null;
   readonly plannedOn: string | null;
@@ -24,8 +20,8 @@ export interface ReorderStep {
 }
 
 /**
- * The ids of the longest run of steps that are already in number order; of two as long, the one
- * with the lower numbers, so a step just added at the end is the one renumbered.
+ * The longest run of steps already in number order; of two as long, the lower numbers, so a step
+ * just added at the end is the one renumbered.
  */
 const stayPut = (after: ReadonlyArray<ReorderStep>): ReadonlySet<number> => {
   const best: Array<ReadonlyArray<ReorderStep>> = [];
@@ -46,10 +42,9 @@ const stayPut = (after: ReadonlyArray<ReorderStep>): ReadonlySet<number> => {
 };
 
 /**
- * The step numbers for the new order. Only the steps that moved are renumbered, as a step added
- * there would be, so the others keep the number on the printed job sheet; with no number free
- * between its neighbours, every step from the first change on takes a new one after the job's
- * highest. No step is given a number another one has now, so they can be saved one at a time
+ * Only the steps that moved are renumbered, so the others keep the number on the printed job sheet;
+ * with none free between its neighbours, every step from the first change on takes one after the
+ * job's highest. None takes a number another has now, so they can be saved one at a time
  * (`job_operations` is unique on job and number).
  */
 export function reorderedSeqs(after: ReadonlyArray<ReorderStep>): ReadonlyMap<number, number> {
@@ -93,7 +88,7 @@ export type PlanSlot = Pick<ReorderStep, "plannedOn" | "sequenceOnDay">;
 
 export type ReorderedPlan =
   | { readonly _tag: "Planned"; readonly slots: ReadonlyMap<number, PlanSlot> }
-  /** `step` would run after the locked day of `locked`, which it now comes before. */
+  /** It would run after the locked day of `locked`, which it now comes before. */
   | {
       readonly _tag: "LockedDay";
       readonly step: ReorderStep;
@@ -102,19 +97,18 @@ export type ReorderedPlan =
     };
 
 /**
- * The job's planned days and run-order places once its steps go in the order `after`.
+ * The job's planned days and run-order places once its steps go in the order `after`:
  *
- * - The steps that changed place share out the days they already had, earliest first, so the job
- *   keeps its window on the plan; a day the machine does not work moves as planning by hand does.
+ * - Steps that changed place share out the days they had, earliest first, so the job keeps its
+ *   window.
  * - A locked day stays. A step now ahead of one is brought forward to before it, not before
- *   `today`; if that cannot be done the order is refused.
- * - A step now ahead of work due back from a supplier is brought forward the same way when it
- *   can be, and one now behind it waits for the day it is due back.
- * - No step is left before the one ahead of it: it goes to its machine's next working day, as the
- *   later steps do when one is planned (`pushLater`).
- * - A step with no planned day still has none.
- * - A step that changed day joins the end of that day's run order; two steps of the job on one
- *   resource and day swap places when they run the other way round.
+ *   `today`, or the order is refused.
+ * - A step now ahead of work due back is brought forward the same way when it can be; one now
+ *   behind it waits for that day.
+ * - No step is left before the one ahead of it (`pushLater`).
+ * - A step with no day still has none.
+ * - A step that changed day joins the end of its run order; two of the job's on one resource and
+ *   day swap places when they run the other way round.
  */
 export function reorderedPlan(
   before: ReadonlyArray<ReorderStep>,
@@ -219,7 +213,7 @@ export function reorderedPlan(
       sequenceOnDay: day === s.plannedOn ? s.sequenceOnDay : null,
     });
   }
-  // Steps of the job on one resource and day run in route order.
+  // Steps on one resource and day run in route order.
   const changed = new Set(span.map((s) => s.id));
   const groups = Arr.groupBy(
     after.filter((s) => days.has(s.id)),

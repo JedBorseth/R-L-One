@@ -41,41 +41,31 @@ import {
   PALLET_COLUMNS,
 } from "./rows.ts";
 
-/**
- * MSF of `sheets` sheets of `sheetFt2` ft², to three places, as Board to order rounds it, so
- * the job sheet shows what a board PO for the same sheets would order.
- */
+/** To three places, as Board to order rounds it. */
 const msfOf = (sheets: number, sheetFt2: number) =>
   Math.round(boardMsf(sheets, sheetFt2) * 1000) / 1000;
 
-/** Solid board, quoted by its thickness ("40pt Chipboard"): it has no flute. */
+/** Quoted by its thickness ("40pt Chipboard"): it has no flute. */
 const isChipboard = (grade: string) => /\bchip(?:\s?board)?\b|\b\d+\s?pt\b/i.test(grade);
 
-/** A board's flute; none for solid board, whose thickness the old system files as one ("40"). */
+/** The old system files a solid board's thickness as its flute ("40"). */
 const fluteOf = (board: { readonly grade: string; readonly fluteCode: string | null }) =>
   isChipboard(board.grade) ? null : board.fluteCode;
 
 const decodeJobSheet = Schema.decodeUnknownEffect(JobSheet);
 
-/** What decides the docket layout. */
 interface DocketFacts {
   /** Style, spec and part descriptions. */
   readonly texts: ReadonlyArray<string>;
   readonly dieCut: boolean;
-  /** The spec laminates an inner sleeve to the outer. */
   readonly innerSleeve?: boolean;
   readonly twoDimensional: boolean;
   readonly depth16ths: number;
-  /** One entry per route operation: its machine's capabilities. */
   readonly operationCapabilities: ReadonlyArray<ReadonlyArray<string>>;
-  /** Machine and operation descriptions on the route. */
   readonly operationTexts: ReadonlyArray<string>;
 }
 
-/**
- * The docket a job prints on: the first rule that fits. A divider is a partition, but a
- * "divider pad" is a pad.
- */
+/** The first rule that fits. A divider is a partition, but a "divider pad" is a pad. */
 export const docketTypeOf = (facts: DocketFacts): DocketType => {
   const words = facts.texts.join(" ").toLowerCase();
   const route = facts.operationTexts.join(" ").toLowerCase();
@@ -91,7 +81,6 @@ export const docketTypeOf = (facts: DocketFacts): DocketType => {
   return "box";
 };
 
-/** The header's columns the sheet works its board and layout out from. */
 const Facts = Schema.Struct({
   versionId: Schema.NullOr(Schema.Int),
   salesOrderLineId: Schema.NullOr(Schema.Int),
@@ -149,7 +138,7 @@ const BoardRow = Schema.Struct({
 });
 const readBoards = rowsAs(BoardRow);
 
-/** A board decision that put the job on stock sheets (decided or processed), the latest. */
+/** The latest to put the job on stock sheets, decided or processed. */
 const readStockDecision = rowsOf({
   ...BoardRow.fields,
   deckle16ths: Schema.Int,
@@ -160,12 +149,11 @@ const readStockDecision = rowsOf({
   rest: Schema.Int,
 });
 
-/** `sheets` sheets of `board`, `sheet` in size, as the job sheet prints them. */
 const printedBoard = (
   board: typeof BoardRow.Type,
   sheet: { readonly deckle: number; readonly chop: number; readonly numberUp: number },
   sheets: number,
-  /** The sheets bought, when they are not these. */
+  /** When they are not these. */
   bought?: { readonly sheets: number; readonly ft2: number },
 ) => {
   const ft2 = sheetFt2Of(sheet.deckle, sheet.chop);
@@ -195,19 +183,19 @@ const OperationFacts = Schema.Struct({
 });
 const decodeOperationFacts = Schema.decodeUnknownEffect(Schema.Array(OperationFacts));
 
-/** `<alias>` address columns as a printed address; null when the join found no row. */
+/** Null when the join found no row. */
 const addressJson = (alias: string, key: string, name: string) => `
   CASE WHEN ${alias}.${key} IS NULL THEN NULL ELSE json_build_object(
     'name', ${name}, 'lines', ${alias}.address_lines, 'city', ${alias}.city,
     'region', ${alias}.region, 'postcode', ${alias}.postcode, 'country', ${alias}.country,
     'phone', ${alias}.phone) END`;
 
-/** `column` of the die or plate design `v` names, unless it was retired. */
+/** Of the die or plate design `v` names, unless it was retired. */
 const toolOf = (kind: "die" | "plate", column: string) => `(
   SELECT ${column} FROM tooling t WHERE t.kind = '${kind}' AND t.condition <> 'retired'
     AND upper(t.number) = upper(btrim(v.${kind === "die" ? "die_ref" : "print_ref"})))`;
 
-/** The components of kit job `w` (domain `JobSheetKitComponent`), in the kit's order. */
+/** In the kit's order (domain `JobSheetKitComponent`). */
 const KIT_COMPONENTS = `coalesce((
   SELECT json_agg(json_build_object(
            'partNo', kp.part_no,
@@ -228,7 +216,6 @@ const KIT_COMPONENTS = `coalesce((
   LEFT JOIN spec_versions kv ON kv.id = kp.spec_version_id
   WHERE k.kit_wo_no = w.wo_no), '[]'::json)`;
 
-/** The kit job component job `w` is made for. */
 const KIT_OF = `(
   SELECT json_build_object(
            'woNo', kw.wo_no, 'partNo', kp.part_no,
@@ -241,11 +228,7 @@ const KIT_OF = `(
   LEFT JOIN LATERAL job_design(kp.spec_version_id, kw.kept_design) kv ON true
   WHERE kw.wo_no = w.kit_wo_no)`;
 
-/**
- * The job sheet (production docket) of a works order: the job with its order line, customer
- * addresses, spec design, board and the board it needs, the board ordered for it, and the
- * route with planned dates. Read-only; `markJobSheetPrinted` records the print.
- */
+/** The production docket. Read-only; `markJobSheetPrinted` records the print. */
 export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
   "rl-one/production/JobSheetRepo",
   {
@@ -395,18 +378,16 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
         `.pipe(Effect.orDie);
         const operationFacts = yield* decodeOperationFacts(operations).pipe(Effect.orDie);
 
-        /** The design the job is made to, one `spec_versions` row. */
         const design = sql`(
           SELECT jd.* FROM works_orders jw JOIN parts jp ON jp.id = jw.part_id
           JOIN LATERAL job_design(jp.spec_version_id, jw.kept_design) jd ON true
           WHERE jw.wo_no = ${woNo})`;
-        /** The outer's board, or the inner sleeve's (`inner_` columns). */
         const boardsOf = (inner: boolean) => {
           const part = sql.literal(inner ? "inner_stock_board_part_id" : "stock_board_part_id");
           const material = sql.literal(
             inner ? "inner_supplier_material_id" : "supplier_material_id",
           );
-          // The item's own linerboard combination is for its outer board, not the sleeve's.
+          // The item's own linerboard combination is for its outer board.
           const own = sql.literal(inner ? "NULL::jsonb" : "v.board_combination");
           return versionId === null
             ? Effect.succeed([])
@@ -428,7 +409,7 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
               `.pipe(readBoards);
         };
         const boards = yield* boardsOf(false);
-        // A board decision to cut the job from stock sheets takes the place of the item's board.
+        // Takes the place of the item's board.
         const [stockDecision] = yield* sql`
           SELECT 'stock' AS source, bm.grade, bm.flute_code AS "fluteCode", bp.part_no AS "partNo",
                  NULL AS "supplierCode", NULL AS "supplierName",
@@ -469,7 +450,7 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
           ORDER BY pol.po_no, pol.line_no
         `.pipe(Effect.orDie);
 
-        // One row per PO: a supplier doing a step, or buying in the whole item.
+        // A supplier doing a step, or buying in the whole item.
         const supplierOrders = yield* sql`
           SELECT DISTINCT ON (po.po_no) po.po_no AS "poNo",
                  CASE WHEN pol.job_operation_id IS NOT NULL THEN 'outwork' ELSE 'whole_item' END
@@ -495,7 +476,7 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
           ORDER BY pl.id
         `.pipe(Effect.orDie);
 
-        // Documents on the job's spec marked to remind staff on the job sheet (PCKt001g).
+        // Marked to remind staff on the job sheet (PCKt001g).
         const documents = yield* sql`
           SELECT d.reference, d.url, d.notes
           FROM spec_documents d
@@ -505,16 +486,16 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
         `.pipe(Effect.orDie);
 
         const numberUp = Math.max(1, facts.numberOutDeckle * facts.numberOutChop);
-        // Blanks a box takes: its style's first component quantity (2 for a two-piece box).
+        // 2 for a two-piece box.
         const piecesPerBox = Math.max(1, facts.piecesPerBox);
-        // A partition with no pieces on file: how many sheets it takes is not known.
+        // How many sheets it takes is then not known.
         const piecesUnknown = facts.gaps.includes("pieces");
         const sheetsRequired = piecesUnknown
           ? 0
           : Math.ceil((facts.quantity * piecesPerBox) / numberUp);
         const board = boards[0];
-        // The sheet ordered for the job (carried from the quote), else the stock board's,
-        // else the blank times the number out plus trim.
+        // Carried from the quote, else the stock board's, else the blank times the number out plus
+        // trim.
         const ordered = facts.sheetDeckle16ths > 0 && facts.sheetChop16ths > 0;
         const deckle = ordered
           ? facts.sheetDeckle16ths
@@ -528,8 +509,8 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
             (facts.blankLength16ths > 0
               ? facts.blankLength16ths * facts.numberOutChop + facts.trimChop16ths
               : 0));
-        // The order sheet (Trello card 101): several press sheets on one, bought for the job and
-        // cut down before it runs. Not for a stock sheet, which is what it is.
+        // Several press sheets on one (Trello card 101), cut down before it runs. A stock sheet is
+        // what it is.
         const layout = {
           across: Math.max(1, facts.orderAcross),
           along: Math.max(1, facts.orderAlong),
@@ -570,8 +551,8 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
           ]),
         });
 
-        // The sleeve is its own size, or the outer's blank length and as tall as its depth:
-        // one per sheet when the sheets are bought for the job, as many as fit a stock sheet.
+        // Its own size, or the outer's blank length and as tall as its depth: one per sheet when
+        // bought for the job, as many as fit a stock sheet.
         const sleeve = innerSleeveOf(facts);
         const innerBoard = innerBoards[0];
         const innerDeckle = innerBoard?.deckle16ths ?? sleeve?.blankWidth16ths ?? 0;
@@ -592,13 +573,12 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
             : 1);
         const innerSheets = Math.ceil((facts.quantity * facts.innerPieces) / innerUp);
 
-        // A second component's blank (OrderlineBOX `dimwidth2`, `nodecal2`): its pieces a box
-        // over its own number up, on sheets of its blank times its number out.
+        // OrderlineBOX `dimwidth2`, `nodecal2`.
         const hasSecond = facts.blank2Width16ths > 0 && facts.blank2Length16ths > 0;
         const numberUp2 = Math.max(1, facts.numberOutDeckle2 * facts.numberOutChop2);
         const pieces2PerBox = Math.max(1, facts.pieces2PerBox);
         const sheets2 = Math.ceil((facts.quantity * pieces2PerBox) / numberUp2);
-        // Its own sheet when the item has one (a partition's short pieces, Trello card 121).
+        // A partition's short pieces, Trello card 121.
         const sheet2 = secondSheetOf(facts);
         const secondComponent = hasSecond
           ? {
@@ -614,8 +594,7 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
             }
           : null;
 
-        // On a decided stock sheet: its size, the blanks it takes and the sheets chosen. The
-        // blanks lie across and down it as the layout drawing shows, unless they are turned.
+        // The blanks lie across and down it as the layout drawing shows, unless they are turned.
         const decidedFit =
           stockDecision && !piecesUnknown
             ? (partitionsOnSheet(
@@ -652,15 +631,14 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
               }
             : facts.partition;
 
-        // The board's flute, not the style's: a style names a group of flutes ("D" is any double
-        // wall), and the floor would take it for the board.
+        // The board's flute: a style names a group of them ("D" is any double wall), and the floor
+        // would take it for the board.
         const runsOn = stockDecision ?? board;
         const named =
           (runsOn && (runsOn.fluteCode ?? parseStockGrade(runsOn.grade)?.flute)) ?? facts.fluteCode;
-        // Chipboard has no flute, whatever the style's is.
         const fluteCode = (runsOn && isChipboard(runsOn.grade)) || named === "NA" ? null : named;
 
-        // Whether a step die cuts, and the machines that might: nothing says what they can do.
+        // Null when nothing says what the machines can do.
         const dieCutStep = operations.some(
           (o, i) =>
             o.outsideProcess !== null ||

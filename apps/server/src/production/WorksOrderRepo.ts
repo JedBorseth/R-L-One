@@ -170,9 +170,8 @@ import { setStockCost } from "./stockJobCost.ts";
 const decodeWorksOrder = Schema.decodeUnknownEffect(WorksOrder);
 
 /**
- * Finished stock of job `w`'s part still on its pallets: allocated to it (an order's or a
- * kit's job; what a close-out clears), or for a stock job, whose stock is free stock, the
- * pallets its receipts made and those split off them.
+ * Finished stock of job `w`'s part still on its pallets: allocated to it, or for a stock job, whose
+ * stock is free, the pallets its receipts made and those split off them.
  */
 const ON_HAND_WHERE = `pl.part_id = w.part_id AND pl.quantity > 0
   AND (pl.works_order_no = w.wo_no
@@ -182,14 +181,11 @@ const ON_HAND_WHERE = `pl.part_id = w.part_id AND pl.quantity > 0
                        JOIN job_receipts r ON r.id = src.source_job_receipt_id
                        WHERE src.id = coalesce(pl.split_from, pl.id) AND r.wo_no = w.wo_no)))`;
 
-/** Finished stock on job `w`'s pallets. */
 const ON_HAND_QTY = `
   coalesce((SELECT sum(pl.quantity) FROM pallets pl WHERE ${ON_HAND_WHERE}), 0)`;
 
 /**
- * Nothing was booked on job `w`: no production or time, no outwork back, no finished stock
- * booked or held for it. Not said of a job brought over from OrderlineBOX, whose work was
- * done there.
+ * Nothing was booked on job `w`. Never said of a job from OrderlineBOX, whose work was done there.
  */
 const NOTHING_BOOKED = `(w.created_by IS DISTINCT FROM '${IMPORT_USER.id}'
   AND NOT EXISTS (SELECT 1 FROM job_operations o
@@ -200,9 +196,8 @@ const NOTHING_BOOKED = `(w.created_by IS DISTINCT FROM '${IMPORT_USER.id}'
   AND ${ON_HAND_QTY} <= 0)`;
 
 /**
- * What order line `l` takes now, for an open job `w` still making what it took before somebody
- * changed it. Null where that says nothing: the job was given another quantity on purpose, or
- * shares its line or its board with other jobs (split, merged).
+ * What order line `l` takes now, for an open job `w` still making the old quantity. Null when the
+ * job was given another on purpose, or shares its line or board with others (split, merged).
  */
 const ORDER_LINE_QTY_NOW = `(CASE WHEN w.sales_order_line_id = l.id AND l.status = 'open'
   AND w.status IN ('open', 'in_progress') AND l.quantity <> w.quantity
@@ -213,7 +208,6 @@ const ORDER_LINE_QTY_NOW = `(CASE WHEN w.sales_order_line_id = l.id AND l.status
                 AND a.new_quantity <> a.old_quantity AND a.amended_at >= w.created_at)
   THEN l.quantity::float8 END)`;
 
-/** A job's lists as JSON columns, for `works_orders w`. */
 const DETAIL_LISTS = `
   ${jsonRows(`SELECT ${OPERATION_COLUMNS} FROM job_operations o WHERE o.wo_no = w.wo_no`, "x.seq")}
     AS operations,
@@ -299,7 +293,6 @@ const DETAIL_LISTS = `
     'board', ${JOB_BOARD_COSTING_JSON}) AS costs,
   ${JOB_MARGIN_JSON} AS margin`;
 
-/** How `DETAIL_LISTS`' lists with dates in them are read. */
 const LIST_DECODERS = {
   operations: decodeJsonRows(JobOperation),
   bookings: decodeJsonRows(ProductionBooking),
@@ -318,7 +311,7 @@ const readCounts = rowsAs(WorksOrderCounts);
 const readUndoRows = rowsOf({ id: Schema.Int, ...PlanUndoStep.fields.before.fields });
 const readCodes = rowsOf({ code: Schema.String });
 
-/** Thrown out of a what-if's transaction to roll it back, carrying what it worked out. */
+/** Thrown out of a what-if's transaction to roll it back. */
 class WhatIfDone {
   readonly _tag = "WhatIfDone";
   readonly result: PlanWhatIf;
@@ -349,21 +342,19 @@ const readOperationLocks = rowsOf({
   plannedOn: Schema.NullOr(IsoDate),
   outsideProcessCode: Schema.NullOr(Schema.String),
   complete: Schema.Boolean,
-  /** The job's. */
   ...JobStatusRow.fields,
   bookingCount: Schema.Int,
   last: Schema.Boolean,
   outside: Schema.Boolean,
-  /** Purchase orders for the step that are open or have had work received. */
+  /** Open, or with work received. */
   outworkPoNos: Schema.Array(Schema.Int),
-  /** The job assembles a kit from its components. */
   isKit: Schema.Boolean,
 });
 
 const MachineRow = Schema.Struct({
   code: Schema.String,
   active: Schema.Boolean,
-  /** The planning resource the machine is planned on: its own code when it has none. */
+  /** The machine's own code when it has none. */
   resourceCode: Schema.String,
   operationCode: Schema.NullOr(Schema.String),
   setupMinutes: Schema.Int,
@@ -383,10 +374,7 @@ const MACHINE_COLUMNS = `
   m.extra_operators_length_16ths AS "extraOperatorsLength16ths"`;
 const readMachines = rowsAs(MachineRow);
 
-/**
- * The standards an operation takes from the machine it moves to; the crew takes the
- * machine's extra operators when the job's sheet calls for them.
- */
+/** The crew takes the machine's extra operators when the job's sheet calls for them. */
 const standardsOf = (machine: MachineRow, sheet: SheetSize | null) => ({
   machine_code: machine.code,
   operation_code: machine.operationCode,
@@ -405,7 +393,7 @@ const sheetSize = (row: typeof SheetRow.Type | undefined): SheetSize | null =>
     ? { width16ths: row.sheetWidth16ths, length16ths: row.sheetLength16ths }
     : null;
 
-/** `value` of a box's panel, for a spec version `v` with all three sizes that is made here. */
+/** `value` of a box's panel, for a version `v` with all three sizes that is made here. */
 const PANEL = (value: string) => `CASE
   WHEN v.length_16ths > 0 AND v.width_16ths > 0 AND v.depth_16ths > 0 AND NOT v.bought_in
        AND NOT coalesce((SELECT st.two_dimensional FROM styles st WHERE st.id = v.style_id), false)
@@ -413,10 +401,7 @@ const PANEL = (value: string) => `CASE
 const BLANKS = (value: string) =>
   `CASE WHEN v.blank_width_16ths > 0 AND v.blank_length_16ths > 0 THEN ${value} END`;
 
-/**
- * What the machines' limits read of a job (`JobFit`) beyond its sheet: a box's panels and
- * the number up, for spec version `v`.
- */
+/** What the machines' limits read of a job (`JobFit`) beyond its sheet. */
 const FIT_COLUMNS = `
   ${PANEL("v.length_16ths")} AS "panelLength16ths",
   ${PANEL("v.width_16ths")} AS "panelWidth16ths",
@@ -428,7 +413,6 @@ const FIT_COLUMNS = `
   (SELECT count(*) FROM unnest(v.cross_reverse_scores) r
    WHERE r < cardinality(v.cross_scores_16ths))::int AS "reverseScoreLines"`;
 
-/** A step where the plan has it. */
 const PlacedRow = Schema.Struct({
   id: Schema.Int,
   seq: Schema.Int,
@@ -449,17 +433,15 @@ const readReorderRows = rowsOf({
   complete: Schema.Boolean,
   outside: Schema.Boolean,
   dueBackOn: Schema.NullOr(Schema.String),
-  /** Production is booked on it, or work came back from its supplier. */
+  /** Or work came back from its supplier. */
   booked: Schema.Boolean,
-  /** A shop-floor timer is running on it, or stopped for now and not yet booked. */
+  /** Running, or stopped and not yet booked. */
   timed: Schema.Boolean,
-  /** Work has gone out to its supplier. */
   sent: Schema.Boolean,
-  /** On a purchase order that is open or has had work received. */
+  /** Open, or with work received. */
   ordered: Schema.Boolean,
 });
 
-/** What moving steps on the plan reads of the steps it can touch. */
 const PlanStepRow = Schema.Struct({
   ...PlacedRow.fields,
   woNo: Schema.Int,
@@ -480,15 +462,13 @@ const PLAN_STEP_COLUMNS = `${PLACED_COLUMNS}, o.wo_no AS "woNo",
   o.outside_process_code IS NOT NULL AS outside`;
 
 /**
- * Locks steps `o`, read in id order, each after its job `j`, so two planners, or a planner and
- * someone booking, never each hold what the other waits for. A step saved twice in one
- * transaction has its job's key checked again, which takes this same lock on the job: taken
- * later it could wait for a booking that waits for the step. The jobs of the steps being moved
- * are locked first, `FOR NO KEY UPDATE`, which the key locks do not wait for.
+ * Locks steps `o` in id order, each after its job `j`, so no two savers hold what the other waits
+ * for. A step saved twice in a transaction has its job's key checked again, which takes this same
+ * lock: taken later, it could wait for a booking that waits for the step. The moved steps' jobs are
+ * locked first, `FOR NO KEY UPDATE`, which key locks do not wait for.
  */
 const LOCK_STEPS = "FOR KEY SHARE OF j FOR UPDATE OF o";
 
-/** `MOVE_FACTS`, by name. */
 const readMoveFacts = rowsOf({
   steps: Schema.Array(
     Schema.Struct({ id: Schema.Int, machineCode: Schema.String, bookingCount: Schema.Int }),
@@ -544,7 +524,7 @@ const MOVE_FACTS = `
     `x."woNo"`,
   )} AS sheets`;
 
-/** A step's place in its day's run order from 0, as moves give it; the plan counts from 1. */
+/** From 0, as moves give it; the plan counts from 1. */
 const placeOf = (step: { readonly sequenceOnDay: number | null }) =>
   step.sequenceOnDay === null ? null : Math.max(0, step.sequenceOnDay - 1);
 
@@ -562,17 +542,17 @@ const readOrderLineLocks = rowsOf({
   short: Schema.Boolean,
 });
 
-/** Quantities in integer hundredths (the columns are numeric(14, 2)). */
+/** In integer hundredths: the columns are numeric(14, 2). */
 const cents = (value: number) => Math.round(value * 100);
 
-/** The columns of `values` given a value (null is one), to update. */
+/** The `values` given (null is one), to update. */
 const given = (values: Readonly<Record<string, unknown>>) =>
   Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
 
 /** The highest id an `integer` column holds. */
 const MAX_ID = 2_147_483_647;
 
-/** For moves that only take steps off the plan: no day is looked up. */
+/** For moves that only take steps off the plan. */
 const NO_CALENDAR: CalendarView = { day: () => ({ hours: 0, catchUp: false }) };
 
 /** Past every planned day: a calendar read to here has all the dated days there are. */
@@ -581,14 +561,12 @@ const FAR_AHEAD = "9999-12-31" as IsoDate;
 export const listLimit = (limit: number | undefined) => Math.min(limit ?? 100, 500);
 
 /**
- * Numbers of the jobs with finished goods still to book to stock: made beyond what is in stock,
- * or complete with nothing in stock. Not once its order line is closed, nor a kit's assembly
- * (`assembleKits`), a sample's job (its boxes go to the customer, never to stock), a whole item
- * bought in (goods in receives it) or a job brought over from OrderlineBOX (its stock came over
- * as pallets).
+ * Jobs with finished goods still to book to stock: made beyond what is in stock, or complete with
+ * none. Not one whose line is closed, a kit's assembly (`assembleKits`), a sample's (never stock),
+ * a whole item bought in (goods in receives it) or one from OrderlineBOX (its stock came as
+ * pallets).
  *
- * It starts from the open order lines and the jobs without a line, so what was made and booked
- * is never added up for the jobs of finished orders, however many years of them there are.
+ * It starts from open lines and jobs without one, so finished orders are never added up.
  */
 export const TO_BOOK_TO_STOCK = `
   SELECT w.wo_no FROM (
@@ -607,13 +585,9 @@ export const TO_BOOK_TO_STOCK = `
     AND ${WHOLE_ITEM_PO} IS NULL
     AND (${MADE_QTY} > ${BOOKED_TO_STOCK} OR (w.status = 'complete' AND ${BOOKED_TO_STOCK} <= 0))`;
 
-/** `%text%` for ILIKE, with the wildcards in `text` taken literally. */
 const containing = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
-/**
- * Works orders: reading jobs, editing their routing, manual planning and closing them out.
- * Bookings and material issues live in `BookingService`.
- */
+/** Bookings and material issues live in `BookingService`. */
 export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
   "rl-one/production/WorksOrderRepo",
   {
@@ -626,7 +600,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
       const suggestions = yield* PlanSuggestions;
       const ledger = yield* StockLedger;
 
-      /** A save, all or nothing, then the job as it is now. */
+      /** All or nothing, then the job as it is now. */
       const savedJob = <A, E, R>(
         save: Effect.Effect<A, E, R>,
         job: number | { readonly woNo: number },
@@ -636,7 +610,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
           Effect.andThen(Effect.orDie(get(typeof job === "number" ? job : job.woNo))),
         );
 
-      /** The same, then the step. */
       const savedStep = <A, E, R>(
         save: Effect.Effect<A, E, R>,
         { operationId }: { readonly operationId: number },
@@ -660,7 +633,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         return row;
       });
 
-      /** The job with its routing, bookings, issues, receipts and pallets, in one statement. */
       const get = Effect.fn("WorksOrderRepo.get")(function* (woNo: number) {
         const [row] = yield* sql`
           SELECT ${sql.literal(WORKS_ORDER_COLUMNS)}, ${sql.literal(SHEET_COLUMNS)},
@@ -749,8 +721,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
       });
 
       const counts = Effect.fn("WorksOrderRepo.counts")(function* (asOf: IsoDate) {
-        // Two reads: outstanding jobs, and those that could still need booking to stock, rather
-        // than adding up every job ever made.
+        // Two reads, rather than adding up every job ever made.
         return yield* sql`
           SELECT t.*,
                  (SELECT count(*)::int FROM (${sql.literal(TO_BOOK_TO_STOCK)}) b) AS "toBookToStock"
@@ -768,7 +739,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         `.pipe(readCounts, Effect.map(only));
       });
 
-      /** Lock a job for a write; fails if it does not exist. */
       const lockJob = Effect.fn("WorksOrderRepo.lockJob")(function* (woNo: number) {
         const [row] = yield* sql`
           SELECT wo_no AS "woNo", status, quantity::float8 AS quantity, part_id AS "partId",
@@ -785,7 +755,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
           ? Effect.fail(jobState(woNo, `job is ${status}`))
           : Effect.void;
 
-      /** Lock an operation and its job for a write: the job first, as every plan write does. */
+      /** The job's lock first, as every plan write takes it. */
       const lockOperation = Effect.fn("WorksOrderRepo.lockOperation")(function* (id: number) {
         const [row] = yield* sql`
           SELECT o.id, o.wo_no AS "woNo", o.seq, o.machine_code AS "machineCode",
@@ -814,7 +784,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
       });
 
       const opState = (id: number, message: string) => invalidState("JobOperation", id, message);
-      /** `lockOperation`, for a change only a step still to do takes. */
       const lockStepToDo = Effect.fnUntraced(function* (id: number) {
         const op = yield* lockOperation(id);
         yield* requireOpen(op);
@@ -822,13 +791,11 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         return op;
       });
 
-      /** A step done outside is ordered, not planned on a machine. */
       const requireInHouse = (op: { readonly id: number; readonly outside: boolean }) =>
         op.outside
           ? Effect.fail(opState(op.id, "a supplier does this step, so it is not planned"))
           : Effect.void;
 
-      /** A step with a supplier stays as it is until its purchase order is cancelled. */
       const requireNotOrdered = (op: {
         readonly id: number;
         readonly outworkPoNos: ReadonlyArray<number>;
@@ -836,7 +803,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         op.outworkPoNos.length > 0
           ? Effect.fail(opState(op.id, `the step is on PO ${op.outworkPoNos.join(", ")}`))
           : Effect.void;
-      /** The job's board sheet, as `get` reads it; null when the spec does not say. */
+      /** Null when the spec does not say. */
       const sheetOf = (woNo: number) =>
         sql`
           SELECT ${sql.literal(SHEET_COLUMNS)}
@@ -881,7 +848,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         Effect.flatMap((woNo) => Effect.orDie(get(woNo))),
       );
 
-      /** Refuses a job's form when what it showed has changed since; the job is locked. */
+      /** The job is locked. */
       const refuseChangedJob = Effect.fnUntraced(function* (input: {
         readonly woNo: number;
         readonly opened?: Readonly<Record<string, unknown>> | undefined;
@@ -952,11 +919,10 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         yield* sql`UPDATE works_orders SET job_sheet_printed_at = now() WHERE wo_no = ${woNo}`;
       }, savedJob);
 
-      /** `markPrinted` for several, in one save; those it can't be done for are named. */
       const markManyPrinted = Effect.fn("WorksOrderRepo.markManyPrinted")(function* (
         woNos: ReadonlyArray<number>,
       ) {
-        // Locked lowest number first, as everything that takes several jobs does.
+        // Lowest number first, as everything that locks several jobs does.
         const found = yield* sql<{ woNo: number; status: string }>`
             SELECT wo_no AS "woNo", status FROM works_orders
             WHERE ${sql.in("wo_no", [...new Set(woNos)])} ORDER BY wo_no FOR UPDATE
@@ -977,7 +943,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         };
       }, atomic(sql));
 
-      /** Puts an open job on hold, or changes why it is: no timer is started on it. */
       const hold = Effect.fn("WorksOrderRepo.hold")(function* (input: HoldWorksOrderInput) {
         yield* requireOpen(yield* lockJob(input.woNo));
         yield* refuseChangedJob(input);
@@ -998,12 +963,11 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
           `;
       }, savedJob);
 
-      /** Marks a job's CAD as ready, or not. It stops nothing. */
+      /** It stops nothing. */
       const setCadReady = Effect.fn("WorksOrderRepo.setCadReady")(function* (
         input: SetJobCadReadyInput,
       ) {
         yield* requireOpen(yield* lockJob(input.woNo));
-        // Marked again, it keeps who marked it first and when.
         yield* input.ready
           ? sql`
                 UPDATE works_orders SET cad_ready_at = now(), cad_ready_by = ${yield* actorId}
@@ -1015,7 +979,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
               `;
       }, savedJob);
 
-      /** A step's columns, the machine's standards wherever the step names none. */
+      /** The machine's standards wherever the step names none. */
       const stepRow = Effect.fn("WorksOrderRepo.stepRow")(function* (
         woNo: number,
         step: Omit<SpecRouteOpInput, "machineCode"> & { readonly machineCode?: string | undefined },
@@ -1064,7 +1028,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         };
       });
 
-      /** The item version the jobs make; refused when they are of more than one. */
+      /** Refused when the jobs are of more than one item version. */
       const itemOf = Effect.fn("WorksOrderRepo.itemOf")(function* (woNos: ReadonlyArray<number>) {
         const rows = yield* sql<{ woNo: number; specNo: string | null; versionNo: number | null }>`
           SELECT w.wo_no AS "woNo", s.item_no AS "specNo", v.version_no AS "versionNo"
@@ -1088,7 +1052,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         return { specNo, versionNo };
       });
 
-      /** The whole route of jobs with no steps yet, planned on their suggested days. */
+      /** Only for jobs with no steps yet. */
       const setSteps = Effect.fn("WorksOrderRepo.setSteps")(function* (
         input: Pick<SetJobStepsInput, "woNos" | "steps">,
       ) {
@@ -1149,9 +1113,8 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
             RETURNING id
           `;
           const { id } = row!;
-          // A step added to a job that is already planned goes on its suggested day, as a new
-          // job's steps do. A route being built step by step on an unplanned job stays
-          // unplanned until it is whole: its suggestions are then accepted together.
+          // Added to a planned job, a step goes on its suggested day. A route being built on an
+          // unplanned job stays unplanned until it is whole.
           if (plannedOn === null && outside === null && ops.some((o) => o.plannedOn !== null)) {
             yield* suggestions.plan(job.woNo, [id]);
           }
@@ -1161,7 +1124,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         Effect.flatMap((id) => Effect.orDie(operation(id))),
       );
 
-      /** What sending a step out changes; refused once work is booked or timed on it. */
       const sentOutside = Effect.fnUntraced(function* (
         op: { readonly id: number; readonly woNo: number; readonly bookingCount: number },
         process: string,
@@ -1190,8 +1152,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
             return yield* opState(op.id, "an operation with bookings cannot change machine");
           }
           yield* requireNoTimer(sql, { woNo, operationId });
-          // A move takes the new machine's standards unless the request says otherwise,
-          // and a planned date moves to a day the new machine works.
+          // The new machine's standards apply unless the request says otherwise.
           const target = yield* machineDefaults(input.machineCode);
           Object.assign(patch, standardsOf(target, yield* sheetOf(woNo)));
           if (op.plannedOn && !op.outside) {
@@ -1199,8 +1160,8 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
             if (plannedOn !== op.plannedOn) patch.planned_on = plannedOn;
           }
         }
-        // Booked time is costed with the step's crew and speed, and reported against its
-        // setup and operation: once work is booked they stay, as the machine does.
+        // Booked time is costed with the step's crew and speed and reported against its setup and
+        // operation, so they stay once work is booked.
         const figures = ["operationCode", "setupMinutes", "runSpeed", "operators"] as const;
         if (
           op.bookingCount > 0 &&
@@ -1212,8 +1173,8 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
           );
         }
         yield* references.check("operationCode", "operation_code", input.operationCode);
-        // A timer on the step was started under the old operation's rules (timed at all,
-        // or beside other jobs: WIPm003), so the operation stays until it stops.
+        // A timer runs under the old operation's rules (WIPm003), so the operation stays until it
+        // stops.
         if (input.operationCode !== undefined && input.operationCode !== op.operationCode) {
           yield* requireNoTimer(sql, { woNo, operationId });
         }
@@ -1234,7 +1195,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
           }
           patch.outside_process_code = sentTo;
         }
-        // What the step ends up with: a cleared operation (null) is none, not the old one.
+        // A cleared operation (null) is none, not the old one.
         const operationCode = (
           "operation_code" in patch ? patch.operation_code : op.operationCode
         ) as string | null;
@@ -1278,9 +1239,8 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
       }, atomic(sql));
 
       /**
-       * Puts the job's steps in the order `to`, if they are still in the order `from`. The plan
-       * follows (`reorderedPlan`); everything else that depends on the order (the current step,
-       * the last step, what is loaded) is worked out from the step numbers as it is read.
+       * Refused when the steps are no longer in the order `from`. The current step, the last step
+       * and what is loaded follow from the step numbers.
        */
       const reorder = Effect.fn("WorksOrderRepo.reorder")(function* (
         input: ReorderJobOperationsInput,
@@ -1325,7 +1285,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         const refuse = (message: string) => jobState(job.woNo, message);
         const name = (s: { readonly seq: number; readonly machineCode: string }) =>
           `step ${s.seq} (${s.machineCode})`;
-        // Work has begun up to here: these stay, and nothing goes ahead of them.
+        // Work has begun up to here: nothing goes ahead of these.
         const begun = before.findLastIndex((s) => s.complete || s.booked || s.timed || s.sent);
         const step = before[begun];
         if (step && !same(input.to.slice(0, begun + 1), ids.slice(0, begun + 1))) {
@@ -1392,7 +1352,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
 
       type Placed = Pick<PlanStep, "id" | "woNo" | "plannedOn" | "machineCode">;
 
-      /** The step is no longer where the change to it found it. */
       const movedSince = (was: PlannedAt | undefined, now: Placed) =>
         was !== undefined &&
         (was.plannedOn !== now.plannedOn || was.machineCode !== now.machineCode);
@@ -1409,7 +1368,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
 
       const refuseMoved = (was: PlannedAt | undefined, now: Placed) =>
         movedSince(was, now) ? Effect.fail(movedMeanwhile([now])) : Effect.void;
-      /** Steps of a job still to do that are `where`, in order and locked. */
       const lockPlaced = (where: Statement.Fragment) =>
         sql`
           SELECT ${sql.literal(PLACED_COLUMNS)} FROM job_operations o
@@ -1419,9 +1377,8 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         `.pipe(readPlacedRows);
 
       /**
-       * Moves the job's later planned operations that are not locked so none runs before the
-       * one planned on `plannedOn`: each goes to its machine's next working day after the
-       * operation before it. Joins the caller's transaction.
+       * Each later step not locked goes to its machine's next working day after the one before it.
+       * Joins the caller's transaction.
        */
       const pushLater = Effect.fn("WorksOrderRepo.pushLater")(function* (
         op: { readonly woNo: number; readonly seq: number },
@@ -1458,11 +1415,10 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
       }, savedRoute);
 
       /**
-       * The days a re-plan puts the job's in-house steps still to do on, in order, with the day
-       * each is on now. From `startOn`: the first on it (or its machine's next working day), each
-       * later one on its machine's next normal working day after the step before. With no
-       * `startOn`: worked back from the due date, as a new job is planned. A locked date stays
-       * and the next steps follow it. Locks the job and its steps: joins the caller's transaction.
+       * The days a re-plan puts the job's in-house steps on. From `startOn`, each on its machine's
+       * next normal working day after the step before; without it, back from the due date as a new
+       * job is planned. Locked dates stay. Locks the job and its steps: joins the caller's
+       * transaction.
        */
       const replanDays = Effect.fn("WorksOrderRepo.replanDays")(function* (
         input: ReplanWorksOrderInput,
@@ -1499,7 +1455,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         return planned;
       });
 
-      /** Re-plans the job's dates (`replanWorksOrder`). */
       const replan = Effect.fn("WorksOrderRepo.replan")(function* (input: ReplanWorksOrderInput) {
         for (const { step, day } of yield* replanDays(input)) {
           if (day === step.plannedOn) continue;
@@ -1511,7 +1466,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         return input.woNo;
       }, savedRoute);
 
-      /** `shifts` with the days their jobs are due. */
       const planShifts = Effect.fnUntraced(function* (
         shifts: ReadonlyArray<{
           readonly step: Pick<PlanStep, "id" | "woNo" | "seq" | "machineCode">;
@@ -1541,7 +1495,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         );
       });
 
-      /** The steps whose day `replan` would change; nothing saved. */
       const previewReplan = Effect.fn("WorksOrderRepo.previewReplan")(function* (
         input: ReplanWorksOrderInput,
       ) {
@@ -1556,10 +1509,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         );
       }, atomic(sql));
 
-      /**
-       * Saves where steps are on the plan, and the machine of those that changed it. Speeds go
-       * as text: whole and part numbers do not mix in one array parameter.
-       */
+      /** Speeds go as text: whole and part numbers do not mix in one array parameter. */
       const savePlan = (
         steps: ReadonlyArray<
           Pick<PlanStep, "id" | "machineCode" | "operationCode" | "standards"> &
@@ -1589,14 +1539,14 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
                 AS x(id, planned_on, place, locked, moved, machine, operation, setup, speed, crew)
               WHERE o.id = x.id
             `;
-      /** Saves what the board's moves changed, step by step; what `undoPlanMoves` puts back. */
+      /** Answers with what `undoPlanMoves` puts back. */
       const saveBoard = Effect.fnUntraced(function* (board: PlanBoard) {
         const undo = yield* undoOf(board.outcome());
         for (const set of board.changes()) yield* savePlan(set);
         return undo;
       });
 
-      /** The steps named and the status of each of their jobs, those locked, lowest first. */
+      /** Locked lowest first. */
       const lockJobsOf = Effect.fnUntraced(function* (
         of: ReadonlyArray<{ readonly operationId: number }>,
       ) {
@@ -1612,10 +1562,10 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
       });
 
       /**
-       * The plan with `moves` made on it one after another, each checked as it is made; the
-       * caller saves it, in the same transaction. Everything the moves need is read once, and
-       * every step they can touch is locked before any is made (`LOCK_STEPS`). With
-       * `refuseMovedMeanwhile`, a step no longer where its move's `was` had it refuses them all.
+       * The plan with `moves` made one after another, each checked as it is made; the caller saves
+       * it in the same transaction. Every step they can touch is locked before any is made
+       * (`LOCK_STEPS`). With `refuseMovedMeanwhile`, one step not where its `was` had it refuses
+       * them all.
        */
       const makeMoves = Effect.fn("WorksOrderRepo.makeMoves")(function* (
         moves: ReadonlyArray<PlanMove>,
@@ -1641,7 +1591,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
             ? NO_CALENDAR
             : yield* calendar.view([...machines.keys()], from, FAR_AHEAD);
 
-        // The days the moves go to, each on the resource of the machine the step is on by then.
+        // On the resource of the machine each step is on by then.
         const machineOf = new Map([...moved.values()].map((s) => [s.id, s.machineCode]));
         const days = new Map<string, { readonly day: IsoDate; readonly resource: string }>();
         for (const m of moves) {
@@ -1738,14 +1688,12 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         return board;
       });
 
-      /** The planning board's drag and drop: machine, day and place in the day's run order. */
       const move = Effect.fn("WorksOrderRepo.move")(function* (input: MoveOperationInput) {
         const board = yield* makeMoves([input], { refuseMovedMeanwhile: true });
         yield* savePlan(board.outcome());
         return board.step(input.operationId)!.woNo;
       }, savedRoute);
 
-      /** Takes an operation off the plan (back to the board's drawer). */
       const unplan = Effect.fn("WorksOrderRepo.unplan")(function* (id: number, was?: PlannedAt) {
         const op = yield* lockStepToDo(id);
         if (op.plannedOn !== null) yield* refuseMoved(was, op);
@@ -1771,7 +1719,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         `.pipe(readUnplanned);
       });
 
-      /** Planned operations as the schedule lists them, by machine, day and run order. */
       const scheduledRows = (where: ReadonlyArray<Statement.Fragment>) =>
         sql`
           SELECT ${sql.literal(BOARD_STEP_COLUMNS)}, o.date_locked AS "dateLocked",
@@ -1830,8 +1777,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
                 readCodes,
                 Effect.map((rows) => rows.map((r) => r.code)),
               );
-        // Independent reads: run them side by side rather than one round trip after another.
-        // The machines' calendars need only the machines, not the operations.
+        // Side by side: neither needs the other.
         const [operations, [machines, calendars]] = yield* Effect.all(
           [
             scheduledRows(where),
@@ -1864,9 +1810,8 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
       });
 
       /**
-       * OrderlineBOX's What If: the moves are made in a transaction, the schedule and the drawer
-       * read inside it, and the transaction rolled back, so the hours, loads and pushed dates are
-       * exactly what saving would give.
+       * OrderlineBOX's What If: the moves are saved, the schedule read, and the transaction rolled
+       * back, so the figures are exactly what saving would give.
        */
       const whatIf = Effect.fn("WorksOrderRepo.whatIf")(
         function* (input: PlanWhatIfInput) {
@@ -1887,7 +1832,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         Effect.catchTag("WhatIfDone", (done) => Effect.succeed(done.result)),
       );
 
-      /** The steps whose day moves would change; none of them saved. */
       const previewMoves = Effect.fn("WorksOrderRepo.previewMoves")(function* (
         input: PreviewPlanMovesInput,
       ) {
@@ -1904,7 +1848,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         return shifts.sort((a, b) => a.woNo - b.woNo || a.seq - b.seq);
       }, atomic(sql));
 
-      /** What `undoPlanMoves` needs to put `after`, not saved yet, back as the steps are now. */
       const undoOf = Effect.fnUntraced(function* (after: ReadonlyArray<PlanStep>) {
         const ends = new Map(after.map((s) => [s.id, s]));
         const rows = yield* sql`
@@ -1922,7 +1865,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         });
       });
 
-      /** Saves moves, all or none; how many, and what puts them back. */
       const applyMoves = Effect.fn("WorksOrderRepo.applyMoves")(function* (
         input: ApplyPlanMovesInput,
       ) {
@@ -1930,7 +1872,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         return { moved: input.moves.length, undo: yield* saveBoard(board) };
       }, atomic(sql));
 
-      /** Puts a bulk move back as it was, all or none; how many steps. */
       const undoMoves = Effect.fn("WorksOrderRepo.undoMoves")(function* (
         input: UndoPlanMovesInput,
       ) {
@@ -1969,7 +1910,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         return input.steps.length;
       }, atomic(sql));
 
-      /** Hours planned against hours booked, by planning line and day. */
       const planHours = Effect.fn("WorksOrderRepo.planHours")(function* (input: PlanHoursInput) {
         yield* requireRange(input, 31, "at most 31 days at once");
         return yield* sql`
@@ -2005,7 +1945,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         `.pipe(readPlanHours);
       });
 
-      /** In-house steps of open jobs still to do, planned before a day. */
       const arrearsWhere = (before: IsoDate) => [
         sql`o.planned_on < ${before}::date`,
         sql`o.completed_at IS NULL`,
@@ -2014,16 +1953,14 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
       ];
       const arrears = Effect.fn("WorksOrderRepo.arrears")(function* (input: PlanArrearsInput) {
         const rows = yield* scheduledRows(arrearsWhere(input.before));
-        // Oldest first, then by job and step, whatever the machine.
         return rows.toSorted(
           (x, y) => x.plannedOn.localeCompare(y.plannedOn) || x.woNo - y.woNo || x.seq - y.seq,
         );
       });
 
       /**
-       * PCKt020c's Update: every listed operation (or the ones picked) goes to one day, kept on
-       * a machine that works then, else its next normal working day; each job's later steps are
-       * pushed after it. Late ones go last in the day's run order.
+       * PCKt020c's Update: the listed steps go to one day, or their machine's next normal working
+       * day; each job's later steps are pushed after it. Late ones go last in the run order.
        */
       const rescheduleArrears = Effect.fn("WorksOrderRepo.rescheduleArrears")(function* (
         input: RescheduleArrearsInput,
@@ -2035,8 +1972,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
           const where = arrearsWhere(input.before);
           if (input.operationIds !== undefined)
             where.push(sql`o.id IN ${sql.in(input.operationIds)}`);
-          // Locked with their jobs' later steps, as moves on the board are, and put in run order
-          // once locked.
+          // Locked with their jobs' later steps, as board moves are, then put in run order.
           const steps = yield* sql`
             WITH late AS (
               SELECT o.id, o.wo_no, o.seq
@@ -2072,14 +2008,13 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         return { moved: rows, undo: moved.undo };
       });
 
-      /** A machine's outstanding operations planned on or before a day, arrears included. */
       const machineJobs = Effect.fn("WorksOrderRepo.machineJobs")(function* (
         input: MachineJobsInput,
       ) {
         if (!(yield* isMachine(input.machineCode))) {
           return yield* notFound("Machine", input.machineCode);
         }
-        // Not ticked and not fully booked, planned on or before the day: arrears stay on it.
+        // Arrears stay on the list.
         return yield* sql`
           SELECT ${sql.literal(BOARD_STEP_COLUMNS)}, ${sql.literal(JOB_COLUMNS)},
                  coalesce(v.customer_ref, '') AS "customerRef",
@@ -2098,10 +2033,8 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
       });
 
       /**
-       * Why completing job `woNo` by hand needs a reason: its spec names a board that was never
-       * issued, or nothing was booked on it (no production, no outwork back, no finished
-       * stock booked or held for it). A job brought over from OrderlineBOX had its work done
-       * there.
+       * Why completing job `woNo` by hand needs a reason: its board was never issued, or nothing
+       * was booked on it.
        */
       const completionProblems = Effect.fn("WorksOrderRepo.completionProblems")(function* (
         woNo: number,
@@ -2128,16 +2061,14 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
           return;
         }
         if (op.isKit && !op.outside && op.status !== "complete") {
-          // Assembling books the steps as a crew and puts the kits in stock.
+          // Assembling books the steps and puts the kits in stock.
           return yield* opState(op.id, "a kit job's steps are completed with assembleKits");
         }
         yield* requireNoTimer(sql, { woNo: op.woNo, operationId: op.id });
-        // Ticking the last operation complete completes the job, as booking it complete does
-        // (questionnaire P8), the order line left to staff. A kit job is complete once its kits
-        // are in stock.
+        // As booking the last step complete does (questionnaire P8). A kit job is complete once its
+        // kits are in stock.
         const completesJob = op.last && !op.isKit;
-        // Nothing can be made before the board is issued; a job completed without it cannot
-        // take it after, so that takes a reason on the job's Complete.
+        // A job completed without its board cannot take it after, so that takes a reason.
         if (
           completesJob &&
           op.status !== "complete" &&
@@ -2159,15 +2090,13 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
       }, savedStep);
 
       /**
-       * Completes the job. Stock on an order's job beyond what its line still has to despatch
-       * (call-offs included) is left over: it goes to waste or to free stock, and a line with
-       * nothing left to despatch closes (go-live questionnaire P11). A line still owed stock
-       * stays open and keeps it.
+       * Completes the job. Stock beyond what its line still has to despatch goes to waste or free
+       * stock, and a line with nothing left to despatch closes (go-live questionnaire P11).
        */
       const complete = Effect.fn("WorksOrderRepo.complete")(
         function* (input: CompleteWorksOrderInput) {
           const { woNo } = input;
-          // The order line first, as a despatch or an amendment locks it before the rest.
+          // The order line first, as a despatch or an amendment locks it.
           const [line] = yield* sql`
             SELECT l.status, ${sql.literal(LINE_OUTSTANDING)}::float8 AS outstanding,
                    l.status = 'complete' AND l.despatched_qty < l.quantity AS short
@@ -2178,16 +2107,15 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
           const job = yield* lockJob(woNo);
           if (job.status === "cancelled") yield* requireOpen(job);
           yield* requireNoTimer(sql, { woNo });
-          // A job completed before its board is issued, or with nothing booked, is usually a
-          // slip: ask why. Closing out a complete job asks nothing.
+          // Usually a slip: ask why. Closing out a complete job asks nothing.
           const problems: Array<string> = [];
           if (job.status !== "complete") {
             const check = yield* completionProblems(woNo);
             if (check.boardMissing) problems.push("its board has not been issued");
             if (check.nothingBooked) problems.push("nothing has been booked on it");
           }
-          // Goods of an order that shipped in full came from somewhere else, and of one closed short
-          // are no longer wanted: that is the reason.
+          // Goods of an order shipped in full came from somewhere else; of one closed short, are
+          // not wanted.
           const shippedInFull =
             line !== undefined && line.status !== "cancelled" && line.outstanding <= 0;
           const reason =
@@ -2202,7 +2130,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
               `job ${woNo} cannot be completed yet: ${problems.join(" and ")}. Give a reason to complete it anyway`,
             );
           }
-          // A stock job's stock is what it was for: it stays.
           const onHand =
             job.salesOrderLineId === null
               ? []
@@ -2213,8 +2140,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
                   ORDER BY pl.created_at DESC, pl.id DESC
                   FOR UPDATE OF pl
                 `.pipe(readStockPallets);
-          // What the order line still needs stays on the pallets; the rest is left over. It
-          // comes off the newest pallets, as despatches take the oldest first.
+          // Off the newest pallets, as despatches take the oldest first.
           let leftover =
             onHand.reduce((sum, p) => sum + cents(p.quantity), 0) - cents(line?.outstanding ?? 0);
           if (leftover > 0) {
@@ -2244,7 +2170,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
             }
           }
           if (line?.status === "open" && line.outstanding <= 0) {
-            // Nothing left to despatch: close the order line, then the order.
             yield* sql`
               UPDATE sales_order_lines SET status = 'complete'
               WHERE id = ${job.salesOrderLineId} AND status = 'open'
@@ -2259,7 +2184,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
             `;
           }
           yield* freeHeldComponents(sql, ledger, woNo);
-          // Board left over goes back to free stock, for another job.
           yield* freeHeldBoard(sql, ledger, woNo, `WO ${woNo} board not used`);
           if (job.status === "complete") {
             // Closed out by hand: a correction no longer reopens it.
@@ -2272,10 +2196,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         savedJob,
       );
 
-      /**
-       * Puts a complete job back to work (`reopenJob`). What its completion cleared stays:
-       * leftover stock written off or freed, board freed, the order line closed.
-       */
+      /** What its completion cleared stays cleared: leftovers, board, the order line. */
       const reopen = Effect.fn("WorksOrderRepo.reopen")(function* (woNo: number) {
         const job = yield* lockJob(woNo);
         if (job.status !== "complete") {
@@ -2288,8 +2209,8 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
       }, savedJob);
 
       /**
-       * Cancels a job nothing was done on, freeing its board; board still on order for it is
-       * refused with `BoardOnOrder` unless `boardPo` says what to do with it (`settleJobBoard`).
+       * Board still on order is refused with `BoardOnOrder` unless `boardPo` says what to do with
+       * it.
        */
       const cancel = Effect.fn("WorksOrderRepo.cancel")(function* (
         woNo: number,
@@ -2299,7 +2220,7 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
         if (job.status === "cancelled") return;
         yield* requireOpen(job);
         yield* requireNoTimer(sql, { woNo });
-        // The jobs split from it hold what they make for the line under this job's number.
+        // They hold what they make for the line under this job's number.
         const splits = yield* liveSplits(sql, woNo);
         if (splits.length > 0 && job.salesOrderLineId !== null) {
           return yield* jobState(
@@ -2324,7 +2245,6 @@ export class WorksOrderRepo extends Context.Service<WorksOrderRepo>()(
             `the job is with a supplier on PO ${done!.outworkPoNos.join(", ")}: cancel its line on the PO first`,
           );
         }
-        // Board held for the job goes back to free stock; board on order is cancelled or kept.
         yield* settleJobBoard(sql, ledger, {
           woNo,
           boardPo,

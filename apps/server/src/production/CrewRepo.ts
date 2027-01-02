@@ -20,14 +20,10 @@ import { requireMachine, weekday } from "./Calendar.ts";
 const decodeWeekCrew = Schema.decodeUnknownEffect(WeekCrew);
 const readUsualMachines = rowsAs(UsualMachine);
 
-/** Fails unless `day` is a Monday, the first day of a planning week. */
 const requireMonday = (field: string, day: IsoDate) =>
   weekday(day) === 1 ? Effect.void : Effect.fail(invalid(`${field} must be a Monday`));
 
-/**
- * The planning board's weekly crew: which operators run which machine in a week. An
- * operator may be on more than one machine in a week; the board warns about it.
- */
+/** An operator may be on more than one machine in a week; the board warns about it. */
 export class CrewRepo extends Context.Service<CrewRepo>()("rl-one/production/CrewRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -47,7 +43,7 @@ export class CrewRepo extends Context.Service<CrewRepo>()("rl-one/production/Cre
         Effect.orDie,
       );
 
-    /** Two changes to a week's crew at once: the second waits, and replaces the first. */
+    /** The second of two changes at once waits, and replaces the first. */
     const lockWeek = (weekOf: IsoDate) =>
       sql`SELECT pg_advisory_xact_lock(hashtext(${`crew:${weekOf}`}))`;
 
@@ -56,7 +52,7 @@ export class CrewRepo extends Context.Service<CrewRepo>()("rl-one/production/Cre
       return yield* read(weekOf);
     });
 
-    /** Replaces one machine's crew for the week; returns the whole week's crew. */
+    /** Returns the whole week's crew. */
     const setMachine = Effect.fn("CrewRepo.setMachine")(function* (input: SetMachineCrewInput) {
       yield* requireMonday("weekOf", input.weekOf);
       yield* requireMachine(sql, input.machineCode);
@@ -98,10 +94,7 @@ export class CrewRepo extends Context.Service<CrewRepo>()("rl-one/production/Cre
       return yield* read(input.weekOf);
     });
 
-    /**
-     * Replaces `toWeek`'s crew with a copy of `fromWeek`'s, leaving out operators and
-     * machines no longer in use; returns `toWeek`'s crew.
-     */
+    /** Leaves out operators and machines no longer in use; returns `toWeek`'s crew. */
     const copyWeek = Effect.fn("CrewRepo.copyWeek")(function* (input: CopyWeekCrewInput) {
       yield* requireMonday("fromWeek", input.fromWeek);
       yield* requireMonday("toWeek", input.toWeek);
@@ -125,9 +118,8 @@ export class CrewRepo extends Context.Service<CrewRepo>()("rl-one/production/Cre
     });
 
     /**
-     * Each active operator's usual planning line as of `asOf`: the one they booked work on on
-     * the most days in the 13 weeks to it (the latest wins a tie), else the one they were
-     * crewed on for the most weeks in the 26 weeks to it.
+     * The line each active operator booked on the most days in the 13 weeks to `asOf` (the latest
+     * wins a tie), else the one they were crewed on for the most weeks in the 26 weeks to it.
      */
     const usualMachines = Effect.fn("CrewRepo.usualMachines")(function* (asOf: IsoDate) {
       return yield* sql`

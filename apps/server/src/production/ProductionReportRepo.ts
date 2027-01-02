@@ -45,14 +45,13 @@ import { BOX_BLANK_AREA } from "./pieces.ts";
 import { REDO_JOBS } from "./redoSql.ts";
 import { DESIGN_JOINS, LABOUR_COST } from "./rows.ts";
 
-/** A booked line with what the reports need beyond the Production Report's columns. */
 const BookedLine = Schema.Struct({
   ...EfficiencyLine.fields,
-  /** The crew booked, else the operation's. */
+  /** Else the operation's. */
   crew: Schema.Number,
   labourRate: Schema.Number,
   fixedRate: Schema.Number,
-  /** The operation's run speed (good an hour); 0 when it has none. */
+  /** Good an hour; 0 when it has none. */
   runSpeed: Schema.Number,
 });
 type BookedLine = typeof BookedLine.Type;
@@ -86,11 +85,11 @@ const reportLine = (booked: BookedLine): ProductionReportLine => {
 const sumOf = <T>(lines: ReadonlyArray<T>, pick: (line: T) => number) =>
   lines.reduce((total, line) => total + pick(line), 0);
 
-/** With the cost: it is redacted by the handler, never here. */
+/** The cost is redacted by the handler. */
 const readDowntimeRows = rowsOf({ ...DowntimeLine.fields, downCost: Schema.Number });
 const readRedoCosts = rowsAs(RedoCostLine);
 
-/** A redo's reason in words: a return keeps a code, a complaint its description. */
+/** A return keeps a code, a complaint its description. */
 export const redoReason = (redo: { readonly source: string; readonly reason: string }) =>
   redo.source === "return"
     ? CUSTOMER_RETURN_REASON_LABELS[redo.reason as CustomerReturnReason]
@@ -98,17 +97,13 @@ export const redoReason = (redo: { readonly source: string; readonly reason: str
 const readJobProfitLines = rowsAs(JobProfitLine);
 const readWasteLines = rowsAs(WasteLine);
 
-/** The calendar of one machine over a report's range, day by day. */
 type CalendarDays = ReadonlyArray<{
   readonly day: string;
   readonly hours: number;
   readonly catchUp: boolean;
 }>;
 
-/**
- * A machine's working hours over a range: every normal working day, and a catch-up day
- * (Monday, overtime) only when the machine ran on it.
- */
+/** Every normal working day, and a catch-up day only when the machine ran on it. */
 export const availableHours = (days: CalendarDays, worked: ReadonlySet<string>) =>
   round(
     sumOf(
@@ -118,7 +113,6 @@ export const availableHours = (days: CalendarDays, worked: ReadonlySet<string>) 
     2,
   );
 
-/** The figures of booked lines that OEE needs. */
 export type OeeLine = Pick<
   BookedLine,
   | "day"
@@ -135,17 +129,13 @@ export type OeeLine = Pick<
 const ratio = (value: number | null) => (value === null ? null : round(value, 4));
 
 /**
- * One machine's OEE from its booked lines and its calendar, as rl-erp works it out
- * (legacy/js/modules/efficiency.js, `oee`), on RL One's bookings and working calendar:
+ * As rl-erp works it out (legacy/js/modules/efficiency.js, `oee`), on RL One's bookings and
+ * calendar:
  *
- * - Planned hours: the calendar's hours on each day the machine had setup, run or down
- *   hours booked (rl-erp: one paid shift per staffed day), the hours booked on a day the
- *   calendar has closed, and never less than all the hours booked. Days the machine stood
- *   unstaffed are left out, as operators run one machine at a time.
+ * - Planned hours: the calendar's on each day the machine had hours booked, never less than all the
+ *   hours booked. Unstaffed days are left out: operators run one machine at a time.
  * - Availability: (planned - down) / planned.
- * - Performance: good plus scrap at each operation's run speed over the run hours booked
- *   (rl-erp: units per run hour over the work centre's standard rate, its run time being
- *   logged time less an estimated setup; RL One books setup and run apart). Operations
+ * - Performance: good plus scrap at each operation's run speed over its run hours. Operations
  *   without a run speed are left out.
  * - Quality: good / (good + scrap).
  * - OEE: availability x performance, at most 1, x quality.
@@ -200,7 +190,7 @@ export const machineOee = (
   };
 };
 
-/** The plant's OEE: each machine's weighted by its planned hours; null when none has one. */
+/** Weighted by planned hours; null when no machine has any. */
 export const plantOee = (machines: ReadonlyArray<MachineOee>): number | null => {
   const rated = machines.filter((m) => m.oee !== null);
   const planned = sumOf(rated, (m) => m.plannedHours);
@@ -208,11 +198,10 @@ export const plantOee = (machines: ReadonlyArray<MachineOee>): number | null => 
 };
 
 /**
- * Values booked lines (OrderlineBOX Production Valuation): per machine and job, standard
- * machine hours, crew hours (setup at one person unless `fullCrewInSetup`, run at the full
- * crew, as quoting costs an operation; docs/functional/01-sales-estimating.md), and those at
- * the machine's labour and fixed rates. Hand work booked by crew counts the crew that did it
- * and no setup (go-live questionnaire P10).
+ * OrderlineBOX Production Valuation: standard machine and crew hours per machine and job, at the
+ * machine's rates, setup at one person unless `fullCrewInSetup`, as quoting costs it
+ * (docs/functional/01-sales-estimating.md). Hand work booked by crew counts that crew and no setup
+ * (go-live questionnaire P10).
  */
 const valueLines = (
   lines: ReadonlyArray<BookedLine>,
@@ -252,9 +241,8 @@ const valueLines = (
 };
 
 /**
- * The production reports, read from production bookings. A correction counts on the day,
- * and under the operator, of the booking it corrects (following chains of corrections), so
- * a past period's figures include every later correction to them.
+ * A correction counts on the day, and under the operator, of the booking it corrects, so a past
+ * period's figures include every later correction to them.
  */
 export class ProductionReportRepo extends Context.Service<ProductionReportRepo>()(
   "rl-one/production/ProductionReportRepo",
@@ -380,10 +368,7 @@ export class ProductionReportRepo extends Context.Service<ProductionReportRepo>(
         return (yield* booked(input)).map(reportLine);
       });
 
-      /**
-       * Each machine's booked lines and calendar over a range. A crew's booking is left out: it has
-       * no hours to set against the standard, or to make its output in.
-       */
+      /** A crew's booking is left out: it has no hours to set against the standard. */
       const byMachine = Effect.fnUntraced(function* (input: ProductionReportInput) {
         const lines = (yield* booked(input)).filter((line) => line.crewSize === null);
         const own = Arr.groupBy(lines, (l) => l.machineCode);
@@ -414,7 +399,6 @@ export class ProductionReportRepo extends Context.Service<ProductionReportRepo>(
             const days = [...new Set(machine.lines.map((l) => l.day))];
             return {
               machineCode: machine.machineCode,
-              // Catch-up days (Mondays, overtime) count as available only when the machine ran.
               availableHours: availableHours(machine.calendar, new Set<string>(days)),
               days: days.map((day) => ({
                 day,
@@ -432,10 +416,9 @@ export class ProductionReportRepo extends Context.Service<ProductionReportRepo>(
       });
 
       /**
-       * Down hours (or scrap) by day, machine, reason, operator and job step, each with the reason
-       * of the booking it started from: a correction carries its original's day, operator and
-       * reason. `figures` are the columns of line `l`, step `o`, machine `m` and spec version `v`
-       * that follow those every line has.
+       * Down hours (or scrap), each with the reason of the booking it started from: a correction
+       * carries its original's day, operator and reason. `figures`: more columns, of line `l`, step
+       * `o`, machine `m` and spec version `v`.
        */
       const byReason = (
         input: ProductionReportInput,
@@ -486,7 +469,7 @@ export class ProductionReportRepo extends Context.Service<ProductionReportRepo>(
                  o.wo_no, o.seq
       `;
 
-      /** Down hours by day, machine, reason and job, with their cost (redacted by the handler). */
+      /** The cost is redacted by the handler. */
       const downtime = Effect.fn("ProductionReportRepo.downtime")(function* (
         input: ProductionReportInput,
       ) {
@@ -539,13 +522,13 @@ export class ProductionReportRepo extends Context.Service<ProductionReportRepo>(
         return { machines, plantOee: plantOee(machines) };
       });
 
-      /** What each job completed in the range sold for and cost (redacted by the handler). */
+      /** Redacted by the handler. */
       const jobProfit = Effect.fn("ProductionReportRepo.jobProfit")(function* (
         input: JobProfitInput & { readonly viewerId: string },
       ) {
         yield* checkRange(input);
         const where = [
-          // A line made by several jobs counts once, the day the last of them was completed.
+          // Counted once for a line made by several jobs, the day the last was completed.
           sql.literal(ALL_COMPLETE),
           sql`${sql.literal(ALL_COMPLETED_AT)} >= ${input.from}::date
               AND ${sql.literal(ALL_COMPLETED_AT)} < ${input.to}::date + 1`,
@@ -581,7 +564,7 @@ export class ProductionReportRepo extends Context.Service<ProductionReportRepo>(
         `.pipe(readJobProfitLines);
       });
 
-      /** Material issued to jobs that make goods again, by job and week. */
+      /** By job and week, for jobs that make goods again. */
       const redoCosts = Effect.fn("ProductionReportRepo.redoCosts")(function* (
         input: RedoCostsInput,
       ) {

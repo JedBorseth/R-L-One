@@ -5,7 +5,7 @@ import { rowsOf } from "../shared/rows.ts";
 
 const readJobs = rowsOf({ woNo: Schema.Int });
 
-/** The jobs split off job `woNo` that are not cancelled, oldest first (`JobSplits`). */
+/** Not the cancelled ones; oldest first. */
 export const liveSplits = (sql: SqlClient.SqlClient, woNo: number) =>
   sql`
     SELECT wo_no AS "woNo" FROM works_orders

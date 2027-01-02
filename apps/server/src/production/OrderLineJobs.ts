@@ -19,9 +19,8 @@ const LastMachine = Schema.Struct({ code: Schema.String, name: Schema.String });
 const readJobs = rowsOf({ ...OrderLineJob.fields, lastMachine: Schema.NullOr(LastMachine) });
 
 /**
- * Whether nothing can finish on the day a job is due, by the calendar planning goes by
- * (`isOpenDay`): that of the machine its last step runs on, the plant's with no step of ours.
- * `dueClosedMachine` names the machine when it alone is closed and the plant works.
+ * By the calendar planning goes by (`isOpenDay`): the last step's machine's, or the plant's with no
+ * step of ours. `dueClosedMachine` names the machine when the plant works that day.
  */
 const dueOnClosedDay = (
   view: CalendarView,
@@ -37,10 +36,8 @@ const dueOnClosedDay = (
 };
 
 /**
- * The jobs made for a sales order's lines, read from the order (`orders.view`): the order's
- * Lines panel shows where each job has got, and opens its sheet without production access.
- * A job belongs to the order when it is made for one of its lines, is split from a job that is,
- * or is a component job of a kit job that is.
+ * Read from the order (`orders.view`), without production access. A job is the order's when it is
+ * made for one of its lines, is split from such a job, or is a component job of such a kit.
  */
 export class OrderLineJobs extends Context.Service<OrderLineJobs>()(
   "rl-one/production/OrderLineJobs",
@@ -96,7 +93,7 @@ export class OrderLineJobs extends Context.Service<OrderLineJobs>()(
         );
       });
 
-      /** The job's sheet, if the job is the order's; NotFound otherwise, as for no job at all. */
+      /** NotFound when the job is not the order's, as for no job at all. */
       const sheet = Effect.fn("OrderLineJobs.sheet")(function* (orderNo: number, woNo: number) {
         const [row] = yield* sql`
           SELECT 1 AS found FROM works_orders w

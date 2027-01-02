@@ -15,7 +15,7 @@ import { actorId } from "../shared/Actor.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
 
-/** Pure date arithmetic on ISO dates (UTC, so no daylight-saving surprises). */
+/** UTC, so no daylight-saving surprises. */
 export const isoDate = (date: Date): IsoDate => date.toISOString().slice(0, 10) as IsoDate;
 
 export const addDays = (day: string, days: number): IsoDate => {
@@ -30,13 +30,12 @@ export const weekday = (day: string): number => new Date(`${day}T00:00:00Z`).get
 /** ISO weekday: 1 = Monday ... 7 = Sunday. */
 export const isoWeekday = (day: string): number => weekday(day) || 7;
 
-/** Whole days from `from` to `to` (negative when `to` is earlier). */
+/** Negative when `to` is earlier. */
 export const daysBetween = (from: string, to: string): number =>
   Math.round(
     (new Date(`${to}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) / 86_400_000,
   );
 
-/** Refuses a range that ends before it starts, or `most` days after. */
 export const requireRange = (
   range: { readonly from: IsoDate; readonly to: IsoDate },
   most: number,
@@ -47,39 +46,33 @@ export const requireRange = (
   return span > most ? Effect.fail(invalid(tooLong)) : Effect.void;
 };
 
-/** One day of a machine's calendar. */
 export interface DayInfo {
-  /** Working hours; 0 = closed. */
+  /** 0 = closed. */
   readonly hours: number;
-  /** A catch-up or overtime day: plannable by hand, skipped by suggestions and pushes. */
+  /** Plannable by hand, skipped by suggestions and pushes. */
   readonly catchUp: boolean;
-  /** The day is closed because it is marked a holiday, rather than outside the working week. */
+  /** Closed as a holiday, rather than outside the working week. */
   readonly holiday?: boolean;
 }
 
-/** Work can be planned on the day by hand: it has hours, a catch-up day's included. */
+/** By hand: a catch-up day too. */
 export const isOpenDay = (info: DayInfo) => info.hours > 0;
 
-/** A normal working day: hours, and not a catch-up day. */
 export const isNormalDay = (info: DayInfo) => isOpenDay(info) && !info.catchUp;
 
-/** The machine code `CalendarView.day` takes for the plant's own calendar, no machine's. */
+/** As the machine code of `CalendarView.day`: the plant's own calendar. */
 export const PLANT = "";
 
 const CLOSED: DayInfo = { hours: 0, catchUp: false };
 
-/**
- * The resolved calendars of some machines. Dated rows are loaded for a range; outside it a
- * day follows the working week alone.
- */
+/** Dated rows are loaded for a range; outside it a day follows the working week alone. */
 export interface CalendarView {
   readonly day: (machineCode: string, day: string) => DayInfo;
 }
 
-/** How far `nextNormalDay` and `previousNormalDay` look before giving up. */
 const SEARCH_DAYS = 366;
 
-/** The first normal working day from `day` on, going `step` days at a time; `strict`: not `day`. */
+/** `strict`: not `day` itself. */
 const normalDay = (
   view: CalendarView,
   machineCode: string,
@@ -95,7 +88,6 @@ const normalDay = (
   return start;
 };
 
-/** The first normal working day on or after `day` (strictly after with `after`). */
 export const nextNormalDay = (
   view: CalendarView,
   machineCode: string,
@@ -103,7 +95,6 @@ export const nextNormalDay = (
   after = false,
 ): IsoDate => normalDay(view, machineCode, day, 1, after);
 
-/** The last normal working day on or before `day` (strictly before with `before`). */
 export const previousNormalDay = (
   view: CalendarView,
   machineCode: string,
@@ -112,8 +103,7 @@ export const previousNormalDay = (
 ): IsoDate => normalDay(view, machineCode, day, -1, before);
 
 /**
- * The day an operation planned by hand on `day` lands on: `day` itself when the machine works
- * then (a catch-up day included), else the next normal working day.
+ * `day` when the machine works then (a catch-up day included), else its next normal working day.
  */
 export const plannableDay = (view: CalendarView, machineCode: string, day: IsoDate): IsoDate =>
   isOpenDay(view.day(machineCode, day)) ? day : nextNormalDay(view, machineCode, day);
@@ -142,11 +132,9 @@ export const requireMachine = (sql: SqlClient.SqlClient, code: string) =>
   );
 
 /**
- * The working calendar of a machine, and the working week it follows. A day's hours come
- * from, in order: the machine's own `calendar_days` row, the plant row (machine_code NULL),
- * the machine's `working_week_days` row for that weekday, the company's row for that weekday.
- * Each can mark the day as a catch-up day: it has hours and planners can plan onto it by
- * hand, but suggestions and automatic pushes go to normal working days only.
+ * A day's hours come from, in order: the machine's `calendar_days` row, the plant's (machine_code
+ * NULL), the machine's `working_week_days` row, the company's. Each can mark a catch-up day:
+ * planned onto by hand only.
  */
 export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
   "rl-one/production/ProductionCalendar",
@@ -163,7 +151,6 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
           ORDER BY machine_code NULLS FIRST, weekday
         `.pipe(readWeekRows);
 
-      /** The resolved calendars of `machineCodes`, with dated rows from `from` to `to`. */
       const view = Effect.fn("ProductionCalendar.view")(function* (
         machineCodes: ReadonlyArray<string>,
         from: IsoDate,
@@ -211,7 +198,7 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
         return { day } as CalendarView;
       });
 
-      /** Each day from `from` to `to` inclusive for several machines, in two queries. */
+      /** Inclusive, in two queries. */
       const daysByMachine = Effect.fn("ProductionCalendar.daysByMachine")(function* (
         machineCodes: ReadonlyArray<string>,
         from: IsoDate,
@@ -230,10 +217,7 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
         return result;
       });
 
-      /**
-       * The first normal working day of the machine on or after `day` (strictly after with
-       * `after: true`). If none is found within a year, `day` itself.
-       */
+      /** `day` itself when there is none within a year. */
       const nextWorkingDay = Effect.fn("ProductionCalendar.nextWorkingDay")(function* (
         machineCode: string,
         day: IsoDate,
@@ -243,7 +227,6 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
         return nextNormalDay(calendar, machineCode, day, options?.after ?? false);
       });
 
-      /** `plannableDay` on the machine's calendar. */
       const planDay = Effect.fn("ProductionCalendar.planDay")(function* (
         machineCode: string,
         day: IsoDate,
