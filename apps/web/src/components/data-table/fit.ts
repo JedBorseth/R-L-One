@@ -500,10 +500,14 @@ const few = (box: HTMLElement, text: ReturnType<typeof cutter>, steps: () => voi
   box.style.marginBottom = `${box.offsetHeight}px`;
   for (const row of chosen) row.setAttribute(TRY, "");
   box.setAttribute(TRY, "");
-  steps();
-  for (const row of chosen) row.removeAttribute(TRY);
-  box.removeAttribute(TRY);
-  box.style.marginBottom = "";
+  try {
+    steps();
+  } finally {
+    // Whatever happens, or the other rows would stay hidden.
+    for (const row of chosen) row.removeAttribute(TRY);
+    box.removeAttribute(TRY);
+    box.style.marginBottom = "";
+  }
   const fits = fitsIn(box) || box.hasAttribute("data-fit-scrolls");
   if (!fits || cutsOne(text.facts())) steps();
 };
