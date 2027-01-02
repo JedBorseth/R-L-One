@@ -7,17 +7,13 @@ import { ItemNo } from "./ItemNumber.ts";
 import { QuoteTypeId } from "./Quote.ts";
 
 /**
- * Item flags (Setup > Item flags; Trello card 70): small coloured markers that say what kind
- * of product an item is, shown next to items, order lines and jobs wherever they are listed.
- * The shop ran its Trello boards with a coloured label per product (Box yellow, Pad pink, ...);
- * these are the same idea. Each flag has a name and a colour; several flags may share a colour.
- *
- * An item takes the flags of its type (the quote sheet it was quoted or costed on, else the
- * FEFCO layout of its style) and any extra flags given to the item itself. A quote takes the
- * flags of its own type. OrderlineBOX has nothing like it (docs/departures.md, "Item flags").
+ * Small coloured markers that say what kind of product an item is (Setup > Item flags; Trello card
+ * 70; docs/departures.md, "Item flags"). Several flags may share a colour. An item takes the flags
+ * of its type (the quote sheet it was quoted or costed on, else the FEFCO layout of its style) and
+ * any extra flags given to the item itself. A quote takes the flags of its own type.
  */
 
-/** The fixed palette: distinct hues that read on light and dark backgrounds. */
+/** Distinct hues that read on light and dark backgrounds. */
 export const ITEM_FLAG_COLOURS = [
   "yellow",
   "orange",
@@ -50,7 +46,7 @@ export const ITEM_FLAG_COLOUR_LABELS: Record<ItemFlagColour, string> = {
   grey: "Grey",
 };
 
-/** At most this many flags on one type or one item. */
+/** On one type or one item. */
 export const MAX_FLAGS_PER_ITEM = 6;
 
 export const ItemFlagName = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(30));
@@ -62,13 +58,11 @@ export const ItemFlag = Schema.Struct({
 });
 export type ItemFlag = typeof ItemFlag.Type;
 
-/** The flags one quote sheet type gives its items. */
 export const ItemTypeFlags = Schema.Struct({
   itemType: QuoteTypeId,
   flagIds: Schema.Array(RowId),
 });
 
-/** Every flag and what each item type is flagged with. */
 export const ItemFlagSetup = Schema.Struct({
   flags: Schema.Array(ItemFlag),
   /** Only the types that have a flag. */
@@ -86,12 +80,11 @@ export const SaveItemFlagPayload = Schema.Struct({
 });
 export type SaveItemFlagPayload = typeof SaveItemFlagPayload.Type;
 
-/** An item's flags: the type it is taken as, the flags that type gives it, and its own. */
 export const SpecFlags = Schema.Struct({
   /** The quote sheet type the item is taken as; null when nothing says. */
   itemType: Schema.NullOr(QuoteTypeId),
   typeFlagIds: FlagIds,
-  /** Flags given to this item beyond its type's. */
+  /** Beyond its type's. */
   extraFlagIds: FlagIds,
 });
 
@@ -99,7 +92,7 @@ export class ItemFlagRpcs extends RpcGroup.make(
   Rpc.make("listItemFlags", {
     success: ItemFlagSetup,
   }),
-  /** Adds a flag, or renames or recolours one. Names are unique, ignoring case. */
+  /** Names are unique, ignoring case. */
   Rpc.make("saveItemFlag", {
     payload: SaveItemFlagPayload,
     success: ItemFlag,
@@ -111,7 +104,6 @@ export class ItemFlagRpcs extends RpcGroup.make(
     success: Schema.Void,
     error: NotFound,
   }),
-  /** Replaces the flags a quote sheet type gives its items. */
   Rpc.make("setItemTypeFlags", {
     payload: { itemType: QuoteTypeId, flagIds: FlagIdList },
     success: Schema.Void,
@@ -122,7 +114,7 @@ export class ItemFlagRpcs extends RpcGroup.make(
     success: SpecFlags,
     error: NotFound,
   }),
-  /** Replaces the extra flags on one item (its type's flags stay). */
+  /** Its type's flags stay. */
   Rpc.make("setSpecFlags", {
     payload: { specNo: ItemNo, flagIds: FlagIdList },
     success: Schema.Void,
