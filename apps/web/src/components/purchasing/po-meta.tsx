@@ -17,7 +17,7 @@ import * as Option from "effect/Option";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
 import { useAccess } from "@/lib/access";
-import { daysBetween, formatDate, formatDue, todayIso } from "@/lib/format";
+import { daysBetween, formatDue, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -179,7 +179,15 @@ export const sumValues = (values: Iterable<number | null>): number | null => {
   return total;
 };
 
-export type DueState = "late" | "soon" | "later" | "none";
+type DueState = "late" | "soon" | "later" | "none";
+
+/** How a due date's relative phrasing is coloured. */
+export const dueClass: Record<DueState, string> = {
+  late: "text-critical-ink font-medium",
+  soon: "text-warning-ink font-medium",
+  later: "text-muted-foreground",
+  none: "text-muted-foreground",
+};
 
 export const dueState = (dueOn: string | null, today = todayIso()): DueState => {
   if (!dueOn) return "none";
@@ -201,20 +209,11 @@ export function DueDate({
   readonly className?: string;
 }) {
   if (!dueOn) return <span className="text-muted-foreground">—</span>;
-  const state = settled ? "later" : dueState(dueOn);
   return (
     <span className={cn("inline-flex items-baseline gap-2 tabular", className)}>
       <span data-whole="">{formatDate(dueOn)}</span>
       {!settled && (
-        <span
-          data-aside="note"
-          className={cn(
-            "text-xs",
-            state === "late" && "text-critical-ink font-medium",
-            state === "soon" && "text-warning-ink font-medium",
-            state === "later" && "text-muted-foreground",
-          )}
-        >
+        <span data-aside="note" className={cn("text-xs", dueClass[dueState(dueOn)])}>
           {formatDue(dueOn)}
         </span>
       )}

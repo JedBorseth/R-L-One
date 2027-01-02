@@ -1,0 +1,79 @@
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { type ReactNode, useId } from "react";
+import { FieldBox } from "@/components/field-box";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+
+/** A search box with what it finds listed under it, to pick one. `children` draws a row. */
+export function SearchPicker<T>({
+  label,
+  placeholder,
+  search,
+  onSearch,
+  result,
+  loading = "Searching…",
+  failed,
+  none,
+  keyOf,
+  selected,
+  onPick,
+  children,
+}: {
+  readonly label: string;
+  readonly placeholder: string;
+  readonly search: string;
+  readonly onSearch: (search: string) => void;
+  readonly result: AsyncResult.AsyncResult<ReadonlyArray<T>, unknown>;
+  readonly loading?: string;
+  readonly failed: string;
+  readonly none: string;
+  readonly keyOf: (found: T) => number;
+  /** The key of the one picked. */
+  readonly selected: number | undefined;
+  readonly onPick: (found: T) => void;
+  readonly children: (found: T) => ReactNode;
+}) {
+  const id = useId();
+  const quiet = (text: string) => <p className="text-muted-foreground px-3 py-2 text-sm">{text}</p>;
+  return (
+    <FieldBox id={id} label={label}>
+      <Input
+        id={id}
+        autoComplete="off"
+        autoFocus
+        placeholder={placeholder}
+        value={search}
+        onChange={(e) => onSearch(e.target.value)}
+      />
+      <div className="max-h-48 overflow-y-auto rounded-md border">
+        {AsyncResult.builder(result)
+          .onInitial(() => quiet(loading))
+          .onFailure(() => <p className="text-destructive px-3 py-2 text-sm">{failed}</p>)
+          .onSuccess((rows) =>
+            rows.length === 0 ? (
+              quiet(none)
+            ) : (
+              <ul>
+                {rows.map((row) => (
+                  <li key={keyOf(row)}>
+                    <button
+                      type="button"
+                      onClick={() => onPick(row)}
+                      aria-pressed={selected === keyOf(row)}
+                      className={cn(
+                        "hover:bg-muted flex w-full items-center gap-3 px-3 py-1.5 text-left text-sm",
+                        selected === keyOf(row) && "bg-muted",
+                      )}
+                    >
+                      {children(row)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ),
+          )
+          .render()}
+      </div>
+    </FieldBox>
+  );
+}

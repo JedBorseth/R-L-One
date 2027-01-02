@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   arrivesAfterRun,
   type GoodsReceiptSummary,
@@ -9,7 +9,6 @@ import {
   type PurchaseOrder,
   type PurchaseOrderBookLine,
   type PurchaseOrderLine,
-  perTonToPerMsf,
   poLineItemCode,
   supplierPoRef,
 } from "@rl-one/domain";
@@ -30,10 +29,9 @@ import {
   PrinterIcon,
   SearchCheckIcon,
   SendIcon,
-  TriangleAlertIcon,
   Undo2Icon,
 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ComponentProps, type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
@@ -45,10 +43,10 @@ import { KeepOpen } from "@/components/keep-open";
 import { CustomerLink, JobLink, OrderLink, SpecLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
-
 import { AddressBlock } from "@/components/print/print-page";
 import { EmailPosButton } from "@/components/purchasing/email-po";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
+import { inToast } from "@/components/purchasing/in-toast";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
 import { millScoresText } from "@/components/purchasing/mill-scores";
 import { NoPriceNotice, UnpricedLines } from "@/components/purchasing/no-price-notice";
@@ -57,6 +55,7 @@ import { PoLineActions } from "@/components/purchasing/po-line-actions";
 import {
   deliverToLabel,
   displayStatus,
+  dueClass,
   dueState,
   entersLines,
   errorTag,
@@ -72,7 +71,6 @@ import {
   useCanCancelReceipt,
 } from "@/components/purchasing/po-meta";
 import { deliveryAddress } from "@/components/purchasing/po-wording";
-
 import {
   needsDrawing,
   ToolCell,
@@ -83,6 +81,7 @@ import {
   ToolingFiles,
   toolSpecText,
 } from "@/components/purchasing/tooling-po";
+import { PageWarning } from "@/components/purchasing/warnings";
 import { boardSize } from "@/components/stock/part-no";
 import {
   formatTons,
@@ -95,7 +94,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
-import { describeCause, describeExit } from "@/lib/errors";
+import { describeCause } from "@/lib/errors";
 import {
   dateTime,
   formatDate,
@@ -109,7 +108,8 @@ import {
 import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
-import { perWord, purchaseLineGrade, purchaseLineText, purchaseUnit } from "@/lib/units";
+import { purchaseLineGrade, purchaseLineText, purchaseUnit } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { whoCan } from "@/lib/who-can";
 import {
@@ -124,18 +124,11 @@ import {
 const SendOutDialog = openedLater(() =>
   import("@/components/outwork/send-out-dialog").then((m) => m.SendOutDialog),
 );
-const UnlockPoDialog = openedLater(() =>
-  import("@/components/purchasing/po-actions").then((m) => m.UnlockPoDialog),
-);
-const MarkSentDialog = openedLater(() =>
-  import("@/components/purchasing/po-actions").then((m) => m.MarkSentDialog),
-);
-const CancelReceiptDialog = openedLater(() =>
-  import("@/components/purchasing/po-actions").then((m) => m.CancelReceiptDialog),
-);
-const CancelPoDialog = openedLater(() =>
-  import("@/components/purchasing/po-actions").then((m) => m.CancelPoDialog),
-);
+const poActions = () => import("@/components/purchasing/po-actions");
+const UnlockPoDialog = openedLater(() => poActions().then((m) => m.UnlockPoDialog));
+const MarkSentDialog = openedLater(() => poActions().then((m) => m.MarkSentDialog));
+const CancelReceiptDialog = openedLater(() => poActions().then((m) => m.CancelReceiptDialog));
+const CancelPoDialog = openedLater(() => poActions().then((m) => m.CancelPoDialog));
 const EditPoHeaderDialog = openedLater(() =>
   import("@/components/purchasing/po-header-dialog").then((m) => m.EditPoHeaderDialog),
 );
@@ -225,6 +218,9 @@ function PurchaseOrderContent({ poNo }: { readonly poNo: number }) {
     .render();
 }
 
+/** What the PO's buttons open. */
+type PoDialog = "unlock" | "sent" | "cancel" | "edit" | "add" | "receive";
+
 function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
   const { can, canCall } = useAccess();
   const { buying } = useCadRates();
@@ -236,20 +232,13 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
   const locked = order.printedAt !== null;
   const canAddLine =
     entersLines(order) && notCancelled && !locked && canCall("addPurchaseOrderLine");
-  const canEditLines = canCall("updatePurchaseOrderLine");
   const canEdit = notCancelled && !locked && canCall("updatePurchaseOrder");
   const canUnlock = locked && notCancelled && canCall("unlockPurchaseOrder");
-  const [unlocking, setUnlocking] = useState(false);
   const canMarkSent = notCancelled && canCall("recordPurchaseOrderSent");
-  const [receiving, setReceiving] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [markingSent, setMarkingSent] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
-  const canRecordSend = canCall("recordOutworkSend");
+  const [dialog, setDialog] = useState<PoDialog | null>(null);
   const [sending, setSending] = useState<PurchaseOrderLine | null>(null);
   const canSend =
-    canRecordSend &&
+    canCall("recordOutworkSend") &&
     (order.type === "back_to_back" || order.lines.some((l) => l.jobOperationId !== null));
   const live = order.lines.filter((l) => l.status !== "cancelled");
   const outstanding = live.filter((l) => l.status === "open" || l.status === "part_received");
@@ -269,6 +258,18 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
   const changedSinceSent = order.sendState === "changed";
   // Board for a customer order with no item to put a code after the PO number (Trello card 120).
   const needingItem = notCancelled ? linesNeedingItem(order) : [];
+
+  const opens = (
+    name: PoDialog,
+    icon: ReactNode,
+    label: string,
+    button: ComponentProps<typeof Button> = { variant: "outline" },
+  ) => (
+    <Button {...button} onClick={() => setDialog(name)}>
+      {icon}
+      {label}
+    </Button>
+  );
 
   const header = (
     <>
@@ -332,39 +333,16 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
               </Button>
             )}
             <EmailPosButton orders={[order]} />
-            {canMarkSent && (
-              <Button variant="outline" onClick={() => setMarkingSent(true)}>
-                <MailCheckIcon />
-                Mark as sent
-              </Button>
-            )}
-            {canCancel && (
-              <Button variant="outline" onClick={() => setCancelling(true)}>
-                <BanIcon />
-                Cancel PO
-              </Button>
-            )}
-            {canEdit && (
-              <Button variant="outline" onClick={() => setEditing(true)}>
-                <PencilIcon />
-                Edit
-              </Button>
-            )}
-            {canAddLine && (
-              <Button variant="outline" onClick={() => setAdding(true)}>
-                <PlusIcon />
-                Add line
-              </Button>
-            )}
-            {canReceive && notCancelled && receivable && (
-              <Button
-                variant={outstanding.length > 0 ? "default" : "outline"}
-                onClick={() => setReceiving(true)}
-              >
-                <PackageCheckIcon />
-                Receive goods
-              </Button>
-            )}
+            {canMarkSent && opens("sent", <MailCheckIcon />, "Mark as sent")}
+            {canCancel && opens("cancel", <BanIcon />, "Cancel PO")}
+            {canEdit && opens("edit", <PencilIcon />, "Edit")}
+            {canAddLine && opens("add", <PlusIcon />, "Add line")}
+            {canReceive &&
+              notCancelled &&
+              receivable &&
+              opens("receive", <PackageCheckIcon />, "Receive goods", {
+                variant: outstanding.length > 0 ? "default" : "outline",
+              })}
           </>
         }
       />
@@ -375,27 +353,19 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
       {order.totalValue !== null && <NoPriceNotice order={order} />}
 
       {needingItem.length > 0 && (
-        <div
-          role="status"
-          aria-label="Item to link"
-          className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-xl px-4 py-3 text-sm"
-        >
-          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
-          <span className="min-w-0 flex-1">
-            {needingItem.length === 1
-              ? `Line ${needingItem[0]!.lineNo} has no item`
-              : `Lines ${needingItem.map((l) => l.lineNo).join(", ")} have no item`}
-            , so the supplier gets the plain PO number for{" "}
-            {needingItem.length === 1 ? "it" : "them"}.
-            {!locked
-              ? "Edit"
-              : canUnlock
-                ? "Unlock the PO, edit"
-                : `${whoCan("purchasing.edit")} can unlock the PO: then edit`}{" "}
-            the line and give it the job its board is for: the PO then prints the item code after
-            the PO number, for the load tag.
-          </span>
-        </div>
+        <PageWarning label="Item to link">
+          {needingItem.length === 1
+            ? `Line ${needingItem[0]!.lineNo} has no item`
+            : `Lines ${needingItem.map((l) => l.lineNo).join(", ")} have no item`}
+          , so the supplier gets the plain PO number for {needingItem.length === 1 ? "it" : "them"}.{" "}
+          {!locked
+            ? "Edit"
+            : canUnlock
+              ? "Unlock the PO, edit"
+              : `${whoCan("purchasing.edit")} can unlock the PO: then edit`}{" "}
+          the line and give it the job its board is for: the PO then prints the item code after the
+          PO number, for the load tag.
+        </PageWarning>
       )}
 
       {!canReceive && notCancelled && outstanding.length > 0 && (
@@ -403,17 +373,10 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
       )}
 
       {changedSinceSent && lastSend && (
-        <div
-          role="status"
-          aria-label="Changed since sent"
-          className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-xl px-4 py-3 text-sm"
-        >
-          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
-          <span className="min-w-0 flex-1">
-            This PO was changed after it was sent on {formatDate(lastSend.sentAt)}, so{" "}
-            {order.supplierName} still has the old one. Send it again and mark it as sent.
-          </span>
-        </div>
+        <PageWarning label="Changed since sent">
+          This PO was changed after it was sent on {formatDate(lastSend.sentAt)}, so{" "}
+          {order.supplierName} still has the old one. Send it again and mark it as sent.
+        </PageWarning>
       )}
 
       {locked && notCancelled && (
@@ -431,12 +394,8 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
               : `${whoCan("purchasing.edit")} can unlock it to change the order or its lines.`}{" "}
             Goods can still be received.
           </span>
-          {canUnlock && (
-            <Button variant="outline" size="sm" onClick={() => setUnlocking(true)}>
-              <LockOpenIcon />
-              Unlock
-            </Button>
-          )}
+          {canUnlock &&
+            opens("unlock", <LockOpenIcon />, "Unlock", { variant: "outline", size: "sm" })}
         </div>
       )}
     </>
@@ -466,8 +425,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
       >
         <LinesTable
           order={order}
-          canEditLines={canEditLines}
-          lines={order.lines}
+          canEditLines={canCall("updatePurchaseOrderLine")}
           currency={buying(order)}
           showValues={order.totalValue !== null}
           openFollowUps={openFollowUps.map((f) => f.poLineId)}
@@ -536,35 +494,31 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
         }
         onClose={() => setSending(null)}
       />
-      <KeepOpen when={canReceive} open={receiving}>
-        <ReceiveGoodsDialog order={order} open={receiving} onOpenChange={setReceiving} />
-      </KeepOpen>
-      <KeepOpen when={canAddLine} open={adding}>
-        <AddPoLineDialog order={order} open={adding} onOpenChange={setAdding} />
-      </KeepOpen>
-      <KeepOpen when={canEdit} open={editing}>
-        <EditPoHeaderDialog order={order} open={editing} onOpenChange={setEditing} />
-      </KeepOpen>
-      <KeepOpen when={canMarkSent} open={markingSent}>
-        <MarkSentDialog order={order} open={markingSent} onOpenChange={setMarkingSent} />
-      </KeepOpen>
-      <KeepOpen when={canCancel} open={cancelling}>
-        <CancelPoDialog order={order} open={cancelling} onOpenChange={setCancelling} />
-      </KeepOpen>
-      <KeepOpen when={canUnlock} open={unlocking}>
-        <UnlockPoDialog order={order} open={unlocking} onOpenChange={setUnlocking} />
-      </KeepOpen>
+      {(
+        [
+          ["receive", canReceive, ReceiveGoodsDialog],
+          ["add", canAddLine, AddPoLineDialog],
+          ["edit", canEdit, EditPoHeaderDialog],
+          ["sent", canMarkSent, MarkSentDialog],
+          ["cancel", canCancel, CancelPoDialog],
+          ["unlock", canUnlock, UnlockPoDialog],
+        ] as const
+      ).map(([name, allowed, Dialog]) => (
+        <KeepOpen key={name} when={allowed} open={dialog === name}>
+          <Dialog
+            order={order}
+            open={dialog === name}
+            onOpenChange={(open) => setDialog((now) => (open ? name : now === name ? null : now))}
+          />
+        </KeepOpen>
+      ))}
     </Page>
   );
 }
 
-const rollOf = (line: PurchaseOrderLine | undefined) => (line && isRoll(line) ? line : null);
-
 /** A received quantity; a roll line's in tons, pounds, MSF and linear feet. */
-const receiptQuantity = (quantity: number, line: PurchaseOrderLine | undefined) => {
-  const roll = rollOf(line);
-  return roll ? rollQuantityText(quantity, roll) : formatNumber(quantity);
-};
+const receiptQuantity = (quantity: number, line: PurchaseOrderLine | undefined) =>
+  line && isRoll(line) ? rollQuantityText(quantity, line) : formatNumber(quantity);
 
 /** Order value, received and to come: for staff who can see costs. */
 function ValueSummary({
@@ -575,11 +529,14 @@ function ValueSummary({
   readonly totalValue: number;
 }) {
   const live = order.lines.filter((l) => l.status !== "cancelled");
-  const lineValue = (l: PurchaseOrderLine, qty: number) =>
-    l.value !== null && l.quantity > 0 ? (l.value * qty) / l.quantity : 0;
+  const worth = (qtyOf: (l: PurchaseOrderLine) => number) =>
+    live.reduce(
+      (sum, l) => sum + (l.quantity > 0 ? ((l.value ?? 0) * qtyOf(l)) / l.quantity : 0),
+      0,
+    );
   // What came, even past what was ordered: the supplier bills it all.
-  const receivedValue = live.reduce((s, l) => s + lineValue(l, l.receivedQty), 0);
-  const outstandingValue = live.reduce((s, l) => s + lineValue(l, l.outstandingQty), 0);
+  const receivedValue = worth((l) => l.receivedQty);
+  const outstandingValue = worth((l) => l.outstandingQty);
   const charges = order.charges.reduce((s, c) => s + (c.value ?? 0), 0);
   // Charges beside the lines are not goods, so nothing receives them.
   const progress = receivedShare(live);
@@ -759,31 +716,22 @@ function DetailsPanel({ order }: { readonly order: PurchaseOrder }) {
  */
 function SupplierOrderNoRow({ order }: { readonly order: PurchaseOrder }) {
   const { canCall } = useAccess();
-  const save = useAtomSet(setPurchaseOrderSupplierNoAtom, { mode: "promiseExit" });
+  const save = useSave(setPurchaseOrderSupplierNoAtom, [purchasingKey], inToast());
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   if (!canCall("setPurchaseOrderSupplierNo")) {
     return order.supplierOrderNo === "" ? null : (
       <Row label="Supplier's order no.">{order.supplierOrderNo}</Row>
     );
   }
+  const typed = draft?.trim();
+  const changed = typed !== undefined && typed !== order.supplierOrderNo;
   const run = async () => {
-    if (draft === null || draft.trim() === order.supplierOrderNo) return setDraft(null);
-    setBusy(true);
-    const exit = await save({
-      payload: { poNo: order.poNo, supplierOrderNo: draft.trim() },
-      reactivityKeys: [purchasingKey],
-    });
-    setBusy(false);
-    const message = describeExit(exit);
-    if (message) {
-      toast.error(message);
-      return;
-    }
+    if (!changed) return setDraft(null);
+    if (!(await save.run({ poNo: order.poNo, supplierOrderNo: typed }))) return;
     setDraft(null);
     toast.success(
-      draft.trim() === "" ? "Supplier's order number cleared" : "Supplier's order number saved",
+      typed === "" ? "Supplier's order number cleared" : "Supplier's order number saved",
     );
   };
   return (
@@ -800,11 +748,11 @@ function SupplierOrderNoRow({ order }: { readonly order: PurchaseOrder }) {
           autoComplete="off"
           placeholder="From their confirmation"
           value={draft ?? order.supplierOrderNo}
-          disabled={busy}
+          disabled={save.busy}
           onChange={(e) => setDraft(e.target.value)}
         />
-        {draft !== null && draft.trim() !== order.supplierOrderNo && (
-          <Button type="submit" size="sm" className="h-7" disabled={busy}>
+        {changed && (
+          <Button type="submit" size="sm" className="h-7" disabled={save.busy}>
             Save
           </Button>
         )}
@@ -848,20 +796,11 @@ function useLinesFor(poNo: number): ReadonlyMap<number, PurchaseOrderBookLine> {
 }
 
 /** A line's part: a sheet by its size in inches (its part number on hover), else the number. */
-function LinePart({ line }: { readonly line: PurchaseOrderLine }) {
-  if (!line.partNo) return "—";
-  const size = boardSize(line.partNo);
+function LinePart({ partNo }: { readonly partNo: string }) {
+  const size = boardSize(partNo);
   return (
-    <span
-      data-whole=""
-      title={line.partNo}
-      className="block max-w-36 truncate min-[1400px]:max-w-56"
-    >
-      {size === null ? (
-        <Code>{line.partNo}</Code>
-      ) : (
-        <span className="font-medium tabular">{size}</span>
-      )}
+    <span data-whole="" title={partNo} className="block max-w-36 truncate min-[1400px]:max-w-56">
+      {size === null ? <Code>{partNo}</Code> : <span className="font-medium tabular">{size}</span>}
     </span>
   );
 }
@@ -869,25 +808,12 @@ function LinePart({ line }: { readonly line: PurchaseOrderLine }) {
 const isSettled = (line: PurchaseOrderLine) =>
   line.status === "complete" || line.status === "cancelled";
 
-/** What a line's price is for. */
-const perText = (line: PurchaseOrderLine) =>
-  line.priceBasis === "per_msf"
-    ? "/ MSF"
-    : line.priceBasis === "per_ton"
-      ? "/ t"
-      : `/ ${perWord(line.unitCode) || "unit"}`;
+/** `column`, when it is `shown`. */
+const columnIf = <T,>(shown: boolean, column: Column<T>): ReadonlyArray<Column<T>> =>
+  shown ? [column] : [];
 
-/** A roll line's price per ton as a price per MSF; null for any other line. */
-const rollPricePerMsf = (line: PurchaseOrderLine) =>
-  line.priceBasis === "per_ton" && line.lbPerMsf && line.price !== null
-    ? perTonToPerMsf(line.price, line.lbPerMsf)
-    : null;
-
-/** The accounting codes a sundry line is charged to: "PROD / — / 5100"; "" with none. */
-const chargeToText = (line: PurchaseOrderLine) => {
-  const codes = [line.expenseDepartment, line.expenseCostCentre, line.expenseNominal];
-  return codes.some((c) => c) ? codes.map((c) => c || "—").join(" / ") : "";
-};
+const isThere = <V,>(value: V | null | undefined | false | ""): value is V =>
+  value !== null && value !== undefined && value !== false && value !== "";
 
 /**
  * The PO's lines, one to a row. What only some POs have (a job, mill scores, a die's CAD, an
@@ -896,7 +822,6 @@ const chargeToText = (line: PurchaseOrderLine) => {
 function LinesTable({
   order,
   canEditLines,
-  lines,
   currency,
   showValues,
   openFollowUps,
@@ -907,13 +832,13 @@ function LinesTable({
   readonly canEditLines: boolean;
   /** Record work going out to the supplier; null when the order is not outwork. */
   readonly onSendOut: ((line: PurchaseOrderLine) => void) | null;
-  readonly lines: ReadonlyArray<PurchaseOrderLine>;
   readonly currency: PriceCurrency;
   /** False for staff who can't see costs: no prices or values. */
   readonly showValues: boolean;
   /** The line of each open supplier follow-up. */
   readonly openFollowUps: ReadonlyArray<number>;
 }) {
+  const { lines } = order;
   const forWhom = useLinesFor(order.poNo);
   if (lines.length === 0) {
     return (
@@ -924,14 +849,31 @@ function LinesTable({
       />
     );
   }
+  const buyerOf = (line: PurchaseOrderLine) => forWhom.get(line.id);
   const followUpsOf = (line: PurchaseOrderLine) =>
     openFollowUps.filter((id) => id === line.id).length;
-  /** `column`, when any line has something in it. */
   const boardTooLate = (l: PurchaseOrderLine) => arrivesAfterRun(l.expectedOn, l.runsOn);
-  const when = (
-    has: (line: PurchaseOrderLine) => boolean,
-    column: Column<PurchaseOrderLine>,
-  ): ReadonlyArray<Column<PurchaseOrderLine>> => (lines.some(has) ? [column] : []);
+  /** `column`, when any line `has` something in it. */
+  const when = (has: (line: PurchaseOrderLine) => boolean, column: Column<PurchaseOrderLine>) =>
+    columnIf(lines.some(has), column);
+  /** A column of what some lines have (`of`), when one does; the others say `absent`. */
+  const some = <V,>(
+    of: (line: PurchaseOrderLine) => V | null | undefined | false | "",
+    {
+      cell,
+      ...column
+    }: Omit<Column<PurchaseOrderLine>, "cell"> & {
+      readonly cell: (value: V, line: PurchaseOrderLine) => ReactNode;
+    },
+    absent = "—",
+  ) =>
+    when((l) => isThere(of(l)), {
+      ...column,
+      cell: (l) => {
+        const value = of(l);
+        return isThere(value) ? cell(value, l) : absent;
+      },
+    });
 
   const columns: ReadonlyArray<Column<PurchaseOrderLine>> = [
     {
@@ -941,7 +883,7 @@ function LinesTable({
     },
     ...when((l) => l.partNo !== null, {
       header: "Part",
-      cell: (l) => <LinePart line={l} />,
+      cell: (l) => (l.partNo ? <LinePart partNo={l.partNo} /> : "—"),
       sort: (l) => l.partNo,
     }),
     {
@@ -951,62 +893,58 @@ function LinesTable({
       cell: (l) => <OneLine fill text={purchaseLineGrade(l)} className="font-medium" />,
       sort: purchaseLineGrade,
     },
-    ...when((l) => l.tooling !== null, { header: "Tool", cell: (l) => <ToolCell line={l} /> }),
+    ...some((l) => l.tooling, { header: "Tool", cell: (tool) => <ToolCell tool={tool} /> }),
     ...when((l) => (l.tooling?.specNos.length ?? 0) > 0, {
       header: "For items",
       priority: 1,
-      cell: (l) => <ToolItems line={l} />,
+      cell: (l) => <ToolItems tool={l.tooling} />,
     }),
     ...when((l) => toolSpecText(l) !== "", {
       header: "Specification",
       priority: 2,
       cell: (l) => <OneLine text={toolSpecText(l)} className="max-w-72" />,
     }),
-    ...when((l) => l.tooling !== null && (l.tooling.drawing !== null || needsDrawing(l)), {
+    ...some((l) => (l.tooling?.drawing || needsDrawing(l)) && l.tooling, {
       header: "Drawing",
-      cell: (l) => <ToolDrawing line={l} />,
+      cell: (tool) => <ToolDrawing tool={tool} />,
     }),
-    ...when((l) => l.tooling !== null && l.tooling.matches !== null, {
+    ...some((l) => l.tooling !== null && l.tooling.matches !== null && l.tooling, {
       header: "Checked",
       priority: 1,
-      cell: (l) => <ToolCheck line={l} />,
+      cell: (tool) => <ToolCheck tool={tool} />,
     }),
-    ...when((l) => l.worksOrderNo !== null, {
+    ...some((l) => l.worksOrderNo, {
       header: "Job",
       priority: 1,
-      cell: (l) =>
-        l.worksOrderNo === null ? (
-          "—"
-        ) : (
-          <span data-whole="">
-            <JobLink woNo={l.worksOrderNo}>
-              {l.worksOrderNo}
-              {l.jobOperationSeq !== null && `, step ${l.jobOperationSeq}`}
-            </JobLink>
-          </span>
-        ),
+      cell: (woNo, l) => (
+        <span data-whole="">
+          <JobLink woNo={woNo}>
+            {woNo}
+            {l.jobOperationSeq !== null && `, step ${l.jobOperationSeq}`}
+          </JobLink>
+        </span>
+      ),
       sort: (l) => l.worksOrderNo,
     }),
-    ...when((l) => (forWhom.get(l.id)?.linkedOrderNo ?? null) !== null, {
+    ...some((l) => buyerOf(l)?.linkedOrderNo, {
       header: "For order",
       priority: 2,
-      cell: (l) => {
-        const line = forWhom.get(l.id);
-        if (!line || line.linkedOrderNo === null) return "—";
+      cell: (orderNo, l) => {
+        const lineNo = buyerOf(l)?.linkedOrderLineNo ?? null;
         return (
-          <OrderLink orderNo={line.linkedOrderNo}>
-            {line.linkedOrderNo}
-            {line.linkedOrderLineNo === null ? "" : `/${line.linkedOrderLineNo}`}
+          <OrderLink orderNo={orderNo}>
+            {orderNo}
+            {lineNo === null ? "" : `/${lineNo}`}
           </OrderLink>
         );
       },
-      sort: (l) => forWhom.get(l.id)?.linkedOrderNo,
+      sort: (l) => buyerOf(l)?.linkedOrderNo,
     }),
-    ...when((l) => (forWhom.get(l.id)?.customerCode ?? null) !== null, {
+    ...when((l) => (buyerOf(l)?.customerCode ?? null) !== null, {
       header: "Customer",
       priority: 3,
       cell: (l) => {
-        const line = forWhom.get(l.id);
+        const line = buyerOf(l);
         const name = line?.customerName ?? line?.customerCode;
         return (
           <OneLine text={name} className="max-w-40">
@@ -1018,49 +956,36 @@ function LinesTable({
           </OneLine>
         );
       },
-      sort: (l) => forWhom.get(l.id)?.customerName,
+      sort: (l) => buyerOf(l)?.customerName,
     }),
-    ...when((l) => (forWhom.get(l.id)?.specNo ?? null) !== null, {
+    ...some((l) => buyerOf(l)?.specNo, {
       header: "Item",
       priority: 3,
-      cell: (l) => {
-        const line = forWhom.get(l.id);
-        return line && line.specNo !== null ? (
-          <SpecLink specNo={line.specNo} versionNo={line.specVersionNo} />
-        ) : (
-          "—"
-        );
-      },
-      sort: (l) => forWhom.get(l.id)?.specNo,
+      cell: (specNo, l) => <SpecLink specNo={specNo} versionNo={buyerOf(l)?.specVersionNo} />,
+      sort: (l) => buyerOf(l)?.specNo,
     }),
-    ...when((l) => poLineItemCode(l) !== null, {
+    ...some(poLineItemCode, {
       header: "Supplier's PO",
       priority: 1,
-      cell: (l) =>
-        poLineItemCode(l) === null ? (
-          "—"
-        ) : (
-          <span
-            className="font-mono text-[0.93em]"
-            data-whole=""
-            data-testid={`line-supplier-po-${l.lineNo}`}
-            title="The PO number the supplier puts on the load tag: the item's disguised code after the PO number"
-          >
-            {supplierPoRef(order.poNo, poLineItemCode(l))}
-          </span>
-        ),
+      cell: (code, l) => (
+        <span
+          className="font-mono text-[0.93em]"
+          data-whole=""
+          data-testid={`line-supplier-po-${l.lineNo}`}
+          title="The PO number the supplier puts on the load tag: the item's disguised code after the PO number"
+        >
+          {supplierPoRef(order.poNo, code)}
+        </span>
+      ),
     }),
-    ...when((l) => millScoresText(l) !== null, {
+    ...some(millScoresText, {
       header: "Mill scores",
       priority: 1,
-      cell: (l) =>
-        millScoresText(l) === null ? (
-          "—"
-        ) : (
-          <span data-whole="" data-testid={`line-mill-scores-${l.lineNo}`}>
-            {millScoresText(l)}
-          </span>
-        ),
+      cell: (scores, l) => (
+        <span data-whole="" data-testid={`line-mill-scores-${l.lineNo}`}>
+          {scores}
+        </span>
+      ),
     }),
     ...when((l) => l.supplierRef !== "", {
       header: "Supplier ref",
@@ -1068,10 +993,10 @@ function LinesTable({
       cell: (l) => <OneLine text={l.supplierRef} className="max-w-36" />,
       sort: (l) => l.supplierRef,
     }),
-    ...when((l) => l.packSize !== null, {
+    ...some((l) => l.packSize, {
       header: "Pack",
       priority: 3,
-      cell: (l) => (l.packSize === null ? "—" : `Packs of ${formatNumber(l.packSize)}`),
+      cell: (size) => `Packs of ${formatNumber(size)}`,
     }),
     ...when((l) => chargeToText(l) !== "", {
       header: "Charge to",
@@ -1110,27 +1035,17 @@ function LinesTable({
         ),
       sort: (l) => l.runsOn ?? null,
     }),
-    ...when((l) => l.expectedOn !== null && !isSettled(l), {
-      header: "When",
-      priority: 1,
-      cell: (l) => {
-        if (l.expectedOn === null || isSettled(l)) return "";
-        const due = dueState(l.expectedOn);
-        return (
-          <span
-            className={
-              due === "late"
-                ? "text-critical-ink font-medium"
-                : due === "soon"
-                  ? "text-warning-ink font-medium"
-                  : "text-muted-foreground"
-            }
-          >
-            {formatDue(l.expectedOn)}
-          </span>
-        );
+    ...some(
+      (l) => !isSettled(l) && l.expectedOn,
+      {
+        header: "When",
+        priority: 1,
+        cell: (expectedOn) => (
+          <span className={dueClass[dueState(expectedOn)]}>{formatDue(expectedOn)}</span>
+        ),
       },
-    }),
+      "",
+    ),
     {
       header: "Received",
       numeric: true,
@@ -1159,63 +1074,53 @@ function LinesTable({
       ),
       sort: (l) => l.receivedQty,
     },
-    ...when(isRoll, {
+    ...some((l) => isRoll(l) && rollDetailText(l.quantity, l), {
       header: "Weight and length",
       priority: 2,
       numeric: true,
-      cell: (l) => (isRoll(l) ? rollDetailText(l.quantity, l) : "—"),
+      cell: (detail) => detail,
     }),
-    ...when((l) => l.sentQty > 0, {
+    ...some((l) => l.sentQty > 0 && l.sentQty, {
       header: "Sent out",
       priority: 1,
       numeric: true,
-      cell: (l) => (l.sentQty > 0 ? formatNumber(l.sentQty) : "—"),
+      cell: (sent) => formatNumber(sent),
       sort: (l) => l.sentQty,
     }),
-    ...(showValues
-      ? [
-          {
-            header: "Price",
-            numeric: true,
-            cell: (l: PurchaseOrderLine) =>
-              hasNoPrice(l) ? (
-                NO_PRICE
-              ) : (
-                <>
-                  {moneyIn(l.price, currency, price)}{" "}
-                  <span className="text-muted-foreground">{perText(l)}</span>
-                </>
-              ),
-            sort: (l: PurchaseOrderLine) => l.price,
-          },
-          ...when((l) => rollPricePerMsf(l) !== null, {
-            header: "Per MSF",
-            priority: 3,
-            numeric: true,
-            cell: (l) => (hasNoPrice(l) ? NO_PRICE : moneyIn(rollPricePerMsf(l), currency)),
-          }),
-        ]
-      : []),
-    ...when((l) => l.discountPct > 0, {
+    ...columnIf<PurchaseOrderLine>(showValues, {
+      header: "Price",
+      numeric: true,
+      cell: (l) =>
+        hasNoPrice(l) ? (
+          NO_PRICE
+        ) : (
+          <>
+            {moneyIn(l.price, currency, price)}{" "}
+            <span className="text-muted-foreground">{perText(l)}</span>
+          </>
+        ),
+      sort: (l) => l.price,
+    }),
+    ...when((l) => showValues && rollPricePerMsf(l) !== null, {
+      header: "Per MSF",
+      priority: 3,
+      numeric: true,
+      cell: (l) => (hasNoPrice(l) ? NO_PRICE : moneyIn(rollPricePerMsf(l), currency)),
+    }),
+    ...some((l) => l.discountPct > 0 && l.discountPct, {
       header: "Discount",
       priority: 2,
       numeric: true,
-      cell: (l) => (l.discountPct > 0 ? `${formatNumber(l.discountPct)}% off` : "—"),
+      cell: (pct) => `${formatNumber(pct)}% off`,
     }),
-    ...(showValues
-      ? [
-          {
-            header: "Value",
-            numeric: true,
-            cell: (l: PurchaseOrderLine) => (
-              <span className="font-medium">
-                {hasNoPrice(l) ? NO_PRICE : moneyIn(l.value, currency)}
-              </span>
-            ),
-            sort: (l: PurchaseOrderLine) => l.value,
-          },
-        ]
-      : []),
+    ...columnIf<PurchaseOrderLine>(showValues, {
+      header: "Value",
+      numeric: true,
+      cell: (l) => (
+        <span className="font-medium">{hasNoPrice(l) ? NO_PRICE : moneyIn(l.value, currency)}</span>
+      ),
+      sort: (l) => l.value,
+    }),
     {
       header: "Status",
       cell: (l) => <PoLineStatusBadge status={l.status} />,
@@ -1227,30 +1132,26 @@ function LinesTable({
       cell: (l) => <FollowUpFlag count={followUpsOf(l)} />,
       sort: followUpsOf,
     }),
-    ...(canEditLines || onSendOut
-      ? [
-          {
-            header: "",
-            className: "text-right",
-            cell: (l: PurchaseOrderLine) => (
-              <span className="inline-flex items-center justify-end gap-1">
-                {onSendOut && !isSettled(l) && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 px-2 text-xs"
-                    onClick={() => onSendOut(l)}
-                  >
-                    <SendIcon className="size-3" />
-                    Send out
-                  </Button>
-                )}
-                {canEditLines && <PoLineActions order={order} line={l} />}
-              </span>
-            ),
-          },
-        ]
-      : []),
+    ...columnIf<PurchaseOrderLine>(canEditLines || onSendOut !== null, {
+      header: "",
+      className: "text-right",
+      cell: (l) => (
+        <span className="inline-flex items-center justify-end gap-1">
+          {onSendOut && !isSettled(l) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2 text-xs"
+              onClick={() => onSendOut(l)}
+            >
+              <SendIcon className="size-3" />
+              Send out
+            </Button>
+          )}
+          {canEditLines && <PoLineActions order={order} line={l} />}
+        </span>
+      ),
+    }),
   ];
 
   return (
@@ -1337,34 +1238,29 @@ function ReceiptTable({
       cell: (r) => <span className="font-medium">{formatNumber(r.totalQuantity)}</span>,
       sort: (r) => r.totalQuantity,
     },
-    ...(receipts.some((r) => r.cancelledAt !== null)
-      ? [
-          {
-            header: "Cancelled",
-            cell: (r: GoodsReceiptSummary) =>
-              r.cancelledAt === null
-                ? "—"
-                : `Cancelled ${formatDate(r.cancelledAt)}${
-                    r.cancelledByName ? ` by ${r.cancelledByName}` : ""
-                  }${r.cancelReason ? `: ${r.cancelReason}` : ""}`,
-            sort: (r: GoodsReceiptSummary) => r.cancelledAt?.getTime(),
-          },
-        ]
-      : []),
-    ...(receipts.some(canCancel)
-      ? [
-          {
-            header: "",
-            cell: (r: GoodsReceiptSummary) =>
-              canCancel(r) && (
-                <Button variant="outline" size="sm" onClick={() => setCancelling(r)}>
-                  <Undo2Icon />
-                  Cancel receipt
-                </Button>
-              ),
-          },
-        ]
-      : []),
+    ...columnIf<GoodsReceiptSummary>(
+      receipts.some((r) => r.cancelledAt !== null),
+      {
+        header: "Cancelled",
+        cell: (r) =>
+          r.cancelledAt === null
+            ? "—"
+            : `Cancelled ${formatDate(r.cancelledAt)}${
+                r.cancelledByName ? ` by ${r.cancelledByName}` : ""
+              }${r.cancelReason ? `: ${r.cancelReason}` : ""}`,
+        sort: (r) => r.cancelledAt?.getTime(),
+      },
+    ),
+    ...columnIf<GoodsReceiptSummary>(receipts.some(canCancel), {
+      header: "",
+      cell: (r) =>
+        canCancel(r) && (
+          <Button variant="outline" size="sm" onClick={() => setCancelling(r)}>
+            <Undo2Icon />
+            Cancel receipt
+          </Button>
+        ),
+    }),
   ];
   return (
     <div className="px-5 pb-4">
@@ -1389,6 +1285,7 @@ function ReceiptTable({
 
 function ReceiptLines({ grnNo, lines }: { readonly grnNo: number; readonly lines: PoLines }) {
   const poLines = new Map(lines.map((l) => [l.id, l]));
+  const rolls = new Set(lines.filter((l) => isRoll(l)).map((l) => l.id));
   const result = useAtomValue(goodsReceiptAtom(grnNo));
   return (
     <>
@@ -1423,9 +1320,7 @@ function ReceiptLines({ grnNo, lines }: { readonly grnNo: number; readonly lines
                   ),
               },
               {
-                header: grn.lines.some((l) => rollOf(poLines.get(l.poLineId)))
-                  ? "Rolls"
-                  : "Pallets",
+                header: grn.lines.some((l) => rolls.has(l.poLineId)) ? "Rolls" : "Pallets",
                 numeric: true,
                 cell: (l) => (l.palletIds.length > 0 ? formatInteger(l.palletIds.length) : "—"),
               },
