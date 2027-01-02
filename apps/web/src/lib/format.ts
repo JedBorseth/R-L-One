@@ -399,9 +399,12 @@ export const label = (value: string | null | undefined) => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-/** A text value, or a dash when empty. */
+/**
+ * A text value, or a dash when empty. Names brought over from the old system can have spaces that
+ * never wrap, which would hold a phone's column as wide as the whole name.
+ */
 export const text = (value: string | null | undefined) =>
-  value == null || value.trim() === "" ? dash : value;
+  value == null || value.trim() === "" ? dash : value.replaceAll("\u00a0", " ");
 
 /** A whole address on one line: "1 ZZ Road, Testville, ON P7B 1A1", plus the country unless Canada. */
 export const formatAddressLine = (a: {

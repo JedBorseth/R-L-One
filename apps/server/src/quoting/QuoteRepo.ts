@@ -118,7 +118,13 @@ import {
 import { seesContacts } from "../shared/Contacts.ts";
 import { ItemNumbers, References, Sequences } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
-import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
+import {
+  blankLast,
+  keysetPage,
+  type ListPageOf,
+  type SortKey,
+  wordKeys,
+} from "../shared/Paging.ts";
 import { accountRepEmail } from "../shared/reps.ts";
 import { decodeJsonPriceHistory, lastPricedOf, priceHistoryJson } from "../specs/priceHistory.ts";
 import { ApprovalNotices } from "./ApprovalNotices.ts";
@@ -620,8 +626,18 @@ const MIN_BREAK_JOIN = `
   ) mb ON true`;
 const minBreakOf = (row: PageRow) => breaksByQuantity(row.breaks)[0];
 
-/** Below any margin on file: a quote with no price yet, which shows none. */
-const NO_MARGIN = -1_000_000;
+/** Whether the row shows a margin: a quote with no price yet, or no cost, shows none. */
+const HAS_MARGIN = "(mb.unit_price > 0 AND NOT q.cost_missing)";
+const marginOf = (row: PageRow) => {
+  const min = minBreakOf(row);
+  return min && min.unitPrice > 0 && !row.costMissing ? min.marginPct : null;
+};
+const winRatingOf = (row: PageRow) =>
+  row.status === "draft" || row.status === "sent" ? row.winRatingPct : null;
+const unpricedLast: SortKey<PageRow> = blankLast(
+  "coalesce(mb.unit_price, 0) = 0",
+  (r) => (minBreakOf(r)?.unitPrice ?? 0) === 0,
+);
 
 /**
  * How `page` orders each sort; the quote number makes every quote unique. `mb` is
@@ -631,15 +647,11 @@ const quoteNoKey: SortKey<PageRow> = { sql: "q.quote_no", type: "int", value: (r
 const quoteSortKeys: Record<QuoteSort, ReadonlyArray<SortKey<PageRow>>> = {
   // In the order they were raised, whichever customer's letters they start with.
   reference: [quoteNoKey],
-  // Quotes with no customer come after the ones with one.
-  customer: [
-    { sql: "(q.customer_code IS NULL)", type: "boolean", value: (r) => r.customerCode === null },
-    { sql: "coalesce(c.name, '')", type: "text", value: (r) => r.customerName ?? "" },
-    quoteNoKey,
-  ],
-  title: [{ sql: "q.title", type: "text", value: (r) => r.title }, quoteNoKey],
+  customer: [...wordKeys<PageRow>("coalesce(c.name, '')", (r) => r.customerName ?? ""), quoteNoKey],
+  title: [...wordKeys<PageRow>("q.title", (r) => r.title), quoteNoKey],
   quoteType: [{ sql: "q.quote_type", type: "text", value: (r) => r.quoteType }, quoteNoKey],
   minQty: [
+    blankLast("mb.quantity IS NULL", (r) => minBreakOf(r) === undefined),
     {
       sql: "coalesce(mb.quantity, 0)",
       type: "numeric",
@@ -648,6 +660,7 @@ const quoteSortKeys: Record<QuoteSort, ReadonlyArray<SortKey<PageRow>>> = {
     quoteNoKey,
   ],
   unitPrice: [
+    unpricedLast,
     {
       sql: "coalesce(mb.unit_price, 0)",
       type: "numeric",
@@ -656,27 +669,26 @@ const quoteSortKeys: Record<QuoteSort, ReadonlyArray<SortKey<PageRow>>> = {
     quoteNoKey,
   ],
   margin: [
+    blankLast(`NOT coalesce(${HAS_MARGIN}, false)`, (r) => marginOf(r) === null),
     {
-      sql: `CASE WHEN mb.unit_price > 0 AND NOT q.cost_missing THEN mb.margin_pct ELSE ${NO_MARGIN} END`,
+      sql: `CASE WHEN ${HAS_MARGIN} THEN mb.margin_pct ELSE 0 END`,
       type: "numeric",
-      value: (r) => {
-        const min = minBreakOf(r);
-        return min && min.unitPrice > 0 && !r.costMissing ? min.marginPct : NO_MARGIN;
-      },
+      value: (r) => marginOf(r) ?? 0,
     },
     quoteNoKey,
   ],
   total: [
+    unpricedLast,
     { sql: "coalesce(mb.total, 0)", type: "numeric", value: (r) => minBreakOf(r)?.total ?? 0 },
     quoteNoKey,
   ],
   // Only an open quote shows one.
   winRating: [
-    {
-      sql: "CASE WHEN q.status IN ('draft', 'sent') THEN coalesce(q.win_rating_pct, -1) ELSE -1 END",
-      type: "int",
-      value: (r) => (r.status === "draft" || r.status === "sent" ? (r.winRatingPct ?? -1) : -1),
-    },
+    blankLast(
+      "q.status NOT IN ('draft', 'sent') OR q.win_rating_pct IS NULL",
+      (r) => winRatingOf(r) === null,
+    ),
+    { sql: "coalesce(q.win_rating_pct, 0)", type: "int", value: (r) => r.winRatingPct ?? 0 },
     quoteNoKey,
   ],
   status: [{ sql: "q.status", type: "text", value: (r) => r.status }, quoteNoKey],
@@ -690,11 +702,10 @@ const quoteSortKeys: Record<QuoteSort, ReadonlyArray<SortKey<PageRow>>> = {
   ],
   quoteDate: [{ sql: "q.quote_date", type: "date", value: (r) => r.quoteDate }, quoteNoKey],
   author: [
-    {
-      sql: "coalesce(cu.name, q.created_by, '')",
-      type: "text",
-      value: (r) => r.createdByName ?? r.createdBy ?? "",
-    },
+    ...wordKeys<PageRow>(
+      "coalesce(cu.name, q.created_by, '')",
+      (r) => r.createdByName ?? r.createdBy ?? "",
+    ),
     quoteNoKey,
   ],
 };

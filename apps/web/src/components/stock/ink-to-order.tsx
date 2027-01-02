@@ -624,7 +624,7 @@ function SupplierInks({
               <div className="grid gap-1.5">
                 <Label htmlFor={`${id}-add`}>Add an ink</Label>
                 <Select value="" onValueChange={(v) => setAdded((prev) => [...prev, Number(v)])}>
-                  <SelectTrigger id={`${id}-add`} className="h-8 w-56">
+                  <SelectTrigger id={`${id}-add`} data-adds="" className="h-8 w-56">
                     <SelectValue placeholder="Top up with another ink" />
                   </SelectTrigger>
                   <SelectContent>

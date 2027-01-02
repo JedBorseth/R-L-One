@@ -10,7 +10,7 @@ import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { QueryView } from "@/components/query-view";
 import { type ReportColumn, ReportTable } from "@/components/report/report";
 import { printTable, type ReportPrint } from "@/components/report/report-print";
-import { materialFlag, orderText, scheduleColumns } from "@/components/trips/schedule";
+import { materialFlag, orderText, scheduleColumns, whereText } from "@/components/trips/schedule";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -93,6 +93,7 @@ const printColumns: ReadonlyArray<ReportColumn<ScheduleRow>> = [
   { header: "Zone", value: (r) => r.zoneCode ?? "" },
   { header: "Quantity", value: (r) => r.quantity, format: qty, numeric: true, total: "sum" },
   { header: "Pallets", value: (r) => r.pallets, numeric: true, total: "sum" },
+  { header: "Where", value: whereText },
   {
     header: "Flags",
     value: (r) =>
@@ -196,10 +197,17 @@ function Days({ days }: { readonly days: ReadonlyArray<ScheduleDay> }) {
     ...scheduleColumns(null, comments)
       .filter((c) => SHOWN.has(c.header))
       .map(
+        // All but the description and the customer's PO stay: where they don't fit, the list scrolls
+        // in its box.
         ({ value, cell, lines: _, total, priority, ...column }): ReportColumn<Line> => ({
           ...column,
-          // How staff find a delivery here: it stays, as the description does.
-          ...(priority === undefined || column.header === "Customer PO" ? {} : { priority }),
+          ...(column.header === "Description"
+            ? { priority: 2 }
+            : column.header === "Customer PO"
+              ? { priority: 1 }
+              : priority === undefined
+                ? {}
+                : { priority: "phone" }),
           value: (l) => value(l.row),
           ...(cell ? { cell: (l: Line) => cell(l.row) } : {}),
           ...(total === "sum" ? { total } : {}),

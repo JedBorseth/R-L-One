@@ -219,8 +219,14 @@ const keepHeadings = (pinned: HTMLElement, scroller: HTMLElement) => {
     clone.style.width = `${real.getBoundingClientRect().width}px`;
     clone.appendChild(head.cloneNode(true));
     const widths = document.createElement("colgroup");
+    // A column left out to fit (`fit.ts`) has no place among the others. Hidden, not taken away:
+    // a press finds its heading by its place.
+    const copied = clone.querySelectorAll<HTMLElement>("th");
+    for (const [i, cell] of [...head.querySelectorAll("th")].entries()) {
+      if (getComputedStyle(cell).display === "none")
+        copied[i]?.style.setProperty("display", "none");
+    }
     for (const cell of head.rows[head.rows.length - 1]?.cells ?? []) {
-      // A column a report leaves out on screen (but prints) has no place among the others.
       if (getComputedStyle(cell).display === "none") continue;
       const col = document.createElement("col");
       col.style.width = `${cell.getBoundingClientRect().width}px`;
@@ -232,7 +238,7 @@ const keepHeadings = (pinned: HTMLElement, scroller: HTMLElement) => {
       if (el.matches("a, button, input")) el.tabIndex = -1;
     }
     // Headings on two lines in the list are on two in the copy.
-    for (const name of ["data-fit-tight", "data-fit-asides"]) {
+    for (const name of ["data-fit-tight", "data-fit-plain", "data-fit-asides"]) {
       const is = scroller.getAttribute(name);
       if (is === null) copy.removeAttribute(name);
       else copy.setAttribute(name, is);

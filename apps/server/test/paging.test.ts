@@ -174,10 +174,10 @@ layer(TestLive)("paged lists", (it) => {
           ...(after ? { after } : {}),
         }),
       );
-      const sorted = yield* sql<{ name: string }>`
-        SELECT name FROM customers WHERE name LIKE ${`${tag}%`} ORDER BY name
-      `;
-      expect(byName.rows.map((c) => c.name)).toEqual(sorted.map((r) => r.name));
+      // Capitals or not, the same letter sorts together.
+      expect(byName.rows.map((c) => c.name)).toEqual(
+        ["alpha", "Bravo", "Charlie", "Delta", "Echo"].map((name) => `${tag} ${name}`),
+      );
       expect(byName.sizes).toEqual([2, 2, 1]);
 
       const byNewest = yield* allPages((after) =>
@@ -264,42 +264,46 @@ layer(TestLive)("paged lists", (it) => {
     }),
   );
 
-  it.effect("finds customers by street and city, and sorts them by city, blanks last", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const client = yield* RpcTest.makeClient(CustomerRpcs);
-      const tag = zz("N");
-      const place = (city: string, street: string, region: string) =>
-        Effect.gen(function* () {
-          const code = yield* fixtures.customer(zz("C"), { name: `${tag} Co` });
-          yield* sql`
+  it.effect(
+    "finds customers by street and city, and sorts them by city, blanks last both ways",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const client = yield* RpcTest.makeClient(CustomerRpcs);
+        const tag = zz("N");
+        const place = (city: string, street: string, region: string) =>
+          Effect.gen(function* () {
+            const code = yield* fixtures.customer(zz("C"), { name: `${tag} Co` });
+            yield* sql`
             UPDATE customers SET city = ${city}, region = ${region},
                                  address_lines = ${street === "" ? [] : [street]}
             WHERE code = ${code}
           `;
-          return code;
-        });
-      const nowhere = yield* place("", "", "");
-      const zedton = yield* place("ZZ Zedton", `7 ${tag}x Road`, "AB");
-      const alphaville = yield* place(`ZZ Alphaville ${tag}y`, "9 ZZ Street", "ON");
+            return code;
+          });
+        const nowhere = yield* place("", "", "");
+        const zedton = yield* place("ZZ Zedton", `7 ${tag}x Road`, "AB");
+        const alphaville = yield* place(`ZZ Alphaville ${tag}y`, "9 ZZ Street", "ON");
 
-      const byCity = yield* allPages((after) =>
-        client.pageCustomers({
-          search: tag,
-          limit: 1,
-          sort: { by: "city", desc: false },
-          ...(after ? { after } : {}),
-        }),
-      );
-      expect(byCity.rows.map((c) => c.code)).toEqual([alphaville, zedton, nowhere]);
+        const byCity = (desc: boolean) =>
+          allPages((after) =>
+            client.pageCustomers({
+              search: tag,
+              limit: 1,
+              sort: { by: "city", desc },
+              ...(after ? { after } : {}),
+            }),
+          ).pipe(Effect.map(({ rows }) => rows.map((c) => c.code)));
+        expect(yield* byCity(false)).toEqual([alphaville, zedton, nowhere]);
+        expect(yield* byCity(true)).toEqual([zedton, alphaville, nowhere]);
 
-      const found = (search: string) =>
-        client.pageCustomers({ search }).pipe(Effect.map((page) => page.rows.map((c) => c.code)));
-      expect(yield* found(`${tag}x road`)).toEqual([zedton]);
-      expect(yield* found(`alphaville ${tag}y`)).toEqual([alphaville]);
-      // Typed as it is read: street, city and province.
-      expect(yield* found(`${tag}x road zz zedton ab`)).toEqual([zedton]);
-    }),
+        const found = (search: string) =>
+          client.pageCustomers({ search }).pipe(Effect.map((page) => page.rows.map((c) => c.code)));
+        expect(yield* found(`${tag}x road`)).toEqual([zedton]);
+        expect(yield* found(`alphaville ${tag}y`)).toEqual([alphaville]);
+        // Typed as it is read: street, city and province.
+        expect(yield* found(`${tag}x road zz zedton ab`)).toEqual([zedton]);
+      }),
   );
 
   it.effect("finds orders, items, jobs and purchase orders by the account's name or code", () =>

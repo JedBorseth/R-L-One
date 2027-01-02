@@ -121,12 +121,12 @@ const bookingColumns = bookingHelper.columns([
   bookingHelper.accessor("runHours", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Run" />,
     cell: (info) => hours(info.getValue()),
-    meta: { priority: 3, label: "Run", align: "right" },
+    meta: { priority: "phone", label: "Run", align: "right" },
   }),
   bookingHelper.accessor("downHours", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Down" />,
     cell: (info) => hours(info.getValue()),
-    meta: { priority: 3, label: "Down", align: "right" },
+    meta: { priority: "phone", label: "Down", align: "right" },
   }),
   bookingHelper.accessor(
     (r) =>
@@ -311,12 +311,12 @@ const issueColumns = issueHelper.columns([
   issueHelper.accessor("damagedQty", {
     header: "Damaged",
     cell: (info) => qty(info.getValue()),
-    meta: { priority: 3, label: "Damaged", align: "right" },
+    meta: { priority: "phone", label: "Damaged", align: "right" },
   }),
   issueHelper.accessor("shortQty", {
     header: "Short",
     cell: (info) => qty(info.getValue()),
-    meta: { priority: 3, label: "Short", align: "right" },
+    meta: { priority: "phone", label: "Short", align: "right" },
   }),
   issueHelper.accessor("notes", {
     header: "Notes",
@@ -530,7 +530,7 @@ const receiptColumnsFor = (
               const cost = info.getValue();
               return cost === null ? "—" : formatMoney(cost);
             },
-            meta: { priority: 3, label: "Unit cost", align: "right" },
+            meta: { priority: "phone", label: "Unit cost", align: "right" },
           }),
         ]
       : []),

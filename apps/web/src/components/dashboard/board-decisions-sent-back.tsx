@@ -100,7 +100,7 @@ const columns = helper.columns([
         )}
       </span>
     ),
-    meta: { label: "Board needed by", priority: 3 },
+    meta: { label: "Board needed by", priority: "phone" },
   }),
   helper.display({
     id: "actions",

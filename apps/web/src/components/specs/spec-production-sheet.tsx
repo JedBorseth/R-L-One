@@ -258,7 +258,7 @@ function StockSheetPicker({
           if (o?.layout) onPick(o.layout);
         }}
       >
-        <SelectTrigger id="production-stock-sheet" className="h-8 w-full">
+        <SelectTrigger id="production-stock-sheet" data-adds="" className="h-8 w-full">
           <SelectValue
             placeholder={options.length === 0 ? "No stock sheet fits" : "Choose a stock sheet"}
           />

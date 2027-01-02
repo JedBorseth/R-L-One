@@ -470,7 +470,7 @@ export function CustomerPicker({
         align="start"
         {...(onClosed ? { onCloseAutoFocus: onClosed } : {})}
       >
-        <Command>
+        <Command picked={selected && `${selected.code} ${selected.name}`}>
           <CommandInput
             placeholder="Search customer name or code…"
             value={search}
@@ -485,7 +485,7 @@ export function CustomerPicker({
                 <CommandItem
                   value={`__none ${noneLabel}`}
                   onSelect={() => {
-                    onChange(null);
+                    if (value !== null) onChange(null);
                     setOpen(false);
                   }}
                 >
@@ -500,7 +500,7 @@ export function CustomerPicker({
                   key={c.code}
                   value={`${c.code} ${c.name}`}
                   onSelect={() => {
-                    onChange(c.code);
+                    if (c.code !== value) onChange(c.code);
                     setOpen(false);
                   }}
                 >

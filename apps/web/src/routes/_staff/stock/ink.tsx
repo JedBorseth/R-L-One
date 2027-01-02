@@ -97,7 +97,7 @@ function InkPage() {
       cell: (i) => (i.inkType === "stock" && i.minStock > 0 ? qty(i.minStock, i.unitCode) : "—"),
       numeric: true,
       sort: (i) => (i.inkType === "stock" ? i.minStock : null),
-      priority: 1,
+      priority: "phone",
     },
     {
       header: "Used (90 days)",
@@ -122,7 +122,7 @@ function InkPage() {
                 : `${formatMoney(i.price)} ${unitPer(i.priceUnitCode ?? i.unitCode)}`,
             numeric: true,
             sort: (i: Ink) => i.price,
-            priority: 2 as const,
+            priority: "phone" as const,
           },
         ]
       : []),

@@ -76,7 +76,7 @@ import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { OUTSTANDING_VALUE } from "../shared/LineValue.ts";
 import { ADDRESS_COUNTRY, LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
-import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
+import { keysetPage, type ListPageOf, type SortKey, wordKeys } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -557,9 +557,9 @@ const orderSortKeys: Record<
 > = {
   orderDate: [{ sql: "so.order_date", type: "date", value: (o) => o.orderDate }, orderNoKey],
   orderNo: [orderNoKey],
-  customer: [{ sql: "so.customer_name", type: "text", value: (o) => o.customerName }, orderNoKey],
+  customer: [...wordKeys<SalesOrderSummary>("so.customer_name", (o) => o.customerName), orderNoKey],
   customerPo: [
-    { sql: "coalesce(so.customer_po, '')", type: "text", value: (o) => o.customerPo },
+    ...wordKeys<SalesOrderSummary>("coalesce(so.customer_po, '')", (o) => o.customerPo),
     orderNoKey,
   ],
 };
