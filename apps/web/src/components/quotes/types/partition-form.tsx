@@ -36,6 +36,7 @@ import {
 } from "@rl-one/domain/quoting";
 import { type ReactNode, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { fillsBox } from "@/lib/fills-box";
 import { formatMoney } from "@/lib/format";
 import { BoardPicker } from "../board-picker.tsx";
 import {
@@ -755,6 +756,7 @@ export function PartitionForm({
                       variant="link"
                       size="xs"
                       className="h-auto p-0 text-[11px]"
+                      {...fillsBox}
                       onClick={() => set({ sheet: { ...I.sheet, sets: 0 } })}
                     >
                       Use the worked-out number

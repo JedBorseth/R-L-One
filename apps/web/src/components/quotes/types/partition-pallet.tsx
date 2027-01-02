@@ -9,6 +9,7 @@ import {
 } from "@rl-one/domain/quoting";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
+import { fillsBox } from "@/lib/fills-box";
 import { FieldGrid, NumberInput, QuoteForm, QuoteSection, SelectInput } from "../fields.tsx";
 import { bundlesText, PalletAnswer, PalletLayerView } from "./boxes/pallet-card.tsx";
 import type { QuoteFormProps } from "./form-types.ts";
@@ -93,6 +94,7 @@ export function PartitionShipping({
                   variant="link"
                   size="xs"
                   className="h-auto p-0 text-[11px]"
+                  {...fillsBox}
                   onClick={() => setPallet({ perPallet: 0 })}
                 >
                   Use the worked-out {worked > 0 ? intText(worked) : "quantity"}

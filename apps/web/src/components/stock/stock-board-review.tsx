@@ -40,6 +40,7 @@ import {
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
+import { fillsBox } from "@/lib/fills-box";
 import { formatDate, formatMoneyIn, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { purchasingKey } from "@/rpc/purchasing";
@@ -552,6 +553,7 @@ function SettingsForm({
               type="button"
               variant="outline"
               size="sm"
+              {...fillsBox}
               onClick={() => {
                 setMin(String(line.suggestedMinStock));
                 setReorder(String(line.suggestedReorderLevel));
