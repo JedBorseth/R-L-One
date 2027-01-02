@@ -37,7 +37,7 @@ const ContactForm = Schema.Struct({
   getsAcknowledgements: Schema.Boolean,
   getsPickupNotices: Schema.Boolean,
 });
-const { Text, Area, Tick } = boxesFor<typeof ContactForm.Type>();
+const { Text, Area, Tick } = boxesFor<typeof ContactForm.Type>({ autoComplete: "off" });
 
 const decodeCreate = Schema.decodeUnknownSync(CreateContactInput);
 const decodeUpdate = Schema.decodeUnknownSync(UpdateContactInput);
@@ -126,21 +126,15 @@ function ContactFields({
       save={contact ? "Save" : "Add contact"}
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <Text name="forename" label="First name" autoFocus autoComplete="off" />
-        <Text name="surname" label="Last name" autoComplete="off" />
-        <Text name="salutation" label="Salutation" autoComplete="off" placeholder="Mr, Ms…" />
-        <Text name="jobTitle" label="Job title" autoComplete="off" />
-        <Text name="position" label="Position" autoComplete="off" />
-        <Text name="phone" label="Phone" type="tel" autoComplete="off" />
-        <Text name="mobile" label="Mobile" type="tel" autoComplete="off" />
-        <Text name="fax" label="Fax" type="tel" autoComplete="off" />
-        <Text
-          name="email"
-          label="Email"
-          type="email"
-          autoComplete="off"
-          className="sm:col-span-2"
-        />
+        <Text name="forename" label="First name" autoFocus />
+        <Text name="surname" label="Last name" />
+        <Text name="salutation" label="Salutation" placeholder="Mr, Ms…" />
+        <Text name="jobTitle" label="Job title" />
+        <Text name="position" label="Position" />
+        <Text name="phone" label="Phone" type="tel" />
+        <Text name="mobile" label="Mobile" type="tel" />
+        <Text name="fax" label="Fax" type="tel" />
+        <Text name="email" label="Email" type="email" className="sm:col-span-2" />
         <Area name="notes" label="Notes" rows={2} className="sm:col-span-2" />
         <fieldset className="grid gap-2 sm:col-span-2">
           <legend className="mb-2 text-sm font-medium">Emails to offer this contact for</legend>

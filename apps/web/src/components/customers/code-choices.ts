@@ -7,34 +7,45 @@ import {
   taxPlaceOf,
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
 import { accountCodesAtom, currencyChoicesAtom, taxCodeChoicesAtom } from "@/rpc/customers";
 import { provinceTaxCodesAtom } from "@/rpc/setup";
+
+/** A code select's value for "none". */
+export const NO_CODE = "__none";
 
 export interface CodeOption {
   readonly value: string;
   readonly label: string;
 }
 
-/** "GST5 · GST 5%" for each code, plus `keep` when it is no longer in the table. */
-const optionsOf = (codes: ReadonlyArray<ReferenceCode>, keep: string | null): Array<CodeOption> => [
-  ...codes.map((c) => ({
-    value: c.code,
-    label: c.description ? `${c.code} · ${c.description}` : c.code,
+/** A choice for each code, plus `keep` when it is no longer in the table. */
+const optionsOf = (
+  codes: ReadonlyArray<ReferenceCode>,
+  keep: string | null,
+  labelOf = (code: string, description: string) => `${code} · ${description}`,
+): Array<CodeOption> => [
+  ...codes.map(({ code, description }) => ({
+    value: code,
+    label: description ? labelOf(code, description) : code,
   })),
   ...(keep && !codes.some((c) => c.code === keep) ? [{ value: keep, label: keep }] : []),
 ];
+
+/** The same, "Jo Bloggs (JB)", for codes people know by their names. */
+export const namedOptions = (codes: ReadonlyArray<ReferenceCode>, keep: string | null = null) =>
+  optionsOf(codes, keep, (code, description) => `${description} (${code})`);
+
+/** What a list holds; nothing until it has come. */
+export const useListed = <A>(
+  atom: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<A>, unknown>>,
+): ReadonlyArray<A> => AsyncResult.getOrElse(useAtomValue(atom), () => []);
 
 /** The choices in a table of codes: none until it loads. */
 export const useCodeOptions = (
   codes: typeof taxCodeChoicesAtom | ReturnType<typeof accountCodesAtom>,
   keep: string | null = null,
-): Array<CodeOption> => {
-  const result = useAtomValue(codes);
-  return optionsOf(AsyncResult.isSuccess(result) ? result.value : [], keep);
-};
-
-/** A code select's value for "none". */
-export const NO_CODE = "__none";
+) => optionsOf(useListed<ReferenceCode>(codes), keep);
 
 /**
  * The choices for a code an account or delivery address may carry or leave empty: `none`
@@ -46,10 +57,7 @@ export const useAccountCodeOptions = (
   keep: string | null,
   none: string,
 ) => {
-  const codes = optionsOf(
-    AsyncResult.getOrElse(useAtomValue(accountCodesAtom(kind)), () => []),
-    keep,
-  );
+  const codes = useCodeOptions(accountCodesAtom(kind), keep);
   return { options: [{ value: NO_CODE, label: none }, ...codes], offered: codes.length > 0 };
 };
 
@@ -57,13 +65,10 @@ export const useAccountCodeOptions = (
  * The tax codes set up under Setup > Codes, for a customer or delivery address. `loaded` is
  * false until they arrive, so a form can tell "none set up" from "still loading".
  */
-export const useTaxCodeOptions = (keep: string | null = null) => {
-  const result = useAtomValue(taxCodeChoicesAtom);
-  return {
-    options: optionsOf(AsyncResult.isSuccess(result) ? result.value : [], keep),
-    loaded: AsyncResult.isSuccess(result),
-  };
-};
+export const useTaxCodeOptions = (keep: string | null = null) => ({
+  options: useCodeOptions(taxCodeChoicesAtom, keep),
+  loaded: AsyncResult.isSuccess(useAtomValue(taxCodeChoicesAtom)),
+});
 
 /**
  * The tax code field's hint: what the chosen code is, or, before one is chosen, that an
@@ -82,6 +87,12 @@ export const COUNTRY_OPTIONS: ReadonlyArray<CodeOption> = [
   { value: "US", label: "United States (US)" },
 ];
 
+/** Those, and the country an address is already in when it is neither. */
+export const countriesWith = (country: string | undefined): ReadonlyArray<CodeOption> =>
+  country === undefined || COUNTRY_OPTIONS.some((o) => o.value === country)
+    ? COUNTRY_OPTIONS
+    : [...COUNTRY_OPTIONS, { value: country, label: country }];
+
 /** The tax code Setup > Tax by province has for where a customer is. */
 export interface TaxSuggestion {
   readonly place: TaxPlaceKey;
@@ -95,7 +106,7 @@ export interface TaxSuggestion {
  * known, or has no code there that can still be picked from `options`.
  */
 export const useTaxSuggestion = (options: ReadonlyArray<CodeOption>) => {
-  const table = AsyncResult.getOrElse(useAtomValue(provinceTaxCodesAtom), () => []);
+  const table = useListed(provinceTaxCodesAtom);
   return (address: TaxPlace): TaxSuggestion | null => {
     const place = taxPlaceOf(address);
     const code = table.find((row) => row.place === place)?.taxCode;

@@ -26,7 +26,7 @@ export function TaxNote({
   className,
 }: {
   readonly children: ReactNode;
-  readonly className?: string;
+  readonly className?: string | undefined;
 }) {
   return (
     <div
@@ -57,7 +57,7 @@ export function AddressTaxNote({
 }: {
   readonly customerCode: CustomerCode;
   readonly address: TaxPlace & { readonly taxCode: string | null };
-  readonly className?: string;
+  readonly className?: string | undefined;
 }) {
   const result = useAtomValue(customerAtom(customerCode));
   const { options } = useTaxCodeOptions();
@@ -73,7 +73,7 @@ export function AddressTaxNote({
         customerCode={customerCode}
         address={address}
         on="customer"
-        {...(className === undefined ? {} : { className })}
+        className={className}
       />
     );
   }
@@ -90,7 +90,7 @@ export function AddressTaxNote({
     );
   }
   return (
-    <TaxNote {...(className === undefined ? {} : { className })}>
+    <TaxNote className={className}>
       <p>
         Setup has no tax code for {provinceLabel(address)}, and the customer is billed in{" "}
         {provinceLabel(customer)}.{" "}
@@ -192,7 +192,7 @@ export function TaxProblemNote({
   /** Null: the account's own address. */
   readonly address: (TaxPlace & { readonly taxCode: string | null }) | null;
   readonly on: "customer" | "order" | "invoice";
-  readonly className?: string;
+  readonly className?: string | undefined;
 }) {
   const found = useShipToTax(customerCode, address);
   const { options } = useTaxCodeOptions();
@@ -200,7 +200,7 @@ export function TaxProblemNote({
   const { taxCode, placeTaxCode, problem } = found.tax;
   if (problem === null || problem === "no_pst") return null;
   return (
-    <TaxNote {...(className === undefined ? {} : { className })}>
+    <TaxNote className={className}>
       <p>
         {taxProblemText({ problem, taxCode, placeTaxCode, place: found.place }, options)}{" "}
         {problem === "wrong_tax" &&

@@ -24,10 +24,10 @@ import {
   taxProblemOptions,
 } from "@/components/customers/customer-meta";
 import { NewCustomerButton } from "@/components/customers/new-customer-dialog";
+import { titled } from "@/components/customers/record-table";
 import { RepLabel, useRepNames } from "@/components/customers/rep-label";
 import {
   DataTable,
-  DataTableColumnHeader,
   type DataTableInstance,
   DataTableSkeleton,
   DataTableToolbar,
@@ -99,7 +99,10 @@ function CustomersPage() {
       />
       {/* Lists render in the browser only: the server has no /rpc origin to call. */}
       <ClientOnly fallback={<CustomersLoading />}>
-        <CustomersContent />
+        <PageFigures page="/customers">
+          <CustomerStats />
+        </PageFigures>
+        <CustomerTable />
       </ClientOnly>
     </Page>
   );
@@ -131,21 +134,6 @@ function StatsLoading() {
   );
 }
 
-function CustomersContent() {
-  return (
-    <>
-      <PageFigures page="/customers">
-        <CustomerStats />
-      </PageFigures>
-      <CustomerTable />
-    </>
-  );
-}
-
-/* -------------------------------------------------------------------------------------------- */
-/* Headline numbers                                                                             */
-/* -------------------------------------------------------------------------------------------- */
-
 function CustomerStats() {
   const result = useAtomValue(customerListSummaryAtom);
   const summary = AsyncResult.isSuccess(result) ? result.value : undefined;
@@ -153,40 +141,35 @@ function CustomerStats() {
     return AsyncResult.isFailure(result) ? null : <StatsLoading />;
   }
   const series = summary.newByMonth.map((m) => m.count);
-  const stats = {
-    ...summary,
-    series,
-    thisMonth: series.at(-1) ?? 0,
-    // As many days of last month as this one has had.
-    lastMonth: summary.newLastMonthToDate ?? 0,
-  };
-  const diff = stats.thisMonth - stats.lastMonth;
+  const thisMonth = series.at(-1) ?? 0;
+  // As many days of last month as this one has had.
+  const diff = thisMonth - (summary.newLastMonthToDate ?? 0);
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard
         label="Active accounts"
         icon={UsersIcon}
-        value={formatInteger(stats.active)}
+        value={formatInteger(summary.active)}
         footer={
           <span>
-            {stats.inactive > 0 ? `${formatInteger(stats.inactive)} inactive` : "None inactive"}
+            {summary.inactive > 0 ? `${formatInteger(summary.inactive)} inactive` : "None inactive"}
           </span>
         }
       />
       <StatCard
         label="Prospects"
         icon={SparklesIcon}
-        value={formatInteger(stats.prospects)}
+        value={formatInteger(summary.prospects)}
         footer={<span>Not trading yet</span>}
       />
       <StatCard
         label="Credit attention"
         icon={CircleAlertIcon}
-        value={formatInteger(stats.attention)}
+        value={formatInteger(summary.attention)}
         footer={
           <span>
-            {stats.onStop > 0
-              ? `${formatInteger(stats.onStop)} on stop · rest over limit or refer`
+            {summary.onStop > 0
+              ? `${formatInteger(summary.onStop)} on stop · rest over limit or refer`
               : "On stop, over limit or refer"}
           </span>
         }
@@ -194,21 +177,17 @@ function CustomerStats() {
       <StatCard
         label="New this month"
         icon={UserPlusIcon}
-        value={formatInteger(stats.thisMonth)}
+        value={formatInteger(thisMonth)}
         delta={{
           value: `${diff >= 0 ? "+" : "−"}${Math.abs(diff)}`,
           trend: diff > 0 ? "up" : diff < 0 ? "down" : "flat",
         }}
         deltaLabel="vs same days last month"
-        chart={<Sparkline values={stats.series} ariaLabel="New accounts per month, last 12" />}
+        chart={<Sparkline values={series} ariaLabel="New accounts per month, last 12" />}
       />
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------------------------- */
-/* The list                                                                                     */
-/* -------------------------------------------------------------------------------------------- */
 
 const columnHelper = createDataTableColumns<CustomerSummary>();
 
@@ -237,6 +216,15 @@ function useAnalysisOptions(kind: AnalysisFilter): ReadonlyArray<FacetOption> {
   );
 }
 
+/** A column that is only its filter. */
+const filterOnly = (label: string, options: ReadonlyArray<FacetOption>) =>
+  ({
+    header: label,
+    filterFn: "oneOf",
+    meta: { label, facet: { options } },
+    enableHiding: false,
+  }) as const;
+
 /**
  * The list's columns; the rep and analysis filters offer the codes in their code tables. On a
  * narrow screen Type is left out first and Address never is (`priority`).
@@ -247,13 +235,12 @@ const makeColumns = (
 ) =>
   columnHelper.columns([
     columnHelper.accessor("code", {
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
+      ...titled("Code"),
       cell: (info) => <Code>{info.getValue()}</Code>,
-      meta: { label: "Code" },
       enableHiding: false,
     }),
     columnHelper.accessor("name", {
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
+      ...titled("Name"),
       cell: (info) => {
         const row = info.row.original;
         return (
@@ -280,18 +267,18 @@ const makeColumns = (
           </div>
         );
       },
-      meta: { label: "Name" },
       enableHiding: false,
     }),
     columnHelper.accessor("accountType", {
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
+      ...titled("Type", { priority: 3, facet: { options: accountTypeOptions } }),
       cell: (info) => <AccountTypeBadge type={info.getValue()} />,
       filterFn: "oneOf",
-      meta: { priority: 3, label: "Type", facet: { options: accountTypeOptions } },
     }),
     columnHelper.accessor((row) => row.pipelineStage ?? "", {
       id: "stage",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Stage" />,
+      ...titled("Stage", {
+        facet: { options: [...pipelineStageOptions, { value: "", label: "No stage" }] },
+      }),
       cell: (info) => {
         const stage = info.getValue();
         return stage ? (
@@ -301,34 +288,27 @@ const makeColumns = (
         );
       },
       filterFn: "oneOf",
-      meta: {
-        label: "Stage",
-        facet: { options: [...pipelineStageOptions, { value: "", label: "No stage" }] },
-      },
     }),
     columnHelper.accessor((row) => row.repCode ?? "", {
       id: "rep",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Rep" />,
+      ...titled("Rep", { facet: { options: reps } }),
       cell: (info) => <RepLabel code={info.getValue() || null} />,
       filterFn: "oneOf",
-      meta: { label: "Rep", facet: { options: reps } },
     }),
     columnHelper.accessor((row) => row.lastContactOn ?? "", {
       id: "lastContact",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Last contact" />,
+      ...titled("Last contact", { priority: 2 }),
       cell: (info) => <DateOrDash on={info.getValue()} />,
-      meta: { priority: 2, label: "Last contact" },
     }),
     columnHelper.accessor((row) => row.nextFollowUpOn ?? "", {
       id: "nextFollowUp",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Next follow-up" />,
+      ...titled("Next follow-up", { priority: "phone" }),
       cell: (info) => <DateOrDash on={info.getValue()} due />,
-      meta: { priority: "phone", label: "Next follow-up" },
     }),
     // Hidden to start with, one tick away under View, and all in the CSV.
     columnHelper.accessor((row) => row.taxCode ?? "", {
       id: "taxCode",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Tax code" />,
+      ...titled("Tax code", { priority: 2 }),
       cell: (info) => {
         const { taxProblem } = info.row.original;
         const problem = taxProblem !== "no_pst" && taxProblem !== null;
@@ -341,62 +321,42 @@ const makeColumns = (
           </span>
         );
       },
-      meta: { priority: 2, label: "Tax code" },
     }),
     columnHelper.accessor("currencyCode", {
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Currency" />,
-      meta: { priority: 3, label: "Currency" },
+      ...titled("Currency", { priority: 3 }),
     }),
     columnHelper.accessor("paymentTerms", {
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Terms" />,
+      ...titled("Terms", { priority: 2 }),
       cell: (info) => info.getValue() || <span className="text-muted-foreground">—</span>,
-      meta: { priority: 2, label: "Terms" },
     }),
     columnHelper.accessor("creditLimit", {
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Credit limit" />,
+      ...titled("Credit limit", { priority: 2 }),
       cell: (info) =>
         info.getValue() > 0 ? (
           <span className="tabular">{formatMoney(info.getValue())}</span>
         ) : (
           <span className="text-muted-foreground">—</span>
         ),
-      meta: { priority: 2, label: "Credit limit" },
     }),
-    // Never shown: it gives the toolbar its filter for tax codes accounting should look at.
+    // Never shown: each gives the toolbar a filter.
     columnHelper.accessor((row) => row.taxProblem ?? "", {
       id: "taxProblem",
-      header: "Tax to check",
-      filterFn: "oneOf",
-      meta: { label: "Tax to check", facet: { options: taxProblemOptions } },
-      enableHiding: false,
+      ...filterOnly("Tax to check", taxProblemOptions),
     }),
-    // Never shown: it gives the toolbar its Credit filter. An account on stop says so by its name.
-    columnHelper.accessor("creditStatus", {
-      header: "Credit",
-      filterFn: "oneOf",
-      meta: { label: "Credit", facet: { options: creditStatusOptions } },
-      enableHiding: false,
-    }),
-    // Never shown, like Credit: each gives the toolbar one of the analysis filters.
+    // An account on stop says so by its name.
+    columnHelper.accessor("creditStatus", filterOnly("Credit", creditStatusOptions)),
     ...analysisFilters.map(({ id, label, field }) =>
-      columnHelper.accessor((row) => row[field] ?? "", {
-        id,
-        header: label,
-        filterFn: "oneOf",
-        meta: { label, facet: { options: analysis[id] } },
-        enableHiding: false,
-      }),
+      columnHelper.accessor((row) => row[field] ?? "", { id, ...filterOnly(label, analysis[id]) }),
     ),
     columnHelper.accessor("phone", {
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Phone" />,
+      ...titled("Phone", { priority: 2 }),
       cell: (info) => (
         <span className="text-muted-foreground tabular">{info.getValue() || "—"}</span>
       ),
-      meta: { priority: 2, label: "Phone" },
     }),
     // Sorts by city: what says where a customer is.
     columnHelper.accessor("city", {
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Address" />,
+      ...titled("Address", { cellClassName: "w-full max-w-0 min-w-64" }),
       cell: (info) => {
         const row = info.row.original;
         const address = formatAddressLine(row);
@@ -412,22 +372,19 @@ const makeColumns = (
           </span>
         );
       },
-      meta: { label: "Address", cellClassName: "w-full max-w-0 min-w-64" },
     }),
     columnHelper.accessor((row) => (row.inactive ? "inactive" : "active"), {
       id: "status",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
-      cell: (info) => (info.getValue() === "inactive" ? "Inactive" : "Active"),
-      filterFn: "oneOf",
-      meta: {
-        label: "Status",
+      ...titled("Status", {
         facet: {
           options: [
             { value: "active", label: "Active" },
             { value: "inactive", label: "Inactive" },
           ],
         },
-      },
+      }),
+      cell: (info) => (info.getValue() === "inactive" ? "Inactive" : "Active"),
+      filterFn: "oneOf",
     }),
   ]);
 
@@ -448,6 +405,8 @@ function DateOrDash({ on, due = false }: { readonly on: string; readonly due?: b
   );
 }
 
+const accountTabs = { all: "Everyone", customer: "Customers", prospect: "Prospects" };
+
 /** Customers, prospects or both: the Type filter, one press away. */
 function AccountTabs({ table }: { readonly table: DataTableInstance<CustomerSummary> }) {
   const type = table.getColumn("accountType");
@@ -459,19 +418,28 @@ function AccountTabs({ table }: { readonly table: DataTableInstance<CustomerSumm
       onValueChange={(next) => type?.setFilterValue(next === "all" ? undefined : [next])}
     >
       <TabsList className="h-8" aria-label="Which accounts">
-        <TabsTrigger value="all" className="px-3 text-[13px]">
-          Everyone
-        </TabsTrigger>
-        <TabsTrigger value="customer" className="px-3 text-[13px]">
-          Customers
-        </TabsTrigger>
-        <TabsTrigger value="prospect" className="px-3 text-[13px]">
-          Prospects
-        </TabsTrigger>
+        {Object.entries(accountTabs).map(([value, label]) => (
+          <TabsTrigger key={value} value={value} className="px-3 text-[13px]">
+            {label}
+          </TabsTrigger>
+        ))}
       </TabsList>
     </Tabs>
   );
 }
+
+const hiddenColumns = Object.fromEntries(
+  [
+    "status",
+    "creditStatus",
+    "taxCode",
+    "currencyCode",
+    "paymentTerms",
+    "creditLimit",
+    "taxProblem",
+    ...analysisFilters.map(({ id }) => id),
+  ].map((id) => [id, false]),
+);
 
 function CustomerTable() {
   const repNames = useRepNames();
@@ -490,40 +458,26 @@ function CustomerTable() {
       ),
     [repNames, area, classification, market, sector],
   );
-  const initialState = {
-    columnVisibility: {
-      status: false,
-      creditStatus: false,
-      taxCode: false,
-      currencyCode: false,
-      paymentTerms: false,
-      creditLimit: false,
-      taxProblem: false,
-      area: false,
-      classification: false,
-      market: false,
-      sector: false,
-    },
-  };
   const query = useServerListQuery();
   const payload = useMemo((): PagedPayload<"pageCustomers"> => {
     const { accountType, stage, rep, creditStatus, taxProblem, status } = query.filters;
     const { area, classification, market, sector } = query.filters;
     return {
-      ...(query.search ? { search: query.search } : {}),
-      ...(accountType ? { accountTypes: accountType as ReadonlyArray<CustomerAccountType> } : {}),
-      ...(stage ? { pipelineStages: stage as ReadonlyArray<PipelineStage | ""> } : {}),
-      ...(rep ? { repCodes: rep } : {}),
-      ...(creditStatus ? { creditStatuses: creditStatus as ReadonlyArray<CreditStatus> } : {}),
-      ...(taxProblem ? { taxProblems: taxProblem as ReadonlyArray<TaxProblem> } : {}),
-      ...(area ? { areaCodes: area } : {}),
-      ...(classification ? { classificationCodes: classification } : {}),
-      ...(market ? { marketCodes: market } : {}),
-      ...(sector ? { sectorCodes: sector } : {}),
-      ...(status?.length === 1 ? { inactive: status[0] === "inactive" } : {}),
-      ...(query.sort && serverSorts.includes(query.sort.by)
-        ? { sort: query.sort as { by: (typeof customerSorts)[number]; desc: boolean } }
-        : {}),
+      ...(query.search && { search: query.search }),
+      ...(accountType && { accountTypes: accountType as ReadonlyArray<CustomerAccountType> }),
+      ...(stage && { pipelineStages: stage as ReadonlyArray<PipelineStage | ""> }),
+      ...(rep && { repCodes: rep }),
+      ...(creditStatus && { creditStatuses: creditStatus as ReadonlyArray<CreditStatus> }),
+      ...(taxProblem && { taxProblems: taxProblem as ReadonlyArray<TaxProblem> }),
+      ...(area && { areaCodes: area }),
+      ...(classification && { classificationCodes: classification }),
+      ...(market && { marketCodes: market }),
+      ...(sector && { sectorCodes: sector }),
+      ...(status?.length === 1 && { inactive: status[0] === "inactive" }),
+      ...(query.sort &&
+        serverSorts.includes(query.sort.by) && {
+          sort: query.sort as { by: (typeof customerSorts)[number]; desc: boolean },
+        }),
     };
   }, [query]);
   useRememberRecordList("pageCustomers", payload);
@@ -534,7 +488,7 @@ function CustomerTable() {
     data: list.rows,
     columns,
     getRowId: (row) => row.code,
-    initialState,
+    initialState: { columnVisibility: hiddenColumns },
   });
   const filtered = query.search !== undefined || Object.keys(query.filters).length > 0;
 

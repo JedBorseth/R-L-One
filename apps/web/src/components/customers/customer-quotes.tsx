@@ -6,8 +6,8 @@ import { CalculatorIcon, CircleAlertIcon, PlusIcon, PrinterIcon } from "lucide-r
 import { useContext, useMemo, useState } from "react";
 import { AiUncheckedBadge } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Panel } from "@/components/app/page";
-import { RECORD_ROWS, RecordTable } from "@/components/customers/record-table";
-import { DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
+import { RECORD_ROWS, RecordTable, titled } from "@/components/customers/record-table";
+import { useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ItemFlags } from "@/components/item-flags";
 import {
@@ -56,6 +56,23 @@ const startPicked = (quotes: ReadonlyArray<QuoteSummary>) =>
 
 const dash = <span className="text-muted-foreground/50">—</span>;
 
+const cutShort = (text: string, className: string) =>
+  text ? (
+    <span data-whole="" className={cn("block truncate", className)} title={text}>
+      {text}
+    </span>
+  ) : (
+    dash
+  );
+
+/** `held` with `no` in it, or not; the other way round from now when `on` is left out. */
+const withNo = (held: ReadonlySet<number>, no: number, on = !held.has(no)) => {
+  const next = new Set(held);
+  if (on) next.add(no);
+  else next.delete(no);
+  return next;
+};
+
 /** The title, then what the quote worked out (style, size, board), on one line with it. */
 function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
   const { noun } = useContext(OpenPricesContext);
@@ -94,7 +111,7 @@ const columns = columnHelper.columns([
     meta: { label: "Print together", cellClassName: "w-10 pr-0" },
   }),
   columnHelper.accessor("quoteNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Quote" />,
+    ...titled("Quote"),
     cell: (info) => {
       const q = info.row.original;
       return (
@@ -107,63 +124,48 @@ const columns = columnHelper.columns([
         </span>
       );
     },
-    meta: { label: "Quote" },
     sortFn: "basic",
   }),
   columnHelper.accessor("title", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Title" />,
+    ...titled("Title", { cellClassName: "w-full" }),
     cell: (info) => <TitleCell quote={info.row.original} />,
-    meta: { label: "Title", cellClassName: "w-full" },
   }),
   columnHelper.accessor("yourRef", {
     id: "yourRef",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer ref" />,
-    cell: (info) =>
-      info.getValue() ? (
-        <span data-whole="" className="block max-w-40 truncate" title={info.getValue()}>
-          {info.getValue()}
-        </span>
-      ) : (
-        dash
-      ),
-    meta: { label: "Customer ref", priority: 2 },
+    ...titled("Customer ref", { priority: 2 }),
+    cell: (info) => cutShort(info.getValue(), "max-w-40"),
   }),
   columnHelper.accessor((q) => quoteTypeTitle(q.quoteType), {
     id: "quoteType",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
+    ...titled("Type", { priority: 3 }),
     cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
-    meta: { label: "Type", priority: 3 },
   }),
   columnHelper.accessor((q) => minBreak(q)?.quantity ?? 0, {
     id: "minQty",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Min qty" />,
+    ...titled("Min qty", { align: "right", priority: 0 }),
     cell: (info) => priceCells.quantity(minBreak(info.row.original)),
-    meta: { label: "Min qty", align: "right", priority: 0 },
     sortFn: "basic",
   }),
   columnHelper.accessor((q) => minBreak(q)?.unitPrice ?? 0, {
     id: "unitPrice",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Unit price" />,
+    ...titled("Unit price", { align: "right", priority: 0 }),
     cell: (info) => priceCells.unitPrice(minBreak(info.row.original)),
-    meta: { label: "Unit price", align: "right", priority: 0 },
     sortFn: "basic",
   }),
   columnHelper.accessor((q) => minBreak(q)?.marginPct ?? 0, {
     id: "margin",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Margin" />,
+    ...titled("Margin", { align: "right", priority: 1 }),
     cell: (info) => <MinMarginCell quote={info.row.original} />,
-    meta: { label: "Margin", align: "right", priority: 1 },
     sortFn: "basic",
   }),
   columnHelper.accessor((q) => minBreak(q)?.total ?? 0, {
     id: "total",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
+    ...titled("Total", { align: "right", priority: 0 }),
     cell: (info) => priceCells.total(minBreak(info.row.original)),
-    meta: { label: "Total", align: "right", priority: 0 },
     sortFn: "basic",
   }),
   columnHelper.accessor("status", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    ...titled("Status"),
     cell: (info) => {
       const q = info.row.original;
       return (
@@ -176,23 +178,20 @@ const columns = columnHelper.columns([
         </span>
       );
     },
-    meta: { label: "Status" },
   }),
   columnHelper.accessor((q) => approvalKey(q) ?? "", {
     id: "approval",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Approval" />,
+    ...titled("Approval", { priority: 1 }),
     cell: (info) => <ApprovalBadge quote={info.row.original} />,
-    meta: { label: "Approval", priority: 1 },
   }),
   columnHelper.accessor("quoteDate", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
+    ...titled("Date", { priority: 1 }),
     cell: (info) => <span className="tabular">{formatDate(info.getValue())}</span>,
-    meta: { label: "Date", priority: 1 },
   }),
   // Only an open quote runs out.
   columnHelper.accessor((q) => (isOpen(q) ? q.validUntil : ""), {
     id: "validUntil",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Valid to" />,
+    ...titled("Valid to", { priority: 2 }),
     cell: (info) => {
       const until = info.getValue();
       if (!until) return dash;
@@ -209,24 +208,11 @@ const columns = columnHelper.columns([
         </span>
       );
     },
-    meta: { label: "Valid to", priority: 2 },
   }),
   columnHelper.accessor((q) => q.createdByName ?? q.createdBy ?? "", {
     id: "author",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Author" />,
-    cell: (info) =>
-      info.getValue() ? (
-        <span
-          data-whole=""
-          className="text-muted-foreground block max-w-32 truncate"
-          title={info.getValue()}
-        >
-          {info.getValue()}
-        </span>
-      ) : (
-        dash
-      ),
-    meta: { label: "Author", priority: 3 },
+    ...titled("Author", { priority: 3 }),
+    cell: (info) => cutShort(info.getValue(), "text-muted-foreground max-w-32"),
   }),
 ]);
 
@@ -277,13 +263,7 @@ function QuotesContent({
       canPrint
         ? {
             picked: new Map(rows.filter((q) => picked.has(q.quoteNo)).map((q) => [q.quoteNo, q])),
-            toggle: (quote, on) =>
-              setPicked((now) => {
-                const next = new Set(now);
-                if (on) next.add(quote.quoteNo);
-                else next.delete(quote.quoteNo);
-                return next;
-              }),
+            toggle: ({ quoteNo }, on) => setPicked((now) => withNo(now, quoteNo, on)),
           }
         : null,
     [canPrint, rows, picked],
@@ -293,12 +273,7 @@ function QuotesContent({
   const openPrices = useMemo<OpenPrices>(
     () => ({
       isOpen: (quoteNo) => opened.has(quoteNo),
-      toggle: (quoteNo) =>
-        setOpened((now) => {
-          const next = new Set(now);
-          if (!next.delete(quoteNo)) next.add(quoteNo);
-          return next;
-        }),
+      toggle: (quoteNo) => setOpened((now) => withNo(now, quoteNo)),
       noun: seePrices ? "prices" : "quantities",
       minMarginPct,
     }),
@@ -306,11 +281,11 @@ function QuotesContent({
   );
   // A column nobody has filled in on any of these quotes only takes room from the titles.
   const shownColumns = useMemo(() => {
-    const empty = new Set<string | undefined>([
-      ...(rows.some((q) => q.yourRef) ? [] : ["yourRef"]),
-      ...(rows.some((q) => approvalKey(q) !== null) ? [] : ["approval"]),
-    ]);
-    return columns.filter((column) => !empty.has(column.id));
+    const referred = rows.some((q) => q.yourRef);
+    const approved = rows.some((q) => approvalKey(q) !== null);
+    return columns.filter(
+      ({ id }) => (referred || id !== "yourRef") && (approved || id !== "approval"),
+    );
   }, [rows]);
   const table = useDataTable({
     data: rows,

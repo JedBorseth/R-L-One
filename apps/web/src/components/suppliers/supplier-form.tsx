@@ -5,6 +5,7 @@ import {
   regionToSave,
   type Supplier,
 } from "@rl-one/domain";
+import { useStore } from "@tanstack/react-form";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -18,7 +19,6 @@ import {
   RegionBox,
   trimmed,
   upperCase,
-  useValue,
   valuesFrom,
 } from "@/components/customers/record-form";
 import {
@@ -118,7 +118,7 @@ const SupplierFormValues = Schema.Struct({
   notes: Schema.String,
 });
 type SupplierFormValues = typeof SupplierFormValues.Type;
-const { Text, Area, Select, Box } = boxesFor<SupplierFormValues>();
+const { Text, Area, Select, Box } = boxesFor<SupplierFormValues>({ autoComplete: "off" });
 
 const validator = Schema.toStandardSchemaV1(SupplierFormValues);
 
@@ -191,22 +191,6 @@ const HELP_BOARD: FormHelp = [
   ["Price breaks count", "whether a price break goes by each line's area or by the whole order's."],
 ];
 
-/** The premium under the board minimum, in the supplier's own money. */
-function PremiumBox() {
-  const currencyCode = useValue("currencyCode");
-  const { buying } = useCadRates();
-  return (
-    <Text
-      name="boardSmallOrderPremium"
-      label="Small-order premium ($)"
-      inputMode="decimal"
-      autoComplete="off"
-      twin={cadTwin(buying({ currencyCode }))}
-      decimals={2}
-    />
-  );
-}
-
 /** The form that adds a supplier, or changes `supplier`. */
 function SupplierForm({
   supplier,
@@ -271,6 +255,8 @@ function SupplierForm({
   const retired =
     carried !== NONE && taxCodes.length > 0 && taxCodes.every((c) => c.value !== carried);
   const none = { value: NONE, label: "None" };
+  const currencyCode = useStore(form.store, (s) => s.values.currencyCode);
+  const { buying } = useCadRates();
   const seesCosts = useAccess().can("costs.view");
 
   return (
@@ -297,7 +283,6 @@ function SupplierForm({
                 <Text
                   name="code"
                   label="Code"
-                  autoComplete="off"
                   placeholder="ACME01"
                   className="font-mono"
                   disabled={!!supplier}
@@ -305,7 +290,7 @@ function SupplierForm({
                   autoFocus={!supplier}
                 />
                 <div className="@[22rem]:col-span-2">
-                  <Text name="name" label="Name" autoComplete="off" autoFocus={!!supplier} />
+                  <Text name="name" label="Name" autoFocus={!!supplier} />
                 </div>
               </div>
               <div className={PAIRS}>
@@ -348,11 +333,10 @@ function SupplierForm({
                     <Select name="buyerCode" label="Buyer" options={[none, ...buyers]} />
                   </>
                 )}
-                <Text name="defaultNominal" label="Default nominal code" autoComplete="off" />
+                <Text name="defaultNominal" label="Default nominal code" />
                 <Text
                   name="paymentTerms"
                   label="Payment terms"
-                  autoComplete="off"
                   placeholder="e.g. Net 30"
                   hint={termsHint}
                 />
@@ -363,26 +347,20 @@ function SupplierForm({
           <FormColumn>
             <FormSection title="Contact and address" help={HELP_CONTACT}>
               <div className={PAIRS}>
-                <Text name="phone" label="Phone" type="tel" autoComplete="off" />
-                <Text name="fax" label="Fax" type="tel" autoComplete="off" />
-                <Text name="email" label="Email" type="email" autoComplete="off" />
-                <Text name="poEmail" label="PO email" type="email" autoComplete="off" />
+                <Text name="phone" label="Phone" type="tel" />
+                <Text name="fax" label="Fax" type="tel" />
+                <Text name="email" label="Email" type="email" />
+                <Text name="poEmail" label="PO email" type="email" />
               </div>
               <Area name="address" label="Address" placeholder="One line per row" />
               <div className={PAIRS}>
-                <Text name="city" label="City" autoComplete="off" />
+                <Text name="city" label="City" />
                 <RegionBox label="Province" />
-                <Text
-                  name="postcode"
-                  label="Postal code"
-                  autoComplete="off"
-                  transform={upperCase}
-                />
+                <Text name="postcode" label="Postal code" transform={upperCase} />
                 <Text
                   name="country"
                   validators={COUNTRY_CHECK}
                   label="Country"
-                  autoComplete="off"
                   maxLength={2}
                   transform={upperCase}
                 />
@@ -395,38 +373,33 @@ function SupplierForm({
           <FormColumn className="md:col-span-2 xl:col-span-1">
             <FormSection title="Board orders" help={HELP_BOARD}>
               <div className={PAIRS}>
-                <Text
-                  name="boardMinMsf"
-                  label="Board minimum (MSF)"
-                  inputMode="decimal"
-                  autoComplete="off"
-                />
-                {seesCosts && <PremiumBox />}
+                <Text name="boardMinMsf" label="Board minimum (MSF)" inputMode="decimal" />
+                {seesCosts && (
+                  <Text
+                    name="boardSmallOrderPremium"
+                    label="Small-order premium ($)"
+                    inputMode="decimal"
+                    twin={cadTwin(buying({ currencyCode }))}
+                    decimals={2}
+                  />
+                )}
                 <Text
                   name="boardTolerancePct"
                   label="Shipping tolerance (±%)"
                   inputMode="decimal"
-                  autoComplete="off"
                 />
-                <Text
-                  name="boardLeadDays"
-                  label="Board lead time (days)"
-                  inputMode="numeric"
-                  autoComplete="off"
-                />
+                <Text name="boardLeadDays" label="Board lead time (days)" inputMode="numeric" />
                 <Text
                   name="boardCoverWeeks"
                   label="Stock sheets: weeks to order"
                   placeholder="4"
                   inputMode="decimal"
-                  autoComplete="off"
                 />
                 <Text
                   name="boardMaxCoverWeeks"
                   label="Stock sheets: most weeks"
                   placeholder="8"
                   inputMode="decimal"
-                  autoComplete="off"
                 />
               </div>
               <Select

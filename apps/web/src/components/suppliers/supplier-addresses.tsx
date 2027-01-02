@@ -43,7 +43,7 @@ const AddressForm = Schema.Struct({
   active: Schema.Boolean,
 });
 type AddressForm = typeof AddressForm.Type;
-const { Text, Area, Tick, Box } = boxesFor<AddressForm>();
+const { Text, Area, Tick, Box } = boxesFor<AddressForm>({ autoComplete: "off" });
 
 const addressLabel = (a: SupplierAddress) => `${a.number} · ${a.name || "Unnamed"}`;
 
@@ -152,17 +152,16 @@ function AddressFields({
       save={address ? "Save" : "Add address"}
     >
       <div className="grid gap-4">
-        <Text name="name" label="Name" autoFocus autoComplete="off" />
+        <Text name="name" label="Name" autoFocus />
         <Area name="address" label="Address" rows={3} placeholder="One line per row" />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Text name="city" label="City" autoComplete="off" />
+          <Text name="city" label="City" />
           <RegionBox label="Province" />
-          <Text name="postcode" label="Postal code" autoComplete="off" transform={upperCase} />
+          <Text name="postcode" label="Postal code" transform={upperCase} />
           <Text
             name="country"
             validators={COUNTRY_CHECK}
             label="Country"
-            autoComplete="off"
             maxLength={2}
             transform={upperCase}
           />
@@ -170,7 +169,7 @@ function AddressFields({
         <Box name="location">
           <LocationField label="Location on the map (for collection stops)" />
         </Box>
-        <Text name="phone" label="Phone" type="tel" autoComplete="off" />
+        <Text name="phone" label="Phone" type="tel" />
         {address && (
           <Tick
             name="active"

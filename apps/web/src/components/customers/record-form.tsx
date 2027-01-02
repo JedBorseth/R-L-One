@@ -7,6 +7,7 @@ import { useAppForm, useFormContext } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { RegionField, regionCheck } from "@/components/region-field";
 import { useSharedForm } from "@/components/shared-edit";
+import { NO_CODE } from "./code-choices";
 
 /** What the customer, supplier, contact, address and task forms are made of. */
 
@@ -16,7 +17,7 @@ type Kit = Parameters<Parameters<AppForm["AppField"]>[0]["children"]>[0];
 /** The names of a form's fields that hold a `T`. */
 type Named<V, T> = { [K in keyof V]-?: V[K] extends T ? K : never }[keyof V] & string;
 
-interface Checked<V> {
+export interface Checked<V> {
   readonly value: string;
   readonly fieldApi: { readonly form: { getFieldValue: <K extends keyof V>(name: K) => V[K] } };
 }
@@ -46,13 +47,19 @@ interface LooseForm {
 }
 
 /** The form being drawn, its fields' names and values unchecked. */
-const useForm = () => useFormContext() as unknown as LooseForm;
+export const useForm = () => useFormContext() as unknown as LooseForm;
 
 /** What a text field of the form being drawn holds. */
 export const useValue = (name: string): string =>
   useStore(useForm().store, (s) => (s.values as Record<string, string>)[name] ?? "");
 
-type BoxKind = "TextField" | "TextareaField" | "SelectField" | "CheckboxField";
+type BoxKind =
+  | "TextField"
+  | "TextareaField"
+  | "SelectField"
+  | "CheckboxField"
+  | "StaffField"
+  | "NumberField";
 
 const boxOf = (kind: BoxKind) =>
   function FormBox({
@@ -82,6 +89,8 @@ const boxes = {
   Area: boxOf("TextareaField"),
   Select: boxOf("SelectField"),
   Tick: boxOf("CheckboxField"),
+  Staff: boxOf("StaffField"),
+  Amount: boxOf("NumberField"),
   Box: ({ children, ...field }: FieldProps & { readonly children: ReactNode }) => {
     const { AppField } = useForm();
     return <AppField {...field}>{() => children}</AppField>;
@@ -99,13 +108,19 @@ type BoxProps<V, T, F extends BoxKind> = {
  * The fields of a form holding `V`, by name: `<Text name="city" label="City" />` is
  * `<form.AppField name="city">{(f) => <f.TextField label="City" />}</form.AppField>`. They find
  * the form they are drawn in (`form.AppForm`, `DialogForm`). `Box` is a field drawn some other way.
+ * `texts` is what every `Text` is given.
  */
-export const boxesFor = <V,>() =>
-  boxes as unknown as {
+export const boxesFor = <V,>(texts?: { readonly autoComplete: "off" }) =>
+  ({
+    ...boxes,
+    Text: (props: Parameters<typeof boxes.Text>[0]) => <boxes.Text {...texts} {...props} />,
+  }) as unknown as {
     readonly Text: (props: BoxProps<V, string, "TextField">) => ReactNode;
     readonly Area: (props: BoxProps<V, string, "TextareaField">) => ReactNode;
     readonly Select: (props: BoxProps<V, string, "SelectField">) => ReactNode;
     readonly Tick: (props: BoxProps<V, boolean | undefined, "CheckboxField">) => ReactNode;
+    readonly Staff: (props: BoxProps<V, string, "StaffField">) => ReactNode;
+    readonly Amount: (props: BoxProps<V, number | undefined, "NumberField">) => ReactNode;
     readonly Box: (
       props: { readonly name: keyof V & string; readonly children: ReactNode } & FieldRules<V>,
     ) => ReactNode;
@@ -165,17 +180,32 @@ export const trimmed = <V extends object>(values: V) =>
     Object.entries(values).map(([key, v]) => [key, typeof v === "string" ? v.trim() : v]),
   ) as V;
 
+/** A field holding a code picked from a drop-down, or `NO_CODE`. */
+export const CodeChoice = Schema.String.annotate({ description: "A code, or none" });
+
+/** `trimmed`, a code not picked as null. */
+export const picked = <V extends object>(values: V) =>
+  Object.fromEntries(
+    Object.entries(trimmed(values)).map(([key, v]) => [key, v === NO_CODE ? null : v]),
+  ) as { [K in keyof V]: V[K] extends string ? V[K] | null : V[K] };
+
 /** What was filled in, or ticked. */
 export const filled = <V extends object>(values: V) =>
   Object.fromEntries(Object.entries(values).filter(([, value]) => value)) as Partial<V>;
 
 /** The fields of `V` a record `R` doesn't hold as they are, which its form has to be given. */
 type Made<V, R> = {
-  readonly [K in keyof V as K extends keyof R ? (R[K] extends V[K] ? never : K) : K]: V[K];
+  readonly [K in keyof V as K extends keyof R
+    ? R[K] extends V[K]
+      ? never
+      : [R[K], string] extends [string | null, V[K]]
+        ? never
+        : K
+    : K]: V[K];
 };
 
 /**
- * A form's values from a record: the fields called the same in both, "" or unticked while there is
+ * A form's values from a record: the fields called the same in both, empty or unticked while there is
  * no record, and `made`, those the form holds another way.
  */
 export const valuesFrom = <F extends Schema.Struct.Fields, R extends object>(
@@ -187,7 +217,8 @@ export const valuesFrom = <F extends Schema.Struct.Fields, R extends object>(
     ...Object.fromEntries(
       Object.entries(form.fields).map(([key, field]) => [
         key,
-        record?.[key as keyof R] ?? (field.ast._tag === "Boolean" ? false : ""),
+        record?.[key as keyof R] ??
+          (field === CodeChoice ? NO_CODE : field.ast._tag === "Boolean" ? false : ""),
       ]),
     ),
     ...made,
@@ -198,6 +229,7 @@ export function DialogForm({
   form,
   notice,
   error,
+  foot,
   onCancel,
   save,
   disabled,
@@ -206,6 +238,8 @@ export function DialogForm({
   readonly form: Pick<AppForm, "AppForm" | "SubmitButton"> & { handleSubmit: () => unknown };
   readonly notice?: ReactNode;
   readonly error: string | null;
+  /** Said just above the buttons. */
+  readonly foot?: ReactNode;
   readonly onCancel: () => void;
   readonly save: ReactNode;
   readonly disabled?: boolean | undefined;
@@ -226,6 +260,7 @@ export function DialogForm({
         {children}
         {notice}
         <Refusal message={error} plain />
+        {foot}
         <DialogButtons onCancel={onCancel}>
           <form.SubmitButton disabled={disabled}>{save}</form.SubmitButton>
         </DialogButtons>

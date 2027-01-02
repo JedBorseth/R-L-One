@@ -3,7 +3,7 @@ import { COMPLAINT_LINK_LABELS, type Complaint, type ComplaintLink } from "@rl-o
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { MessageSquareWarningIcon } from "lucide-react";
 import { useState } from "react";
-
+import { shownIf } from "@/components/customers/shown-if";
 import { type Column, DataTable } from "@/components/data-table";
 import {
   ComplaintLink as ComplaintNoLink,
@@ -26,7 +26,7 @@ import { openedLater } from "@/lib/preloadable";
 import { queryIf } from "@/rpc/allowed";
 import { type ComplaintFilter, complaintsList } from "@/rpc/complaints";
 
-const ComplaintDialog = openedLater(() =>
+export const ComplaintDialog = openedLater(() =>
   import("@/components/complaints/complaint-dialog").then((m) => m.ComplaintDialog),
 );
 
@@ -77,23 +77,19 @@ export function ComplaintList({
       cell: (c) => <ComplaintNoLink complaintNo={c.complaintNo} />,
     },
     { header: "Raised", sort: (c) => c.raisedOn, cell: (c) => date(c.raisedOn) },
-    ...(showCustomer
-      ? ([
-          {
-            header: "Customer",
-            sort: (c) => c.customerName,
-            csv: [
-              { header: "Customer code", value: (c) => c.customerCode },
-              { header: "Customer", value: (c) => c.customerName },
-            ],
-            cell: (c) => (
-              <OneLine text={c.customerName}>
-                <CustomerLink code={c.customerCode} /> {c.customerName}
-              </OneLine>
-            ),
-          },
-        ] satisfies ReadonlyArray<Column<Complaint>>)
-      : []),
+    ...shownIf<Column<Complaint>>(showCustomer, {
+      header: "Customer",
+      sort: (c) => c.customerName,
+      csv: [
+        { header: "Customer code", value: (c) => c.customerCode },
+        { header: "Customer", value: (c) => c.customerName },
+      ],
+      cell: (c) => (
+        <OneLine text={c.customerName}>
+          <CustomerLink code={c.customerCode} /> {c.customerName}
+        </OneLine>
+      ),
+    }),
     {
       header: "Order",
       priority: "phone",
@@ -167,7 +163,7 @@ export function RaiseComplaintButton({
   if (!useAccess().canCall("createComplaint")) return null;
   return (
     <>
-      <Button variant="outline" {...(size ? { size } : {})} onClick={() => setOpen(true)}>
+      <Button variant="outline" {...(size && { size })} onClick={() => setOpen(true)}>
         <MessageSquareWarningIcon />
         Raise complaint
       </Button>

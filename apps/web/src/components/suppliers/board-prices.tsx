@@ -2,8 +2,8 @@ import type { SupplierMaterial } from "@rl-one/domain";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Panel } from "@/components/app/page";
+import { shownIf } from "@/components/customers/shown-if";
 import { type Column, DataTable } from "@/components/data-table";
-
 import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
@@ -60,19 +60,15 @@ const priceColumns = (
     cell: (m) => <StatusBadge status={m.active ? "active" : "inactive"} />,
     sort: (m) => (m.active ? "Active" : "Inactive"),
   },
-  ...(onEdit
-    ? [
-        {
-          header: "",
-          cell: (m: SupplierMaterial) => (
-            <Button variant="ghost" size="sm" onClick={() => onEdit(m)}>
-              Edit
-            </Button>
-          ),
-          className: "text-right",
-        },
-      ]
-    : []),
+  ...shownIf<Column<SupplierMaterial>>(onEdit !== undefined, {
+    header: "",
+    cell: (m) => (
+      <Button variant="ghost" size="sm" onClick={() => onEdit?.(m)}>
+        Edit
+      </Button>
+    ),
+    className: "text-right",
+  }),
 ];
 
 /** Board grades this supplier sells, with their area price bands. */

@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   HOME_CURRENCY,
   type PriceCurrency,
@@ -9,21 +9,17 @@ import {
   unitsOnce,
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import {
-  CircleAlertIcon,
-  EllipsisIcon,
-  PackageIcon,
-  PencilIcon,
-  PlusIcon,
-  Trash2Icon,
-} from "lucide-react";
+import { CircleAlertIcon, PackageIcon, PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Panel } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
+import { useListed } from "@/components/customers/code-choices";
+import { EditOrDelete, FormDialog, openButton } from "@/components/customers/record-dialogs";
+import { shownIf } from "@/components/customers/shown-if";
 import { type Column, DataTable } from "@/components/data-table";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -31,21 +27,13 @@ import { PriceInput } from "@/components/price-input";
 import { PartPicker } from "@/components/purchasing/po-line-dialog";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { formatDate, formatMoneyIn, formatNumber, price as unitPrice } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
 import { openedWith } from "@/lib/shared-edit";
 import { perWord } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import {
   deleteSupplierPartPriceAtom,
   purchasingKey,
@@ -108,17 +96,32 @@ const priceColumns = (
     cell: (p) => formatDate(p.updatedAt),
     sort: (p) => p.updatedAt,
   },
-  ...(canEdit
-    ? [
-        {
-          header: "",
-          className: "text-right",
-          cell: (p: SupplierPartPrice) => (
-            <PriceActions supplierCode={supplierCode} price={p} currency={currency} />
-          ),
-        },
-      ]
-    : []),
+  ...shownIf<Column<SupplierPartPrice>>(canEdit, {
+    header: "",
+    className: "text-right",
+    cell: (p) => (
+      <EditOrDelete
+        label={`Actions for the price of ${p.partNo}`}
+        className="w-40"
+        edit={{
+          title: `Edit price for ${p.partNo}`,
+          hint: p.description,
+          className: "sm:max-w-lg",
+        }}
+        remove={{
+          name: `the price for ${p.partNo}`,
+          hint: "New PO lines will start at 0.00. Existing lines keep theirs.",
+          done: `Price for ${p.partNo}`,
+          id: p.id,
+          save: [deleteSupplierPartPriceAtom, [purchasingKey]],
+        }}
+      >
+        {(close) => (
+          <PriceForm supplierCode={supplierCode} currency={currency} price={p} onDone={close} />
+        )}
+      </EditOrDelete>
+    ),
+  }),
 ];
 
 /**
@@ -132,9 +135,7 @@ export function SupplierPartPrices({
   readonly supplierCode: string;
   readonly currency: PriceCurrency;
 }) {
-  const { canCall } = useAccess();
-  const canEdit = canCall("upsertSupplierPartPrice");
-  const [adding, setAdding] = useState(false);
+  const canEdit = useAccess().canCall("upsertSupplierPartPrice");
   const result = useAtomValue(supplierPartPricesAtom(supplierCode));
   return (
     <Panel
@@ -142,10 +143,16 @@ export function SupplierPartPrices({
       description="Bought-in products this supplier sells, and what it charges."
       action={
         canEdit && (
-          <Button variant="outline" size="sm" className="h-8" onClick={() => setAdding(true)}>
-            <PlusIcon />
-            Add price
-          </Button>
+          <FormDialog
+            className="sm:max-w-lg"
+            trigger={openButton(PlusIcon, "Add price")}
+            title="Add product price"
+            hint="What this supplier charges for a bought-in product."
+          >
+            {(close) => (
+              <PriceForm supplierCode={supplierCode} currency={currency} onDone={close} />
+            )}
+          </FormDialog>
         )
       }
     >
@@ -172,96 +179,7 @@ export function SupplierPartPrices({
           ),
         )
         .render()}
-      <Dialog open={adding} onOpenChange={setAdding}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHead title="Add product price">
-            What this supplier charges for a bought-in product.
-          </DialogHead>
-          {adding && (
-            <PriceForm
-              supplierCode={supplierCode}
-              currency={currency}
-              onDone={() => setAdding(false)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
     </Panel>
-  );
-}
-
-function PriceActions({
-  supplierCode,
-  price,
-  currency,
-}: {
-  readonly supplierCode: string;
-  readonly price: SupplierPartPrice;
-  readonly currency: PriceCurrency;
-}) {
-  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
-  const close = (open: boolean) => !open && setDialog(null);
-  const remove = useAtomSet(deleteSupplierPartPriceAtom, { mode: "promiseExit" });
-  const [error, setError] = useState<string | null>(null);
-  const confirmDelete = async () => {
-    const exit = await remove({ payload: { id: price.id }, reactivityKeys: [purchasingKey] });
-    const message = describeExit(exit);
-    if (message) return setError(message);
-    toast.success(`Price for ${price.partNo} deleted`);
-    setDialog(null);
-  };
-  return (
-    <>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7"
-            aria-label={`Actions for the price of ${price.partNo}`}
-          >
-            <EllipsisIcon />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-40">
-          <DropdownMenuItem onSelect={() => setDialog("edit")}>
-            <PencilIcon />
-            Edit
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onSelect={() => setDialog("delete")}>
-            <Trash2Icon />
-            Delete
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Dialog open={dialog === "edit"} onOpenChange={close}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHead title={<>Edit price for {price.partNo}</>}>{price.description}</DialogHead>
-          {dialog === "edit" && (
-            <PriceForm
-              supplierCode={supplierCode}
-              currency={currency}
-              price={price}
-              onDone={() => setDialog(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
-      <Dialog open={dialog === "delete"} onOpenChange={close}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHead title={<>Delete the price for {price.partNo}?</>}>
-            New PO lines will start at 0.00. Existing lines keep theirs.
-          </DialogHead>
-          <Refusal message={error} plain />
-          <DialogButtons
-            onCancel={() => setDialog(null)}
-            save="Delete"
-            destructive
-            onSave={confirmDelete}
-          />
-        </DialogContent>
-      </Dialog>
-    </>
   );
 }
 
@@ -295,12 +213,11 @@ function PriceForm({
   readonly price?: SupplierPartPrice;
   readonly onDone: () => void;
 }) {
-  const ids = { price: useId(), unit: useId(), pack: useId(), ref: useId() };
-  const upsert = useAtomSet(upsertSupplierPartPriceAtom, { mode: "promiseExit" });
-  const units = AsyncResult.getOrElse(
-    useAtomValue(unitCodesAtom),
-    () => [] as ReadonlyArray<ReferenceCode>,
-  );
+  const priceId = useId();
+  const unitId = useId();
+  const { run, busy, error, refuse } = useSave(upsertSupplierPartPriceAtom, [purchasingKey]);
+  useSavingDialog(busy);
+  const units = useListed(unitCodesAtom);
   const [part, setPart] = useState<PurchasablePart | null>(null);
   const [values, setValues] = useState(() => priceValues(price));
   const { amount, unitCode, packSize, supplierRef } = values;
@@ -317,9 +234,6 @@ function PriceForm({
       supplierRef: { name: "Supplier ref", show: (text) => text },
     },
   });
-  const [busy, setBusy] = useState(false);
-  useSavingDialog(busy);
-  const [error, setError] = useState<string | null>(null);
 
   const pick = (p: PurchasablePart) => {
     setPart(p);
@@ -332,37 +246,27 @@ function PriceForm({
   };
 
   const submit = async () => {
-    setError(null);
     const partId = price?.partId ?? part?.partId;
-    if (partId === undefined) return setError("Choose the product.");
-    if (!NUMBER.test(amount)) return setError("Enter the price as a number.");
+    if (partId === undefined) return refuse("Choose the product.");
+    if (!NUMBER.test(amount)) return refuse("Enter the price as a number.");
     if (packSize.trim() !== "" && !(NUMBER.test(packSize) && Number(packSize) > 0)) {
-      return setError("Enter the pack size as a number, or leave it blank.");
+      return refuse("Enter the pack size as a number, or leave it blank.");
     }
-    setBusy(true);
-    const exit = await upsert({
-      payload: {
-        supplierCode,
-        partId,
-        price: Number(amount),
-        unitCode,
-        packSize: packSize.trim() === "" ? null : Number(packSize),
-        supplierRef: supplierRef.trim(),
-        // All of it is saved, so none of it may have changed meanwhile.
-        ...(price
-          ? { opened: openedWith(shared.opened, ["price", "unitCode", "packSize", "supplierRef"]) }
-          : {}),
-      },
-      reactivityKeys: [purchasingKey],
+    const saved = await run({
+      supplierCode,
+      partId,
+      price: Number(amount),
+      unitCode,
+      packSize: packSize.trim() === "" ? null : Number(packSize),
+      supplierRef: supplierRef.trim(),
+      // All of it is saved, so none of it may have changed meanwhile.
+      ...(price && {
+        opened: openedWith(shared.opened, ["price", "unitCode", "packSize", "supplierRef"]),
+      }),
     });
-    setBusy(false);
-    if (exit._tag === "Success") {
-      toast.success(`Price for ${exit.value.partNo} saved`);
-      onDone();
-      return;
-    }
-    shared.refused();
-    setError(describeExit(exit));
+    if (!saved) return shared.refused();
+    toast.success(`Price for ${saved.value.partNo} saved`);
+    onDone();
   };
 
   // A unit the list no longer has still shows, by its code alone.
@@ -376,27 +280,26 @@ function PriceForm({
     <div className="grid min-w-0 gap-5">
       {!price && <PartPicker supplierCode={supplierCode} selected={part} onPick={pick} />}
       <div className="grid gap-4 sm:grid-cols-2">
-        <FieldBox id={ids.price} label={<>Price ({currency.currencyCode})</>}>
+        <FieldBox id={priceId} label={<>Price ({currency.currencyCode})</>}>
           <PriceInput
             twin={cadTwin(currency)}
-            id={ids.price}
+            id={priceId}
             inputMode="decimal"
             autoComplete="off"
             value={amount}
             onChange={(e) => set({ amount: e.target.value })}
           />
         </FieldBox>
-        <FieldBox id={ids.unit} label="Per">
+        <FieldBox id={unitId} label="Per">
           <Choice
             value={unitCode}
             onChange={(unit) => set({ unitCode: unit })}
             options={unitOptions.map((u) => [u.code, unitChoice(u)])}
-            id={ids.unit}
+            id={unitId}
             className="w-full"
           />
         </FieldBox>
         <InputField
-          id={ids.pack}
           label="Pack size"
           inputMode="decimal"
           autoComplete="off"
@@ -404,7 +307,6 @@ function PriceForm({
           onValue={(value) => set({ packSize: value })}
         />
         <InputField
-          id={ids.ref}
           label="Supplier ref"
           autoComplete="off"
           value={supplierRef}

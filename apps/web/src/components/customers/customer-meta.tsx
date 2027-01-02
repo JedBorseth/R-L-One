@@ -14,11 +14,24 @@ import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
 import { describeError, entityName } from "@/lib/errors";
 
+interface Look {
+  readonly label: string;
+  readonly tone: Tone;
+}
+interface Hinted extends Look {
+  readonly hint: string;
+}
+
+/** The choices of a filter, as they read on screen. */
+const optionsOf = <K extends string>(
+  values: ReadonlyArray<K>,
+  meta: Readonly<Record<K, Look>>,
+): ReadonlyArray<FacetOption> => values.map((value) => ({ value, label: meta[value].label }));
+
+const badge = ({ tone, label }: Look) => <StatusBadge tone={tone}>{label}</StatusBadge>;
+
 /** How each credit status reads on screen. */
-export const creditStatusMeta: Record<
-  CreditStatus,
-  { readonly label: string; readonly tone: Tone; readonly hint: string }
-> = {
+export const creditStatusMeta: Record<CreditStatus, Hinted> = {
   clear: { label: "Clear", tone: "success", hint: "Trading normally" },
   refer: { label: "Refer", tone: "warning", hint: "Check with accounts before accepting orders" },
   limit_exceeded: {
@@ -62,29 +75,17 @@ export const taxProblemOptions: ReadonlyArray<{
   { value: "retired", label: "Code is retired" },
 ];
 
-export const creditStatusOptions: ReadonlyArray<FacetOption> = creditStatuses.map((value) => ({
-  value,
-  label: creditStatusMeta[value].label,
-}));
+export const creditStatusOptions = optionsOf(creditStatuses, creditStatusMeta);
 
-export const accountTypeMeta: Record<
-  CustomerAccountType,
-  { readonly label: string; readonly tone: Tone }
-> = {
+export const accountTypeMeta: Record<CustomerAccountType, Look> = {
   customer: { label: "Customer", tone: "neutral" },
   prospect: { label: "Prospect", tone: "info" },
 };
 
-export const accountTypeOptions: ReadonlyArray<FacetOption> = [
-  { value: "customer", label: "Customer" },
-  { value: "prospect", label: "Prospect" },
-];
+export const accountTypeOptions = optionsOf(["customer", "prospect"], accountTypeMeta);
 
 /** How each pipeline stage reads on screen, in pipeline order. */
-export const pipelineStageMeta: Record<
-  PipelineStage,
-  { readonly label: string; readonly tone: Tone; readonly hint: string }
-> = {
+export const pipelineStageMeta: Record<PipelineStage, Hinted> = {
   lead: { label: "Lead", tone: "neutral", hint: "Worth contacting; not yet talking about work" },
   qualified: { label: "Qualified", tone: "info", hint: "Has work RL could make" },
   quoted: { label: "Quoted", tone: "info", hint: "Sent a quote; waiting on an answer" },
@@ -93,38 +94,25 @@ export const pipelineStageMeta: Record<
   lost: { label: "Lost", tone: "serious", hint: "Went elsewhere" },
 };
 
-export const pipelineStageOptions: ReadonlyArray<FacetOption> = pipelineStages.map((value) => ({
-  value,
-  label: pipelineStageMeta[value].label,
-}));
+export const pipelineStageOptions = optionsOf(pipelineStages, pipelineStageMeta);
 
-export function PipelineStageBadge({ stage }: { readonly stage: PipelineStage }) {
-  const meta = pipelineStageMeta[stage];
-  return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
-}
+export const PipelineStageBadge = ({ stage }: { readonly stage: PipelineStage }) =>
+  badge(pipelineStageMeta[stage]);
 
-export function CreditStatusBadge({ status }: { readonly status: CreditStatus }) {
-  const meta = creditStatusMeta[status];
-  return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
-}
+export const CreditStatusBadge = ({ status }: { readonly status: CreditStatus }) =>
+  badge(creditStatusMeta[status]);
 
-export function AccountTypeBadge({ type }: { readonly type: CustomerAccountType }) {
-  const meta = accountTypeMeta[type];
-  return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
-}
+export const AccountTypeBadge = ({ type }: { readonly type: CustomerAccountType }) =>
+  badge(accountTypeMeta[type]);
 
 /**
  * Marks a cash account wherever staff take or handle its orders. What a cash account
  * changes (pay before despatch?) is still open (go-live questionnaire A14).
  */
-export function CashAccountBadge() {
-  return <StatusBadge tone="warning">Cash account</StatusBadge>;
-}
+export const CashAccountBadge = () => badge({ tone: "warning", label: "Cash account" });
 
 /** Marks the house account: it holds RL's own generic items, which any customer orders. */
-export function HouseAccountBadge() {
-  return <StatusBadge tone="info">House account</StatusBadge>;
-}
+export const HouseAccountBadge = () => badge({ tone: "info", label: "House account" });
 
 export const onboardingCheckLabels: Record<OnboardingCheck, string> = {
   new_customer_form: "New customer form",

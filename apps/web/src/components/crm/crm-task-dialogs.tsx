@@ -1,44 +1,36 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomSet } from "@effect/atom-react";
 import {
   CompleteCrmTaskInput,
   CreateCrmTaskInput,
   type CrmTask,
   type CustomerCode,
-  type ReferenceCode,
   STAFF_EMAIL_DOMAIN,
   UpdateCrmTaskInput,
 } from "@rl-one/domain";
 import { useNavigate, useRouteContext } from "@tanstack/react-router";
-import type * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { CheckIcon, EllipsisIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { CheckIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { ConfirmDialog, useSavingDialog } from "@/components/confirm";
-import { describeCustomerError, failureOf } from "@/components/customers/customer-meta";
+import { NO_CODE, namedOptions, useListed } from "@/components/customers/code-choices";
+import { sayCustomerError } from "@/components/customers/customer-meta";
 import { CustomerPicker } from "@/components/customers/customer-picker";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FormDialog, openButton, RowMenu } from "@/components/customers/record-dialogs";
+import { boxesFor, RecordForm, useForm, useValue } from "@/components/customers/record-form";
+import { DialogButtons, submits } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
-import { useAppForm } from "@/components/form";
+import { useFieldContext } from "@/components/form";
 import { Refusal } from "@/components/refusal";
-import { useSharedForm } from "@/components/shared-edit";
 import { StaffInput } from "@/components/staff-input";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { addDays, formatDate, todayIso } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
+import { useSave } from "@/lib/use-save";
 import {
   completeCrmTaskMutation,
   createCrmTaskMutation,
@@ -53,21 +45,14 @@ import { lostReasonsAtom } from "@/rpc/quote-workflow";
 import { quoteKeys } from "@/rpc/quotes";
 import { specsKey } from "@/rpc/specs";
 
-/* -------------------------------------------------------------------------------------------- */
-/* Shared                                                                                       */
-/* -------------------------------------------------------------------------------------------- */
-
 /** New tasks and follow-ups fall due this many days ahead unless changed. */
-export const DEFAULT_TASK_DAYS = 5;
-
-const NO_SPEC = "__none";
-const NO_RATING = "__none";
+const DEFAULT_TASK_DAYS = 5;
 
 /** Chance of winning a spec task, in percent. */
 const RATINGS = [0, 10, 20, 25, 33, 50, 66, 75, 80, 90, 100];
 
 const ratingOptions = [
-  { value: NO_RATING, label: "Not rated" },
+  { value: NO_CODE, label: "Not rated" },
   ...RATINGS.map((r) => ({ value: String(r), label: `${r}%` })),
 ];
 
@@ -75,35 +60,13 @@ const staffEmailPattern = new RegExp(
   `^$|^[a-z0-9._%+'-]+@${STAFF_EMAIL_DOMAIN.replace(".", "\\.")}$`,
 );
 const staffEmailMessage = `Enter an @${STAFF_EMAIL_DOMAIN} email, or leave it blank`;
-const AssigneeField = Schema.String.check(
-  Schema.isPattern(staffEmailPattern, { message: staffEmailMessage }),
-);
 const isAssignee = (value: string) => staffEmailPattern.test(value.trim());
-const IsoDateField = Schema.String.check(
-  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Enter a date" }),
-);
-
-/** Task type codes as select options, keeping a retired code a task still uses. */
-const typeOptions = (types: ReadonlyArray<ReferenceCode>, current?: string) => [
-  ...types.map((t) => ({
-    value: t.code,
-    label: t.description ? `${t.description} (${t.code})` : t.code,
-  })),
-  ...(current && !types.some((t) => t.code === current)
-    ? [{ value: current, label: current }]
-    : []),
-];
-
-const useTaskTypes = () => AsyncResult.getOrElse(useAtomValue(crmTaskTypesAtom), () => []);
+const useTaskTypes = () => useListed(crmTaskTypesAtom);
 
 /** The signed-in member of staff's email: who new tasks go to unless changed. */
 const useMyEmail = () => useRouteContext({ from: "/_staff" }).user.email.toLowerCase();
 
 const refreshKeys = (customerCode: string) => [crmTasksKey, customerKeys(customerCode).tasks];
-
-/* -------------------------------------------------------------------------------------------- */
-/* Follow-up                                                                                    */
-/* -------------------------------------------------------------------------------------------- */
 
 /** The next task to raise, as the follow-up fields draft it. */
 export interface FollowUpDraft {
@@ -180,7 +143,7 @@ export function FollowUpFields({
             <Choice
               value={value.taskTypeCode}
               onChange={(v) => set({ taskTypeCode: v })}
-              options={typeOptions(types, value.taskTypeCode).map((o) => [o.value, o.label])}
+              options={namedOptions(types, value.taskTypeCode).map((o) => [o.value, o.label])}
               placeholder="Choose a type"
               id={`${id}-type`}
               className="w-full"
@@ -217,20 +180,19 @@ export function FollowUpFields({
   );
 }
 
-/* -------------------------------------------------------------------------------------------- */
-/* New and edit                                                                                 */
-/* -------------------------------------------------------------------------------------------- */
-
 const TaskForm = Schema.Struct({
   customerCode: Schema.String.check(Schema.isNonEmpty({ message: "Choose a customer" })),
   specNo: Schema.String,
   taskTypeCode: Schema.String.check(Schema.isNonEmpty({ message: "Choose a task type" })),
-  dueOn: IsoDateField,
-  assignedTo: AssigneeField,
+  dueOn: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Enter a date" })),
+  assignedTo: Schema.String.check(
+    Schema.isPattern(staffEmailPattern, { message: staffEmailMessage }),
+  ),
   notes: Schema.String,
   rating: Schema.String,
 });
 type TaskFormValues = typeof TaskForm.Type;
+const { Text, Area, Select, Staff, Box } = boxesFor<TaskFormValues>();
 
 const decodeCreate = Schema.decodeUnknownSync(CreateCrmTaskInput);
 const decodeUpdate = Schema.decodeUnknownSync(UpdateCrmTaskInput);
@@ -243,20 +205,7 @@ interface TaskCustomer {
 
 /** "New task" and the dialog it opens: on the CRM screen, or on an account with it fixed. */
 export function NewCrmTaskButton({ customer }: { readonly customer?: TaskCustomer | undefined }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <NewCrmTaskDialog
-      open={open}
-      onOpenChange={setOpen}
-      customer={customer}
-      trigger={
-        <Button variant="outline" size="sm" className="h-8">
-          <PlusIcon />
-          New task
-        </Button>
-      }
-    />
-  );
+  return <NewCrmTaskDialog customer={customer} trigger={openButton(PlusIcon, "New task")} />;
 }
 
 /** Raises a follow-up on `customer`, or without one on a customer to pick. */
@@ -266,51 +215,35 @@ export function NewCrmTaskDialog({
   customer,
   trigger,
 }: {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
   readonly customer?: TaskCustomer | undefined;
   /** The button that opens it, which takes the focus back when it closes. */
   readonly trigger?: ReactNode;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-      <DialogContent className="sm:max-w-lg">
-        <DialogHead title="New task">
-          {customer
-            ? `A follow-up on ${endOn(customer.name)}`
-            : "A follow-up on an account, or on one of its items."}
-        </DialogHead>
-        {open && <TaskFields customer={customer} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      trigger={trigger}
+      className="sm:max-w-lg"
+      title="New task"
+      hint={
+        customer
+          ? `A follow-up on ${endOn(customer.name)}`
+          : "A follow-up on an account, or on one of its items."
+      }
+    >
+      {(close) => <TaskFields customer={customer} onDone={close} />}
+    </FormDialog>
   );
 }
 
-/** "Edit" on an open task. Its account and spec stay as they are. */
-function EditCrmTaskDialog({
-  task,
-  open,
-  setOpen,
-}: {
-  readonly task: CrmTask;
-  readonly open: boolean;
-  readonly setOpen: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHead title="Edit task">
-          {task.customerName}
-          {task.specNo ? ` · item ${task.specNo}` : ""}
-          {task.quoteReference ? ` · quote ${task.quoteReference}` : ""} · raised{" "}
-          {formatDate(task.createdAt)}
-        </DialogHead>
-        {open && <TaskFields task={task} onDone={() => setOpen(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+/** What a task is about besides its account, and its customer's name. */
+const taskOn = (task: CrmTask) =>
+  `${task.customerName}${task.specNo ? ` · item ${task.specNo}` : ""}${
+    task.quoteReference ? ` · quote ${task.quoteReference}` : ""
+  }`;
 
 /** What both add and change send. */
 const taskFields = (value: TaskFormValues) => ({
@@ -318,213 +251,60 @@ const taskFields = (value: TaskFormValues) => ({
   dueOn: value.dueOn,
   assignedTo: value.assignedTo.trim() || null,
   notes: value.notes.trim(),
-  ...(value.specNo !== NO_SPEC
-    ? { ratingPct: value.rating === NO_RATING ? null : Number(value.rating) }
+  ...(value.specNo !== NO_CODE
+    ? { ratingPct: value.rating === NO_CODE ? null : Number(value.rating) }
     : {}),
 });
 
-function TaskFields({
-  customer,
-  task,
-  onDone,
-}: {
-  readonly customer?: { readonly code: CustomerCode; readonly name: string } | undefined;
-  readonly task?: CrmTask | undefined;
-  readonly onDone: () => void;
-}) {
-  const myEmail = useMyEmail();
-  const types = useTaskTypes();
-  const createTask = useAtomSet(createCrmTaskMutation, { mode: "promiseExit" });
-  const updateTask = useAtomSet(updateCrmTaskMutation, { mode: "promiseExit" });
-  const [formError, setFormError] = useState<string | null>(null);
-  const editing = task !== undefined;
-
-  const valuesOf = (from: CrmTask | undefined): TaskFormValues =>
-    from
-      ? {
-          customerCode: from.customerCode,
-          specNo: from.specNo ? String(from.specNo) : NO_SPEC,
-          taskTypeCode: from.taskTypeCode,
-          dueOn: from.dueOn,
-          assignedTo: from.assignedTo ?? "",
-          notes: from.notes,
-          rating: from.ratingPct == null ? NO_RATING : String(from.ratingPct),
-        }
-      : {
-          customerCode: customer?.code ?? "",
-          specNo: NO_SPEC,
-          taskTypeCode: "",
-          dueOn: addDays(todayIso(), DEFAULT_TASK_DAYS),
-          assignedTo: myEmail,
-          notes: "",
-          rating: NO_RATING,
-        };
-  const [defaultValues] = useState(() => valuesOf(task));
-
-  const form = useAppForm({
-    defaultValues,
-    validators: { onChange: Schema.toStandardSchemaV1(TaskForm) },
-    onSubmit: async ({ value }) => {
-      setFormError(null);
-      const specTask = value.specNo !== NO_SPEC;
-      const exit: Exit.Exit<CrmTask, unknown> = task
-        ? await updateTask({
-            payload: decodeUpdate({ id: task.id, ...shared.changes(taskFields) }),
-            reactivityKeys: refreshKeys(task.customerCode),
-          })
-        : await createTask({
-            payload: decodeCreate({
-              customerCode: value.customerCode,
-              ...(specTask ? { specNo: value.specNo } : {}),
-              ...taskFields(value),
-            }),
-            reactivityKeys: refreshKeys(value.customerCode),
-          });
-      if (exit._tag === "Success") {
-        toast.success(editing ? "Task saved" : "Task added");
-        onDone();
-        return;
-      }
-      shared.refused();
-      setFormError(describeCustomerError(failureOf(exit)));
-    },
-  });
-  const shared = useSharedForm(form, {
-    record: task,
-    valuesOf,
-    names: { taskTypeCode: "Type", dueOn: "Due", assignedTo: "For" },
-  });
-
+/** Whose task it is; another customer's has none of this one's items. */
+function CustomerField({ onPick }: { readonly onPick: (code: string) => void }) {
+  const form = useForm();
+  const field = useFieldContext<string>();
+  const invalid = field.state.meta.isTouched && field.state.meta.errors.length > 0;
   return (
-    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
-      <div className="grid gap-4 sm:grid-cols-2">
-        {!editing && !customer && (
-          <form.Field name="customerCode">
-            {(field) => {
-              const invalid = field.state.meta.isTouched && field.state.meta.errors.length > 0;
-              return (
-                <Field data-invalid={invalid || undefined} className="sm:col-span-2">
-                  <FieldLabel htmlFor="customerCode">Customer</FieldLabel>
-                  <CustomerPicker
-                    id="customerCode"
-                    value={field.state.value || null}
-                    allowNone={false}
-                    placeholder="Choose a customer"
-                    invalid={invalid}
-                    onChange={(code) => {
-                      field.handleChange(code ?? "");
-                      field.handleBlur();
-                      form.setFieldValue("specNo", NO_SPEC);
-                      form.setFieldValue("rating", NO_RATING);
-                    }}
-                  />
-                  {invalid && <FieldError>Choose a customer</FieldError>}
-                </Field>
-              );
-            }}
-          </form.Field>
-        )}
-        {!editing && (
-          <form.Subscribe selector={(s) => s.values.customerCode}>
-            {(code) => (
-              <SpecOptions customerCode={code}>
-                {(options) => (
-                  <form.AppField name="specNo">
-                    {(f) => (
-                      <f.SelectField
-                        label="Item"
-                        className="sm:col-span-2"
-                        options={[
-                          { value: NO_SPEC, label: "The account, not an item" },
-                          ...options,
-                        ]}
-                      />
-                    )}
-                  </form.AppField>
-                )}
-              </SpecOptions>
-            )}
-          </form.Subscribe>
-        )}
-        <form.AppField name="taskTypeCode">
-          {(f) => (
-            <f.SelectField
-              label="Type"
-              placeholder="Choose a type"
-              options={typeOptions(types, task?.taskTypeCode)}
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="dueOn">{(f) => <f.TextField label="Due" type="date" />}</form.AppField>
-        <form.AppField name="assignedTo">
-          {(f) => (
-            <f.StaffField
-              label="Assigned to"
-              fill="email"
-              placeholder={`name@${STAFF_EMAIL_DOMAIN}`}
-              description="Leave blank to leave the task unassigned."
-              className="sm:col-span-2"
-            />
-          )}
-        </form.AppField>
-        <form.Subscribe selector={(s) => s.values.specNo !== NO_SPEC}>
-          {(specTask) =>
-            specTask && (
-              <form.AppField name="rating">
-                {(f) => (
-                  <f.SelectField
-                    label="Chance of winning"
-                    className="sm:col-span-2"
-                    options={ratingOptions}
-                  />
-                )}
-              </form.AppField>
-            )
-          }
-        </form.Subscribe>
-        <form.AppField name="notes">
-          {(f) => <f.TextareaField label="Notes" rows={3} className="sm:col-span-2" />}
-        </form.AppField>
-      </div>
-      {shared.notice}
-      <Refusal message={formError} plain />
-      <DialogButtons onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>{editing ? "Save task" : "Add task"}</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+    <Field data-invalid={invalid || undefined} className="sm:col-span-2">
+      <FieldLabel htmlFor="customerCode">Customer</FieldLabel>
+      <CustomerPicker
+        id="customerCode"
+        value={field.state.value || null}
+        allowNone={false}
+        placeholder="Choose a customer"
+        invalid={invalid}
+        onChange={(code) => {
+          field.handleChange(code ?? "");
+          field.handleBlur();
+          form.setFieldValue("specNo", NO_CODE);
+          form.setFieldValue("rating", NO_CODE);
+          onPick(code ?? "");
+        }}
+      />
+      {invalid && <FieldError>Choose a customer</FieldError>}
+    </Field>
   );
 }
 
-/** The account's specs as select options; none until an account is chosen. */
-function SpecOptions({
-  customerCode,
-  children,
-}: {
-  readonly customerCode: string;
-  readonly children: (
-    options: ReadonlyArray<{ readonly value: string; readonly label: string }>,
-  ) => ReactNode;
-}) {
+const specBox = (specs: ReadonlyArray<{ readonly value: string; readonly label: string }>) => (
+  <Select
+    name="specNo"
+    label="Item"
+    className="sm:col-span-2"
+    options={[{ value: NO_CODE, label: "The account, not an item" }, ...specs]}
+  />
+);
+
+/** The item a task is on, of those of the account chosen; none until one is. */
+function SpecBox({ customerCode }: { readonly customerCode: string }) {
   const { canCall } = useAccess();
-  if (!customerCode || !canCall("listSpecs")) return children([]);
-  return (
-    <LoadedSpecOptions customerCode={customerCode as CustomerCode}>{children}</LoadedSpecOptions>
+  return customerCode && canCall("listSpecs") ? (
+    <LoadedSpecBox customerCode={customerCode as CustomerCode} />
+  ) : (
+    specBox([])
   );
 }
 
-function LoadedSpecOptions({
-  customerCode,
-  children,
-}: {
-  readonly customerCode: CustomerCode;
-  readonly children: (
-    options: ReadonlyArray<{ readonly value: string; readonly label: string }>,
-  ) => ReactNode;
-}) {
-  const specs = AsyncResult.getOrElse(useAtomValue(customerSpecsAtom(customerCode)), () => []);
-  return children(
+function LoadedSpecBox({ customerCode }: { readonly customerCode: CustomerCode }) {
+  const specs = useListed(customerSpecsAtom(customerCode));
+  return specBox(
     specs
       .filter((s) => !s.archived)
       .map((s) => ({
@@ -534,32 +314,95 @@ function LoadedSpecOptions({
   );
 }
 
-/* -------------------------------------------------------------------------------------------- */
-/* Complete                                                                                     */
-/* -------------------------------------------------------------------------------------------- */
-
-/** "Complete" on an open task: a closing note and, optionally, the next task to raise. */
-function CompleteCrmTaskDialog({
-  task,
-  open,
-  setOpen,
-}: {
-  readonly task: CrmTask;
-  readonly open: boolean;
-  readonly setOpen: (open: boolean) => void;
-}) {
+function RatingBox() {
+  if (useValue("specNo") === NO_CODE) return null;
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHead title="Complete task">
-          {task.taskType} for {task.customerName}
-          {task.specNo ? ` · item ${task.specNo}` : ""}
-          {task.quoteReference ? ` · quote ${task.quoteReference}` : ""}, due{" "}
-          {formatDate(task.dueOn)}. A completed task can no longer be changed.
-        </DialogHead>
-        {open && <CompleteFields task={task} onDone={() => setOpen(false)} />}
-      </DialogContent>
-    </Dialog>
+    <Select
+      name="rating"
+      label="Chance of winning"
+      className="sm:col-span-2"
+      options={ratingOptions}
+    />
+  );
+}
+
+/** A new task, or an open one: its account and spec stay as they are. */
+function TaskFields({
+  customer,
+  task,
+  onDone,
+}: {
+  readonly customer?: TaskCustomer | undefined;
+  readonly task?: CrmTask | undefined;
+  readonly onDone: () => void;
+}) {
+  const myEmail = useMyEmail();
+  const types = useTaskTypes();
+  const [customerCode, setCustomerCode] = useState<string>(
+    task?.customerCode ?? customer?.code ?? "",
+  );
+  const keys = refreshKeys(customerCode);
+  const create = useSave(createCrmTaskMutation, keys, sayCustomerError);
+  const update = useSave(updateCrmTaskMutation, keys, sayCustomerError);
+  return (
+    <RecordForm
+      record={task}
+      valuesOf={(from: CrmTask | undefined): TaskFormValues => ({
+        customerCode: from?.customerCode ?? customer?.code ?? "",
+        specNo: from?.specNo ? String(from.specNo) : NO_CODE,
+        taskTypeCode: from?.taskTypeCode ?? "",
+        dueOn: from?.dueOn ?? addDays(todayIso(), DEFAULT_TASK_DAYS),
+        assignedTo: from ? (from.assignedTo ?? "") : myEmail,
+        notes: from?.notes ?? "",
+        rating: from?.ratingPct == null ? NO_CODE : String(from.ratingPct),
+      })}
+      schema={TaskForm}
+      names={{ taskTypeCode: "Type", dueOn: "Due", assignedTo: "For" }}
+      onSave={(value, { changes }) =>
+        task
+          ? update.run(decodeUpdate({ id: task.id, ...changes(taskFields) }))
+          : create.run(
+              decodeCreate({
+                customerCode: value.customerCode,
+                ...(value.specNo !== NO_CODE ? { specNo: value.specNo } : {}),
+                ...taskFields(value),
+              }),
+            )
+      }
+      onSaved={() => {
+        toast.success(task ? "Task saved" : "Task added");
+        onDone();
+      }}
+      error={create.error ?? update.error}
+      onCancel={onDone}
+      save={task ? "Save task" : "Add task"}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        {!task && !customer && (
+          <Box name="customerCode">
+            <CustomerField onPick={setCustomerCode} />
+          </Box>
+        )}
+        {!task && <SpecBox customerCode={customerCode} />}
+        <Select
+          name="taskTypeCode"
+          label="Type"
+          placeholder="Choose a type"
+          options={namedOptions(types, task?.taskTypeCode)}
+        />
+        <Text name="dueOn" label="Due" type="date" />
+        <Staff
+          name="assignedTo"
+          label="Assigned to"
+          fill="email"
+          placeholder={`name@${STAFF_EMAIL_DOMAIN}`}
+          description="Leave blank to leave the task unassigned."
+          className="sm:col-span-2"
+        />
+        <RatingBox />
+        <Area name="notes" label="Notes" rows={3} className="sm:col-span-2" />
+      </div>
+    </RecordForm>
   );
 }
 
@@ -582,24 +425,22 @@ const thenLabels: Record<ThenAction, string> = {
 };
 const STILL_OPEN = "Still open: leave the quote as it is";
 
+/** An open task's closing note and, optionally, the next task to raise. */
 function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onDone: () => void }) {
-  const completeTask = useAtomSet(completeCrmTaskMutation, { mode: "promiseExit" });
   const navigate = useNavigate();
   const { canCall } = useAccess();
-  const reasons = AsyncResult.getOrElse(useAtomValue(lostReasonsAtom), () => []);
+  const reasons = useListed(lostReasonsAtom);
+  const may = (rpc: Parameters<typeof canCall>[0], ...actions: ReadonlyArray<ThenAction>) =>
+    canCall(rpc) ? actions : [];
   const thenOptions: ReadonlyArray<ThenAction> = task.specNo
-    ? [
-        "none",
-        ...(canCall("setSpecStatus") ? (["live", "dead"] as const) : []),
-        ...(canCall("enterSalesOrder") ? (["order"] as const) : []),
-      ]
+    ? ["none", ...may("setSpecStatus", "live", "dead"), ...may("enterSalesOrder", "order")]
     : task.quoteNo !== null
       ? [
           "none",
-          ...(canCall("setQuoteStatus") ? (["lost"] as const) : []),
-          ...(canCall("requoteQuote") ? (["requote"] as const) : []),
-          ...(canCall("setQuoteStatus") ? (["won"] as const) : []),
-          ...(canCall("convertQuote") ? (["convert"] as const) : []),
+          ...may("setQuoteStatus", "lost"),
+          ...may("requoteQuote", "requote"),
+          ...may("setQuoteStatus", "won"),
+          ...may("convertQuote", "convert"),
         ]
       : ["none"];
   const [then, setThen] = useState<ThenAction>("none");
@@ -610,26 +451,27 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
   const [followUp, setFollowUp] = useState(() =>
     emptyFollowUp({ taskTypeCode: task.taskTypeCode, assignedTo: task.assignedTo ?? "" }),
   );
-  const [formError, setFormError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  useSavingDialog(saving);
+  const specStatus = then === "live" || then === "dead" ? then : undefined;
+  const complete = useSave(
+    completeCrmTaskMutation,
+    [
+      ...refreshKeys(task.customerCode),
+      ...(specStatus ? [specsKey] : []),
+      ...(task.quoteNo === null ? [] : quoteKeys(task.quoteNo)),
+    ],
+    sayCustomerError,
+  );
+  useSavingDialog(complete.busy);
   const id = useId();
 
   const submit = async () => {
     const problem = followUpProblem(followUp);
-    if (problem) {
-      setFormError(problem);
-      return;
-    }
+    if (problem) return complete.refuse(problem);
     if (reasonNeeded && !lostReason) {
-      setFormError(`Choose why the ${then === "dead" ? "item" : "quote"} was lost`);
-      return;
+      return complete.refuse(`Choose why the ${then === "dead" ? "item" : "quote"} was lost`);
     }
-    setFormError(null);
-    setSaving(true);
-    const specStatus = then === "live" || then === "dead" ? then : undefined;
-    const exit = await completeTask({
-      payload: decodeComplete({
+    const saved = await complete.run(
+      decodeComplete({
         id: task.id,
         completionNote: note.trim(),
         ...followUpPayload(followUp, note),
@@ -637,43 +479,34 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
         ...(then === "lost" ? { quoteStatus: "lost" } : {}),
         ...(reasonNeeded ? { lostReasonCode: lostReason } : {}),
       }),
-      reactivityKeys: [
-        ...refreshKeys(task.customerCode),
-        ...(specStatus ? [specsKey] : []),
-        ...(task.quoteNo === null ? [] : quoteKeys(task.quoteNo)),
-      ],
-    });
-    setSaving(false);
-    if (exit._tag === "Success") {
-      const done = exit.value;
-      toast.success(
-        [
-          "Task completed",
-          done.followUp ? "follow-up raised" : null,
-          done.specStatus ? `item ${task.specNo} is now ${done.specStatus}` : null,
-          done.quoteStatus ? `quote ${task.quoteReference} marked ${done.quoteStatus}` : null,
-        ]
-          .filter(Boolean)
-          .join(", "),
-      );
-      onDone();
-      if (then === "order" && task.specNo) {
-        void navigate({
-          to: "/orders/new",
-          search: { customer: task.customerCode, spec: task.specNo },
-        });
-      }
-      // The quote opens with its Requote, Won or Convert dialog, which does the rest.
-      if ((then === "requote" || then === "won" || then === "convert") && task.quoteNo !== null) {
-        void navigate({
-          to: "/quotes/$quoteNo",
-          params: { quoteNo: String(task.quoteNo) },
-          search: { do: then },
-        });
-      }
-      return;
+    );
+    if (!saved) return;
+    const done = saved.value;
+    toast.success(
+      [
+        "Task completed",
+        done.followUp && "follow-up raised",
+        done.specStatus && `item ${task.specNo} is now ${done.specStatus}`,
+        done.quoteStatus && `quote ${task.quoteReference} marked ${done.quoteStatus}`,
+      ]
+        .filter(Boolean)
+        .join(", "),
+    );
+    onDone();
+    if (then === "order" && task.specNo) {
+      void navigate({
+        to: "/orders/new",
+        search: { customer: task.customerCode, spec: task.specNo },
+      });
     }
-    setFormError(describeCustomerError(failureOf(exit)));
+    // The quote opens with its Requote, Won or Convert dialog, which does the rest.
+    if ((then === "requote" || then === "won" || then === "convert") && task.quoteNo !== null) {
+      void navigate({
+        to: "/quotes/$quoteNo",
+        params: { quoteNo: String(task.quoteNo) },
+        search: { do: then },
+      });
+    }
   };
 
   return (
@@ -715,8 +548,8 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
         </FieldBox>
       )}
       <FollowUpFields value={followUp} onChange={setFollowUp} />
-      <Refusal message={formError} plain />
-      <DialogButtons onCancel={onDone} save="Complete task" disabled={saving} />
+      <Refusal message={complete.error} plain />
+      <DialogButtons onCancel={onDone} save="Complete task" disabled={complete.busy} />
     </form>
   );
 }
@@ -729,56 +562,44 @@ export function CrmTaskActions({ task }: { readonly task: CrmTask }) {
   const [dialog, setDialog] = useState<"edit" | "complete" | "delete" | null>(null);
   const { canCall } = useAccess();
   const remove = useAtomSet(deleteCrmTaskMutation, { mode: "promiseExit" });
-  const setOpen = (which: "edit" | "complete" | "delete") => (open: boolean) =>
-    setDialog(open ? which : null);
+  const opens = (which: "edit" | "complete" | "delete") => ({
+    open: dialog === which,
+    onOpenChange: (open: boolean) => setDialog(open ? which : null),
+  });
   const canEdit = canCall("updateCrmTask");
   const canComplete = canCall("completeCrmTask");
   const canDelete = canCall("deleteCrmTask") && task.quoteNo === null;
   if (task.completedAt || (!canEdit && !canComplete && !canDelete)) return null;
   return (
     <>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7"
-            aria-label="Task actions"
-            title="Task actions"
-          >
-            <EllipsisIcon />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-40">
-          {canEdit && (
-            <DropdownMenuItem onSelect={() => setDialog("edit")}>
-              <PencilIcon />
-              Edit
-            </DropdownMenuItem>
-          )}
-          {canComplete && (
-            <DropdownMenuItem onSelect={() => setDialog("complete")}>
-              <CheckIcon />
-              Complete
-            </DropdownMenuItem>
-          )}
-          {canDelete && (
-            <DropdownMenuItem variant="destructive" onSelect={() => setDialog("delete")}>
-              <Trash2Icon />
-              Delete
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <EditCrmTaskDialog task={task} open={dialog === "edit"} setOpen={setOpen("edit")} />
-      <CompleteCrmTaskDialog
-        task={task}
-        open={dialog === "complete"}
-        setOpen={setOpen("complete")}
+      <RowMenu
+        label="Task actions"
+        title="Task actions"
+        className="w-40"
+        rows={[
+          canEdit && [PencilIcon, "Edit", () => setDialog("edit")],
+          canComplete && [CheckIcon, "Complete", () => setDialog("complete")],
+          canDelete && [Trash2Icon, "Delete", () => setDialog("delete"), "destructive"],
+        ]}
       />
+      <FormDialog
+        {...opens("edit")}
+        className="sm:max-w-lg"
+        title="Edit task"
+        hint={`${taskOn(task)} · raised ${formatDate(task.createdAt)}`}
+      >
+        {(close) => <TaskFields task={task} onDone={close} />}
+      </FormDialog>
+      <FormDialog
+        {...opens("complete")}
+        className="sm:max-w-lg"
+        title="Complete task"
+        hint={`${task.taskType} for ${taskOn(task)}, due ${formatDate(task.dueOn)}. A completed task can no longer be changed.`}
+      >
+        {(close) => <CompleteFields task={task} onDone={close} />}
+      </FormDialog>
       <ConfirmDialog
-        open={dialog === "delete"}
-        onOpenChange={setOpen("delete")}
+        {...opens("delete")}
         title="Delete this task?"
         description={`For a task raised by mistake: it leaves ${task.customerName}'s record altogether. To close a task that was done, complete it instead.`}
         confirmLabel="Delete task"

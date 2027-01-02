@@ -36,21 +36,36 @@ export const Route = createFileRoute("/_staff/crm")({
   component: CrmPage,
 });
 
+const customerColumn = (
+  className: string,
+): Column<Pick<CrmTask, "customerCode" | "customerName">> => ({
+  header: "Customer",
+  cell: (r) => (
+    <OneLine className={className} text={`${r.customerName} (${r.customerCode})`}>
+      <CustomerLink code={r.customerCode}>{r.customerName}</CustomerLink>
+    </OneLine>
+  ),
+  sort: (r) => r.customerName,
+  csv: [
+    { header: "Customer code", value: (r) => r.customerCode },
+    { header: "Customer", value: (r) => r.customerName },
+  ],
+});
+
+/** A selling value: blank from the server, and left out, without `prices.view`. */
+const potentialColumn: Column<Pick<CrmTask, "potentialValue">> = {
+  header: "Potential / yr",
+  cell: (r) => money(r.potentialValue),
+  numeric: true,
+  sort: (r) => r.potentialValue,
+  csv: (r) => cents(r.potentialValue),
+};
+const withoutPotential = <T,>(columns: ReadonlyArray<Column<T>>) =>
+  columns.filter((c) => c.header !== potentialColumn.header);
+
 const columns: ReadonlyArray<Column<CrmTask>> = [
   { header: "Due", cell: (t) => date(t.dueOn), sort: (t) => t.dueOn },
-  {
-    header: "Customer",
-    cell: (t) => (
-      <OneLine className="max-w-40" text={`${t.customerName} (${t.customerCode})`}>
-        <CustomerLink code={t.customerCode}>{t.customerName}</CustomerLink>
-      </OneLine>
-    ),
-    sort: (t) => t.customerName,
-    csv: [
-      { header: "Customer code", value: (t) => t.customerCode },
-      { header: "Customer", value: (t) => t.customerName },
-    ],
-  },
+  customerColumn("max-w-40"),
   {
     // One column for both: a task is about a quote or an item, and hardly ever about the two.
     header: "Quote / item",
@@ -93,14 +108,7 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
     numeric: true,
     sort: (t) => t.ratingPct,
   },
-  {
-    header: "Potential / yr",
-    priority: 2,
-    cell: (t) => money(t.potentialValue),
-    numeric: true,
-    sort: (t) => t.potentialValue,
-    csv: (t) => cents(t.potentialValue),
-  },
+  { ...potentialColumn, priority: 2 },
   {
     header: "Status",
     cell: (t) => <StatusBadge status={t.completedAt ? "completed" : "open"} />,
@@ -131,19 +139,7 @@ const specColumns: ReadonlyArray<Column<SpecSummary>> = [
     cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} />,
     sort: (s) => itemNumber(s.specNo, s.versionNo),
   },
-  {
-    header: "Customer",
-    cell: (s) => (
-      <OneLine className="max-w-56" text={`${s.customerName} (${s.customerCode})`}>
-        <CustomerLink code={s.customerCode}>{s.customerName}</CustomerLink>
-      </OneLine>
-    ),
-    sort: (s) => s.customerName,
-    csv: [
-      { header: "Customer code", value: (s) => s.customerCode },
-      { header: "Customer", value: (s) => s.customerName },
-    ],
-  },
+  customerColumn("max-w-56"),
   {
     header: "Description",
     cell: (s) => <OneLine fill>{s.description || s.customerRef}</OneLine>,
@@ -155,13 +151,7 @@ const specColumns: ReadonlyArray<Column<SpecSummary>> = [
     cell: (s) => formatDate(s.createdAt),
     sort: (s) => s.createdAt,
   },
-  {
-    header: "Potential / yr",
-    cell: (s) => money(s.potentialValue),
-    numeric: true,
-    sort: (s) => s.potentialValue,
-    csv: (s) => cents(s.potentialValue),
-  },
+  potentialColumn,
 ];
 
 /**
@@ -179,9 +169,7 @@ function UnapprovedSpecs({ email, showMoney }: { email: string; showMoney: boole
           <DataTable
             rows={rows}
             exportAs="unapproved-items"
-            columns={
-              showMoney ? specColumns : specColumns.filter((c) => c.header !== "Potential / yr")
-            }
+            columns={showMoney ? specColumns : withoutPotential(specColumns)}
             rowKey={(s) => s.specNo}
             empty="No unapproved items."
           />
@@ -236,10 +224,9 @@ function CrmPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const { can, canCall, user } = useAccess();
-  // The potential value a year is a selling value: blank from the server without `prices.view`.
-  const shown = columns.filter((c) => c.header !== "Potential / yr" || can("prices.view"));
+  const showMoney = can("prices.view");
   const listed = [
-    ...shown,
+    ...(showMoney ? columns : withoutPotential(columns)),
     ...(search.status === "completed" || search.status === "all" ? completedColumns : []),
   ];
   // The unapproved items sit under the tasks, for staff who may see items.
@@ -263,8 +250,8 @@ function CrmPage() {
     search.task === undefined
       ? {
           status: search.status ?? "open",
-          ...(assignedTo ? { assignedTo } : {}),
-          ...(search.dueTo ? { dueOnOrBefore: search.dueTo as IsoDate } : {}),
+          ...(assignedTo && { assignedTo }),
+          ...(search.dueTo && { dueOnOrBefore: search.dueTo as IsoDate }),
         }
       : { id: search.task },
     { reactivityKeys: [crmTasksKey], rowKey: (t) => t.id },
@@ -325,7 +312,7 @@ function CrmPage() {
           </PagedView>
         </div>
       </Section>
-      {seeItems && <UnapprovedSpecs email={assignedTo ?? me} showMoney={can("prices.view")} />}
+      {seeItems && <UnapprovedSpecs email={assignedTo ?? me} showMoney={showMoney} />}
     </Page>
   );
 }

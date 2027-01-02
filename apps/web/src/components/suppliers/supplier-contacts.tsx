@@ -45,7 +45,7 @@ const ContactForm = Schema.Struct({
   getsPurchaseOrders: Schema.Boolean,
   getsQuoteRequests: Schema.Boolean,
 });
-const { Text, Area, Tick } = boxesFor<typeof ContactForm.Type>();
+const { Text, Area, Tick } = boxesFor<typeof ContactForm.Type>({ autoComplete: "off" });
 
 const decodeCreate = Schema.decodeUnknownSync(CreateSupplierContactInput);
 const decodeUpdate = Schema.decodeUnknownSync(UpdateSupplierContactInput);
@@ -149,18 +149,17 @@ function ContactFields({
       save={contact ? "Save" : "Add contact"}
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <Text name="forename" label="First name" autoFocus autoComplete="off" />
-        <Text name="surname" label="Last name" autoComplete="off" />
-        <Text name="salutation" label="Salutation" autoComplete="off" placeholder="Mr, Ms…" />
-        <Text name="jobTitle" label="Job title" autoComplete="off" />
-        <Text name="phone" label="Phone" type="tel" autoComplete="off" />
-        <Text name="mobile" label="Mobile" type="tel" autoComplete="off" />
-        <Text name="fax" label="Fax" type="tel" autoComplete="off" />
-        <Text name="email" label="Email" type="email" autoComplete="off" />
+        <Text name="forename" label="First name" autoFocus />
+        <Text name="surname" label="Last name" />
+        <Text name="salutation" label="Salutation" placeholder="Mr, Ms…" />
+        <Text name="jobTitle" label="Job title" />
+        <Text name="phone" label="Phone" type="tel" />
+        <Text name="mobile" label="Mobile" type="tel" />
+        <Text name="fax" label="Fax" type="tel" />
+        <Text name="email" label="Email" type="email" />
         <Text
           name="contactCode"
           label="Contact code"
-          autoComplete="off"
           maxLength={6}
           className="font-mono"
           description="Up to 6 characters."
