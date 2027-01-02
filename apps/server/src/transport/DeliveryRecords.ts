@@ -13,6 +13,7 @@ import {
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -22,10 +23,6 @@ import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { DeliveryFollowUps } from "./DeliveryFollowUps.ts";
 
-const readNos = rowsOf({ despatchNo: Schema.Int });
-const readStatus = rowsOf({ status: Schema.String });
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const readTripNos = rowsOf({ tripNo: Schema.Int });
 /** What stands for a BOL: its delivery (`historyId` null), or the attempt it came back from. */
 const Standing = Schema.Struct({
   historyId: Schema.NullOr(Schema.Int),
@@ -39,9 +36,6 @@ const Standing = Schema.Struct({
   /** It arrived within `DRIVER_CHANGE_MINUTES`. */
   recent: Schema.Boolean,
 });
-const readEmpties = rowsOf({ emptyPallets: Schema.Array(CollectedPallets) });
-const readShipped = rowsOf({ id: Schema.Int, quantity: Schema.Number });
-const readCodes = rowsOf({ code: Schema.String });
 
 /** What was counted at the door, as it is kept: each line and each pallet size once, in order. */
 interface Counts {
@@ -49,20 +43,21 @@ interface Counts {
   readonly emptyPallets: ReadonlyArray<CollectedPallets>;
 }
 const NOTHING_COUNTED: Counts = { shortLines: [], emptyPallets: [] };
-const sameShortLines = (a: Counts, b: Counts) =>
-  a.shortLines.length === b.shortLines.length &&
-  a.shortLines.every((line, i) => {
-    const other = b.shortLines[i]!;
-    return line.despatchLineId === other.despatchLineId && line.delivered === other.delivered;
-  });
-const samePallets = (a: Counts, b: Counts) =>
-  a.emptyPallets.length === b.emptyPallets.length &&
-  a.emptyPallets.every((pallets, i) => {
-    const other = b.emptyPallets[i]!;
-    return pallets.code === other.code && pallets.quantity === other.quantity;
-  });
 
-const readStanding = rowsAs(Standing);
+/** Refuses an outcome without who received the load or what went wrong, when it needs them. */
+export const checkRemarks = (outcome: DeliveryOutcome, receiverName: string, note: string) => {
+  if (receiverNeeded(outcome) && receiverName === "")
+    return Effect.fail(invalid("Enter who received the load"));
+  if (outcome !== "delivered" && note === "")
+    return Effect.fail(
+      invalid(
+        outcome === "not_delivered"
+          ? "Say why it was not delivered"
+          : "Say what was wrong with the load",
+      ),
+    );
+  return Effect.void;
+};
 
 /** The file name a receipt from driver mode is stored under; a later receipt replaces it. */
 export const receiptName = (despatchNo: number) => `delivery-${despatchNo}.jpg`;
@@ -122,18 +117,14 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
       /** Whether a capture was recorded already, even if it was changed since. */
       const seen = (idempotencyKey: string) =>
         sql`
-          SELECT despatch_no AS "despatchNo" FROM stop_deliveries
-          WHERE idempotency_key = ${idempotencyKey}
+          SELECT 1 FROM stop_deliveries WHERE idempotency_key = ${idempotencyKey}
           UNION ALL
-          SELECT despatch_no FROM delivery_history WHERE idempotency_key = ${idempotencyKey}
-        `.pipe(
-          readNos,
-          Effect.map((rows) => rows.length > 0),
-        );
+          SELECT 1 FROM delivery_history WHERE idempotency_key = ${idempotencyKey}
+        `.pipe(Effect.map((rows) => rows.length > 0));
 
       /** Copies the delivery that stands into the history, as it was before `by` changed it. */
       const keepStanding = (despatchNo: number, by: string, reason: string) =>
-        sql`
+        sql<{ id: number }>`
           INSERT INTO delivery_history (despatch_no, trip_no, outcome, receiver_name, note,
                                         latitude, longitude, captured_at, recorded_by, recorded_at,
                                         idempotency_key, short_lines, empty_pallets,
@@ -143,11 +134,7 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
                  empty_pallets, now(), ${by}, ${reason}
           FROM stop_deliveries WHERE despatch_no = ${despatchNo}
           RETURNING id
-        `.pipe(
-          Effect.flatMap(decodeIds),
-          Effect.orDie,
-          Effect.map((rows) => rows[0]?.id ?? null),
-        );
+        `.pipe(Effect.map((rows) => rows[0]?.id ?? null));
 
       /** Moves the phone's receipt from the BOL's proof of delivery to history row `id`. */
       const keepReceipt = (despatchNo: number, id: number) =>
@@ -163,18 +150,18 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
             DELETE FROM despatch_proofs
             WHERE despatch_no = ${despatchNo} AND file_name = ${receiptName(despatchNo)}
           `;
-        }).pipe(Effect.orDie);
+        });
 
       /** The BOL's stop on `tripNo` is its own again, unless it has gone on another trip. */
       const reclaimStop = Effect.fn("DeliveryRecords.reclaimStop")(function* (
         despatchNo: number,
         tripNo: number | null,
       ) {
-        const [other] = yield* sql`
+        const [other] = yield* sql<{ tripNo: number }>`
           SELECT trip_no AS "tripNo" FROM trip_stops
           WHERE despatch_no = ${despatchNo} AND not_delivered_id IS NULL
             AND trip_no IS DISTINCT FROM ${tripNo}::int
-        `.pipe(readTripNos);
+        `;
         if (other)
           return yield* refuse(
             despatchNo,
@@ -182,13 +169,13 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
           );
         // It came back from `tripNo` and has been delivered since without a trip (a carrier, or
         // the customer picked it up): that record stands.
-        const [since] = yield* sql`
-          SELECT s.despatch_no AS "despatchNo" FROM stop_deliveries s
+        const since = yield* sql`
+          SELECT 1 FROM stop_deliveries s
           JOIN trip_stops ts ON ts.despatch_no = s.despatch_no
           WHERE s.despatch_no = ${despatchNo} AND ts.trip_no = ${tripNo}::int
             AND ts.not_delivered_id IS NOT NULL
-        `.pipe(readNos);
-        if (since)
+        `;
+        if (since.length > 0)
           return yield* refuse(
             despatchNo,
             `BOL ${despatchNo} has been delivered since it came back: change that record instead`,
@@ -197,7 +184,7 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
           yield* sql`
             UPDATE trip_stops SET not_delivered_id = NULL
             WHERE despatch_no = ${despatchNo} AND trip_no = ${tripNo}
-          `.pipe(Effect.orDie);
+          `;
       });
 
       /** Checks what was counted against the BOL and the pallet sizes, and puts it in order. */
@@ -212,14 +199,12 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
             return yield* invalid("Only a short delivery has lines that came up short");
           if (new Set(shortLines.map((l) => l.despatchLineId)).size !== shortLines.length)
             return yield* invalid("A line of the BOL is counted twice");
-          const shipped = new Map(
-            (yield* sql`
-              SELECT id, quantity::float8 AS quantity FROM despatch_lines
-              WHERE despatch_no = ${despatchNo}
-            `.pipe(readShipped)).map((l) => [l.id, l.quantity]),
-          );
+          const shipped = yield* sql<{ id: number; quantity: number }>`
+            SELECT id, quantity::float8 AS quantity FROM despatch_lines
+            WHERE despatch_no = ${despatchNo}
+          `;
           for (const { despatchLineId, delivered } of shortLines) {
-            const quantity = shipped.get(despatchLineId);
+            const quantity = shipped.find((l) => l.id === despatchLineId)?.quantity;
             if (quantity === undefined)
               return yield* invalid(`A line counted is not on BOL ${despatchNo}`);
             if (delivered >= quantity)
@@ -232,13 +217,11 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
         for (const { code, quantity } of counts.emptyPallets)
           pallets.set(code, (pallets.get(code) ?? 0) + quantity);
         if (pallets.size > 0) {
-          const known = new Set(
-            (yield* sql`
-              SELECT code FROM reference_codes
-              WHERE kind = 'pallet_type' AND code IN ${sql.in([...pallets.keys()])}
-            `.pipe(readCodes)).map((row) => row.code),
-          );
-          const unknown = [...pallets.keys()].find((code) => !known.has(code));
+          const known = yield* sql<{ code: string }>`
+            SELECT code FROM reference_codes
+            WHERE kind = 'pallet_type' AND code IN ${sql.in([...pallets.keys()])}
+          `;
+          const unknown = [...pallets.keys()].find((code) => !known.some((k) => k.code === code));
           if (unknown !== undefined) return yield* invalid(`There is no pallet size ${unknown}`);
         }
         return {
@@ -264,7 +247,7 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
         const [before] = yield* sql`
           SELECT empty_pallets AS "emptyPallets" FROM stop_deliveries
           WHERE despatch_no = ${d.despatchNo}
-        `.pipe(readEmpties);
+        `.pipe(rowsOf({ emptyPallets: Schema.Array(CollectedPallets) }));
         const past = yield* keepStanding(d.despatchNo, d.recordedBy, "Recorded again");
         if (past !== null) yield* keepReceipt(d.despatchNo, past);
         yield* sql`
@@ -283,7 +266,7 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
             captured_at = excluded.captured_at, recorded_by = excluded.recorded_by,
             recorded_at = now(), idempotency_key = excluded.idempotency_key,
             short_lines = excluded.short_lines, empty_pallets = excluded.empty_pallets
-        `.pipe(Effect.orDie);
+        `;
         yield* collectEmptyPallets(
           sql,
           ledger,
@@ -298,38 +281,32 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
       /** Record that a load came back: its BOL is free for another trip. */
       const fail = Effect.fn("DeliveryRecords.fail")(function* (d: FailedDelivery) {
         const recorded = yield* sql`
-          SELECT despatch_no AS "despatchNo" FROM stop_deliveries
-          WHERE despatch_no = ${d.despatchNo}
+          SELECT 1 FROM stop_deliveries WHERE despatch_no = ${d.despatchNo}
           UNION ALL
-          SELECT despatch_no FROM trip_stops
+          SELECT 1 FROM trip_stops
           WHERE despatch_no = ${d.despatchNo} AND trip_no = ${d.tripNo}::int
             AND not_delivered_id IS NOT NULL
-        `.pipe(readNos);
+        `;
         if (recorded.length > 0)
           return yield* refuse(
             d.despatchNo,
             `A delivery is recorded for BOL ${d.despatchNo} already: change it instead`,
           );
-        yield* attempt(d);
+        const [made] = yield* sql<{ id: number }>`
+          INSERT INTO delivery_history (despatch_no, trip_no, outcome, note, latitude, longitude,
+                                        captured_at, recorded_by, idempotency_key)
+          VALUES (${d.despatchNo}, ${d.tripNo}, 'not_delivered', ${d.reason},
+                  ${d.location?.lat ?? null}, ${d.location?.lng ?? null}, ${d.capturedAt},
+                  ${d.recordedBy}, ${d.idempotencyKey})
+          RETURNING id
+        `;
+        yield* sql`
+          UPDATE trip_stops SET not_delivered_id = ${made!.id}
+          WHERE despatch_no = ${d.despatchNo} AND trip_no = ${d.tripNo}::int
+        `;
         yield* followUps.reopen(d.despatchNo);
         yield* followUps.tellOfProblem(d.despatchNo);
       });
-
-      const attempt = (d: FailedDelivery) =>
-        Effect.gen(function* () {
-          const [made] = yield* sql`
-            INSERT INTO delivery_history (despatch_no, trip_no, outcome, note, latitude, longitude,
-                                          captured_at, recorded_by, idempotency_key)
-            VALUES (${d.despatchNo}, ${d.tripNo}, 'not_delivered', ${d.reason},
-                    ${d.location?.lat ?? null}, ${d.location?.lng ?? null}, ${d.capturedAt},
-                    ${d.recordedBy}, ${d.idempotencyKey})
-            RETURNING id
-          `.pipe(Effect.flatMap(decodeIds));
-          yield* sql`
-            UPDATE trip_stops SET not_delivered_id = ${made!.id}
-            WHERE despatch_no = ${d.despatchNo} AND trip_no = ${d.tripNo}::int
-          `;
-        }).pipe(Effect.orDie);
 
       /** `changeDelivery`: correct what stands, keeping it as it was. */
       const change = Effect.fn("DeliveryRecords.change")(function* (
@@ -342,9 +319,9 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
         const note = input.note.trim();
         const reason = input.reason?.trim() ?? "";
         yield* Effect.gen(function* () {
-          const [despatch] = yield* sql`
+          const [despatch] = yield* sql<{ status: string }>`
                 SELECT status FROM despatch_notes WHERE despatch_no = ${despatchNo} FOR UPDATE
-              `.pipe(readStatus);
+              `;
           if (!despatch) return yield* notFound("Despatch", despatchNo);
           const [was] = yield* sql`
                 SELECT NULL::int AS "historyId", trip_no AS "tripNo", outcome,
@@ -363,7 +340,7 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
                     AND NOT EXISTS (SELECT 1 FROM stop_deliveries WHERE despatch_no = ${despatchNo})
                   ORDER BY id DESC LIMIT 1
                 ) h
-              `.pipe(readStanding);
+              `.pipe(rowsAs(Standing));
           if (!user.can("despatch.edit")) {
             if (!was || was.tripNo === null || was.recordedBy !== user.id)
               return yield* new Forbidden({ permission: "despatch.edit" });
@@ -378,14 +355,7 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
             return yield* refuse(despatchNo, "The shipment is cancelled");
           if (!was)
             return yield* refuse(despatchNo, `No delivery is recorded for BOL ${despatchNo} yet`);
-          if (receiverNeeded(outcome) && receiverName === "")
-            return yield* invalid("Enter who received the load");
-          if (outcome !== "delivered" && note === "")
-            return yield* invalid(
-              outcome === "not_delivered"
-                ? "Say why it was not delivered"
-                : "Say what was wrong with the load",
-            );
+          yield* checkRemarks(outcome, receiverName, note);
           // Counts left out stay as they were; nobody is there to count for one that never
           // arrived, and short lines go with the outcome.
           const counts =
@@ -395,25 +365,19 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
                   shortLines: input.shortLines ?? (outcome === "short" ? was.shortLines : []),
                   emptyPallets: input.emptyPallets ?? was.emptyPallets,
                 });
+          const { shortLines, emptyPallets } = counts;
+          const same = was.outcome === outcome && Equal.equals(was.shortLines, shortLines);
           if (
-            was.outcome === outcome &&
+            same &&
             was.receiverName === receiverName &&
             was.note === note &&
-            sameShortLines(was, counts) &&
-            samePallets(was, counts)
+            Equal.equals(was.emptyPallets, emptyPallets)
           )
             return;
-          yield* collectEmptyPallets(
-            sql,
-            ledger,
-            despatchNo,
-            was.emptyPallets,
-            counts.emptyPallets,
-          );
+          yield* collectEmptyPallets(sql, ledger, despatchNo, was.emptyPallets, emptyPallets);
           yield* rewrite(was, { ...input, receiverName, note, reason }, counts, user.id);
           // A wording fixed leaves what was decided about the problem alone.
-          if (was.outcome !== outcome || !sameShortLines(was, counts))
-            yield* followUps.reopen(despatchNo);
+          if (!same) yield* followUps.reopen(despatchNo);
           if (was.outcome !== outcome) yield* followUps.tellOfProblem(despatchNo);
         }).pipe(atomic(sql));
       });
@@ -435,15 +399,13 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
                   short_lines = ${JSON.stringify(counts.shortLines)}::jsonb,
                   empty_pallets = ${JSON.stringify(counts.emptyPallets)}::jsonb
               WHERE despatch_no = ${despatchNo}
-            `.pipe(Effect.orDie);
+            `;
             return;
           }
           // It never arrived: its receipt is no proof of delivery, and its customer's copy
           // goes with the record.
           yield* keepReceipt(despatchNo, past!);
-          yield* sql`DELETE FROM stop_deliveries WHERE despatch_no = ${despatchNo}`.pipe(
-            Effect.orDie,
-          );
+          yield* sql`DELETE FROM stop_deliveries WHERE despatch_no = ${despatchNo}`;
           yield* attemptFrom(past!, note, by);
           return;
         }
@@ -458,10 +420,10 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
             SELECT despatch_no, trip_no, outcome, note, latitude, longitude, captured_at,
                    recorded_by, recorded_at, idempotency_key, now(), ${by}, ${reason}
             FROM delivery_history WHERE id = ${was.historyId}
-          `.pipe(Effect.orDie);
+          `;
           yield* sql`
             UPDATE delivery_history SET note = ${note} WHERE id = ${was.historyId}
-          `.pipe(Effect.orDie);
+          `;
           return;
         }
         yield* reclaimStop(despatchNo, was.tripNo);
@@ -469,7 +431,7 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
           UPDATE delivery_history
           SET replaced_at = now(), replaced_by = ${by}, replaced_reason = ${reason}
           WHERE id = ${was.historyId}
-        `.pipe(Effect.orDie);
+        `;
         yield* sql`
           INSERT INTO stop_deliveries (despatch_no, trip_no, outcome, receiver_name, note,
                                        latitude, longitude, captured_at, recorded_by,
@@ -480,7 +442,7 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
                  ${JSON.stringify(counts.shortLines)}::jsonb,
                  ${JSON.stringify(counts.emptyPallets)}::jsonb
           FROM delivery_history WHERE id = ${was.historyId}
-        `.pipe(Effect.orDie);
+        `;
       });
 
       /**
@@ -489,20 +451,20 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
        */
       const attemptFrom = (id: number, reason: string, by: string) =>
         Effect.gen(function* () {
-          const [made] = yield* sql`
+          const [made] = yield* sql<{ id: number }>`
             INSERT INTO delivery_history (despatch_no, trip_no, outcome, note, latitude, longitude,
                                           captured_at, recorded_by, recorded_at)
             SELECT despatch_no, trip_no, 'not_delivered', ${reason}, latitude, longitude,
                    captured_at, ${by}, recorded_at
             FROM delivery_history WHERE id = ${id}
             RETURNING id
-          `.pipe(Effect.flatMap(decodeIds));
+          `;
           yield* sql`
             UPDATE trip_stops ts SET not_delivered_id = ${made!.id}
             FROM delivery_history h
             WHERE h.id = ${id} AND ts.despatch_no = h.despatch_no AND ts.trip_no = h.trip_no
           `;
-        }).pipe(Effect.orDie);
+        });
 
       return { seen, sign, fail, change };
     }),

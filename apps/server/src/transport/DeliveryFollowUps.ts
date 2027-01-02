@@ -153,10 +153,7 @@ export class DeliveryFollowUps extends Context.Service<DeliveryFollowUps>()(
 
       /** The delivery was recorded afresh: what someone decided about the old record is void. */
       const reopen = (despatchNo: number) =>
-        sql`DELETE FROM delivery_problem_resolutions WHERE despatch_no = ${despatchNo}`.pipe(
-          Effect.orDie,
-          Effect.asVoid,
-        );
+        sql`DELETE FROM delivery_problem_resolutions WHERE despatch_no = ${despatchNo}`;
 
       /** The BOL, locked. */
       const head = Effect.fn("DeliveryFollowUps.head")(function* (despatchNo: number) {
@@ -168,8 +165,7 @@ export class DeliveryFollowUps extends Context.Service<DeliveryFollowUps>()(
           FROM despatch_notes d WHERE d.despatch_no = ${despatchNo}
           FOR UPDATE
         `.pipe(readHeads);
-        if (!row) return yield* notFound("Despatch", despatchNo);
-        return row;
+        return row ?? (yield* notFound("Despatch", despatchNo));
       });
 
       /** `resolveDeliveryProblem`: nothing more is needed (`note`), or open again (null). */
@@ -179,7 +175,10 @@ export class DeliveryFollowUps extends Context.Service<DeliveryFollowUps>()(
       ) {
         const user = yield* CurrentUser;
         yield* head(despatchNo);
-        if (note === null) return yield* reopen(despatchNo);
+        if (note === null) {
+          yield* reopen(despatchNo);
+          return;
+        }
         const why = note.trim();
         if (why === "") return yield* invalid("Say why nothing more is needed");
         const problem = yield* problemOf(despatchNo);
