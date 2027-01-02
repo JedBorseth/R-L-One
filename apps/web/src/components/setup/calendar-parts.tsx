@@ -1,7 +1,6 @@
-import { useAtomValue } from "@effect/atom-react";
 import { CalendarDayClass } from "@rl-one/domain";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
+import { useListed } from "@/components/setup/use-listed";
 import { allMachinesAtom } from "@/rpc/setup";
 import { isClosedClass } from "./day-class";
 
@@ -35,7 +34,7 @@ export const whose = (machine: string) => (machine === PLANT ? "the plant" : mac
 /** The plant and its machines, the retired left out but for the one chosen (`current`). */
 export const useMachineOptions = (current: string) => [
   { value: PLANT, label: "The whole plant" },
-  ...AsyncResult.getOrElse(useAtomValue(allMachinesAtom), () => [])
+  ...useListed(allMachinesAtom)
     .filter((m) => m.active || m.code === current)
     .map((m) => ({ value: m.code, label: `${m.code} · ${m.description}` })),
 ];
