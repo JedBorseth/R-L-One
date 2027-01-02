@@ -246,7 +246,7 @@ test("a price book saved by a colleague is not put back, and wrong prices are re
       currency: "CAD",
       effectiveDate: theirs.effectiveDate,
       active: true,
-      body: { ...theirs.body, grades: [{ ...grade, prices: [222, 150] }] },
+      body: { ...theirs.body, grades: [{ ...grade!, prices: [222, 150] }] },
     });
     const unsaved = page.getByRole("status").filter({ hasText: /Unsaved changes|Someone else/ });
     await unsaved.getByRole("button", { name: "Save prices" }).click();

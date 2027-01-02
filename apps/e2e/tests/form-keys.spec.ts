@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
+import { typeByHand } from "./scanner.ts";
 import { testCode } from "./test-codes.ts";
 
 async function newItem(rpc: Rpc) {
@@ -307,4 +308,58 @@ test("Cancel asks when it was pressed with a key, and the focus goes back to wha
   await page.getByRole("button", { name: "Delete flag" }).click();
   await expect(page.getByRole("button", { name: `Delete ${flag} 1` })).toHaveCount(0);
   await expect(page.locator(":focus")).toHaveAccessibleName(/^Delete /);
+});
+
+test("a name typed on a closed picker, from its first letter, is what Enter picks", async ({
+  page,
+  rpc,
+}) => {
+  /** Two names of two words; the second word of the first is the first of the other. */
+  const names = async (tag: string) => {
+    const [first, shared, last] = [testCode(), testCode(), testCode()];
+    const wanted = `${first} ${shared}`;
+    const other = `${shared} ${last}`;
+    for (const name of [wanted, other]) await rpc[tag]({ code: testCode(), name });
+    return { wanted, other };
+  };
+  const customers = await names("createCustomer");
+  const suppliers = await names("createSupplier");
+
+  // New order starts on Customer. Typed at once and fast, before the customers have come.
+  const release = await holdBack(page, "pageCustomers");
+  await page.goto("/orders/new");
+  const customer = page.getByRole("combobox", { name: "Customer", exact: true });
+  await expect(customer).toBeFocused();
+  await page.keyboard.type(customers.wanted, { delay: 40 });
+  const search = page.getByPlaceholder("Search customer name or code…");
+  await expect(search).toHaveValue(customers.wanted);
+  // Nobody to pick yet, so Enter picks nobody, and what is typed stays.
+  await page.keyboard.press("Enter");
+  await expect(search).toHaveValue(customers.wanted);
+  release();
+  await expect(page.getByRole("option", { name: customers.wanted })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page.keyboard.press("Enter");
+  await expect(customer).toContainText(customers.wanted);
+  await expect(page.getByLabel("Customer PO")).toBeFocused();
+
+  await page.goto("/supplier-invoices/new");
+  const supplier = page.getByRole("combobox", { name: "Supplier", exact: true });
+  await expect(supplier).toBeFocused();
+  // Space opens it with nothing typed.
+  await page.keyboard.press("Space");
+  await expect(page.getByPlaceholder("Search supplier name or code…")).toHaveValue("");
+  await expect(page.getByRole("option").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(supplier).toBeFocused();
+  await typeByHand(page, suppliers.wanted);
+  await expect(supplier).toContainText(suppliers.wanted);
+  // Over the one picked too, and a shortcut types nothing.
+  await supplier.focus();
+  await page.keyboard.press("Control+b");
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await typeByHand(page, suppliers.other);
+  await expect(supplier).toContainText(suppliers.other);
 });
