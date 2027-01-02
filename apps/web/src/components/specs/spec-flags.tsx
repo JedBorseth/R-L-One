@@ -16,7 +16,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
+import { toastRefusal } from "@/lib/toast-refusal";
 import { useLoaded } from "@/lib/use-loaded";
 import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
@@ -48,10 +48,7 @@ function SpecFlagsEditor({
   extraFlagIds,
 }: typeof SpecFlagIds.Type & { readonly specNo: string }) {
   const flags = useLoaded(itemFlagsAtom)?.flags ?? [];
-  const { run, busy } = useSave(setSpecFlagsMutation, [itemFlagsKey], (exit) => {
-    toast.error(describeExit(exit) ?? "Could not save the flags");
-    return null;
-  });
+  const { run, busy } = useSave(setSpecFlagsMutation, [itemFlagsKey], toastRefusal);
 
   const toggle = async (id: number) => {
     const next = extraFlagIds.includes(id)

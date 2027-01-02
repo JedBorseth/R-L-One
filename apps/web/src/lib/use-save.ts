@@ -2,7 +2,6 @@ import { useAtomSet } from "@effect/atom-react";
 import * as Exit from "effect/Exit";
 import type * as Atom from "effect/reactivity/Atom";
 import { useState } from "react";
-import { toast } from "sonner";
 import { describeExit, type ErrorOverrides } from "@/lib/errors";
 
 /** What an RPC's mutation atom is called with (`RlOneClient.mutation`, `.lookup`). */
@@ -20,14 +19,6 @@ export interface Save<Payload, A> {
   /** Refuses before anything is sent: what the form itself finds wrong. Null clears it. */
   readonly refuse: (why: string | null) => void;
 }
-
-/** For `useSave`'s `say`, where there is no room for a `Refusal`: why not goes under `title` in a toast. */
-export const inToast =
-  (title: string, options?: { readonly duration: number }) =>
-  (exit: Exit.Exit<unknown, unknown>): null => {
-    toast.error(title, { description: describeExit(exit), ...options });
-    return null;
-  };
 
 /**
  * The state every save needs, in one hook: `save.run(payload)` clears the last refusal, marks the

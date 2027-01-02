@@ -9,7 +9,8 @@ import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
 import { date, formatInteger } from "@/lib/format";
-import { inToast, useSave } from "@/lib/use-save";
+import { inToast } from "@/lib/toast-refusal";
+import { useSave } from "@/lib/use-save";
 import { productionKey } from "@/rpc/production";
 import { makeSpecSampleMutation, specSamplesKey } from "@/rpc/specs";
 

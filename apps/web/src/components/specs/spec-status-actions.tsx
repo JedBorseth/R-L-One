@@ -1,8 +1,6 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { SpecDetail, SpecStatus, SpecVersionSummary } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { Link, useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -32,8 +30,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { qty } from "@/lib/format";
+import { inToast } from "@/lib/toast-refusal";
 import { useSave } from "@/lib/use-save";
 import { lostReasonsAtom } from "@/rpc/quote-workflow";
 import { raiseSpecVersionMutation, setSpecStatusMutation, specsKey } from "@/rpc/specs";
@@ -78,13 +76,12 @@ export function SpecStatusActions({
   readonly checks: ReadonlyArray<Readiness>;
 }) {
   const { can, canCall } = useAccess();
-  const setStatus = useAtomSet(setSpecStatusMutation, { mode: "promiseExit" });
+  const saving = useSave(setSpecStatusMutation, [specsKey], inToast("Couldn't change the status"));
   const { show, opens } = useDialogs<"approve" | "version" | "dead">();
-  const [pending, setPending] = useState(false);
   /** The status just moved from: the buttons wait until the item shows its new one. */
   const [movedFrom, setMovedFrom] = useState<SpecStatus | null>(null);
   if (movedFrom !== null && movedFrom !== spec.status) setMovedFrom(null);
-  const busy = pending || movedFrom !== null;
+  const busy = saving.busy || movedFrom !== null;
   if (spec.archived || spec.versionNo !== spec.latestVersion) return null;
   const canSetStatus = canCall("setSpecStatus");
   // Approving prices needs `quotes.approve`, as approving a quote does.
@@ -101,16 +98,14 @@ export function SpecStatusActions({
   const carry = canCall("moveSpecVersionStock") ? stockToCarry(spec) : null;
 
   const move = async (to: SpecStatus) => {
-    setPending(true);
-    const exit = await setStatus({
-      payload: { specNo: spec.specNo, versionNo: spec.versionNo, status: to },
-      reactivityKeys: [specsKey],
+    const moved = await saving.run({
+      specNo: spec.specNo,
+      versionNo: spec.versionNo,
+      status: to,
     });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      setMovedFrom(spec.status);
-      toast.success(`Item ${itemNumber(spec.specNo, spec.versionNo)} is ${specStatusLabel[to]}`);
-    } else toast.error("Couldn't change the status", { description: describeExit(exit) });
+    if (!moved) return;
+    setMovedFrom(spec.status);
+    toast.success(`Item ${itemNumber(spec.specNo, spec.versionNo)} is ${specStatusLabel[to]}`);
   };
 
   return (
