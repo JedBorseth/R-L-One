@@ -1,21 +1,31 @@
 #!/usr/bin/env bash
 # heavy.sh <command...>: runs something heavy (a typecheck, a test run, a build) when it is its turn, so the
-# agents on one machine don't starve it or each other. One long job at a time (HEAVY in ../env for more) and,
-# beside it, one quick one (LANE=quick, which tc.sh uses). Runs at low priority, and waits for free memory.
+# agents on one machine don't starve it or each other. HEAVY in ../env says how many at once (1). On a machine
+# where other threads queue on /tmp/rl-one-heavy.lock it holds that lock too while the command runs; a heavy.sh
+# inside another doesn't queue again. Runs at low priority, and waits for MIN_MB of free memory.
 set -uo pipefail
 home="$(cd "$(dirname "$0")/.." && pwd -P)"; n=1; [[ -f "$home/env" ]] && source "$home/env"; n="${HEAVY:-$n}"
-lane="${LANE:-long}"; [[ "$lane" == quick ]] && n=1
-mkdir -p "$home/locks"; said=
-free_slot() { rm -f "$1/pid"; rmdir "$1" 2>/dev/null; }
-enough_memory() { [[ ! -r /proc/meminfo ]] || (( $(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo) > ${MIN_MB:-4500} )); }
+shared=/tmp/rl-one-heavy.lock
+mkdir -p "$home/locks"; said=; slot=
 run=(nice -n 10 "$@")
 # The budget every agent's builds share on a machine set up for it (see devbox-run).
 command -v devbox-run >/dev/null && run=(systemd-run --user --scope --quiet --slice=app-t3code-agents.slice -p MemoryHigh=8G -p MemoryMax=12G -p MemorySwapMax=2G -p CPUWeight=25 -p IOWeight=25 nice -n 10 "$@")
-while :; do
+[[ -n "${HEAVY_HELD:-}" ]] && exec "${run[@]}"
+free_slot() { rm -f "$1/pid"; rmdir "$1" 2>/dev/null; }
+enough_memory() { [[ ! -r /proc/meminfo ]] || (( $(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo) > ${MIN_MB:-7000} )); }
+waiting() { [[ -n $said ]] || { echo "heavy: waiting for a turn" >&2; said=1; }; sleep 2; }
+while [[ -z $slot ]]; do
   for i in $(seq 1 "$n"); do
-    slot="$home/locks/$lane.$i"
-    if enough_memory && mkdir "$slot" 2>/dev/null; then echo $$ >"$slot/pid"; trap 'free_slot "$slot"' EXIT; "${run[@]}"; exit $?; fi
-    holder="$(cat "$slot/pid" 2>/dev/null)"; [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null && free_slot "$slot"
+    s="$home/locks/turn.$i"
+    if mkdir "$s" 2>/dev/null; then echo $$ >"$s/pid"; slot="$s"; trap 'free_slot "$slot"' EXIT; break; fi
+    holder="$(cat "$s/pid" 2>/dev/null)"; [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null && free_slot "$s"
   done
-  [[ -n $said ]] || { echo "heavy: waiting for a turn" >&2; said=1; }; sleep 2
+  [[ -n $slot ]] || waiting
+done
+export HEAVY_HELD=1
+while :; do
+  if [[ -e $shared ]] && command -v flock >/dev/null; then exec 9<"$shared"; flock -n 9 || { echo "heavy: waiting for another thread's turn" >&2; flock 9; }; fi
+  # The lock is this script's alone: a program the command leaves running must not keep it.
+  if enough_memory; then "${run[@]}" 9<&-; exit $?; fi
+  exec 9<&-; waiting
 done

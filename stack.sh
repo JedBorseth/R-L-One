@@ -6,6 +6,7 @@ harness="$(cd "$(dirname "$0")" && pwd -P)"
 checkout="$(cd "$1" && pwd -P)"; db="$2"; mkdir -p "$3"; state="$(cd "$3" && pwd -P)"; rm -f "$state/url"
 cd "$checkout"
 id="$(printf %s "$checkout" | sha1sum | cut -c1-6)"
+bash "$harness/stop.sh" "$state"   # one that no longer answers
 if [[ -z "${SKIP_BUILD:-}" ]]; then
   (cd apps/web && bash "$harness/heavy.sh" pnpm exec vite build -c ../../tools/vite.e2e.config.ts --logLevel warn) >"$state/build.log" 2>&1
 fi

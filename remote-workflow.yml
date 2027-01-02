@@ -1,0 +1,101 @@
+# Checks for a temporary look/** branch (remote.sh pushes it, and this file with it). Never on main.
+name: Trim check
+on:
+  push:
+    branches: ["look/**"]
+concurrency:
+  group: trim-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  DATABASE_URL: postgres://rlone:rlone@localhost:5432/rlone
+jobs:
+  types:
+    name: types
+    if: ${{ contains(github.event.head_commit.message, '[check]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .node-version, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Lint and format
+        run: pnpm exec biome check --diagnostic-level=error apps packages tools infra
+      - name: Typecheck
+        if: ${{ !cancelled() }}
+        run: pnpm typecheck
+      - name: Tools and parity
+        if: ${{ !cancelled() }}
+        run: pnpm test:tools && pnpm parity check
+  tests:
+    name: tests
+    if: ${{ contains(github.event.head_commit.message, '[check]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/postgres
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .node-version, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Migrate
+        run: pnpm db:migrate
+      - name: Test
+        run: pnpm test
+      - name: Demo-data seed
+        run: |
+          psql postgres://rlone:rlone@localhost:5432/rlone -c 'CREATE DATABASE rlone_seed'
+          export DATABASE_URL=postgres://rlone:rlone@localhost:5432/rlone_seed
+          pnpm db:migrate && pnpm db:seed
+  look:
+    name: look
+    if: ${{ contains(github.event.head_commit.message, '[look]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: yours, fetch-depth: 1 }
+      - id: was
+        run: echo "ref=$(cat yours/.trim/base)" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with: { path: was, ref: "${{ steps.was.outputs.ref }}", fetch-depth: 1 }
+      - uses: ./yours/.github/actions/postgres
+      - uses: pnpm/action-setup@v6
+        with: { package_json_file: yours/package.json }
+      - uses: actions/setup-node@v7
+        with: { node-version-file: yours/.node-version, cache: pnpm, cache-dependency-path: yours/pnpm-lock.yaml }
+      - run: (cd was && pnpm install --frozen-lockfile) && (cd yours && pnpm install --frozen-lockfile)
+      - uses: actions/cache@v6
+        id: browser
+        with: { path: ~/.cache/ms-playwright, key: trim-playwright-1 }
+      - if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        run: cd was && pnpm --filter @rl-one/e2e exec playwright install chromium
+      - name: Demo data
+        run: cd was && pnpm db:migrate && pnpm db:seed
+      - name: Look
+        run: bash yours/.trim/harness/remote-look.sh
+  e2e:
+    name: e2e ${{ matrix.shard }}
+    if: ${{ contains(github.event.head_commit.message, '[e2e]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/postgres
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .node-version, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-playwright
+      - run: pnpm db:migrate
+      - name: Browser tests
+        env: { E2E_GLOBAL_TIMEOUT_MINUTES: 24 }
+        run: pnpm e2e --shard=${{ matrix.shard }}/4
