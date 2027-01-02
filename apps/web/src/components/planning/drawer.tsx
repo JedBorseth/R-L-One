@@ -1,5 +1,5 @@
-import { useDndContext, useDraggable, useDroppable } from "@dnd-kit/core";
-import type { CrewAssignment, Machine, PlanSuggestion, ReferenceCode } from "@rl-one/domain";
+import { useDraggable, useDroppable } from "@dnd-kit/core";
+import type { PlanSuggestion, ReferenceCode } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import {
   CalendarCheckIcon,
@@ -9,19 +9,18 @@ import {
   SearchIcon,
   UsersIcon,
 } from "lucide-react";
-import { useContext, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Choice } from "@/components/choice";
 import { ConfirmButton } from "@/components/confirm";
-import { holdText } from "@/components/production/job-hold-text";
 import { sampleText } from "@/components/production/job-sample";
-import { stepSentence } from "@/components/production/job-step-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { addDays, formatDate, initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { BoardContext, focusRing } from "./board";
-import { operatorName } from "./crew";
+import { focusRing, useCardButton } from "./board";
+import { useBoard, useDragged } from "./board-context";
+import { machinesByOperator, operatorName } from "./crew";
 import type { DragData, DropData } from "./dnd";
 import { type PlanItem, resourceOf } from "./model";
 import { DrawerCard } from "./op-card";
@@ -29,49 +28,30 @@ import { grabCard } from "./sensors";
 
 const ALL = "all";
 
+interface DrawerJobs {
+  /** Operations with no planned day, earliest due first. */
+  readonly unplanned: ReadonlyArray<PlanItem>;
+  /** How many more are left out. */
+  readonly hiddenCount: number;
+  readonly suggestions: ReadonlyArray<PlanSuggestion>;
+  /** Null when the user can't plan on suggestions (`acceptPlanSuggestions`). */
+  readonly onAccept: ((operationIds: ReadonlyArray<number>) => Promise<void>) | null;
+  readonly accepting: boolean;
+}
+
+interface DrawerCrew {
+  readonly weekOf: string;
+  /** Null when the user can't copy a week's crew (`copyWeekCrew`). */
+  readonly onCopyCrew: (() => Promise<void>) | null;
+}
+
 /**
  * The side drawer: operations nobody has planned (drag one onto a day; drop a card here to
  * unschedule it) and the week's crew (drag an operator onto a machine).
  */
-export function PlanningDrawer({
-  unplanned,
-  hiddenCount,
-  hiddenWhy,
-  today,
-  byCode,
-  crew,
-  operators,
-  weekOf,
-  canMove,
-  canCrew,
-  onCopyCrew,
-  crewBusy,
-  suggestions,
-  onAcceptSuggestions,
-  accepting,
-}: {
-  /** Operations with no planned day, earliest due first. */
-  readonly unplanned: ReadonlyArray<PlanItem>;
-  /** How many more are left out, and why ("waiting for stock on order"). */
-  readonly hiddenCount: number;
-  readonly hiddenWhy: string;
-  readonly today: string;
-  readonly byCode: ReadonlyMap<string, Machine>;
-  readonly crew: ReadonlyArray<CrewAssignment>;
-  readonly operators: ReadonlyArray<ReferenceCode>;
-  readonly weekOf: string;
-  /** The user can drag operations onto the board (`moveOperation`). */
-  readonly canMove: boolean;
-  /** The user can drag operators onto machines (`setMachineCrew`). */
-  readonly canCrew: boolean;
-  /** Null when the user can't copy a week's crew (`copyWeekCrew`). */
-  readonly onCopyCrew: (() => Promise<void>) | null;
-  readonly crewBusy: boolean;
-  readonly suggestions: ReadonlyArray<PlanSuggestion>;
-  /** Null when the user can't plan on suggestions (`acceptPlanSuggestions`). */
-  readonly onAcceptSuggestions: ((operationIds: ReadonlyArray<number>) => Promise<void>) | null;
-  readonly accepting: boolean;
-}) {
+export function PlanningDrawer({ weekOf, onCopyCrew, ...jobs }: DrawerJobs & DrawerCrew) {
+  const { today } = useBoard();
+  const { unplanned } = jobs;
   const [tab, setTab] = useState<"unscheduled" | "crew">("unscheduled");
   const lateCount = unplanned.filter((i) => i.jobDueOn < today).length;
 
@@ -106,56 +86,18 @@ export function PlanningDrawer({
           </TabsList>
         </div>
         <TabsContent value="unscheduled" className="flex min-h-0 flex-1 flex-col">
-          <Unscheduled
-            unplanned={unplanned}
-            hiddenCount={hiddenCount}
-            hiddenWhy={hiddenWhy}
-            today={today}
-            byCode={byCode}
-            canMove={canMove}
-            suggestions={suggestions}
-            onAccept={onAcceptSuggestions}
-            accepting={accepting}
-          />
+          <Unscheduled {...jobs} />
         </TabsContent>
         <TabsContent value="crew" className="flex min-h-0 flex-1 flex-col">
-          <CrewList
-            crew={crew}
-            operators={operators}
-            weekOf={weekOf}
-            canCrew={canCrew}
-            onCopyCrew={onCopyCrew}
-            busy={crewBusy}
-          />
+          <CrewList weekOf={weekOf} onCopyCrew={onCopyCrew} />
         </TabsContent>
       </Tabs>
     </aside>
   );
 }
 
-function Unscheduled({
-  unplanned,
-  hiddenCount,
-  hiddenWhy,
-  today,
-  byCode,
-  canMove,
-  suggestions,
-  onAccept,
-  accepting,
-}: {
-  /** Operations with no planned day, earliest due first. */
-  readonly unplanned: ReadonlyArray<PlanItem>;
-  /** How many more are left out: their jobs wait for stock on order. */
-  readonly hiddenCount: number;
-  readonly hiddenWhy: string;
-  readonly today: string;
-  readonly byCode: ReadonlyMap<string, Machine>;
-  readonly canMove: boolean;
-  readonly suggestions: ReadonlyArray<PlanSuggestion>;
-  readonly onAccept: ((operationIds: ReadonlyArray<number>) => Promise<void>) | null;
-  readonly accepting: boolean;
-}) {
+function Unscheduled({ unplanned, hiddenCount, suggestions, onAccept, accepting }: DrawerJobs) {
+  const { byCode, hiddenWhy } = useBoard();
   const suggested = useMemo(
     () => new Map(suggestions.map((s) => [s.operationId, s])),
     [suggestions],
@@ -163,8 +105,7 @@ function Unscheduled({
   const [search, setSearch] = useState("");
   const [machine, setMachine] = useState(ALL);
   const drop = useDroppable({ id: "drawer", data: { kind: "drawer" } satisfies DropData });
-  const { active } = useDndContext();
-  const dragged = active?.data.current as DragData | undefined;
+  const dragged = useDragged();
   const unplanning = dragged?.kind === "op" && dragged.item.plannedOn !== null;
 
   const resources = useMemo(
@@ -189,10 +130,8 @@ function Unscheduled({
       ].some((v) => v.toLowerCase().includes(needle));
     });
   }, [unplanned, byCode, machine, search]);
-  const visibleSuggestions = items.flatMap((i) => {
-    const s = suggested.get(i.operationId);
-    return s ? [s] : [];
-  });
+  const visibleSuggestions = items.flatMap((i) => suggested.get(i.operationId) ?? []);
+  const behind = new Set(visibleSuggestions.filter((s) => s.late).map((s) => s.woNo)).size;
   /** Every suggested operation of a job, so a job is planned in one go. */
   const jobSuggestions = (woNo: number) =>
     suggestions.filter((s) => s.woNo === woNo).map((s) => s.operationId);
@@ -230,11 +169,8 @@ function Unscheduled({
         <div className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-lg border border-dashed px-3 py-2 text-xs">
           <span className="text-muted-foreground">
             {visibleSuggestions.length} with suggested days
-            {visibleSuggestions.some((s) => s.late) && (
-              <span className="text-critical-ink font-medium">
-                {" "}
-                · {new Set(visibleSuggestions.filter((s) => s.late).map((s) => s.woNo)).size} behind
-              </span>
+            {behind > 0 && (
+              <span className="text-critical-ink font-medium"> · {behind} behind</span>
             )}
           </span>
           {onAccept && (
@@ -283,8 +219,6 @@ function Unscheduled({
             <DraggableDrawerCard
               key={item.operationId}
               item={item}
-              today={today}
-              canMove={canMove}
               suggestion={suggested.get(item.operationId)}
               onAccept={onAccept && (() => onAccept(jobSuggestions(item.woNo)))}
               accepting={accepting}
@@ -298,25 +232,21 @@ function Unscheduled({
 
 function DraggableDrawerCard({
   item,
-  today,
-  canMove,
   suggestion,
   onAccept,
   accepting,
 }: {
   readonly item: PlanItem;
-  readonly today: string;
-  readonly canMove: boolean;
   readonly suggestion: PlanSuggestion | undefined;
   readonly onAccept: (() => void) | null;
   readonly accepting: boolean;
 }) {
-  const drag = useDraggable({
-    id: `op:${item.operationId}`,
-    data: { kind: "op", item } satisfies DragData,
-    disabled: !canMove,
-  });
-  const highlighted = useContext(BoardContext)?.focus?.woNo === item.woNo;
+  const { button } = useCardButton(
+    item,
+    `Unscheduled job ${item.woNo} on ${item.machineCode}, due ${formatDate(item.jobDueOn)}`,
+    "drawer",
+  );
+  const highlighted = useBoard().focus?.woNo === item.woNo;
   return (
     <div
       data-operation={item.operationId}
@@ -324,30 +254,8 @@ function DraggableDrawerCard({
       className={cn(highlighted && focusRing, highlighted && "rounded-lg")}
     >
       <div className="group/drawer relative">
-        <button
-          type="button"
-          ref={drag.setNodeRef}
-          {...drag.listeners}
-          {...drag.attributes}
-          aria-label={[
-            `Unscheduled job ${item.woNo} on ${item.machineCode}, due ${formatDate(item.jobDueOn)}`,
-            stepSentence(item.step),
-            item.rush ? "Rush" : "",
-            item.hold ? holdText(item.hold) : "",
-          ]
-            .filter(Boolean)
-            .join(". ")}
-          className={cn(
-            "focus-visible:ring-ring/50 block w-full rounded-lg text-left outline-none focus-visible:ring-[3px]",
-            canMove && grabCard,
-            drag.isDragging && "opacity-35",
-          )}
-        >
-          <DrawerCard
-            item={item}
-            today={today}
-            className="hover:border-foreground/25 hover:shadow-sm"
-          />
+        <button type="button" {...button}>
+          <DrawerCard item={item} className="hover:border-foreground/25 hover:shadow-sm" />
         </button>
         <Link
           to="/production/$woNo"
@@ -368,7 +276,7 @@ function DraggableDrawerCard({
  * The suggested day under a drawer card, with a button to plan the job on its suggestions
  * (left out when `onAccept` is null: the user can't plan).
  */
-export function SuggestionBar({
+function SuggestionBar({
   suggestion,
   onAccept,
   accepting,
@@ -420,27 +328,9 @@ export function SuggestionBar({
   );
 }
 
-function CrewList({
-  crew,
-  operators,
-  weekOf,
-  canCrew,
-  onCopyCrew,
-  busy,
-}: {
-  readonly crew: ReadonlyArray<CrewAssignment>;
-  readonly operators: ReadonlyArray<ReferenceCode>;
-  readonly weekOf: string;
-  readonly canCrew: boolean;
-  readonly onCopyCrew: (() => Promise<void>) | null;
-  readonly busy: boolean;
-}) {
-  const machinesOf = new Map<string, Array<string>>();
-  for (const a of crew) {
-    const list = machinesOf.get(a.operatorCode) ?? [];
-    list.push(a.machineCode);
-    machinesOf.set(a.operatorCode, list);
-  }
+function CrewList({ weekOf, onCopyCrew }: DrawerCrew) {
+  const { crew, operators, crewBusy, onCrewChange } = useBoard();
+  const machinesOf = machinesByOperator(crew);
   const free = operators.filter((o) => !machinesOf.has(o.code));
   const placed = operators.filter((o) => machinesOf.has(o.code));
 
@@ -449,14 +339,14 @@ function CrewList({
       <div className="text-muted-foreground flex items-center justify-between gap-2 px-4 pt-3 pb-2 text-xs">
         <span>
           Week of {formatDate(weekOf)}
-          {canCrew ? " · drag a name onto a machine" : ""}
+          {onCrewChange ? " · drag a name onto a machine" : ""}
         </span>
         {onCopyCrew && (
           <ConfirmButton
             variant="outline"
             size="sm"
             className="h-7 text-xs"
-            disabled={busy}
+            disabled={crewBusy}
             skip={crew.length === 0}
             title={`Replace this week's crew with the week of ${formatDate(addDays(weekOf, -7))}?`}
             confirmLabel="Replace crew"
@@ -478,18 +368,8 @@ function CrewList({
           </p>
         ) : (
           <>
-            <OperatorGroup
-              title={`Not on a machine (${free.length})`}
-              operators={free}
-              machinesOf={machinesOf}
-              canCrew={canCrew}
-            />
-            <OperatorGroup
-              title={`On a machine (${placed.length})`}
-              operators={placed}
-              machinesOf={machinesOf}
-              canCrew={canCrew}
-            />
+            <OperatorGroup title="Not on a machine" operators={free} machinesOf={machinesOf} />
+            <OperatorGroup title="On a machine" operators={placed} machinesOf={machinesOf} />
           </>
         )}
       </div>
@@ -501,27 +381,20 @@ function OperatorGroup({
   title,
   operators,
   machinesOf,
-  canCrew,
 }: {
   readonly title: string;
   readonly operators: ReadonlyArray<ReferenceCode>;
   readonly machinesOf: ReadonlyMap<string, ReadonlyArray<string>>;
-  readonly canCrew: boolean;
 }) {
   if (operators.length === 0) return null;
   return (
     <section>
       <h3 className="text-muted-foreground mb-1.5 text-[11px] font-medium tracking-wide uppercase">
-        {title}
+        {title} ({operators.length})
       </h3>
       <div className="flex flex-col gap-1">
         {operators.map((op) => (
-          <DraggableOperator
-            key={op.code}
-            operator={op}
-            machines={machinesOf.get(op.code) ?? []}
-            canCrew={canCrew}
-          />
+          <DraggableOperator key={op.code} operator={op} machines={machinesOf.get(op.code) ?? []} />
         ))}
       </div>
     </section>
@@ -531,12 +404,11 @@ function OperatorGroup({
 function DraggableOperator({
   operator,
   machines,
-  canCrew,
 }: {
   readonly operator: ReferenceCode;
   readonly machines: ReadonlyArray<string>;
-  readonly canCrew: boolean;
 }) {
+  const canCrew = useBoard().onCrewChange !== null;
   const name = operatorName(operator);
   const drag = useDraggable({
     id: `operator:${operator.code}`,

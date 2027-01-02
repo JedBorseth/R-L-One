@@ -1,5 +1,4 @@
-import { useDndContext, useDraggable, useDroppable } from "@dnd-kit/core";
-import type { CrewAssignment, Machine, ReferenceCode } from "@rl-one/domain";
+import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { Link } from "@tanstack/react-router";
 import {
   AlertTriangleIcon,
@@ -14,10 +13,11 @@ import {
   ListChecksIcon,
   LockIcon,
   LockOpenIcon,
+  type LucideIcon,
   MoreHorizontalIcon,
   PrinterIcon,
 } from "lucide-react";
-import { createContext, type ReactElement, type ReactNode, useContext, useState } from "react";
+import { type ReactElement, useState } from "react";
 import { EmptyMessage } from "@/components/app/page";
 import { holdText } from "@/components/production/job-hold-text";
 import { stepSentence } from "@/components/production/job-step-text";
@@ -32,98 +32,78 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDate, formatNumber, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { hours, useBoard, useDragged, useRefused } from "./board-context";
 import { CrewSummary } from "./crew";
 import type { DragData, DropData } from "./dnd";
 import {
   type Board,
   type BoardCell,
   type BoardRow,
-  checkDrop,
-  type DropCheck,
+  type Lane,
   machinesWithoutSpeed,
   type PlanItem,
+  sumOf,
 } from "./model";
-import { BoardCard, CardDetails, DoneCard } from "./op-card";
+import { BoardCard, CardDetails, DoneCard, LaneCard } from "./op-card";
 import { grabCard } from "./sensors";
-
-/** A job picked out from its page (Open in Planning), and the step's machine and day. */
-export interface PlanningFocus {
-  readonly woNo: number;
-  readonly machineCode: string | null;
-  readonly day: string | null;
-}
 
 /** Marks a card of the job picked out: a ring, and `data-highlighted` to scroll to it. */
 export const focusRing = "ring-brand ring-offset-background rounded-md ring-2 ring-offset-1";
 
-/** What every cell and card on the board needs, without threading props through each. */
-export interface BoardContextValue {
-  /** The job picked out, if any. */
-  readonly focus?: PlanningFocus | null;
-  readonly today: string;
-  readonly byCode: ReadonlyMap<string, Machine>;
-  /** Null when the user can't take an operation off the plan (`unplanOperation`). */
-  readonly onUnplan: ((item: PlanItem) => void) | null;
-  /** Null when the user can't lock a planned date (`planOperation`). */
-  readonly onToggleLock: ((item: PlanItem) => void) | null;
-  /** Asks for a day to plan the operation on; null when the user can't move it. */
-  readonly onPickDate: ((item: PlanItem) => void) | null;
-  /** Puts a planned step first on its machine's day; null when the user can't move it. */
-  readonly onRunFirst: ((item: PlanItem) => void) | null;
-  /** Opens Move steps on a machine's day; null when the user can't move many, or in a what-if. */
-  readonly onMoveDay: ((line: string, day: string) => void) | null;
-  /** The user can drag operations to plan them (`moveOperation`). */
-  readonly canMove: boolean;
-  /** This week's crew. */
-  readonly crew: ReadonlyArray<CrewAssignment>;
-  readonly operators: ReadonlyArray<ReferenceCode>;
-  readonly crewBusy: boolean;
-  /**
-   * Whether a step's card is left off the board (its job waits for stock on order, or the step
-   * is not ready to run). It stays in the plan's hours and run order; each cell says how many
-   * it leaves out.
-   */
-  readonly isHidden: IsHidden;
-  /** Why they are left off: "waiting for stock on order". */
-  readonly hiddenWhy: string;
-  /** Asks why a job is held, or releases one that is; null when the user may not. */
-  readonly onHold: ((item: PlanItem) => void) | null;
-  /** Marks the job's CAD ready, or not. */
-  readonly onCadReady: ((item: PlanItem) => void) | null;
-  /** Resolves true once saved. Null when the user can't change a crew (`setMachineCrew`). */
-  readonly onCrewChange:
-    | ((
-        machineCode: string,
-        operatorCodes: ReadonlyArray<string>,
-        was: ReadonlyArray<string>,
-      ) => Promise<boolean>)
-    | null;
-}
-
-/** Whether a step is left off the board and out of the drawer. */
-export type IsHidden = (item: PlanItem) => boolean;
-
-/** A reason as the start of a tooltip: "Waiting for stock on order". */
-export const hiddenTitle = (why: string) => why.charAt(0).toUpperCase() + why.slice(1);
-
-export const BoardContext = createContext<BoardContextValue | null>(null);
-
-export const useBoard = () => {
-  const value = useContext(BoardContext);
-  if (!value) throw new Error("BoardContext is missing");
-  return value;
-};
-
-/** The operation being dragged, if any. */
-export const useDraggedItem = (): PlanItem | null => {
-  const { active } = useDndContext();
-  const data = active?.data.current as DragData | undefined;
-  return data?.kind === "op" ? data.item : null;
-};
-
 const weekday = new Intl.DateTimeFormat("en-CA", { weekday: "short", timeZone: "UTC" });
 export const weekdayOf = (iso: string) => weekday.format(new Date(`${iso}T00:00:00Z`));
-export const hours = (value: number) => formatNumber(Math.round(value * 10) / 10);
+
+export function NoMachines() {
+  return (
+    <EmptyMessage
+      icon={CalendarClockIcon}
+      title="No machines on the board"
+      description="Machines marked as planning resources show here, and any machine with work. Turn on “All machines” to see the rest."
+    />
+  );
+}
+
+/** A planning line's code, and those of the machines planned on it too. */
+export function LineCode({
+  line,
+  title,
+}: {
+  readonly line: BoardRow | Lane;
+  readonly title?: string;
+}) {
+  return (
+    <>
+      <span className="bg-foreground text-background inline-flex h-5 items-center rounded px-1.5 font-mono text-[11px] font-semibold">
+        {line.code}
+      </span>
+      {line.machines.length > 1 && (
+        <span className="text-muted-foreground truncate font-mono text-[10px]" title={title}>
+          +{" "}
+          {line.machines
+            .slice(1)
+            .map((m) => m.code)
+            .join(" ")}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** What a line lacks: a machine's speed, its crew. `items` is every step it holds. */
+export function LineNeeds({
+  line,
+  items,
+}: {
+  readonly line: BoardRow | Lane;
+  readonly items: ReadonlyArray<PlanItem>;
+}) {
+  return (
+    <>
+      <NoSpeedFlag machines={machinesWithoutSpeed(line.machines, items)} />
+      <CrewSummary machineCode={line.code} crewNeeded={line.crewNeeded} />
+    </>
+  );
+}
 
 /** Narrow enough that Monday to Friday, and Behind, fit a 1440 screen beside the drawer. */
 const MACHINE_REM = 10.5;
@@ -131,17 +111,9 @@ const DAY_REM = 6.25;
 
 export function PlanningBoard({ board }: { readonly board: Board }) {
   const { today } = useBoard();
-  if (board.rows.length === 0) {
-    return (
-      <EmptyMessage
-        icon={CalendarClockIcon}
-        title="No machines on the board"
-        description="Machines marked as planning resources show here, and any machine with work. Turn on “All machines” to see the rest."
-      />
-    );
-  }
-  const showBehind = board.showBehind && board.rows.some((r) => r.behind.length > 0);
-  const behindCount = board.rows.reduce((s, r) => s + r.behind.length, 0);
+  if (board.rows.length === 0) return <NoMachines />;
+  const behindCount = sumOf(board.rows, (r) => r.behind.length);
+  const showBehind = board.showBehind && behindCount > 0;
 
   return (
     // The board scrolls in its own box, sideways past a laptop's width and down past its height,
@@ -204,18 +176,11 @@ function DayHeader({
   readonly day: string;
   readonly isToday: boolean;
 }) {
-  let planned = 0;
-  let capacity = 0;
-  let count = 0;
-  let catchUp = false;
-  for (const row of board.rows) {
-    const cell = row.cells.find((c) => c.day === day);
-    if (!cell) continue;
-    planned += cell.plannedHours;
-    capacity += cell.capacityHours;
-    count += cell.items.length;
-    if (cell.catchUp && cell.capacityHours > 0) catchUp = true;
-  }
+  const cells = board.rows.flatMap((row) => row.cells.filter((c) => c.day === day));
+  const planned = sumOf(cells, (c) => c.plannedHours);
+  const capacity = sumOf(cells, (c) => c.capacityHours);
+  const count = sumOf(cells, (c) => c.items.length);
+  const catchUp = cells.some((c) => c.catchUp && c.capacityHours > 0);
   return (
     <th
       scope="col"
@@ -279,18 +244,13 @@ function BoardRowView({
   readonly row: BoardRow;
   readonly showBehind: boolean;
 }) {
-  const board = useBoard();
-  const dragged = useDraggedItem();
-  const check = dragged ? checkDrop(dragged, row, board.byCode) : null;
+  const refused = useRefused(row);
   const util = row.capacityHours > 0 ? row.plannedHours / row.capacityHours : 0;
-  const crew = board.crew.filter((c) => c.machineCode === row.code);
-  const onCrewChange = board.onCrewChange;
   const crewDrop = useDroppable({
     id: `crew:${row.code}`,
     data: { kind: "crew", row: row.code } satisfies DropData,
   });
-  const { active } = useDndContext();
-  const draggingOperator = (active?.data.current as DragData | undefined)?.kind === "operator";
+  const draggingOperator = useDragged()?.kind === "operator";
 
   return (
     <tr className="group/machine" data-machine={row.code}>
@@ -299,24 +259,13 @@ function BoardRowView({
         ref={crewDrop.setNodeRef}
         className={cn(
           "bg-card sticky left-0 z-10 border-b py-2.5 pr-3 text-left align-top font-normal shadow-[-1.25rem_0_0_0_var(--color-card)] transition-colors",
-          check && !check.ok && "opacity-60",
+          refused && "opacity-60",
           draggingOperator && crewDrop.isOver && "bg-brand-soft",
         )}
       >
         <div className="flex h-full flex-col gap-1.5">
           <div className="flex items-center gap-2">
-            <span className="bg-foreground text-background inline-flex h-5 items-center rounded px-1.5 font-mono text-[11px] font-semibold">
-              {row.code}
-            </span>
-            {row.machines.length > 1 && (
-              <span className="text-muted-foreground truncate font-mono text-[10px]">
-                +{" "}
-                {row.machines
-                  .slice(1)
-                  .map((m) => m.code)
-                  .join(" ")}
-              </span>
-            )}
+            <LineCode line={row} />
             <span className="text-muted-foreground ml-auto text-[11px] tabular">
               {hours(row.plannedHours)}h · {formatPercent(util)}
             </span>
@@ -331,16 +280,7 @@ function BoardRowView({
             )}
           </span>
           <LoadBar ratio={util} />
-          <NoSpeedFlag machines={machinesWithoutSpeed(row.machines, rowItems(row))} />
-          <CrewSummary
-            machineCode={row.code}
-            crew={crew}
-            crewNeeded={row.crewNeeded}
-            week={board.crew}
-            operators={board.operators}
-            busy={board.crewBusy}
-            onChange={onCrewChange && ((codes, was) => onCrewChange(row.code, codes, was))}
-          />
+          <LineNeeds line={row} items={[...row.behind, ...row.cells.flatMap((c) => c.items)]} />
         </div>
       </th>
       {showBehind && (
@@ -351,40 +291,37 @@ function BoardRowView({
         </td>
       )}
       {row.cells.map((cell) => (
-        <DayCell key={cell.day} row={row} cell={cell} check={check} />
+        <DayCell key={cell.day} row={row} cell={cell} lineRefused={refused} />
       ))}
     </tr>
   );
 }
 
-/** Every step a row holds, behind and in the days shown. */
-const rowItems = (row: BoardRow) => [...row.behind, ...row.cells.flatMap((c) => c.items)];
-
 function DayCell({
   row,
   cell,
-  check,
+  lineRefused,
 }: {
   readonly row: BoardRow;
   readonly cell: BoardCell;
-  readonly check: DropCheck | null;
+  /** The step being dragged can't be planned on the row. */
+  readonly lineRefused: boolean;
 }) {
-  const { today, focus, onMoveDay } = useBoard();
+  const { today, focus } = useBoard();
   const closed = cell.capacityHours <= 0;
   const focused =
-    focus != null &&
-    focus.day === cell.day &&
-    focus.machineCode !== null &&
-    (row.code === focus.machineCode || row.machines.some((m) => m.code === focus.machineCode));
-  const { setNodeRef, over, active } = useDroppableCell(row.code, cell.day);
+    focus?.day === cell.day && [row, ...row.machines].some((m) => m.code === focus.machineCode);
+  const { setNodeRef, over, active } = useDroppable({
+    id: `cell:${row.code}|${cell.day}`,
+    data: { kind: "cell", row: row.code, day: cell.day } satisfies DropData,
+  });
   const overData = over?.data.current as DropData | undefined;
   const overHere =
-    overData !== undefined &&
-    (overData.kind === "cell" || overData.kind === "before") &&
+    (overData?.kind === "cell" || overData?.kind === "before") &&
     overData.row === row.code &&
     overData.day === cell.day;
-  const draggingOp = (active?.data.current as DragData | undefined)?.kind === "op";
-  const refused = draggingOp && (closed || (check !== null && !check.ok));
+  const refused =
+    lineRefused || (closed && (active?.data.current as DragData | undefined)?.kind === "op");
   const isToday = cell.day === today;
 
   return (
@@ -412,11 +349,7 @@ function DayCell({
             <span className="text-muted-foreground pt-6 text-center text-[11px]">Closed</span>
           )
         ) : (
-          <CellLoad planned={cell.plannedHours} capacity={cell.capacityHours}>
-            {onMoveDay && cell.items.length > 0 && (
-              <MoveDayButton line={row.code} day={cell.day} onMoveDay={onMoveDay} />
-            )}
-          </CellLoad>
+          <CellLoad line={row.code} cell={cell} />
         )}
         <CellCards items={cell.items} row={row} day={cell.day} />
         {cell.done.map((item) => (
@@ -428,15 +361,9 @@ function DayCell({
 }
 
 /** Opens Move steps on a machine's day: for when it is down, or the day has to be cleared. */
-export function MoveDayButton({
-  line,
-  day,
-  onMoveDay,
-}: {
-  readonly line: string;
-  readonly day: string;
-  readonly onMoveDay: (line: string, day: string) => void;
-}) {
+export function MoveDayButton({ line, day }: { readonly line: string; readonly day: string }) {
+  const { onMoveDay } = useBoard();
+  if (!onMoveDay) return null;
   return (
     <button
       type="button"
@@ -460,104 +387,130 @@ function CellCards({
   readonly row: BoardRow;
   readonly day: string | null;
 }) {
-  const { isHidden, hiddenWhy } = useBoard();
-  const hidden = items.filter(isHidden);
+  const { isHidden } = useBoard();
   return (
     <>
       {items
         .filter((i) => !isHidden(i))
         .map((item) => (
-          <DraggableCard key={item.operationId} item={item} row={row} day={day} />
+          <DraggableCard key={item.operationId} item={item} line={row} day={day} />
         ))}
-      {hidden.length > 0 && (
-        <span
-          data-hidden-steps={hidden.length}
-          title={`${hiddenTitle(hiddenWhy)}: job ${[...new Set(hidden.map((i) => i.woNo))].join(", ")}`}
-          className="text-muted-foreground rounded-md border border-dashed px-1.5 py-0.5 text-[10.5px] tabular"
-        >
-          {hidden.length} hidden · {hours(hidden.reduce((sum, i) => sum + i.estimatedHours, 0))}h
-        </span>
-      )}
+      <HiddenSteps items={items} className="px-1.5 py-0.5 text-[10.5px]" />
     </>
   );
 }
 
-const useDroppableCell = (row: string, day: string) => {
-  const drop = useDroppable({
-    id: `cell:${row}|${day}`,
-    data: { kind: "cell", row, day } satisfies DropData,
-  });
-  return { setNodeRef: drop.setNodeRef, over: drop.over, active: drop.active };
-};
-
-/**
- * A card on the board: drag it anywhere, drop another card on it to run first, hover for
- * details, and its menu opens the job, locks the date or sends it back to the drawer.
- */
-function DraggableCard({
-  item,
-  row,
-  day,
+/** Says how many of the steps are left off the board, which jobs', and why. */
+export function HiddenSteps({
+  items,
+  className,
 }: {
-  readonly item: PlanItem;
-  readonly row: BoardRow;
-  /** Null in the Behind column, which is not a drop target. */
-  readonly day: string | null;
+  readonly items: ReadonlyArray<PlanItem>;
+  readonly className: string;
 }) {
-  const board = useBoard();
+  const { isHidden, hiddenWhy } = useBoard();
+  const hidden = items.filter(isHidden);
+  if (hidden.length === 0) return null;
+  return (
+    <span
+      data-hidden-steps={hidden.length}
+      title={`${hiddenWhy.charAt(0).toUpperCase()}${hiddenWhy.slice(1)}: job ${[...new Set(hidden.map((i) => i.woNo))].join(", ")}`}
+      className={cn("text-muted-foreground rounded-md border border-dashed", className, "tabular")}
+    >
+      {hidden.length} hidden · {hours(sumOf(hidden, (i) => i.estimatedHours))}h
+    </span>
+  );
+}
+
+/** A button that is a step's card, to pick up and drag: `name` and the step's marks say which. */
+export const useCardButton = (item: PlanItem, name: string, place: "board" | "lane" | "drawer") => {
+  const { canMove } = useBoard();
   const drag = useDraggable({
     id: `op:${item.operationId}`,
     data: { kind: "op", item } satisfies DragData,
-    disabled: !board.canMove,
+    disabled: !canMove,
   });
+  const said = [
+    name,
+    stepSentence(item.step),
+    item.rush && "Rush",
+    place === "lane" && item.redo && "Redo",
+    item.hold && holdText(item.hold),
+  ];
+  return {
+    drag,
+    button: {
+      ref: drag.setNodeRef,
+      ...drag.listeners,
+      ...drag.attributes,
+      "aria-label": said.filter(Boolean).join(". "),
+      className: cn(
+        "focus-visible:ring-ring/50 block w-full",
+        place === "board" ? "rounded-md" : "rounded-lg",
+        "text-left outline-none focus-visible:ring-[3px]",
+        canMove && grabCard,
+        drag.isDragging && "opacity-35",
+      ),
+    },
+  };
+};
+
+/**
+ * A card on the board, or in a lane (which asks for the day): drag it anywhere, drop another card
+ * on it to run first, hover for details, and its menu opens the job, locks the date or sends it
+ * back to the drawer.
+ */
+export function DraggableCard({
+  item,
+  line,
+  day,
+}: {
+  readonly item: PlanItem;
+  readonly line: BoardRow | Lane;
+  /** Null in the Behind column, which is not a drop target; undefined in a lane. */
+  readonly day?: string | null;
+}) {
+  const board = useBoard();
+  const inLane = day === undefined;
+  const { operationId } = item;
+  const on = `Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${formatDate(item.plannedOn)}` : ""}`;
+  const { drag, button } = useCardButton(item, on, inLane ? "lane" : "board");
   const before = useDroppable({
-    id: `before:${item.operationId}`,
-    data: {
-      kind: "before",
-      row: row.code,
-      day: day ?? "",
-      operationId: item.operationId,
-    } satisfies DropData,
+    id: `${inLane ? "lane-before" : "before"}:${operationId}`,
+    data: (inLane
+      ? { kind: "lane-before", row: line.code, operationId }
+      : { kind: "before", row: line.code, day: day ?? "", operationId }) satisfies DropData,
     disabled: day === null || !board.canMove,
   });
-  const dragging = drag.active !== null;
-  const showLine = before.isOver && !drag.isDragging;
   const highlighted = board.focus?.woNo === item.woNo;
+  const Card = inLane ? LaneCard : BoardCard;
 
   return (
     <div
       ref={before.setNodeRef}
-      className={cn("group/card relative", highlighted && focusRing)}
-      data-operation={item.operationId}
+      className={cn(
+        "group/card relative",
+        highlighted && focusRing,
+        highlighted && inLane && "rounded-lg",
+      )}
+      data-operation={operationId}
       data-highlighted={highlighted ? "" : undefined}
     >
-      {showLine && (
-        <span aria-hidden className="bg-brand absolute inset-x-0 -top-[3px] h-[2px] rounded-full" />
-      )}
-      <CardHover item={item} dragging={dragging}>
-        <button
-          type="button"
-          ref={drag.setNodeRef}
-          {...drag.listeners}
-          {...drag.attributes}
-          aria-label={[
-            `Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${formatDate(item.plannedOn)}` : ""}`,
-            stepSentence(item.step),
-            item.rush ? "Rush" : "",
-            item.hold ? holdText(item.hold) : "",
-          ]
-            .filter(Boolean)
-            .join(". ")}
+      {before.isOver && !drag.isDragging && (
+        <span
+          aria-hidden
           className={cn(
-            "focus-visible:ring-ring/50 block w-full rounded-md text-left outline-none focus-visible:ring-[3px]",
-            board.canMove && grabCard,
-            drag.isDragging && "opacity-35",
+            "bg-brand absolute",
+            inLane ? "inset-x-1 -top-[5px] h-[3px]" : "inset-x-0 -top-[3px] h-[2px]",
+            "rounded-full",
           )}
-        >
-          <BoardCard
+        />
+      )}
+      <CardHover item={item} dragging={drag.active !== null}>
+        <button type="button" {...button}>
+          <Card
             item={item}
-            today={board.today}
-            showMachine={row.machines.length > 1 || item.machineCode !== row.code}
+            showMachine={line.machines.length > 1 || item.machineCode !== line.code}
             className="hover:border-foreground/25 transition-[border-color,box-shadow] hover:shadow-sm"
           />
         </button>
@@ -572,7 +525,7 @@ function DraggableCard({
  * is dragged, and a press goes through them (`styles.css`): left up, they swallowed the press that
  * should have picked the next card up.
  */
-export function CardHover({
+function CardHover({
   item,
   dragging,
   children,
@@ -582,7 +535,6 @@ export function CardHover({
   readonly dragging: boolean;
   readonly children: ReactElement;
 }) {
-  const { today } = useBoard();
   const [hovered, setHovered] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   return (
@@ -594,7 +546,7 @@ export function CardHover({
       >
         <TooltipTrigger asChild>{children}</TooltipTrigger>
         <TooltipContent side="right" data-press-through="" className="max-w-64">
-          <CardDetails item={item} today={today} />
+          <CardDetails item={item} />
         </TooltipContent>
       </Tooltip>
       <CardMenu
@@ -616,6 +568,13 @@ function CardMenu({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   const { today, onToggleLock, onUnplan, onPickDate, onRunFirst, onHold, onCadReady } = useBoard();
+  const choice = (act: ((item: PlanItem) => void) | null, Icon: LucideIcon, label: string) =>
+    act && (
+      <DropdownMenuItem onSelect={() => act(item)}>
+        <Icon />
+        {label}
+      </DropdownMenuItem>
+    );
   return (
     <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
@@ -634,70 +593,51 @@ function CardMenu({
             Open job {item.woNo}
           </Link>
         </DropdownMenuItem>
-        {onPickDate && (
-          <DropdownMenuItem onSelect={() => onPickDate(item)}>
-            <CalendarDaysIcon />
-            {item.plannedOn === null ? "Plan on a day…" : "Change day…"}
-          </DropdownMenuItem>
+        {choice(
+          onPickDate,
+          CalendarDaysIcon,
+          item.plannedOn === null ? "Plan on a day…" : "Change day…",
         )}
-        {onRunFirst && item.plannedOn !== null && (
-          <DropdownMenuItem onSelect={() => onRunFirst(item)}>
-            <ArrowUpToLineIcon />
-            {item.plannedOn < today ? "Run first today" : "Run first"}
-          </DropdownMenuItem>
-        )}
-        {onToggleLock && item.plannedOn !== null && (
-          <DropdownMenuItem onSelect={() => onToggleLock(item)}>
-            {item.dateLocked ? <LockOpenIcon /> : <LockIcon />}
-            {item.dateLocked ? "Unlock date" : "Lock date"}
-          </DropdownMenuItem>
-        )}
-        {onHold && (
-          <DropdownMenuItem onSelect={() => onHold(item)}>
-            {item.hold ? <CirclePlayIcon /> : <CirclePauseIcon />}
-            {item.hold ? "Release job" : "Put job on hold…"}
-          </DropdownMenuItem>
-        )}
-        {onCadReady && (
-          <DropdownMenuItem onSelect={() => onCadReady(item)}>
-            <DraftingCompassIcon />
-            {item.cadReady ? "CAD not ready any more" : "Mark CAD ready"}
-          </DropdownMenuItem>
-        )}
-        {onUnplan && (
+        {item.plannedOn !== null && (
           <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => onUnplan(item)}>
-              <InboxIcon />
-              Unschedule
-            </DropdownMenuItem>
+            {choice(
+              onRunFirst,
+              ArrowUpToLineIcon,
+              item.plannedOn < today ? "Run first today" : "Run first",
+            )}
+            {item.dateLocked
+              ? choice(onToggleLock, LockOpenIcon, "Unlock date")
+              : choice(onToggleLock, LockIcon, "Lock date")}
           </>
         )}
+        {item.hold
+          ? choice(onHold, CirclePlayIcon, "Release job")
+          : choice(onHold, CirclePauseIcon, "Put job on hold…")}
+        {choice(
+          onCadReady,
+          DraftingCompassIcon,
+          item.cadReady ? "CAD not ready any more" : "Mark CAD ready",
+        )}
+        {onUnplan && <DropdownMenuSeparator />}
+        {choice(onUnplan, InboxIcon, "Unschedule")}
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
 /** Planned against available hours for one machine-day: a hairline bar plus the numbers. */
-function CellLoad({
-  planned,
-  capacity,
-  children,
-}: {
-  readonly planned: number;
-  readonly capacity: number;
-  /** What can be done with the day, at the end of the line. */
-  readonly children?: ReactNode;
-}) {
-  const ratio = capacity > 0 ? planned / capacity : 0;
+function CellLoad({ line, cell }: { readonly line: string; readonly cell: BoardCell }) {
+  const { plannedHours: planned, capacityHours: capacity } = cell;
+  const move = cell.items.length > 0 && <MoveDayButton line={line} day={cell.day} />;
   if (planned <= 0) {
     return (
       <div className="text-muted-foreground/70 flex items-center justify-end gap-1 px-0.5 text-right text-[10.5px] tabular">
         {formatNumber(capacity)}h free
-        {children}
+        {move}
       </div>
     );
   }
+  const ratio = planned / capacity;
   return (
     <div className="flex items-center gap-1.5 px-0.5">
       <LoadBar ratio={ratio} className="flex-1" />
@@ -709,7 +649,7 @@ function CellLoad({
       >
         {hours(planned)}/{formatNumber(capacity)}h
       </span>
-      {children}
+      {move}
     </div>
   );
 }
@@ -721,7 +661,6 @@ export function LoadBar({
   readonly ratio: number;
   readonly className?: string;
 }) {
-  const pct = Math.min(1, ratio) * 100;
   return (
     <div className={cn("bg-muted h-1 rounded-full", className)} aria-hidden>
       <div
@@ -729,7 +668,7 @@ export function LoadBar({
           "h-full rounded-full",
           ratio > 1 ? "bg-critical" : ratio > 0.9 ? "bg-warning" : "bg-foreground/45",
         )}
-        style={{ width: `${pct}%` }}
+        style={{ width: `${Math.min(1, ratio) * 100}%` }}
       />
     </div>
   );

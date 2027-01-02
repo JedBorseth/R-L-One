@@ -1,9 +1,9 @@
 import {
+  type Active,
   type Announcements,
   DndContext,
   type DragEndEvent,
   DragOverlay,
-  type DragStartEvent,
   MeasuringStrategy,
 } from "@dnd-kit/core";
 import { useAtomSet } from "@effect/atom-react";
@@ -14,10 +14,8 @@ import {
   type Machine,
   type MachineSchedule,
   type PlanMove,
-  type PlanShift,
   type PlanSuggestion,
   type ReferenceCode,
-  sheetMisfits,
   type UnplannedOperation,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
@@ -32,16 +30,16 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
 import { useSetCadReady } from "@/components/production/cad-ready";
 import { useReleaseJob } from "@/components/production/job-hold";
 import { StepLine } from "@/components/production/job-step";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, formatInteger, formatNumber, formatPercent } from "@/lib/format";
+import { given } from "@/lib/given";
 import { openedLater } from "@/lib/preloadable";
+import { useSave } from "@/lib/use-save";
 import {
   acceptPlanSuggestionsAtom,
   copyWeekCrewAtom,
@@ -53,25 +51,19 @@ import {
   setMachineCrewAtom,
   unplanOperationAtom,
 } from "@/rpc/production";
-import {
-  BoardContext,
-  type BoardContextValue,
-  type IsHidden,
-  PlanningBoard,
-  type PlanningFocus,
-} from "./board";
+import { PlanningBoard } from "./board";
+import { BoardContext, type BoardContextValue, type IsHidden } from "./board-context";
 import type { DayChoice, DayRequest } from "./day-dialog";
 import { type DragData, type DropData, planningCollisions } from "./dnd";
 import { OperatorBadge, PlanningDrawer } from "./drawer";
 import { HoursBoard } from "./hours";
-import { LaneCardBody, LanesBoard } from "./lanes";
+import { LanesBoard } from "./lanes";
 import {
   type Board,
   type BoardRow,
   buildBoard,
   buildLanes,
   checkDrop,
-  fittingAlternatives,
   fitWarning,
   type Lane,
   landsOn,
@@ -81,9 +73,18 @@ import {
   moveIsIn,
   type PendingMove,
   type PlanItem,
+  sumOf,
+  withFit,
 } from "./model";
-import { BoardCard } from "./op-card";
-import { afterDue, hasLaterSteps, type Shift, ShiftList, usePlanSaved } from "./plan-shifts";
+import { BoardCard, LaneCard } from "./op-card";
+import {
+  afterDue,
+  hasLaterSteps,
+  refusedToast,
+  type Shift,
+  ShiftList,
+  usePlanSaved,
+} from "./plan-shifts";
 import { boardAutoScroll, useCardSensors } from "./sensors";
 
 const HoldJobDialog = openedLater(() =>
@@ -113,7 +114,7 @@ interface AskedFollowers {
   readonly item: PlanItem;
   readonly machineCode: string;
   readonly day: string;
-  readonly followed: ReadonlyArray<PlanShift>;
+  readonly followed: ReadonlyArray<Shift>;
   readonly answer: (yes: boolean) => void;
 }
 
@@ -127,8 +128,6 @@ interface Pending extends PendingMove {
 
 /** The longest a saved move is held on screen without the plan showing it. */
 const HOLD_MOVE_MS = 6_000;
-
-const nothingHidden: IsHidden = () => false;
 
 /** How much `isHidden` leaves out of the weeks shown, Behind and the drawer. */
 export interface HiddenWork {
@@ -154,16 +153,16 @@ export function PlanningWorkspace({
   crew,
   operators,
   showAllMachines,
-  weeks = 1,
-  layout = "calendar",
+  weeks,
+  layout,
   refreshing,
   toolbar,
-  whatIf = null,
-  isHidden = nothingHidden,
-  hiddenWhy = "waiting for stock on order",
+  whatIf,
+  isHidden,
+  hiddenWhy,
   notice,
-  focus = null,
-  onMoveDay = null,
+  focus,
+  onMoveDay,
 }: {
   readonly weekOf: string;
   readonly today: string;
@@ -176,9 +175,9 @@ export function PlanningWorkspace({
   readonly operators: ReadonlyArray<ReferenceCode>;
   readonly showAllMachines: boolean;
   /** Weeks on the board: 1, or 2 for ten working days. */
-  readonly weeks?: number;
+  readonly weeks: number;
   /** How the plan is laid out; the lanes show everything `schedule` holds. */
-  readonly layout?: PlanningLayout;
+  readonly layout: PlanningLayout;
   /** The schedule or the drawer is being fetched again. */
   readonly refreshing: boolean;
   /** Week navigation and view switches, shown on the board panel. */
@@ -187,28 +186,19 @@ export function PlanningWorkspace({
    * What-if mode: drops become moves handed to `onMove` (the page works out the plan they
    * make) instead of being saved. Null when the board saves each drop.
    */
-  readonly whatIf?: { readonly onMove: (move: PlanMove) => void } | null;
-  /**
-   * Which steps are left off the board and out of the drawer (their job waits for stock on
-   * order, or they are not ready to run). Hours, load and run order still count them.
-   */
-  readonly isHidden?: IsHidden;
-  /** Why they are left out, as the end of a sentence. */
-  readonly hiddenWhy?: string;
+  readonly whatIf: { readonly onMove: (move: PlanMove) => void } | null;
   /** Says above the board what is left out, given how much that is. */
-  readonly notice?: ((hidden: HiddenWork) => ReactNode) | undefined;
-  /** A job to pick out, and the machine and day to scroll to (Open in Planning). */
-  readonly focus?: PlanningFocus | null;
-  /** Opens Move steps on a machine's day; null when the user may not, or in a what-if. */
-  readonly onMoveDay?: ((line: string, day: string) => void) | null;
-}) {
+  readonly notice: ((hidden: HiddenWork) => ReactNode) | undefined;
+} & Pick<BoardContextValue, "isHidden" | "hiddenWhy" | "focus" | "onMoveDay">) {
   const move = useAtomSet(moveOperationAtom, { mode: "promiseExit" });
   const unplan = useAtomSet(unplanOperationAtom, { mode: "promiseExit" });
   const plan = useAtomSet(planOperationAtom, { mode: "promiseExit" });
   const setCrew = useAtomSet(setMachineCrewAtom, { mode: "promiseExit" });
   const copyCrew = useAtomSet(copyWeekCrewAtom, { mode: "promiseExit" });
-  const acceptSuggestions = useAtomSet(acceptPlanSuggestionsAtom, { mode: "promiseExit" });
-  const [accepting, setAccepting] = useState(false);
+  const accept = useSave(acceptPlanSuggestionsAtom, [productionKey], (exit) => {
+    refusedToast("Couldn't plan the suggestions", exit);
+    return null;
+  });
   const { canCall } = useAccess();
   const canMove = whatIf ? canCall("planWhatIf") : canCall("moveOperation");
   const canCrew = canCall("setMachineCrew");
@@ -258,17 +248,16 @@ export function PlanningWorkspace({
     () =>
       buildBoard({
         weekOf,
+        weeks,
         today,
         machines,
         schedule,
         unplanned,
         pending,
         showAllMachines,
-        weeks,
       }),
     [weekOf, today, machines, schedule, unplanned, pending, showAllMachines, weeks],
   );
-
   const lanes = useMemo(
     () => buildLanes({ today, machines, schedule, unplanned, pending, showAllMachines }),
     [today, machines, schedule, unplanned, pending, showAllMachines],
@@ -286,70 +275,64 @@ export function PlanningWorkspace({
    * answer null: the planner thought better of it, and the card goes back.
    */
   const send = async <A,>(
-    next: PendingMove & { readonly item: PlanItem },
+    item: PlanItem,
+    to: Pick<PendingMove, "machineCode" | "plannedOn" | "position">,
     request: () => Promise<Exit.Exit<A, unknown> | null>,
-    success: string | ((plannedOn: string | null, reply: A) => void),
+    success: (plannedOn: string | null) => void,
     /** The day the reply says the job is planned on, when it says. */
     landedOn?: (reply: A) => string | null | undefined,
   ) => {
-    const id = next.operationId;
+    const { operationId } = item;
     drops.current += 1;
     const drop = drops.current;
     /** Changes this drop's entry, unless the card has been moved again. Null takes it off. */
     const update = (change: (entry: Pending) => Pending | null) =>
       setPending((prev) => {
-        const entry = prev.get(id);
+        const entry = prev.get(operationId);
         if (entry?.drop !== drop) return prev;
         const map = new Map(prev);
         const changed = change(entry);
-        if (changed === null) map.delete(id);
-        else map.set(id, changed);
+        if (changed === null) map.delete(operationId);
+        else map.set(operationId, changed);
         return map;
       });
-    setPending((prev) => new Map(prev).set(id, { ...next, settled: false, drop }));
+    setPending((prev) =>
+      new Map(prev).set(operationId, { ...to, operationId, item, settled: false, drop }),
+    );
     const exit = await request();
+    if (exit === null || Exit.isFailure(exit)) {
+      update(() => null);
+      if (exit) refusedToast("Couldn't move the job", exit);
+      return;
+    }
     // The server moves a job planned on a closed day on to the machine's next working day:
     // show the day it landed on until the plan does, not the day it was dropped on.
-    const landed = exit && Exit.isSuccess(exit) && landedOn ? landedOn(exit.value) : undefined;
-    const plannedOn = landed === undefined ? next.plannedOn : landed;
-    if (exit && Exit.isSuccess(exit)) {
-      update((entry) => {
-        // Its place was in the day it was dropped on: on another day it goes last.
-        const position = plannedOn === entry.plannedOn ? entry.position : undefined;
-        const saved = { ...entry, plannedOn, position, settled: true };
-        return moveIsIn(saved, lists.current) ? null : saved;
-      });
-      setTimeout(() => update(() => null), HOLD_MOVE_MS);
-    } else {
-      update(() => null);
-    }
-    if (exit === null) return;
-    if (Exit.isSuccess(exit)) {
-      if (typeof success === "string") toast.success(success);
-      else success(plannedOn, exit.value);
-    } else {
-      toast.error("Couldn't move the job", { description: describeExit(exit) ?? undefined });
-    }
+    const landed = landedOn?.(exit.value);
+    const plannedOn = landed === undefined ? to.plannedOn : landed;
+    update((entry) => {
+      // Its place was in the day it was dropped on: on another day it goes last.
+      const position = plannedOn === entry.plannedOn ? entry.position : undefined;
+      const saved = { ...entry, plannedOn, position, settled: true };
+      return moveIsIn(saved, lists.current) ? null : saved;
+    });
+    setTimeout(() => update(() => null), HOLD_MOVE_MS);
+    success(plannedOn);
   };
 
-  const unplanItem = (item: PlanItem) =>
-    whatIf
-      ? whatIf.onMove({ operationId: item.operationId, plannedOn: null })
-      : send(
-          {
-            operationId: item.operationId,
-            machineCode: item.machineCode,
-            plannedOn: null,
-            position: undefined,
-            item,
-          },
-          () =>
-            unplan({
-              payload: { operationId: item.operationId, was: placeOf(item) },
-              reactivityKeys: [productionKey],
-            }),
-          `Job ${item.woNo} is back in the drawer`,
-        );
+  const unplanItem = (item: PlanItem) => {
+    const { operationId, machineCode } = item;
+    if (whatIf) return whatIf.onMove({ operationId, plannedOn: null });
+    void send(
+      item,
+      { machineCode, plannedOn: null, position: undefined },
+      () =>
+        unplan({
+          payload: { operationId, was: placeOf(item) },
+          reactivityKeys: [productionKey],
+        }),
+      () => toast.success(`Job ${item.woNo} is back in the drawer`),
+    );
+  };
 
   const toggleLock = async (item: PlanItem) => {
     if (item.plannedOn === null) return;
@@ -369,13 +352,17 @@ export function PlanningWorkspace({
       },
       reactivityKeys: [productionKey],
     });
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        item.dateLocked ? `Job ${item.woNo}'s date unlocked` : `Job ${item.woNo}'s date locked`,
-      );
-    } else {
-      toast.error("Couldn't change the lock", { description: describeExit(exit) ?? undefined });
-    }
+    if (Exit.isFailure(exit)) refusedToast("Couldn't change the lock", exit);
+    else toast.success(`Job ${item.woNo}'s date ${item.dateLocked ? "unlocked" : "locked"}`);
+  };
+
+  /** A change to the crew, its refusal said in a toast. */
+  const crewSave = async <A,>(save: Promise<Exit.Exit<A, unknown>>, refused: string) => {
+    setCrewBusy(true);
+    const exit = await save;
+    setCrewBusy(false);
+    if (Exit.isFailure(exit)) refusedToast(refused, exit);
+    return exit;
   };
 
   const changeCrew = async (
@@ -383,66 +370,37 @@ export function PlanningWorkspace({
     operatorCodes: ReadonlyArray<string>,
     was: ReadonlyArray<string>,
   ) => {
-    setCrewBusy(true);
-    const exit = await setCrew({
-      payload: { weekOf: weekOf as IsoDate, machineCode, operatorCodes, was },
-      reactivityKeys: [crewKey],
-    });
-    setCrewBusy(false);
-    if (!Exit.isSuccess(exit)) {
-      toast.error(`Couldn't change ${machineCode}'s crew`, {
-        description: describeExit(exit) ?? undefined,
-      });
-    }
-    return Exit.isSuccess(exit);
+    const payload = { weekOf: weekOf as IsoDate, machineCode, operatorCodes, was };
+    const save = setCrew({ payload, reactivityKeys: [crewKey] });
+    return Exit.isSuccess(await crewSave(save, `Couldn't change ${machineCode}'s crew`));
   };
 
+  /** The drawer's button asks first when there is a crew to replace. */
   const copyLastWeek = async () => {
-    // The drawer's button asks first when there is a crew to replace.
-    setCrewBusy(true);
-    const exit = await copyCrew({
-      payload: { fromWeek: addDays(weekOf, -7) as IsoDate, toWeek: weekOf as IsoDate },
-      reactivityKeys: [crewKey],
-    });
-    setCrewBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        exit.value.assignments.length === 0
-          ? "Last week had no crew to copy"
-          : `Copied ${exit.value.assignments.length} crew places from last week`,
-      );
-    } else {
-      toast.error("Couldn't copy the crew", { description: describeExit(exit) ?? undefined });
-    }
+    const payload = { fromWeek: addDays(weekOf, -7) as IsoDate, toWeek: weekOf as IsoDate };
+    const save = copyCrew({ payload, reactivityKeys: [crewKey] });
+    const exit = await crewSave(save, "Couldn't copy the crew");
+    if (Exit.isFailure(exit)) return;
+    const copied = exit.value.assignments.length;
+    toast.success(
+      copied === 0
+        ? "Last week had no crew to copy"
+        : `Copied ${copied} crew places from last week`,
+    );
   };
 
   /** Plan operations on their suggested days. */
-  const acceptSuggested = async (operationIds: ReadonlyArray<number>) => {
-    const [first, ...rest] = operationIds;
+  const acceptSuggested = async ([first, ...rest]: ReadonlyArray<number>) => {
     if (first === undefined) return;
-    setAccepting(true);
-    const exit = await acceptSuggestions({
-      payload: { operationIds: [first, ...rest] },
-      reactivityKeys: [productionKey],
-    });
-    setAccepting(false);
-    if (Exit.isSuccess(exit)) {
-      const n = exit.value.length;
-      const jobs = new Set(exit.value.map((s) => s.woNo)).size;
-      toast.success(
-        n === 0
-          ? "Nothing left to plan: the suggestions changed"
-          : `Planned ${n} operation${n === 1 ? "" : "s"} of ${jobs} job${jobs === 1 ? "" : "s"} on suggested days`,
-      );
-    } else {
-      toast.error("Couldn't plan the suggestions", {
-        description: describeExit(exit) ?? undefined,
-      });
-    }
-  };
-
-  const onDragStart = (event: DragStartEvent) => {
-    setDragged((event.active.data.current as DragData | undefined) ?? null);
+    const planned = (await accept.run({ operationIds: [first, ...rest] }))?.value;
+    if (planned === undefined) return;
+    const n = planned.length;
+    const jobs = new Set(planned.map((s) => s.woNo)).size;
+    toast.success(
+      n === 0
+        ? "Nothing left to plan: the suggestions changed"
+        : `Planned ${n} operation${n === 1 ? "" : "s"} of ${jobs} job${jobs === 1 ? "" : "s"} on suggested days`,
+    );
   };
 
   const onDragEnd = (event: DragEndEvent) => {
@@ -466,7 +424,7 @@ export function PlanningWorkspace({
     if (!canMove) return;
     const item = drag.item;
     if (drop.kind === "drawer") {
-      if (item.plannedOn !== null && canCall("unplanOperation")) void unplanItem(item);
+      if (item.plannedOn !== null && canCall("unplanOperation")) unplanItem(item);
       return;
     }
     if (drop.kind === "lane" || drop.kind === "lane-before") {
@@ -489,26 +447,20 @@ export function PlanningWorkspace({
       return;
     }
     const others = cell.items.filter((i) => i.operationId !== item.operationId);
-    const position =
-      drop.kind === "before"
-        ? Math.max(
-            0,
-            others.findIndex((i) => i.operationId === drop.operationId),
-          )
-        : undefined;
-    planAt(item, row, cell.day, position, cell.items);
+    const before =
+      drop.kind === "before" ? others.findIndex((i) => i.operationId === drop.operationId) : null;
+    planAt(item, row, cell.day, before === null ? undefined : Math.max(0, before));
   };
 
   /**
    * Plans `item` on `row`'s line on `day`, at `position` in the day's run order (undefined:
-   * last). `dayItems` is the day's run order now, to leave a card that hasn't moved alone.
+   * last). A card dropped where it already was is left alone.
    */
   const planAt = (
     item: PlanItem,
     row: Pick<BoardRow, "code" | "machines">,
     day: string,
     position: number | undefined,
-    dayItems: ReadonlyArray<PlanItem>,
     /** From the day dialog, which has already said what moves with it. */
     told?: DayChoice,
   ) => {
@@ -517,40 +469,33 @@ export function PlanningWorkspace({
       toast.error("Can't plan it there", { description: check.reason });
       return;
     }
-    const sameCell = item.plannedOn === day && check.machineCode === item.machineCode;
-    if (sameCell) {
-      const index = dayItems.findIndex((i) => i.operationId === item.operationId);
-      const others = dayItems.filter((i) => i.operationId !== item.operationId);
-      if (index === (position ?? others.length)) return;
+    const { machineCode } = check;
+    if (item.plannedOn === day && machineCode === item.machineCode) {
+      const line = lanes.lanes.find((l) => l.code === row.code);
+      const order = (line?.items ?? [])
+        .filter((i) => i.plannedOn === day)
+        .map((i) => i.operationId);
+      const last = order.filter((id) => id !== item.operationId).length;
+      if (order.indexOf(item.operationId) === (position ?? last)) return;
     }
-    const target = byCode.get(check.machineCode);
-    if (target && sheetMisfits(target, item.sheet).length > 0) {
-      const misfits = sheetMisfits(target, item.sheet);
-      const fitsOn = fittingAlternatives(target.code, item.operationCode, item.sheet, machines);
-      toast.warning(`Job ${item.woNo}'s sheet doesn't fit ${target.code}`, {
-        description:
-          fitWarning({ machineCode: target.code, sheet: item.sheet, misfits, fitsOn }) ?? undefined,
-      });
+    const fit = fitWarning(withFit({ ...item, machineCode }, machines));
+    if (fit) {
+      toast.warning(`Job ${item.woNo}'s sheet doesn't fit ${machineCode}`, { description: fit });
     }
-    const machineChange = check.machineCode !== item.machineCode;
-    if (whatIf) {
-      whatIf.onMove({
-        operationId: item.operationId,
-        plannedOn: day as IsoDate,
-        ...(machineChange ? { machineCode: check.machineCode } : {}),
-        ...(position !== undefined ? { position } : {}),
-      });
-      return;
-    }
-    const payload = {
+    const machineChange = machineCode !== item.machineCode;
+    const asked = {
       operationId: item.operationId,
       plannedOn: day as IsoDate,
-      ...(machineChange ? { machineCode: check.machineCode } : {}),
-      ...(position !== undefined ? { position } : {}),
+      ...(machineChange ? { machineCode } : {}),
+      ...given({ position }),
+    };
+    if (whatIf) return whatIf.onMove(asked);
+    const payload = {
+      ...asked,
       ...(told?.bringLater ? { bringLater: true } : {}),
       was: placeOf(item),
     };
-    let followed = told?.followed ?? [];
+    let followed: ReadonlyArray<Shift> = told?.followed ?? [];
     /** The job's later steps a dropped card would push: said, and agreed to, before it is saved. */
     const agreed = async () => {
       const later = item.plannedOn === null || day > item.plannedOn;
@@ -561,30 +506,25 @@ export function PlanningWorkspace({
       followed = preview.value.filter((s) => !s.asked);
       if (followed.length === 0) return true;
       return new Promise<boolean>((answer) =>
-        setAskedFollowers({ item, machineCode: check.machineCode, day, followed, answer }),
+        setAskedFollowers({ item, machineCode, day, followed, answer }),
       );
     };
     void send(
-      {
-        operationId: item.operationId,
-        machineCode: check.machineCode,
-        plannedOn: day,
-        position,
-        item,
-      },
+      item,
+      { machineCode, plannedOn: day, position },
       async () => ((await agreed()) ? move({ payload, reactivityKeys: [productionKey] }) : null),
       (landed) => {
         const own: Shift = {
           operationId: item.operationId,
           woNo: item.woNo,
           seq: item.seq,
-          machineCode: check.machineCode,
+          machineCode,
           from: item.plannedOn as IsoDate | null,
           fromPosition: item.sequenceOnDay === null ? null : Math.max(0, item.sequenceOnDay - 1),
           to: (landed ?? day) as IsoDate,
           jobDueOn: item.jobDueOn as IsoDate,
         };
-        saved(`Job ${item.woNo} planned on ${check.machineCode}, ${formatDate(landed ?? day)}`, {
+        saved(`Job ${item.woNo} planned on ${machineCode}, ${formatDate(landed ?? day)}`, {
           followed,
           // Another machine gave the step its own speed and crew: a move back would not.
           undo: machineChange ? [] : [own, ...followed],
@@ -604,12 +544,13 @@ export function PlanningWorkspace({
       toast.error("Can't plan it there", { description: check.reason });
       return;
     }
+    const { plannedOn } = item;
     const suggested =
-      before === undefined
-        ? item.plannedOn !== null && item.plannedOn >= today
-          ? item.plannedOn
-          : today
-        : laneDropDay(lane, item.operationId, before, today);
+      before !== undefined
+        ? laneDropDay(lane, item.operationId, before, today)
+        : plannedOn !== null && plannedOn >= today
+          ? plannedOn
+          : today;
     setAskedDay({
       item,
       lane: lane.code,
@@ -627,54 +568,42 @@ export function PlanningWorkspace({
     if (!asked) return;
     const lane = lanes.lanes.find((l) => l.code === asked.lane);
     if (!lane) return;
-    const dayItems = lane.items.filter((i) => i.plannedOn === day);
     // From the menu, a job kept on its day keeps its place.
     if (asked.before === undefined && asked.item.plannedOn === day) return;
     const position =
       asked.before === undefined
         ? undefined
         : lanePosition(lane, asked.item.operationId, asked.before, day);
-    planAt(asked.item, lane, day, position, dayItems, choice);
+    planAt(asked.item, lane, day, position, choice);
   };
+
+  const laneOf = (item: PlanItem) =>
+    lanes.lanes.find((l) => l.machines.some((m) => m.code === item.machineCode));
 
   /** First on its machine's day, or on today when its day has passed. */
   const runFirst = (item: PlanItem) => {
-    const lane = lanes.lanes.find((l) => l.machines.some((m) => m.code === item.machineCode));
+    const lane = laneOf(item);
     if (!lane || item.plannedOn === null) return;
     const day = item.plannedOn < today ? today : item.plannedOn;
-    const dayItems = lane.items.filter((i) => i.plannedOn === day);
-    if (dayItems[0]?.operationId === item.operationId) {
+    if (lane.items.find((i) => i.plannedOn === day)?.operationId === item.operationId) {
       toast.info(`Job ${item.woNo} already runs first on ${lane.code}, ${formatDate(day)}`);
       return;
     }
-    planAt(item, lane, day, 0, dayItems);
+    planAt(item, lane, day, 0);
   };
 
   const pickDate = (item: PlanItem) => {
-    const code = item.machineCode;
-    const lane = lanes.lanes.find((l) => l.machines.some((m) => m.code === code));
+    const lane = laneOf(item);
     if (lane) askDay(item, lane, undefined);
   };
 
-  const announcements: Announcements = {
-    onDragStart: ({ active }) => `Picked up ${describeDrag(active.data.current as DragData)}.`,
-    onDragOver: ({ active, over }) =>
-      over
-        ? `${describeDrag(active.data.current as DragData)} is over ${describeDrop(over.data.current as DropData)}.`
-        : `${describeDrag(active.data.current as DragData)} is not over a drop target.`,
-    onDragEnd: ({ active, over }) =>
-      over
-        ? `${describeDrag(active.data.current as DragData)} dropped on ${describeDrop(over.data.current as DropData)}.`
-        : `${describeDrag(active.data.current as DragData)} put back.`,
-    onDragCancel: ({ active }) =>
-      `Cancelled moving ${describeDrag(active.data.current as DragData)}.`,
-  };
+  const hold = (item: PlanItem) => (item.hold ? void releaseJob(item.woNo) : setHolding(item));
 
   const context: BoardContextValue = {
     focus,
     today,
     byCode,
-    onUnplan: canCall("unplanOperation") ? (item) => void unplanItem(item) : null,
+    onUnplan: canCall("unplanOperation") ? unplanItem : null,
     onToggleLock: canCall("planOperation") ? (item) => void toggleLock(item) : null,
     onPickDate: canMove ? pickDate : null,
     onRunFirst: canMove ? runFirst : null,
@@ -685,10 +614,7 @@ export function PlanningWorkspace({
     crewBusy,
     isHidden,
     hiddenWhy,
-    onHold:
-      canCall("holdWorksOrder") && canCall("releaseWorksOrder")
-        ? (item) => (item.hold ? void releaseJob(item.woNo) : setHolding(item))
-        : null,
+    onHold: canCall("holdWorksOrder") && canCall("releaseWorksOrder") ? hold : null,
     onCadReady: canCall("setJobCadReady")
       ? (item) => void setCadReady(item.woNo, !item.cadReady)
       : null,
@@ -700,7 +626,9 @@ export function PlanningWorkspace({
       <DndContext
         sensors={sensors}
         collisionDetection={planningCollisions}
-        onDragStart={onDragStart}
+        onDragStart={({ active }) =>
+          setDragged((active.data.current as DragData | undefined) ?? null)
+        }
         onDragEnd={onDragEnd}
         onDragCancel={() => setDragged(null)}
         // The drawer is sticky: measure drop targets as the page scrolls, not once.
@@ -778,40 +706,20 @@ export function PlanningWorkspace({
               <PlanningDrawer
                 unplanned={shownUnplanned}
                 hiddenCount={board.unplanned.length - shownUnplanned.length}
-                hiddenWhy={hiddenWhy}
-                today={today}
-                byCode={byCode}
-                crew={crew}
-                operators={operators}
                 weekOf={weekOf}
-                canMove={canMove}
-                canCrew={canCrew}
                 onCopyCrew={canCall("copyWeekCrew") ? copyLastWeek : null}
-                crewBusy={crewBusy}
                 suggestions={suggestions}
-                onAcceptSuggestions={
-                  canCall("acceptPlanSuggestions") && !whatIf ? acceptSuggested : null
-                }
-                accepting={accepting}
+                onAccept={canCall("acceptPlanSuggestions") && !whatIf ? acceptSuggested : null}
+                accepting={accept.busy}
               />
             )}
           </div>
         </div>
         <DragOverlay dropAnimation={null}>
           {dragged?.kind === "op" && layout === "lanes" ? (
-            <LaneCardBody
-              item={dragged.item}
-              today={today}
-              showMachine
-              className="w-72 rotate-1 shadow-lg"
-            />
+            <LaneCard item={dragged.item} showMachine className="w-72 rotate-1 shadow-lg" />
           ) : dragged?.kind === "op" ? (
-            <BoardCard
-              item={dragged.item}
-              today={today}
-              showMachine
-              className="w-48 rotate-1 shadow-lg"
-            />
+            <BoardCard item={dragged.item} showMachine className="w-48 rotate-1 shadow-lg" />
           ) : dragged?.kind === "operator" ? (
             <span className="bg-card inline-flex items-center gap-2 rounded-md border px-2 py-1.5 text-xs font-medium shadow-lg">
               <OperatorBadge name={dragged.name} />
@@ -857,42 +765,40 @@ function FollowersDialog({
   readonly asked: AskedFollowers | null;
   readonly onAnswer: (yes: boolean) => void;
 }) {
-  const past = asked?.followed.filter(afterDue).length ?? 0;
   return (
-    <Dialog open={asked !== null} onOpenChange={(open) => !open && onAnswer(false)}>
-      <DialogContent className="sm:max-w-md">
-        {asked && (
-          <>
-            <DialogHead
-              title={
-                <>
-                  Move job {asked.item.woNo} to {asked.machineCode}, {formatDate(asked.day)}?
-                </>
-              }
-            >
-              Its later step{asked.followed.length === 1 ? " moves" : "s move"} too, to run after it
-              {past > 0 ? ", and the job would finish after it is due" : ""}.
-            </DialogHead>
-            <ShiftList shifts={asked.followed} className="text-sm" />
-            <DialogButtons
-              onCancel={() => onAnswer(false)}
-              cancel="Leave it where it was"
-              save={<>Move {asked.followed.length === 1 ? "both" : "them all"}</>}
-              onSave={() => onAnswer(true)}
-            />
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={asked} onClose={() => onAnswer(false)} className="sm:max-w-md">
+      {({ item, machineCode, day, followed }) => (
+        <>
+          <DialogHead
+            title={
+              <>
+                Move job {item.woNo} to {machineCode}, {formatDate(day)}?
+              </>
+            }
+          >
+            Its later step{followed.length === 1 ? " moves" : "s move"} too, to run after it
+            {followed.some(afterDue) ? ", and the job would finish after it is due" : ""}.
+          </DialogHead>
+          <ShiftList shifts={followed} className="text-sm" />
+          <DialogButtons
+            onCancel={() => onAnswer(false)}
+            cancel="Leave it where it was"
+            save={<>Move {followed.length === 1 ? "both" : "them all"}</>}
+            onSave={() => onAnswer(true)}
+          />
+        </>
+      )}
+    </DialogFor>
   );
 }
 
-const describeDrag = (drag: DragData | undefined) =>
-  drag === undefined
-    ? "the card"
-    : drag.kind === "operator"
-      ? `operator ${drag.name}`
-      : `job ${drag.item.woNo} on ${drag.item.machineCode}`;
+const describeDrag = ({ data }: Active) => {
+  const drag = data.current as DragData | undefined;
+  if (drag === undefined) return "the card";
+  return drag.kind === "operator"
+    ? `operator ${drag.name}`
+    : `job ${drag.item.woNo} on ${drag.item.machineCode}`;
+};
 
 const describeDrop = (drop: DropData | undefined) => {
   if (drop === undefined) return "nothing";
@@ -912,6 +818,19 @@ const describeDrop = (drop: DropData | undefined) => {
   }
 };
 
+const announcements: Announcements = {
+  onDragStart: ({ active }) => `Picked up ${describeDrag(active)}.`,
+  onDragOver: ({ active, over }) =>
+    over
+      ? `${describeDrag(active)} is over ${describeDrop(over.data.current as DropData)}.`
+      : `${describeDrag(active)} is not over a drop target.`,
+  onDragEnd: ({ active, over }) =>
+    over
+      ? `${describeDrag(active)} dropped on ${describeDrop(over.data.current as DropData)}.`
+      : `${describeDrag(active)} put back.`,
+  onDragCancel: ({ active }) => `Cancelled moving ${describeDrag(active)}.`,
+};
+
 function PlanningStats({
   board,
   crew,
@@ -923,33 +842,20 @@ function PlanningStats({
   readonly today: string;
   readonly weeks: number;
 }) {
-  const stats = useMemo(() => {
-    let ops = 0;
-    let done = 0;
-    let planned = 0;
-    let capacity = 0;
-    let overloaded = 0;
-    let crewNeeded = 0;
-    let crewShort = 0;
-    for (const row of board.rows) {
-      for (const cell of row.cells) {
-        ops += cell.items.length + cell.done.length;
-        done += cell.done.length;
-        planned += cell.plannedHours;
-        if (!cell.catchUp) capacity += cell.capacityHours;
-        if (cell.capacityHours > 0 && cell.plannedHours > cell.capacityHours) overloaded += 1;
-      }
-      if (row.cells.some((c) => c.items.length > 0)) {
-        crewNeeded += row.crewNeeded;
-        const onRow = crew.filter((c) => c.machineCode === row.code).length;
-        if (onRow < row.crewNeeded) crewShort += 1;
-      }
-    }
-    const late = board.unplanned.filter((i) => i.jobDueOn < today).length;
-    return { ops, done, planned, capacity, overloaded, crewNeeded, crewShort, late };
-  }, [board, crew, today]);
-  const utilisation = stats.capacity > 0 ? stats.planned / stats.capacity : 0;
-  const people = new Set(crew.map((c) => c.operatorCode)).size;
+  const cells = board.rows.flatMap((row) => row.cells);
+  const done = sumOf(cells, (c) => c.done.length);
+  const ops = sumOf(cells, (c) => c.items.length) + done;
+  const planned = sumOf(cells, (c) => c.plannedHours);
+  const capacity = sumOf(board.rows, (row) => row.capacityHours);
+  const overloaded = cells.filter(
+    (c) => c.capacityHours > 0 && c.plannedHours > c.capacityHours,
+  ).length;
+  const short = board.rows.filter(
+    (row) =>
+      row.cells.some((c) => c.items.length > 0) &&
+      crew.filter((c) => c.machineCode === row.code).length < row.crewNeeded,
+  ).length;
+  const late = board.unplanned.filter((i) => i.jobDueOn < today).length;
 
   return (
     <div className="bg-card shadow-card flex flex-wrap items-center gap-x-8 gap-y-1.5 rounded-xl px-5 py-2.5">
@@ -957,12 +863,10 @@ function PlanningStats({
         label="Unscheduled"
         icon={InboxIcon}
         value={formatInteger(board.unplanned.length)}
-        footer={
-          <span className={stats.late > 0 ? "text-critical-ink font-medium" : undefined}>
-            {stats.late > 0 ? `${stats.late} already past due` : "none past due"}
-          </span>
-        }
-      />
+        bad={late > 0}
+      >
+        {late > 0 ? `${late} already past due` : "none past due"}
+      </Figure>
       <Figure
         label={
           weeks > 1
@@ -972,39 +876,32 @@ function PlanningStats({
               : "Planned that week"
         }
         icon={ClockIcon}
-        value={`${formatNumber(Math.round(stats.planned))}h`}
-        footer={
-          <span>
-            {formatInteger(stats.ops)} operations
-            {stats.done > 0 && `, ${formatInteger(stats.done)} done`} ·{" "}
-            {formatInteger(stats.capacity)} normal machine hours
-          </span>
-        }
-      />
+        value={`${formatNumber(Math.round(planned))}h`}
+      >
+        {formatInteger(ops)} operations
+        {done > 0 && `, ${formatInteger(done)} done`} · {formatInteger(capacity)} normal machine
+        hours
+      </Figure>
       <Figure
         label="Utilisation"
         icon={GaugeIcon}
-        value={formatPercent(utilisation)}
-        footer={
-          <span className={stats.overloaded > 0 ? "text-critical-ink font-medium" : undefined}>
-            {stats.overloaded > 0
-              ? `${stats.overloaded} machine-day${stats.overloaded === 1 ? "" : "s"} over capacity`
-              : "no machine over capacity"}
-          </span>
-        }
-      />
+        value={formatPercent(capacity > 0 ? planned / capacity : 0)}
+        bad={overloaded > 0}
+      >
+        {overloaded > 0
+          ? `${overloaded} machine-day${overloaded === 1 ? "" : "s"} over capacity`
+          : "no machine over capacity"}
+      </Figure>
       <Figure
         label="Crew"
         icon={UsersIcon}
-        value={formatInteger(people)}
-        footer={
-          <span className={stats.crewShort > 0 ? "text-critical-ink font-medium" : undefined}>
-            {stats.crewShort > 0
-              ? `${stats.crewShort} busy machine${stats.crewShort === 1 ? "" : "s"} short-handed`
-              : "every busy machine crewed"}
-          </span>
-        }
-      />
+        value={formatInteger(new Set(crew.map((c) => c.operatorCode)).size)}
+        bad={short > 0}
+      >
+        {short > 0
+          ? `${short} busy machine${short === 1 ? "" : "s"} short-handed`
+          : "every busy machine crewed"}
+      </Figure>
     </div>
   );
 }
@@ -1014,19 +911,24 @@ function Figure({
   label,
   icon: Icon,
   value,
-  footer,
+  bad = false,
+  children,
 }: {
   readonly label: string;
   readonly icon: LucideIcon;
   readonly value: string;
-  readonly footer: ReactNode;
+  /** What the children say of it needs seeing to. */
+  readonly bad?: boolean;
+  readonly children: ReactNode;
 }) {
   return (
     <div className="flex items-baseline gap-2 text-xs">
       <Icon className="text-muted-foreground size-3.5 self-center" aria-hidden />
       <span className="text-muted-foreground font-medium">{label}</span>
       <span className="text-sm font-semibold tabular">{value}</span>
-      <span className="text-muted-foreground">{footer}</span>
+      <span className="text-muted-foreground">
+        <span className={bad ? "text-critical-ink font-medium" : undefined}>{children}</span>
+      </span>
     </div>
   );
 }

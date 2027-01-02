@@ -13,40 +13,34 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useBoard } from "./board-context";
+import { grouped } from "./model";
 
 /** An operator's name for the board: the code's description, else the code. */
 export const operatorName = (op: ReferenceCode) => op.description.trim() || op.code;
 
+/** The machines each operator is on. */
+export const machinesByOperator = (crew: ReadonlyArray<CrewAssignment>) =>
+  new Map(
+    [...grouped(crew, (c) => c.operatorCode)].map(([code, on]) => [
+      code,
+      on.map((c) => c.machineCode),
+    ]),
+  );
+
 /**
  * A machine's crew for the week in its row header: who is on it, against the crew the
- * machine needs, and a picker to change it (none when `onChange` is null).
+ * machine needs, and a picker to change it (none for a user who may not).
  */
 export function CrewSummary({
   machineCode,
-  crew,
   crewNeeded,
-  week,
-  operators,
-  onChange,
-  busy,
 }: {
   readonly machineCode: string;
-  /** This machine's assignments. */
-  readonly crew: ReadonlyArray<CrewAssignment>;
   readonly crewNeeded: number;
-  /** Every assignment of the week, to say who is on another machine. */
-  readonly week: ReadonlyArray<CrewAssignment>;
-  readonly operators: ReadonlyArray<ReferenceCode>;
-  /** Null when the user can't change the crew: the count shows without the picker. */
-  readonly onChange:
-    | ((
-        operatorCodes: ReadonlyArray<string>,
-        /** The crew it was picked from, to notice one somebody else has changed. */
-        was: ReadonlyArray<string>,
-      ) => Promise<boolean>)
-    | null;
-  readonly busy: boolean;
 }) {
+  const { crew: week, operators, crewBusy, onCrewChange } = useBoard();
+  const crew = week.filter((c) => c.machineCode === machineCode);
   const [open, setOpen] = useState(false);
   const short = crewNeeded > 0 && crew.length < crewNeeded;
   // What was just picked, until the crew comes back with it: the next pick adds to it.
@@ -62,26 +56,20 @@ export function CrewSummary({
     wanted.current = null;
     setPicked(null);
   }, [settled]);
-  const elsewhere = new Map<string, Array<string>>();
-  for (const a of week) {
-    if (a.machineCode === machineCode) continue;
-    const list = elsewhere.get(a.operatorCode) ?? [];
-    list.push(a.machineCode);
-    elsewhere.set(a.operatorCode, list);
-  }
-
+  const elsewhere = machinesByOperator(week.filter((c) => c.machineCode !== machineCode));
+  const Icon = crew.length === 0 ? UserPlusIcon : UsersIcon;
   const count =
     crewNeeded > 0 ? `${crew.length}/${crewNeeded}` : crew.length === 0 ? "Crew" : crew.length;
 
   const toggle = (code: string) => {
-    if (onChange === null) return;
+    if (onCrewChange === null) return;
     const now = wanted.current ?? kept;
     const next = now.includes(code) ? now.filter((c) => c !== code) : [...now, code];
     wanted.current = next;
     setPicked(next);
     // One after the other: each sends the whole crew, so the last one picked must land last.
     saves.current = saves.current.then(async () => {
-      const saved = await onChange(next, now);
+      const saved = await onCrewChange(machineCode, next, now);
       if (!saved) {
         wanted.current = null;
         setPicked(null);
@@ -116,7 +104,7 @@ export function CrewSummary({
           </Tooltip>
         );
       })}
-      {onChange === null ? (
+      {onCrewChange === null ? (
         <span
           className={cn(
             "inline-flex h-5 items-center gap-1 rounded-full px-1.5 text-[10.5px] font-medium",
@@ -132,7 +120,7 @@ export function CrewSummary({
             <button
               type="button"
               aria-label={`Crew for ${machineCode}`}
-              disabled={busy && !open}
+              disabled={crewBusy && !open}
               className={cn(
                 "inline-flex h-5 items-center gap-1 rounded-full border border-dashed px-1.5 text-[10.5px] font-medium transition-colors",
                 short
@@ -140,11 +128,7 @@ export function CrewSummary({
                   : "text-muted-foreground hover:text-foreground hover:bg-muted",
               )}
             >
-              {crew.length === 0 ? (
-                <UserPlusIcon className="size-3" />
-              ) : (
-                <UsersIcon className="size-3" />
-              )}
+              <Icon className="size-3" />
               {count}
             </button>
           </PopoverTrigger>

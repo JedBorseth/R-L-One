@@ -32,7 +32,7 @@ export const afterDue = (shift: Pick<Shift, "to" | "jobDueOn">) =>
 const day = (iso: string | null) => (iso === null ? "no day" : formatDate(iso));
 
 /** "Step 30 (GL1) 01/14/27 → 01/19/27, after it is due (01/15/27)" */
-export const shiftText = (shift: Shift) =>
+const shiftText = (shift: Shift) =>
   `Step ${shift.seq} (${shift.machineCode}) ${day(shift.from)} → ${day(shift.to)}${
     afterDue(shift) ? `, after it is due (${formatDate(shift.jobDueOn)})` : ""
   }`;
@@ -92,7 +92,7 @@ export const shiftsOf = (
  * since. A job's steps go back in order: putting an early one back later would push the ones
  * after it, which are then put back too.
  */
-export const movesBack = (shifts: ReadonlyArray<Shift>): ReadonlyArray<PlanMove> =>
+const movesBack = (shifts: ReadonlyArray<Shift>): ReadonlyArray<PlanMove> =>
   [...shifts]
     .sort((a, b) => a.woNo - b.woNo || a.seq - b.seq)
     .map((s) => ({
@@ -111,12 +111,19 @@ const UNDO_MS = 15_000;
 /** After many steps at once there is more to look over. */
 const BULK_UNDO_MS = 60_000;
 
-const putBack = (count: number) =>
-  toast.success(
-    count === 1
-      ? "The step is back where it was"
-      : `${formatInteger(count)} steps are back where they were`,
-  );
+/** Says something was refused, and why. */
+export const refusedToast = (title: string, exit: Exit.Exit<unknown, unknown>) =>
+  toast.error(title, { description: describeExit(exit) ?? undefined });
+
+/** Says whether `count` steps are back where they were. */
+const sayPutBack = (exit: Exit.Exit<unknown, unknown>, count: number) =>
+  Exit.isFailure(exit)
+    ? refusedToast("Couldn't put them back", exit)
+    : toast.success(
+        count === 1
+          ? "The step is back where it was"
+          : `${formatInteger(count)} steps are back where they were`,
+      );
 
 /**
  * Says steps were moved together, and offers to put every one back as it was, the ones that
@@ -124,26 +131,20 @@ const putBack = (count: number) =>
  */
 export function useBulkPlanSaved() {
   const undoMoves = useAtomSet(undoPlanMovesAtom, { mode: "promiseExit" });
-  const undo = async (steps: ReadonlyArray<PlanUndoStep>) => {
-    const [first, ...rest] = steps;
-    if (first === undefined) return;
-    const exit = await undoMoves({
-      payload: { steps: [first, ...rest] },
-      reactivityKeys: [productionKey],
+  return (title: string, [first, ...rest]: ReadonlyArray<PlanUndoStep>) => {
+    if (first === undefined) return toast.success(title);
+    const steps = [first, ...rest] as const;
+    const undo = async () =>
+      sayPutBack(
+        await undoMoves({ payload: { steps }, reactivityKeys: [productionKey] }),
+        steps.length,
+      );
+    return toast.success(title, {
+      duration: BULK_UNDO_MS,
+      closeButton: true,
+      action: { label: "Undo", onClick: () => void undo() },
     });
-    if (Exit.isSuccess(exit)) putBack(steps.length);
-    else toast.error("Couldn't put them back", { description: describeExit(exit) ?? undefined });
   };
-  return (title: string, steps: ReadonlyArray<PlanUndoStep>) =>
-    toast.success(title, {
-      ...(steps.length > 0
-        ? {
-            duration: BULK_UNDO_MS,
-            closeButton: true,
-            action: { label: "Undo", onClick: () => void undo(steps) },
-          }
-        : {}),
-    });
 }
 
 /**
@@ -156,15 +157,8 @@ export function usePlanSaved() {
   const undo = async (shifts: ReadonlyArray<Shift>) => {
     const [first, ...rest] = movesBack(shifts);
     if (first === undefined) return;
-    const exit = await apply({
-      payload: { moves: [first, ...rest] },
-      reactivityKeys: [productionKey],
-    });
-    if (Exit.isSuccess(exit)) {
-      putBack(shifts.length);
-    } else {
-      toast.error("Couldn't put them back", { description: describeExit(exit) ?? undefined });
-    }
+    const moves = [first, ...rest] as const;
+    sayPutBack(await apply({ payload: { moves }, reactivityKeys: [productionKey] }), moves.length);
   };
   return (
     title: string,
