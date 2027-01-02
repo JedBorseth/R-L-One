@@ -50,7 +50,6 @@ import {
 import { documentTotals } from "./document-totals";
 import { goodsBackLabel, typeMeta } from "./invoice-meta";
 
-/** What credit notes have already taken from a line. */
 interface Credited {
   readonly quantity: number;
   readonly goods: number;
@@ -60,10 +59,8 @@ interface Credited {
   readonly taxAlone: boolean;
 }
 
-/** The totals while a box can't be used. */
 const UNKNOWN = { goods: Number.NaN, tax: Number.NaN };
 
-/** "All of it" in the tax picker: the line's tax as a whole, not GST or PST alone. */
 const ALL_TAX = "all";
 
 /** What is left to credit of a line's tax: of one by name, or of all of it. */
@@ -74,7 +71,6 @@ const taxLeft = (line: InvoiceLine, credited: Credited | undefined, name: string
   return Math.max(0, Math.min(whole, toCents(part) - toCents(credited?.taxes[name] ?? 0))) / 100;
 };
 
-/** What a credit takes off one line, in dollars. */
 interface LineCredit {
   readonly goods: number;
   /** Set when it is not the tax code's share of the goods; the credit note's total works it out. */
@@ -83,7 +79,6 @@ interface LineCredit {
   readonly byItself?: boolean;
 }
 
-/** What is left to credit of a line's goods and of its tax, in cents. */
 const goodsLeftOf = (line: InvoiceLine, credited: Credited | undefined) =>
   toCents(line.goodsValue ?? 0) - toCents(credited?.goods ?? 0);
 const taxLeftOf = (line: InvoiceLine, credited: Credited | undefined) =>
@@ -132,7 +127,6 @@ const creditValue = (
   return withTax(line, credited, whole ? goodsLeft : Math.min(share, goodsLeft));
 };
 
-/** What a credit of a percentage of the line takes, up to what is left of it. */
 const percentValue = (
   line: InvoiceLine,
   credited: Credited | undefined,
@@ -166,11 +160,8 @@ const creditsParts = (line: InvoiceLine, quantity: number | undefined, price: nu
 
 interface CreditValues {
   mode: CreditMode;
-  /** The percentage of each line to credit, when a percentage is. */
   percents: Array<number | undefined>;
-  /** Which tax, by name, or `ALL_TAX`. */
   taxName: string;
-  /** The tax to credit on each line, when only tax is. */
   taxes: Array<number | undefined>;
   quantities: Array<number | undefined>;
   /** Blank = the invoiced price; a price makes the line a price credit. */
@@ -200,12 +191,10 @@ const checkNumbers = (
     : null;
 };
 
-/** Under a box that holds more than it can. */
 const AtMost = ({ most }: { readonly most: string }) => (
   <span className="text-destructive block text-xs whitespace-nowrap tabular">At most {most}</span>
 );
 
-/** What stops the credit note being raised, checked when it is submitted. */
 const checkCredit = (value: CreditValues, lines: ReadonlyArray<InvoiceLine>) => {
   const none = (n: number | undefined) => n === undefined || n === 0;
   const unusable = checkNumbers(value);
@@ -226,14 +215,6 @@ const checkCredit = (value: CreditValues, lines: ReadonlyArray<InvoiceLine>) => 
   return isDay(value.creditDate) ? null : "Pick the credit date.";
 };
 
-/**
- * Raises a credit note against an issued or posted invoice: how much of each line to
- * credit, at the invoiced price or a price of its own (an overcharge), a percentage of it (an
- * allowance), or tax alone (charged by mistake), the reason printed on it, its own reference and
- * PO, and what became of the goods. `start` fills one line in, to credit goods billed that never
- * shipped. Otherwise a delivery problem still open fills in what it recorded: the reason, and how
- * many of each line were counted short at the door.
- */
 export function CreditNoteDialog({
   invoice,
   start,
@@ -269,7 +250,6 @@ export interface CreditStart {
   readonly narrative: string;
 }
 
-/** A column of a table of lines to credit, its heading over what its cells hold. */
 type LineColumn = readonly [
   name: string,
   className: string,
@@ -303,7 +283,6 @@ function CreditNoteBody({
   const delivered = new Map(
     (invoice.deliveryProblem?.shortLines ?? []).map((l) => [l.despatchLineId, l.delivered]),
   );
-  /** How many of the line to start at, undefined for none. */
   const startAt = (line: InvoiceLine) => {
     if (start !== undefined) return line.id === start.invoiceLineId ? start.quantity : undefined;
     const count = line.despatchLineId === null ? undefined : delivered.get(line.despatchLineId);
@@ -321,7 +300,6 @@ function CreditNoteBody({
   const taxed = (invoice.taxTotal ?? 0) > 0;
   const inCurrency = (value: number | null) => formatMoneyIn(value, invoice);
 
-  /** A line credited for more than is left of it, in words. */
   const overCredit = (
     value: Pick<CreditValues, "mode" | "taxName" | "taxes" | "quantities" | "prices">,
   ): string | null => {
@@ -469,7 +447,6 @@ function CreditNoteBody({
     }
   };
 
-  /** "Credit __ %": the same percentage on every line with something left. */
   const fillPercent = (percent: number | undefined) => {
     for (const [i, line] of lines.entries()) {
       const left = goodsLeftOf(line, takenOf(line)) > 0;
@@ -478,7 +455,6 @@ function CreditNoteBody({
   };
 
   const money = "text-muted-foreground text-right tabular";
-  /** What is left of a line, once what was credited before is known. */
   const leftText = (text: () => string) => (credited === undefined ? "…" : text());
   const lineNo: LineColumn = ["Line", money, (line) => line.lineNo];
   const description: LineColumn = [

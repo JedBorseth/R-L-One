@@ -53,7 +53,6 @@ export const Route = createFileRoute("/_staff/invoices/$invoiceNo")({
   component: InvoicePage,
 });
 
-/** An amount of the invoice; in Canadian dollars too when it is in another currency. */
 const inBoth = (value: number | null, currency: PriceCurrency) =>
   formatMoneyIn(value, currency, money);
 
@@ -184,7 +183,6 @@ const amendmentFields: Record<InvoiceAmendment["field"], string> = {
   status: "Status",
 };
 
-/** A value as it reads: a unit is kept by its code. */
 const amended = (a: InvoiceAmendment, value: string) =>
   a.field === "priceUnit" && value !== "" ? unitChoice(value) : value;
 
@@ -253,7 +251,6 @@ const MONEY = new Set(["Price", "Goods", "Tax", "Total"]);
 const withoutMoney = <T,>(columns: ReadonlyArray<Column<T>>) =>
   columns.filter((c) => typeof c.header !== "string" || !MONEY.has(c.header));
 
-/** For a number that is nobody's: what it is and where to look. */
 const missing = (no: string | number) => ({
   kind: "Invoice",
   id: String(no),

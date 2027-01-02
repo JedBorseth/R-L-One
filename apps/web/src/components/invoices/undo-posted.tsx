@@ -22,7 +22,6 @@ export function UndoPostedButton({
   size = "default",
   undo,
 }: {
-  /** "invoice 500123", as the dialog names it. */
   readonly document: string;
   readonly size?: "default" | "sm";
   readonly undo: (reason: string) => Promise<string | null>;
@@ -80,7 +79,6 @@ export function UndoPostedButton({
   );
 }
 
-/** "Undo posting" on a posted sales invoice or credit note, for staff who may post. */
 export function UndoInvoicePosted({
   invoice,
   size = "default",

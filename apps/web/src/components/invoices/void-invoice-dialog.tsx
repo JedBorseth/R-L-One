@@ -16,10 +16,6 @@ import { amendmentsKey } from "@/rpc/finance";
 import { invoiceKey, invoicesKey, voidInvoiceMutation } from "@/rpc/invoices";
 import { typeMeta } from "./invoice-meta";
 
-/**
- * Asks before voiding a pending manual invoice, or a credit note not posted yet, and takes the reason,
- * which is kept on the document. A void document keeps its number and counts for nothing.
- */
 export function VoidInvoiceDialog({
   invoice,
   open,

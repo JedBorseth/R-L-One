@@ -97,13 +97,8 @@ import { type LineItem, LineItemPicker } from "./line-item-picker";
 import type { RebilledLine } from "./rebill";
 import { taxCodeRate } from "./tax-codes";
 
-/** Select value for no override: the account address. */
 const ACCOUNT_ADDRESS = "account";
 
-/**
- * Where a line's price came from: the spec's break, the customer's price list, the charge
- * item's usual price, or typed.
- */
 type PriceSource = "break" | "band" | "charge" | "typed" | null;
 
 interface LineValues {
@@ -136,13 +131,11 @@ interface LineValues {
   fromOrder?: string;
   /** An order line's part number, shown in place of the part picker. */
   partNo?: string;
-  /** An order line's quantity left to invoice. */
   maxQuantity?: number;
   /** An order line's own price per its own unit: less is never charged when the goods ship. */
   orderPrice?: { readonly price: number; readonly priceUnitCode: string };
 }
 
-/** A line picked from the order: an order line or an order charge. */
 const fromOrder = (line: LineValues) =>
   line.salesOrderLineId !== undefined || line.salesOrderChargeId !== undefined;
 
@@ -238,7 +231,6 @@ const savedPrice = (units: ReadonlyArray<ReferenceCode>, line: LineValues) =>
     ? null
     : linePriceFrom(line.price, unitOf(units, line.priceUnitCode), line.measures);
 
-/** A line's goods value, priced the way the server prices it. */
 const lineGoods = (units: ReadonlyArray<ReferenceCode>, line: LineValues) => {
   const saved = savedPrice(units, line);
   if (saved === null) return Number.isNaN(line.price) ? Number.NaN : 0;
@@ -261,7 +253,6 @@ const lineUnits = (
     (u) => u.code === current || linePriceFrom(1, unitOf(units, u.code), measures) !== null,
   );
 
-/** What stops the invoice being created, checked when it is submitted. */
 const checkInvoice = (
   value: ManualInvoiceValues,
   units: ReadonlyArray<ReferenceCode>,
@@ -297,14 +288,6 @@ const checkInvoice = (
   return null;
 };
 
-/**
- * Creates an invoice that no despatch made: tooling, a one-off charge, a price
- * correction, goods sent outside a despatch. A line can be one of the customer's parts: its
- * price then starts at the spec's break or the customer's price, and its cost at the part's.
- * Or it can be a charge item (Setup > Codes), which fills its description, price, unit and tax
- * code. Each line is charged to an income account: the charge item's, else the default.
- * It joins the register as pending, for accounting to issue like any other.
- */
 export function ManualInvoiceDialog({
   open,
   onOpenChange,
@@ -332,7 +315,6 @@ export function ManualInvoiceDialog({
   );
 }
 
-/** A credit note billed again to another customer: its lines and how the goods went. */
 export interface Rebills {
   readonly creditNoteNo: number;
   readonly currencyCode: string;
@@ -713,7 +695,6 @@ function OrderPicker({ code, form }: { readonly code: string; readonly form: Man
   );
 }
 
-/** Delivery address, lines and totals: everything that depends on the customer. */
 function CustomerSection({
   code,
   form,
@@ -772,7 +753,6 @@ function CustomerSection({
   );
 }
 
-/** What to check about the lines' tax, and what the invoice comes to, as the lines are typed. */
 function TaxAndTotals({
   form,
   code,
@@ -865,7 +845,6 @@ function TaxAndTotals({
   );
 }
 
-/** The deposits an invoice of the order takes off, oldest first: the server's `applyDeposits`. */
 function useDepositsLeft(orderNo: number | undefined, currencyCode: string) {
   const allowed = useAccess().canCall("orderDeposits");
   const found = useAtomValue(
@@ -940,7 +919,6 @@ const Lines = (of: LinesOf) => (
   </of.form.Field>
 );
 
-/** A small box under the description, with its name before it. */
 const Aside = ({ name, children }: { readonly name: string; readonly children: ReactNode }) => (
   <div className="mt-1 flex items-center gap-1.5">
     <span className="text-muted-foreground text-[11px] whitespace-nowrap">{name}</span>
@@ -960,10 +938,6 @@ function LineCells({ form, code, defaultTax, i }: LinesOf & { readonly i: number
   const loadDefaults = useAtomSet(lineDefaultsMutation, { mode: "promiseExit" });
   if (!line) return null;
 
-  /**
-   * Fill a part's line from what the server defaults: description (if blank), price (unless
-   * typed), unit and cost. Every value stays editable.
-   */
   const applyDefaults = async () => {
     const line = form.getFieldValue(at);
     // A line from the order keeps the order's price.
@@ -1002,10 +976,6 @@ function LineCells({ form, code, defaultTax, i }: LinesOf & { readonly i: number
     });
   };
 
-  /**
-   * Point a line at a part, a charge item or neither. A part's values come from the server
-   * (`applyDefaults`); a charge item fills in what it has in Setup > Codes.
-   */
   const pickItem = (item: LineItem) => {
     const current = form.getFieldValue(at);
     if (!current) return;

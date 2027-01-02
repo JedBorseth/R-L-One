@@ -39,7 +39,6 @@ import { invoiceRangeAtom } from "@/rpc/invoices";
  */
 interface InvoicesPrintSearch extends PrintRange {
   readonly nos?: string;
-  /** Only this customer's documents. */
   readonly customer?: string;
   readonly copy?: boolean;
   readonly signedBol?: boolean;
@@ -107,7 +106,6 @@ function InvoicesPrintPage() {
   );
 }
 
-/** Every invoice and credit note in the range (one customer's, when given), lowest number first. */
 function RangePrint({
   search,
   marks,
@@ -164,7 +162,6 @@ function RangePrint({
   );
 }
 
-/** A customer, invoice numbers from/to and invoice dates from/to; any may be left blank. */
 function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
   const navigate = Route.useNavigate();
   const [typed, setTyped] = useState(typedRange(search));

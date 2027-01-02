@@ -18,8 +18,6 @@ import { cn } from "@/lib/utils";
 import { invoiceTaxCodesAtom, priceUnitsAtom } from "@/rpc/invoices";
 import { taxCodeLabel } from "./tax-codes";
 
-/** What the dialogs that raise or correct an invoice or credit note are made of. */
-
 /** A date box holds a whole date. */
 export const isDay = (text: string): text is IsoDate => /^\d{4}-\d{2}-\d{2}$/.test(text);
 
@@ -34,7 +32,6 @@ export const filledIn = <K extends string>(boxes: Readonly<Record<K, string>>) =
 export const useTaxCodes = () => AsyncResult.getOrElse(useAtomValue(invoiceTaxCodesAtom), () => []);
 export const usePriceUnits = () => AsyncResult.getOrElse(useAtomValue(priceUnitsAtom), () => []);
 
-/** Something to check, among the boxes. */
 export const Caution = ({
   icon: Icon = AlertCircleIcon,
   children,
@@ -49,7 +46,6 @@ export const Caution = ({
   </div>
 );
 
-/** What the parts below need of a form's field, as `form.Field` gives it. */
 interface Box<T> {
   readonly state: { readonly value: T };
   readonly handleChange: (value: T) => void;
@@ -80,7 +76,6 @@ export const NumberBox = ({
 export const numberIn = ({ target }: { readonly target: HTMLInputElement }) =>
   target.value === "" ? undefined : target.valueAsNumber;
 
-/** A `NumberBox` of a form's field. */
 export const NumberCell = ({
   field,
   label,
@@ -135,7 +130,6 @@ export const LineTable = ({
   </div>
 );
 
-/** Lines typed one by one: `children` draws a line's cells, up to its amount. */
 export function TypedLines<Line>({
   field,
   blank,
@@ -271,14 +265,12 @@ export const CustomerField = ({
   </FieldBox>
 );
 
-/** In place of the lines until there is a customer. */
 export const chooseCustomerFirst = (
   <p className="text-muted-foreground rounded-lg border border-dashed px-4 py-8 text-center text-sm">
     Choose a customer to add lines. Their tax code and currency apply.
   </p>
 );
 
-/** What is wrong with a document's date, under its box. */
 export const DayNotes = ({ day }: { readonly day: string }) => (
   <>
     <ClosedDateNote date={day} />
@@ -286,7 +278,6 @@ export const DayNotes = ({ day }: { readonly day: string }) => (
   </>
 );
 
-/** The document's date; `field` is an `AppField`'s. */
 export const DayField = ({
   field,
   label,

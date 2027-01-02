@@ -83,7 +83,6 @@ const ManualInvoiceDialog = openedLater(() =>
 const viewNames = ["all", "issue", "unsent", "post", "posted", "corrected"] as const;
 type View = (typeof viewNames)[number];
 
-/** The register's tabs; each one's `empty` is the title and text it shows with nothing in it. */
 const views: Record<
   View,
   {
@@ -102,7 +101,6 @@ const views: Record<
     has: (r) => r.status === "pending",
     empty: ["Nothing waiting to issue", "Accounting is all caught up."],
   },
-  /** Issued, and nobody has marked it sent to the customer. */
   unsent: {
     label: "Not sent",
     has: (r) => r.notSent,
@@ -135,9 +133,7 @@ const views: Record<
 interface InvoicesSearch {
   readonly view?: View;
   readonly invoice?: number;
-  /** Only this sales order's invoices and credit notes, whenever they were raised. */
   readonly order?: number;
-  /** Only invoices and credit notes with a line for this part (its id), whenever raised. */
   readonly part?: number;
   /** Every invoice dated from/to these days, however long ago, in place of the last 12 months. */
   readonly from?: string;
@@ -296,7 +292,6 @@ function FiguresView({
   );
 }
 
-/** One order's invoices, one part's, those between two dates, or the last 12 months' and open. */
 function RegisterRows({ today }: { readonly today: string }) {
   const { order, part, from, to } = Route.useSearch();
   if (order !== undefined) return <Rows key="order" atom={orderInvoicesQuery(order)} />;
@@ -337,7 +332,6 @@ function Rows({
     .render();
 }
 
-/** The part's number, linked to its page; "this part" until it loads or without stock.view. */
 function PartName({ partId }: { readonly partId: number }) {
   const allowed = useAccess().canCall("getPart");
   const part = AsyncResult.getOrElse(
@@ -363,7 +357,6 @@ function StatTiles({
 }: {
   readonly stats: InvoiceStats;
   readonly today: string;
-  /** Without, only the counts show. */
   readonly prices: boolean;
 }) {
   const month = formatMonthYear(monthKey(today)).split(" ")[0];
@@ -491,7 +484,6 @@ function Legend() {
   );
 }
 
-/** This month by document type: what the net figure is made of. */
 function MonthBreakdown({
   byType,
   today,

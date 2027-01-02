@@ -55,7 +55,6 @@ import {
 } from "./line-drafts";
 import { taxCodeLabel, taxCodeRate } from "./tax-codes";
 
-/** A line to add: a charge item (Setup > Codes), or one typed. */
 interface NewLine {
   readonly key: number;
   /** "" = typed. */
@@ -67,9 +66,7 @@ interface NewLine {
   incomeAccount: string;
 }
 
-/** A line one of whose boxes can't be read. */
 const UNREAD = { goods: Number.NaN, ratePct: 0 };
-/** Select value for a new line that is typed, not a charge item. */
 const TYPED = "__typed__";
 
 export function EditInvoiceDialog({
@@ -96,7 +93,6 @@ export function EditInvoiceDialog({
   );
 }
 
-/** The first thing wrong with any of these, or null. */
 const firstOf = <T,>(
   items: ReadonlyArray<T>,
   problem: (item: T, index: number) => string | null,
@@ -196,7 +192,6 @@ function EditInvoiceForm({
   );
   const charges = AsyncResult.getOrElse(useAtomValue(chargeItemsAtom), () => []);
   const [added, setAdded] = useState<ReadonlyArray<NewLine>>([]);
-  /** Lines added here before and now taken off. */
   const [removed, setRemoved] = useState<ReadonlySet<number>>(new Set());
   const kept = invoice.lines.filter((line) => !removed.has(line.id));
   const per = new Map(invoice.priceUnits.map((u) => [u.code, u.perValue]));
@@ -274,7 +269,6 @@ function EditInvoiceForm({
     const charge = charges.find((c) => c.code === code);
     if (!charge) return setNew(key, { chargeType: "" });
     const { price, taxCode, incomeAccount } = charge.attributes;
-    // Its price is in Canadian dollars.
     const rate = invoice.currencyCode === "CAD" ? null : invoice.exchangeRate;
     setNew(key, {
       chargeType: code,
@@ -288,7 +282,6 @@ function EditInvoiceForm({
 
   useDirtyDialog(added.length > 0 || removed.size > 0 || typed.changed);
 
-  /** What is wrong with a line the invoice has, or null. */
   const problemOf = (line: InvoiceLine): string | null => {
     const { price, quantity } = typed.draft(line);
     if (unusable(price)) return `Line ${line.lineNo} needs a price of 0 or more.`;

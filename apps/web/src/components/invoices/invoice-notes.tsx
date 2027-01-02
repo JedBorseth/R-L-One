@@ -69,7 +69,6 @@ function Note({
   );
 }
 
-/** What a note says, in several paragraphs. */
 const Lines = ({ children }: { readonly children: ReactNode }) => (
   <div className="grid min-w-0 gap-1">{children}</div>
 );
@@ -113,7 +112,6 @@ export function InvoiceNotes({
   );
 }
 
-/** For somebody who may not correct an issued invoice: who can, where the buttons would be. */
 function WhoCorrectsInvoice({ invoice }: One) {
   const { canCall } = useAccess();
   if (!canCredit(invoice) || canCall("createCreditNote")) return null;
@@ -173,7 +171,6 @@ function IssueStops({ invoice }: One) {
   );
 }
 
-/** A warning in one paragraph, with no icon. */
 export const WarningText = (props: ComponentProps<"p">) => (
   <p className={cn(WARNING, "rounded-md px-3 py-2 text-sm")} {...props} />
 );
@@ -194,7 +191,6 @@ function SignedBolNote({ invoice }: One) {
   );
 }
 
-/** On the Issue dialog: the selected invoices left out of the batch because they wait. */
 export const LeftOutForSignedBol = ({ rows }: Rows) =>
   rows.length > 0 && (
     <WarningText>
@@ -202,7 +198,6 @@ export const LeftOutForSignedBol = ({ rows }: Rows) =>
     </WarningText>
   );
 
-/** What to check about a pending invoice's tax before it is issued; null when nothing. */
 const taxToCheck = ({ taxCheck, taxProblem }: InvoiceSummary): string | null => {
   const warning = invoiceTaxWarning(taxCheck);
   if (taxCheck !== null && warning !== null) return invoiceTaxText(taxCheck, warning);
@@ -222,7 +217,6 @@ function TaxToCheckNote({ invoice }: One) {
   );
 }
 
-/** On the Issue dialog: which of the invoices about to be issued need their tax looked at. */
 export function BatchTaxWarning({ rows }: Rows) {
   const [only] = rows;
   if (rows.length === 1 && only) return <TaxToCheckNote invoice={only} />;
@@ -252,7 +246,6 @@ export function BatchTaxWarning({ rows }: Rows) {
   );
 }
 
-/** Which of the invoices will print no payment terms and no due date: their customers have none. */
 export function TermsMissing({ rows }: Rows) {
   const missing = rows.filter((r) => r.termsMissing);
   const customers = [...new Map(missing.map((r) => [r.customerCode, r.customerName]))];
@@ -281,7 +274,6 @@ export function TermsMissing({ rows }: Rows) {
   );
 }
 
-/** On an invoice still to issue: it will print no due date, as its terms name none. */
 const NoDueDateNote = ({ invoice }: { readonly invoice: InvoiceDetail }) =>
   !invoice.termsMissing &&
   invoice.status === "pending" &&
@@ -300,9 +292,7 @@ export function DepositNotIssuedNote({
   deposits,
   invoices,
 }: {
-  /** The deposit invoices still to issue. */
   readonly deposits: ReadonlyArray<number>;
-  /** The invoices that take them off, when more than one is being issued. */
   readonly invoices?: ReadonlyArray<number> | undefined;
 }) {
   const one = deposits.length === 1;
@@ -320,7 +310,6 @@ export function DepositNotIssuedNote({
   );
 }
 
-/** The deposits the invoices take off that are not issued and are not being issued with them. */
 export function DepositsNotIssued({ rows }: Rows) {
   const issuing = new Set(rows.map((r) => r.invoiceNo));
   const waiting = (r: InvoiceSummary) => r.depositsNotIssued.filter((no) => !issuing.has(no));
@@ -432,7 +421,6 @@ function OneDeliveryWarning({ invoice }: One) {
   );
 }
 
-/** Where to look, for one invoice: the PO or trip named in the text, else its BOL. */
 function Where({ of }: { readonly of: NotDeliveredYet }) {
   if (waitsOnSupplier(of) && of.poNo !== null)
     return <PurchaseOrderLink poNo={of.poNo}>PO {of.poNo}</PurchaseOrderLink>;

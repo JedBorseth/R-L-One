@@ -148,7 +148,6 @@ function AmendForm({
       );
     });
 
-  /** Whether a line's quantity, price, per or tax code changed: its goods or tax come out new. */
   const revalued = (line: InvoiceLine, draft: LineDraft) =>
     Number(draft.quantity) !== line.quantity ||
     Number(draft.price) !== line.price ||
@@ -199,7 +198,6 @@ function AmendForm({
       )
     : { goods: invoice.goodsTotal ?? Number.NaN, tax: invoice.taxTotal ?? Number.NaN };
 
-  /** What is wrong with what was typed, or null. */
   const findProblem = (own: ReadonlyArray<InvoiceLine>): string | null => {
     if (reason.trim() === "") return `Say why the ${document} is amended.`;
     if (!isDay(invoiceDate)) return `Enter the ${document} date.`;

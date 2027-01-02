@@ -15,8 +15,6 @@ import type { FacetOption } from "@/components/data-table/features";
 import { formatMoneyIn, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** Labels, tones and sign rules shared by the invoice register and the invoice sheet. */
-
 export { invoiceTaxLabel, lineAdjustments, shipmentFacts, taxedGoods } from "./invoice-wording";
 
 export const statusMeta: Record<InvoiceStatus, { label: string; tone: Tone; hint: string }> = {
@@ -39,7 +37,6 @@ export const typeMeta: Record<
   credit_note: { label: "Credit note", short: "Credit", icon: FileMinusIcon },
 };
 
-/** What became of the goods a credit note credits. */
 export const goodsBackLabel: Record<GoodsBack, string> = {
   not_returned: "Not returned",
   restocked: "Back in stock",
@@ -117,10 +114,6 @@ export function SignedMoney({
   );
 }
 
-/**
- * The pallets a line moved stock on, for staff screens (not the printed invoice): "Pallets
- * 12 (300), 13 (200)", or null when it moved none.
- */
 export const linePallets = (line: InvoiceLine): string | null =>
   line.pallets.length === 0
     ? null

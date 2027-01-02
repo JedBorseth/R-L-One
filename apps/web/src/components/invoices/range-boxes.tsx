@@ -12,7 +12,6 @@ export const typedRange = (range: PrintRange): TypedRange => ({
   to: range.to ?? "",
 });
 
-/** Numbers from/to and dates from/to, for a print run of invoices or order acknowledgements. */
 export const RangeBoxes = ({
   id,
   document,

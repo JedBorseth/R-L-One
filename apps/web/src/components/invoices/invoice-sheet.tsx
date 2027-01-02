@@ -53,11 +53,6 @@ import { InvoiceNotes } from "./invoice-notes";
 import { invoiceOriginMarks, palletsMatch, printedTaxes } from "./invoice-wording";
 import { sendText } from "./mark-sent";
 
-/**
- * One invoice or credit note in a side sheet: header, bill-to, lines, tax summary,
- * totals, the issue → post hand-off, credit notes and voiding. "Mark sent" only records that it
- * went: invoices never go to customers from RL One itself (company policy).
- */
 export function InvoiceSheet({
   invoiceNo,
   onOpenInvoice,
@@ -267,7 +262,6 @@ function InvoiceView({
   );
 }
 
-/** Another document's number, opened in this sheet. */
 const OpenInvoice = ({
   invoiceNo,
   onOpen,
@@ -290,7 +284,6 @@ function Fact({
   children,
 }: {
   readonly label: string;
-  /** Shown when there is nothing to show. */
   readonly none?: string;
   readonly children: ReactNode;
 }) {
@@ -319,7 +312,6 @@ function SectionTitle({
   );
 }
 
-/** Who it is billed to: the account's address, as it was at issue once it is issued. */
 function BillTo({ invoice }: { readonly invoice: InvoiceDetail }) {
   const { name, lines, city, region, postcode } = invoice.invoiceAddress;
   return (
@@ -441,7 +433,6 @@ function Lines({
   );
 }
 
-/** What a line is for, with what adjusted its price and the pallets it came off beside it. */
 function LineDescription({ line }: { readonly line: InvoiceLine }) {
   const notes = [
     line.isCharge && line.partNo ? "Charge" : null,

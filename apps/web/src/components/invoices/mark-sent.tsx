@@ -23,7 +23,6 @@ import { WarningText } from "./invoice-notes";
 export const sendText = (send: InvoiceSend) =>
   `${sendMethodLabel[send.method]}${send.sentTo ? ` to ${send.sentTo}` : ""}${send.withSignedBol ? ", with the signed BOL" : ""}`;
 
-/** "Mark sent": how these went to their customers, and whether the signed BOL went too. */
 export function MarkSentDialog({
   rows,
   open,
@@ -141,7 +140,6 @@ function MarkSentBody({
   );
 }
 
-/** "Mark sent" on one issued or posted document. */
 export function MarkSentButton({
   invoice,
   size = "default",

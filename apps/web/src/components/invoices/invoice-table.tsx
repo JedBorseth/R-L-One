@@ -33,11 +33,6 @@ import {
 } from "./invoice-meta";
 import { waitsForSignedBol } from "./invoice-notes";
 
-/**
- * The invoice register's table: the shared list feature set plus row selection, so
- * accounting can issue or post a batch. Rendering reuses the shared
- * `DataTable`, toolbar and pagination.
- */
 export const invoiceTableFeatures = tableFeatures({ ...dataTableFeatures, rowSelectionFeature });
 type InvoiceFeatures = typeof invoiceTableFeatures;
 export type InvoiceTable = ReactTable<InvoiceFeatures, InvoiceSummary>;
@@ -51,7 +46,6 @@ export const isActionable = (invoice: InvoiceSummary) =>
 
 const helper = createColumnHelper<InvoiceFeatures, InvoiceSummary>();
 
-/** The shared sortable header, typed for this table's feature set. */
 const header =
   (title: string) =>
   ({ column }: { column: unknown }) => (
@@ -102,7 +96,6 @@ const moneyColumn = (
     },
   });
 
-/** What else a document's state says, beside its status. */
 const statusMarks: ReadonlyArray<
   readonly [text: string, applies: (row: InvoiceSummary) => boolean, tone?: Tone]
 > = [
@@ -358,7 +351,6 @@ export function useInvoiceTable(
   });
 }
 
-/** The same table seen through the shared rendering pieces' type. */
 export const asDataTable = (table: InvoiceTable) =>
   table as unknown as DataTableInstance<InvoiceSummary>;
 

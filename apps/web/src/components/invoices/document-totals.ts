@@ -8,7 +8,6 @@ import {
 } from "@rl-one/domain";
 import { taxCodeAttributes } from "./tax-codes";
 
-/** A line as a form has it, in dollars. */
 export interface DocumentLine {
   /** NaN while a box it comes from can't be read. */
   readonly goods: number;

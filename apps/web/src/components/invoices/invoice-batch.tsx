@@ -66,7 +66,6 @@ import { numbersOnCodes } from "./tax-codes";
 
 const MarkSentDialog = openedLater(() => import("./mark-sent").then((m) => m.MarkSentDialog));
 
-/** Sentences accounting can act on, for a failed issue or posting batch. */
 const batchErrors: ErrorOverrides = {
   InvalidState: (e) => `${e.message}. Nothing in the batch was changed; refresh and try again.`,
   NotFound: (e) => `Invoice ${e.key} no longer exists. Nothing in the batch was changed.`,
@@ -78,7 +77,6 @@ type Action = "issue" | "post";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** A floating bar for the selected rows (Linear-style): what can be done with them as a batch. */
 export function InvoiceBatchBar({
   selected,
   onDone,
@@ -187,10 +185,6 @@ export function InvoiceBatchBar({
   );
 }
 
-/**
- * The hand-off step one invoice waits for, on its page and in its side sheet: Issue, or Mark
- * posted once it is issued. The same dialog as for a batch asks first.
- */
 export function HandOffButton({
   invoice,
   size = "default",
@@ -255,7 +249,6 @@ function ConfirmBatchDialog({
   const [periodChoice, setPeriodChoice] = useState<boolean | null>(null);
   const periodOnly = periodChoice ?? allInPeriod;
   const matchPeriod = current !== null && periodOnly;
-  // The export file (PCKs013) for the batch, saved once it is posted.
   const [withFile, setWithFile] = useState(true);
   const [postingRef, setPostingRef] = useState("");
   const [invoiceDate, setInvoiceDate] = useState("");

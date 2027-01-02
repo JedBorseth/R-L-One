@@ -16,7 +16,6 @@ import { taxCodeLabel } from "./tax-codes";
 
 /** The lines of an invoice being edited before it is issued, or amended after. */
 
-/** A line's boxes, each as it is typed. */
 export interface LineDraft {
   quantity: string;
   price: string;
@@ -70,16 +69,13 @@ export function useInvoiceDraft(invoice: InvoiceDetail) {
   };
 }
 
-/** A box's number; NaN while it is blank or can't be read. */
 export const readNumber = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
 
-/** The box holds no number a document can have. */
 export const unusable = (text: string) => {
   const value = readNumber(text);
   return !Number.isFinite(value) || value < 0;
 };
 
-/** What to save of a line: what changed, or null when nothing did. */
 export const lineChange = (line: InvoiceLine, draft: LineDraft) => {
   const quantity = Number(draft.quantity);
   const price = Number(draft.price);
@@ -102,7 +98,6 @@ export const lineChange = (line: InvoiceLine, draft: LineDraft) => {
   return Object.keys(change).length > 1 ? change : null;
 };
 
-/** The table's first headings, and the rest of them. */
 export const DraftTable = ({
   tableClass,
   className,
@@ -135,7 +130,6 @@ export const DraftRow = ({ children }: { readonly children: ReactNode }) => (
   <tr className="border-t [&>td]:px-2 [&>td]:py-1.5">{children}</tr>
 );
 
-/** What a line is: its number, item and description. */
 export const LineFacts = ({
   line,
   kind,
@@ -177,7 +171,6 @@ export function AccountCell({ name, value, onChange }: Cell) {
   );
 }
 
-/** A quantity, price or cost; a price in another currency (`currency`) has its Canadian twin. */
 export const NumberInCell = ({
   box,
   name,
@@ -265,7 +258,6 @@ export const DepositRow = ({
   currency,
 }: {
   readonly line: InvoiceLine;
-  /** How many columns the table has. */
   readonly columns: number;
   readonly currency: PriceCurrency;
 }) => (

@@ -84,13 +84,11 @@ const piecesPer = (units: ReadonlyArray<ReferenceCode>, code: string) => {
   return (row ? priceUnitOf(row).perValue : undefined) ?? 1;
 };
 
-/** A line's goods value, priced the way the server prices it. */
 const lineGoods = (units: ReadonlyArray<ReferenceCode>, line: LineValues) => {
   const per = piecesPer(units, line.priceUnitCode);
   return roundMoney(roundLinePrice(line.price ?? 0) * (per === 0 ? 1 : (line.quantity ?? 0) / per));
 };
 
-/** What stops the credit note being raised, checked when it is submitted. */
 const checkCredit = (value: CreditValues): string | null => {
   if (value.customerCode === "") return "Choose the customer to credit.";
   if (!isDay(value.creditDate)) return "Pick the credit date.";
@@ -257,7 +255,6 @@ function CreditBody({
   );
 }
 
-/** The typed lines and their totals, in the customer's currency. */
 function Lines({ code, form }: { readonly code: string; readonly form: CreditForm }) {
   const customer = AsyncResult.getOrElse(useAtomValue(invoiceCustomerAtom(code)), () => null);
   const units = usePriceUnits();

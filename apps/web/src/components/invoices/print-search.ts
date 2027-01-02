@@ -13,7 +13,6 @@ export const positive = (value: unknown) => {
 /** `?copy=1`, as typed or as the app's own links write it. */
 export const ticked = (value: unknown) => value === true || value === "1" || value === 1;
 
-/** Documents by number and by date; either end may be left open. */
 export interface PrintRange {
   readonly fromNo?: number;
   readonly toNo?: number;

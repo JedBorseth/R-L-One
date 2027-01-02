@@ -27,7 +27,6 @@ import { type InvoicePrintInput, makeInvoicePdf } from "./pdf/make-invoice-pdf";
 
 const NO_PROOFS: InvoicePrintInput["proofs"] = new Map();
 
-/** At most this many documents in one print run. */
 export const MAX_INVOICES = 100;
 
 /** "500001,500002" → [500001, 500002]: positive whole numbers, no repeats. */
@@ -108,7 +107,6 @@ export function InvoicesPrint({
   before,
   instead,
 }: PrintMarks & {
-  /** Null while they are still being looked up. */
   readonly invoiceNos: ReadonlyArray<number> | null;
   readonly title?: string;
   /** Shown above the documents on screen (the range form). */
