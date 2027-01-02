@@ -207,7 +207,6 @@ function ZoneForm({
               />
             ))}
             <Button
-              type="button"
               size="icon-sm"
               variant="ghost"
               aria-label={`Remove row ${i + 1}`}
@@ -219,12 +218,7 @@ function ZoneForm({
           </div>
         ))}
         <div>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => setBands((now) => [...now, newBand()])}
-          >
+          <Button size="sm" variant="ghost" onClick={() => setBands((now) => [...now, newBand()])}>
             <PlusIcon />
             Add row
           </Button>

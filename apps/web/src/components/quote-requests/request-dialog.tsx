@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { ContactSelect, CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { StaffInput } from "@/components/staff-input";
@@ -163,8 +163,7 @@ export function QuoteRequestDialog({
         </DialogHead>
         <div className="grid gap-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor={`${id}-customer`}>Customer or prospect</FieldLabel>
+            <FieldBox id={`${id}-customer`} label="Customer or prospect">
               <CustomerPicker
                 id={`${id}-customer`}
                 value={draft.customerCode}
@@ -173,7 +172,7 @@ export function QuoteRequestDialog({
                 placeholder="Not on file"
                 noneLabel="Not on file"
               />
-            </Field>
+            </FieldBox>
             {draft.customerCode === null ? (
               <InputField
                 id={`${id}-company`}
@@ -223,8 +222,7 @@ export function QuoteRequestDialog({
             placeholder="e.g. Shipper for 12 × 750 ml"
             onValue={(value) => set({ title: value })}
           />
-          <Field>
-            <FieldLabel htmlFor={`${id}-details`}>Details</FieldLabel>
+          <FieldBox id={`${id}-details`} label="Details">
             <Textarea
               id={`${id}-details`}
               rows={5}
@@ -233,7 +231,7 @@ export function QuoteRequestDialog({
               placeholder="Anything else they said"
               onChange={(e) => set({ details: e.target.value })}
             />
-          </Field>
+          </FieldBox>
           <IntakeFields
             value={draft.intake}
             onChange={(patch) =>
@@ -241,8 +239,7 @@ export function QuoteRequestDialog({
             }
           />
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor={`${id}-assigned`}>Assigned to</FieldLabel>
+            <FieldBox id={`${id}-assigned`} label="Assigned to">
               <StaffInput
                 id={`${id}-assigned`}
                 fill="email"
@@ -250,7 +247,7 @@ export function QuoteRequestDialog({
                 placeholder="Nobody yet"
                 onChange={(assignedTo) => set({ assignedTo })}
               />
-            </Field>
+            </FieldBox>
             <InputField
               id={`${id}-due`}
               label="Price due by"
@@ -304,8 +301,7 @@ export function CloseQuoteRequestDialog({
         <DialogHead title={<>Close quote request {request.requestNo}?</>}>
           It leaves the queue and can be opened again. Its quotes are not changed.
         </DialogHead>
-        <Field>
-          <FieldLabel htmlFor={`${id}-note`}>Why</FieldLabel>
+        <FieldBox id={`${id}-note`} label="Why">
           <Textarea
             id={`${id}-note`}
             rows={3}
@@ -314,7 +310,7 @@ export function CloseQuoteRequestDialog({
             placeholder="Optional"
             onChange={(e) => setCloseNote(e.target.value)}
           />
-        </Field>
+        </FieldBox>
         <Refusal message={error} />
         <DialogButtons
           onCancel={() => onOpenChange(false)}

@@ -420,7 +420,6 @@ function SpecPicker({
       <PopoverTrigger asChild>
         <Button
           id={id}
-          type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}
@@ -782,7 +781,6 @@ export function RecordReplyButton({
 }) {
   return (
     <Button
-      type="button"
       variant="outline"
       size="sm"
       className="h-7 compact:h-6 compact:px-2 compact:text-xs"

@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -127,8 +128,7 @@ function RequoteForm({
 
   return (
     <form className="grid gap-4" onSubmit={submits(submit)}>
-      <div className="grid gap-2">
-        <Label htmlFor={reasonId}>Why requote?</Label>
+      <Labelled id={reasonId} label="Why requote?">
         <Choice
           value={reason}
           onChange={setReason}
@@ -136,7 +136,7 @@ function RequoteForm({
           id={reasonId}
           className="w-full"
         />
-      </div>
+      </Labelled>
       <fieldset className="m-0 grid gap-2 border-0 p-0">
         <legend className="mb-2 text-sm font-medium">Start from</legend>
         <PriceChoice
@@ -191,10 +191,14 @@ function RequoteForm({
           </Label>
         </div>
       )}
-      <div className="grid gap-2">
-        <Label htmlFor={detailId}>
-          Detail <span className="text-muted-foreground font-normal">(optional)</span>
-        </Label>
+      <Labelled
+        id={detailId}
+        label={
+          <>
+            Detail <span className="text-muted-foreground font-normal">(optional)</span>
+          </>
+        }
+      >
         <Textarea
           id={detailId}
           rows={2}
@@ -202,7 +206,7 @@ function RequoteForm({
           onChange={(e) => setDetail(e.target.value)}
           placeholder="What they asked for, the competitor's price…"
         />
-      </div>
+      </Labelled>
       <DialogButtons
         onCancel={onCancel}
         locked={pending}

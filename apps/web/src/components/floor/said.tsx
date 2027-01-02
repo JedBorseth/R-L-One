@@ -43,7 +43,6 @@ export function SaidNotice({
           <span className="min-w-0 flex-1">{said.message}</span>
           {said.action && (
             <Button
-              type="button"
               className={`${bigButton} h-14`}
               onClick={() => {
                 said.action?.onClick();
@@ -54,7 +53,6 @@ export function SaidNotice({
             </Button>
           )}
           <Button
-            type="button"
             variant="ghost"
             className="size-14 shrink-0"
             aria-label="Dismiss"

@@ -6,12 +6,11 @@ import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { ChosenFiles, useChosenFiles } from "@/components/design-requests/request-files";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
@@ -160,8 +159,7 @@ export function DesignRequestDialog({
           />
           {!request && <ChosenFiles files={files} disabled={busy} />}
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor={`${id}-customer`}>Customer or prospect</FieldLabel>
+            <FieldBox id={`${id}-customer`} label="Customer or prospect">
               <CustomerPicker
                 id={`${id}-customer`}
                 value={draft.customerCode}
@@ -170,7 +168,7 @@ export function DesignRequestDialog({
                 placeholder="Not on file"
                 noneLabel="Not on file"
               />
-            </Field>
+            </FieldBox>
             {draft.customerCode === null && (
               <InputField
                 id={`${id}-company`}
@@ -201,8 +199,7 @@ export function DesignRequestDialog({
               />
             ))}
           </div>
-          <Field>
-            <FieldLabel htmlFor={`${id}-details`}>Details</FieldLabel>
+          <FieldBox id={`${id}-details`} label="Details">
             <Textarea
               id={`${id}-details`}
               rows={5}
@@ -211,7 +208,7 @@ export function DesignRequestDialog({
               placeholder="What goes in it, what it has to fit, which machine it runs on, which drawing to start from"
               onChange={(e) => set({ details: e.target.value })}
             />
-          </Field>
+          </FieldBox>
           <div className="grid gap-3 sm:grid-cols-2">
             <InputField
               id={`${id}-due`}

@@ -23,7 +23,7 @@ import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { DeliveryAddressSelect } from "@/components/orders/delivery-address-select";
 import { ItemBox, itemSize, StockItemBadge } from "@/components/orders/entry/item-picker";
 import { parseNumber, parseQuantity } from "@/components/orders/entry/line-draft";
@@ -249,8 +249,7 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
   return (
     <div className="grid min-w-0 gap-5">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field>
-          <FieldLabel htmlFor={ids.customer}>Customer</FieldLabel>
+        <FieldBox id={ids.customer} label="Customer">
           <div title={anyItem ? "Remove the items to pick another customer" : undefined}>
             <CustomerPicker
               id={ids.customer}
@@ -267,7 +266,7 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
               disabled={anyItem}
             />
           </div>
-        </Field>
+        </FieldBox>
         <InputField
           id={ids.customerPo}
           label="Customer's PO"
@@ -275,8 +274,12 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
           value={customerPo}
           onValue={setCustomerPo}
         />
-        <Field className="sm:col-span-2">
-          <FieldLabel htmlFor={ids.address}>Delivery address</FieldLabel>
+        <FieldBox
+          id={ids.address}
+          label="Delivery address"
+          hint="Where the customer's order goes."
+          className="sm:col-span-2"
+        >
           {found && code !== null ? (
             <div className="flex min-w-0 gap-1.5">
               <div className="min-w-0 flex-1">
@@ -292,7 +295,6 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
                   customerCode={code}
                   trigger={
                     <Button
-                      type="button"
                       variant="outline"
                       size="icon"
                       className="shrink-0"
@@ -318,14 +320,11 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
               <SelectContent />
             </Select>
           )}
-          <FieldDescription>Where the customer's order goes.</FieldDescription>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={ids.supplier}>Supplier</FieldLabel>
+        </FieldBox>
+        <FieldBox id={ids.supplier} label="Supplier">
           <SupplierSelect id={ids.supplier} value={supplierCode} onChange={setSupplierCode} />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={ids.deliverTo}>Supplier delivers to</FieldLabel>
+        </FieldBox>
+        <FieldBox id={ids.deliverTo} label="Supplier delivers to">
           <Choice
             value={deliverTo}
             onChange={setDeliverTo}
@@ -338,7 +337,7 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
               supplier.
             </FieldDescription>
           )}
-        </Field>
+        </FieldBox>
         <InputField
           id={ids.orderDate}
           label="Order date"
@@ -379,7 +378,6 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
           />
         ))}
         <Button
-          type="button"
           variant="outline"
           size="sm"
           className="justify-self-start"
@@ -525,7 +523,6 @@ function BackToBackLine({
               </span>
             </div>
             <Button
-              type="button"
               variant="ghost"
               size="icon"
               aria-label={`Pick another item, line ${n}`}
@@ -555,7 +552,6 @@ function BackToBackLine({
         )}
         {onRemove && (
           <Button
-            type="button"
             variant="ghost"
             size="icon"
             aria-label={`Remove line ${n}`}

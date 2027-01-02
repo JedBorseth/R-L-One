@@ -16,6 +16,7 @@ import { Panel, StatusBadge } from "@/components/app/page";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { OneLine } from "@/components/one-line";
 import { isOutstanding } from "@/components/production/status";
 import { Refusal } from "@/components/refusal";
@@ -23,7 +24,6 @@ import { formatLinFt, formatRollWidth } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, formatInteger, text } from "@/lib/format";
@@ -424,8 +424,7 @@ function PickRollForm({
           </table>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-ft`}>Linear feet</Label>
+          <Labelled tight id={`${id}-ft`} label="Linear feet">
             <Input
               id={`${id}-ft`}
               value={feetText}
@@ -450,9 +449,8 @@ function PickRollForm({
                 </>
               )}
             </p>
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-waste`}>Set-up waste (lin ft)</Label>
+          </Labelled>
+          <Labelled tight id={`${id}-waste`} label="Set-up waste (lin ft)">
             <Input
               id={`${id}-waste`}
               value={waste}
@@ -463,7 +461,7 @@ function PickRollForm({
             <p className="text-muted-foreground text-xs">
               Added to the job's first roll, for setting up the sheeter.
             </p>
-          </div>
+          </Labelled>
         </div>
         {chosen && worked?.short && (
           <p role="status" className="text-warning-ink text-sm">

@@ -18,6 +18,7 @@ import { KeepOpen } from "@/components/confirm";
 import { kindLabel, RequestStatusBadge } from "@/components/customer-requests/model";
 import { DetailList } from "@/components/detail-list";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { CustomerLink, OrderLink, QuoteLink, SpecLink } from "@/components/links";
 import {
   ClosedDayHint,
@@ -32,7 +33,6 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -225,10 +225,11 @@ function ReplyField({
 }) {
   const id = useId();
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id}>
-        {required ? "Reply to the customer" : "Reply to the customer (optional)"}
-      </Label>
+    <Labelled
+      tight
+      id={id}
+      label={required ? "Reply to the customer" : "Reply to the customer (optional)"}
+    >
       <Textarea
         id={id}
         value={value}
@@ -237,7 +238,7 @@ function ReplyField({
         onChange={(e) => onChange(e.target.value)}
         placeholder="Shown on their status page"
       />
-    </div>
+    </Labelled>
   );
 }
 
@@ -371,8 +372,7 @@ function AcceptOrderDialog({
           }}
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-qty`}>Quantity</Label>
+            <Labelled tight id={`${id}-qty`} label="Quantity">
               <Input
                 reads="quantity"
                 id={`${id}-qty`}
@@ -380,21 +380,19 @@ function AcceptOrderDialog({
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
               />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-due`}>Due</Label>
+            </Labelled>
+            <Labelled tight id={`${id}-due`} label="Due">
               <Input
                 id={`${id}-due`}
                 type="date"
                 value={dueOn}
                 onChange={(e) => setDueOn(e.target.value)}
               />
-            </div>
+            </Labelled>
           </div>
           <PastDueWarning dueOn={dueOn} />
           <ClosedDayHint dueOn={dueOn} />
-          <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-po`}>Customer PO</Label>
+          <Labelled tight id={`${id}-po`} label="Customer PO">
             <Input
               id={`${id}-po`}
               value={customerPo}
@@ -403,7 +401,7 @@ function AcceptOrderDialog({
             />
             <RequiredPoWarning customer={customer} customerPo={customerPo} />
             <DuplicatePoWarning customerCode={request.customerCode} customerPo={customerPo} />
-          </div>
+          </Labelled>
           <ReplyField value={reply} onChange={setReply} />
           <DialogButtons
             onCancel={() => onOpenChange(false)}

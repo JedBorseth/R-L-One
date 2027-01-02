@@ -13,6 +13,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { AddBoardDialog } from "@/components/quotes/add-board-dialog";
 import { CheckChip, NumberInput, SelectInput, TextInput } from "@/components/quotes/fields";
 import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-quoting";
@@ -20,7 +21,6 @@ import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatMoney, formatMoneyIn, formatNumber, price as priceText } from "@/lib/format";
@@ -433,8 +433,7 @@ export function UsePricesDialog({
         </DialogHead>
         <div className="grid gap-4">
           {mayQuote && (
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-quote`}>Quote number</Label>
+            <Labelled tight id={`${id}-quote`} label="Quote number">
               <Input
                 reads="text"
                 id={`${id}-quote`}
@@ -452,7 +451,7 @@ export function UsePricesDialog({
                   {quote.customerName ? ` for ${quote.customerName}` : ""}: {quote.description}
                 </p>
               )}
-            </div>
+            </Labelled>
           )}
           {lines.map((line) => (
             <fieldset key={line.itemSeq} className="grid min-w-0 gap-3 rounded-lg border p-3">
@@ -477,12 +476,12 @@ export function UsePricesDialog({
         </div>
         <DialogButtons onCancel={onClose}>
           {mayList && forBoard.length === 1 && (
-            <Button type="button" variant="outline" onClick={addToList}>
+            <Button variant="outline" onClick={addToList}>
               Add to the board list
             </Button>
           )}
           {mayQuote && (
-            <Button type="button" disabled={saving} onClick={useOnQuote}>
+            <Button disabled={saving} onClick={useOnQuote}>
               {saving ? "Saving…" : "Use on the quote"}
             </Button>
           )}

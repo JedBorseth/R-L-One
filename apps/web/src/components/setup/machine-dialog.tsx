@@ -746,7 +746,6 @@ function MachineFormBody({
                           }
                         />
                         <Button
-                          type="button"
                           variant="ghost"
                           size="icon"
                           aria-label={`Remove alternate ${i + 1}`}
@@ -760,7 +759,6 @@ function MachineFormBody({
                 )}
                 <div>
                   <Button
-                    type="button"
                     variant="outline"
                     size="sm"
                     disabled={rows.length >= MAX_MACHINE_ALTERNATES}

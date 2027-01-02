@@ -130,7 +130,6 @@ export function CardTagsMenu({
     >
       <DropdownMenuTrigger asChild>
         <Button
-          type="button"
           variant="ghost"
           size="sm"
           aria-label={`Tags: order ${orderText(card)}`}
@@ -176,7 +175,7 @@ export function DeliveryTagsButton() {
   if (!useAccess().canCall("saveDeliveryTag")) return null;
   return (
     <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
         <TagsIcon />
         Tags
       </Button>
@@ -343,7 +342,6 @@ function TagRow({ tag }: { readonly tag: DeliveryTag | null }) {
           (confirming ? (
             <>
               <Button
-                type="button"
                 size="sm"
                 variant="destructive"
                 disabled={busy}
@@ -351,13 +349,12 @@ function TagRow({ tag }: { readonly tag: DeliveryTag | null }) {
               >
                 Remove from every card
               </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setConfirming(false)}>
+              <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
                 Keep
               </Button>
             </>
           ) : (
             <Button
-              type="button"
               size="sm"
               variant="ghost"
               aria-label={`Remove tag ${tag.name}`}

@@ -248,7 +248,6 @@ function ToleranceCheck({
           {fitsOn.map((m) => (
             <Button
               key={m.code}
-              type="button"
               size="sm"
               variant="outline"
               className="h-7"
@@ -555,10 +554,10 @@ function ChangeMachineForm({
 
       {nowOn !== null && (
         <SomeoneMovedIt from={opened.machineCode} to={nowOn}>
-          <Button type="button" size="sm" variant="outline" onClick={() => setOpened(operation)}>
+          <Button size="sm" variant="outline" onClick={() => setOpened(operation)}>
             Change it anyway
           </Button>
-          <Button type="button" size="sm" variant="outline" onClick={onDone}>
+          <Button size="sm" variant="outline" onClick={onDone}>
             Leave it on {nowOn}
           </Button>
         </SomeoneMovedIt>
@@ -847,11 +846,10 @@ function EditStepFields({
 
       {nowOn !== null ? (
         <SomeoneMovedIt from={machineOpened} to={nowOn}>
-          <Button type="button" size="sm" variant="outline" onClick={() => onRestart({})}>
+          <Button size="sm" variant="outline" onClick={() => onRestart({})}>
             Start again from {nowOn}'s figures
           </Button>
           <Button
-            type="button"
             size="sm"
             variant="outline"
             onClick={() => {

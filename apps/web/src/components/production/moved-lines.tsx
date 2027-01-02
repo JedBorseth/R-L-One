@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { JobLink, OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { CustomerTold, moveReasonText } from "@/components/orders/new-date";
@@ -13,7 +14,6 @@ import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -240,8 +240,7 @@ function StepForm({
         Promised {formatDate(line.dateMove.promisedOn)}, now {formatDate(line.dateMove.dueOn)}.
         {contact !== "" && ` Ordered by ${contact}.`}
       </DialogHead>
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-step`}>Next step</Label>
+      <Labelled id={`${id}-step`} label="Next step">
         <Input
           id={`${id}-step`}
           value={nextStep}
@@ -249,9 +248,8 @@ function StepForm({
           placeholder="Call the supplier Friday for a firm date"
           onChange={(e) => setNextStep(e.target.value)}
         />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-owner`}>Whose job</Label>
+      </Labelled>
+      <Labelled id={`${id}-owner`} label="Whose job">
         <StaffInput
           id={`${id}-owner`}
           fill="email"
@@ -263,7 +261,7 @@ function StepForm({
         {badOwner && (
           <p className="text-critical-ink text-sm">Pick a person, or type their work email.</p>
         )}
-      </div>
+      </Labelled>
       <DialogButtons
         onCancel={onDone}
         locked={pending}

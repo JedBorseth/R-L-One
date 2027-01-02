@@ -10,6 +10,7 @@ import { Choice } from "@/components/choice";
 import { ConfirmButton, useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { SupplierLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page } from "@/components/page";
@@ -19,7 +20,6 @@ import { formatSixteenths, parseSixteenths, sixteenthsText } from "@/components/
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
@@ -331,8 +331,7 @@ function LimitForm({
   };
 
   const field = (key: keyof typeof sizes, label: string) => (
-    <div className="grid gap-2">
-      <Label htmlFor={`${ids}-${key}`}>{label}</Label>
+    <Labelled id={`${ids}-${key}`} label={label}>
       <Input
         reads="size"
         id={`${ids}-${key}`}
@@ -340,7 +339,7 @@ function LimitForm({
         value={sizes[key]}
         onChange={(e) => setSizes((s) => ({ ...s, [key]: e.target.value }))}
       />
-    </div>
+    </Labelled>
   );
 
   return (
@@ -352,8 +351,7 @@ function LimitForm({
         sheet fit.
       </DialogHead>
       {limit === null && (
-        <div className="grid gap-2">
-          <Label htmlFor={`${ids}-supplier`}>Supplier</Label>
+        <Labelled id={`${ids}-supplier`} label="Supplier">
           {suppliers === null ? (
             <Input
               id={`${ids}-supplier`}
@@ -376,7 +374,7 @@ function LimitForm({
               className="w-full"
             />
           )}
-        </div>
+        </Labelled>
       )}
       <div className="grid grid-cols-2 gap-4">
         {field("minWidth", "Min width (in)")}
@@ -457,8 +455,7 @@ function TargetForm({
         the other way round.
       </DialogHead>
       <div className="grid grid-cols-2 gap-4">
-        <div className="grid gap-2">
-          <Label htmlFor={`${ids}-w`}>Target width (in)</Label>
+        <Labelled id={`${ids}-w`} label="Target width (in)">
           <Input
             reads="size"
             id={`${ids}-w`}
@@ -466,9 +463,8 @@ function TargetForm({
             value={width}
             onChange={(e) => setWidth(e.target.value)}
           />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor={`${ids}-l`}>Target length (in)</Label>
+        </Labelled>
+        <Labelled id={`${ids}-l`} label="Target length (in)">
           <Input
             reads="size"
             id={`${ids}-l`}
@@ -476,9 +472,8 @@ function TargetForm({
             value={length}
             onChange={(e) => setLength(e.target.value)}
           />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor={`${ids}-t`}>Full die cut trim (in)</Label>
+        </Labelled>
+        <Labelled id={`${ids}-t`} label="Full die cut trim (in)">
           <Input
             reads="size"
             id={`${ids}-t`}
@@ -486,7 +481,7 @@ function TargetForm({
             value={trim}
             onChange={(e) => setTrim(e.target.value)}
           />
-        </div>
+        </Labelled>
       </div>
       <Refusal message={error} />
       <DialogFooter>

@@ -15,6 +15,7 @@ import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
 import { useMayEmail } from "@/components/email/email-access";
 import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/email-steps";
 import { PickedBar, PickedNotice } from "@/components/email/picked";
+import { Labelled } from "@/components/field-box";
 import { useMadePdf } from "@/components/pdf/kit/pdf-frame";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -225,10 +226,14 @@ function EmailPos({
               ))}
             </fieldset>
           )}
-          <div className="grid gap-2">
-            <Label htmlFor={noteId}>
-              Note <span className="text-muted-foreground font-normal">(optional)</span>
-            </Label>
+          <Labelled
+            id={noteId}
+            label={
+              <>
+                Note <span className="text-muted-foreground font-normal">(optional)</span>
+              </>
+            }
+          >
             <Input
               id={noteId}
               value={note}
@@ -236,7 +241,7 @@ function EmailPos({
               placeholder="Kept with the send, not in the email"
               autoComplete="off"
             />
-          </div>
+          </Labelled>
         </>
       }
       send={(message) =>

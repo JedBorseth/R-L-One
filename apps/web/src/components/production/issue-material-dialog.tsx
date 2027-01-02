@@ -716,7 +716,6 @@ function IssueMaterialForm({
                 return (
                   <Button
                     key={c.id}
-                    type="button"
                     variant={picked ? "secondary" : "outline"}
                     size="sm"
                     aria-pressed={picked}
@@ -792,7 +791,6 @@ function IssueMaterialForm({
                 />
                 {next && (
                   <Button
-                    type="button"
                     variant="ghost"
                     size="sm"
                     className="h-7 text-xs"
@@ -822,7 +820,6 @@ function IssueMaterialForm({
           })}
           {canChoose && (
             <Button
-              type="button"
               variant="ghost"
               size="sm"
               className="justify-self-start"
@@ -1007,7 +1004,6 @@ function LineRow({
           />
         </div>
         <Button
-          type="button"
           variant="ghost"
           size="icon"
           className="size-8"

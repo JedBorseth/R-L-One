@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { OneLine } from "@/components/one-line";
 import { ClosedDayHint, PastDueWarning } from "@/components/orders/po-warnings";
 import { Button } from "@/components/ui/button";
@@ -166,8 +167,7 @@ function NewDateForm({ line, onDone }: { readonly line: DatedLine; readonly onDo
         customer asked or the date was wrong, on-time shipping still counts from the day first
         promised.
       </DialogHead>
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-due`}>New due date</Label>
+      <Labelled id={`${id}-due`} label="New due date">
         <Input
           id={`${id}-due`}
           type="date"
@@ -177,10 +177,9 @@ function NewDateForm({ line, onDone }: { readonly line: DatedLine; readonly onDo
         />
         {dueOn !== line.dueOn && <PastDueWarning dueOn={dueOn} what="The new date" />}
         {dueOn !== line.dueOn && <ClosedDayHint dueOn={dueOn} />}
-      </div>
+      </Labelled>
       <MoveReasonFields value={answer} onChange={setAnswer} />
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-note`}>Note</Label>
+      <Labelled id={`${id}-note`} label="Note">
         <Input
           id={`${id}-note`}
           value={note}
@@ -188,7 +187,7 @@ function NewDateForm({ line, onDone }: { readonly line: DatedLine; readonly onDo
           placeholder="Optional: what happened"
           onChange={(e) => setNote(e.target.value)}
         />
-      </div>
+      </Labelled>
       <WhyNotSaved missing={missing} />
       <DialogButtons
         onCancel={onDone}

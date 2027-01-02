@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Choice } from "@/components/choice";
+import { FieldBox } from "@/components/field-box";
 import { PartPicker } from "@/components/stock/part-picker";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { useAccess } from "@/lib/access";
 import { queryIf } from "@/rpc/allowed";
 import { supplierMaterialsAtom } from "@/rpc/estimating";
@@ -48,8 +48,7 @@ export function SpecBoardPicker({
 
   return (
     <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
-      <Field>
-        <FieldLabel htmlFor="board-source">Board from</FieldLabel>
+      <FieldBox id="board-source" label="Board from">
         <Choice
           value={value.source}
           onChange={(source) => onChange({ ...value, source: source as BoardSource })}
@@ -61,10 +60,9 @@ export function SpecBoardPicker({
           id="board-source"
           className="w-full"
         />
-      </Field>
+      </FieldBox>
       {value.source === "mill" && (
-        <Field>
-          <FieldLabel htmlFor="board-grade">Grade and supplier</FieldLabel>
+        <FieldBox id="board-grade" label="Grade and supplier">
           <PartPicker
             id="board-grade"
             placeholder="Choose a grade…"
@@ -83,11 +81,14 @@ export function SpecBoardPicker({
                 note: g.supplierCode,
               }))}
           />
-        </Field>
+        </FieldBox>
       )}
       {value.source === "stock" && (
-        <Field>
-          <FieldLabel htmlFor="board-part">Stock board</FieldLabel>
+        <FieldBox
+          id="board-part"
+          label="Stock board"
+          hint="Sheets in stock are shown at the right."
+        >
           <PartPicker
             id="board-part"
             placeholder="Choose a board part…"
@@ -96,8 +97,7 @@ export function SpecBoardPicker({
             onChange={(id) => onChange({ ...value, stockBoardPartId: id })}
             parts={boards ?? []}
           />
-          <FieldDescription>Sheets in stock are shown at the right.</FieldDescription>
-        </Field>
+        </FieldBox>
       )}
     </div>
   );

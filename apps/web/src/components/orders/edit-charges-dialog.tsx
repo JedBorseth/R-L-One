@@ -197,7 +197,6 @@ function ChargesForm({
               Every shipment
             </Label>
             <Button
-              type="button"
               size="icon-sm"
               variant="ghost"
               aria-label={`Remove charge ${i + 1}`}
@@ -209,7 +208,6 @@ function ChargesForm({
         ))}
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            type="button"
             size="sm"
             variant="ghost"
             disabled={!billable}

@@ -107,7 +107,6 @@ export function LocationField({ label = "Location on the map" }: { readonly labe
           The address has changed and this place is the old one's, so saving clears it. Paste the
           new place, or{" "}
           <Button
-            type="button"
             variant="link"
             className="h-auto p-0 text-sm"
             onClick={() => field.handleChange(`${text}${KEPT}`)}

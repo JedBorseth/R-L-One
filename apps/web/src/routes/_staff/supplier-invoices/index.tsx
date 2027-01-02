@@ -6,6 +6,7 @@ import { CalculatorIcon, FilePlus2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import {
   CheckboxFilter,
   DateFilter,
@@ -30,7 +31,6 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { date, formatInteger, formatTotalIn } from "@/lib/format";
 import { boolean, day, literal, searchParams, string } from "@/lib/search-params";
@@ -224,15 +224,14 @@ function SupplierInvoicesPage() {
       <Section title="Invoices">
         <div className="space-y-4">
           <FilterBar>
-            <div className="grid w-64 gap-1.5">
-              <Label htmlFor={supplierId}>Supplier</Label>
+            <Labelled tight id={supplierId} label="Supplier" className="w-64">
               <SupplierPicker
                 id={supplierId}
                 noneLabel="All suppliers"
                 value={search.supplier ?? null}
                 onChange={(code) => setSearch({ supplier: code ?? undefined })}
               />
-            </div>
+            </Labelled>
             <SearchFilter
               label="Invoice no."
               className="grid w-40 gap-1.5"

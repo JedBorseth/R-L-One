@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { DuplicatePoWarning } from "@/components/orders/po-warnings";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -94,8 +95,7 @@ function PoForm({ order, onDone }: { readonly order: SalesOrder; readonly onDone
 
   return (
     <form noValidate className="grid gap-5" onSubmit={submits(save)}>
-      <div className="grid gap-2">
-        <Label htmlFor="order-customer-po">Customer PO</Label>
+      <Labelled id="order-customer-po" label="Customer PO">
         <Input
           id="order-customer-po"
           value={value}
@@ -110,7 +110,7 @@ function PoForm({ order, onDone }: { readonly order: SalesOrder; readonly onDone
           customerPo={value}
           exceptOrderNo={order.orderNo}
         />
-      </div>
+      </Labelled>
       {invoices.length > 0 && (
         <div className="grid gap-1.5">
           <div className="flex items-start gap-2.5">

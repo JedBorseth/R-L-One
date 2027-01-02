@@ -19,12 +19,12 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { restrictionLabels } from "@/components/customers/delivery-restrictions";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { qty } from "@/lib/format";
 import { driversAtom, transportSettingsAtom, trucksAtom } from "@/rpc/transport";
@@ -449,24 +449,22 @@ export function PlanDialog({
           </fieldset>
         )}
         <div className="grid grid-cols-2 gap-4">
-          <div className="grid gap-1.5">
-            <Label htmlFor="plan-leaves">First trucks leave</Label>
+          <Labelled tight id="plan-leaves" label="First trucks leave">
             <Input
               id="plan-leaves"
               type="time"
               value={leaves ?? settings?.departAt ?? ""}
               onChange={(e) => setLeaves(e.currentTarget.value)}
             />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="plan-ends">Trucks back by</Label>
+          </Labelled>
+          <Labelled tight id="plan-ends" label="Trucks back by">
             <Input
               id="plan-ends"
               type="time"
               value={ends ?? settings?.dayEndsAt ?? ""}
               onChange={(e) => setEnds(e.currentTarget.value)}
             />
-          </div>
+          </Labelled>
           <p className="text-muted-foreground col-span-2 text-xs">For this plan only.</p>
         </div>
         <PlanRules dayEndsAt={dayEndsAt ?? settings?.dayEndsAt ?? "the end of the day"} />

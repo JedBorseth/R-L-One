@@ -14,6 +14,7 @@ import {
   inStock,
   shipsDirect,
 } from "@/components/despatch/model";
+import { Labelled } from "@/components/field-box";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { OrderLink } from "@/components/links";
@@ -23,7 +24,6 @@ import { PrintNotice, PrintShell } from "@/components/print/print-page";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, qty, todayIso } from "@/lib/format";
@@ -108,8 +108,7 @@ function BalanceListScreen() {
     <BalanceShell>
       <ListHead className="print:hidden">
         <FilterBar>
-          <div className="grid w-full gap-1.5 sm:w-64">
-            <Label htmlFor={customerId}>Customer</Label>
+          <Labelled tight id={customerId} label="Customer" className="w-full sm:w-64">
             <CustomerPicker
               id={customerId}
               value={customer ?? null}
@@ -118,9 +117,8 @@ function BalanceListScreen() {
               allowNone={false}
               customersOnly
             />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor={addressId}>Delivery address</Label>
+          </Labelled>
+          <Labelled tight id={addressId} label="Delivery address">
             <Choice
               value={search.address ?? "__all"}
               onChange={(next) => setSearch({ address: next === "__all" ? undefined : next })}
@@ -142,7 +140,7 @@ function BalanceListScreen() {
               id={addressId}
               className="w-56"
             />
-          </div>
+          </Labelled>
           <DateFilter
             label="Due by"
             value={dueBy}

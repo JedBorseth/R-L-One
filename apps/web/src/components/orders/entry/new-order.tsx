@@ -518,7 +518,6 @@ function OrderDetails({
                   customerCode={code as CustomerCode}
                   trigger={
                     <Button
-                      type="button"
                       variant="outline"
                       size="icon"
                       className="size-(--control-h) shrink-0"
@@ -654,7 +653,7 @@ function PoFiles({
   return (
     <div className="grid gap-1.5 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>
+        <Button variant="outline" size="sm" onClick={() => input.current?.click()}>
           <PaperclipIcon />
           Attach the customer's PO
         </Button>
@@ -675,7 +674,6 @@ function PoFiles({
           >
             <span className="truncate">{file.name}</span>
             <Button
-              type="button"
               variant="ghost"
               size="icon-sm"
               className="size-5"

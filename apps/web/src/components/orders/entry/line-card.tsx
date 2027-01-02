@@ -403,7 +403,6 @@ export function LineCard({
 
       <div className={cn(CELL, "-mr-1.5 lg:mr-0 lg:justify-end lg:px-0.5")}>
         <Button
-          type="button"
           variant="ghost"
           size="icon"
           className="text-muted-foreground relative size-(--control-h)"
@@ -422,7 +421,6 @@ export function LineCard({
           )}
         </Button>
         <Button
-          type="button"
           variant="ghost"
           size="icon"
           className="text-muted-foreground size-(--control-h)"
@@ -547,12 +545,7 @@ export function LineCard({
                 }
               />
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => change({ rollBack: null })}
-            >
+            <Button variant="ghost" size="sm" onClick={() => change({ rollBack: null })}>
               Keep the increase
             </Button>
           </div>
@@ -881,7 +874,6 @@ function FreeStockNote({
         </span>
       ) : (
         <Button
-          type="button"
           size="sm"
           variant="outline"
           onClick={() => onChange({ orderType: "sales_only", orderBoard: false })}

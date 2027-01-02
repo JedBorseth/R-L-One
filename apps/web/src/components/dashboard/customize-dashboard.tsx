@@ -132,7 +132,6 @@ function CustomizeForm({
               </label>
               <div className="flex shrink-0 gap-0.5">
                 <Button
-                  type="button"
                   variant="ghost"
                   size="icon"
                   className="size-7"
@@ -143,7 +142,6 @@ function CustomizeForm({
                   <ArrowUpIcon />
                 </Button>
                 <Button
-                  type="button"
                   variant="ghost"
                   size="icon"
                   className="size-7"
@@ -167,14 +165,10 @@ function CustomizeForm({
         cancel={<>Reset to the {name} default</>}
       >
         <div className="flex gap-2">
-          <Button type="button" variant="outline" disabled={pending} onClick={onDone}>
+          <Button variant="outline" disabled={pending} onClick={onDone}>
             Cancel
           </Button>
-          <Button
-            type="button"
-            disabled={pending}
-            onClick={() => submit(order.filter((id) => on.has(id)))}
-          >
+          <Button disabled={pending} onClick={() => submit(order.filter((id) => on.has(id)))}>
             Save
           </Button>
         </div>

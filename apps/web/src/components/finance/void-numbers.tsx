@@ -1,6 +1,7 @@
 import type { IsoDate, VoidInvoice } from "@rl-one/domain";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
+import { Labelled } from "@/components/field-box";
 import { signedValue, typeMeta } from "@/components/invoices/invoice-meta";
 import { CustomerLink, InvoiceLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
@@ -8,7 +9,6 @@ import { Section } from "@/components/page";
 import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { cents } from "@/lib/csv";
 import { dateTime, dateTimeForCsv, formatDate, todayIso } from "@/lib/format";
 import { voidInvoicesAtom } from "@/rpc/finance";
@@ -90,8 +90,7 @@ export function VoidNumbers() {
         invoice date, with why and who voided them.
       </p>
       <div className="mb-4 grid max-w-md gap-4 sm:grid-cols-2">
-        <div className="grid gap-2">
-          <Label htmlFor="void-from">Void numbers from</Label>
+        <Labelled id="void-from" label="Void numbers from">
           <Input
             id="void-from"
             type="date"
@@ -99,9 +98,8 @@ export function VoidNumbers() {
             value={from}
             onChange={(e) => setFrom(e.target.value)}
           />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="void-to">Void numbers to</Label>
+        </Labelled>
+        <Labelled id="void-to" label="Void numbers to">
           <Input
             id="void-to"
             type="date"
@@ -109,7 +107,7 @@ export function VoidNumbers() {
             value={to}
             onChange={(e) => setTo(e.target.value)}
           />
-        </div>
+        </Labelled>
         <PeriodFilter
           label="Void numbers period"
           from={from}

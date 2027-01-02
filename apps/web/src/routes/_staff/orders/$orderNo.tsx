@@ -1193,7 +1193,7 @@ function LinesPanel({
       </UndeliveredContext.Provider>
       {onAddLine && (
         <div className="flex justify-end pt-2">
-          <Button type="button" variant="outline" size="sm" onClick={onAddLine}>
+          <Button variant="outline" size="sm" onClick={onAddLine}>
             <PlusIcon />
             Add line
           </Button>

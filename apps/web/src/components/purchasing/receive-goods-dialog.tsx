@@ -654,7 +654,7 @@ function ReceiveGoodsBody({
 
       {fillable.length > 0 && (
         <div className="-mb-3 flex justify-end">
-          <Button type="button" variant="outline" size="sm" onClick={receiveAll}>
+          <Button variant="outline" size="sm" onClick={receiveAll}>
             Receive all
           </Button>
         </div>
@@ -842,7 +842,6 @@ function ReceiveGoodsBody({
                                 </span>
                               )}
                               <Button
-                                type="button"
                                 variant="link"
                                 size="sm"
                                 className="h-auto p-0 text-xs"
@@ -929,7 +928,6 @@ function ReceiveGoodsBody({
           </div>
           <div className="flex justify-end">
             <Button
-              type="button"
               size="sm"
               onClick={() => {
                 overConfirmed.current = true;
@@ -966,9 +964,7 @@ function ReceiveGoodsBody({
         </form.Subscribe>
         <div className="flex gap-2">
           <DialogClose asChild>
-            <Button type="button" variant="outline">
-              Cancel
-            </Button>
+            <Button variant="outline">Cancel</Button>
           </DialogClose>
           <form.AppForm>
             <form.SubmitButton>Book receipt</form.SubmitButton>

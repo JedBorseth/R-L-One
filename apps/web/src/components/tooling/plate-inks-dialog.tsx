@@ -6,11 +6,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { inkKeys, inksAtom, plateInksAtom, setPlateInksAtom } from "@/rpc/ink";
@@ -110,8 +110,13 @@ function PlateInksForm({
           const value = pickedFor(c.colour, c.partId);
           const suggested = c.partId === null && chosen[c.colour] === undefined && value !== NO_INK;
           return (
-            <div key={c.colour} className="grid gap-1.5 sm:grid-cols-[10rem_1fr] sm:items-center">
-              <Label htmlFor={id}>{c.colour}</Label>
+            <Labelled
+              key={c.colour}
+              tight
+              id={id}
+              label={c.colour}
+              className="sm:grid-cols-[10rem_1fr] sm:items-center"
+            >
               <div>
                 <Choice
                   value={value}
@@ -140,7 +145,7 @@ function PlateInksForm({
                   </p>
                 )}
               </div>
-            </div>
+            </Labelled>
           );
         })}
       </div>

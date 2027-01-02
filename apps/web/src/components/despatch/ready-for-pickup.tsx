@@ -9,9 +9,9 @@ import { DialogHead } from "@/components/dialog-parts";
 import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -174,15 +174,14 @@ function PickupMessage({ despatch: d }: { readonly despatch: DespatchDetail }) {
         Your role can't email the customer from here. Copy this and send it, or phone them.
       </DialogHead>
       <p className="text-sm">{pickupContact(d)}</p>
-      <div className="grid gap-2">
-        <Label htmlFor="pickup-message">Message</Label>
+      <Labelled id="pickup-message" label="Message">
         <Textarea
           id="pickup-message"
           rows={12}
           value={message}
           onChange={(e) => setTyped(e.currentTarget.value)}
         />
-      </div>
+      </Labelled>
       <DialogFooter>
         <Button
           onClick={async () => {

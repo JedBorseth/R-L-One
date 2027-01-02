@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,7 +19,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FieldDescription } from "@/components/ui/field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -129,8 +130,7 @@ function AllocateFormBody({
       </DialogHead>
 
       <div className="grid gap-5 px-6 py-5">
-        <Field>
-          <FieldLabel htmlFor="allocate-pallet">Pallet</FieldLabel>
+        <FieldBox id="allocate-pallet" label="Pallet">
           <Choice
             value={palletId}
             onChange={(v) => {
@@ -151,7 +151,7 @@ function AllocateFormBody({
           {pallets.length === 0 && (
             <FieldDescription>This part has no stock to allocate.</FieldDescription>
           )}
-        </Field>
+        </FieldBox>
 
         {freeing ? (
           <p className="bg-muted/50 rounded-lg px-3 py-2.5 text-sm">
@@ -159,8 +159,7 @@ function AllocateFormBody({
             {formatNumber(pallet?.quantity ?? 0)} to free stock, or to allocate it to another job.
           </p>
         ) : (
-          <Field>
-            <FieldLabel htmlFor="allocate-job">Job</FieldLabel>
+          <FieldBox id="allocate-job" label="Job">
             <JobPicker
               jobs={sortedJobs}
               value={woNo}
@@ -170,7 +169,7 @@ function AllocateFormBody({
               }}
             />
             {jobs.length === 0 && <FieldDescription>There are no open jobs.</FieldDescription>}
-          </Field>
+          </FieldBox>
         )}
 
         <Refusal message={error} />
@@ -202,7 +201,6 @@ function JobPicker({
       <PopoverTrigger asChild>
         <Button
           id="allocate-job"
-          type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}

@@ -4,9 +4,9 @@ import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { PriceInput } from "@/components/price-input";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { useCustomerCurrency, useStandardUsdPallet } from "@/lib/customer-currency";
 import { describeExit } from "@/lib/errors";
 import { formatMoney } from "@/lib/format";
@@ -73,8 +73,7 @@ function PalletPriceForm({
 
   return (
     <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
-      <div className="grid gap-2">
-        <Label htmlFor={id}>Price per pallet ($)</Label>
+      <Labelled id={id} label="Price per pallet ($)">
         <PriceInput
           twin={standard === null ? foreignTwin(currency) : null}
           decimals={2}
@@ -91,7 +90,7 @@ function PalletPriceForm({
           {standard !== null &&
             ` A US$ order charges the standard ${formatMoney(standard)} USD a pallet instead.`}
         </p>
-      </div>
+      </Labelled>
       {error && <p className="text-critical-ink text-sm">{error}</p>}
       <DialogButtons
         quiet

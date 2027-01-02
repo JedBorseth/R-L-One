@@ -16,6 +16,7 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { type PdfState, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
 import { recipientsOf } from "@/components/quotes/sent-how";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -29,7 +30,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
@@ -247,8 +247,7 @@ function EmailForm({
               {lastSent.recipients.length > 0 && <> to {lastSent.recipients.join(", ")}</>}.
             </p>
           )}
-          <div className="grid gap-2">
-            <Label htmlFor={ids.to}>To</Label>
+          <Labelled id={ids.to} label="To">
             <Input
               id={ids.to}
               value={to}
@@ -270,19 +269,17 @@ function EmailForm({
                   : `You get a copy at ${emailing.copyTo}, and replies come to you.`}
               </p>
             )}
-          </div>
+          </Labelled>
           {options}
-          <div className="grid gap-2">
-            <Label htmlFor={ids.subject}>Subject</Label>
+          <Labelled id={ids.subject} label="Subject">
             <Input
               id={ids.subject}
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               autoComplete="off"
             />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor={ids.body}>Message</Label>
+          </Labelled>
+          <Labelled id={ids.body} label="Message">
             <Textarea
               id={ids.body}
               rows={12}
@@ -290,7 +287,7 @@ function EmailForm({
               onChange={(e) => setBody(e.target.value)}
               className="text-sm"
             />
-          </div>
+          </Labelled>
         </div>
         {pdf && <PdfPreview pdf={pdf} fileName={pdfName} name={name} />}
       </div>
@@ -322,7 +319,7 @@ function EmailForm({
       )}
       <DialogFooter className="gap-2 sm:justify-between">
         {copyable ? (
-          <Button type="button" variant="ghost" onClick={() => void copy()}>
+          <Button variant="ghost" onClick={() => void copy()}>
             <ClipboardCopyIcon />
             Copy message
           </Button>
@@ -330,16 +327,11 @@ function EmailForm({
           <span />
         )}
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+          <Button variant="outline" onClick={onClose} disabled={pending}>
             {step && step.of > 1 ? "Stop here" : "Cancel"}
           </Button>
           {step && step.of > 1 && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => step.next(false)}
-              disabled={pending}
-            >
+            <Button variant="outline" onClick={() => step.next(false)} disabled={pending}>
               Skip
             </Button>
           )}

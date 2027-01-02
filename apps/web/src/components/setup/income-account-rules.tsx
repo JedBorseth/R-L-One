@@ -14,6 +14,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { cellWithNote } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import {
   defaultAccountOf,
   IncomeAccountSelect,
@@ -344,8 +345,7 @@ function OwnAccountsForm({
   return (
     <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
       {item === null && (
-        <div className="grid gap-1.5">
-          <Label htmlFor="own-accounts-part">Item</Label>
+        <Labelled tight id="own-accounts-part" label="Item">
           <PartPicker
             id="own-accounts-part"
             parts={parts}
@@ -353,7 +353,7 @@ function OwnAccountsForm({
             onChange={(partId) => change({ partId })}
             placeholder="Choose an item…"
           />
-        </div>
+        </Labelled>
       )}
       <div className="grid gap-1.5">
         <Label>Income account</Label>
@@ -367,15 +367,14 @@ function OwnAccountsForm({
         />
       </div>
       {(["assetAccount", "costAccount"] as const).map((field) => (
-        <div key={field} className="grid gap-1.5">
-          <Label htmlFor={`own-${field}`}>{ledgerLabels[field]}</Label>
+        <Labelled key={field} tight id={`own-${field}`} label={ledgerLabels[field]}>
           <Input
             id={`own-${field}`}
             maxLength={40}
             value={draft[field]}
             onChange={(e) => change({ [field]: e.target.value })}
           />
-        </div>
+        </Labelled>
       ))}
       {error && <ErrorMessage message={error} />}
       <DialogButtons onCancel={onDone} locked={busy} save="Save" busy={busy} />

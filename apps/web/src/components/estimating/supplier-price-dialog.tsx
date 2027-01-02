@@ -346,7 +346,6 @@ function SupplierPriceFormBody({
                         )}
                       </form.Field>
                       <Button
-                        type="button"
                         variant="ghost"
                         size="icon"
                         aria-label={`Remove band ${i + 1}`}
@@ -361,7 +360,6 @@ function SupplierPriceFormBody({
                   )}
                   {bands.length < MAX_BANDS && (
                     <Button
-                      type="button"
                       variant="outline"
                       size="sm"
                       className="justify-self-start"
@@ -426,7 +424,7 @@ function SupplierPriceFormBody({
             Delete
           </ConfirmButton>
         )}
-        <Button type="button" variant="outline" onClick={onDone}>
+        <Button variant="outline" onClick={onDone}>
           Cancel
         </Button>
         <form.AppForm>

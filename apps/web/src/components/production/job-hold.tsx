@@ -5,11 +5,11 @@ import { CirclePauseIcon, Loader2Icon } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { formatDate } from "@/lib/format";
@@ -160,8 +160,7 @@ function HoldForm({ job, onClose }: { readonly job: HoldableJob; readonly onClos
         Nobody can start it on the tablets until it is released. It keeps its place in the plan, and
         a timer already running on it carries on until it is stopped.
       </p>
-      <Field>
-        <FieldLabel htmlFor="hold-reason">Reason</FieldLabel>
+      <FieldBox id="hold-reason" label="Reason">
         <Textarea
           id="hold-reason"
           required
@@ -171,7 +170,7 @@ function HoldForm({ job, onClose }: { readonly job: HoldableJob; readonly onClos
           onChange={(e) => setReason(e.target.value)}
           placeholder="What it waits for. The tablets show this."
         />
-      </Field>
+      </FieldBox>
       {shared.notice}
       <Refusal message={error} />
       <DialogButtons

@@ -202,7 +202,7 @@ function BoxSection({
       </FieldGrid>
       <div className="flex flex-wrap items-center gap-2">
         {!customDieCut(inputs) && (
-          <Button type="button" size="sm" variant="outline" onClick={() => setBlankOpen((o) => !o)}>
+          <Button size="sm" variant="outline" onClick={() => setBlankOpen((o) => !o)}>
             Suggest blank
           </Button>
         )}
@@ -238,17 +238,11 @@ function BoxSection({
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" onClick={useBlank}>
+                <Button size="sm" onClick={useBlank}>
                   Order sheets to this size
                 </Button>
                 {first && first.sheetW > 0 && first.sheetL > 0 && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={fitBlank}
-                    disabled={outs < 1}
-                  >
+                  <Button size="sm" variant="outline" onClick={fitBlank} disabled={outs < 1}>
                     {outs >= 1
                       ? `Cut from the ${inchesText(first.sheetW)} × ${inchesText(first.sheetL)} sheet: ${outs} out`
                       : `Doesn't fit the ${inchesText(first.sheetW)} × ${inchesText(first.sheetL)} sheet`}
@@ -333,7 +327,7 @@ function DieSection({
             The sheet size and outs are typed on the board line.
           </span>
           {!readOnly && (
-            <Button type="button" size="sm" variant="outline" onClick={fromTyped}>
+            <Button size="sm" variant="outline" onClick={fromTyped}>
               Work them out from the die
             </Button>
           )}
@@ -362,7 +356,6 @@ function DieSection({
           />
           {line?.stock && !readOnly && (
             <Button
-              type="button"
               size="sm"
               variant="outline"
               onClick={() =>
@@ -456,7 +449,6 @@ function BoardSection({
         {BOARD_ADDS.map(([desc, label], k) => (
           <Button
             key={label}
-            type="button"
             size="sm"
             variant={k === 0 ? "outline" : "ghost"}
             onClick={() => setLines([...inputs.board, newCustomBoardLine(desc)])}
@@ -527,7 +519,7 @@ function BoardLineRow({
               </b>
               <span>{outText(die)}</span>
               {!readOnly && (
-                <Button type="button" size="sm" variant="ghost" onClick={() => onTyped({})}>
+                <Button size="sm" variant="ghost" onClick={() => onTyped({})}>
                   Type them instead
                 </Button>
               )}
@@ -578,7 +570,7 @@ function BoardLineRow({
         />
         {/* Hex has its own chooser, beside its thickness. */}
         {line.board && !isHexBoard(line.board) && !readOnly && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setChoosing(true)}>
+          <Button variant="outline" size="sm" onClick={() => setChoosing(true)}>
             Choose from stock…
           </Button>
         )}
@@ -713,13 +705,7 @@ function OpsSection({
           </QuoteHint>
           <ChipRow>
             {readyMadeRoutings(R).map((s) => (
-              <Button
-                key={s.label}
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => add(s.ops)}
-              >
+              <Button key={s.label} size="sm" variant="outline" onClick={() => add(s.ops)}>
                 {s.label}
               </Button>
             ))}
@@ -746,12 +732,11 @@ function OpsSection({
         {CUSTOM_QUICK_OPS.map(([k, label]) => ({ label, ops: readyMadeSteps(R, k, label) }))
           .filter(({ ops }) => ops.length > 0)
           .map(({ label, ops }) => (
-            <Button key={label} type="button" size="sm" variant="ghost" onClick={() => add(ops)}>
+            <Button key={label} size="sm" variant="ghost" onClick={() => add(ops)}>
               + {label}
             </Button>
           ))}
         <Button
-          type="button"
           size="sm"
           variant="outline"
           onClick={() =>
@@ -1043,13 +1028,13 @@ function ToolingSection({
         </LineItem>
       ))}
       <ChipRow>
-        <Button type="button" size="sm" variant="ghost" onClick={() => add("Cutting die")}>
+        <Button size="sm" variant="ghost" onClick={() => add("Cutting die")}>
           + Cutting die
         </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={() => add("Print plates")}>
+        <Button size="sm" variant="ghost" onClick={() => add("Print plates")}>
           + Print plates
         </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => add("")}>
+        <Button size="sm" variant="outline" onClick={() => add("")}>
           + Other tooling
         </Button>
       </ChipRow>
@@ -1263,7 +1248,6 @@ export function CustomRates({ value, onChange }: RatesEditorProps) {
             onChange={(k) => setNewKey(k.toLowerCase())}
           />
           <Button
-            type="button"
             size="sm"
             variant="outline"
             disabled={!keyOk}

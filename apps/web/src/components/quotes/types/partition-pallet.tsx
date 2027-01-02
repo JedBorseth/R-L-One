@@ -89,7 +89,6 @@ export function PartitionShipping({
             hint={
               typed ? (
                 <Button
-                  type="button"
                   variant="link"
                   size="xs"
                   className="h-auto p-0 text-[11px]"

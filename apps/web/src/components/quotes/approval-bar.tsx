@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { cellWithNote, condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { formatBreakTotalIn } from "@/components/quotes/break-total";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -534,8 +535,7 @@ function SubmitForm({
         </p>
       )}
       <GoesTo />
-      <div className="grid gap-2">
-        <Label htmlFor={noteId}>Note to the approver</Label>
+      <Labelled id={noteId} label="Note to the approver">
         <Textarea
           id={noteId}
           rows={3}
@@ -543,7 +543,7 @@ function SubmitForm({
           onChange={(e) => setNote(e.target.value)}
           placeholder="Target price, competitor, rush, anything unusual…"
         />
-      </div>
+      </Labelled>
       <DialogButtons
         onCancel={onClose}
         locked={pending}
@@ -737,12 +737,16 @@ export function TakeBackDialog({
           told.
         </DialogHead>
         <form className="grid gap-4" onSubmit={submits(go)}>
-          <div className="grid gap-2">
-            <Label htmlFor={noteId}>
-              Why <span className="text-muted-foreground font-normal">(optional)</span>
-            </Label>
+          <Labelled
+            id={noteId}
+            label={
+              <>
+                Why <span className="text-muted-foreground font-normal">(optional)</span>
+              </>
+            }
+          >
             <Textarea id={noteId} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-          </div>
+          </Labelled>
           <DialogButtons
             onCancel={() => onOpenChange(false)}
             save={pending ? "Saving…" : "Take back approval"}
@@ -917,10 +921,10 @@ function ApproverPanel({
           <NotesEditor value={quote.notesDoc} onChange={() => {}} readOnly />
         </div>
       </details>
-      <div className="grid gap-2">
-        <Label htmlFor={commentId}>
-          Comment {submitted ? "(needed to send back or reject)" : "(optional)"}
-        </Label>
+      <Labelled
+        id={commentId}
+        label={<>Comment {submitted ? "(needed to send back or reject)" : "(optional)"}</>}
+      >
         <Textarea
           id={commentId}
           rows={2}
@@ -937,7 +941,7 @@ function ApproverPanel({
             Write what needs to change, or why it's rejected.
           </p>
         )}
-      </div>
+      </Labelled>
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => void act("approved")} disabled={pending !== null}>
           <CheckIcon />

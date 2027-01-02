@@ -11,12 +11,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { setStaffPreferencesMutation, staffKey, staffPreferencesAtom } from "@/rpc/access";
 import { keys, RlOneClient } from "@/rpc-client";
@@ -89,8 +89,7 @@ function CodeChoice({
   const codes = AsyncResult.getOrElse(useAtomValue(atom), () => []);
   const known = codes.some((c) => c.code === value);
   return (
-    <div className="grid gap-2">
-      <Label htmlFor={id}>{label}</Label>
+    <Labelled id={id} label={label}>
       <Choice
         value={value === "" ? NONE : value}
         onChange={(v) => onChange(v === NONE ? "" : v)}
@@ -105,7 +104,7 @@ function CodeChoice({
         className="w-full"
       />
       {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
-    </div>
+    </Labelled>
   );
 }
 
@@ -182,8 +181,7 @@ function PreferencesForm({
           onChange={setRep}
           hint="Sales orders and the Sales dashboard open on the orders of customers with this rep, who are “My customers” on the other lists."
         />
-        <div className="grid gap-2">
-          <Label htmlFor="pref-page-size">Rows to load at a time</Label>
+        <Labelled id="pref-page-size" label="Rows to load at a time">
           <Choice
             value={pageSize === null ? NONE : String(pageSize)}
             onChange={(v) => setPageSize(v === NONE ? null : (Number(v) as ListPageSize))}
@@ -198,7 +196,7 @@ function PreferencesForm({
             How many rows a list shows at first, and adds each time they scroll near its end. The
             longest lists (orders, customers, items) always load 100.
           </p>
-        </div>
+        </Labelled>
       </div>
       <div className="flex items-start gap-3">
         <Checkbox
@@ -251,24 +249,22 @@ function PreferencesForm({
         </div>
         {restricted && (
           <div className="grid grid-cols-2 gap-4 sm:w-72">
-            <div className="grid gap-2">
-              <Label htmlFor="pref-from">From</Label>
+            <Labelled id="pref-from" label="From">
               <Input
                 id="pref-from"
                 type="time"
                 value={from}
                 onChange={(e) => setFrom(e.target.value)}
               />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="pref-until">Until</Label>
+            </Labelled>
+            <Labelled id="pref-until" label="Until">
               <Input
                 id="pref-until"
                 type="time"
                 value={until}
                 onChange={(e) => setUntil(e.target.value)}
               />
-            </div>
+            </Labelled>
           </div>
         )}
       </fieldset>

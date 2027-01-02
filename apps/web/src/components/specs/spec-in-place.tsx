@@ -4,9 +4,9 @@ import * as Exit from "effect/Exit";
 import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { markSpecCheckedMutation, specsKey } from "@/rpc/specs";
@@ -87,8 +87,7 @@ export function InPlaceNotice({
         <p className="mt-0.5">{changeReaches(spec, changes)}</p>
       </div>
       <div className="flex items-end gap-2">
-        <div className="grid min-w-0 flex-1 gap-1.5">
-          <Label htmlFor="change-reason">Reason</Label>
+        <Labelled tight id="change-reason" label="Reason" className="min-w-0 flex-1">
           <Input
             id="change-reason"
             className="bg-background text-foreground"
@@ -97,14 +96,9 @@ export function InPlaceNotice({
             onChange={(e) => onReason(e.target.value)}
             placeholder="Customer asked for a deeper box"
           />
-        </div>
+        </Labelled>
         {onNewVersion && (
-          <Button
-            type="button"
-            variant="outline"
-            className="text-foreground"
-            onClick={onNewVersion}
-          >
+          <Button variant="outline" className="text-foreground" onClick={onNewVersion}>
             Save as a new version
           </Button>
         )}
@@ -164,7 +158,6 @@ export function OutdatedNotice({
         </p>
         {canEdit && (
           <Button
-            type="button"
             variant="outline"
             size="sm"
             className="text-foreground mt-2"

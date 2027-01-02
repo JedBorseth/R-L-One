@@ -8,6 +8,7 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { DataTable } from "@/components/data-table";
 import { submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
@@ -345,17 +346,15 @@ function BatchForm({ search }: { readonly search: PrintSearch }) {
         }),
       )}
     >
-      <div className="grid gap-1.5 sm:col-span-2">
-        <Label htmlFor={`${id}-supplier`}>Supplier</Label>
+      <Labelled tight id={`${id}-supplier`} label="Supplier" className="sm:col-span-2">
         <SupplierSelect
           id={`${id}-supplier`}
           value={supplier}
           onChange={setSupplier}
           anyLabel="Every supplier"
         />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-from`}>Ordered from</Label>
+      </Labelled>
+      <Labelled tight id={`${id}-from`} label="Ordered from">
         <Input
           id={`${id}-from`}
           type="date"
@@ -363,9 +362,8 @@ function BatchForm({ search }: { readonly search: PrintSearch }) {
           value={from}
           onChange={(e) => setFrom(e.target.value)}
         />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-to`}>Ordered to</Label>
+      </Labelled>
+      <Labelled tight id={`${id}-to`} label="Ordered to">
         <Input
           id={`${id}-to`}
           type="date"
@@ -373,7 +371,7 @@ function BatchForm({ search }: { readonly search: PrintSearch }) {
           value={to}
           onChange={(e) => setTo(e.target.value)}
         />
-      </div>
+      </Labelled>
       <div className="flex items-center gap-2 sm:col-span-3">
         <Checkbox
           id={`${id}-all`}

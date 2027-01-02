@@ -10,12 +10,12 @@ import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { NONE } from "@/components/estimating/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
@@ -152,8 +152,7 @@ function NewSpecForm({
         The item starts pending. Add its board, route and prices on the item page, then approve it.
       </DialogHead>
       {!fixedCustomer && (
-        <Field>
-          <FieldLabel htmlFor="new-spec-customer">Customer</FieldLabel>
+        <FieldBox id="new-spec-customer" label="Customer">
           <CustomerPicker
             id="new-spec-customer"
             value={customerCode}
@@ -162,7 +161,7 @@ function NewSpecForm({
             customersOnly
             placeholder="Choose a customer"
           />
-        </Field>
+        </FieldBox>
       )}
       <InputField
         id="new-spec-description"
@@ -180,8 +179,11 @@ function NewSpecForm({
         placeholder="e.g. BOX32"
         onValue={setCustomerRef}
       />
-      <Field>
-        <FieldLabel htmlFor="new-spec-style">Style and flute</FieldLabel>
+      <FieldBox
+        id="new-spec-style"
+        label="Style and flute"
+        hint="A style brings its standard route."
+      >
         <Choice
           value={styleId}
           onChange={setStyleId}
@@ -203,8 +205,7 @@ function NewSpecForm({
           id="new-spec-style"
           className="w-full"
         />
-        <FieldDescription>A style brings its standard route.</FieldDescription>
-      </Field>
+      </FieldBox>
       <div className="grid grid-cols-3 gap-3">
         {(["length", "width", "depth"] as const).map((dim) => (
           <Field key={dim}>

@@ -444,7 +444,6 @@ function SupplierLadder({
         {inUse && <Badge variant="outline">In use</Badge>}
         {!readOnly && !inUse && (
           <Button
-            type="button"
             size="xs"
             variant="outline"
             className="ml-auto"
@@ -630,7 +629,6 @@ function UpgradesBySupplier({
                     ) : (
                       !readOnly && (
                         <Button
-                          type="button"
                           size="xs"
                           variant="outline"
                           aria-label={`Add ${row.label}`}

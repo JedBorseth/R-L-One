@@ -5,10 +5,10 @@ import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -92,8 +92,7 @@ function WonForm({
         Fill in what they told you: the order starts from it. Leave out what you don't know.
       </p>
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="grid content-start gap-2">
-          <Label htmlFor={ids.quantity}>Quantity</Label>
+        <Labelled id={ids.quantity} label="Quantity" className="content-start">
           <Input
             id={ids.quantity}
             inputMode="numeric"
@@ -103,31 +102,33 @@ function WonForm({
             onChange={(e) => setQuantity(e.target.value)}
           />
           {badQuantity && <p className="text-destructive text-xs">{quantityProblem(quantity)}.</p>}
-        </div>
-        <div className="grid content-start gap-2">
-          <Label htmlFor={ids.po}>Their PO</Label>
+        </Labelled>
+        <Labelled id={ids.po} label="Their PO" className="content-start">
           <Input
             id={ids.po}
             autoComplete="off"
             value={customerPo}
             onChange={(e) => setCustomerPo(e.target.value)}
           />
-        </div>
-        <div className="grid content-start gap-2">
-          <Label htmlFor={ids.wanted}>Wanted by</Label>
+        </Labelled>
+        <Labelled id={ids.wanted} label="Wanted by" className="content-start">
           <Input
             id={ids.wanted}
             type="date"
             value={wantedBy}
             onChange={(e) => setWantedBy(e.target.value)}
           />
-        </div>
+        </Labelled>
       </div>
-      <div className="grid gap-2">
-        <Label htmlFor={ids.note}>
-          What they said yes to{" "}
-          <span className="text-muted-foreground font-normal">(optional)</span>
-        </Label>
+      <Labelled
+        id={ids.note}
+        label={
+          <>
+            What they said yes to{" "}
+            <span className="text-muted-foreground font-normal">(optional)</span>
+          </>
+        }
+      >
         <Textarea
           id={ids.note}
           rows={3}
@@ -135,7 +136,7 @@ function WonForm({
           onChange={(e) => setNote(e.target.value)}
           placeholder="Anything else whoever makes the order should know…"
         />
-      </div>
+      </Labelled>
       <DialogButtons
         onCancel={onCancel}
         locked={pending}

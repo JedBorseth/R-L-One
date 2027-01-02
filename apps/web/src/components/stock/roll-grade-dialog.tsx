@@ -6,6 +6,7 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -42,11 +43,10 @@ function Field({
   readonly children: ReactNode;
 }) {
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+    <Labelled tight id={id} label={label}>
       {children}
       {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
-    </div>
+    </Labelled>
   );
 }
 
@@ -276,7 +276,6 @@ function RollGradeForm({
               </p>
             </div>
             <Button
-              type="button"
               variant="outline"
               size="sm"
               onClick={() =>
@@ -333,7 +332,6 @@ function RollGradeForm({
                     ))}
                     <td className="py-1 text-right">
                       <Button
-                        type="button"
                         variant="ghost"
                         size="icon"
                         aria-label={`Remove width ${i + 1}`}
@@ -353,7 +351,6 @@ function RollGradeForm({
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         {grade && (
           <Button
-            type="button"
             variant={confirmRemove ? "destructive" : "ghost"}
             className="mr-auto"
             disabled={busy}
@@ -362,7 +359,7 @@ function RollGradeForm({
             {confirmRemove ? "Click again to remove" : "Remove grade"}
           </Button>
         )}
-        <Button type="button" variant="ghost" onClick={onDone}>
+        <Button variant="ghost" onClick={onDone}>
           Cancel
         </Button>
         <Button type="submit" disabled={busy}>

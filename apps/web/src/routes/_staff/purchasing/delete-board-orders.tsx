@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { CustomerLink, JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { SupplierCell } from "@/components/purchasing/cells";
@@ -16,7 +17,6 @@ import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -142,23 +142,20 @@ function RangeForm({ search }: { readonly search: ReturnType<typeof deleteSearch
         });
       }}
     >
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-from`}>Customer from</Label>
+      <Labelled tight id={`${id}-from`} label="Customer from">
         <Input id={`${id}-from`} value={from} onChange={(e) => setFrom(e.target.value)} />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-to`}>Customer to</Label>
+      </Labelled>
+      <Labelled tight id={`${id}-to`} label="Customer to">
         <Input id={`${id}-to`} value={to} onChange={(e) => setTo(e.target.value)} />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-before`}>Ordered before</Label>
+      </Labelled>
+      <Labelled tight id={`${id}-before`} label="Ordered before">
         <Input
           id={`${id}-before`}
           type="date"
           value={before}
           onChange={(e) => setBefore(e.target.value)}
         />
-      </div>
+      </Labelled>
       <div className="flex items-end justify-end">
         <Button type="submit" disabled={!isDate(before)}>
           <SearchIcon />

@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
@@ -219,8 +220,7 @@ function AdjustStockFormBody({
       <div className="grid grid-cols-1 gap-5 px-6 py-5">
         <form.Field name="partId">
           {(field) => (
-            <Field>
-              <FieldLabel htmlFor="adjust-part">Part</FieldLabel>
+            <FieldBox id="adjust-part" label="Part">
               <PartPicker
                 id="adjust-part"
                 parts={rows}
@@ -231,7 +231,7 @@ function AdjustStockFormBody({
                   form.setFieldValue("direction", "add");
                 }}
               />
-            </Field>
+            </FieldBox>
           )}
         </form.Field>
 

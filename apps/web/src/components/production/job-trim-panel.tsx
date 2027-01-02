@@ -7,7 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import {
   type JobTrimBoard,
@@ -18,7 +18,7 @@ import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -240,8 +240,7 @@ function RackTrimBody({
         as waiting for board.
       </DialogHead>
       <div className="grid gap-5 px-6 py-5">
-        <Field>
-          <FieldLabel htmlFor="rack-po">PO on the load tag</FieldLabel>
+        <FieldBox id="rack-po" label="PO on the load tag">
           <Input
             id="rack-po"
             placeholder={pos[0] ? `e.g. ${pos[0]}` : "e.g. 70012"}
@@ -260,7 +259,7 @@ function RackTrimBody({
           <FieldDescription>
             Mark each PO separately if the trim came from more than one.
           </FieldDescription>
-        </Field>
+        </FieldBox>
         <InputField id="rack-note" label="Note (optional)" value={note} onValue={setNote} />
         <Refusal message={error} />
       </div>

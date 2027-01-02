@@ -125,7 +125,7 @@ export function MissingBoard({
       )}
       {canAdd && byEct ? (
         <>
-          <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+          <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
             Add it to the board list
           </Button>
           <AddBoardDialog
@@ -203,7 +203,6 @@ export function BoardPicker({
       <PopoverTrigger asChild>
         <Button
           id={id}
-          type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}
@@ -280,7 +279,6 @@ export function StylePicker({
       <PopoverTrigger asChild>
         <Button
           id={id}
-          type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}

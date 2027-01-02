@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { CustomerPicker } from "@/components/quotes/quote-header";
@@ -51,11 +52,10 @@ function Field({
   readonly children: ReactNode;
 }) {
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+    <Labelled tight id={id} label={label}>
       {children}
       {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
-    </div>
+    </Labelled>
   );
 }
 

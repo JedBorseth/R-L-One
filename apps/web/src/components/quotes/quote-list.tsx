@@ -788,7 +788,6 @@ function Narrow({
   if (!onChange) return null;
   return (
     <Button
-      type="button"
       variant="outline"
       size="sm"
       aria-pressed={on}

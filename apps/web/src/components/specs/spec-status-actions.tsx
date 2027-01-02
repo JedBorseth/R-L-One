@@ -18,7 +18,7 @@ import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { NONE } from "@/components/estimating/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -29,7 +29,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -416,8 +415,7 @@ function DeadForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
       <DialogHead title={<>Mark item {itemNumber(spec.specNo, spec.versionNo)} dead?</>}>
         A dead item cannot be ordered. It can be revived as pending later.
       </DialogHead>
-      <Field>
-        <FieldLabel htmlFor="lost-reason">Lost reason</FieldLabel>
+      <FieldBox id="lost-reason" label="Lost reason">
         <Choice
           value={reason}
           onChange={setReason}
@@ -428,7 +426,7 @@ function DeadForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
           id="lost-reason"
           className="w-full"
         />
-      </Field>
+      </FieldBox>
       <Refusal message={error} />
       <DialogButtons
         quiet

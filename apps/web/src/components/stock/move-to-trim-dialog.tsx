@@ -6,10 +6,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -222,8 +222,7 @@ function MoveToTrimBody({
       <div className="grid gap-5 px-6 py-5">
         {from.kind === "stock" && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field className="sm:col-span-2">
-              <FieldLabel htmlFor="trim-from-board">Stock board</FieldLabel>
+            <FieldBox id="trim-from-board" label="Stock board" className="sm:col-span-2">
               <PartPicker
                 id="trim-from-board"
                 parts={boardOptions}
@@ -233,9 +232,8 @@ function MoveToTrimBody({
                 searchPlaceholder="Search size or grade, e.g. 48 x 96…"
                 emptyText="No free stock board matches."
               />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="trim-from-lot">From PO</FieldLabel>
+            </FieldBox>
+            <FieldBox id="trim-from-lot" label="From PO">
               <Choice
                 value={fromLot}
                 onChange={setFromLot}
@@ -254,7 +252,7 @@ function MoveToTrimBody({
                 id="trim-from-lot"
                 className="w-full"
               />
-            </Field>
+            </FieldBox>
             <InputField
               id="trim-from-qty"
               label="Sheets taken"
@@ -292,8 +290,7 @@ function MoveToTrimBody({
             value={quantity}
             onValue={setQuantity}
           />
-          <Field>
-            <FieldLabel htmlFor="trim-po">Original PO</FieldLabel>
+          <FieldBox id="trim-po" label="Original PO">
             {jobPos.length > 1 ? (
               <Select value={poRef} onValueChange={setPoRef}>
                 <SelectTrigger id="trim-po" className="w-full">
@@ -322,7 +319,7 @@ function MoveToTrimBody({
                 onChange={(e) => setPoRef(e.target.value)}
               />
             )}
-          </Field>
+          </FieldBox>
         </div>
         <CutOffWarning below={below} anyway={anyway} onAnyway={setAnyway} />
         {from.kind === "job" && (
@@ -336,10 +333,10 @@ function MoveToTrimBody({
             onValue={setFromQuantity}
           />
         )}
-        <Field>
-          <FieldLabel htmlFor="trim-reason">
-            {from.kind === "stock" ? "Reason (written off)" : "Note (optional)"}
-          </FieldLabel>
+        <FieldBox
+          id="trim-reason"
+          label={from.kind === "stock" ? "Reason (written off)" : "Note (optional)"}
+        >
           <Textarea
             id="trim-reason"
             rows={2}
@@ -347,7 +344,7 @@ function MoveToTrimBody({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />
-        </Field>
+        </FieldBox>
         <Refusal message={error} />
       </div>
       <DialogButtons framed onCancel={onDone} save="Move to trim" disabled={saving} />

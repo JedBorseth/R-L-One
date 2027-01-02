@@ -257,10 +257,10 @@ function DayForm({
                 {now.plannedOn ? formatDate(now.plannedOn) : "with no day"}.
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" variant="outline" onClick={() => onRebase(now)}>
+                <Button size="sm" variant="outline" onClick={() => onRebase(now)}>
                   Keep what I picked
                 </Button>
-                <Button type="button" size="sm" variant="outline" onClick={onCancel}>
+                <Button size="sm" variant="outline" onClick={onCancel}>
                   Leave it there
                 </Button>
               </div>

@@ -162,7 +162,7 @@ export function DieProcessesFields({
         </QuoteHint>
       )}
       {list.length < MAX_DIE_PROCESSES && (
-        <Button type="button" size="xs" variant="outline" onClick={add}>
+        <Button size="xs" variant="outline" onClick={add}>
           <PlusIcon />
           Another process for larger quantities
         </Button>

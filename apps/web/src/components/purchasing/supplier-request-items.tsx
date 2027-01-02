@@ -9,6 +9,7 @@ import { parseInches } from "@rl-one/domain/quoting";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useId } from "react";
 import { Choice } from "@/components/choice";
+import { Labelled } from "@/components/field-box";
 import { GradePicker } from "@/components/stock/grade-picker";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -198,7 +199,6 @@ export function RequestItemsEditor({
             {items.length > 1 && (
               <div className="-mt-2 flex justify-end">
                 <Button
-                  type="button"
                   variant="ghost"
                   size="sm"
                   aria-label={`Remove item ${index + 1}`}
@@ -229,16 +229,19 @@ export function RequestItemsEditor({
             </div>
             {item.isBoard && (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_7rem_7rem]">
-                <div className="col-span-2 grid min-w-0 gap-1.5 sm:col-span-1">
-                  <Label htmlFor={`${field}-grade`}>Grade</Label>
+                <Labelled
+                  tight
+                  id={`${field}-grade`}
+                  label="Grade"
+                  className="col-span-2 min-w-0 sm:col-span-1"
+                >
                   <GradePicker
                     id={`${field}-grade`}
                     value={item.materialId}
                     onChange={(materialId) => set(item.key, { materialId })}
                   />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor={`${field}-width`}>Width (in)</Label>
+                </Labelled>
+                <Labelled tight id={`${field}-width`} label="Width (in)">
                   <Input
                     reads="text"
                     id={`${field}-width`}
@@ -247,9 +250,8 @@ export function RequestItemsEditor({
                     value={item.width}
                     onChange={(e) => set(item.key, { width: e.target.value })}
                   />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor={`${field}-length`}>Length (in)</Label>
+                </Labelled>
+                <Labelled tight id={`${field}-length`} label="Length (in)">
                   <Input
                     reads="text"
                     id={`${field}-length`}
@@ -258,23 +260,21 @@ export function RequestItemsEditor({
                     value={item.length}
                     onChange={(e) => set(item.key, { length: e.target.value })}
                   />
-                </div>
+                </Labelled>
               </div>
             )}
             <div className={item.isBoard ? "grid gap-3" : "grid gap-3 sm:grid-cols-[10rem_1fr]"}>
               {!item.isBoard && (
-                <div className="grid gap-1.5">
-                  <Label htmlFor={`${field}-spec`}>Item number</Label>
+                <Labelled tight id={`${field}-spec`} label="Item number">
                   <Input
                     id={`${field}-spec`}
                     placeholder="Optional"
                     value={item.specNo}
                     onChange={(e) => set(item.key, { specNo: e.target.value })}
                   />
-                </div>
+                </Labelled>
               )}
-              <div className="grid gap-1.5">
-                <Label htmlFor={`${field}-description`}>Description</Label>
+              <Labelled tight id={`${field}-description`} label="Description">
                 <Input
                   id={`${field}-description`}
                   placeholder={
@@ -285,27 +285,31 @@ export function RequestItemsEditor({
                   value={item.description}
                   onChange={(e) => set(item.key, { description: e.target.value })}
                 />
-              </div>
+              </Labelled>
             </div>
             <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
-              <div className="grid gap-1.5">
-                <Label htmlFor={`${field}-quantities`}>
-                  Quantities
-                  {item.isBoard
-                    ? " (sheets)"
-                    : item.unitCode !== "EAC"
-                      ? ` (${unitCount(item.unitCode)})`
-                      : ""}
-                </Label>
+              <Labelled
+                tight
+                id={`${field}-quantities`}
+                label={
+                  <>
+                    Quantities
+                    {item.isBoard
+                      ? " (sheets)"
+                      : item.unitCode !== "EAC"
+                        ? ` (${unitCount(item.unitCode)})`
+                        : ""}
+                  </>
+                }
+              >
                 <Input
                   id={`${field}-quantities`}
                   placeholder="1000, 5000, 10000"
                   value={item.quantities}
                   onChange={(e) => set(item.key, { quantities: e.target.value })}
                 />
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor={`${field}-per`}>Price per</Label>
+              </Labelled>
+              <Labelled tight id={`${field}-per`} label="Price per">
                 <Choice
                   value={item.priceUnitCode}
                   onChange={(priceUnitCode) =>
@@ -318,19 +322,14 @@ export function RequestItemsEditor({
                   id={`${field}-per`}
                   className="w-full"
                 />
-              </div>
+              </Labelled>
             </div>
           </fieldset>
         );
       })}
       {items.length < MAX_SUPPLIER_REQUEST_ITEMS && (
         <div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onChange([...items, blankItem()])}
-          >
+          <Button variant="outline" size="sm" onClick={() => onChange([...items, blankItem()])}>
             <PlusIcon />
             Add item
           </Button>

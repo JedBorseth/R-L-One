@@ -41,7 +41,7 @@ import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { OrderJobSheetPanel } from "@/components/orders/line-jobs";
@@ -86,7 +86,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -1048,18 +1047,23 @@ function NoteDialog({
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-        <Field className="gap-1.5">
-          <FieldLabel htmlFor={`${id}-note`}>
-            {noteLabel}
-            {required ? "" : " (optional)"}
-          </FieldLabel>
+        <FieldBox
+          id={`${id}-note`}
+          label={
+            <>
+              {noteLabel}
+              {required ? "" : " (optional)"}
+            </>
+          }
+          className="gap-1.5"
+        >
           <Textarea
             id={`${id}-note`}
             value={note}
             maxLength={1000}
             onChange={(e) => setNote(e.target.value)}
           />
-        </Field>
+        </FieldBox>
         <Refusal message={error} />
         <DialogButtons
           onCancel={() => close(false)}
@@ -1488,8 +1492,7 @@ function DecideForm({
             />
           )}
           <ChosenStockSheet use={stockUse} />
-          <Field className="max-w-40 gap-1.5">
-            <FieldLabel htmlFor={`${id}-stock-sheets`}>Sheets to use</FieldLabel>
+          <FieldBox id={`${id}-stock-sheets`} label="Sheets to use" className="max-w-40 gap-1.5">
             <Input
               id={`${id}-stock-sheets`}
               type="number"
@@ -1502,7 +1505,7 @@ function DecideForm({
                 setStockSheets(e.target.value === "" ? undefined : e.target.valueAsNumber)
               }
             />
-          </Field>
+          </FieldBox>
           <StockShortfall
             sheets={stockSheets}
             up={stockUp}
@@ -1514,8 +1517,7 @@ function DecideForm({
       ) : (
         <div className="grid gap-3">
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1.6fr)_7rem_8rem_10rem]">
-            <Field className="gap-1.5">
-              <FieldLabel htmlFor={`${id}-supplier`}>Supplier</FieldLabel>
+            <FieldBox id={`${id}-supplier`} label="Supplier" className="gap-1.5">
               <Choice
                 value={supplierCode}
                 onChange={(code) => {
@@ -1534,9 +1536,8 @@ function DecideForm({
                 className="w-full"
                 aria-label="Supplier"
               />
-            </Field>
-            <Field className="gap-1.5">
-              <FieldLabel htmlFor={`${id}-order-sheets`}>Sheets</FieldLabel>
+            </FieldBox>
+            <FieldBox id={`${id}-order-sheets`} label="Sheets" className="gap-1.5">
               <Input
                 id={`${id}-order-sheets`}
                 type="number"
@@ -1549,12 +1550,13 @@ function DecideForm({
                   setOrderSheets(e.target.value === "" ? undefined : e.target.valueAsNumber)
                 }
               />
-            </Field>
+            </FieldBox>
             {seeCosts && (
-              <Field className="gap-1.5">
-                <FieldLabel htmlFor={`${id}-price`}>
-                  {moneyUnit(option?.currencyCode)} / MSF
-                </FieldLabel>
+              <FieldBox
+                id={`${id}-price`}
+                label={<>{moneyUnit(option?.currencyCode)} / MSF</>}
+                className="gap-1.5"
+              >
                 <PriceInput
                   twin={cadTwin(option ?? HOME_PRICE_CURRENCY)}
                   id={`${id}-price`}
@@ -1573,7 +1575,7 @@ function DecideForm({
                     setPrice(e.target.value === "" ? undefined : e.target.valueAsNumber)
                   }
                 />
-              </Field>
+              </FieldBox>
             )}
             <InputField
               id={`${id}-due`}
@@ -1643,15 +1645,14 @@ function DecideForm({
         />
       )}
 
-      <Field className="gap-1.5">
-        <FieldLabel htmlFor={`${id}-note`}>Note for the office (optional)</FieldLabel>
+      <FieldBox id={`${id}-note`} label="Note for the office (optional)" className="gap-1.5">
         <Textarea
           id={`${id}-note`}
           value={note}
           maxLength={1000}
           onChange={(e) => setNote(e.target.value)}
         />
-      </Field>
+      </FieldBox>
       <Refusal message={error} />
       <DialogButtons
         className="bg-background sticky bottom-0 z-10 border-t py-3"

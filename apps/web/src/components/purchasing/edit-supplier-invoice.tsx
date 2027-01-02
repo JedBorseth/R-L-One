@@ -6,7 +6,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
 import {
   TaxFields,
@@ -17,7 +17,6 @@ import {
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
@@ -153,8 +152,7 @@ function EditForm({
           value={internalRef}
           onValue={setInternalRef}
         />
-        <Field>
-          <FieldLabel htmlFor={`${id}-date`}>Invoice date</FieldLabel>
+        <FieldBox id={`${id}-date`} label="Invoice date">
           <Input
             id={`${id}-date`}
             type="date"
@@ -163,7 +161,7 @@ function EditForm({
           />
           <ClosedDateNote date={invoiceDate} supplier />
           <NoPeriodNote dates={[invoiceDate]} />
-        </Field>
+        </FieldBox>
         <InputField
           id={`${id}-due`}
           label="Due date"
@@ -172,15 +170,14 @@ function EditForm({
           onValue={setDueDate}
         />
       </div>
-      <Field>
-        <FieldLabel htmlFor={`${id}-notes`}>Notes</FieldLabel>
+      <FieldBox id={`${id}-notes`} label="Notes">
         <Textarea
           id={`${id}-notes`}
           rows={2}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
         />
-      </Field>
+      </FieldBox>
       <div className="grid gap-2">
         <p className="text-sm font-medium">Tax</p>
         <TaxFields rows={taxes} onChange={setTaxes} base={net} currency={invoice} />

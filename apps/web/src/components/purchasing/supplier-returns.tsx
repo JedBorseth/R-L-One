@@ -10,7 +10,7 @@ import { RowRecordButtons } from "@/components/app/record-sheet";
 import { useCommentCounts } from "@/components/comments/comments-button";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
@@ -19,7 +19,6 @@ import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -154,8 +153,7 @@ export function ReturnToSupplierDialog({
               value={quantity}
               onValue={setQuantity}
             />
-            <Field>
-              <FieldLabel htmlFor={`${id}-on`}>Returned on</FieldLabel>
+            <FieldBox id={`${id}-on`} label="Returned on">
               <Input
                 id={`${id}-on`}
                 type="date"
@@ -163,10 +161,9 @@ export function ReturnToSupplierDialog({
                 onChange={(e) => setReturnedOn(e.target.value)}
               />
               <ClosedDateNote date={returnedOn} />
-            </Field>
+            </FieldBox>
           </div>
-          <Field>
-            <FieldLabel htmlFor={`${id}-reason`}>Reason</FieldLabel>
+          <FieldBox id={`${id}-reason`} label="Reason">
             <Textarea
               id={`${id}-reason`}
               rows={2}
@@ -174,7 +171,7 @@ export function ReturnToSupplierDialog({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />
-          </Field>
+          </FieldBox>
           <div className="flex items-start gap-2 text-sm">
             <Checkbox
               id={`${id}-retain`}

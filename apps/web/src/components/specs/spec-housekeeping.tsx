@@ -29,12 +29,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -204,8 +204,7 @@ function CopyForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
         The copy gets a new item number and starts pending, with this version's design, route, price
         breaks and charges. Customer prices, stock and orders stay with this item.
       </DialogHead>
-      <div className="grid gap-2">
-        <Label htmlFor="copy-spec-customer">Customer</Label>
+      <Labelled id="copy-spec-customer" label="Customer">
         <CustomerPicker
           id="copy-spec-customer"
           value={customerCode}
@@ -221,7 +220,7 @@ function CopyForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
             ? "For another customer, what is this customer's is left blank: references, delivery address, contact, print plate, special requirements, notes, and fixed prices and pallet quantity. Check the description and job notes for anything else of theirs."
             : "Same customer: a variant of this design under a new number."}
         </p>
-      </div>
+      </Labelled>
       <Refusal message={error} />
       <DialogButtons
         onCancel={onDone}
@@ -271,8 +270,7 @@ function MoveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
         {spec.customerName}'s prices for it stop being used, and the delivery address and contact
         are cleared. An item with open orders, open jobs or stock can't be moved.
       </DialogHead>
-      <div className="grid gap-2">
-        <Label htmlFor="move-spec-customer">New customer</Label>
+      <Labelled id="move-spec-customer" label="New customer">
         <CustomerPicker
           id="move-spec-customer"
           value={customerCode}
@@ -284,9 +282,8 @@ function MoveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
             setError(null);
           }}
         />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="move-spec-reason">Reason</Label>
+      </Labelled>
+      <Labelled id="move-spec-reason" label="Reason">
         <Input
           id="move-spec-reason"
           value={reason}
@@ -295,7 +292,7 @@ function MoveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
           autoComplete="off"
           maxLength={200}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} />
       <DialogButtons
         onCancel={onDone}
@@ -363,8 +360,7 @@ function RenumberForm({
         orders, shipments and invoices. Search still finds it by {spec.specNo}, and its history
         keeps the change. Labels and paperwork already printed keep the old number.
       </DialogHead>
-      <div className="grid gap-2">
-        <Label htmlFor="renumber-spec-no">New item number</Label>
+      <Labelled id="renumber-spec-no" label="New item number">
         <Input
           id="renumber-spec-no"
           value={newNo}
@@ -377,9 +373,8 @@ function RenumberForm({
           maxLength={24}
           aria-invalid={error !== null}
         />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="renumber-spec-reason">Reason</Label>
+      </Labelled>
+      <Labelled id="renumber-spec-reason" label="Reason">
         <Input
           id="renumber-spec-reason"
           value={reason}
@@ -388,7 +383,7 @@ function RenumberForm({
           autoComplete="off"
           maxLength={200}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} />
       <DialogButtons
         onCancel={onDone}
@@ -676,8 +671,7 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
         be restored one by one.
       </DialogHead>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid gap-2">
-          <Label htmlFor="archive-since">Not ordered since</Label>
+        <Labelled id="archive-since" label="Not ordered since">
           <Input
             id="archive-since"
             type="date"
@@ -687,9 +681,8 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
               changed();
             }}
           />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="archive-customer">Customer</Label>
+        </Labelled>
+        <Labelled id="archive-customer" label="Customer">
           <CustomerPicker
             id="archive-customer"
             value={customerCode}
@@ -700,7 +693,7 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
               changed();
             }}
           />
-        </div>
+        </Labelled>
       </div>
 
       {preview && (
@@ -866,8 +859,7 @@ function DeleteSpecsForm({ onDone }: { readonly onDone: () => void }) {
         stocked, has a price list, came from a quote, is part of a kit or had a price increase is
         refused: archive it instead. Each deleted item is kept in the deletion log below.
       </DialogHead>
-      <div className="grid gap-2">
-        <Label htmlFor="delete-spec-numbers">Item numbers</Label>
+      <Labelled id="delete-spec-numbers" label="Item numbers">
         <Textarea
           id="delete-spec-numbers"
           rows={3}
@@ -879,7 +871,7 @@ function DeleteSpecsForm({ onDone }: { readonly onDone: () => void }) {
             setError(null);
           }}
         />
-      </div>
+      </Labelled>
       {checks && (
         <div className="max-h-64 overflow-y-auto rounded-md border">
           <Table aria-label="Items to delete">
@@ -913,8 +905,7 @@ function DeleteSpecsForm({ onDone }: { readonly onDone: () => void }) {
         </div>
       )}
       {checks && deletable.length > 0 && (
-        <div className="grid gap-2">
-          <Label htmlFor="delete-spec-reason">Reason</Label>
+        <Labelled id="delete-spec-reason" label="Reason">
           <Input
             id="delete-spec-reason"
             value={reason}
@@ -922,7 +913,7 @@ function DeleteSpecsForm({ onDone }: { readonly onDone: () => void }) {
             placeholder="Kept in the deletion log"
             onChange={(e) => setReason(e.target.value)}
           />
-        </div>
+        </Labelled>
       )}
       <Refusal message={error} />
       <RecentDeletions />

@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { Refusal } from "@/components/refusal";
 import { useSure } from "@/components/sure";
@@ -282,8 +282,7 @@ function AdjustPalletsBody({
               onValue={setAddQty}
             />
             {locations.length > 1 ? (
-              <Field>
-                <FieldLabel htmlFor="add-location">Location</FieldLabel>
+              <FieldBox id="add-location" label="Location">
                 <Choice
                   value={addLocation}
                   onChange={setAddLocation}
@@ -292,7 +291,7 @@ function AdjustPalletsBody({
                   id="add-location"
                   className="w-full"
                 />
-              </Field>
+              </FieldBox>
             ) : (
               <div />
             )}
@@ -313,8 +312,7 @@ function AdjustPalletsBody({
               onValue={setAddJob}
             />
             {palletTypes.length > 0 && (
-              <Field>
-                <FieldLabel htmlFor="add-pallet-type">Pallet type</FieldLabel>
+              <FieldBox id="add-pallet-type" label="Pallet type">
                 <Choice
                   value={addPalletType}
                   onChange={setAddPalletType}
@@ -322,7 +320,7 @@ function AdjustPalletsBody({
                   id="add-pallet-type"
                   className="w-full"
                 />
-              </Field>
+              </FieldBox>
             )}
             {showCosts && (
               <InputField
@@ -337,8 +335,7 @@ function AdjustPalletsBody({
           </div>
         </fieldset>
 
-        <Field>
-          <FieldLabel htmlFor="pallets-date">Date</FieldLabel>
+        <FieldBox id="pallets-date" label="Date">
           <Input
             id="pallets-date"
             type="date"
@@ -349,12 +346,11 @@ function AdjustPalletsBody({
           />
           <ClosedDateNote date={movedOn} />
           <FieldDescription>{STOCK_DATE_HINT}</FieldDescription>
-        </Field>
+        </FieldBox>
 
         <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
           {reasons.length > 0 ? (
-            <Field>
-              <FieldLabel htmlFor="pallets-reason-code">Reason code</FieldLabel>
+            <FieldBox id="pallets-reason-code" label="Reason code">
               <Choice
                 value={reasonCode}
                 onChange={setReasonCode}
@@ -366,10 +362,13 @@ function AdjustPalletsBody({
                 id="pallets-reason-code"
                 className="w-full"
               />
-            </Field>
+            </FieldBox>
           ) : null}
-          <Field className={reasons.length > 0 ? undefined : "sm:col-span-2"}>
-            <FieldLabel htmlFor="pallets-reason">Reason</FieldLabel>
+          <FieldBox
+            id="pallets-reason"
+            label="Reason"
+            className={reasons.length > 0 ? undefined : "sm:col-span-2"}
+          >
             <Textarea
               id="pallets-reason"
               rows={2}
@@ -377,7 +376,7 @@ function AdjustPalletsBody({
               value={reasonText}
               onChange={(e) => setReasonText(e.target.value)}
             />
-          </Field>
+          </FieldBox>
         </div>
 
         {shared && (

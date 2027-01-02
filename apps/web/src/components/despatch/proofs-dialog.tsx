@@ -203,13 +203,7 @@ function ProofsForm({
             e.currentTarget.value = "";
           }}
         />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          onClick={() => input.current?.click()}
-        >
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => input.current?.click()}>
           <FilesIcon />
           Choose files
         </Button>
@@ -250,7 +244,6 @@ function ProofsForm({
                 onChange={(e) => change(f.id, { typed: e.currentTarget.value, error: null })}
               />
               <Button
-                type="button"
                 variant="ghost"
                 size="icon"
                 className="size-8"

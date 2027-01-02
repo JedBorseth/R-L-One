@@ -39,6 +39,7 @@ import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { signOff } from "@/components/email/sign-off";
+import { Labelled } from "@/components/field-box";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
@@ -764,11 +765,17 @@ function ReplyForm({ request }: { readonly request: SupplierRequest }) {
           </legend>
           <div className="grid gap-3 sm:grid-cols-4">
             {breaks.map((b) => (
-              <div key={b.seq} className="grid gap-1.5">
-                <Label htmlFor={`${id}-${b.seq}`}>
-                  Price at {formatNumber(b.quantity)}, {currencySign(currency.currencyCode)}{" "}
-                  {pricedPerWords(b.priceUnitCode)}
-                </Label>
+              <Labelled
+                key={b.seq}
+                tight
+                id={`${id}-${b.seq}`}
+                label={
+                  <>
+                    Price at {formatNumber(b.quantity)}, {currencySign(currency.currencyCode)}{" "}
+                    {pricedPerWords(b.priceUnitCode)}
+                  </>
+                }
+              >
                 <PriceInput
                   twin={cadTwin(currency)}
                   id={`${id}-${b.seq}`}
@@ -776,25 +783,23 @@ function ReplyForm({ request }: { readonly request: SupplierRequest }) {
                   value={prices[b.seq] ?? ""}
                   onChange={(e) => setPrices((p) => ({ ...p, [b.seq]: e.target.value }))}
                 />
-              </div>
+              </Labelled>
             ))}
           </div>
         </fieldset>
       ))}
       <div className="grid gap-3 sm:grid-cols-[10rem_1fr_auto] sm:items-end">
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-on`}>Replied on</Label>
+        <Labelled tight id={`${id}-on`} label="Replied on">
           <Input
             id={`${id}-on`}
             type="date"
             value={repliedOn}
             onChange={(e) => setRepliedOn(e.target.value)}
           />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-note`}>Note</Label>
+        </Labelled>
+        <Labelled tight id={`${id}-note`} label="Note">
           <Input id={`${id}-note`} value={note} onChange={(e) => setNote(e.target.value)} />
-        </div>
+        </Labelled>
         <Button type="submit" disabled={busy}>
           {busy && <Loader2Icon className="animate-spin" />}
           Save reply
@@ -868,8 +873,7 @@ function MarkSentDialog({
           setError(describeExit(exit));
         }}
       >
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-method`}>How</Label>
+        <Labelled tight id={`${id}-method`} label="How">
           <Choice
             value={method}
             onChange={(v) => setMethod(v as PurchaseOrderSendMethod)}
@@ -880,11 +884,10 @@ function MarkSentDialog({
             id={`${id}-method`}
             className="w-full"
           />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-to`}>To</Label>
+        </Labelled>
+        <Labelled tight id={`${id}-to`} label="To">
           <Input id={`${id}-to`} value={sentTo} onChange={(e) => setSentTo(e.target.value)} />
-        </div>
+        </Labelled>
         <Refusal message={error} />
         <DialogButtons onCancel={onClose} save="Mark as sent" busy={busy} />
       </form>
@@ -936,8 +939,7 @@ function AskOthersDialog({
           onClose();
         }}
       >
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-others`}>Suppliers to ask</Label>
+        <Labelled tight id={`${id}-others`} label="Suppliers to ask">
           <SupplierList
             id={`${id}-others`}
             value={codes}
@@ -946,7 +948,7 @@ function AskOthersDialog({
             most={Math.max(MAX_REQUEST_SUPPLIERS - without.length, 0)}
             placeholder={codes.length === 0 ? "Choose a supplier" : "Add another supplier"}
           />
-        </div>
+        </Labelled>
         <Refusal message={error} />
         <DialogButtons
           onCancel={onClose}
@@ -1010,24 +1012,22 @@ function EditDialog({
         }}
       >
         <RequestItemsEditor items={items} onChange={setItems} />
-        <div className="grid gap-1.5 sm:w-40">
-          <Label htmlFor={`${id}-reply`}>Reply by</Label>
+        <Labelled tight id={`${id}-reply`} label="Reply by" className="sm:w-40">
           <Input
             id={`${id}-reply`}
             type="date"
             value={replyBy}
             onChange={(e) => setReplyBy(e.target.value)}
           />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-notes`}>Notes for the supplier</Label>
+        </Labelled>
+        <Labelled tight id={`${id}-notes`} label="Notes for the supplier">
           <Textarea
             id={`${id}-notes`}
             rows={3}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
-        </div>
+        </Labelled>
         {otherDrafts > 0 && (
           <div className="flex items-center gap-2">
             <Checkbox

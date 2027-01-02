@@ -309,7 +309,6 @@ function ChargesForm({
               onChange={(e) => set(row.key, { value: e.target.value })}
             />
             <Button
-              type="button"
               variant="ghost"
               size="icon"
               disabled={row.billed}
@@ -321,12 +320,7 @@ function ChargesForm({
           </div>
         ))}
         <div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setRows((prev) => [...prev, blank()])}
-          >
+          <Button variant="outline" size="sm" onClick={() => setRows((prev) => [...prev, blank()])}>
             <PlusIcon />
             Add charge
           </Button>

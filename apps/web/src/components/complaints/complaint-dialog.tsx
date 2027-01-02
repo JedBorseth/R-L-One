@@ -15,13 +15,12 @@ import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import type { ComplaintAbout } from "@/components/complaints/complaints";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { OrderPicker } from "@/components/orders/number-pickers";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -204,8 +203,7 @@ export function ComplaintDialog({
         </DialogHead>
         <div className="grid gap-4">
           {!about && !complaint && (
-            <Field>
-              <FieldLabel htmlFor={`${id}-customer`}>Customer</FieldLabel>
+            <FieldBox id={`${id}-customer`} label="Customer">
               <CustomerPicker
                 id={`${id}-customer`}
                 value={draft.customerCode}
@@ -219,11 +217,10 @@ export function ComplaintDialog({
                 placeholder="Pick a customer"
                 allowNone={false}
               />
-            </Field>
+            </FieldBox>
           )}
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor={`${id}-reason`}>Reason</FieldLabel>
+            <FieldBox id={`${id}-reason`} label="Reason">
               <Choice
                 value={draft.reasonCode}
                 onChange={(reasonCode) => set({ reasonCode })}
@@ -232,7 +229,7 @@ export function ComplaintDialog({
                 id={`${id}-reason`}
                 aria-label="Reason"
               />
-            </Field>
+            </FieldBox>
             <InputField
               id={`${id}-on`}
               label="Raised on"
@@ -241,8 +238,7 @@ export function ComplaintDialog({
               value={draft.raisedOn}
               onValue={(value) => set({ raisedOn: value })}
             />
-            <Field>
-              <FieldLabel htmlFor={`${id}-order`}>Order or their PO</FieldLabel>
+            <FieldBox id={`${id}-order`} label="Order or their PO">
               <OrderPicker
                 id={`${id}-order`}
                 customerCode={draft.customerCode}
@@ -255,7 +251,7 @@ export function ComplaintDialog({
                   )
                 }
               />
-            </Field>
+            </FieldBox>
             <InputField
               id={`${id}-bol`}
               label="BOL"
@@ -267,8 +263,7 @@ export function ComplaintDialog({
               onValue={(value) => set({ despatchNo: value })}
             />
           </div>
-          <Field>
-            <FieldLabel htmlFor={`${id}-notes`}>Notes</FieldLabel>
+          <FieldBox id={`${id}-notes`} label="Notes">
             <Textarea
               id={`${id}-notes`}
               rows={4}
@@ -277,7 +272,7 @@ export function ComplaintDialog({
               value={draft.notes}
               onChange={(e) => set({ notes: e.target.value })}
             />
-          </Field>
+          </FieldBox>
         </div>
         {shared.notice}
         <Refusal message={error} />
@@ -379,8 +374,7 @@ export function LinkComplaintDialog({
       }}
     >
       <div className="grid grid-cols-2 gap-3">
-        <Field>
-          <FieldLabel htmlFor={`${id}-kind`}>What</FieldLabel>
+        <FieldBox id={`${id}-kind`} label="What">
           <Choice
             value={kind}
             onChange={setKind}
@@ -388,7 +382,7 @@ export function LinkComplaintDialog({
             id={`${id}-kind`}
             aria-label="What"
           />
-        </Field>
+        </FieldBox>
         <InputField
           id={`${id}-no`}
           label="Number"
@@ -438,8 +432,7 @@ export function CloseComplaintDialog({
         return null;
       }}
     >
-      <Field>
-        <FieldLabel htmlFor={id}>What was done about it</FieldLabel>
+      <FieldBox id={id} label="What was done about it">
         <Textarea
           id={id}
           rows={3}
@@ -448,7 +441,7 @@ export function CloseComplaintDialog({
           value={outcome}
           onChange={(e) => setOutcome(e.target.value)}
         />
-      </Field>
+      </FieldBox>
     </SmallDialog>
   );
 }

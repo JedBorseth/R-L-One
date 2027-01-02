@@ -19,12 +19,11 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { PurchaseOrderLink } from "@/components/links";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
@@ -313,7 +312,6 @@ export function StockBoardLineReview({
           {review.options.map((o) => (
             <li key={o.kind} className="flex items-center gap-2 text-xs">
               <Button
-                type="button"
                 variant={o.kind === "next_break" ? "secondary" : "outline"}
                 size="sm"
                 className="h-7"
@@ -531,7 +529,6 @@ function SettingsForm({
               {formatNumber(line.suggestedReorderLevel!)}
             </span>
             <Button
-              type="button"
               variant="outline"
               size="sm"
               onClick={() => {
@@ -583,8 +580,7 @@ function SettingsForm({
             What is usually ordered of this size. Re-ordering it starts from this; blank for none.
           </p>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field>
-              <FieldLabel htmlFor={`${id}-std-sheets`}>Sheets</FieldLabel>
+            <FieldBox id={`${id}-std-sheets`} label="Sheets">
               <Input
                 id={`${id}-std-sheets`}
                 type="number"
@@ -598,9 +594,8 @@ function SettingsForm({
                   setStandardSheets(e.target.value === "" ? undefined : e.target.valueAsNumber)
                 }
               />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-std-msf`}>MSF</FieldLabel>
+            </FieldBox>
+            <FieldBox id={`${id}-std-msf`} label="MSF">
               <MsfInput
                 id={`${id}-std-msf`}
                 sheets={standardSheets}
@@ -609,9 +604,8 @@ function SettingsForm({
                 onSheets={setStandardSheets}
                 label="Standard order MSF"
               />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-std-supplier`}>Supplier</FieldLabel>
+            </FieldBox>
+            <FieldBox id={`${id}-std-supplier`} label="Supplier">
               <Choice
                 value={standardSupplier}
                 onChange={setStandardSupplier}
@@ -625,7 +619,7 @@ function SettingsForm({
                 id={`${id}-std-supplier`}
                 className="w-full"
               />
-            </Field>
+            </FieldBox>
           </div>
           {showMoney && standardSheets !== undefined && standardSheets > 0 && (
             <div className="bg-muted/50 rounded-lg px-3 py-2" data-testid="standard-order-price">

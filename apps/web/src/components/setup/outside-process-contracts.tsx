@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { Labelled } from "@/components/field-box";
 import { SupplierLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
@@ -218,8 +219,7 @@ function ContractForm({
   return (
     <form onSubmit={submit} className="mb-4 grid gap-3">
       <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
-        <div className="grid gap-2 sm:w-48">
-          <Label htmlFor="contract-process">Process</Label>
+        <Labelled id="contract-process" label="Process" className="sm:w-48">
           <Choice
             value={draft.processCode}
             onChange={(processCode) => set({ processCode })}
@@ -231,15 +231,14 @@ function ContractForm({
             id="contract-process"
             className="w-full"
           />
-        </div>
-        <div className="grid gap-2 sm:w-64">
-          <Label htmlFor="contract-supplier">Supplier</Label>
+        </Labelled>
+        <Labelled id="contract-supplier" label="Supplier" className="sm:w-64">
           <SupplierSelect
             id="contract-supplier"
             value={draft.supplierCode}
             onChange={(supplierCode) => set({ supplierCode })}
           />
-        </div>
+        </Labelled>
         <div className={cn("grid gap-2", costIn.currencyCode === "CAD" ? "sm:w-28" : "sm:w-60")}>
           <Label htmlFor="contract-cost">Cost</Label>
           <PriceInput
@@ -250,8 +249,7 @@ function ContractForm({
             onChange={(e) => set({ cost: e.target.value })}
           />
         </div>
-        <div className="grid gap-2 sm:w-40">
-          <Label htmlFor="contract-unit">Per</Label>
+        <Labelled id="contract-unit" label="Per" className="sm:w-40">
           <Choice
             value={draft.unitCode}
             onChange={(unitCode) => set({ unitCode })}
@@ -259,15 +257,14 @@ function ContractForm({
             id="contract-unit"
             className="w-full"
           />
-        </div>
-        <div className="grid gap-2 sm:w-36">
-          <Label htmlFor="contract-blanket">Blanket PO</Label>
+        </Labelled>
+        <Labelled id="contract-blanket" label="Blanket PO" className="sm:w-36">
           <Input
             id="contract-blanket"
             value={draft.blanketPo}
             onChange={(e) => set({ blanketPo: e.target.value })}
           />
-        </div>
+        </Labelled>
         <div className="flex items-center gap-2 sm:pb-2">
           <Checkbox
             id="contract-preferred"
@@ -280,7 +277,7 @@ function ContractForm({
           Save contract
         </Button>
         {(draft.processCode || draft.supplierCode) && (
-          <Button type="button" variant="ghost" onClick={() => setDraft(emptyDraft)}>
+          <Button variant="ghost" onClick={() => setDraft(emptyDraft)}>
             Clear
           </Button>
         )}

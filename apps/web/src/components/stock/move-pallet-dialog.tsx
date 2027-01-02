@@ -9,11 +9,12 @@ import { toast } from "sonner";
 import { failureOf } from "@/components/customers/customer-meta";
 import type { Column } from "@/components/data-table";
 import { DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { touchDialog } from "@/components/floor/touch";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { dateTime, formatInteger, formatNumber } from "@/lib/format";
 import { useScans } from "@/lib/use-scans";
@@ -254,8 +255,7 @@ function MoveByNumber() {
         </p>
       )}
       <form onSubmit={submits(() => scans.scanned(scans.text))}>
-        <Field>
-          <FieldLabel htmlFor="move-pallet-no">Pallet number</FieldLabel>
+        <FieldBox id="move-pallet-no" label="Pallet number">
           <div className="flex gap-2">
             {/* It reads "#274" itself, as the app writes a pallet. */}
             <Input
@@ -276,7 +276,7 @@ function MoveByNumber() {
               Find
             </Button>
           </div>
-        </Field>
+        </FieldBox>
       </form>
       {waiting.length > 0 && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -284,7 +284,7 @@ function MoveByNumber() {
             {asked === null ? "Next" : `After #${asked}`}: {waiting.join(", ")}
           </span>
           {asked !== null && !saving && (
-            <Button type="button" variant="outline" size="sm" onClick={scans.next}>
+            <Button variant="outline" size="sm" onClick={scans.next}>
               Leave #{asked} where it is
             </Button>
           )}
@@ -357,7 +357,6 @@ function FoundPallet({
       </div>
       {last !== null && last !== pallet.locationCode && (
         <Button
-          type="button"
           size="lg"
           className="h-12"
           disabled={saving}
@@ -409,8 +408,7 @@ function WhereTo({
     if (to !== undefined && to.code !== at) onPick(to.code);
   };
   return (
-    <Field>
-      <FieldLabel htmlFor="move-pallet-filter">Where to</FieldLabel>
+    <FieldBox id="move-pallet-filter" label="Where to">
       <Input
         id="move-pallet-filter"
         autoComplete="off"
@@ -431,7 +429,6 @@ function WhereTo({
         {shown.map((l) => (
           <li key={l.code}>
             <Button
-              type="button"
               variant="outline"
               className="h-auto min-h-11 w-full flex-col items-start gap-0 whitespace-normal py-2 text-left"
               disabled={disabled || l.code === at}
@@ -446,7 +443,7 @@ function WhereTo({
         ))}
       </ul>
       {shown.length === 0 && <FieldDescription>No location matches.</FieldDescription>}
-    </Field>
+    </FieldBox>
   );
 }
 

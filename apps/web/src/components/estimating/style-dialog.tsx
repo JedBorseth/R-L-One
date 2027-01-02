@@ -349,7 +349,6 @@ function StyleFormBody({
                 }
               />
               <Button
-                type="button"
                 variant="ghost"
                 size="icon"
                 aria-label={`Remove component ${i + 1}`}
@@ -361,7 +360,6 @@ function StyleFormBody({
           ))}
           {components.length < 5 && (
             <Button
-              type="button"
               variant="outline"
               size="sm"
               className="justify-self-start"

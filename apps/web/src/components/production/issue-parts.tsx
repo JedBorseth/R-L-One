@@ -63,7 +63,6 @@ export function OverageField({
           return (
             <Button
               key={pct}
-              type="button"
               variant={on ? "secondary" : "outline"}
               size="sm"
               aria-pressed={on}

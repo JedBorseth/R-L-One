@@ -16,6 +16,7 @@ import { Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { bigButton, card } from "@/components/floor/touch";
 import { PurchaseOrderLink } from "@/components/links";
 import { isOutstanding } from "@/components/production/status";
@@ -23,7 +24,6 @@ import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -244,8 +244,7 @@ function BookInkForm({ job, onDone }: { readonly job: JobInks; readonly onDone: 
         The ink comes out of stock and is costed to the job. Return any by its line under Material
         issued.
       </DialogHead>
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-ink`}>Ink</Label>
+      <Labelled tight id={`${id}-ink`} label="Ink">
         <Choice
           value={partId}
           onChange={setPartId}
@@ -254,9 +253,8 @@ function BookInkForm({ job, onDone }: { readonly job: JobInks; readonly onDone: 
           id={`${id}-ink`}
           className="w-full"
         />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-qty`}>Used ({unitCount(picked?.unitCode ?? "LTR")})</Label>
+      </Labelled>
+      <Labelled tight id={`${id}-qty`} label={<>Used ({unitCount(picked?.unitCode ?? "LTR")})</>}>
         <Input
           id={`${id}-qty`}
           value={quantity}
@@ -265,16 +263,15 @@ function BookInkForm({ job, onDone }: { readonly job: JobInks; readonly onDone: 
           autoFocus
           onChange={(e) => setQuantity(e.target.value)}
         />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-notes`}>Note</Label>
+      </Labelled>
+      <Labelled tight id={`${id}-notes`} label="Note">
         <Input
           id={`${id}-notes`}
           value={notes}
           autoComplete="off"
           onChange={(e) => setNotes(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} />
       <DialogButtons onCancel={onDone} save="Book ink" disabled={busy} />
     </form>

@@ -101,7 +101,6 @@ export function LoadedPallets({
         <span>Pallets loaded: change any that differ from the pick list</span>
         {(others > 0 || all) && (
           <Button
-            type="button"
             variant="link"
             size="sm"
             className="h-auto p-0 text-xs"

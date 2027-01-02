@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { useMayEmail } from "@/components/email/email-access";
+import { Labelled } from "@/components/field-box";
 import { ClosedDateNote, inClosedPeriod, NoPeriodNote } from "@/components/finance/closed-date";
 import { downloadInvoiceExport } from "@/components/finance/invoice-export";
 import { SetupGaps } from "@/components/finance/setup-gaps";
@@ -447,8 +448,7 @@ export function ConfirmBatchDialog({
           </p>
         )}
         {poMissing.length > 0 && (
-          <div className="grid gap-2">
-            <Label htmlFor="issue-without-po">Why issue without the customer's PO?</Label>
+          <Labelled id="issue-without-po" label="Why issue without the customer's PO?">
             <Textarea
               id="issue-without-po"
               rows={2}
@@ -463,7 +463,7 @@ export function ConfirmBatchDialog({
                 : `Invoices ${poMissing.map((r) => r.invoiceNo).join(", ")} have no PO, and their customers ask for one on every order.`}{" "}
               Add it with Edit instead if you have it. The reason is kept on the invoice.
             </p>
-          </div>
+          </Labelled>
         )}
         <BatchDeliveryWarning rows={rows} />
         {action === "issue" && <NotDeliveredNote rows={rows} />}
@@ -479,8 +479,7 @@ export function ConfirmBatchDialog({
         )}
 
         {!post && (
-          <div className="grid gap-2">
-            <Label htmlFor="issue-invoice-date">Invoice date</Label>
+          <Labelled id="issue-invoice-date" label="Invoice date">
             <Input
               id="issue-invoice-date"
               type="date"
@@ -499,7 +498,7 @@ export function ConfirmBatchDialog({
               Leave blank to keep each one's own date (a shipment invoice is dated the day it
               shipped).
             </p>
-          </div>
+          </Labelled>
         )}
 
         {post && current !== null && (
@@ -537,8 +536,7 @@ export function ConfirmBatchDialog({
           </div>
         )}
         {post && (
-          <div className="grid gap-2">
-            <Label htmlFor="posting-ref">QuickBooks reference</Label>
+          <Labelled id="posting-ref" label="QuickBooks reference">
             <Input
               id="posting-ref"
               value={postingRef}
@@ -546,7 +544,7 @@ export function ConfirmBatchDialog({
               placeholder="Optional, e.g. the QuickBooks batch or journal number"
               autoComplete="off"
             />
-          </div>
+          </Labelled>
         )}
 
         <Refusal message={error} />

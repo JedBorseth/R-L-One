@@ -23,6 +23,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { PurchaseOrderLink } from "@/components/links";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
@@ -30,7 +31,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -224,16 +224,14 @@ function PickupFields({
 
   return (
     <div className="grid gap-4">
-      <div className="grid gap-1.5">
-        <Label htmlFor="pickup-supplier">Supplier</Label>
+      <Labelled tight id="pickup-supplier" label="Supplier">
         <SupplierSelect id="pickup-supplier" value={supplierCode} onChange={setSupplierCode} />
-      </div>
+      </Labelled>
       {supplierCode !== "" && (
         <AddressSelect supplierCode={supplierCode} value={addressId} onChange={setAddressId} />
       )}
       {!pickup && (
-        <div className="grid gap-1.5">
-          <Label htmlFor="pickup-after">Where on the trip</Label>
+        <Labelled tight id="pickup-after" label="Where on the trip">
           <Choice
             value={after}
             onChange={setAfter}
@@ -253,7 +251,7 @@ function PickupFields({
             id="pickup-after"
             className="w-full"
           />
-        </div>
+        </Labelled>
       )}
       {supplierCode !== "" &&
         (canCall("listPurchaseOrderLines") ? (
@@ -268,8 +266,7 @@ function PickupFields({
             Seeing a supplier's purchase order lines needs purchasing's view permission.
           </p>
         ))}
-      <div className="grid gap-1.5">
-        <Label htmlFor="pickup-notes">Notes for the driver</Label>
+      <Labelled tight id="pickup-notes" label="Notes for the driver">
         <Textarea
           id="pickup-notes"
           value={notes}
@@ -277,7 +274,7 @@ function PickupFields({
           rows={2}
           onChange={(e) => setNotes(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} plain />
       <DialogButtons
         onCancel={onDone}
@@ -305,8 +302,7 @@ function AddressSelect({
   const place = (a: SupplierAddress) =>
     [a.name, a.addressLines[0], a.city].filter((s) => s && s.trim() !== "").join(", ");
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor="pickup-address">Collect from</Label>
+    <Labelled tight id="pickup-address" label="Collect from">
       <Choice
         value={value}
         onChange={onChange}
@@ -326,7 +322,7 @@ function AddressSelect({
         id="pickup-address"
         className="w-full"
       />
-    </div>
+    </Labelled>
   );
 }
 

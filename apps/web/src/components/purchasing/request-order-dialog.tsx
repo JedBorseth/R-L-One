@@ -10,6 +10,7 @@ import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -198,8 +199,7 @@ function OrderForm({
             ) : (
               <>
                 <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
-                  <div className="grid min-w-0 gap-1.5">
-                    <Label htmlFor={`${field}-price`}>Price</Label>
+                  <Labelled tight id={`${field}-price`} label="Price" className="min-w-0">
                     <Select
                       value={pick?.seq == null ? "" : String(pick.seq)}
                       onValueChange={(v) =>
@@ -224,12 +224,13 @@ function OrderForm({
                         )}
                       </SelectContent>
                     </Select>
-                  </div>
+                  </Labelled>
                   {mode === "order" && priced && (
-                    <div className="grid gap-1.5">
-                      <Label htmlFor={`${field}-quantity`}>
-                        Order{item.board !== null ? " (sheets)" : ""}
-                      </Label>
+                    <Labelled
+                      tight
+                      id={`${field}-quantity`}
+                      label={<>Order{item.board !== null ? " (sheets)" : ""}</>}
+                    >
                       <Input
                         id={`${field}-quantity`}
                         inputMode="decimal"
@@ -240,7 +241,7 @@ function OrderForm({
                           setPick(item.seq, { seq: choice!.seq, quantity: e.target.value })
                         }
                       />
-                    </div>
+                    </Labelled>
                   )}
                 </div>
                 {mode === "order" && choice && pick?.quantity.trim() === "" && (
@@ -259,8 +260,7 @@ function OrderForm({
         );
       })}
       {mode === "order" && (
-        <div className="grid gap-1.5 sm:w-44">
-          <Label htmlFor={`${id}-due`}>Due</Label>
+        <Labelled tight id={`${id}-due`} label="Due" className="sm:w-44">
           <Input
             id={`${id}-due`}
             type="date"
@@ -268,7 +268,7 @@ function OrderForm({
             value={dueOn}
             onChange={(e) => setDueOn(e.target.value)}
           />
-        </div>
+        </Labelled>
       )}
       {mode === "order" &&
         keepable.length > 0 &&

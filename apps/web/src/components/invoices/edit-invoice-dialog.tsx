@@ -17,6 +17,7 @@ import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -26,7 +27,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -397,8 +397,7 @@ function EditInvoiceForm({
   return (
     <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid gap-2">
-          <Label htmlFor="invoice-customer-po">Customer PO</Label>
+        <Labelled id="invoice-customer-po" label="Customer PO">
           <Input
             id="invoice-customer-po"
             value={customerPo}
@@ -407,16 +406,15 @@ function EditInvoiceForm({
             autoComplete="off"
             placeholder={invoice.salesOrderNo === null ? "Each line has its own" : ""}
           />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="invoice-notes">Notes</Label>
+        </Labelled>
+        <Labelled id="invoice-notes" label="Notes">
           <Textarea
             id="invoice-notes"
             value={narrative}
             onChange={(e) => setNarrative(e.target.value)}
             rows={2}
           />
-        </div>
+        </Labelled>
       </div>
 
       {billedShort.length > 0 && (
@@ -433,7 +431,6 @@ function EditInvoiceForm({
                   .join("; ")}.`}
           </p>
           <Button
-            type="button"
             size="sm"
             variant="outline"
             onClick={() => {
@@ -459,7 +456,6 @@ function EditInvoiceForm({
             . Taking them off settles the return.
           </p>
           <Button
-            type="button"
             size="sm"
             variant="outline"
             onClick={() => {
@@ -636,7 +632,6 @@ function EditInvoiceForm({
                     <td>
                       {line.addedByHand && (
                         <Button
-                          type="button"
                           variant="ghost"
                           size="icon"
                           className="size-8"
@@ -746,7 +741,6 @@ function EditInvoiceForm({
                   </td>
                   <td>
                     <Button
-                      type="button"
                       variant="ghost"
                       size="icon"
                       className="size-8"
@@ -766,13 +760,7 @@ function EditInvoiceForm({
       </div>
       {/* All of a deposit's invoice comes off later ones, so it bills nothing else. */}
       {invoice.depositOrderNo === null && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="justify-self-start"
-          onClick={addLine}
-        >
+        <Button variant="outline" size="sm" className="justify-self-start" onClick={addLine}>
           <PlusIcon />
           Add charge
         </Button>
@@ -796,8 +784,7 @@ function EditInvoiceForm({
       </dl>
 
       {requantified && (
-        <div className="grid gap-2">
-          <Label htmlFor="invoice-quantity-reason">Why the quantity billed changed</Label>
+        <Labelled id="invoice-quantity-reason" label="Why the quantity billed changed">
           <Textarea
             id="invoice-quantity-reason"
             value={quantityReason}
@@ -810,7 +797,7 @@ function EditInvoiceForm({
             Kept with the invoice, not printed. It changes what is billed only: the BOL, the order
             and stock stay as they are.
           </p>
-        </div>
+        </Labelled>
       )}
 
       <Refusal message={error} />

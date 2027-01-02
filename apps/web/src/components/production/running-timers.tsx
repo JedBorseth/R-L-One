@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { kindLabel, kindTone, pauseLabel, timerLabel } from "@/components/floor/kinds";
 import {
   formatClock,
@@ -33,7 +34,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
 import {
@@ -235,8 +235,7 @@ function TextField({
   const [unread, onProblem] = useUnread();
   const wrong = unread?.say ? unread.problem : null;
   return (
-    <div className="grid content-start gap-2">
-      <Label htmlFor={id}>{label}</Label>
+    <Labelled id={id} label={label} className="content-start">
       <Input
         id={id}
         {...input}
@@ -255,7 +254,7 @@ function TextField({
           {says}
         </p>
       )}
-    </div>
+    </Labelled>
   );
 }
 
@@ -272,8 +271,7 @@ function PickField({
 }) {
   const id = useId();
   return (
-    <div className="grid content-start gap-2">
-      <Label htmlFor={id}>{label}</Label>
+    <Labelled id={id} label={label} className="content-start">
       <Choice
         value={value}
         onChange={onChange}
@@ -281,7 +279,7 @@ function PickField({
         id={id}
         className="w-full"
       />
-    </div>
+    </Labelled>
   );
 }
 

@@ -9,7 +9,7 @@ import {
 } from "@rl-one/domain";
 import * as Schema from "effect/Schema";
 import { PhoneIcon } from "lucide-react";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { useFieldContext } from "@/components/form";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -121,8 +121,7 @@ function Choice<V extends string>({
   readonly onChange: (value: V) => void;
 }) {
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+    <FieldBox id={id} label={label}>
       <Select value={value} onValueChange={(v) => onChange(v as V)}>
         <SelectTrigger id={id} className="w-full">
           <SelectValue />
@@ -135,7 +134,7 @@ function Choice<V extends string>({
           ))}
         </SelectContent>
       </Select>
-    </Field>
+    </FieldBox>
   );
 }
 

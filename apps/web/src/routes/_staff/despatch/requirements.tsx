@@ -16,6 +16,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { ListHead } from "@/components/data-table/frozen";
 import { deliverToLabel } from "@/components/despatch/model";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, OrderLink } from "@/components/links";
@@ -486,8 +487,7 @@ function DeliveryRequirementsPage() {
         <div className="space-y-4">
           <ListHead className="print:hidden">
             <FilterBar>
-              <div className="grid w-full gap-1.5 sm:w-64">
-                <Label htmlFor={customerId}>Customer</Label>
+              <Labelled tight id={customerId} label="Customer" className="w-full sm:w-64">
                 <CustomerPicker
                   id={customerId}
                   value={search.customer?.toUpperCase() ?? null}
@@ -495,7 +495,7 @@ function DeliveryRequirementsPage() {
                   placeholder="All customers"
                   noneLabel="All customers"
                 />
-              </div>
+              </Labelled>
               <DateFilter
                 label="Due from"
                 value={search.from}
@@ -714,8 +714,7 @@ function NotesBody({
         )}
       </div>
       {canAdd && (
-        <div className="grid gap-1.5">
-          <Label htmlFor={id}>Add a note</Label>
+        <Labelled tight id={id} label="Add a note">
           <Textarea
             id={id}
             rows={3}
@@ -723,7 +722,7 @@ function NotesBody({
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
-        </div>
+        </Labelled>
       )}
       <DialogButtons quiet onCancel={onClose} cancel="Close">
         {canAdd && (

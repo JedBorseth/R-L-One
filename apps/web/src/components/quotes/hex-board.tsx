@@ -107,11 +107,11 @@ export function HexBoard({
           }}
         />
         {offer && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setChoosing(true)}>
+          <Button variant="outline" size="sm" onClick={() => setChoosing(true)}>
             Choose a hex sheet…
           </Button>
         )}
-        <Button type="button" variant="ghost" size="sm" onClick={onCorrugated}>
+        <Button variant="ghost" size="sm" onClick={onCorrugated}>
           Use corrugated board
         </Button>
       </div>

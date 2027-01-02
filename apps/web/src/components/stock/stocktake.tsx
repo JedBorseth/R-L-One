@@ -14,12 +14,12 @@ import { RecordNotFound } from "@/components/app/page";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { dateTime, qty } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
 import { countWord } from "@/lib/units";
@@ -189,8 +189,7 @@ function ChangeCountDialog({
             , counted as {qty(count.quantity)}
             {count.countedBy ? ` by ${count.countedBy}` : ""} on {endOn(dateTime(count.countedAt))}
           </DialogHead>
-          <div className="grid gap-1.5">
-            <Label htmlFor="change-count">Quantity counted</Label>
+          <Labelled tight id="change-count" label="Quantity counted">
             <Input
               id="change-count"
               value={typed}
@@ -200,7 +199,7 @@ function ChangeCountDialog({
               onFocus={(event) => event.target.select()}
               onChange={(event) => setTyped(event.target.value)}
             />
-          </div>
+          </Labelled>
           <Refusal message={error} />
           <DialogButtons onCancel={onClose} locked={saving} save="Save count" disabled={saving} />
         </form>

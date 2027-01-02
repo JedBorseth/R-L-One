@@ -8,6 +8,7 @@ import { Code } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
 import { CountedInput } from "@/components/counted-input";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { LineShipToSelect } from "@/components/orders/delivery-address-select";
 import { PriceInput } from "@/components/price-input";
 import { useSharedEdit } from "@/components/shared-edit";
@@ -175,8 +176,7 @@ function DetailsForm({
 
   return (
     <form noValidate className="grid gap-5" onSubmit={submits(save)}>
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-po`}>Line PO</Label>
+      <Labelled id={`${id}-po`} label="Line PO">
         <Input
           id={`${id}-po`}
           value={customerPo}
@@ -184,9 +184,8 @@ function DetailsForm({
           autoComplete="off"
           onChange={(e) => setCustomerPo(e.target.value)}
         />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-ref`}>Delivery reference</Label>
+      </Labelled>
+      <Labelled id={`${id}-ref`} label="Delivery reference">
         <Input
           id={`${id}-ref`}
           value={deliveryRef}
@@ -194,9 +193,8 @@ function DetailsForm({
           autoComplete="off"
           onChange={(e) => setDeliveryRef(e.target.value)}
         />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-ship-to`}>Ship to</Label>
+      </Labelled>
+      <Labelled id={`${id}-ship-to`} label="Ship to">
         <LineShipToSelect
           id={`${id}-ship-to`}
           customerCode={line.customerCode}
@@ -206,19 +204,20 @@ function DetailsForm({
         <p className="text-muted-foreground text-xs">
           Lines for different addresses ship on separate BOLs. The price doesn't change.
         </p>
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-description`}>Description on documents</Label>
+      </Labelled>
+      <Labelled id={`${id}-description`} label="Description on documents">
         <CountedInput
           id={`${id}-description`}
           value={description}
           maxLength={200}
           onChange={(e) => setDescription(e.target.value)}
         />
-      </div>
+      </Labelled>
       {canPrice && (
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-pallet`}>Price per pallet ({moneyUnit(line.currencyCode)})</Label>
+        <Labelled
+          id={`${id}-pallet`}
+          label={<>Price per pallet ({moneyUnit(line.currencyCode)})</>}
+        >
           <PriceInput
             twin={cadTwin(line)}
             decimals={2}
@@ -233,7 +232,7 @@ function DetailsForm({
           <p className="text-muted-foreground text-xs">
             Billed for the pallets each shipment uses. 0 for free, blank for no pallet charge.
           </p>
-        </div>
+        </Labelled>
       )}
       <fieldset className="grid gap-2.5">
         <legend className="mb-2 text-sm font-medium">Flags</legend>

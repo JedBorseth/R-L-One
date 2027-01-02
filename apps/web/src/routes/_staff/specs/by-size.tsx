@@ -7,6 +7,7 @@ import { type ReactNode, useId, useMemo } from "react";
 import { CustomerFilter } from "@/components/account-filter";
 import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import { type Column, DataTable } from "@/components/data-table";
+import { Labelled } from "@/components/field-box";
 import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -17,7 +18,6 @@ import { ItemTabs } from "@/components/specs/item-tabs";
 import { BoardCell } from "@/components/specs/spec-format";
 import { StatusBadge } from "@/components/status-badge";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { date, formatDate, inches, qty, size, text } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
@@ -221,8 +221,7 @@ function SizeInput({
   const id = useId();
   const invalid = value.trim() !== "" && parseInches(value) === null;
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+    <Labelled tight id={id} label={label}>
       <Input
         id={id}
         className="w-32"
@@ -231,7 +230,7 @@ function SizeInput({
         aria-invalid={invalid}
         onChange={(event) => onChange(event.target.value)}
       />
-    </div>
+    </Labelled>
   );
 }
 

@@ -171,7 +171,6 @@ export function TaxFields({
               onChange={(e) => set(row.key, { value: e.target.value })}
             />
             <Button
-              type="button"
               variant="ghost"
               size="icon"
               aria-label={`Remove tax ${i + 1}`}
@@ -184,7 +183,6 @@ export function TaxFields({
       })}
       <div>
         <Button
-          type="button"
           variant="outline"
           size="sm"
           onClick={() => onChange([...rows, { key: rowKey(), code: "", value: "" }])}

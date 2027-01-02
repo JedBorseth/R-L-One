@@ -160,7 +160,6 @@ export function CustomerCopyFields({
         {ownTerms === null ? (
           !readOnly && (
             <Button
-              type="button"
               variant="outline"
               size="sm"
               className="justify-self-start"
@@ -183,7 +182,6 @@ export function CustomerCopyFields({
             </QField>
             {!readOnly && (
               <Button
-                type="button"
                 variant="outline"
                 size="sm"
                 className="justify-self-start"

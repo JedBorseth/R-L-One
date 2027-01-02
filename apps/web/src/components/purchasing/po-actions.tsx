@@ -14,10 +14,9 @@ import { toast } from "sonner";
 import { drawingLabel } from "@/components/app/drawing-badge";
 import { useDirtyDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
@@ -160,8 +159,7 @@ function MarkSentForm({
   return (
     <div className="grid gap-4">
       <div className="grid gap-4 sm:grid-cols-[9rem_1fr]">
-        <Field>
-          <FieldLabel htmlFor={ids.method}>Sent by</FieldLabel>
+        <FieldBox id={ids.method} label="Sent by">
           <Select value={method} onValueChange={(v) => setMethod(v as PurchaseOrderSendMethod)}>
             <SelectTrigger id={ids.method} className="w-full">
               <SelectValue />
@@ -174,7 +172,7 @@ function MarkSentForm({
               ))}
             </SelectContent>
           </Select>
-        </Field>
+        </FieldBox>
         {orders.length === 1 && (
           <InputField
             id={ids.to}
@@ -186,10 +184,9 @@ function MarkSentForm({
           />
         )}
       </div>
-      <Field>
-        <FieldLabel htmlFor={ids.note}>Note</FieldLabel>
+      <FieldBox id={ids.note} label="Note">
         <Textarea id={ids.note} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-      </Field>
+      </FieldBox>
       {orders.map((order) =>
         "lines" in order ? (
           <SendCheck key={order.poNo} order={order} />

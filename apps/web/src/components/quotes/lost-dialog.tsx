@@ -6,8 +6,8 @@ import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
@@ -142,8 +142,7 @@ function LostForm({
 
   return (
     <form className="grid gap-4" onSubmit={submits(submit)}>
-      <div className="grid gap-2">
-        <Label htmlFor={reasonId}>Why did we lose it?</Label>
+      <Labelled id={reasonId} label="Why did we lose it?">
         {AsyncResult.builder(reasons)
           .onInitial(() => <Skeleton className="h-9 w-full" />)
           .onFailure(() => (
@@ -167,11 +166,16 @@ function LostForm({
             ),
           )
           .render()}
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor={noteId}>
-          Note {needReason && <span className="text-muted-foreground font-normal">(optional)</span>}
-        </Label>
+      </Labelled>
+      <Labelled
+        id={noteId}
+        label={
+          <>
+            Note{" "}
+            {needReason && <span className="text-muted-foreground font-normal">(optional)</span>}
+          </>
+        }
+      >
         <Textarea
           id={noteId}
           rows={3}
@@ -179,7 +183,7 @@ function LostForm({
           onChange={(e) => setNote(e.target.value)}
           placeholder="Who they went with, their price, what would have won it…"
         />
-      </div>
+      </Labelled>
       {problems.length > 0 && (
         <div role="alert" className="text-critical-ink text-sm">
           <p>Couldn't mark {problems.length === 1 ? "this quote" : "these quotes"} lost:</p>

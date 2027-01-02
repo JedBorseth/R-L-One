@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { draftLabel } from "@/components/despatch/model";
 import { ShipButton } from "@/components/despatch/ship-line-dialog";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -84,7 +85,6 @@ export function CardBolButton({
   return (
     <>
       <Button
-        type="button"
         variant={printed ? "ghost" : "outline"}
         size="sm"
         className="h-7 min-w-0 flex-1 gap-1 px-2 text-xs has-[>svg]:px-2"
@@ -302,8 +302,7 @@ function MakeBolForm({
           );
         })}
       </fieldset>
-      <div className="grid gap-2">
-        <Label htmlFor="bol-gross-weight">Gross weight (lb)</Label>
+      <Labelled id="bol-gross-weight" label="Gross weight (lb)">
         <Input
           id="bol-gross-weight"
           type="number"
@@ -321,7 +320,7 @@ function MakeBolForm({
             Estimated from the board. Type the real weight if you have it.
           </p>
         )}
-      </div>
+      </Labelled>
       <div className="flex items-center gap-2 text-sm">
         <Checkbox
           id="bol-blind"

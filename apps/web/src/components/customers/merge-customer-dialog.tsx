@@ -15,12 +15,12 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { recodeCustomerRecents } from "@/components/app/recent-records";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { formatInteger } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
 import {
@@ -145,8 +145,7 @@ function MergeFields({
 
   return (
     <div className="grid gap-5">
-      <div className="grid gap-1.5">
-        <Label htmlFor={id}>Customer that stays</Label>
+      <Labelled tight id={id} label="Customer that stays">
         <CustomerPicker
           id={id}
           value={intoCode}
@@ -159,7 +158,7 @@ function MergeFields({
           buyersOnly
           placeholder="Choose a customer"
         />
-      </div>
+      </Labelled>
       {intoCode === customer.code ? (
         <FormAlert message={`Pick another customer: this is ${customer.code}.`} />
       ) : (

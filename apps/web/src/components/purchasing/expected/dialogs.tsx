@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -167,8 +168,7 @@ function EtaForm({
         </ul>
       )}
       <div className="flex flex-wrap items-end gap-4">
-        <div className="grid gap-1.5">
-          <Label htmlFor="eta-on">Expected on</Label>
+        <Labelled tight id="eta-on" label="Expected on">
           <Input
             id="eta-on"
             type="date"
@@ -176,7 +176,7 @@ function EtaForm({
             value={etaOn}
             onChange={(e) => setEtaOn(e.target.value)}
           />
-        </div>
+        </Labelled>
         <div className="grid gap-1.5">
           <Label>Time of day</Label>
           <ToggleGroup
@@ -204,8 +204,7 @@ function EtaForm({
           {confirmed === undefined && !allConfirmed ? " (leave mixed to keep each line's)" : ""}
         </Label>
       </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="eta-note">Note</Label>
+      <Labelled tight id="eta-note" label="Note">
         <Input
           id="eta-note"
           maxLength={200}
@@ -213,7 +212,7 @@ function EtaForm({
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} plain />
       <DialogButtons onCancel={onCancel} save="Save ETA" busy={busy} />
     </form>
@@ -372,8 +371,7 @@ function DetailsForm({
         {line.supplierCode} · {whatText(line)}
         {line.jobMachineCode ? `. The job's next machine is ${line.jobMachineCode}.` : "."}
       </DialogHead>
-      <div className="grid gap-1.5">
-        <Label htmlFor="unload-spot">Unload to</Label>
+      <Labelled tight id="unload-spot" label="Unload to">
         <Choice
           value={spot}
           onChange={setSpot}
@@ -394,9 +392,8 @@ function DetailsForm({
           id="unload-spot"
           className="w-full"
         />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="pallets">Pallets coming</Label>
+      </Labelled>
+      <Labelled tight id="pallets" label="Pallets coming">
         <Input
           id="pallets"
           inputMode="numeric"
@@ -406,7 +403,7 @@ function DetailsForm({
           onChange={(e) => setPallets(e.target.value)}
         />
         <p className="text-muted-foreground text-xs">Leave blank to use the estimate.</p>
-      </div>
+      </Labelled>
       <Refusal message={error} plain />
       <DialogButtons onCancel={onDone} save="Save" busy={busy} />
     </form>

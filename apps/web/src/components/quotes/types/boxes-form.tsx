@@ -358,7 +358,6 @@ function DieCutSheet({
         </div>
         {!readOnly && (
           <Button
-            type="button"
             size="sm"
             variant="outline"
             onClick={() => set({ dieSheet: sheet, padSheet: { ...ps, mode: "custom" } })}
@@ -386,7 +385,7 @@ function DieCutSheet({
           }}
         />
         {stock && !readOnly && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setChoosing(true)}>
+          <Button variant="outline" size="sm" onClick={() => setChoosing(true)}>
             Choose from stock…
           </Button>
         )}
@@ -420,7 +419,6 @@ function DieCutSheet({
             Quoted before die-cut sheets had trim: it keeps its sheet and price until you change it.
           </span>
           <Button
-            type="button"
             size="sm"
             variant="outline"
             onClick={() => set({ dieSheet: { ...sheet, trimW: R.dcTrim, trimL: R.dcTrim } })}
@@ -570,7 +568,7 @@ function SheetLayoutFields({
             />
             {ps.mode === "stock" && !readOnly && (
               <div className={cn(span(2), "flex items-end")}>
-                <Button type="button" variant="outline" size="sm" onClick={() => setChoosing(true)}>
+                <Button variant="outline" size="sm" onClick={() => setChoosing(true)}>
                   Choose from stock…
                 </Button>
               </div>
@@ -812,7 +810,6 @@ function PadRollForm(props: BoxFormProps & { readonly stock: PadRollStock }) {
           {chips.map((c) => (
             <Button
               key={c.label}
-              type="button"
               size="sm"
               variant={stock.material === c.label ? "secondary" : "ghost"}
               aria-pressed={stock.material === c.label}

@@ -69,7 +69,6 @@ export function MakeSampleButton({ sample }: { readonly sample: SpecSample }) {
   };
   return (
     <Button
-      type="button"
       variant="outline"
       size="sm"
       className="h-7 compact:h-6 compact:px-2 compact:text-xs"

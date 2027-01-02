@@ -4,9 +4,9 @@ import { HandCoinsIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
@@ -124,8 +124,7 @@ function HoldForm<A, E>({
         if (reason.trim() !== "" && !pending) void save();
       }}
     >
-      <div className="grid gap-2">
-        <Label htmlFor={id}>What is in dispute?</Label>
+      <Labelled id={id} label="What is in dispute?">
         <Textarea
           id={id}
           value={reason}
@@ -135,7 +134,7 @@ function HoldForm<A, E>({
           rows={3}
           autoFocus
         />
-      </div>
+      </Labelled>
       <DialogButtons
         onCancel={onDone}
         locked={pending}

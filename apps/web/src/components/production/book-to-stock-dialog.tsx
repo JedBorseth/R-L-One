@@ -15,12 +15,12 @@ import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FieldDescription } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
@@ -389,8 +389,7 @@ export function StockBookingFields({
 
       <div className="flex flex-wrap items-end gap-4">
         {warehouses.length > 0 && (
-          <Field className="w-48">
-            <FieldLabel htmlFor="stock-warehouse">Warehouse</FieldLabel>
+          <FieldBox id="stock-warehouse" label="Warehouse" className="w-48">
             <Choice
               value={stock.warehouseCode}
               onChange={stock.setWarehouseCode}
@@ -399,11 +398,10 @@ export function StockBookingFields({
               id="stock-warehouse"
               className="w-full"
             />
-          </Field>
+          </FieldBox>
         )}
         {locations.length > 0 && (
-          <Field className="w-48">
-            <FieldLabel htmlFor="stock-location">Stock location</FieldLabel>
+          <FieldBox id="stock-location" label="Stock location" className="w-48">
             <Choice
               value={stock.locationCode}
               onChange={stock.setLocationCode}
@@ -412,7 +410,7 @@ export function StockBookingFields({
               id="stock-location"
               className="w-full"
             />
-          </Field>
+          </FieldBox>
         )}
         <Label className="pb-2 text-sm font-normal">
           <Checkbox
@@ -515,8 +513,7 @@ function BookToStockFields({
 
       <StockBookingFields stock={stock} autoFocus={!floor} />
 
-      <Field>
-        <FieldLabel htmlFor="stock-notes">Notes</FieldLabel>
+      <FieldBox id="stock-notes" label="Notes">
         <Textarea
           id="stock-notes"
           rows={2}
@@ -524,7 +521,7 @@ function BookToStockFields({
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
         />
-      </Field>
+      </FieldBox>
 
       <Refusal message={error} />
 

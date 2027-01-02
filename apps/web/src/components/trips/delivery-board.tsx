@@ -55,6 +55,7 @@ import { createContext, type ReactNode, useContext, useMemo, useState } from "re
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { DespatchLink } from "@/components/links";
 import { shownRects } from "@/components/planning/dnd";
 import { grabCard, useCardSensors } from "@/components/planning/sensors";
@@ -1751,7 +1752,6 @@ export function AddTripButton({
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <Button
-          type="button"
           variant="outline"
           size="sm"
           aria-label={`Add trip on ${dayText(date)}`}
@@ -1966,7 +1966,6 @@ function AddToTripButton({ card }: { readonly card: DeliveryCard }) {
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <Button
-          type="button"
           variant="ghost"
           size="sm"
           aria-label={`${on ? "Change trip" : "Add to trip"}: order ${orderText(card)}`}
@@ -2453,7 +2452,6 @@ export function AddNoteButton({ place }: { readonly place: Place }) {
   const board = useBoard();
   return (
     <Button
-      type="button"
       variant="ghost"
       size="sm"
       className="text-muted-foreground h-7 justify-start px-2 text-xs"
@@ -2576,8 +2574,7 @@ function MoveForm({
             : "Put the note in another lane, on another day, or on one of the day's trips."}
       </DialogHead>
       {!request.askTrip && (
-        <div className="grid gap-1.5">
-          <Label htmlFor="delivery-move-lane">Lane</Label>
+        <Labelled tight id="delivery-move-lane" label="Lane">
           <Choice
             value={lane}
             onChange={setLane}
@@ -2585,11 +2582,10 @@ function MoveForm({
             id="delivery-move-lane"
             className="w-full"
           />
-        </div>
+        </Labelled>
       )}
       {lane === "day" && !request.askTrip && (
-        <div className="grid gap-1.5">
-          <Label htmlFor="delivery-move-day">Day</Label>
+        <Labelled tight id="delivery-move-day" label="Day">
           <Choice
             value={date}
             onChange={(v) => {
@@ -2600,7 +2596,7 @@ function MoveForm({
             id="delivery-move-day"
             className="w-full"
           />
-        </div>
+        </Labelled>
       )}
       {lane === "day" && (
         <fieldset className="grid gap-2">
@@ -2716,8 +2712,7 @@ function NoteForm({
       <DialogHead title={request.note ? "Edit note" : `Note on ${where}`}>
         A short note on the board, such as who picks up and when.
       </DialogHead>
-      <div className="grid gap-1.5">
-        <Label htmlFor="delivery-note-body">Note</Label>
+      <Labelled tight id="delivery-note-body" label="Note">
         <Textarea
           id="delivery-note-body"
           value={body}
@@ -2726,7 +2721,7 @@ function NoteForm({
           autoFocus
           onChange={(e) => setBody(e.target.value)}
         />
-      </div>
+      </Labelled>
       <fieldset className="grid gap-1.5">
         <legend className="mb-1.5 text-sm font-medium">Colour</legend>
         <RadioGroup
@@ -2806,8 +2801,7 @@ function CourierForm({
       >
         Who carries it. Leave it empty if nobody is booked yet.
       </DialogHead>
-      <div className="grid gap-1.5">
-        <Label htmlFor="delivery-courier-carrier">Carrier</Label>
+      <Labelled tight id="delivery-courier-carrier" label="Carrier">
         <Input
           id="delivery-courier-carrier"
           value={carrier}
@@ -2815,7 +2809,7 @@ function CourierForm({
           autoFocus
           onChange={(e) => setCarrier(e.target.value)}
         />
-      </div>
+      </Labelled>
       <DialogButtons onCancel={onCancel} save="Save" disabled={saving} />
     </form>
   );

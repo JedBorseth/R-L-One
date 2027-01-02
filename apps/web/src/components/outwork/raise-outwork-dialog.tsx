@@ -519,7 +519,7 @@ function RaiseOutworkForm({
             )
           }
         </form.Subscribe>
-        <Button type="button" variant="outline" onClick={onDone}>
+        <Button variant="outline" onClick={onDone}>
           Cancel
         </Button>
         <form.AppForm>

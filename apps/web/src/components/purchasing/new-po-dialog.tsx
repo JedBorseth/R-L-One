@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -179,8 +179,7 @@ function NewPurchaseOrderBody({
       </DialogHead>
 
       <div className="grid gap-4">
-        <Field>
-          <FieldLabel htmlFor={ids.type}>Type</FieldLabel>
+        <FieldBox id={ids.type} label="Type">
           <Choice
             value={type}
             onChange={(v) => {
@@ -195,9 +194,8 @@ function NewPurchaseOrderBody({
             id={ids.type}
             className="w-full"
           />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={ids.supplier}>Supplier</FieldLabel>
+        </FieldBox>
+        <FieldBox id={ids.supplier} label="Supplier">
           <SupplierSelect
             id={ids.supplier}
             value={supplierCode}
@@ -207,7 +205,7 @@ function NewPurchaseOrderBody({
               setRate(null);
             }}
           />
-        </Field>
+        </FieldBox>
         {supplier && (
           <OrderAddressField
             id={ids.address}
@@ -217,8 +215,7 @@ function NewPurchaseOrderBody({
           />
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field>
-            <FieldLabel htmlFor={ids.category}>Category</FieldLabel>
+          <FieldBox id={ids.category} label="Category">
             <Choice
               value={category}
               onChange={(v) => setCategory(v as PurchaseOrderCategory)}
@@ -229,7 +226,7 @@ function NewPurchaseOrderBody({
               id={ids.category}
               className="w-full"
             />
-          </Field>
+          </FieldBox>
           <InputField
             id={ids.orderDate}
             label="Order date"
@@ -311,8 +308,7 @@ export function OrderAddressField({
     () => [] as ReadonlyArray<SupplierAddress>,
   ).filter((a) => a.active || String(a.id) === value);
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>Order address</FieldLabel>
+    <FieldBox id={id} label="Order address">
       <Choice
         value={value}
         onChange={onChange}
@@ -331,7 +327,7 @@ export function OrderAddressField({
         id={id}
         className="w-full"
       />
-    </Field>
+    </FieldBox>
   );
 }
 

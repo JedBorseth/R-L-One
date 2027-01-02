@@ -142,7 +142,7 @@ export function SampleBoardNotInStock({ woNo }: { readonly woNo: number }) {
       </span>
       {office && !waiting && AsyncResult.isSuccess(decisions) && (
         <>
-          <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+          <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
             <SplitIcon />
             Send for board decision
           </Button>

@@ -14,11 +14,11 @@ import * as Exit from "effect/Exit";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import {
@@ -87,7 +87,6 @@ export function NotDeliveredDialog({
           {NOT_DELIVERED_REASONS.map((r) => (
             <Button
               key={r}
-              type="button"
               size="sm"
               variant={reason === r ? "default" : "outline"}
               aria-pressed={reason === r}
@@ -97,8 +96,7 @@ export function NotDeliveredDialog({
             </Button>
           ))}
         </div>
-        <div className="grid gap-2">
-          <Label htmlFor="not-delivered-reason">Why it was not delivered</Label>
+        <Labelled id="not-delivered-reason" label="Why it was not delivered">
           <Textarea
             id="not-delivered-reason"
             rows={2}
@@ -107,7 +105,7 @@ export function NotDeliveredDialog({
             value={reason}
             onChange={(e) => setReason(e.currentTarget.value)}
           />
-        </div>
+        </Labelled>
         <Refusal message={error} plain />
         <DialogButtons
           onCancel={close}
@@ -292,7 +290,6 @@ function ChangeDeliveryForm({
         {OUTCOMES.map((o) => (
           <Button
             key={o}
-            type="button"
             role="radio"
             aria-checked={outcome === o}
             variant={outcome === o ? (o === "delivered" ? "default" : "destructive") : "outline"}
@@ -303,11 +300,15 @@ function ChangeDeliveryForm({
         ))}
       </div>
       {signed ? (
-        <div className="grid gap-2">
-          <Label htmlFor="change-receiver">
-            {receiverLabel(outcome)}
-            {!receiverNeeded(outcome) && " (optional)"}
-          </Label>
+        <Labelled
+          id="change-receiver"
+          label={
+            <>
+              {receiverLabel(outcome)}
+              {!receiverNeeded(outcome) && " (optional)"}
+            </>
+          }
+        >
           <Input
             id="change-receiver"
             className="text-base"
@@ -316,7 +317,7 @@ function ChangeDeliveryForm({
             value={receiver}
             onChange={(e) => setReceiver(e.currentTarget.value)}
           />
-        </div>
+        </Labelled>
       ) : (
         delivery.outcome !== "not_delivered" && (
           <p className="text-muted-foreground text-sm">
@@ -326,14 +327,16 @@ function ChangeDeliveryForm({
           </p>
         )
       )}
-      <div className="grid gap-2">
-        <Label htmlFor="change-note">
-          {!signed
+      <Labelled
+        id="change-note"
+        label={
+          !signed
             ? "Why it was not delivered"
             : outcome === "delivered"
               ? "Note (optional)"
-              : "What was wrong"}
-        </Label>
+              : "What was wrong"
+        }
+      >
         <Textarea
           id="change-note"
           rows={2}
@@ -342,11 +345,10 @@ function ChangeDeliveryForm({
           value={note}
           onChange={(e) => setNote(e.currentTarget.value)}
         />
-      </div>
+      </Labelled>
       {outcome === "short" && <ShortLineFields lines={lines} state={counting} />}
       {signed && <EmptyPalletFields sizes={sizes} state={counting} />}
-      <div className="grid gap-2">
-        <Label htmlFor="change-reason">Why change it? (optional)</Label>
+      <Labelled id="change-reason" label="Why change it? (optional)">
         <Input
           id="change-reason"
           className="text-base"
@@ -355,7 +357,7 @@ function ChangeDeliveryForm({
           value={reason}
           onChange={(e) => setReason(e.currentTarget.value)}
         />
-      </div>
+      </Labelled>
       {emailed && (
         <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
           The customer was already emailed this delivery. Changing it emails nobody: let them know

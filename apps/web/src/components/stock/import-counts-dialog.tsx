@@ -5,6 +5,7 @@ import { UploadIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -165,8 +166,7 @@ export function ImportCountsDialog({
           Counted column filled in. Rows for the same part in one file add up; it asks about stock
           that is already counted.
         </DialogHead>
-        <div className="grid min-w-0 gap-1.5">
-          <Label htmlFor="import-counts">Counts</Label>
+        <Labelled tight id="import-counts" label="Counts" className="min-w-0">
           <Textarea
             id="import-counts"
             rows={8}
@@ -199,7 +199,7 @@ export function ImportCountsDialog({
               />
             </Label>
           </div>
-        </div>
+        </Labelled>
         {waiting.length > 0 && (
           <CountedRows
             rows={waiting}

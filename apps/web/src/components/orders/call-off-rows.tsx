@@ -198,7 +198,6 @@ function FillInstalments({
         onChange={(e) => setFrom(e.target.value)}
       />
       <Button
-        type="button"
         variant="outline"
         size="sm"
         disabled={filled === null}
@@ -270,7 +269,6 @@ export function CallOffRows({
             onChange={(e) => update(row.key, { reference: e.target.value })}
           />
           <Button
-            type="button"
             variant="ghost"
             size="icon"
             className="text-muted-foreground size-9"
@@ -285,7 +283,6 @@ export function CallOffRows({
       ))}
       <div className="flex flex-wrap items-center gap-2">
         <Button
-          type="button"
           variant="outline"
           size="sm"
           onClick={() => onChange([...rows, nextCallOff(rows, left)])}

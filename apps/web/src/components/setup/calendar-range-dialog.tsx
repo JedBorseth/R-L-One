@@ -191,7 +191,7 @@ function RangeFormBody({
             {(f) => <f.TextField label="From" type="date" />}
           </form.AppField>
           <form.AppField name="to">{(f) => <f.TextField label="To" type="date" />}</form.AppField>
-          <Button type="button" variant="outline" onClick={wholeYear}>
+          <Button variant="outline" onClick={wholeYear}>
             Whole year
           </Button>
         </div>
@@ -259,7 +259,7 @@ function RangeFormBody({
       </div>
 
       <DialogButtons framed onCancel={onDone}>
-        <Button type="button" variant="outline" onClick={onClear} disabled={clearing}>
+        <Button variant="outline" onClick={onClear} disabled={clearing}>
           Clear these days
         </Button>
         <form.AppForm>

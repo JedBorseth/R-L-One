@@ -245,7 +245,6 @@ export function PricePanel({
           )}
           {!readOnly && (
             <Button
-              type="button"
               size="xs"
               variant="outline"
               onClick={add}
@@ -338,7 +337,6 @@ export function PricePanel({
         {!readOnly && onPriceChange && stale.length > 0 && (
           <div className="flex flex-wrap gap-1.5 pl-6">
             <Button
-              type="button"
               size="xs"
               variant="outline"
               onClick={() => {
@@ -349,7 +347,7 @@ export function PricePanel({
               Recalculate {stale.length === 1 ? "it" : `all ${stale.length}`}
             </Button>
             {onPricesKept && (
-              <Button type="button" size="xs" variant="ghost" onClick={() => onPricesKept(stale)}>
+              <Button size="xs" variant="ghost" onClick={() => onPricesKept(stale)}>
                 Keep {stale.length === 1 ? "the price" : "the prices"}
               </Button>
             )}
@@ -364,7 +362,6 @@ export function PricePanel({
       {sqft && !small.show && !readOnly && (
         <div className="px-3 pt-1.5">
           <Button
-            type="button"
             size="xs"
             variant="ghost"
             onClick={() => onColumnsChange({ ...columns, small: { ...small, show: true } })}
@@ -433,7 +430,7 @@ function MoreCostsLess({
             {cheaper.why}
           </span>
           {onAdd && (
-            <Button type="button" size="xs" variant="outline" onClick={() => onAdd(cheaper.qty)}>
+            <Button size="xs" variant="outline" onClick={() => onAdd(cheaper.qty)}>
               <PlusIcon />
               Add {intText(cheaper.qty)}
             </Button>

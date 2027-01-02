@@ -74,7 +74,6 @@ export function LinePallets({
   return (
     <>
       <Button
-        type="button"
         variant="link"
         size="sm"
         className={wrong ? "text-critical-ink h-auto p-0" : "h-auto p-0"}

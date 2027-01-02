@@ -403,7 +403,6 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     <Button
-                      type="button"
                       variant="ghost"
                       size="icon"
                       aria-label={`Move step ${i + 1} up`}
@@ -413,7 +412,6 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
                       <ArrowUpIcon />
                     </Button>
                     <Button
-                      type="button"
                       variant="ghost"
                       size="icon"
                       aria-label={`Move step ${i + 1} down`}
@@ -423,7 +421,6 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
                       <ArrowDownIcon />
                     </Button>
                     <Button
-                      type="button"
                       variant="ghost"
                       size="icon"
                       aria-label={`Remove step ${i + 1}`}
@@ -442,7 +439,7 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
       <Refusal message={error} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={addStep}>
+          <Button variant="outline" size="sm" onClick={addStep}>
             <PlusIcon />
             Add step
           </Button>
@@ -457,10 +454,10 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
           )}
         </div>
         <div className="flex gap-2">
-          <Button type="button" variant="ghost" onClick={onDone} disabled={busy}>
+          <Button variant="ghost" onClick={onDone} disabled={busy}>
             Cancel
           </Button>
-          <Button type="button" onClick={save} disabled={busy}>
+          <Button onClick={save} disabled={busy}>
             Save route
           </Button>
         </div>

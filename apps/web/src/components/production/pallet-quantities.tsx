@@ -205,7 +205,6 @@ export function PalletQuantities({
                   <TableCell className="py-1">
                     {rows.length > 1 && (
                       <Button
-                        type="button"
                         variant="ghost"
                         size="icon"
                         className="size-7"
@@ -242,7 +241,6 @@ export function PalletQuantities({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button
-          type="button"
           variant="outline"
           size="sm"
           disabled={split.quantities.length >= MAX_PALLETS}
@@ -257,7 +255,7 @@ export function PalletQuantities({
           Add line
         </Button>
         {split.own && (
-          <Button type="button" variant="ghost" size="sm" onClick={split.refill}>
+          <Button variant="ghost" size="sm" onClick={split.refill}>
             {split.perPallet > 0 ? "Refill full pallets" : "One pallet"}
           </Button>
         )}

@@ -896,7 +896,6 @@ function CreditNoteBody({
               {(shown) =>
                 shown && (
                   <Button
-                    type="button"
                     size="xs"
                     variant="ghost"
                     onClick={fillAll}

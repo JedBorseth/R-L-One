@@ -571,7 +571,6 @@ function ExpectedStaffForm({
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         {person && (
           <Button
-            type="button"
             variant="ghost"
             className="sm:mr-auto"
             onClick={() => void save([])}
@@ -580,7 +579,7 @@ function ExpectedStaffForm({
             Remove
           </Button>
         )}
-        <Button type="button" variant="ghost" onClick={onDone}>
+        <Button variant="ghost" onClick={onDone}>
           Cancel
         </Button>
         <Button type="submit" disabled={pending || (person !== null && roles.length === 0)}>

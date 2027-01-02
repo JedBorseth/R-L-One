@@ -24,7 +24,7 @@ import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
@@ -39,7 +39,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -377,8 +376,7 @@ function PriceForm({
     <div className="grid min-w-0 gap-5">
       {!price && <PartPicker supplierCode={supplierCode} selected={part} onPick={pick} />}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field>
-          <FieldLabel htmlFor={ids.price}>Price ({currency.currencyCode})</FieldLabel>
+        <FieldBox id={ids.price} label={<>Price ({currency.currencyCode})</>}>
           <PriceInput
             twin={cadTwin(currency)}
             id={ids.price}
@@ -387,9 +385,8 @@ function PriceForm({
             value={amount}
             onChange={(e) => set({ amount: e.target.value })}
           />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={ids.unit}>Per</FieldLabel>
+        </FieldBox>
+        <FieldBox id={ids.unit} label="Per">
           <Choice
             value={unitCode}
             onChange={(unit) => set({ unitCode: unit })}
@@ -397,7 +394,7 @@ function PriceForm({
             id={ids.unit}
             className="w-full"
           />
-        </Field>
+        </FieldBox>
         <InputField
           id={ids.pack}
           label="Pack size"

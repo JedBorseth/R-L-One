@@ -13,6 +13,7 @@ import { HammerIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -144,8 +145,7 @@ function StartForm({
           onDiscard={setDiscard}
         />
       )}
-      <div className="grid gap-1.5">
-        <Label htmlFor={id}>Quote it as</Label>
+      <Labelled tight id={id} label="Quote it as">
         <Choice
           value={type}
           onChange={setPicked}
@@ -153,7 +153,7 @@ function StartForm({
           id={id}
           className="w-full"
         />
-      </div>
+      </Labelled>
       <Refusal message={error} />
       <DialogButtons
         onCancel={onClose}

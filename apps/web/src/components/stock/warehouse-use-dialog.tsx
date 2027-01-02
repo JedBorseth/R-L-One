@@ -6,11 +6,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { Refusal } from "@/components/refusal";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatNumber, todayIso } from "@/lib/format";
@@ -141,8 +141,11 @@ function WarehouseUseBody({
           onValue={setQuantity}
         />
         {free.length > 1 && (
-          <Field>
-            <FieldLabel htmlFor="warehouse-use-pallet">Take from</FieldLabel>
+          <FieldBox
+            id="warehouse-use-pallet"
+            label="Take from"
+            hint="Stock held for a job is never taken."
+          >
             <Choice
               value={palletId}
               onChange={setPalletId}
@@ -161,11 +164,9 @@ function WarehouseUseBody({
               id="warehouse-use-pallet"
               className="w-full"
             />
-            <FieldDescription>Stock held for a job is never taken.</FieldDescription>
-          </Field>
+          </FieldBox>
         )}
-        <Field>
-          <FieldLabel htmlFor="warehouse-use-date">Date</FieldLabel>
+        <FieldBox id="warehouse-use-date" label="Date">
           <Input
             id="warehouse-use-date"
             type="date"
@@ -176,9 +177,8 @@ function WarehouseUseBody({
           />
           <ClosedDateNote date={movedOn} />
           <FieldDescription>{STOCK_DATE_HINT}</FieldDescription>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="warehouse-use-note">Note (optional)</FieldLabel>
+        </FieldBox>
+        <FieldBox id="warehouse-use-note" label="Note (optional)">
           <Textarea
             id="warehouse-use-note"
             rows={2}
@@ -186,7 +186,7 @@ function WarehouseUseBody({
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
-        </Field>
+        </FieldBox>
         <Refusal message={error} />
       </div>
 

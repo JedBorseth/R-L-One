@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -101,8 +102,7 @@ function MarkSentBody({
         yourself: an invoice emailed from RL One is marked by itself.
       </DialogHead>
       <div className="grid gap-4">
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-method`}>Sent by</Label>
+        <Labelled id={`${id}-method`} label="Sent by">
           <Choice
             value={method}
             onChange={(v) => setMethod(v as InvoiceSendMethod)}
@@ -110,10 +110,9 @@ function MarkSentBody({
             id={`${id}-method`}
             className="w-full"
           />
-        </div>
+        </Labelled>
         {only && (
-          <div className="grid gap-2">
-            <Label htmlFor={`${id}-to`}>Sent to</Label>
+          <Labelled id={`${id}-to`} label="Sent to">
             <Input
               id={`${id}-to`}
               value={sentTo}
@@ -122,7 +121,7 @@ function MarkSentBody({
               placeholder="Optional, e.g. an email address"
               autoComplete="off"
             />
-          </div>
+          </Labelled>
         )}
         <div className="flex items-center gap-2">
           <Checkbox

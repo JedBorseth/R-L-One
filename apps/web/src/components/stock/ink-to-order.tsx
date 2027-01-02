@@ -22,6 +22,7 @@ import { StatusBadge } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
 import { useSortedRows } from "@/components/data-table/sort-heading";
+import { Labelled } from "@/components/field-box";
 import { JobLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
@@ -34,7 +35,6 @@ import { inkTypeLabels } from "@/components/stock/ink-model";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAccess } from "@/lib/access";
 import { useSupplierCurrency } from "@/lib/cad-rates";
@@ -584,7 +584,6 @@ function SupplierInks({
                     <td className="py-2">
                       {!suggested.has(l.partId) && (
                         <Button
-                          type="button"
                           variant="ghost"
                           size="icon"
                           className="size-6"
@@ -615,8 +614,7 @@ function SupplierInks({
         {mayRaise && (
           <div className="flex flex-wrap items-end gap-3">
             {addable.length > 0 && (
-              <div className="grid gap-1.5">
-                <Label htmlFor={`${id}-add`}>Add an ink</Label>
+              <Labelled tight id={`${id}-add`} label="Add an ink">
                 <Choice
                   value=""
                   onChange={(v) => setAdded((prev) => [...prev, Number(v)])}
@@ -625,20 +623,18 @@ function SupplierInks({
                   id={`${id}-add`}
                   className="h-8 w-56"
                 />
-              </div>
+              </Labelled>
             )}
             {proposal.supplierCode === null && (
-              <div className="grid w-64 gap-1.5">
-                <Label htmlFor={`${id}-supplier`}>Order from</Label>
+              <Labelled tight id={`${id}-supplier`} label="Order from" className="w-64">
                 <SupplierSelect
                   id={`${id}-supplier`}
                   value={pickedSupplier}
                   onChange={setPickedSupplier}
                 />
-              </div>
+              </Labelled>
             )}
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-due`}>Due</Label>
+            <Labelled tight id={`${id}-due`} label="Due">
               <Input
                 id={`${id}-due`}
                 type="date"
@@ -646,14 +642,13 @@ function SupplierInks({
                 value={dueOn}
                 onChange={(e) => setDueOn(e.target.value)}
               />
-            </div>
+            </Labelled>
             {dirty && (
-              <Button type="button" variant="ghost" size="sm" onClick={reset}>
+              <Button variant="ghost" size="sm" onClick={reset}>
                 Back to the suggestions
               </Button>
             )}
             <Button
-              type="button"
               size="sm"
               className="ml-auto"
               disabled={busy || chosen.length === 0 || supplierCode === ""}

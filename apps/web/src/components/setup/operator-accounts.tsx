@@ -100,13 +100,7 @@ function AccountForm({
           Save
         </Button>
         {email !== null && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={pending}
-            onClick={() => send(null)}
-          >
+          <Button size="sm" variant="ghost" disabled={pending} onClick={() => send(null)}>
             Unlink
           </Button>
         )}

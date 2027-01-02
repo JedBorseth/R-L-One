@@ -14,10 +14,10 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
@@ -245,8 +245,7 @@ function PartitionEntryForm({
     onChange: (v: string) => void,
     placeholder?: string,
   ) => (
-    <div className="grid content-start gap-1.5">
-      <Label htmlFor={`${id}-${key}`}>{label}</Label>
+    <Labelled tight id={`${id}-${key}`} label={label} className="content-start">
       <Input
         id={`${id}-${key}`}
         inputMode="decimal"
@@ -256,7 +255,7 @@ function PartitionEntryForm({
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
-    </div>
+    </Labelled>
   );
   const pieceSize = (l: number | null) =>
     H !== null && l !== null ? `${inchText(H)} × ${inchText(l)}″` : "—";

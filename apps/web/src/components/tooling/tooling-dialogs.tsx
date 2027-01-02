@@ -9,11 +9,11 @@ import { toast } from "sonner";
 import { DiscardChangesDialog, useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { NONE } from "@/components/estimating/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { createToolingAtom, retireToolingAtom, toolingKey, updateToolingAtom } from "@/rpc/tooling";
@@ -313,7 +313,6 @@ function ToolingFormBody({
       <DialogFooter>
         {tool && onFlagRepair && tool.condition !== RETIRED && tool.repair === null && (
           <Button
-            type="button"
             variant="ghost"
             className="sm:mr-auto"
             aria-label={`${tool.number} needs repair`}
@@ -323,7 +322,7 @@ function ToolingFormBody({
             Needs repair
           </Button>
         )}
-        <Button type="button" variant="outline" onClick={onDone}>
+        <Button variant="outline" onClick={onDone}>
           Cancel
         </Button>
         <form.AppForm>
@@ -383,8 +382,7 @@ function RetireBody({ tool, onDone }: { readonly tool: Tooling; readonly onDone:
         {tool.specNos.length > 0 &&
           ` ${tool.specNos.length === 1 ? "1 item still names" : `${tool.specNos.length} items still name`} it.`}
       </DialogHead>
-      <div className="grid gap-2">
-        <Label htmlFor="retire-reason">Reason</Label>
+      <Labelled id="retire-reason" label="Reason">
         <Textarea
           id="retire-reason"
           rows={2}
@@ -392,7 +390,7 @@ function RetireBody({ tool, onDone }: { readonly tool: Tooling; readonly onDone:
           placeholder="e.g. Rule broken, scrapped"
           onChange={(e) => setReason(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={serverError} />
       <DialogButtons onCancel={onDone} save={<>Retire {name}</>} destructive disabled={busy} />
     </form>

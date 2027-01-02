@@ -233,7 +233,7 @@ function FormShell({
         <Button type="submit" size="sm" disabled={pending || !ready}>
           {pending ? "Sending…" : submitLabel}
         </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel} disabled={pending}>
+        <Button size="sm" variant="ghost" onClick={onCancel} disabled={pending}>
           Cancel
         </Button>
       </div>

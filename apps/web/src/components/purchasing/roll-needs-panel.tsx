@@ -19,7 +19,7 @@ import { toast } from "sonner";
 import { Code, EmptyMessage, Panel } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { type Column, DataTable } from "@/components/data-table";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
@@ -32,7 +32,7 @@ import {
   rollPriceText,
 } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FieldDescription } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
@@ -258,19 +258,15 @@ function RaiseRollPo({
 
   return (
     <div className="bg-muted/40 grid gap-4 rounded-lg p-4 sm:grid-cols-[minmax(0,1fr)_9rem_10rem_auto] sm:items-end">
-      <Field>
-        <FieldLabel htmlFor={ids.supplier}>Roll supplier</FieldLabel>
+      <FieldBox id={ids.supplier} label="Roll supplier">
         <SupplierSelect
           id={ids.supplier}
           value={supplierCode}
           onChange={setSupplierCode}
           className="bg-background"
         />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor={ids.price}>
-          Price per ton ({moneyUnit(currency.currencyCode)})
-        </FieldLabel>
+      </FieldBox>
+      <FieldBox id={ids.price} label={<>Price per ton ({moneyUnit(currency.currencyCode)})</>}>
         <PriceInput
           twin={cadTwin(currency)}
           id={ids.price}
@@ -282,7 +278,7 @@ function RaiseRollPo({
           value={perTon ?? ""}
           onChange={(e) => setTypedPerTon(e.target.value === "" ? null : e.target.valueAsNumber)}
         />
-      </Field>
+      </FieldBox>
       <InputField
         id={ids.due}
         label="Due"

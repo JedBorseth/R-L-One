@@ -7,14 +7,13 @@ import { useMemo, useState } from "react";
 import { Choice } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -240,8 +239,7 @@ function MoveStepsForm({
         job's later steps follow if they have to.
       </DialogHead>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field>
-          <FieldLabel htmlFor="move-line">On machine</FieldLabel>
+        <FieldBox id="move-line" label="On machine">
           <Choice
             value={line}
             onChange={setLine}
@@ -254,11 +252,10 @@ function MoveStepsForm({
             placeholder="Pick a machine"
             id="move-line"
           />
-        </Field>
+        </FieldBox>
         <div className="grid gap-1.5">
           <div className="flex gap-2">
-            <Field>
-              <FieldLabel htmlFor="move-from">Planned from</FieldLabel>
+            <FieldBox id="move-from" label="Planned from">
               <Input
                 id="move-from"
                 type="date"
@@ -272,7 +269,7 @@ function MoveStepsForm({
                   );
                 }}
               />
-            </Field>
+            </FieldBox>
             <InputField
               id="move-until"
               label="to"
@@ -290,7 +287,6 @@ function MoveStepsForm({
             {Object.entries(ends).map(([name, end]) => (
               <Button
                 key={name}
-                type="button"
                 size="sm"
                 variant={until === end ? "secondary" : "ghost"}
                 aria-pressed={until === end}
@@ -302,8 +298,7 @@ function MoveStepsForm({
             ))}
           </div>
         </div>
-        <Field>
-          <FieldLabel htmlFor="move-to">Move to machine</FieldLabel>
+        <FieldBox id="move-to" label="Move to machine">
           <Choice
             value={to}
             onChange={setTo}
@@ -323,9 +318,8 @@ function MoveStepsForm({
             ]}
             id="move-to"
           />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="move-day-kind">Day</FieldLabel>
+        </FieldBox>
+        <FieldBox id="move-day-kind" label="Day">
           <div className="flex gap-2">
             <Choice
               value={dayKind}
@@ -360,7 +354,7 @@ function MoveStepsForm({
               />
             )}
           </div>
-        </Field>
+        </FieldBox>
       </div>
       {line !== "" && (
         <div className="max-h-[42vh] overflow-y-auto">

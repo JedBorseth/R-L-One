@@ -19,7 +19,7 @@ import { Choice } from "@/components/choice";
 import { ConfirmDialog, useSavingDialog } from "@/components/confirm";
 import { describeCustomerError, failureOf } from "@/components/customers/customer-meta";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { useAppForm } from "@/components/form";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
@@ -176,8 +176,7 @@ export function FollowUpFields({
       </div>
       {value.enabled && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field>
-            <FieldLabel htmlFor={`${id}-type`}>Follow-up type</FieldLabel>
+          <FieldBox id={`${id}-type`} label="Follow-up type">
             <Choice
               value={value.taskTypeCode}
               onChange={(v) => set({ taskTypeCode: v })}
@@ -186,7 +185,7 @@ export function FollowUpFields({
               id={`${id}-type`}
               className="w-full"
             />
-          </Field>
+          </FieldBox>
           <InputField
             id={`${id}-due`}
             label="Follow-up due"
@@ -194,8 +193,7 @@ export function FollowUpFields({
             value={value.dueOn}
             onValue={(value) => set({ dueOn: value })}
           />
-          <Field className="sm:col-span-2">
-            <FieldLabel htmlFor={`${id}-assignee`}>Follow-up assigned to</FieldLabel>
+          <FieldBox id={`${id}-assignee`} label="Follow-up assigned to" className="sm:col-span-2">
             <StaffInput
               id={`${id}-assignee`}
               fill="email"
@@ -203,9 +201,8 @@ export function FollowUpFields({
               value={value.assignedTo}
               onChange={(assignedTo) => set({ assignedTo })}
             />
-          </Field>
-          <Field className="sm:col-span-2">
-            <FieldLabel htmlFor={`${id}-notes`}>Follow-up notes</FieldLabel>
+          </FieldBox>
+          <FieldBox id={`${id}-notes`} label="Follow-up notes" className="sm:col-span-2">
             <Textarea
               id={`${id}-notes`}
               rows={2}
@@ -213,7 +210,7 @@ export function FollowUpFields({
               placeholder="Blank: what you wrote above"
               onChange={(e) => set({ notes: e.target.value })}
             />
-          </Field>
+          </FieldBox>
         </div>
       )}
     </fieldset>
@@ -681,8 +678,7 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
 
   return (
     <form noValidate onSubmit={submits(submit)} className="grid gap-5">
-      <Field>
-        <FieldLabel htmlFor={`${id}-note`}>Outcome</FieldLabel>
+      <FieldBox id={`${id}-note`} label="Outcome">
         <Textarea
           id={`${id}-note`}
           rows={3}
@@ -691,10 +687,9 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
-      </Field>
+      </FieldBox>
       {thenOptions.length > 1 && (
-        <Field>
-          <FieldLabel htmlFor={`${id}-then`}>Then</FieldLabel>
+        <FieldBox id={`${id}-then`} label="Then">
           <Choice
             value={then}
             onChange={setThen}
@@ -705,11 +700,10 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
             id={`${id}-then`}
             className="w-full"
           />
-        </Field>
+        </FieldBox>
       )}
       {reasonNeeded && (
-        <Field>
-          <FieldLabel htmlFor={`${id}-lost`}>Lost reason</FieldLabel>
+        <FieldBox id={`${id}-lost`} label="Lost reason">
           <Choice
             value={lostReason}
             onChange={setLostReason}
@@ -718,7 +712,7 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
             id={`${id}-lost`}
             className="w-full"
           />
-        </Field>
+        </FieldBox>
       )}
       <FollowUpFields value={followUp} onChange={setFollowUp} />
       <Refusal message={formError} plain />

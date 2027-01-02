@@ -139,11 +139,10 @@ function WaitingRow({
       <span className="text-muted-foreground min-w-0">
         Item <Code>{name}</Code> is pending. It goes on this order once it is approved.
       </span>
-      <Button type="button" variant="outline" size="sm" onClick={onOpen}>
+      <Button variant="outline" size="sm" onClick={onOpen}>
         Set up {name}
       </Button>
       <Button
-        type="button"
         variant="ghost"
         size="icon-sm"
         aria-label={`Leave ${name} off the order`}
@@ -293,7 +292,7 @@ function Section({
 
 function EditButton({ label, onClick }: { readonly label: string; readonly onClick: () => void }) {
   return (
-    <Button type="button" variant="outline" size="sm" onClick={onClick} aria-label={label}>
+    <Button variant="outline" size="sm" onClick={onClick} aria-label={label}>
       <PencilIcon />
       Edit
     </Button>

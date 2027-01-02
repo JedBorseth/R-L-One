@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { useAppForm } from "@/components/form";
 import { Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -15,7 +16,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { qty } from "@/lib/format";
@@ -363,8 +363,7 @@ function BufferForm({ current, canSave }: { readonly current: number; readonly c
         else toast.error(describeExit(exit) ?? "Couldn't save the buffer.");
       }}
     >
-      <div className="grid gap-1.5">
-        <Label htmlFor="planning-buffer">Buffer (working days before due)</Label>
+      <Labelled tight id="planning-buffer" label="Buffer (working days before due)">
         <Input
           id="planning-buffer"
           type="number"
@@ -377,7 +376,7 @@ function BufferForm({ current, canSave }: { readonly current: number; readonly c
           aria-invalid={!valid}
           onChange={(e) => setValue(e.target.value)}
         />
-      </div>
+      </Labelled>
       {canSave && (
         <Button type="submit" variant="outline" disabled={!valid || pending || parsed === current}>
           Save buffer
@@ -438,8 +437,7 @@ function BoardLeadForm({
         else toast.error(describeExit(exit) ?? "Couldn't save the board lead days.");
       }}
     >
-      <div className="grid gap-1.5">
-        <Label htmlFor="board-lead-days">Board lead (working days before customer due)</Label>
+      <Labelled tight id="board-lead-days" label="Board lead (working days before customer due)">
         <Input
           id="board-lead-days"
           type="number"
@@ -452,7 +450,7 @@ function BoardLeadForm({
           aria-invalid={!valid}
           onChange={(e) => setValue(e.target.value)}
         />
-      </div>
+      </Labelled>
       {canSave && (
         <Button type="submit" variant="outline" disabled={!valid || pending || parsed === current}>
           Save board lead

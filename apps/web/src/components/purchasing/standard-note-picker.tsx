@@ -35,7 +35,7 @@ export function StandardNotePicker({ onPick }: { readonly onPick: (text: string)
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className="h-7">
+        <Button variant="outline" size="sm" className="h-7">
           Add standard note
         </Button>
       </DropdownMenuTrigger>

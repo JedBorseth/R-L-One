@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { moneyIn } from "@/components/money-in";
 import { PriceInput } from "@/components/price-input";
 import { ReasonDialog } from "@/components/reason-dialog";
@@ -15,7 +15,6 @@ import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
@@ -231,8 +230,7 @@ function RecordPaymentDialog({
         </DialogHead>
         <div className="grid gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor={`${id}-amount`}>Amount ({order.currencyCode})</FieldLabel>
+            <FieldBox id={`${id}-amount`} label={<>Amount ({order.currencyCode})</>}>
               <PriceInput
                 twin={cadTwin(order)}
                 decimals={2}
@@ -241,7 +239,7 @@ function RecordPaymentDialog({
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
               />
-            </Field>
+            </FieldBox>
             <InputField
               id={`${id}-on`}
               label="Received on"
@@ -259,8 +257,11 @@ function RecordPaymentDialog({
             value={reference}
             onValue={setReference}
           />
-          <Field>
-            <FieldLabel htmlFor={`${id}-note`}>Note</FieldLabel>
+          <FieldBox
+            id={`${id}-note`}
+            label="Note"
+            hint="Needed when the order ships before it is all paid: why."
+          >
             <Textarea
               id={`${id}-note`}
               rows={2}
@@ -268,10 +269,7 @@ function RecordPaymentDialog({
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
-            <FieldDescription>
-              Needed when the order ships before it is all paid: why.
-            </FieldDescription>
-          </Field>
+          </FieldBox>
           {partOnly && (
             <div className="bg-warning-soft text-warning-ink grid gap-2 rounded-lg px-3 py-2.5 text-sm">
               <p>

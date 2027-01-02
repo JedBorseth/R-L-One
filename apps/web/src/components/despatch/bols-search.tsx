@@ -1,6 +1,6 @@
 import { useId } from "react";
+import { Labelled } from "@/components/field-box";
 import { CustomerPicker } from "@/components/quotes/quote-header";
-import { Label } from "@/components/ui/label";
 
 /** The BOLs screen's URL: both views share the customer, order and dates. */
 export interface BolsSearch {
@@ -36,8 +36,7 @@ export const positive = (value: string) => {
 export function CustomerFilter({ search, setSearch }: BolsViewProps) {
   const id = useId();
   return (
-    <div className="grid w-full gap-1.5 sm:w-64">
-      <Label htmlFor={id}>Customer</Label>
+    <Labelled tight id={id} label="Customer" className="w-full sm:w-64">
       <CustomerPicker
         id={id}
         value={search.customer?.toUpperCase() ?? null}
@@ -45,6 +44,6 @@ export function CustomerFilter({ search, setSearch }: BolsViewProps) {
         placeholder="All customers"
         noneLabel="All customers"
       />
-    </div>
+    </Labelled>
   );
 }

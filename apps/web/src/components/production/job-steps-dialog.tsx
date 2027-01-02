@@ -147,7 +147,6 @@ function JobStepsForm({ job, onDone }: { readonly job: JobRef; readonly onDone: 
               <span className="text-muted-foreground tabular">{i + 1}</span>
               <span className="font-mono font-medium">{step.machineCode}</span>
               <Button
-                type="button"
                 variant="ghost"
                 size="icon"
                 className="size-5"
@@ -164,22 +163,12 @@ function JobStepsForm({ job, onDone }: { readonly job: JobRef; readonly onDone: 
       {steps.length === 0 && (itemHas || (style?.route.length ?? 0) > 0) && (
         <div className="flex flex-wrap gap-2">
           {itemHas && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => add(item.route.map(stepOf))}
-            >
+            <Button variant="outline" size="sm" onClick={() => add(item.route.map(stepOf))}>
               Use the item's: {item.route.map((op) => op.machineCode).join(", ")}
             </Button>
           )}
           {style && style.route.length > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => add(style.route.map(stepOf))}
-            >
+            <Button variant="outline" size="sm" onClick={() => add(style.route.map(stepOf))}>
               Use style {style.styleNo}'s: {style.route.map((op) => op.machineCode).join(", ")}
             </Button>
           )}
@@ -196,7 +185,6 @@ function JobStepsForm({ job, onDone }: { readonly job: JobRef; readonly onDone: 
         {shown.map((m) => (
           <Button
             key={m.code}
-            type="button"
             variant="outline"
             className="h-auto min-w-0 justify-start gap-2 px-2 py-1.5 text-left"
             aria-label={`Add ${m.code} ${m.description}`}

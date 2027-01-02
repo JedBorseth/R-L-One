@@ -156,7 +156,6 @@ export function TagDialog({
           </span>
           <fieldset className="flex items-center gap-3" aria-labelledby="tag-pallets">
             <Button
-              type="button"
               variant="outline"
               className="size-16 rounded-xl"
               aria-label="One pallet fewer"
@@ -172,7 +171,6 @@ export function TagDialog({
               {pallets}
             </output>
             <Button
-              type="button"
               variant="outline"
               className="size-16 rounded-xl"
               aria-label="One pallet more"
@@ -244,7 +242,7 @@ export function TagDialog({
           </span>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Button type="button" variant="outline" className={bigButton} onClick={onClose}>
+          <Button variant="outline" className={bigButton} onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" className={bigButton}>

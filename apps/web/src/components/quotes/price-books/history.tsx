@@ -72,7 +72,7 @@ export function HistoryPanel({
           {
             header: "",
             cell: (v: PriceBookVersion) => (
-              <Button type="button" variant="outline" size="sm" onClick={() => setPick(v)}>
+              <Button variant="outline" size="sm" onClick={() => setPick(v)}>
                 Restore
               </Button>
             ),

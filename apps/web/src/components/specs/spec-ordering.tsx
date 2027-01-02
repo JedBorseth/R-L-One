@@ -81,13 +81,7 @@ export function SpecOrdering({
         <form className="grid gap-3" onSubmit={submits(() => submit(draft))}>
           <OrderingFields value={draft} onChange={setDraft} disabled={pending} />
           <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => setDraft(null)}
-              disabled={pending}
-            >
+            <Button size="sm" variant="outline" onClick={() => setDraft(null)} disabled={pending}>
               Cancel
             </Button>
             <Button type="submit" size="sm" disabled={pending}>

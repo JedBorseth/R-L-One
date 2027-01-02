@@ -105,7 +105,6 @@ function AddFlute({
         className="w-36"
       />
       <Button
-        type="button"
         size="sm"
         variant="outline"
         disabled={!/^[A-Z]{1,3}$/.test(flute) || taken !== undefined}
@@ -445,7 +444,6 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
                     {/* The six it ships with come back when they are left out. */}
                     {!(f in DEFAULTS.allow) && (
                       <Button
-                        type="button"
                         size="sm"
                         variant="ghost"
                         aria-label={`Remove ${f} flute`}

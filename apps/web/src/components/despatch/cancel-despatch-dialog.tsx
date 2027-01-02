@@ -6,12 +6,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { InvoiceLink } from "@/components/links";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatNumber } from "@/lib/format";
 import { cancelDespatchAtom, despatchKey } from "@/rpc/despatch";
@@ -129,8 +129,7 @@ export function CancelDespatchDialog({
                 </li>
               )}
             </ul>
-            <div className="grid gap-2">
-              <Label htmlFor="cancel-despatch-reason">Reason</Label>
+            <Labelled id="cancel-despatch-reason" label="Reason">
               <Textarea
                 id="cancel-despatch-reason"
                 value={reason}
@@ -138,7 +137,7 @@ export function CancelDespatchDialog({
                 placeholder="e.g. Truck did not turn up"
                 rows={2}
               />
-            </div>
+            </Labelled>
           </>
         ) : (
           <div className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm">

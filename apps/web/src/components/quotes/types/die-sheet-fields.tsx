@@ -390,7 +390,7 @@ export function DieSheetFields({
             Pieces turned on the sheet
           </CheckChip>
           {canFitMore && !readOnly && (
-            <Button type="button" size="sm" variant="outline" onClick={() => onChange(most)}>
+            <Button size="sm" variant="outline" onClick={() => onChange(most)}>
               Cut the most that fit: {most.across * most.along} out
             </Button>
           )}

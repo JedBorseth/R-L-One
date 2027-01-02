@@ -6,11 +6,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import { describeSheets, sheetSizeText } from "@/lib/units";
@@ -145,8 +144,7 @@ function AddTrimBody({ onDone }: { readonly onDone: () => void }) {
             value={quantity}
             onValue={setQuantity}
           />
-          <Field>
-            <FieldLabel htmlFor="add-trim-po">PO on the load tag</FieldLabel>
+          <FieldBox id="add-trim-po" label="PO on the load tag">
             <Input
               id="add-trim-po"
               placeholder={unknown ? "Unknown" : "e.g. 70012"}
@@ -163,9 +161,8 @@ function AddTrimBody({ onDone }: { readonly onDone: () => void }) {
               />
               <label htmlFor="add-trim-po-unknown">PO unknown</label>
             </div>
-          </Field>
-          <Field className="sm:col-span-2">
-            <FieldLabel htmlFor="add-trim-reason">Reason</FieldLabel>
+          </FieldBox>
+          <FieldBox id="add-trim-reason" label="Reason" className="sm:col-span-2">
             <Input
               id="add-trim-reason"
               list="add-trim-reasons"
@@ -180,7 +177,7 @@ function AddTrimBody({ onDone }: { readonly onDone: () => void }) {
                 <option key={r} value={r} />
               ))}
             </datalist>
-          </Field>
+          </FieldBox>
         </div>
         <CutOffWarning below={below} anyway={anyway} onAnyway={setAnyway} />
         <Refusal message={error} />

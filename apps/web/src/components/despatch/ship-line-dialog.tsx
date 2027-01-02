@@ -134,7 +134,6 @@ export function ShipButton({
   if (open === null || !allowed) return null;
   return (
     <Button
-      type="button"
       variant="outline"
       size="sm"
       className={cn(compact ? "h-7 gap-1 px-2 text-xs has-[>svg]:px-2" : "h-8", className)}

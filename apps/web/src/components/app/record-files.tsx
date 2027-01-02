@@ -36,7 +36,7 @@ import { Panel } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { ConfirmDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -49,7 +49,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
@@ -671,19 +670,17 @@ function EditFileForm({
         maxLength={200}
         onValue={setFileName}
       />
-      <Field>
-        <FieldLabel htmlFor={`file-note-${file.id}`}>Note</FieldLabel>
+      <FieldBox id={`file-note-${file.id}`} label="Note">
         <Textarea
           id={`file-note-${file.id}`}
           value={note}
           maxLength={500}
           onChange={(e) => setNote(e.target.value)}
         />
-      </Field>
+      </FieldBox>
       {drawings && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field>
-            <FieldLabel htmlFor={`file-drawing-${file.id}`}>What it is</FieldLabel>
+          <FieldBox id={`file-drawing-${file.id}`} label="What it is">
             <Choice
               value={drawing}
               onChange={setDrawing}
@@ -695,7 +692,7 @@ function EditFileForm({
               id={`file-drawing-${file.id}`}
               className="w-full"
             />
-          </Field>
+          </FieldBox>
           {drawing !== NOT_A_DRAWING && (
             <InputField
               id={`file-revision-${file.id}`}
@@ -722,8 +719,7 @@ function EditFileForm({
         </div>
       )}
       {poLines && poLines.length > 0 && (
-        <Field>
-          <FieldLabel htmlFor={`file-line-${file.id}`}>Goes with</FieldLabel>
+        <FieldBox id={`file-line-${file.id}`} label="Goes with">
           <Choice
             value={poLine}
             onChange={setPoLine}
@@ -734,7 +730,7 @@ function EditFileForm({
             id={`file-line-${file.id}`}
             className="w-full"
           />
-        </Field>
+        </FieldBox>
       )}
       <Refusal message={error} />
       <DialogButtons onCancel={onDone} save="Save" disabled={saving} />

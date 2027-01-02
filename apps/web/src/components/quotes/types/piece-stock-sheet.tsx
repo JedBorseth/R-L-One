@@ -47,7 +47,6 @@ export function PieceStockSheetField({
       {!readOnly && (
         <div className="flex flex-wrap gap-2">
           <Button
-            type="button"
             variant={value ? "outline" : "ghost"}
             size="sm"
             aria-label={`${value ? "Choose another stock sheet" : "Cut from a stock sheet"}, ${what}`}
@@ -57,7 +56,6 @@ export function PieceStockSheetField({
           </Button>
           {value && (
             <Button
-              type="button"
               variant="ghost"
               size="sm"
               aria-label={`Order the ${noun} instead, ${what}`}

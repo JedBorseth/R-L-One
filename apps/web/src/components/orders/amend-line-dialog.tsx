@@ -19,6 +19,7 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { MadeStockChoice } from "@/components/orders/cancel-line-dialog";
 import { savedPriceText } from "@/components/orders/entry/line-draft";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
@@ -373,8 +374,7 @@ function AmendForm({
       }}
     >
       <div className="grid grid-cols-2 gap-4">
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-qty`}>Quantity</Label>
+        <Labelled id={`${id}-qty`} label="Quantity">
           <Input
             reads="quantity"
             id={`${id}-qty`}
@@ -392,9 +392,8 @@ function AmendForm({
               Not below the {formatInteger(line.despatchedQty)} despatched.
             </p>
           )}
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-due`}>Due date</Label>
+        </Labelled>
+        <Labelled id={`${id}-due`} label="Due date">
           <Input
             id={`${id}-due`}
             type="date"
@@ -404,7 +403,7 @@ function AmendForm({
           />
           {dueChanged && <PastDueWarning dueOn={dueOn} />}
           {dueChanged && <ClosedDayHint dueOn={dueOn} />}
-        </div>
+        </Labelled>
       </div>
 
       {later && (
@@ -539,8 +538,7 @@ function AmendForm({
       )}
 
       {!priceCut && (
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-note`}>Reason</Label>
+        <Labelled id={`${id}-note`} label="Reason">
           <Input
             id={`${id}-note`}
             value={note}
@@ -548,7 +546,7 @@ function AmendForm({
             placeholder="Optional: kept on the line's history"
             maxLength={200}
           />
-        </div>
+        </Labelled>
       )}
 
       <WhyNotSaved missing={missing} />

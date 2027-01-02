@@ -169,7 +169,6 @@ function CountForm({
           <div className="flex flex-wrap gap-3">
             {left > 0 && (
               <Button
-                type="button"
                 variant="secondary"
                 className={cn(bigButton, "h-14 flex-1 px-4")}
                 onClick={() => q.setGood(String(left))}
@@ -179,7 +178,6 @@ function CountForm({
             )}
             {pallet > 0 && pallet !== left && (
               <Button
-                type="button"
                 variant="secondary"
                 className={cn(bigButton, "h-14 flex-1 px-4")}
                 onClick={() => q.setGood(String((q.goodQty || 0) + pallet))}
@@ -336,13 +334,7 @@ export function StopRunDialog({
           )}
           {error && <Alert>{error}</Alert>}
           <div className="mt-auto grid grid-cols-2 gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              className={bigButton}
-              disabled={busy}
-              onClick={onClose}
-            >
+            <Button variant="outline" className={bigButton} disabled={busy} onClick={onClose}>
               {ended ? "Close" : "Keep running"}
             </Button>
             <Button type="submit" className={bigButton} disabled={busy || ended}>
@@ -472,7 +464,6 @@ export function ClockTimeDialog({
           <div className="flex flex-wrap gap-3">
             {plannedMinutes !== null && plannedMinutes < counted && (
               <Button
-                type="button"
                 variant="secondary"
                 className={cn(bigButton, "h-14 flex-1 px-4")}
                 onClick={() => put(plannedMinutes)}
@@ -483,7 +474,6 @@ export function ClockTimeDialog({
             {/* Past this no booking can take it. */}
             {counted <= LIMITS.hours * 60 && (
               <Button
-                type="button"
                 variant="secondary"
                 className={cn(bigButton, "h-14 flex-1 px-4")}
                 onClick={() => put(counted)}
@@ -499,13 +489,7 @@ export function ClockTimeDialog({
           )}
           {error && <Alert>{error}</Alert>}
           <div className="mt-auto grid grid-cols-2 gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              className={bigButton}
-              disabled={busy}
-              onClick={onClose}
-            >
+            <Button variant="outline" className={bigButton} disabled={busy} onClick={onClose}>
               Keep running
             </Button>
             <Button
@@ -599,13 +583,7 @@ export function AddCountDialog({
           {q.warning && <Alert>{q.warning}</Alert>}
           {error && <Alert>{error}</Alert>}
           <div className="mt-auto grid grid-cols-2 gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              className={bigButton}
-              disabled={busy}
-              onClick={onClose}
-            >
+            <Button variant="outline" className={bigButton} disabled={busy} onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" className={bigButton} disabled={empty || busy || ended}>
@@ -686,7 +664,6 @@ function Reasons({
       {reasons.map((r) => (
         <Button
           key={r.code}
-          type="button"
           variant="outline"
           disabled={busy}
           className={cn(bigButton, "h-auto min-h-20 py-3 text-xl whitespace-normal")}
@@ -696,7 +673,6 @@ function Reasons({
         </Button>
       ))}
       <Button
-        type="button"
         variant="ghost"
         disabled={busy}
         className={cn(bigButton, "text-muted-foreground min-h-20 text-xl")}
@@ -778,7 +754,6 @@ function FromRun({
       {error && <Alert>{error}</Alert>}
       {children(q.quantities)}
       <Button
-        type="button"
         variant="secondary"
         className={cn(bigButton, "w-full")}
         onClick={() => setCounting(true)}
@@ -829,7 +804,6 @@ export function HandOverDialog({
         {operators.map((o) => (
           <Button
             key={o.code}
-            type="button"
             variant="outline"
             disabled={busy || ended}
             className={cn(bigButton, "h-auto min-h-16 px-3 py-2 whitespace-normal")}
@@ -894,7 +868,6 @@ export function HelpersDialog({
           return (
             <Button
               key={o.code}
-              type="button"
               variant={picked ? "default" : "outline"}
               aria-pressed={picked}
               disabled={busy || (!picked && chosen.length >= MAX_TIMER_HELPERS)}
@@ -907,7 +880,6 @@ export function HelpersDialog({
         })}
       </div>
       <Button
-        type="button"
         className={cn(bigButton, "w-full")}
         disabled={busy}
         onClick={() => onSave(chosen.map((o) => o.code))}
@@ -949,7 +921,6 @@ export function PauseDialog({
         {PauseReason.literals.map((reason) => (
           <Button
             key={reason}
-            type="button"
             variant="outline"
             disabled={busy}
             className={cn(bigButton, "h-auto min-h-20 py-3 text-xl whitespace-normal")}
@@ -959,7 +930,6 @@ export function PauseDialog({
           </Button>
         ))}
         <Button
-          type="button"
           variant="ghost"
           disabled={busy}
           className={cn(bigButton, "text-muted-foreground min-h-20 text-xl")}
@@ -970,7 +940,6 @@ export function PauseDialog({
       </div>
       <div className="space-y-2 border-t pt-4">
         <Button
-          type="button"
           variant="secondary"
           disabled={busy}
           className={cn(bigButton, "w-full")}

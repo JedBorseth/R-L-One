@@ -5,6 +5,7 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
@@ -51,11 +52,10 @@ function Field({
   readonly children: ReactNode;
 }) {
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+    <Labelled tight id={id} label={label}>
       {children}
       {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
-    </div>
+    </Labelled>
   );
 }
 

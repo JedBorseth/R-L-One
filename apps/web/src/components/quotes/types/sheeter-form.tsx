@@ -69,7 +69,6 @@ export function SheeterForm({ inputs: I, onChange, ctx, readOnly }: QuoteFormPro
           {R.chips.map((c) => (
             <Button
               key={c.label}
-              type="button"
               size="sm"
               variant={I.material === c.label ? "secondary" : "ghost"}
               aria-pressed={I.material === c.label}
@@ -348,7 +347,6 @@ export function SheeterRates({ value, onChange }: RatesEditorProps) {
         title="Reference prices"
         actions={
           <Button
-            type="button"
             size="sm"
             variant="outline"
             onClick={() => set({ chips: [...R.chips, { label: "New", weight: 0, ton: 0 }] })}

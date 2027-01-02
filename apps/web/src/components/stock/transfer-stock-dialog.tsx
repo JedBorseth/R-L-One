@@ -6,10 +6,11 @@ import * as Schema from "effect/Schema";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FieldDescription } from "@/components/ui/field";
 import { formatNumber } from "@/lib/format";
 import {
   locationCodesAtom,
@@ -210,8 +211,7 @@ function TransferFormBody({
 
         <form.Field name="toPartId">
           {(field) => (
-            <Field>
-              <FieldLabel htmlFor="transfer-to-part">To part</FieldLabel>
+            <FieldBox id="transfer-to-part" label="To part">
               <PartPicker
                 id="transfer-to-part"
                 parts={targets}
@@ -223,7 +223,7 @@ function TransferFormBody({
                   There is no other part of its kind ({kindScopes[part.kind]}) to move it to.
                 </FieldDescription>
               )}
-            </Field>
+            </FieldBox>
           )}
         </form.Field>
 

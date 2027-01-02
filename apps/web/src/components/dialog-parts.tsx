@@ -71,7 +71,6 @@ export function DialogButtons({
   return (
     <DialogFooter className={framed ? "bg-muted/30 border-t px-6 py-4" : className}>
       <Button
-        type="button"
         variant={framed || quiet ? "ghost" : "outline"}
         disabled={locked}
         onClick={() => void onCancel()}

@@ -43,6 +43,7 @@ import { DeliveryAddressDialog } from "@/components/customers/delivery-address-d
 import { TaxProblemNote, useShipToTax } from "@/components/customers/tax-warning";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { DepositNotIssuedNote } from "@/components/invoices/deposit-not-issued";
@@ -72,7 +73,6 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -472,8 +472,7 @@ function ManualInvoiceBody({
         <div className="grid gap-5 sm:grid-cols-[2fr_1fr_1fr]">
           <form.Field name="customerCode">
             {(field) => (
-              <Field>
-                <FieldLabel htmlFor="manual-invoice-customer">Customer</FieldLabel>
+              <FieldBox id="manual-invoice-customer" label="Customer">
                 <CustomerPicker
                   id="manual-invoice-customer"
                   value={field.state.value || null}
@@ -491,7 +490,7 @@ function ManualInvoiceBody({
                     setError(null);
                   }}
                 />
-              </Field>
+              </FieldBox>
             )}
           </form.Field>
           <form.AppField name="invoiceDate">
@@ -522,12 +521,11 @@ function ManualInvoiceBody({
         </div>
 
         <div className="grid gap-5 sm:grid-cols-3">
-          <Field>
-            <FieldLabel htmlFor="manual-invoice-order">Our order no.</FieldLabel>
+          <FieldBox id="manual-invoice-order" label="Our order no.">
             <form.Subscribe selector={(s) => s.values.customerCode}>
               {(code) => <OrderPicker key={code} code={code} form={form} />}
             </form.Subscribe>
-          </Field>
+          </FieldBox>
           <form.AppField name="haulier">
             {(f) => (
               <f.TextField
@@ -694,7 +692,6 @@ function OrderPicker({ code, form }: { readonly code: string; readonly form: Man
             <PopoverTrigger asChild>
               <Button
                 id="manual-invoice-order"
-                type="button"
                 variant="outline"
                 role="combobox"
                 aria-expanded={open}
@@ -828,7 +825,7 @@ function CustomerSection({
           <DeliveryAddressDialog
             customerCode={code}
             trigger={
-              <Button type="button" variant="outline" size="sm">
+              <Button variant="outline" size="sm">
                 <MapPinPlusIcon />
                 New address
               </Button>
@@ -1469,7 +1466,6 @@ function Lines({
                       </td>
                       <td>
                         <Button
-                          type="button"
                           size="icon-sm"
                           variant="ghost"
                           aria-label={`Remove line ${n}`}
@@ -1486,7 +1482,6 @@ function Lines({
             </table>
           </div>
           <Button
-            type="button"
             size="sm"
             variant="ghost"
             className="mt-2"

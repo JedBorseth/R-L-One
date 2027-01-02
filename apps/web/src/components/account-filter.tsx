@@ -1,8 +1,8 @@
 import { useId } from "react";
+import { Labelled } from "@/components/field-box";
 import { SearchFilter } from "@/components/filters";
 import { SupplierPicker } from "@/components/purchasing/supplier-picker";
 import { CustomerPicker } from "@/components/quotes/quote-header";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 
 interface AccountFilterProps {
@@ -21,8 +21,7 @@ export function CustomerFilter({ label = "Customer", value, onChange }: AccountF
   const { canCall } = useAccess();
   if (!canCall("pageCustomers")) return <CodeBox label={label} value={value} onChange={onChange} />;
   return (
-    <div className="grid w-full gap-1.5 sm:w-56">
-      <Label htmlFor={id}>{label}</Label>
+    <Labelled tight id={id} label={label} className="w-full sm:w-56">
       <CustomerPicker
         id={id}
         value={value?.trim().toUpperCase() || null}
@@ -30,7 +29,7 @@ export function CustomerFilter({ label = "Customer", value, onChange }: AccountF
         placeholder="All customers"
         noneLabel="All customers"
       />
-    </div>
+    </Labelled>
   );
 }
 
@@ -48,15 +47,14 @@ export function SupplierFilter({
   const { canCall } = useAccess();
   if (!canCall("listSuppliers")) return <CodeBox label={label} value={value} onChange={onChange} />;
   return (
-    <div className="grid w-full gap-1.5 sm:w-56">
-      <Label htmlFor={id}>{label}</Label>
+    <Labelled tight id={id} label={label} className="w-full sm:w-56">
       <SupplierPicker
         id={id}
         value={value?.trim().toUpperCase() || null}
         onChange={(code) => onChange(code ?? undefined)}
         noneLabel={noneLabel}
       />
-    </div>
+    </Labelled>
   );
 }
 

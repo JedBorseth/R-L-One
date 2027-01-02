@@ -16,6 +16,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PlusIcon, XIcon } from "lucide-react";
 import { Choice } from "@/components/choice";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -567,8 +568,7 @@ export function AttributeFields({
     case "unit":
       return (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <div className="grid gap-2 sm:w-40">
-            <Label htmlFor="code-unit-type">Measures</Label>
+          <Labelled id="code-unit-type" label="Measures" className="sm:w-40">
             <Choice
               value={value.unitType}
               onChange={(unitType) => set({ unitType })}
@@ -576,16 +576,15 @@ export function AttributeFields({
               id="code-unit-type"
               className="w-full"
             />
-          </div>
-          <div className="grid gap-2 sm:w-40">
-            <Label htmlFor="code-per-value">Priced per</Label>
+          </Labelled>
+          <Labelled id="code-per-value" label="Priced per" className="sm:w-40">
             <Input
               id="code-per-value"
               inputMode="numeric"
               value={value.perValue}
               onChange={(e) => set({ perValue: e.target.value })}
             />
-          </div>
+          </Labelled>
           <p className="text-muted-foreground text-sm sm:pb-2">
             How many one price covers: 1 each, 100, 1000. 0 is a price for the whole lot. A unit
             that measures, such as a tonne, is always priced per 1.
@@ -597,23 +596,21 @@ export function AttributeFields({
     case "pallet_type":
       return (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <div className="grid gap-2 sm:w-36">
-            <Label htmlFor="code-weight">Weight (lb)</Label>
+          <Labelled id="code-weight" label="Weight (lb)" className="sm:w-36">
             <Input
               id="code-weight"
               inputMode="decimal"
               value={value.weightLb}
               onChange={(e) => set({ weightLb: e.target.value })}
             />
-          </div>
+          </Labelled>
           <p className="text-muted-foreground text-sm sm:pb-2">What an empty pallet weighs.</p>
         </div>
       );
     case "rep":
       return (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <div className="grid gap-2 sm:w-64">
-            <Label htmlFor="code-email">Email</Label>
+          <Labelled id="code-email" label="Email" className="sm:w-64">
             <Input
               id="code-email"
               type="email"
@@ -622,9 +619,8 @@ export function AttributeFields({
               value={value.email}
               onChange={(e) => set({ email: e.target.value })}
             />
-          </div>
-          <div className="grid gap-2 sm:w-44">
-            <Label htmlFor="code-phone">Phone</Label>
+          </Labelled>
+          <Labelled id="code-phone" label="Phone" className="sm:w-44">
             <Input
               id="code-phone"
               type="tel"
@@ -633,16 +629,15 @@ export function AttributeFields({
               value={value.phone}
               onChange={(e) => set({ phone: e.target.value })}
             />
-          </div>
-          <div className="grid gap-2 sm:w-32">
-            <Label htmlFor="code-commission">Commission %</Label>
+          </Labelled>
+          <Labelled id="code-commission" label="Commission %" className="sm:w-32">
             <Input
               id="code-commission"
               inputMode="decimal"
               value={value.commissionPct}
               onChange={(e) => set({ commissionPct: e.target.value })}
             />
-          </div>
+          </Labelled>
           <p className="text-muted-foreground text-sm sm:pb-2">
             All optional. The email and phone print with their name on a quote. The commission is
             for the Sales by rep report only: blank shows no commission.
@@ -671,8 +666,7 @@ export function AttributeFields({
       );
     case "supplier_charge":
       return (
-        <div className="grid gap-2 sm:w-64">
-          <Label htmlFor="code-nominal">Expense account</Label>
+        <Labelled id="code-nominal" label="Expense account" className="sm:w-64">
           <Input
             id="code-nominal"
             value={value.nominal}
@@ -681,14 +675,13 @@ export function AttributeFields({
           <p className="text-muted-foreground text-xs">
             As accounting keys it. Picking this charge on a supplier invoice fills it in.
           </p>
-        </div>
+        </Labelled>
       );
     case "charge_type":
       return (
         <div className="grid gap-3">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-            <div className="grid gap-2 sm:w-64">
-              <Label htmlFor="code-income-account">Income account</Label>
+            <Labelled id="code-income-account" label="Income account" className="sm:w-64">
               <ClientOnly
                 fallback={<Input id="code-income-account" disabled value={value.incomeAccount} />}
               >
@@ -700,18 +693,16 @@ export function AttributeFields({
                   onChange={(incomeAccount) => set({ incomeAccount })}
                 />
               </ClientOnly>
-            </div>
-            <div className="grid gap-2 sm:w-32">
-              <Label htmlFor="code-price">Usual price</Label>
+            </Labelled>
+            <Labelled id="code-price" label="Usual price" className="sm:w-32">
               <Input
                 id="code-price"
                 inputMode="decimal"
                 value={value.price}
                 onChange={(e) => set({ price: e.target.value })}
               />
-            </div>
-            <div className="grid gap-2 sm:w-48">
-              <Label htmlFor="code-price-unit">Per</Label>
+            </Labelled>
+            <Labelled id="code-price-unit" label="Per" className="sm:w-48">
               <ClientOnly
                 fallback={
                   <Input id="code-price-unit" disabled value={unitChoice(value.priceUnit)} />
@@ -725,9 +716,8 @@ export function AttributeFields({
                   onChange={(priceUnit) => set({ priceUnit })}
                 />
               </ClientOnly>
-            </div>
-            <div className="grid gap-2 sm:w-48">
-              <Label htmlFor="code-tax-code">Tax code</Label>
+            </Labelled>
+            <Labelled id="code-tax-code" label="Tax code" className="sm:w-48">
               <ClientOnly fallback={<Input id="code-tax-code" disabled value={value.taxCode} />}>
                 <CodeSelect
                   id="code-tax-code"
@@ -737,7 +727,7 @@ export function AttributeFields({
                   onChange={(taxCode) => set({ taxCode })}
                 />
               </ClientOnly>
-            </div>
+            </Labelled>
           </div>
           <p className="text-muted-foreground text-sm">
             Picked on a manual invoice line, a charge item fills its description, price, unit and
@@ -792,15 +782,14 @@ export function AttributeFields({
     case "location":
       return (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <div className="grid gap-2 sm:w-40">
-            <Label htmlFor="code-customer">Customer site of</Label>
+          <Labelled id="code-customer" label="Customer site of" className="sm:w-40">
             <Input
               id="code-customer"
               placeholder="Account code"
               value={value.customerCode}
               onChange={(e) => set({ customerCode: e.target.value.toUpperCase() })}
             />
-          </div>
+          </Labelled>
           <p className="text-muted-foreground text-sm sm:pb-2">
             For a location at a customer's own site: it holds only that customer's finished stock,
             and shipping does not pick from it. Leave blank for RL's own locations.
@@ -811,8 +800,7 @@ export function AttributeFields({
       return (
         <div className="grid gap-4">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-            <div className="grid gap-2 sm:w-56">
-              <Label htmlFor="code-location">Default stock location</Label>
+            <Labelled id="code-location" label="Default stock location" className="sm:w-56">
               <ClientOnly
                 fallback={<Input id="code-location" disabled value={value.locationCode} />}
               >
@@ -823,38 +811,35 @@ export function AttributeFields({
                   onChange={(locationCode) => set({ locationCode })}
                 />
               </ClientOnly>
-            </div>
+            </Labelled>
             {costCentreNumbers.map((n) => (
-              <div key={n.key} className="grid gap-2 sm:w-32">
-                <Label htmlFor={`code-${n.key}`}>{n.label}</Label>
+              <Labelled key={n.key} id={`code-${n.key}`} label={n.label} className="sm:w-32">
                 <Input
                   id={`code-${n.key}`}
                   inputMode="decimal"
                   value={value[n.key]}
                   onChange={(e) => set({ [n.key]: e.target.value })}
                 />
-              </div>
+              </Labelled>
             ))}
           </div>
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-            <div className="grid gap-2 sm:w-48">
-              <Label htmlFor="code-order-budget">Daily order intake budget</Label>
+            <Labelled id="code-order-budget" label="Daily order intake budget" className="sm:w-48">
               <Input
                 id="code-order-budget"
                 inputMode="decimal"
                 value={value.dailyOrderBudget}
                 onChange={(e) => set({ dailyOrderBudget: e.target.value })}
               />
-            </div>
-            <div className="grid gap-2 sm:w-48">
-              <Label htmlFor="code-despatch-budget">Daily shipping budget</Label>
+            </Labelled>
+            <Labelled id="code-despatch-budget" label="Daily shipping budget" className="sm:w-48">
               <Input
                 id="code-despatch-budget"
                 inputMode="decimal"
                 value={value.dailyDespatchBudget}
                 onChange={(e) => set({ dailyDespatchBudget: e.target.value })}
               />
-            </div>
+            </Labelled>
             <FlagField
               id="code-default"
               label="Default cost centre"
@@ -884,8 +869,12 @@ export function AttributeFields({
       return (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
           {value.expenseCodes.map((code, index) => (
-            <div key={index} className="grid gap-2 sm:w-36">
-              <Label htmlFor={`code-expense-${index + 1}`}>Expense code {index + 1}</Label>
+            <Labelled
+              key={index}
+              id={`code-expense-${index + 1}`}
+              label={<>Expense code {index + 1}</>}
+              className="sm:w-36"
+            >
               <Input
                 id={`code-expense-${index + 1}`}
                 value={code}
@@ -897,7 +886,7 @@ export function AttributeFields({
                   })
                 }
               />
-            </div>
+            </Labelled>
           ))}
           <p className="text-muted-foreground text-sm sm:pb-2">
             The nominal codes its purchases post to.
@@ -907,54 +896,49 @@ export function AttributeFields({
     case "classification":
       return (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <div className="grid gap-2 sm:w-36">
-            <Label htmlFor="code-margin-from">Margin from (%)</Label>
+          <Labelled id="code-margin-from" label="Margin from (%)" className="sm:w-36">
             <Input
               id="code-margin-from"
               inputMode="decimal"
               value={value.marginFromPct}
               onChange={(e) => set({ marginFromPct: e.target.value })}
             />
-          </div>
-          <div className="grid gap-2 sm:w-36">
-            <Label htmlFor="code-margin-to">Margin to (%)</Label>
+          </Labelled>
+          <Labelled id="code-margin-to" label="Margin to (%)" className="sm:w-36">
             <Input
               id="code-margin-to"
               inputMode="decimal"
               value={value.marginToPct}
               onChange={(e) => set({ marginToPct: e.target.value })}
             />
-          </div>
-          <div className="grid gap-2 sm:w-36">
-            <Label htmlFor="code-nominal">Nominal code</Label>
+          </Labelled>
+          <Labelled id="code-nominal" label="Nominal code" className="sm:w-36">
             <Input
               id="code-nominal"
               value={value.nominal}
               onChange={(e) => set({ nominal: e.target.value })}
             />
-          </div>
+          </Labelled>
         </div>
       );
     case "delivery":
       return (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <div className="grid gap-2 sm:w-36">
-            <Label htmlFor="code-price">Delivery price</Label>
+          <Labelled id="code-price" label="Delivery price" className="sm:w-36">
             <Input
               id="code-price"
               inputMode="decimal"
               value={value.price}
               onChange={(e) => set({ price: e.target.value })}
             />
-          </div>
-          <div className="grid gap-2 sm:w-56">
-            <Label htmlFor="code-price-unit">Per</Label>
+          </Labelled>
+          <Labelled id="code-price-unit" label="Per" className="sm:w-56">
             <ClientOnly
               fallback={<Input id="code-price-unit" disabled value={unitChoice(value.priceUnit)} />}
             >
               <UnitSelect value={value.priceUnit} onChange={(priceUnit) => set({ priceUnit })} />
             </ClientOnly>
-          </div>
+          </Labelled>
         </div>
       );
   }
@@ -1084,8 +1068,7 @@ function TaxFields({
   return (
     <div className="grid gap-4">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-        <div className="grid gap-2 sm:w-32">
-          <Label htmlFor="code-rate">Rate (%)</Label>
+        <Labelled id="code-rate" label="Rate (%)" className="sm:w-32">
           <Input
             id="code-rate"
             inputMode="decimal"
@@ -1093,20 +1076,18 @@ function TaxFields({
             value={split ? formatRate(sumOf(value.components)) : value.ratePct}
             onChange={(e) => set({ ratePct: e.target.value })}
           />
-        </div>
+        </Labelled>
         {!split && (
-          <div className="grid gap-2 sm:w-64">
-            <Label htmlFor="code-registration">Registration no.</Label>
+          <Labelled id="code-registration" label="Registration no." className="sm:w-64">
             <Input
               id="code-registration"
               value={value.registrationNo}
               onChange={(e) => set({ registrationNo: e.target.value })}
             />
-          </div>
+          </Labelled>
         )}
         {value.components.length < 3 && (
           <Button
-            type="button"
             variant="outline"
             onClick={() =>
               set({
@@ -1128,34 +1109,38 @@ function TaxFields({
             const n = index + 1;
             return (
               <div key={index} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <div className="grid gap-2 sm:w-32">
-                  <Label htmlFor={`code-part-${n}-name`}>Part {n} name</Label>
+                <Labelled id={`code-part-${n}-name`} label={<>Part {n} name</>} className="sm:w-32">
                   <Input
                     id={`code-part-${n}-name`}
                     placeholder={["GST", "PST", "HST"][index]}
                     value={c.name}
                     onChange={(e) => setComponent(index, { name: e.target.value })}
                   />
-                </div>
-                <div className="grid gap-2 sm:w-28">
-                  <Label htmlFor={`code-part-${n}-rate`}>Part {n} rate (%)</Label>
+                </Labelled>
+                <Labelled
+                  id={`code-part-${n}-rate`}
+                  label={<>Part {n} rate (%)</>}
+                  className="sm:w-28"
+                >
                   <Input
                     id={`code-part-${n}-rate`}
                     inputMode="decimal"
                     value={c.ratePct}
                     onChange={(e) => setComponent(index, { ratePct: e.target.value })}
                   />
-                </div>
-                <div className="grid gap-2 sm:w-64">
-                  <Label htmlFor={`code-part-${n}-registration`}>Part {n} registration no.</Label>
+                </Labelled>
+                <Labelled
+                  id={`code-part-${n}-registration`}
+                  label={<>Part {n} registration no.</>}
+                  className="sm:w-64"
+                >
                   <Input
                     id={`code-part-${n}-registration`}
                     value={c.registrationNo}
                     onChange={(e) => setComponent(index, { registrationNo: e.target.value })}
                   />
-                </div>
+                </Labelled>
                 <Button
-                  type="button"
                   variant="ghost"
                   size="icon"
                   aria-label={`Remove part ${n}`}

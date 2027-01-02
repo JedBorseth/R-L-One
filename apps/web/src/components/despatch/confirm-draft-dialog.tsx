@@ -15,6 +15,7 @@ import { useSavingDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { CarrierGapsWarning } from "@/components/delivery/carrier-gaps";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { ShippingWithoutPoWarning } from "@/components/orders/po-warnings";
@@ -460,8 +461,7 @@ export function ConfirmDraftBody({
           where="with Change delivery on the BOL"
         />
       )}
-      <div className="grid gap-2 sm:w-56">
-        <Label htmlFor="draft-despatch-date">Ship date</Label>
+      <Labelled id="draft-despatch-date" label="Ship date" className="sm:w-56">
         <Input
           id="draft-despatch-date"
           type="date"
@@ -472,7 +472,7 @@ export function ConfirmDraftBody({
           }}
         />
         <ClosedDateNote date={despatchDate} />
-      </div>
+      </Labelled>
       {despatchDate !== today && despatchDate !== "" && (
         <Label className="bg-warning-soft text-warning-ink rounded-lg px-3.5 py-3 text-sm font-normal">
           <Checkbox checked={dateConfirmed} onCheckedChange={(v) => setDateConfirmed(v === true)} />

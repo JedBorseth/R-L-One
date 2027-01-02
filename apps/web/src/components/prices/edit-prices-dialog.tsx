@@ -334,7 +334,6 @@ export function EditPricesFormBody({
                     )}
                   </form.Field>
                   <Button
-                    type="button"
                     variant="ghost"
                     size="icon"
                     className="text-muted-foreground size-9"
@@ -347,7 +346,6 @@ export function EditPricesFormBody({
               ))}
               <div>
                 <Button
-                  type="button"
                   variant="outline"
                   size="sm"
                   disabled={bandsField.state.value.length >= MAX_BANDS}

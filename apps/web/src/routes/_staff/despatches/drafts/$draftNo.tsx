@@ -17,6 +17,7 @@ import { ShippingStopBadges } from "@/components/despatch/shipping-stops";
 import { draftedRest } from "@/components/despatch/short-choice";
 import { DetailList } from "@/components/detail-list";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -27,7 +28,6 @@ import { StatusBadge } from "@/components/status-badge";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, qty, text } from "@/lib/format";
@@ -324,15 +324,14 @@ function CancelDraftDialog({
           Nothing shipped on a draft, so cancelling moves no stock. Its lines can be drafted or
           shipped again.
         </DialogHead>
-        <div className="grid gap-2">
-          <Label htmlFor="draft-cancel-reason">Reason</Label>
+        <Labelled id="draft-cancel-reason" label="Reason">
           <Textarea
             id="draft-cancel-reason"
             rows={2}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />
-        </div>
+        </Labelled>
         <Refusal message={error} plain />
         <DialogButtons
           quiet

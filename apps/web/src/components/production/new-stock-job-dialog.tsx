@@ -7,11 +7,11 @@ import { type FormEvent, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { MAX_JOB_QUANTITY } from "@/components/production/job-lifecycle-dialogs";
 import { Refusal } from "@/components/refusal";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatInteger, todayIso } from "@/lib/format";
@@ -138,8 +138,7 @@ function NewStockJobFields({
         />
         <InputField id="stock-job-due" label="Due" type="date" value={dueOn} onValue={setDueOn} />
       </div>
-      <Field>
-        <FieldLabel htmlFor="stock-job-notes">Job notes</FieldLabel>
+      <FieldBox id="stock-job-notes" label="Job notes">
         <Textarea
           id="stock-job-notes"
           rows={2}
@@ -147,7 +146,7 @@ function NewStockJobFields({
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
         />
-      </Field>
+      </FieldBox>
       <Refusal message={error} />
       <DialogButtons onCancel={onDone} save="Raise job" disabled={busy || (!ready && !tooMany)} />
     </form>
@@ -171,8 +170,7 @@ function FinishedPartSearch({
   }, [search]);
   const result = useAtomValue(finishedPartsQuery(query));
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>Part</FieldLabel>
+    <FieldBox id={id} label="Part">
       <Input
         id={id}
         autoComplete="off"
@@ -226,6 +224,6 @@ function FinishedPartSearch({
           {selected.description ? ` · ${selected.description}` : ""}
         </FieldDescription>
       )}
-    </Field>
+    </FieldBox>
   );
 }

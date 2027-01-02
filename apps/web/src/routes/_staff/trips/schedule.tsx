@@ -162,7 +162,6 @@ function BoardPage({ view }: { readonly view: "board" | "trips" }) {
         <FilterBar frozen={false}>
           <div className="flex items-center gap-1">
             <Button
-              type="button"
               variant="outline"
               size="sm"
               onClick={() => setSearch({ week: addDays(week, -7) })}
@@ -171,7 +170,6 @@ function BoardPage({ view }: { readonly view: "board" | "trips" }) {
               Previous week
             </Button>
             <Button
-              type="button"
               variant="outline"
               size="sm"
               disabled={search.week === undefined}
@@ -180,7 +178,6 @@ function BoardPage({ view }: { readonly view: "board" | "trips" }) {
               This week
             </Button>
             <Button
-              type="button"
               variant="outline"
               size="sm"
               onClick={() => setSearch({ week: addDays(week, 7) })}

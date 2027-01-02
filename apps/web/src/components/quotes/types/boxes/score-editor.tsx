@@ -9,6 +9,7 @@ import {
 import { PencilRulerIcon, RotateCcwIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { parseSixteenths, sixteenthsText } from "@/components/specs/spec-format";
 import {
   BlankDrawing,
@@ -27,7 +28,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 /**
@@ -198,8 +198,7 @@ function ScoreEditorBody({
             onLock={() => setLocked(true)}
           />
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label htmlFor={`${id}-width`}>Blank width (in)</Label>
+            <Labelled id={`${id}-width`} label="Blank width (in)">
               <Input
                 reads="size"
                 id={`${id}-width`}
@@ -209,9 +208,8 @@ function ScoreEditorBody({
                 aria-invalid={(!locked && !!sizeError && !(width16ths > 0)) || undefined}
                 onChange={(e) => setDraft({ ...draft, width: e.target.value })}
               />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor={`${id}-length`}>Blank length (in)</Label>
+            </Labelled>
+            <Labelled id={`${id}-length`} label="Blank length (in)">
               <Input
                 reads="size"
                 id={`${id}-length`}
@@ -221,7 +219,7 @@ function ScoreEditorBody({
                 aria-invalid={(!locked && !!sizeError && !(length16ths > 0)) || undefined}
                 onChange={(e) => setDraft({ ...draft, length: e.target.value })}
               />
-            </div>
+            </Labelled>
           </div>
           {sizeError && (
             <p role="alert" className="text-destructive text-xs">
@@ -272,8 +270,7 @@ function ScoreEditorBody({
               onChange={(reverse) => setDraft({ ...draft, reverse })}
             />
           </div>
-          <div className="grid gap-2 sm:col-span-2">
-            <Label htmlFor={`${id}-note`}>Score notes</Label>
+          <Labelled id={`${id}-note`} label="Score notes" className="sm:col-span-2">
             <Textarea
               id={`${id}-note`}
               value={draft.note}
@@ -283,7 +280,7 @@ function ScoreEditorBody({
             <p className="text-muted-foreground text-xs">
               For the sheet supplier and the job, at no charge.
             </p>
-          </div>
+          </Labelled>
         </div>
       </div>
       <DialogButtons
@@ -297,14 +294,10 @@ function ScoreEditorBody({
         }
       >
         <div className="flex gap-2">
-          <Button type="button" variant="ghost" onClick={onCancel}>
+          <Button variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
-          <Button
-            type="button"
-            onClick={save}
-            disabled={!!millError || !!crossError || !!sizeError}
-          >
+          <Button onClick={save} disabled={!!millError || !!crossError || !!sizeError}>
             Save scores
           </Button>
         </div>
@@ -327,7 +320,6 @@ export function EditScoresButton({
   return (
     <>
       <Button
-        type="button"
         variant="link"
         size="sm"
         className="h-auto gap-1 p-0 text-xs leading-4 [&_svg:not([class*='size-'])]:size-3.5"

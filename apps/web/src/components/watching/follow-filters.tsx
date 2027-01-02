@@ -126,7 +126,6 @@ export function StarredOnly({
 }) {
   return (
     <Button
-      type="button"
       variant="outline"
       size="sm"
       aria-pressed={starred}

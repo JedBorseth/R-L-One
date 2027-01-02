@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { type Column, DataTable } from "@/components/data-table";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { FilterBar, SearchFilter } from "@/components/filters";
 import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink } from "@/components/links";
@@ -50,7 +50,7 @@ import { Refusal } from "@/components/refusal";
 import { boardSize } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCadRates } from "@/lib/cad-rates";
@@ -586,14 +586,13 @@ function AllocateInvoicePage() {
       <div {...longForm} className="contents">
         <Section title="Invoice">
           <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
-            <Field>
-              <FieldLabel htmlFor={`${id}-supplier`}>Supplier</FieldLabel>
+            <FieldBox id={`${id}-supplier`} label="Supplier">
               <SupplierPicker
                 id={`${id}-supplier`}
                 value={supplierCode ?? null}
                 onChange={(code) => setSupplier(code ?? undefined)}
               />
-            </Field>
+            </FieldBox>
             <InputField
               id={`${id}-no`}
               label="Supplier invoice no."
@@ -608,8 +607,7 @@ function AllocateInvoicePage() {
               value={internalRef}
               onValue={setInternalRef}
             />
-            <Field>
-              <FieldLabel htmlFor={`${id}-date`}>Invoice date</FieldLabel>
+            <FieldBox id={`${id}-date`} label="Invoice date">
               <Input
                 id={`${id}-date`}
                 type="date"
@@ -618,9 +616,8 @@ function AllocateInvoicePage() {
               />
               <ClosedDateNote date={invoiceDate} supplier />
               <NoPeriodNote dates={[invoiceDate]} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-due`}>Due date</FieldLabel>
+            </FieldBox>
+            <FieldBox id={`${id}-due`} label="Due date">
               <Input
                 id={`${id}-due`}
                 type="date"
@@ -630,7 +627,7 @@ function AllocateInvoicePage() {
               {typedDue === null && termsDue !== null && (
                 <FieldDescription>From the supplier's terms, {terms}</FieldDescription>
               )}
-            </Field>
+            </FieldBox>
           </div>
           {existing && <ExistingInvoiceNote invoice={existing} />}
         </Section>

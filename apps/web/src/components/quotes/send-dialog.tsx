@@ -15,11 +15,11 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DialogHead, submits } from "@/components/dialog-parts";
 import { ORDERS_MAILBOX } from "@/components/email/document-email-dialog";
+import { Labelled } from "@/components/field-box";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
@@ -312,8 +312,7 @@ function SendForm({
         </p>
       )}
       {emailing ? (
-        <div className="grid gap-2">
-          <Label htmlFor={toId}>To</Label>
+        <Labelled id={toId} label="To">
           <Input
             id={toId}
             value={emailTo}
@@ -326,23 +325,21 @@ function SendForm({
             {user.email}, and replies come to you.
           </p>
           {emailTo === "" && <NoRecipient contact={contact} />}
-        </div>
+        </Labelled>
       ) : (
         <SentHowFields how={how} contact={contact} onChange={setHow} />
       )}
       {emailing && (
         <>
-          <div className="grid gap-2">
-            <Label htmlFor={subjectId}>Subject</Label>
+          <Labelled id={subjectId} label="Subject">
             <Input
               id={subjectId}
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               autoComplete="off"
             />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor={bodyId}>Message</Label>
+          </Labelled>
+          <Labelled id={bodyId} label="Message">
             <Textarea
               id={bodyId}
               rows={10}
@@ -357,13 +354,17 @@ function SendForm({
                 ? "The customer's copy goes with it as a PDF."
                 : "Your role can't see the customer's copy, so no PDF goes with it."}
             </p>
-          </div>
+          </Labelled>
         </>
       )}
-      <div className="grid gap-2">
-        <Label htmlFor={noteId}>
-          Note <span className="text-muted-foreground font-normal">(optional)</span>
-        </Label>
+      <Labelled
+        id={noteId}
+        label={
+          <>
+            Note <span className="text-muted-foreground font-normal">(optional)</span>
+          </>
+        }
+      >
         <Textarea
           id={noteId}
           rows={emailing ? 2 : 3}
@@ -373,7 +374,7 @@ function SendForm({
             emailing ? "For the sent log, not the email" : "What you told them, follow-up date…"
           }
         />
-      </div>
+      </Labelled>
       {notSent !== null && (
         <Alert variant={notSent.outcome === "failed" ? "destructive" : "default"}>
           <MailWarningIcon />
@@ -387,13 +388,13 @@ function SendForm({
         {emailing ? (
           <span />
         ) : (
-          <Button type="button" variant="ghost" onClick={copy} disabled={text === null}>
+          <Button variant="ghost" onClick={copy} disabled={text === null}>
             <ClipboardCopyIcon />
             {pdfInput === "failed" ? "Couldn't load the quote text" : "Copy quote text"}
           </Button>
         )}
         <div className="flex gap-2">
-          <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+          <Button variant="outline" onClick={onCancel} disabled={pending}>
             Cancel
           </Button>
           {emailing ? (

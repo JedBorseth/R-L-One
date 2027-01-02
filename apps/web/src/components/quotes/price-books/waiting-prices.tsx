@@ -86,7 +86,6 @@ export function WaitingPrices({
             cell: (w) => (
               <span className="inline-flex gap-2">
                 <Button
-                  type="button"
                   size="sm"
                   variant="outline"
                   disabled={openDisabled}
@@ -96,7 +95,7 @@ export function WaitingPrices({
                   {readOnly ? "Open" : "Open and edit"}
                 </Button>
                 {!readOnly && (
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setRemoving(w)}>
+                  <Button size="sm" variant="ghost" onClick={() => setRemoving(w)}>
                     Remove
                   </Button>
                 )}

@@ -16,6 +16,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Fragment, useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { belowCostText, breaksBelowCost } from "@/components/specs/spec-readiness";
 import { Button } from "@/components/ui/button";
@@ -100,8 +101,7 @@ export function ApplyRebuildForm({
   return (
     <div className="grid gap-5">
       {twoPrices !== null && (
-        <div className="grid gap-1.5">
-          <Label htmlFor={id}>Which way the item is made</Label>
+        <Labelled tight id={id} label="Which way the item is made">
           <Select
             value={otherPrice ? "other" : "own"}
             onValueChange={(v) => setOther(v === "other")}
@@ -114,7 +114,7 @@ export function ApplyRebuildForm({
               <SelectItem value="other">{twoPrices.label}</SelectItem>
             </SelectContent>
           </Select>
-        </div>
+        </Labelled>
       )}
       {AsyncResult.isSuccess(result) ? (
         <ApplyForm
@@ -275,8 +275,7 @@ function ApplyForm({
     <form className="grid gap-5" onSubmit={submits(go)}>
       <div className="grid gap-4 sm:grid-cols-2">
         {made && (
-          <div className="grid content-start gap-1.5">
-            <Label htmlFor={`${id}-board`}>Board</Label>
+          <Labelled tight id={`${id}-board`} label="Board" className="content-start">
             <BoardPicker
               id={`${id}-board`}
               boards={about.boards}
@@ -295,11 +294,16 @@ function ApplyForm({
             {about.boardRequired && board === null && about.board && (
               <MissingBoard board={about.board} named={about.boardLabel} onAdded={setBoard} />
             )}
-          </div>
+          </Labelled>
         )}
         {pieces.map(({ piece, board: picked }) => (
-          <div key={piece.key} className="grid content-start gap-1.5">
-            <Label htmlFor={`${id}-${piece.key}`}>{piece.label} board</Label>
+          <Labelled
+            key={piece.key}
+            tight
+            id={`${id}-${piece.key}`}
+            label={<>{piece.label} board</>}
+            className="content-start"
+          >
             <BoardPicker
               id={`${id}-${piece.key}`}
               boards={about.boards}
@@ -310,11 +314,10 @@ function ApplyForm({
               onChange={(key) => setPiece({ ...piecePicked, [piece.key]: key })}
             />
             <BoardDifference text={pieceBoardDifference(piece, picked)} />
-          </div>
+          </Labelled>
         ))}
         {about.innerBoard && (
-          <div className="grid content-start gap-1.5">
-            <Label htmlFor={`${id}-inner`}>Inner sleeve board</Label>
+          <Labelled tight id={`${id}-inner`} label="Inner sleeve board" className="content-start">
             <BoardPicker
               id={`${id}-inner`}
               boards={about.boards}
@@ -325,10 +328,9 @@ function ApplyForm({
               onChange={setInner}
             />
             <BoardDifference text={innerBoardDifference(about.innerBoard, inner)} />
-          </div>
+          </Labelled>
         )}
-        <div className="grid content-start gap-1.5">
-          <Label htmlFor={`${id}-style`}>Style</Label>
+        <Labelled tight id={`${id}-style`} label="Style" className="content-start">
           <StylePicker
             id={`${id}-style`}
             styles={styles}
@@ -337,16 +339,15 @@ function ApplyForm({
             quoteStyle={about.style}
             onChange={setStyle}
           />
-        </div>
+        </Labelled>
         {about.dieCut && (
-          <div className="grid content-start gap-1.5">
-            <Label htmlFor={`${id}-die`}>Die number</Label>
+          <Labelled tight id={`${id}-die`} label="Die number" className="content-start">
             <Input
               id={`${id}-die`}
               value={diePicked ?? about.dieRef}
               onChange={(e) => setDie(e.target.value)}
             />
-          </div>
+          </Labelled>
         )}
       </div>
       {toPick.length > 0 && (
@@ -501,7 +502,6 @@ function KeepButton({
   if (row.keep === null && row.keepStep === null) return null;
   return (
     <Button
-      type="button"
       size="xs"
       variant="outline"
       aria-label={`Keep ${from}'s ${row.keep === null ? row.label : KEEP_WORDS[row.keep]}`}
@@ -534,7 +534,6 @@ function KeptList({
         Kept as on {from}: {what}
       </span>
       <Button
-        type="button"
         size="xs"
         variant="ghost"
         aria-label={`Use the quote's instead of the ${what}`}

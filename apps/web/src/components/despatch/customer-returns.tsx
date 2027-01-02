@@ -21,7 +21,7 @@ import { Choice } from "@/components/choice";
 import { type Column, DataTable } from "@/components/data-table";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import {
   CustomerLink,
@@ -38,7 +38,6 @@ import { Refusal } from "@/components/refusal";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -331,8 +330,7 @@ export function RecordReturnDialog({
             </table>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field>
-              <FieldLabel htmlFor={`${id}-reason`}>Reason</FieldLabel>
+            <FieldBox id={`${id}-reason`} label="Reason">
               <Choice
                 value={reason}
                 onChange={setReason}
@@ -344,9 +342,8 @@ export function RecordReturnDialog({
                 id={`${id}-reason`}
                 aria-label="Reason"
               />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-on`}>Returned on</FieldLabel>
+            </FieldBox>
+            <FieldBox id={`${id}-on`} label="Returned on">
               <Input
                 id={`${id}-on`}
                 type="date"
@@ -356,9 +353,8 @@ export function RecordReturnDialog({
                 onChange={(e) => setReturnedOn(e.target.value)}
               />
               <ClosedDateNote date={returnedOn} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-location`}>Restock to</FieldLabel>
+            </FieldBox>
+            <FieldBox id={`${id}-location`} label="Restock to">
               <Choice
                 value={locationCode}
                 onChange={setLocationCode}
@@ -371,10 +367,9 @@ export function RecordReturnDialog({
                 id={`${id}-location`}
                 aria-label="Restock to"
               />
-            </Field>
+            </FieldBox>
           </div>
-          <Field>
-            <FieldLabel htmlFor={`${id}-notes`}>Notes</FieldLabel>
+          <FieldBox id={`${id}-notes`} label="Notes">
             <Textarea
               id={`${id}-notes`}
               rows={2}
@@ -382,7 +377,7 @@ export function RecordReturnDialog({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
             />
-          </Field>
+          </FieldBox>
           <div className="flex items-start gap-2 text-sm">
             <Checkbox
               id={`${id}-reopen`}
@@ -665,8 +660,7 @@ export function CreditReturnDialog({
           </div>
           {mode === "raise" ? (
             <>
-              <Field>
-                <FieldLabel htmlFor={`${id}-narrative`}>Reason on the credit note</FieldLabel>
+              <FieldBox id={`${id}-narrative`} label="Reason on the credit note">
                 <Textarea
                   id={`${id}-narrative`}
                   rows={2}
@@ -674,7 +668,7 @@ export function CreditReturnDialog({
                   value={narrative}
                   onChange={(e) => setNarrative(e.target.value)}
                 />
-              </Field>
+              </FieldBox>
               {charges.length > 0 && (
                 <fieldset className="grid gap-2 text-sm">
                   <legend className="mb-2 font-medium">Charges on the invoice</legend>

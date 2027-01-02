@@ -8,7 +8,7 @@ import { Panel } from "@/components/app/page";
 import { useSavingDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
@@ -219,10 +219,9 @@ function DocumentForm({
         placeholder="https://… or \\server\share\…"
         onValue={setUrl}
       />
-      <Field>
-        <FieldLabel htmlFor="doc-notes">Notes</FieldLabel>
+      <FieldBox id="doc-notes" label="Notes">
         <Textarea id="doc-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
-      </Field>
+      </FieldBox>
       <Field orientation="horizontal">
         <Checkbox
           id="doc-job-sheet"

@@ -177,14 +177,13 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
       )}
       <div className="flex flex-wrap gap-2">
         {proof && canView && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setViewing(true)}>
+          <Button variant="outline" size="sm" onClick={() => setViewing(true)}>
             <EyeIcon />
             View proof of delivery
           </Button>
         )}
         {canUpload && (
           <Button
-            type="button"
             variant={proof ? "ghost" : "default"}
             size="sm"
             disabled={busy}
@@ -196,7 +195,6 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
         )}
         {mayMark && !proof && (d.proofOnFile !== null || d.proofStatus === "missing") && (
           <Button
-            type="button"
             variant={d.proofOnFile ? "ghost" : "outline"}
             size="sm"
             disabled={busy}
@@ -303,7 +301,7 @@ function ProofEmails({ despatch: d }: { readonly despatch: DespatchDetail }) {
         </ul>
       )}
       {canSend && (
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onSend}>
+        <Button variant="outline" size="sm" disabled={busy} onClick={onSend}>
           {busy ? <Loader2Icon className="animate-spin" /> : <SendIcon />}
           Email proof of delivery
         </Button>
@@ -442,7 +440,7 @@ function DeliveryRecord({
         can("despatch.edit") &&
         (back === null || d.tripNo === null) && (
           <>
-            <Button type="button" variant="outline" size="sm" onClick={() => setChanging(true)}>
+            <Button variant="outline" size="sm" onClick={() => setChanging(true)}>
               <PencilIcon />
               Correct delivery record
             </Button>
@@ -484,7 +482,7 @@ function DeliveryRecord({
                   </p>
                 )}
                 {p.hasReceipt && can("contacts.view") && (
-                  <Button type="button" variant="ghost" size="sm" onClick={() => onView(p)}>
+                  <Button variant="ghost" size="sm" onClick={() => onView(p)}>
                     <EyeIcon />
                     View its receipt
                   </Button>

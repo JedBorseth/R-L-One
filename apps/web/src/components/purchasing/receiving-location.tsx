@@ -4,9 +4,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
 import { Choice } from "@/components/choice";
+import { Labelled } from "@/components/field-box";
 import { takesPallets } from "@/components/purchasing/receipt-pallets";
 import { isRoll } from "@/components/stock/roll-figures";
-import { Label } from "@/components/ui/label";
 import { locationCodesAtom } from "@/rpc/stock";
 
 /** The main warehouse, where goods go when nobody says otherwise. */
@@ -44,8 +44,7 @@ export function ReceivingLocationField({
 }) {
   if (locations.length === 0) return null;
   return (
-    <div className="grid content-start gap-1.5">
-      <Label htmlFor={id}>Put in</Label>
+    <Labelled tight id={id} label="Put in" className="content-start">
       <Choice
         value={code}
         onChange={choose}
@@ -62,6 +61,6 @@ export function ReceivingLocationField({
         {withBoard &&
           " Board is kept by the sheet, not by location: it stays at the main location."}
       </p>
-    </div>
+    </Labelled>
   );
 }

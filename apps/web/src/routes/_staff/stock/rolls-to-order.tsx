@@ -8,6 +8,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { Labelled } from "@/components/field-box";
 import { Page, Section } from "@/components/page";
 import { PriceInput } from "@/components/price-input";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
@@ -16,7 +17,6 @@ import { Refusal } from "@/components/refusal";
 import { formatRollWidth, formatTons } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { useReportEditing } from "@/lib/editing";
@@ -271,10 +271,11 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
           )}
           {canRaise && (
             <div className="flex flex-wrap items-end gap-3">
-              <div className="grid gap-1.5">
-                <Label htmlFor={`${id}-price`}>
-                  Price per ton ({moneyUnit(proposal.currencyCode)})
-                </Label>
+              <Labelled
+                tight
+                id={`${id}-price`}
+                label={<>Price per ton ({moneyUnit(proposal.currencyCode)})</>}
+              >
                 <PriceInput
                   twin={cadTwin(currency)}
                   id={`${id}-price`}
@@ -288,9 +289,8 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
                   Blank: the last price paid
                   {lastPrice !== null && `, ${formatMoneyIn(lastPrice, currency)}`}
                 </span>
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor={`${id}-due`}>Due</Label>
+              </Labelled>
+              <Labelled tight id={`${id}-due`} label="Due">
                 <Input
                   id={`${id}-due`}
                   type="date"
@@ -298,10 +298,9 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
                   value={dueOn}
                   onChange={(e) => setDueOn(e.target.value)}
                 />
-              </div>
+              </Labelled>
               {dirty && (
                 <Button
-                  type="button"
                   variant="ghost"
                   size="sm"
                   onClick={() => {
@@ -314,7 +313,6 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
                 </Button>
               )}
               <Button
-                type="button"
                 size="sm"
                 className="ml-auto"
                 disabled={busy || !valid || totalRolls === 0}

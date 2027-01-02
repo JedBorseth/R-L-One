@@ -19,6 +19,7 @@ import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { ClosedDateNote, ClosedDocumentNote, NoPeriodNote } from "@/components/finance/closed-date";
 import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
@@ -338,8 +339,7 @@ function AmendForm({
       onSubmit={submits(submit)}
     >
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="grid gap-2">
-          <Label htmlFor="amend-customer-po">Customer PO</Label>
+        <Labelled id="amend-customer-po" label="Customer PO">
           <Input
             id="amend-customer-po"
             value={customerPo}
@@ -347,11 +347,11 @@ function AmendForm({
             autoComplete="off"
             onChange={(e) => setCustomerPo(e.target.value)}
           />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="amend-date">
-            {document === "invoice" ? "Invoice date" : "Credit note date"}
-          </Label>
+        </Labelled>
+        <Labelled
+          id="amend-date"
+          label={document === "invoice" ? "Invoice date" : "Credit note date"}
+        >
           <Input
             id="amend-date"
             type="date"
@@ -360,16 +360,15 @@ function AmendForm({
           />
           {invoiceDate !== invoice.invoiceDate && <ClosedDateNote date={invoiceDate} />}
           {invoiceDate !== invoice.invoiceDate && <NoPeriodNote dates={[invoiceDate]} />}
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="amend-notes">Notes</Label>
+        </Labelled>
+        <Labelled id="amend-notes" label="Notes">
           <Textarea
             id="amend-notes"
             rows={2}
             value={narrative}
             onChange={(e) => setNarrative(e.target.value)}
           />
-        </div>
+        </Labelled>
       </div>
 
       <div className="max-h-[40vh] overflow-auto rounded-lg border">
@@ -589,15 +588,14 @@ function AmendForm({
         </Label>
       </div>
 
-      <div className="grid gap-2">
-        <Label htmlFor="amend-reason">Reason for the amendment</Label>
+      <Labelled id="amend-reason" label="Reason for the amendment">
         <Textarea
           id="amend-reason"
           rows={2}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
         />
-      </div>
+      </Labelled>
 
       <Refusal message={error} />
       <DialogButtons onCancel={onDone} locked={busy} save="Save amendment" busy={busy} />

@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
@@ -23,7 +24,6 @@ import { formatLinFt, formatRollWidth, formatTons } from "@/components/stock/rol
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, formatInteger, formatPercent, text } from "@/lib/format";
@@ -454,8 +454,7 @@ function UseRollForm({ roll, onDone }: { readonly roll: RollOnHand; readonly onD
       </DialogHead>
       <div className="grid gap-4 px-6 py-5">
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-job`}>Job</Label>
+          <Labelled tight id={`${id}-job`} label="Job">
             <Input
               reads="text"
               id={`${id}-job`}
@@ -464,9 +463,8 @@ function UseRollForm({ roll, onDone }: { readonly roll: RollOnHand; readonly onD
               autoComplete="off"
               onChange={(e) => setWoNo(e.target.value)}
             />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-ft`}>Linear feet used</Label>
+          </Labelled>
+          <Labelled tight id={`${id}-ft`} label="Linear feet used">
             <Input
               id={`${id}-ft`}
               value={linFt}
@@ -475,7 +473,7 @@ function UseRollForm({ roll, onDone }: { readonly roll: RollOnHand; readonly onD
               autoFocus
               onChange={(e) => setLinFt(e.target.value)}
             />
-          </div>
+          </Labelled>
         </div>
         <p className="text-muted-foreground text-sm" data-testid="use-roll-weight">
           {pounds > 0

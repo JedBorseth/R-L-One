@@ -20,6 +20,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { CountedInput } from "@/components/counted-input";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { documentTotals } from "@/components/invoices/document-totals";
@@ -36,7 +37,6 @@ import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { afterPress } from "@/lib/after-press";
 import { useCadRates } from "@/lib/cad-rates";
 import { formatMoneyIn, todayIso } from "@/lib/format";
@@ -211,8 +211,7 @@ function CreditBody({
         <div className="grid gap-5 sm:grid-cols-[2fr_1fr_1fr]">
           <form.Field name="customerCode">
             {(field) => (
-              <Field>
-                <FieldLabel htmlFor="credit-account-customer">Customer</FieldLabel>
+              <FieldBox id="credit-account-customer" label="Customer">
                 <CustomerPicker
                   id="credit-account-customer"
                   value={field.state.value || null}
@@ -225,7 +224,7 @@ function CreditBody({
                     setError(null);
                   }}
                 />
-              </Field>
+              </FieldBox>
             )}
           </form.Field>
           <form.AppField name="creditDate">
@@ -462,7 +461,6 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
                         </td>
                         <td>
                           <Button
-                            type="button"
                             size="icon-sm"
                             variant="ghost"
                             aria-label={`Remove line ${n}`}
@@ -479,7 +477,6 @@ function Lines({ code, form }: { readonly code: string; readonly form: CreditFor
               </table>
             </div>
             <Button
-              type="button"
               size="sm"
               variant="ghost"
               className="mt-2"

@@ -499,7 +499,6 @@ function EditComponents({
                   placeholder="Optional"
                 />
                 <Button
-                  type="button"
                   variant="ghost"
                   size="icon"
                   aria-label={`Remove component ${n}`}
@@ -555,11 +554,11 @@ function EditComponents({
           );
         })}
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => add(newRow())}>
+          <Button variant="outline" size="sm" onClick={() => add(newRow())}>
             <PlusIcon />
             Add component
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => add(newRow("part"))}>
+          <Button variant="outline" size="sm" onClick={() => add(newRow("part"))}>
             <PlusIcon />
             Add bought-in part
           </Button>

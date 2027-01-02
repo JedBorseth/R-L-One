@@ -700,9 +700,7 @@ function NewSupplierForm({ onDone }: { readonly onDone: (supplier: Supplier) => 
       <SupplierFields form={form} mode="create" />
       <WideFormFooter error={serverError && <Refusal message={serverError} />}>
         <DialogClose asChild>
-          <Button type="button" variant="outline">
-            Cancel
-          </Button>
+          <Button variant="outline">Cancel</Button>
         </DialogClose>
         <form.AppForm>
           <form.SubmitButton>Create supplier</form.SubmitButton>
@@ -771,9 +769,7 @@ function EditSupplierForm({
         }
       >
         <DialogClose asChild>
-          <Button type="button" variant="outline">
-            Cancel
-          </Button>
+          <Button variant="outline">Cancel</Button>
         </DialogClose>
         <form.AppForm>
           <form.SubmitButton>Save changes</form.SubmitButton>

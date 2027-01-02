@@ -7,12 +7,12 @@ import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { pailsLabel, pailsText } from "@/components/stock/ink-model";
 import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -101,7 +101,6 @@ export function InkOnHand({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
-          type="button"
           variant="ghost"
           size="sm"
           className="ml-auto h-auto gap-1.5 px-1.5 py-0.5 font-normal"
@@ -194,8 +193,7 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
       </div>
       {as === "pails" ? (
         <div className="grid grid-cols-2 gap-2">
-          <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-full`}>Full pails</Label>
+          <Labelled tight id={`${id}-full`} label="Full pails">
             <Input
               id={`${id}-full`}
               inputMode="numeric"
@@ -204,9 +202,8 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
               value={full}
               onChange={(e) => setFull(e.target.value)}
             />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-part`}>Part pail</Label>
+          </Labelled>
+          <Labelled tight id={`${id}-part`} label="Part pail">
             <Choice
               value={part}
               onChange={setPart}
@@ -215,7 +212,7 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
               className="w-full"
               aria-label="Part pail"
             />
-          </div>
+          </Labelled>
           <div className="text-muted-foreground col-span-2 text-xs" aria-live="polite">
             {Number.isNaN(quantity)
               ? `Pails of ${formatNumber(ink.pailSize)} ${unitCount(ink.unitCode, ink.pailSize)}`
@@ -223,8 +220,7 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
           </div>
         </div>
       ) : (
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-amount`}>On the shelf ({unitCount(ink.unitCode)})</Label>
+        <Labelled tight id={`${id}-amount`} label={<>On the shelf ({unitCount(ink.unitCode)})</>}>
           <Input
             id={`${id}-amount`}
             inputMode="decimal"
@@ -233,11 +229,10 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
           />
-        </div>
+        </Labelled>
       )}
       {inPails && (
         <Button
-          type="button"
           variant="link"
           size="sm"
           className="h-auto justify-start p-0 text-xs"
@@ -248,8 +243,7 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
             : "Count in pails instead"}
         </Button>
       )}
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-note`}>Note (optional)</Label>
+      <Labelled tight id={`${id}-note`} label="Note (optional)">
         <Input
           id={`${id}-note`}
           autoComplete="off"
@@ -257,11 +251,11 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} className="px-2 py-1.5 text-xs" />
       {sure.notice}
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onDone}>
+        <Button variant="ghost" size="sm" onClick={onDone}>
           Cancel
         </Button>
         <Button type="submit" size="sm" disabled={busy}>

@@ -8,6 +8,7 @@ import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { ShiftList, shiftsOf, usePlanSaved } from "@/components/planning/plan-shifts";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -163,8 +164,7 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
           </div>
         </RadioGroup>
         {from === "start" && (
-          <div className="grid gap-1.5 pl-6">
-            <Label htmlFor={`${id}-on`}>Start on</Label>
+          <Labelled tight id={`${id}-on`} label="Start on" className="pl-6">
             <Input
               id={`${id}-on`}
               type="date"
@@ -176,7 +176,7 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
             {startValid && startOn < today && (
               <p className="text-warning-ink text-xs font-medium">That day has passed.</p>
             )}
-          </div>
+          </Labelled>
         )}
         {locked > 0 && (
           <p className="text-muted-foreground">
@@ -199,10 +199,10 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
               . What moves from there is below.
             </p>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => setSeen(places)}>
+              <Button size="sm" variant="outline" onClick={() => setSeen(places)}>
                 Re-plan from there
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={onDone}>
+              <Button size="sm" variant="outline" onClick={onDone}>
                 Leave them there
               </Button>
             </div>
@@ -349,28 +349,18 @@ export function CancelJobDialog({
         <DialogButtons onCancel={() => onOpenChange(false)} cancel="Keep job">
           {onOrder ? (
             <>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onConfirm("keep")}
-                disabled={busy}
-              >
+              <Button variant="outline" onClick={() => onConfirm("keep")} disabled={busy}>
                 Cancel job, keep board
               </Button>
               {mayCancelBoard && cancellable && cancellable.length > 0 && (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  onClick={() => onConfirm("cancel")}
-                  disabled={busy}
-                >
+                <Button variant="destructive" onClick={() => onConfirm("cancel")} disabled={busy}>
                   {busy && <Loader2Icon className="animate-spin" />}
                   Cancel job and board
                 </Button>
               )}
             </>
           ) : (
-            <Button type="button" variant="destructive" onClick={() => onConfirm()} disabled={busy}>
+            <Button variant="destructive" onClick={() => onConfirm()} disabled={busy}>
               {busy && <Loader2Icon className="animate-spin" />}
               Cancel job
             </Button>

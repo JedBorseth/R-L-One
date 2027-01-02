@@ -4,11 +4,11 @@ import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { MarginImpact } from "@/components/quotes/price-books/margin-impact";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, todayIso } from "@/lib/format";
 import {
@@ -64,7 +64,6 @@ export function WaitingRates({
             </span>
             {opened !== w.id && (
               <Button
-                type="button"
                 size="sm"
                 variant="outline"
                 disabled={openDisabled}
@@ -77,7 +76,6 @@ export function WaitingRates({
             )}
             {!readOnly && (
               <Button
-                type="button"
                 size="sm"
                 variant="ghost"
                 disabled={removing !== null}
@@ -126,8 +124,7 @@ export function RatesDateDialog({
             Quotes use today's rates until then and what you changed from that day. Nobody has to do
             anything on the day.
           </DialogHead>
-          <div className="grid gap-1.5">
-            <Label htmlFor={id}>Start on</Label>
+          <Labelled tight id={id} label="Start on">
             <Input
               id={id}
               type="date"
@@ -136,7 +133,7 @@ export function RatesDateDialog({
               value={date}
               onChange={(e) => setDate(e.target.value)}
             />
-          </div>
+          </Labelled>
           <DialogButtons
             quiet
             onCancel={onClose}

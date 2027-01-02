@@ -10,6 +10,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { KeepOpen } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { accountCode, LocationFilter } from "@/components/report/stock-filters";
 import { Button } from "@/components/ui/button";
@@ -122,8 +123,7 @@ export function NewStocktakeDialog({
           <div className="flex flex-wrap gap-3">
             <LocationFilter value={location} onChange={setLocation} />
             {scope !== "material" && (
-              <div className="grid gap-1.5">
-                <Label htmlFor="stocktake-customer">Customer</Label>
+              <Labelled tight id="stocktake-customer" label="Customer">
                 <Input
                   id="stocktake-customer"
                   className="w-40"
@@ -133,11 +133,10 @@ export function NewStocktakeDialog({
                     setCustomer(event.target.value.trim().toUpperCase() || undefined)
                   }
                 />
-              </div>
+              </Labelled>
             )}
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="stocktake-sheet-lines">Lines per count sheet</Label>
+          <Labelled tight id="stocktake-sheet-lines" label="Lines per count sheet">
             <Input
               id="stocktake-sheet-lines"
               className="w-40"
@@ -150,16 +149,15 @@ export function NewStocktakeDialog({
               Splits the count list into numbered sheets to hand out, each location starting a new
               one.
             </p>
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="stocktake-description">Description</Label>
+          </Labelled>
+          <Labelled tight id="stocktake-description" label="Description">
             <Input
               id="stocktake-description"
               value={description}
               placeholder={`${scopeLabels[scope]} stocktake`}
               onChange={(event) => setDescription(event.target.value)}
             />
-          </div>
+          </Labelled>
           {overlap && (
             <OpenStocktakes
               overlap={overlap}
@@ -228,7 +226,6 @@ function OpenStocktakes({
       </p>
       {rest > 0 && (
         <Button
-          type="button"
           variant="outline"
           className="text-foreground justify-self-start"
           disabled={saving}

@@ -7,13 +7,13 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { freeSpaces } from "@/components/trips/trip-rows";
 import { warnOfTrip } from "@/components/trips/warn-of-trip";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { plantClock, todayIso } from "@/lib/format";
 import { driversAtom, trucksAtom } from "@/rpc/transport";
@@ -106,8 +106,7 @@ function MoveRestForm({
         {goods} not recorded yet {left === 1 ? "goes" : "go"} on another trip. On this one{" "}
         {left === 1 ? "it shows" : "they show"} as not delivered, with the reason.
       </DialogHead>
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-to`}>Goes on</Label>
+      <Labelled id={`${id}-to`} label="Goes on">
         <Choice
           value={to}
           onChange={(next) => {
@@ -131,11 +130,10 @@ function MoveRestForm({
           id={`${id}-to`}
           className="w-full"
         />
-      </div>
+      </Labelled>
       {truck !== null && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="grid gap-2">
-            <Label htmlFor={`${id}-driver`}>Driver</Label>
+          <Labelled id={`${id}-driver`} label="Driver">
             <Choice
               value={driver}
               onChange={setDriver}
@@ -146,20 +144,18 @@ function MoveRestForm({
               id={`${id}-driver`}
               className="w-full"
             />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor={`${id}-leaves`}>Leaves at</Label>
+          </Labelled>
+          <Labelled id={`${id}-leaves`} label="Leaves at">
             <Input
               id={`${id}-leaves`}
               type="time"
               value={departAt}
               onChange={(e) => setDepartAt(e.currentTarget.value)}
             />
-          </div>
+          </Labelled>
         </div>
       )}
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-reason`}>Why it can't finish</Label>
+      <Labelled id={`${id}-reason`} label="Why it can't finish">
         <Input
           id={`${id}-reason`}
           list={`${id}-reasons`}
@@ -172,7 +168,7 @@ function MoveRestForm({
             <option key={r} value={r} />
           ))}
         </datalist>
-      </div>
+      </Labelled>
       <Refusal message={error} plain />
       <DialogButtons
         onCancel={onDone}

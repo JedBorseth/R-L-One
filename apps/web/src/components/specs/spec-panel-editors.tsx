@@ -260,7 +260,6 @@ function QtyBreaksForm({
                 </TableCell>
                 <TableCell>
                   <Button
-                    type="button"
                     variant="ghost"
                     size="icon"
                     aria-label={`Remove break ${i + 1}`}
@@ -278,7 +277,6 @@ function QtyBreaksForm({
       <Refusal message={error} />
       <DialogFooter className="sm:justify-between">
         <Button
-          type="button"
           variant="outline"
           size="sm"
           disabled={rows.length >= 10}
@@ -293,7 +291,7 @@ function QtyBreaksForm({
           Add break
         </Button>
         <div className="flex gap-2">
-          <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>
+          <Button variant="ghost" onClick={onDone} disabled={pending}>
             Cancel
           </Button>
           <Button type="submit" disabled={pending}>
@@ -414,7 +412,6 @@ function StyleRouteButton({
   const style = AsyncResult.isSuccess(result) ? result.value : null;
   return (
     <Button
-      type="button"
       variant="outline"
       size="sm"
       disabled={!style || style.route.length === 0}
@@ -622,7 +619,6 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
                 ))}
                 <TableCell>
                   <Button
-                    type="button"
                     variant="ghost"
                     size="icon"
                     aria-label={`Remove charge ${i + 1}`}
@@ -640,7 +636,6 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
       <Refusal message={error} />
       <DialogFooter className="sm:justify-between">
         <Button
-          type="button"
           variant="outline"
           size="sm"
           onClick={() =>
@@ -654,7 +649,7 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
           Add charge
         </Button>
         <div className="flex gap-2">
-          <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>
+          <Button variant="ghost" onClick={onDone} disabled={pending}>
             Cancel
           </Button>
           <Button type="submit" disabled={pending}>

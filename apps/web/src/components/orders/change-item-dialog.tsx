@@ -15,6 +15,7 @@ import { Code } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -134,8 +135,7 @@ function ChangeItem({
           e.preventDefault();
         }}
       >
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-item`}>Item</Label>
+        <Labelled id={`${id}-item`} label="Item">
           <Input
             id={`${id}-item`}
             value={itemText}
@@ -147,7 +147,7 @@ function ChangeItem({
               setError(null);
             }}
           />
-        </div>
+        </Labelled>
         {isItemNo(itemNo) ? (
           <VersionPicker
             id={`${id}-version`}
@@ -165,9 +165,7 @@ function ChangeItem({
           />
         ) : (
           <DialogButtons onCancel={onDone} cancel="Keep item">
-            <Button type="button" disabled>
-              Change item
-            </Button>
+            <Button disabled>Change item</Button>
           </DialogButtons>
         )}
       </form>
@@ -206,8 +204,7 @@ function VersionPicker({
   const previewing = detail !== null && versionNo !== null && !same;
   return (
     <>
-      <div className="grid gap-2">
-        <Label htmlFor={id}>Version</Label>
+      <Labelled id={id} label="Version">
         {detail === null ? (
           <p className="text-muted-foreground text-sm">
             {notFound ? `No item ${itemNo}.` : "Loading versions…"}
@@ -233,7 +230,7 @@ function VersionPicker({
             on the item, approve it, then choose it here.
           </p>
         )}
-      </div>
+      </Labelled>
       {previewing ? (
         <ChangePreview
           id={id}

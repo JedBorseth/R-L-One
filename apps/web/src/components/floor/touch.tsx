@@ -181,7 +181,6 @@ export function ChoiceButtons({
         {codes.map((c) => (
           <Button
             key={c.code}
-            type="button"
             variant={value === c.code ? "default" : "outline"}
             aria-pressed={value === c.code}
             className={cn(press, "h-14 rounded-xl text-base whitespace-normal")}
@@ -284,7 +283,6 @@ export function Keypad({
       {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
         <Button
           key={d}
-          type="button"
           variant="outline"
           className={key}
           onClick={() => onChange(pressed(value, d))}
@@ -292,24 +290,13 @@ export function Keypad({
           {d}
         </Button>
       ))}
-      <Button
-        type="button"
-        variant="ghost"
-        className={cn(key, "text-lg")}
-        onClick={() => onChange("")}
-      >
+      <Button variant="ghost" className={cn(key, "text-lg")} onClick={() => onChange("")}>
         Clear
       </Button>
-      <Button
-        type="button"
-        variant="outline"
-        className={key}
-        onClick={() => onChange(pressed(value, "0"))}
-      >
+      <Button variant="outline" className={key} onClick={() => onChange(pressed(value, "0"))}>
         0
       </Button>
       <Button
-        type="button"
         variant="ghost"
         className={key}
         aria-label="Delete last digit"

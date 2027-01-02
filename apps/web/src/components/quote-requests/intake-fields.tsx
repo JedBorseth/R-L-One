@@ -1,8 +1,7 @@
 import { INTAKE_REPEAT_LABELS, type QuoteIntake } from "@rl-one/domain";
 import { useId } from "react";
 import { Choice } from "@/components/choice";
-import { InputField } from "@/components/field-box";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { FieldBox, InputField } from "@/components/field-box";
 import { readTyped } from "@/lib/typed-number";
 
 /** The intake as typed: a text box each. */
@@ -105,8 +104,7 @@ export function IntakeFields({
         {box("use", "What goes in it", 500)}
         {box("weight", "How heavy", 100)}
         {box("deliveryLimits", "Delivery limits", 500, "No dock, pallet height, hours…")}
-        <Field>
-          <FieldLabel htmlFor={`${id}-repeat`}>One time or repeat</FieldLabel>
+        <FieldBox id={`${id}-repeat`} label="One time or repeat">
           <Choice
             value={value.repeat === "" ? NOT_SAID : value.repeat}
             onChange={(v) => onChange({ repeat: v === NOT_SAID ? "" : v })}
@@ -114,7 +112,7 @@ export function IntakeFields({
             id={`${id}-repeat`}
             className="w-full"
           />
-        </Field>
+        </FieldBox>
         {box("budget", "Budget", 100)}
         {box("currentPrice", "What they pay now", 100)}
       </div>

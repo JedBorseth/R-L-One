@@ -35,6 +35,7 @@ import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { grabCard } from "@/components/planning/sensors";
 import { poTypeLabels } from "@/components/purchasing/po-meta";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
@@ -356,7 +357,6 @@ export function AddStopButton({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          type="button"
           variant="ghost"
           size="sm"
           aria-label={`Add stop: ${where}`}
@@ -512,8 +512,7 @@ function QuickStopForm({
           </div>
         ))}
       </RadioGroup>
-      <div className="grid gap-1.5">
-        <Label htmlFor="quick-stop-description">What</Label>
+      <Labelled tight id="quick-stop-description" label="What">
         <Input
           id="quick-stop-description"
           value={description}
@@ -522,9 +521,8 @@ function QuickStopForm({
           placeholder={kind === "pickup" ? "6 empty pallets" : "Sample to ZZ Co"}
           onChange={(e) => setDescription(e.target.value)}
         />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="quick-stop-source">Fill the address from</Label>
+      </Labelled>
+      <Labelled tight id="quick-stop-source" label="Fill the address from">
         <Choice
           value={source}
           onChange={setSource}
@@ -538,9 +536,8 @@ function QuickStopForm({
         />
         {source === "customer" && <CustomerAddressPicker onPick={fill} />}
         {source === "supplier" && <SupplierAddressPicker onPick={fill} />}
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="quick-stop-address">Address</Label>
+      </Labelled>
+      <Labelled tight id="quick-stop-address" label="Address">
         <Textarea
           id="quick-stop-address"
           value={address}
@@ -548,19 +545,17 @@ function QuickStopForm({
           rows={3}
           onChange={(e) => setAddress(e.target.value)}
         />
-      </div>
+      </Labelled>
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="grid gap-1.5">
-          <Label htmlFor="quick-stop-contact">Ask for</Label>
+        <Labelled tight id="quick-stop-contact" label="Ask for">
           <Input
             id="quick-stop-contact"
             value={contact}
             maxLength={100}
             onChange={(e) => setContact(e.target.value)}
           />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="quick-stop-phone">Phone</Label>
+        </Labelled>
+        <Labelled tight id="quick-stop-phone" label="Phone">
           <Input
             id="quick-stop-phone"
             type="tel"
@@ -568,19 +563,17 @@ function QuickStopForm({
             maxLength={40}
             onChange={(e) => setPhone(e.target.value)}
           />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="quick-stop-pallets">Pallets</Label>
+        </Labelled>
+        <Labelled tight id="quick-stop-pallets" label="Pallets">
           <Input
             id="quick-stop-pallets"
             inputMode="numeric"
             value={pallets}
             onChange={(e) => setPallets(e.target.value)}
           />
-        </div>
+        </Labelled>
       </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="quick-stop-notes">Notes for the driver</Label>
+      <Labelled tight id="quick-stop-notes" label="Notes for the driver">
         <Textarea
           id="quick-stop-notes"
           value={notes}
@@ -588,7 +581,7 @@ function QuickStopForm({
           rows={2}
           onChange={(e) => setNotes(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} plain />
       <DialogButtons onCancel={onClose} save={stop ? "Save" : "Add stop"} disabled={saving} />
     </form>
@@ -814,8 +807,7 @@ function PoPickupForm({
         </div>
       </RadioGroup>
       {by === "po" ? (
-        <div className="grid gap-1.5">
-          <Label htmlFor="po-pickup-po">PO number</Label>
+        <Labelled tight id="po-pickup-po" label="PO number">
           <Input
             reads="text"
             id="po-pickup-po"
@@ -827,10 +819,9 @@ function PoPickupForm({
               setPicked([]);
             }}
           />
-        </div>
+        </Labelled>
       ) : (
-        <div className="grid gap-1.5">
-          <Label htmlFor="po-pickup-supplier">Supplier</Label>
+        <Labelled tight id="po-pickup-supplier" label="Supplier">
           <SupplierSelect
             id="po-pickup-supplier"
             value={supplierCode}
@@ -839,7 +830,7 @@ function PoPickupForm({
               setPicked([]);
             }}
           />
-        </div>
+        </Labelled>
       )}
       {by === "po" && poNo !== null && (
         <PoLinePicker filter={{ poNo }} picked={picked} onChange={setPicked} />
@@ -847,8 +838,7 @@ function PoPickupForm({
       {by === "supplier" && supplierCode !== "" && (
         <PoLinePicker filter={{ supplierCode }} picked={picked} onChange={setPicked} />
       )}
-      <div className="grid gap-1.5">
-        <Label htmlFor="po-pickup-notes">Notes for the driver</Label>
+      <Labelled tight id="po-pickup-notes" label="Notes for the driver">
         <Textarea
           id="po-pickup-notes"
           value={notes}
@@ -856,7 +846,7 @@ function PoPickupForm({
           rows={2}
           onChange={(e) => setNotes(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} plain />
       <DialogButtons
         onCancel={onClose}

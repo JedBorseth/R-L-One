@@ -5,6 +5,7 @@ import { Link2Icon, Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -99,8 +100,7 @@ function ReplacementBody({
           : `The invoice raised in place of invoice ${invoice.creditedInvoiceNo}`}
         . Each then shows the other. No amount changes.
       </DialogHead>
-      <div className="grid gap-2">
-        <Label htmlFor={id}>Invoice number</Label>
+      <Labelled id={id} label="Invoice number">
         <Input
           reads="text"
           id={id}
@@ -112,7 +112,7 @@ function ReplacementBody({
             setError(null);
           }}
         />
-      </div>
+      </Labelled>
       <div className="flex items-start gap-2">
         <Checkbox
           id={`${id}-other`}
@@ -134,7 +134,6 @@ function ReplacementBody({
       <DialogFooter>
         {current !== null && (
           <Button
-            type="button"
             variant="ghost"
             className="mr-auto"
             onClick={() => void run(null)}
@@ -143,7 +142,7 @@ function ReplacementBody({
             Take it off
           </Button>
         )}
-        <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
+        <Button variant="outline" onClick={onClose} disabled={busy}>
           Cancel
         </Button>
         <Button type="submit" disabled={busy}>

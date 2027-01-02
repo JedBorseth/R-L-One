@@ -3,8 +3,8 @@ import type { CustomerCode, Quote, QuoteSendMethod } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useId, useState } from "react";
 import { Choice } from "@/components/choice";
+import { Labelled } from "@/components/field-box";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { contactsAtom } from "@/rpc/customers";
 
 /** The ways a quote reaches a customer, as the sent log names them. */
@@ -124,8 +124,7 @@ export function SentHowFields({
   const email = how.method === "email";
   return (
     <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
-      <div className="grid content-start gap-2">
-        <Label htmlFor={howId}>How</Label>
+      <Labelled id={howId} label="How" className="content-start">
         <Choice
           value={how.method}
           onChange={(v) => onChange({ ...how, method: v as QuoteSendMethod })}
@@ -133,12 +132,17 @@ export function SentHowFields({
           id={howId}
           className="w-full"
         />
-      </div>
-      <div className="grid content-start gap-2">
-        <Label htmlFor={toId}>
-          Sent to
-          {!email && <span className="text-muted-foreground font-normal">(optional)</span>}
-        </Label>
+      </Labelled>
+      <Labelled
+        id={toId}
+        label={
+          <>
+            Sent to
+            {!email && <span className="text-muted-foreground font-normal">(optional)</span>}
+          </>
+        }
+        className="content-start"
+      >
         <Input
           id={toId}
           value={sentTo(how, contact)}
@@ -150,7 +154,7 @@ export function SentHowFields({
           {email ? "Email addresses, separated by commas." : "A name, or several with commas."}
         </p>
         {email && sentTo(how, contact) === "" && <NoRecipient contact={contact} />}
-      </div>
+      </Labelled>
     </div>
   );
 }

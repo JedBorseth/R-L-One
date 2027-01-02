@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { FieldBox, Labelled } from "@/components/field-box";
 import { FilterBar, SelectFilter } from "@/components/filters";
 import { CustomerLink, DespatchLink, InvoiceLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -16,9 +17,7 @@ import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -164,8 +163,7 @@ function CustomerPalletsPage() {
       <Section title="Pallets collected">
         <div className="space-y-4">
           <FilterBar>
-            <div className="grid w-full gap-1.5 sm:w-64">
-              <Label htmlFor={customerId}>Customer</Label>
+            <Labelled tight id={customerId} label="Customer" className="w-full sm:w-64">
               <CustomerPicker
                 id={customerId}
                 value={customerCode ?? null}
@@ -173,7 +171,7 @@ function CustomerPalletsPage() {
                 placeholder="All customers"
                 noneLabel="All customers"
               />
-            </div>
+            </Labelled>
             <SelectFilter
               label="Show"
               value={search.show}
@@ -377,8 +375,7 @@ function SettleDialog({
             </label>
           </div>
           {mode === "credit" ? (
-            <Field>
-              <FieldLabel htmlFor={`${id}-credit`}>Credit note number</FieldLabel>
+            <FieldBox id={`${id}-credit`} label="Credit note number">
               <Input
                 reads="text"
                 id={`${id}-credit`}
@@ -392,10 +389,9 @@ function SettleDialog({
                   credit note's number here.
                 </p>
               )}
-            </Field>
+            </FieldBox>
           ) : (
-            <Field>
-              <FieldLabel htmlFor={`${id}-reason`}>Why no credit is due</FieldLabel>
+            <FieldBox id={`${id}-reason`} label="Why no credit is due">
               <Textarea
                 id={`${id}-reason`}
                 rows={2}
@@ -404,7 +400,7 @@ function SettleDialog({
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
-            </Field>
+            </FieldBox>
           )}
         </div>
         <Refusal message={error} plain />

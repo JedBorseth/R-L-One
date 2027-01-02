@@ -176,7 +176,7 @@ export function ProductionSheetPlanner({
           />
         )}
         {known && blanks && (
-          <Button type="button" variant="outline" size="sm" onClick={layOut}>
+          <Button variant="outline" size="sm" onClick={layOut}>
             <LayoutGridIcon />
             Lay out on this sheet
           </Button>

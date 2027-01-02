@@ -23,11 +23,11 @@ import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { drawReceipt } from "@/components/driver/receipt";
 import { goodsLines } from "@/components/driver/receipt-lines";
 import { SignaturePad, type SignaturePadHandle } from "@/components/driver/signature-pad";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -59,7 +59,7 @@ export function RecordDeliveryButton(props: Props) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button type="button" size="sm" onClick={() => setOpen(true)}>
+      <Button size="sm" onClick={() => setOpen(true)}>
         <ClipboardCheckIcon />
         Record delivery
       </Button>
@@ -181,7 +181,6 @@ function RecordDeliveryForm({
         {DeliveryOutcome.literals.map((o) => (
           <Button
             key={o}
-            type="button"
             role="radio"
             aria-checked={outcome === o}
             variant={outcome === o ? (o === "delivered" ? "default" : "destructive") : "outline"}
@@ -191,8 +190,7 @@ function RecordDeliveryForm({
           </Button>
         ))}
       </div>
-      <div className="grid gap-2">
-        <Label htmlFor="delivery-at">{pickup ? "Picked up" : signed ? "Delivered" : "Tried"}</Label>
+      <Labelled id="delivery-at" label={pickup ? "Picked up" : signed ? "Delivered" : "Tried"}>
         <Input
           id="delivery-at"
           type="datetime-local"
@@ -200,13 +198,17 @@ function RecordDeliveryForm({
           max={plantMinute(new Date())}
           onChange={(e) => setAt(e.currentTarget.value)}
         />
-      </div>
+      </Labelled>
       {signed && (
-        <div className="grid gap-2">
-          <Label htmlFor="delivery-receiver">
-            {receiverLabel(outcome)}
-            {!receiverNeeded(outcome) && " (optional)"}
-          </Label>
+        <Labelled
+          id="delivery-receiver"
+          label={
+            <>
+              {receiverLabel(outcome)}
+              {!receiverNeeded(outcome) && " (optional)"}
+            </>
+          }
+        >
           <Input
             id="delivery-receiver"
             autoComplete="off"
@@ -214,16 +216,18 @@ function RecordDeliveryForm({
             value={receiver}
             onChange={(e) => setReceiver(e.currentTarget.value)}
           />
-        </div>
+        </Labelled>
       )}
-      <div className="grid gap-2">
-        <Label htmlFor="delivery-note">
-          {!signed
+      <Labelled
+        id="delivery-note"
+        label={
+          !signed
             ? "Why it was not delivered"
             : outcome === "delivered"
               ? "Note (optional)"
-              : "What was wrong"}
-        </Label>
+              : "What was wrong"
+        }
+      >
         <Textarea
           id="delivery-note"
           rows={2}
@@ -231,7 +235,7 @@ function RecordDeliveryForm({
           value={note}
           onChange={(e) => setNote(e.currentTarget.value)}
         />
-      </div>
+      </Labelled>
       {outcome === "short" && <ShortLineFields lines={lines} state={counting} />}
       {signed && <EmptyPalletFields sizes={sizes} state={counting} />}
       {signed && pickup && (
@@ -241,8 +245,7 @@ function RecordDeliveryForm({
         </div>
       )}
       {signed && (
-        <div className="grid gap-2">
-          <Label htmlFor="delivery-file">Signed BOL, scan or photo (optional)</Label>
+        <Labelled id="delivery-file" label="Signed BOL, scan or photo (optional)">
           <Input
             id="delivery-file"
             type="file"
@@ -261,7 +264,7 @@ function RecordDeliveryForm({
               The file becomes the proof of delivery, in place of the signature above.
             </p>
           )}
-        </div>
+        </Labelled>
       )}
       <Refusal message={error} plain />
       <DialogButtons

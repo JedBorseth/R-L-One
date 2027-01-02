@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { CustomerContactSelect } from "@/components/customers/contact-select";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { DeliveryAddressSelect } from "@/components/orders/delivery-address-select";
 import { FutureOrderDateWarning } from "@/components/orders/po-warnings";
 import { useSharedEdit } from "@/components/shared-edit";
@@ -127,8 +128,7 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
         if (dateValid) void save();
       }}
     >
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-date`}>Order date</Label>
+      <Labelled id={`${id}-date`} label="Order date">
         <Input
           id={`${id}-date`}
           type="date"
@@ -163,19 +163,17 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
             </div>
           </div>
         )}
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-address`}>Deliver to</Label>
+      </Labelled>
+      <Labelled id={`${id}-address`} label="Deliver to">
         <DeliveryAddressSelect
           id={`${id}-address`}
           customerCode={order.customerCode}
           value={addressId}
           onChange={setAddressId}
         />
-      </div>
+      </Labelled>
       {seesContacts && (
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-contact`}>Ordered by</Label>
+        <Labelled id={`${id}-contact`} label="Ordered by">
           <CustomerContactSelect
             id={`${id}-contact`}
             label="Ordered by"
@@ -183,17 +181,16 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
             value={contactId}
             onChange={setContactId}
           />
-        </div>
+        </Labelled>
       )}
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-instructions`}>Special instructions</Label>
+      <Labelled id={`${id}-instructions`} label="Special instructions">
         <Textarea
           id={`${id}-instructions`}
           rows={4}
           value={instructions}
           onChange={(e) => setInstructions(e.target.value)}
         />
-      </div>
+      </Labelled>
       {edit.notice}
       <DialogButtons
         onCancel={onDone}

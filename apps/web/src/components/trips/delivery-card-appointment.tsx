@@ -11,6 +11,7 @@ import { ClockIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -61,7 +62,6 @@ export function AppointmentButton({ card }: { readonly card: DeliveryCard }) {
   return (
     <>
       <Button
-        type="button"
         variant="ghost"
         size="sm"
         aria-label={`Appointment: order ${orderText(card)}`}
@@ -215,8 +215,7 @@ function AppointmentForm({
         <p className="text-critical-ink text-xs">The window must end after it starts.</p>
       )}
       {kind !== "none" && (
-        <div className="grid gap-1.5">
-          <Label htmlFor="appt-note">Note</Label>
+        <Labelled tight id="appt-note" label="Note">
           <Input
             id="appt-note"
             value={note}
@@ -224,7 +223,7 @@ function AppointmentForm({
             placeholder="Dock 4, ask for Sam"
             onChange={(e) => setNote(e.target.value)}
           />
-        </div>
+        </Labelled>
       )}
       <DialogButtons onCancel={onDone} save="Save appointment" disabled={!ready || saving} />
     </form>

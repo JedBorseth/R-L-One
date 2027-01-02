@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
@@ -13,7 +14,6 @@ import { movementLabels } from "@/components/stock/model";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
 import {
@@ -124,8 +124,7 @@ function PalletActionForm({
           : "Broken pallets, or pallets used for anything but finished goods. Booking goods onto pallets takes those off by itself."}
       </DialogHead>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-size`}>Size</Label>
+        <Labelled tight id={`${id}-size`} label="Size">
           <Choice
             value={code}
             onChange={setCode}
@@ -139,9 +138,8 @@ function PalletActionForm({
               {formatInteger(size.onHand)} on hand now.
             </p>
           )}
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-qty`}>Pallets</Label>
+        </Labelled>
+        <Labelled tight id={`${id}-qty`} label="Pallets">
           <Input
             id={`${id}-qty`}
             value={quantity}
@@ -150,16 +148,14 @@ function PalletActionForm({
             autoFocus
             onChange={(e) => setQuantity(e.target.value)}
           />
-        </div>
+        </Labelled>
       </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-reason`}>{action === "reuse" ? "Note" : "Reason"}</Label>
+      <Labelled tight id={`${id}-reason`} label={action === "reuse" ? "Note" : "Reason"}>
         {action === "takeOff" && (
           <div className="flex flex-wrap gap-1.5">
             {TAKE_OFF_REASONS.map((r) => (
               <Button
                 key={r}
-                type="button"
                 size="sm"
                 variant={reason === r ? "default" : "outline"}
                 className="h-7"
@@ -177,7 +173,7 @@ function PalletActionForm({
           placeholder={action === "reuse" ? "Optional, e.g. the board delivery" : "Why"}
           onChange={(e) => setReason(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} />
       <DialogButtons
         quiet

@@ -325,7 +325,6 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
           </select>
           {shownOthers.length < suppliers.other.length && (
             <Button
-              type="button"
               variant="link"
               size="sm"
               className="h-auto justify-self-start p-0 text-xs"
@@ -406,7 +405,6 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
             .
           </span>
           <Button
-            type="button"
             size="sm"
             variant="outline"
             onClick={() => {

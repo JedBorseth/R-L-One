@@ -103,7 +103,6 @@ function SpecFlagsEditor({
             return (
               <Button
                 key={f.id}
-                type="button"
                 size="sm"
                 variant={on ? "secondary" : "ghost"}
                 aria-pressed={on}

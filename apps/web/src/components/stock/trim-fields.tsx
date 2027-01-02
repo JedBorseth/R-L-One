@@ -2,9 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { TrimSettings } from "@rl-one/domain";
 import { parseInches } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { trimSettingsAtom } from "@/rpc/stock";
 import { GradePicker } from "./grade-picker";
 
@@ -41,10 +40,9 @@ export function TrimSheetFields({
 }) {
   return (
     <>
-      <Field className="sm:col-span-2">
-        <FieldLabel htmlFor="trim-grade">Grade</FieldLabel>
+      <FieldBox id="trim-grade" label="Grade" className="sm:col-span-2">
         <GradePicker id="trim-grade" value={materialId} onChange={onMaterialId} />
-      </Field>
+      </FieldBox>
       <InputField
         id="trim-width"
         label="Width (in)"

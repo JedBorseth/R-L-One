@@ -5,10 +5,10 @@ import { PackageOpenIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { RecordReturnDialog } from "@/components/despatch/customer-returns";
 import { DialogHead } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { BolPicker } from "@/components/orders/number-pickers";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { useAccess } from "@/lib/access";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
 import { despatchAtom } from "@/rpc/despatch";
@@ -62,8 +62,7 @@ export function StartReturnButton({
           <DialogHead title="Record a return">
             A return is recorded against the BOL the goods shipped on.
           </DialogHead>
-          <Field>
-            <FieldLabel htmlFor={id}>BOL</FieldLabel>
+          <FieldBox id={id} label="BOL">
             <BolPicker
               id={id}
               customerCode={customerCode}
@@ -71,7 +70,7 @@ export function StartReturnButton({
               value={null}
               onChange={setPicked}
             />
-          </Field>
+          </FieldBox>
         </DialogContent>
       </Dialog>
       {open && bol !== null && (

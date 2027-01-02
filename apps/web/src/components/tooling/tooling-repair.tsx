@@ -8,10 +8,10 @@ import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
 import { cellWithNote, condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { JobLink, PurchaseOrderLink } from "@/components/links";
 import { Refusal } from "@/components/refusal";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -101,8 +101,7 @@ function FlagBody({ tool, onDone }: { readonly tool: Tooling; readonly onDone: (
         Every open order and job whose item uses it shows a warning, and it goes on Tooling to order
         and the dashboard, until it is marked repaired.
       </DialogHead>
-      <div className="grid gap-2">
-        <Label htmlFor="repair-note">What needs repairing</Label>
+      <Labelled id="repair-note" label="What needs repairing">
         <Textarea
           id="repair-note"
           rows={2}
@@ -111,7 +110,7 @@ function FlagBody({ tool, onDone }: { readonly tool: Tooling; readonly onDone: (
           placeholder="e.g. Rule broken on the back panel"
           onChange={(e) => setNote(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={serverError} />
       <DialogButtons
         onCancel={onDone}
@@ -180,8 +179,7 @@ function RepairedBody({
         {tool.repair?.note ? `It was flagged for: ${tool.repair.note}. ` : ""}Orders and jobs stop
         warning about it. The flag stays in its repair history.
       </DialogHead>
-      <div className="grid gap-2">
-        <Label htmlFor="repaired-note">What was done</Label>
+      <Labelled id="repaired-note" label="What was done">
         <Textarea
           id="repaired-note"
           rows={2}
@@ -190,7 +188,7 @@ function RepairedBody({
           placeholder="e.g. Rule replaced in-house"
           onChange={(e) => setNote(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={serverError} />
       <DialogButtons onCancel={onDone} save="Repaired" disabled={busy} />
     </form>

@@ -31,7 +31,7 @@ import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
@@ -48,7 +48,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
@@ -922,8 +922,7 @@ function LineForm({
             onValue={(value) => set({ description: value })}
           />
         )}
-        <Field className="sm:col-span-2">
-          <FieldLabel htmlFor={ids.quantity}>{quantityLabel}</FieldLabel>
+        <FieldBox id={ids.quantity} label={quantityLabel} className="sm:col-span-2">
           <Input
             id={ids.quantity}
             inputMode="decimal"
@@ -934,7 +933,7 @@ function LineForm({
           {!fixedUnit && pricedByTheCount(draft.unitCode) && (
             <FieldDescription>In pieces.</FieldDescription>
           )}
-        </Field>
+        </FieldBox>
         {!line &&
           kind === "board" &&
           board &&
@@ -942,8 +941,12 @@ function LineForm({
           board.chop16ths !== null &&
           board.deckle16ths > 0 &&
           board.chop16ths > 0 && (
-            <Field className="sm:col-span-2">
-              <FieldLabel htmlFor={ids.msf}>MSF</FieldLabel>
+            <FieldBox
+              id={ids.msf}
+              label="MSF"
+              hint="Rounds up to whole sheets."
+              className="sm:col-span-2"
+            >
               <MsfInput
                 id={ids.msf}
                 sheets={
@@ -956,12 +959,10 @@ function LineForm({
                 onSheets={(sheets) => set({ quantity: sheets === undefined ? "" : String(sheets) })}
                 label="MSF"
               />
-              <FieldDescription>Rounds up to whole sheets.</FieldDescription>
-            </Field>
+            </FieldBox>
           )}
         {!fixedUnit && (
-          <Field className="sm:col-span-2">
-            <FieldLabel htmlFor={ids.unit}>Unit</FieldLabel>
+          <FieldBox id={ids.unit} label="Unit" className="sm:col-span-2">
             <Choice
               value={draft.unitCode}
               onChange={(v) => set({ unitCode: v })}
@@ -969,13 +970,18 @@ function LineForm({
               id={ids.unit}
               className="w-full"
             />
-          </Field>
+          </FieldBox>
         )}
         {showCosts && (
-          <Field className="sm:col-span-2">
-            <FieldLabel htmlFor={ids.price}>
-              {priceLabel} ({order.currencyCode})
-            </FieldLabel>
+          <FieldBox
+            id={ids.price}
+            label={
+              <>
+                {priceLabel} ({order.currencyCode})
+              </>
+            }
+            className="sm:col-span-2"
+          >
             <PriceInput
               twin={cadTwin(currency)}
               id={ids.price}
@@ -985,7 +991,7 @@ function LineForm({
               value={draft.price}
               onChange={(e) => set({ price: e.target.value })}
             />
-          </Field>
+          </FieldBox>
         )}
         {coded && (
           <InputField
@@ -998,8 +1004,7 @@ function LineForm({
             onValue={(value) => set({ discountPct: value })}
           />
         )}
-        <Field className="sm:col-span-2">
-          <FieldLabel htmlFor={ids.due}>Due</FieldLabel>
+        <FieldBox id={ids.due} label="Due" className="sm:col-span-2">
           <Input
             id={ids.due}
             type="date"
@@ -1007,7 +1012,7 @@ function LineForm({
             onChange={(e) => set({ dueOn: e.target.value })}
           />
           <FieldWarning text={afterRunText(draft.dueOn, runsOn)} />
-        </Field>
+        </FieldBox>
         {forJob && (
           <InputField
             id={ids.job}
@@ -1065,8 +1070,7 @@ function LineForm({
               value={draft.expenseCostCentre}
               onValue={(value) => set({ expenseCostCentre: value })}
             />
-            <Field className="sm:col-span-2">
-              <FieldLabel htmlFor={ids.nominal}>Nominal</FieldLabel>
+            <FieldBox id={ids.nominal} label="Nominal" className="sm:col-span-2">
               <Input
                 id={ids.nominal}
                 autoComplete="off"
@@ -1074,7 +1078,7 @@ function LineForm({
                 onChange={(e) => set({ expenseNominal: e.target.value })}
               />
               {!line && <FieldDescription>Blank: the supplier's default.</FieldDescription>}
-            </Field>
+            </FieldBox>
           </>
         )}
       </div>
@@ -1159,8 +1163,7 @@ function ToolingFields({
   }
   return (
     <div className="grid gap-4 sm:grid-cols-6">
-      <Field className="sm:col-span-3">
-        <FieldLabel htmlFor={ids.tool}>What it buys</FieldLabel>
+      <FieldBox id={ids.tool} label="What it buys" className="sm:col-span-3">
         <Choice
           value={draft.toolChoice}
           onChange={(v) => set({ toolChoice: v as ToolChoice, toolingId: "" })}
@@ -1171,10 +1174,13 @@ function ToolingFields({
           id={ids.tool}
           className="w-full"
         />
-      </Field>
+      </FieldBox>
       {replacing ? (
-        <Field className="sm:col-span-3">
-          <FieldLabel htmlFor={ids.toolRecord}>{kind === "die" ? "Die" : "Plates"}</FieldLabel>
+        <FieldBox
+          id={ids.toolRecord}
+          label={kind === "die" ? "Die" : "Plates"}
+          className="sm:col-span-3"
+        >
           <Choice
             value={draft.toolingId}
             onChange={(v) => set({ toolingId: v })}
@@ -1189,7 +1195,7 @@ function ToolingFields({
             id={ids.toolRecord}
             className="w-full"
           />
-        </Field>
+        </FieldBox>
       ) : (
         <InputField
           id={ids.toolNumber}
@@ -1203,8 +1209,7 @@ function ToolingFields({
         />
       )}
       {kind === "die" ? (
-        <Field className="sm:col-span-3">
-          <FieldLabel htmlFor={ids.dieType}>Die type</FieldLabel>
+        <FieldBox id={ids.dieType} label="Die type" className="sm:col-span-3">
           <Choice
             value={draft.dieType === "" ? "none" : draft.dieType}
             onChange={(v) => set({ dieType: v === "none" ? "" : v })}
@@ -1212,7 +1217,7 @@ function ToolingFields({
             id={ids.dieType}
             className="w-full"
           />
-        </Field>
+        </FieldBox>
       ) : (
         <InputField
           id={ids.colours}
@@ -1344,8 +1349,7 @@ function BoardPicker({
     );
   };
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>Board</FieldLabel>
+    <FieldBox id={id} label="Board">
       <Input
         id={id}
         autoComplete="off"
@@ -1409,7 +1413,7 @@ function BoardPicker({
           })
           .render()}
       </div>
-    </Field>
+    </FieldBox>
   );
 }
 
@@ -1456,8 +1460,7 @@ export function PartPicker({
   }, [search]);
   const result = useAtomValue(purchasablePartsAtom(supplierCode, query));
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>Product</FieldLabel>
+    <FieldBox id={id} label="Product">
       <Input
         id={id}
         autoComplete="off"
@@ -1509,6 +1512,6 @@ export function PartPicker({
           )
           .render()}
       </div>
-    </Field>
+    </FieldBox>
   );
 }

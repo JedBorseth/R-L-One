@@ -23,7 +23,7 @@ import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Refusal } from "@/components/refusal";
 import { PartPicker, type PickablePart } from "@/components/stock/part-picker";
@@ -32,7 +32,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -433,7 +432,6 @@ function ReconcileForm({
                     />
                   ) : (
                     <Button
-                      type="button"
                       size="sm"
                       variant="outline"
                       className="w-fit"
@@ -562,8 +560,7 @@ function ReconcileForm({
             />
           </div>
           {trimText.trim() !== "" && jobPos.length > 1 && (
-            <Field>
-              <FieldLabel htmlFor="reconcile-trim-po">From PO</FieldLabel>
+            <FieldBox id="reconcile-trim-po" label="From PO">
               <Choice
                 value={trimPo}
                 onChange={setTrimPo}
@@ -571,7 +568,7 @@ function ReconcileForm({
                 id="reconcile-trim-po"
                 className="w-48"
               />
-            </Field>
+            </FieldBox>
           )}
           {trimBelow.length > 0 && (
             <div className="text-warning-ink grid gap-1.5 text-sm">
@@ -622,8 +619,7 @@ function ReconcileForm({
       )}
 
       {needsOperator && (
-        <Field>
-          <FieldLabel htmlFor="reconcile-operator">Run by</FieldLabel>
+        <FieldBox id="reconcile-operator" label="Run by">
           <Choice
             value={operatorCode}
             onChange={setOperatorCode}
@@ -633,7 +629,7 @@ function ReconcileForm({
             aria-label="Run by"
             className="w-64"
           />
-        </Field>
+        </FieldBox>
       )}
 
       <LastOffCheck

@@ -12,8 +12,8 @@ import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
@@ -152,8 +152,7 @@ function ChangeTypeForm({
 
   return (
     <form className="grid min-w-0 gap-4" onSubmit={submits(submit)}>
-      <div className="grid gap-2">
-        <Label htmlFor={typeId}>Move to</Label>
+      <Labelled id={typeId} label="Move to">
         <Choice
           value={choice}
           onChange={setChoice}
@@ -165,7 +164,7 @@ function ChangeTypeForm({
           id={typeId}
           className="w-full"
         />
-      </div>
+      </Labelled>
       {failed !== null ? (
         <p role="alert" className="text-critical-ink text-sm">
           Couldn't work out the change: {failed}

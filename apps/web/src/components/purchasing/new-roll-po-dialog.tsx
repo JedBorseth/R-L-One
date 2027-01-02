@@ -23,7 +23,7 @@ import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
@@ -36,7 +36,6 @@ import {
 } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useCadRates } from "@/lib/cad-rates";
 import { formatMoneyIn, moneyUnit, todayIso } from "@/lib/format";
@@ -188,10 +187,9 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
       </DialogHead>
 
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
-        <Field>
-          <FieldLabel htmlFor={ids.supplier}>Supplier</FieldLabel>
+        <FieldBox id={ids.supplier} label="Supplier">
           <SupplierSelect id={ids.supplier} value={supplierCode} onChange={setSupplierCode} />
-        </Field>
+        </FieldBox>
         <InputField
           id={ids.due}
           label="Due"
@@ -326,7 +324,7 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
           Order value {formatMoneyIn(total, currency)}
         </span>
         <div className="flex gap-2">
-          <Button type="button" variant="outline" onClick={onDone}>
+          <Button variant="outline" onClick={onDone}>
             Cancel
           </Button>
           <Button onClick={submit} disabled={busy}>

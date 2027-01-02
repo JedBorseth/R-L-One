@@ -92,7 +92,6 @@ function RateRow({
           </span>
           {!readOnly && (
             <Button
-              type="button"
               variant="ghost"
               size="xs"
               // No icon: "Changed from Setup's 1.4434" and this fit the rate's own line.

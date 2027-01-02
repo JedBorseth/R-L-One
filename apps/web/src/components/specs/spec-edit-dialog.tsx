@@ -377,7 +377,6 @@ function TrimSidesPicker({
         {(Object.keys(trimSidesLabel) as Array<TrimSides>).map((sides) => (
           <Button
             key={sides}
-            type="button"
             size="sm"
             role="radio"
             aria-checked={value === sides}
@@ -1852,7 +1851,7 @@ function SpecDesignFields({
           )
         }
       >
-        <Button type="button" variant="outline" onClick={onDone}>
+        <Button variant="outline" onClick={onDone}>
           Cancel
         </Button>
         <form.AppForm>

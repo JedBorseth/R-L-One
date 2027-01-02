@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import {
   defaultAccountOf,
   IncomeAccountSelect,
@@ -225,12 +226,12 @@ function NewDeposit({
           Amount
         </ToggleGroupItem>
       </ToggleGroup>
-      <div className="grid gap-2">
-        <Label htmlFor={id}>
-          {by === "percent"
-            ? "Percentage of the order"
-            : `Amount before tax (${order.currencyCode})`}
-        </Label>
+      <Labelled
+        id={id}
+        label={
+          by === "percent" ? "Percentage of the order" : `Amount before tax (${order.currencyCode})`
+        }
+      >
         <PriceInput
           twin={by === "amount" ? cadTwin(order) : null}
           decimals={2}
@@ -248,7 +249,7 @@ function NewDeposit({
             ? `${inCurrency(amount)} of ${inCurrency(orderValue)}, before tax.`
             : `The order comes to ${inCurrency(orderValue)} before tax; at most ${inCurrency(most)} can still be billed as a deposit.`}
         </p>
-      </div>
+      </Labelled>
       {accounts.length > 0 && (
         <div className="grid gap-2">
           <Label>Income account</Label>
@@ -306,8 +307,7 @@ function MoveDeposit({
         {formatMoneyIn(deposit.left, order)} is taken off the invoices of another open order of the
         same customer instead. Invoices that took some off already keep it.
       </DialogHead>
-      <div className="grid gap-2">
-        <Label htmlFor={id}>Order number</Label>
+      <Labelled id={id} label="Order number">
         <Input
           reads="text"
           id={id}
@@ -316,7 +316,7 @@ function MoveDeposit({
           value={number}
           onChange={(e) => setNumber(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} />
       <DialogButtons onCancel={onClose} locked={busy} save="Move deposit" busy={busy} />
     </form>

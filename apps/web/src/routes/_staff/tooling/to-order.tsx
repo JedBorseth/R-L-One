@@ -31,7 +31,7 @@ import { RecordFiles } from "@/components/app/record-files";
 import { type Column, DataTable } from "@/components/data-table";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import {
   JobLink,
   OrderLink,
@@ -51,7 +51,7 @@ import { RepairedDialog, type RepairTarget, toolName } from "@/components/toolin
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
@@ -546,13 +546,12 @@ function RaiseBody({
         One line for each die or plate set. Prices are optional here; add them on the PO later if
         the supplier has not quoted yet.
       </DialogHead>
-      <Field>
-        <FieldLabel htmlFor={ids.supplier}>Supplier</FieldLabel>
+      <FieldBox id={ids.supplier} label="Supplier">
         <SupplierSelect id={ids.supplier} value={supplierCode} onChange={setSupplierCode} />
         {onFile !== null && (
           <FieldDescription>Last bought from {onFile}, as on file.</FieldDescription>
         )}
-      </Field>
+      </FieldBox>
       <table
         className={cn("w-full text-left text-sm [&_td]:py-1.5", condensedTable)}
         aria-label="Lines"
@@ -985,18 +984,16 @@ function RepairPoBody({
         A tooling PO line to repair it{need.repair.note ? `: ${need.repair.note}` : ""}. When it
         comes back and is received, its repair flag clears.
       </DialogHead>
-      <Field>
-        <FieldLabel htmlFor={ids.supplier}>Supplier</FieldLabel>
+      <FieldBox id={ids.supplier} label="Supplier">
         <SupplierSelect id={ids.supplier} value={supplierCode} onChange={setSupplierCode} />
         {need.suggestedSupplierName !== null && (
           <FieldDescription>
             Last bought from {need.suggestedSupplierName}, as on file.
           </FieldDescription>
         )}
-      </Field>
+      </FieldBox>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field>
-          <FieldLabel htmlFor={ids.price}>Price ({currency.currencyCode})</FieldLabel>
+        <FieldBox id={ids.price} label={<>Price ({currency.currencyCode})</>}>
           <PriceInput
             twin={cadTwin(currency)}
             id={ids.price}
@@ -1005,7 +1002,7 @@ function RepairPoBody({
             value={price}
             onChange={(e) => setPrice(e.target.value)}
           />
-        </Field>
+        </FieldBox>
         <InputField id={ids.due} label="Due back" type="date" value={dueOn} onValue={setDueOn} />
       </div>
       <Refusal message={error} />
@@ -1149,7 +1146,7 @@ function NeedFilePicker({
           aria-label={`Attach files for ${whatOf(need)} for ${need.specNo}`}
           onChange={(e) => add(Array.from(e.target.files ?? []))}
         />
-        <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>
+        <Button variant="outline" size="sm" onClick={() => input.current?.click()}>
           <PaperclipIcon />
           Attach files
         </Button>
@@ -1191,7 +1188,6 @@ function NeedFilePicker({
               <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate font-medium">{q.file.name}</span>
                 <Button
-                  type="button"
                   variant="ghost"
                   size="icon"
                   className="size-7"

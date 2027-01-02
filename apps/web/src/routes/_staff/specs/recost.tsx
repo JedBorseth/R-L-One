@@ -13,6 +13,7 @@ import { RefreshCwIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
+import { Labelled } from "@/components/field-box";
 import { SelectFilter } from "@/components/filters";
 import { CustomerLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -23,7 +24,6 @@ import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime, linePrice, qty } from "@/lib/format";
@@ -233,8 +233,7 @@ function RecostForm() {
               setScope({ machine });
             }}
           />
-          <div className="grid gap-1.5">
-            <Label htmlFor="recost-customer">Customer</Label>
+          <Labelled tight id="recost-customer" label="Customer">
             <CustomerPicker
               id="recost-customer"
               className="w-60"
@@ -246,7 +245,7 @@ function RecostForm() {
                 setScope({ customer: customer ?? undefined });
               }}
             />
-          </div>
+          </Labelled>
           {search.board !== undefined && (
             <Button
               variant="outline"
@@ -301,8 +300,7 @@ function RecostForm() {
             )}
             {canApply && recostable.length > 0 && (
               <div className="flex flex-wrap items-end gap-3">
-                <div className="grid flex-1 gap-1.5">
-                  <Label htmlFor="recost-reason">Reason</Label>
+                <Labelled tight id="recost-reason" label="Reason" className="flex-1">
                   <Input
                     id="recost-reason"
                     value={reason}
@@ -310,7 +308,7 @@ function RecostForm() {
                     placeholder="Kept with the old and new prices"
                     onChange={(e) => setReason(e.target.value)}
                   />
-                </div>
+                </Labelled>
                 <Button
                   variant="destructive"
                   disabled={pending || chosen.size === 0}

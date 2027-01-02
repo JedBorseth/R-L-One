@@ -9,11 +9,10 @@ import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { designRequestChanged, moveDesignRequestAtom } from "@/rpc/design-requests";
@@ -201,8 +200,7 @@ function MoveDialog({
             onValue={setCadNo}
           />
         )}
-        <Field>
-          <FieldLabel htmlFor={`${id}-note`}>{move.note}</FieldLabel>
+        <FieldBox id={`${id}-note`} label={move.note}>
           <Textarea
             id={`${id}-note`}
             rows={4}
@@ -211,7 +209,7 @@ function MoveDialog({
             placeholder={move.needsNote === undefined ? "Optional" : undefined}
             onChange={(e) => setNote(e.target.value)}
           />
-        </Field>
+        </FieldBox>
         <Refusal message={error} />
         <DialogButtons
           onCancel={onClose}

@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
 import { submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { countDoubt } from "@/components/floor/count-check";
 import { JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -35,7 +36,6 @@ import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -347,8 +347,7 @@ function BatchBookingsPage() {
       />
       <Panel title="Add lines">
         <div className="flex flex-wrap items-end gap-4">
-          <div className="grid gap-1.5">
-            <Label htmlFor="batch-machine">Machine</Label>
+          <Labelled tight id="batch-machine" label="Machine">
             <Input
               id="batch-machine"
               className="w-28"
@@ -361,9 +360,8 @@ function BatchBookingsPage() {
                 if (!e.repeat) void addMachine();
               }}
             />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="batch-through">Planned through</Label>
+          </Labelled>
+          <Labelled tight id="batch-through" label="Planned through">
             <Input
               id="batch-through"
               type="date"
@@ -371,13 +369,12 @@ function BatchBookingsPage() {
               value={through}
               onChange={(e) => setThrough(e.target.value || todayIso())}
             />
-          </div>
+          </Labelled>
           <Button variant="outline" onClick={() => void addMachine()}>
             <ListPlusIcon />
             Add its jobs
           </Button>
-          <div className="grid gap-1.5">
-            <Label htmlFor="batch-job">Job no.</Label>
+          <Labelled tight id="batch-job" label="Job no.">
             <Input
               id="batch-job"
               {...jobs.boxProps}
@@ -385,7 +382,7 @@ function BatchBookingsPage() {
               inputMode="numeric"
               onChange={(e) => jobs.setText(e.target.value)}
             />
-          </div>
+          </Labelled>
           <Button variant="outline" onClick={() => jobs.scanned(jobs.text)}>
             <PlusIcon />
             Add job
@@ -395,8 +392,7 @@ function BatchBookingsPage() {
               Next: {jobs.waiting.join(", ")}
             </span>
           )}
-          <div className="ml-auto grid gap-1.5">
-            <Label htmlFor="batch-made-on">Made on</Label>
+          <Labelled tight id="batch-made-on" label="Made on" className="ml-auto">
             <Input
               id="batch-made-on"
               type="date"
@@ -407,9 +403,8 @@ function BatchBookingsPage() {
               onInput={sure.drop}
               onChange={(e) => setMadeOn(e.target.value)}
             />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="batch-operator">Operator</Label>
+          </Labelled>
+          <Labelled tight id="batch-operator" label="Operator">
             <Select value={operator} onValueChange={setOperator}>
               <SelectTrigger
                 id="batch-operator"
@@ -420,7 +415,7 @@ function BatchBookingsPage() {
               </SelectTrigger>
               <SelectContent>{operatorItems}</SelectContent>
             </Select>
-          </div>
+          </Labelled>
         </div>
       </Panel>
       <Panel

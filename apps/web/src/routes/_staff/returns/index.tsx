@@ -3,12 +3,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useId } from "react";
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { StartReturnButton } from "@/components/despatch/start-return";
+import { Labelled } from "@/components/field-box";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { PeriodFilter } from "@/components/period-filter";
 import { CustomerPicker } from "@/components/quotes/quote-header";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { day, literal, searchParams, string } from "@/lib/search-params";
 import { customerReturnsList } from "@/rpc/customer-returns";
@@ -54,8 +54,7 @@ function CustomerReturnsPage() {
       <Section title="Returns">
         <div className="space-y-4">
           <FilterBar>
-            <div className="grid w-full gap-1.5 sm:w-64">
-              <Label htmlFor={customerId}>Customer</Label>
+            <Labelled tight id={customerId} label="Customer" className="w-full sm:w-64">
               <CustomerPicker
                 id={customerId}
                 value={search.customer?.toUpperCase() ?? null}
@@ -63,7 +62,7 @@ function CustomerReturnsPage() {
                 placeholder="All customers"
                 noneLabel="All customers"
               />
-            </div>
+            </Labelled>
             <SelectFilter
               label="Credit note"
               value={search.credited}

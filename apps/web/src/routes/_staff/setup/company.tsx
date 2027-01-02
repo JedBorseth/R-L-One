@@ -265,7 +265,6 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
                       )}
                     </form.Field>
                     <Button
-                      type="button"
                       size="icon-sm"
                       variant="ghost"
                       aria-label={`Remove registration ${i + 1}`}
@@ -276,7 +275,6 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
                   </div>
                 ))}
                 <Button
-                  type="button"
                   size="sm"
                   variant="ghost"
                   disabled={field.state.value.length >= 6}

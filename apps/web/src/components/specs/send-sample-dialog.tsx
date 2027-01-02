@@ -14,11 +14,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { DialogHead, submits } from "@/components/dialog-parts";
+import { FieldBox } from "@/components/field-box";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -226,8 +226,11 @@ function SendSampleFields({
         {seesAddresses && (
           <>
             {choices.length > 1 && (
-              <Field className="sm:col-span-2">
-                <FieldLabel htmlFor="sample-ship-to">Use an address on file</FieldLabel>
+              <FieldBox
+                id="sample-ship-to"
+                label="Use an address on file"
+                className="sm:col-span-2"
+              >
                 <Select
                   onValueChange={(key) => {
                     const choice = choices.find((c) => c.key === key);
@@ -245,7 +248,7 @@ function SendSampleFields({
                     ))}
                   </SelectContent>
                 </Select>
-              </Field>
+              </FieldBox>
             )}
             <form.AppField name="sentTo">
               {(f) => (
@@ -265,17 +268,11 @@ function SendSampleFields({
 
       <DialogFooter>
         {sample.sentOn !== null && (
-          <Button
-            type="button"
-            variant="outline"
-            className="sm:mr-auto"
-            disabled={takingBack}
-            onClick={takeBack}
-          >
+          <Button variant="outline" className="sm:mr-auto" disabled={takingBack} onClick={takeBack}>
             Not sent after all
           </Button>
         )}
-        <Button type="button" variant="ghost" onClick={onDone}>
+        <Button variant="ghost" onClick={onDone}>
           Cancel
         </Button>
         <form.AppForm>

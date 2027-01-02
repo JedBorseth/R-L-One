@@ -5,11 +5,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { ClosedDocumentNote } from "@/components/finance/closed-date";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoneyIn } from "@/lib/format";
 import { customerReturnsKey } from "@/rpc/customer-returns";
@@ -101,8 +101,7 @@ export function VoidInvoiceDialog({
           </ClosedDocumentNote>
         )}
 
-        <div className="grid gap-2">
-          <Label htmlFor="void-reason">Reason</Label>
+        <Labelled id="void-reason" label="Reason">
           <Textarea
             id="void-reason"
             value={reason}
@@ -110,7 +109,7 @@ export function VoidInvoiceDialog({
             placeholder="e.g. Raised against the wrong customer"
             rows={2}
           />
-        </div>
+        </Labelled>
 
         <Refusal message={error} />
 

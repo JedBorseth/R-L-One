@@ -214,7 +214,6 @@ export function KittingForm({
         })}
         <div>
           <Button
-            type="button"
             size="sm"
             variant="outline"
             onClick={() => setLines([...inputs.lines, newKittingLine(R, inputs.lines)])}
@@ -469,7 +468,6 @@ function KitParts({
             )}
             {isPickedPart(p) && !readOnly && quantities.length > 1 && (
               <Button
-                type="button"
                 size="xs"
                 variant="ghost"
                 className="justify-self-start"
@@ -501,7 +499,6 @@ function KitParts({
             )}
             {moved && !readOnly && (
               <Button
-                type="button"
                 size="xs"
                 variant="outline"
                 className="justify-self-start"
@@ -517,7 +514,6 @@ function KitParts({
         {(["item", "quote", "part"] as const).map((kind) => (
           <Button
             key={kind}
-            type="button"
             size="sm"
             variant="outline"
             onClick={() => {

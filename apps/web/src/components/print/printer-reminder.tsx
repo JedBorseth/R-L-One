@@ -74,7 +74,6 @@ export function PrinterReminder({
           <div className="flex justify-end gap-2">
             {printer && (
               <Button
-                type="button"
                 variant="ghost"
                 onClick={() => {
                   setPrinter(null);

@@ -32,7 +32,6 @@ export function SupplierList({
             />
           </div>
           <Button
-            type="button"
             variant="ghost"
             size="icon"
             aria-label={`Remove other supplier ${i + 1}`}

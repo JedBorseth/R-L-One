@@ -230,7 +230,6 @@ export function SheetAndScores({
               <>
                 {" · "}
                 <Button
-                  type="button"
                   variant="link"
                   size="sm"
                   className="h-auto gap-1 p-0 text-xs leading-4 [&_svg:not([class*='size-'])]:size-3.5"
@@ -264,7 +263,6 @@ export function SheetAndScores({
                   <>
                     {" · "}
                     <Button
-                      type="button"
                       variant="link"
                       size="sm"
                       className="h-auto gap-1 p-0 text-xs leading-4 [&_svg:not([class*='size-'])]:size-3.5"
@@ -642,12 +640,7 @@ export function OrderSheetSection({
             {onStock ? (
               !readOnly && (
                 <div className={cn(span(3), "flex items-end")}>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setChoosing(true)}
-                  >
+                  <Button variant="outline" size="sm" onClick={() => setChoosing(true)}>
                     Choose from stock…
                   </Button>
                 </div>
@@ -860,7 +853,6 @@ export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxForm
             hint={
               typed ? (
                 <Button
-                  type="button"
                   variant="link"
                   size="xs"
                   className="h-auto p-0 text-[11px]"
@@ -890,7 +882,6 @@ export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxForm
                 {[15, 25].map((q) => (
                   <Button
                     key={q}
-                    type="button"
                     variant="link"
                     size="xs"
                     className="h-auto p-0 text-[11px]"
@@ -901,7 +892,6 @@ export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxForm
                   </Button>
                 ))}
                 <Button
-                  type="button"
                   variant="link"
                   size="xs"
                   className="h-auto p-0 text-[11px]"

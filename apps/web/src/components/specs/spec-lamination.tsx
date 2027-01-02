@@ -16,6 +16,7 @@ import { Code, Panel } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -297,8 +298,7 @@ function LaminationForm({
             </div>
             {own && (
               <div className="grid grid-cols-2 gap-3">
-                <div className="grid gap-1.5">
-                  <Label htmlFor="inner-height">Height (in)</Label>
+                <Labelled tight id="inner-height" label="Height (in)">
                   <Input
                     reads="size"
                     id="inner-height"
@@ -306,9 +306,8 @@ function LaminationForm({
                     value={height}
                     onChange={(e) => setHeight(e.target.value)}
                   />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="inner-length">Length (in)</Label>
+                </Labelled>
+                <Labelled tight id="inner-length" label="Length (in)">
                   <Input
                     reads="size"
                     id="inner-length"
@@ -316,12 +315,11 @@ function LaminationForm({
                     value={length}
                     onChange={(e) => setLength(e.target.value)}
                   />
-                </div>
+                </Labelled>
               </div>
             )}
           </fieldset>
-          <div className="grid gap-2">
-            <Label htmlFor="inner-board">Sleeve board</Label>
+          <Labelled id="inner-board" label="Sleeve board">
             <Choice
               value={board}
               onChange={setBoard}
@@ -333,7 +331,7 @@ function LaminationForm({
               id="inner-board"
               className="w-full"
             />
-          </div>
+          </Labelled>
           <fieldset className="grid gap-2">
             <legend className="mb-1 text-sm font-medium">Steps that make the sleeve</legend>
             {spec.route.length === 0 && (
@@ -366,8 +364,7 @@ function LaminationForm({
         </>
       )}
       {asks && (
-        <div className="grid gap-1.5">
-          <Label htmlFor="sleeve-reason">Reason</Label>
+        <Labelled tight id="sleeve-reason" label="Reason">
           <Input
             id="sleeve-reason"
             value={reason}
@@ -377,7 +374,7 @@ function LaminationForm({
           <p className="text-muted-foreground text-xs">
             This item has been ordered. {changeReaches(spec, changes)}
           </p>
-        </div>
+        </Labelled>
       )}
       <Refusal message={error} plain />
       <DialogButtons quiet onCancel={onDone} save="Save" disabled={saving} />

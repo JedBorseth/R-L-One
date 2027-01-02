@@ -403,12 +403,7 @@ function IssueThenPrint({
       )}
       <Refusal message={error} />
       <DialogButtons onCancel={onClose} locked={busy !== null} cancel="Back">
-        <Button
-          type="button"
-          variant={none ? "default" : "outline"}
-          onClick={printOnly}
-          disabled={busy !== null}
-        >
+        <Button variant={none ? "default" : "outline"} onClick={printOnly} disabled={busy !== null}>
           {busy === "print" && <Loader2Icon className="animate-spin" />}
           Print docket without issuing
         </Button>

@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import {
   DeliveryAddressSelect,
   useDeliveryAddresses,
@@ -14,7 +15,6 @@ import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { endOn } from "@/lib/sentence";
 import { customerAtom } from "@/rpc/customers";
@@ -88,8 +88,7 @@ function CustomerForm({
 
   return (
     <div className="grid gap-5">
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-customer`}>New customer</Label>
+      <Labelled id={`${id}-customer`} label="New customer">
         <CustomerPicker
           id={`${id}-customer`}
           value={code}
@@ -103,7 +102,7 @@ function CustomerForm({
           placeholder="Pick a customer"
           disabled={pending}
         />
-      </div>
+      </Labelled>
       {code === null ? (
         <DialogButtons onCancel={onDone} cancel={<>Keep {order.customerName}</>}>
           <Button disabled>Change customer</Button>
@@ -155,15 +154,14 @@ function ForCustomer({
   const same = code === order.customerCode;
   return (
     <>
-      <div className="grid gap-2">
-        <Label htmlFor={addressFieldId}>Deliver to</Label>
+      <Labelled id={addressFieldId} label="Deliver to">
         <DeliveryAddressSelect
           id={addressFieldId}
           customerCode={code}
           value={address}
           onChange={onPick}
         />
-      </div>
+      </Labelled>
       <RequiredPoWarning customer={customer} customerPo={order.customerPo} />
       <DuplicatePoWarning
         customerCode={code}

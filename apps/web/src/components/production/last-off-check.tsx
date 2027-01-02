@@ -90,7 +90,6 @@ export function LastOffCheck({
                 onChange={(e) => void upload(e.target.files?.[0])}
               />
               <Button
-                type="button"
                 size="sm"
                 variant="outline"
                 disabled={uploading}

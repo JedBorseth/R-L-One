@@ -115,7 +115,6 @@ function SendForm() {
         <legend className="text-sm font-medium">Send to</legend>
         <div className="flex flex-wrap gap-1.5">
           <Button
-            type="button"
             size="sm"
             variant={chosen.length === 0 ? "default" : "outline"}
             aria-pressed={chosen.length === 0}
@@ -128,7 +127,6 @@ function SendForm() {
             return (
               <Button
                 key={m.code}
-                type="button"
                 size="sm"
                 variant={on ? "default" : "outline"}
                 aria-pressed={on}

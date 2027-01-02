@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { InputField } from "@/components/field-box";
+import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
@@ -186,8 +186,7 @@ function HeaderForm({
     <div className="grid min-w-0 gap-5">
       <div className="grid gap-4">
         {mayMove && (
-          <Field>
-            <FieldLabel htmlFor={ids.supplier}>Supplier</FieldLabel>
+          <FieldBox id={ids.supplier} label="Supplier">
             <SupplierPicker
               id={ids.supplier}
               value={supplierCode}
@@ -204,7 +203,7 @@ function HeaderForm({
                 The lines keep their prices and part numbers: check them with this supplier.
               </FieldDescription>
             )}
-          </Field>
+          </FieldBox>
         )}
         <OrderAddressField
           id={ids.address}
@@ -212,20 +211,22 @@ function HeaderForm({
           value={addressId}
           onChange={setAddressId}
         />
-        <Field>
-          <FieldLabel htmlFor={ids.deliverTo}>Deliver to</FieldLabel>
+        <FieldBox
+          id={ids.deliverTo}
+          label="Deliver to"
+          hint={
+            deliverTo === "customer" && followsOrder
+              ? `The supplier delivers to wherever order ${order.salesOrderNo} goes.`
+              : "No address leaves the PO without a delivery address."
+          }
+        >
           <Choice
             value={deliverTo}
             onChange={setDeliverTo}
             options={deliverToOptions.map((option) => [option, deliverToLabel[option]])}
             id={ids.deliverTo}
           />
-          <FieldDescription>
-            {deliverTo === "customer" && followsOrder
-              ? `The supplier delivers to wherever order ${order.salesOrderNo} goes.`
-              : "No address leaves the PO without a delivery address."}
-          </FieldDescription>
-        </Field>
+        </FieldBox>
         {sundry && (
           <InputField
             id={ids.salesOrder}
@@ -255,7 +256,6 @@ function HeaderForm({
                     {" "}
                     {bankRateHint(bankRate)}: {bankRate.rate}.{" "}
                     <Button
-                      type="button"
                       variant="link"
                       size="sm"
                       className="h-auto p-0 text-xs"

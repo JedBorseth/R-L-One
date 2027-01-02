@@ -47,6 +47,7 @@ import {
 } from "@/components/delivery/delivery-terms";
 import { instructionsOf, OrderInstructionsText } from "@/components/delivery/order-instructions";
 import { DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import { useAppForm, useFormDirty } from "@/components/form";
@@ -774,9 +775,7 @@ export function CreateDespatchBody({
           Nothing here is left to ship. {goneText(goneRefs)}
         </DialogHead>
         <DialogFooter>
-          <Button type="button" onClick={onCancel}>
-            Close
-          </Button>
+          <Button onClick={onCancel}>Close</Button>
         </DialogFooter>
       </div>
     );
@@ -1121,8 +1120,7 @@ export function CreateDespatchBody({
             {(delivery) => (
               <form.Field name="haulier">
                 {(field) => (
-                  <div className="grid content-start gap-2">
-                    <Label htmlFor={field.name}>Carrier</Label>
+                  <Labelled id={field.name} label="Carrier" className="content-start">
                     <Input
                       id={field.name}
                       name={field.name}
@@ -1133,7 +1131,7 @@ export function CreateDespatchBody({
                       onBlur={() => afterPress(field.handleBlur)}
                       onChange={(e) => field.handleChange(e.target.value)}
                     />
-                  </div>
+                  </Labelled>
                 )}
               </form.Field>
             )}
@@ -1172,8 +1170,7 @@ export function CreateDespatchBody({
           }
         </form.Subscribe>
         {addresses.length > 0 && (
-          <div className="grid gap-2">
-            <Label htmlFor="despatch-ship-to">Deliver to</Label>
+          <Labelled id="despatch-ship-to" label="Deliver to">
             <Choice
               value={shipTo === null ? "account" : String(shipTo)}
               onChange={(next) => {
@@ -1204,7 +1201,7 @@ export function CreateDespatchBody({
                 to this address (now {first ? deliverToLabel(first.line) : ""})
               </Label>
             )}
-          </div>
+          </Labelled>
         )}
         <form.AppField name="delivery">
           {(f) =>
@@ -1235,7 +1232,6 @@ export function CreateDespatchBody({
                   )}
                 </div>
                 <Button
-                  type="button"
                   variant="outline"
                   size="sm"
                   disabled={customer === null}
@@ -1288,8 +1284,7 @@ export function CreateDespatchBody({
               return (
                 <form.Field name="grossWeight">
                   {(field) => (
-                    <div className="grid content-start gap-2">
-                      <Label htmlFor={field.name}>Gross weight (lb)</Label>
+                    <Labelled id={field.name} label="Gross weight (lb)" className="content-start">
                       <Input
                         id={field.name}
                         name={field.name}
@@ -1323,7 +1318,7 @@ export function CreateDespatchBody({
                               .filter(Boolean)
                               .join(" ") || null}
                       </p>
-                    </div>
+                    </Labelled>
                   )}
                 </form.Field>
               );
@@ -1342,7 +1337,6 @@ export function CreateDespatchBody({
               {(f) => <f.NumberField label="Pallets" placeholder="Optional" min={0} step={1} />}
             </form.AppField>
             <Button
-              type="button"
               variant="outline"
               size="sm"
               onClick={() =>
@@ -1421,7 +1415,6 @@ export function CreateDespatchBody({
                 />
               )}
               <Button
-                type="button"
                 variant="ghost"
                 size="icon"
                 className="size-8"
@@ -1517,8 +1510,7 @@ export function CreateDespatchBody({
         </form.AppField>
         <form.Field name="driverNote">
           {(field) => (
-            <div className="grid gap-2">
-              <Label htmlFor={field.name}>Driver only</Label>
+            <Labelled id={field.name} label="Driver only">
               <Textarea
                 id={field.name}
                 name={field.name}
@@ -1533,7 +1525,7 @@ export function CreateDespatchBody({
               <p id="driver-note-note" className="text-muted-foreground text-xs">
                 On the trip sheet and the driver's phone. Never on the BOL or the invoice.
               </p>
-            </div>
+            </Labelled>
           )}
         </form.Field>
         <div className="grid gap-1">
@@ -1607,16 +1599,11 @@ export function CreateDespatchBody({
             ) : null;
           }}
         </form.Subscribe>
-        <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
+        <Button variant="ghost" disabled={busy} onClick={onCancel}>
           {cancelLabel}
         </Button>
         {canDraft && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={onStop || busy}
-            onClick={() => void saveDraft()}
-          >
+          <Button variant="outline" disabled={onStop || busy} onClick={() => void saveDraft()}>
             Save as draft
           </Button>
         )}

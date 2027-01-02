@@ -10,6 +10,7 @@ import { Choice } from "@/components/choice";
 import { ConfirmDialog, useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { CustomerLink, DespatchLink, InvoiceLink, OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
@@ -19,7 +20,6 @@ import { Refusal } from "@/components/refusal";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -281,8 +281,7 @@ function AddOverrideForm({
   return (
     <form noValidate className="grid grid-cols-1 gap-4" onSubmit={submits(submit)}>
       {/* Customer has the dialog's width, so its name shows beside the code; a longer one is cut short. */}
-      <div className="grid grid-cols-1 gap-2">
-        <Label htmlFor="override-customer">Customer</Label>
+      <Labelled id="override-customer" label="Customer" className="grid-cols-1">
         {/* Found by name or code, as the old screen's customer search does (PCKs017). */}
         <CustomerPicker
           id="override-customer"
@@ -291,9 +290,8 @@ function AddOverrideForm({
           placeholder="Choose a customer"
           onChange={(code) => setCustomerCode(code ?? "")}
         />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="override-kind">Lets through</Label>
+      </Labelled>
+      <Labelled id="override-kind" label="Lets through">
         <Choice
           value={kind}
           onChange={setKind}
@@ -304,16 +302,15 @@ function AddOverrideForm({
           id="override-kind"
           className="w-full"
         />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="override-reason">Reason</Label>
+      </Labelled>
+      <Labelled id="override-reason" label="Reason">
         <Textarea
           id="override-reason"
           rows={2}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
         />
-      </div>
+      </Labelled>
       <Refusal message={error} />
       <DialogButtons onCancel={onDone} locked={busy} save="Add override" disabled={busy} />
     </form>

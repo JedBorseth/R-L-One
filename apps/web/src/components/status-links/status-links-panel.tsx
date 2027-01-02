@@ -18,6 +18,7 @@ import { Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { KeepOpen } from "@/components/confirm";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -272,8 +273,7 @@ function CreateLinkDialog({
                 : "this customer's open orders"}
               : what was ordered, what has shipped and when the rest should ship. No prices.
             </DialogHead>
-            <div className="grid gap-2">
-              <Label htmlFor="status-link-expiry">Stops working</Label>
+            <Labelled id="status-link-expiry" label="Stops working">
               <Choice
                 value={expiry}
                 onChange={setExpiry}
@@ -286,7 +286,7 @@ function CreateLinkDialog({
                 id="status-link-expiry"
                 className="w-full"
               />
-            </div>
+            </Labelled>
             {scope.customerCode !== undefined && (
               <div className="flex items-start gap-2.5">
                 <Checkbox

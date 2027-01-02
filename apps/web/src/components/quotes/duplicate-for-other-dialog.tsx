@@ -2,8 +2,8 @@ import type { CustomerCode, Quote } from "@rl-one/domain";
 import { useState } from "react";
 import { useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { CustomerPicker } from "./quote-header";
 
 /** Asks which other customer a copy of the quote is for; `onPick` makes it. */
@@ -55,8 +55,7 @@ function CopyFor({
         The copy keeps the design, quantities and title, priced afresh. Their references, contact,
         ship-to, notes, special instructions, terms, pallet price and files stay with this quote.
       </DialogHead>
-      <div className="grid gap-2">
-        <Label htmlFor="duplicate-quote-customer">Customer</Label>
+      <Labelled id="duplicate-quote-customer" label="Customer">
         <CustomerPicker
           id="duplicate-quote-customer"
           value={customerCode}
@@ -70,7 +69,7 @@ function CopyFor({
             The quote is already for this customer. Use Duplicate to copy it for them.
           </p>
         )}
-      </div>
+      </Labelled>
       <DialogButtons
         onCancel={onCancel}
         locked={pending}

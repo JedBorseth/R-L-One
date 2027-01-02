@@ -50,7 +50,7 @@ function BoardPricesPage() {
           <>
             <AreaHistoryButton area="boardPrices" title="Board prices" label="All changes" />
             {canEdit ? (
-              <Button type="button" onClick={() => setCreating(true)}>
+              <Button onClick={() => setCreating(true)}>
                 <PlusIcon />
                 New book
               </Button>

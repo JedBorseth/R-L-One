@@ -5,9 +5,9 @@ import { SendIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -148,10 +148,14 @@ function MarkSentForm({
         <QuotePriceCautions key={q.quoteNo} quote={q} sent named={drafts.length > 1} />
       ))}
       <SentHowFields how={how} contact={contact} onChange={setHow} />
-      <div className="grid gap-2">
-        <Label htmlFor={noteId}>
-          Note <span className="text-muted-foreground font-normal">(optional)</span>
-        </Label>
+      <Labelled
+        id={noteId}
+        label={
+          <>
+            Note <span className="text-muted-foreground font-normal">(optional)</span>
+          </>
+        }
+      >
         <Textarea
           id={noteId}
           rows={2}
@@ -159,7 +163,7 @@ function MarkSentForm({
           onChange={(e) => setNote(e.target.value)}
           placeholder="What you told them"
         />
-      </div>
+      </Labelled>
       {problems.length > 0 && (
         <ul role="alert" className="text-critical-ink text-sm">
           {problems.map((p) => (
