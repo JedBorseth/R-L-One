@@ -117,7 +117,7 @@ export const returnEmptyPallets = (
   sql: SqlClient.SqlClient,
   ledger: Ledger,
   bookedAs: string,
-  note: MovementNote,
+  note: Omit<MovementNote, "movedOn">,
 ): Effect.Effect<void, never, CurrentUser> =>
   Effect.gen(function* () {
     const backs = yield* sql`
