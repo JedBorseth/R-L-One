@@ -20,9 +20,10 @@ import { useAccess } from "@/lib/access";
 import { daysBetween, formatDue, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/**
- * Labels, tones and small pieces shared by the purchasing and supplier screens.
- */
+/** Labels, tones and small pieces shared by the purchasing and supplier screens. */
+
+const optionsOf = (labels: Record<string, string>): ReadonlyArray<FacetOption> =>
+  Object.entries(labels).map(([value, label]) => ({ value, label }));
 
 export const poTypeLabels: Record<PurchaseOrderType, string> = {
   sundry: "Sundry",
@@ -39,23 +40,19 @@ export const poCategoryLabels: Record<PurchaseOrderCategory, string> = {
   sundries: "Sundries",
 };
 
-/** What a PO list shows as its state: `part_received` is an open PO with goods in. */
-export type PoDisplayStatus = "open" | "part_received" | "complete" | "cancelled";
-
-const poStatus: Record<PoDisplayStatus, { label: string; tone: Tone }> = {
+/** What a line shows as its state, and a PO in the lists: part received is open, with goods in. */
+export const lineStatus: Record<PurchaseOrderLineStatus, { label: string; tone: Tone }> = {
   open: { label: "Open", tone: "info" },
   part_received: { label: "Part received", tone: "brand" },
   complete: { label: "Complete", tone: "success" },
   cancelled: { label: "Cancelled", tone: "neutral" },
 };
 
-export const poStatusOptions: ReadonlyArray<FacetOption> = (
-  Object.keys(poStatus) as Array<PoDisplayStatus>
-).map((value) => ({ value, label: poStatus[value].label }));
+export const poStatusOptions: ReadonlyArray<FacetOption> = Object.entries(lineStatus).map(
+  ([value, { label }]) => ({ value, label }),
+);
 
-export const poTypeOptions: ReadonlyArray<FacetOption> = (
-  Object.keys(poTypeLabels) as Array<PurchaseOrderType>
-).map((value) => ({ value, label: poTypeLabels[value] }));
+export const poTypeOptions = optionsOf(poTypeLabels);
 
 /** Whether a PO has gone to the supplier, as the list's **Sent** column and filter say it. */
 export const poSendStateLabels: Record<PurchaseOrderSendState, string> = {
@@ -65,31 +62,17 @@ export const poSendStateLabels: Record<PurchaseOrderSendState, string> = {
   sent: "Sent",
 };
 
-export const poSendStateOptions: ReadonlyArray<FacetOption> = (
-  Object.keys(poSendStateLabels) as Array<PurchaseOrderSendState>
-).map((value) => ({ value, label: poSendStateLabels[value] }));
+export const poSendStateOptions = optionsOf(poSendStateLabels);
 
-export function PoStatusBadge({ status }: { readonly status: PoDisplayStatus }) {
-  const s = poStatus[status];
+export function PoLineStatusBadge({ status }: { readonly status: PurchaseOrderLineStatus }) {
+  const s = lineStatus[status];
   return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>;
 }
 
 export const displayStatus = (
   status: PurchaseOrderStatus,
   anyReceived: boolean,
-): PoDisplayStatus => (status === "open" && anyReceived ? "part_received" : status);
-
-export const lineStatus: Record<PurchaseOrderLineStatus, { label: string; tone: Tone }> = {
-  open: { label: "Open", tone: "info" },
-  part_received: { label: "Part received", tone: "brand" },
-  complete: { label: "Complete", tone: "success" },
-  cancelled: { label: "Cancelled", tone: "neutral" },
-};
-
-export function PoLineStatusBadge({ status }: { readonly status: PurchaseOrderLineStatus }) {
-  const s = lineStatus[status];
-  return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>;
-}
+): PurchaseOrderLineStatus => (status === "open" && anyReceived ? "part_received" : status);
 
 /**
  * Money in the PO's currency; CAD shows as "$", others carry their code. `null` (a cost
@@ -331,6 +314,9 @@ export const sendMethodLabels: Record<PurchaseOrderSendMethod, string> = {
   post: "Post",
   other: "Other",
 };
+export const sendMethods = Object.entries(sendMethodLabels) as ReadonlyArray<
+  [PurchaseOrderSendMethod, string]
+>;
 
 /**
  * Whether the user may cancel a receipt: with `goods.receive` any, otherwise only one of goods the

@@ -8,10 +8,11 @@ import {
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CircleAlertIcon, DownloadIcon } from "lucide-react";
+import { DownloadIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { drawingLabel } from "@/components/app/drawing-badge";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
@@ -19,16 +20,10 @@ import { Refusal } from "@/components/refusal";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { endOn } from "@/lib/sentence";
+import { useSave } from "@/lib/use-save";
 import { whoCan } from "@/lib/who-can";
 import { attachmentsQuery } from "@/rpc/attachments";
 import {
@@ -41,26 +36,15 @@ import {
 } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
 import { UnpricedLines } from "./no-price-notice";
-import { sendMethodLabels, useCanCancelReceipt } from "./po-meta";
-import { filesToSend, MissingDrawings } from "./tooling-po";
+import { sendMethods, useCanCancelReceipt } from "./po-meta";
+import { filesToSend } from "./po-wording";
+import { MissingDrawings } from "./tooling-po";
+import { ErrorBar } from "./warnings";
 
 /**
  * Actions on a whole purchase order or receipt: mark it sent, cancel it, cancel a goods
  * receipt booked by mistake.
  */
-
-function ErrorNote({ message }: { readonly message: string | null }) {
-  if (!message) return null;
-  return (
-    <div
-      role="alert"
-      className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-    >
-      <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-      <span>{message}</span>
-    </div>
-  );
-}
 
 /**
  * What marking a PO sent needs of it: its page's order (the whole PO, so it can warn of lines with
@@ -109,7 +93,7 @@ function MarkSentForm({
   readonly orders: ReadonlyArray<SentOrder>;
   readonly onDone: () => void;
 }) {
-  const ids = { method: useId(), to: useId(), note: useId() };
+  const id = useId();
   const record = useAtomSet(recordPurchaseOrderSentAtom, { mode: "promiseExit" });
   const [method, setMethod] = useState<PurchaseOrderSendMethod>("email");
   const [sentTo, setSentTo] = useState("");
@@ -152,23 +136,17 @@ function MarkSentForm({
   return (
     <div className="grid gap-4">
       <div className="grid gap-4 sm:grid-cols-[9rem_1fr]">
-        <FieldBox id={ids.method} label="Sent by">
-          <Select value={method} onValueChange={(v) => setMethod(v as PurchaseOrderSendMethod)}>
-            <SelectTrigger id={ids.method} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(Object.keys(sendMethodLabels) as Array<PurchaseOrderSendMethod>).map((m) => (
-                <SelectItem key={m} value={m}>
-                  {sendMethodLabels[m]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <FieldBox id={`${id}-method`} label="Sent by">
+          <Choice
+            value={method}
+            onChange={setMethod}
+            options={sendMethods}
+            id={`${id}-method`}
+            className="w-full"
+          />
         </FieldBox>
         {orders.length === 1 && (
           <InputField
-            id={ids.to}
             label="To"
             autoComplete="off"
             placeholder={method === "email" ? "Email address" : "Name or number"}
@@ -177,8 +155,13 @@ function MarkSentForm({
           />
         )}
       </div>
-      <FieldBox id={ids.note} label="Note">
-        <Textarea id={ids.note} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+      <FieldBox id={`${id}-note`} label="Note">
+        <Textarea
+          id={`${id}-note`}
+          rows={2}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
       </FieldBox>
       {orders.map((order) =>
         "lines" in order ? (
@@ -218,9 +201,9 @@ function LoadedSendCheck({ poNo }: { readonly poNo: number }) {
       </p>
     ))
     .onFailure(() => (
-      <ErrorNote
-        message={`Couldn't check PO ${poNo} for lines with no price. Look at it before it goes.`}
-      />
+      <ErrorBar>
+        Couldn't check PO {poNo} for lines with no price. Look at it before it goes.
+      </ErrorBar>
     ))
     .onSuccess((order) => <SendCheck order={order} />)
     .render();
@@ -297,8 +280,6 @@ function CancelPoBody({
   readonly order: PurchaseOrder;
   readonly onDone: () => void;
 }) {
-  const ids = { keep: useId(), undo: useId() };
-  const cancel = useAtomSet(cancelPurchaseOrderAtom, { mode: "promiseExit" });
   const mayUndo = useCanCancelReceipt();
   const receipts = order.receipts.filter((r) => r.cancelledAt === null);
   // Nothing still to come: only taking the goods back out would cancel anything.
@@ -307,29 +288,25 @@ function CancelPoBody({
   const [received, setReceived] = useState<"keep" | "cancel_receipts">(
     canKeep ? "keep" : "cancel_receipts",
   );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const cancel = useSave(cancelPurchaseOrderAtom, [
+    purchasingKey,
+    ...(received === "cancel_receipts" ? [stockKey] : []),
+  ]);
   const grns = `GRN ${receipts.map((r) => r.grnNo).join(", ")}`;
   const run = async () => {
-    setBusy(true);
-    setError(null);
-    const exit = await cancel({
-      payload: { poNo: order.poNo, ...(receipts.length > 0 ? { received } : {}) },
-      reactivityKeys: [purchasingKey, ...(received === "cancel_receipts" ? [stockKey] : [])],
+    const cancelled = await cancel.run({
+      poNo: order.poNo,
+      ...(receipts.length > 0 ? { received } : {}),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        receipts.length === 0
-          ? `PO ${order.poNo} cancelled`
-          : received === "keep"
-            ? `The rest of PO ${order.poNo} is cancelled; what came is kept`
-            : `PO ${order.poNo} and ${grns} cancelled`,
-      );
-      onDone();
-      return;
-    }
-    setError(describeExit(exit));
+    if (!cancelled) return;
+    toast.success(
+      receipts.length === 0
+        ? `PO ${order.poNo} cancelled`
+        : received === "keep"
+          ? `The rest of PO ${order.poNo} is cancelled; what came is kept`
+          : `PO ${order.poNo} and ${grns} cancelled`,
+    );
+    onDone();
   };
   return (
     <>
@@ -346,12 +323,11 @@ function CancelPoBody({
           onValueChange={(v) => setReceived(v as "keep" | "cancel_receipts")}
         >
           {canKeep && (
-            <Choice id={ids.keep} value="keep" title="Keep the goods that came">
+            <Ticked value="keep" title="Keep the goods that came">
               Their lines close at what was received, to pay for as usual. The rest is cancelled.
-            </Choice>
+            </Ticked>
           )}
-          <Choice
-            id={ids.undo}
+          <Ticked
             value="cancel_receipts"
             title={`Cancel ${receipts.length === 1 ? "the receipt" : "the receipts"} too`}
             disabled={!canUndo}
@@ -359,35 +335,35 @@ function CancelPoBody({
             {canUndo
               ? "For goods booked in by mistake: they come out of stock again and every line is cancelled. To send goods back, keep them here and use Return to supplier."
               : `${whoCan("goods.receive")} can cancel a receipt.`}
-          </Choice>
+          </Ticked>
         </RadioGroup>
       )}
-      <Refusal message={error} />
+      <Refusal message={cancel.error} />
       <DialogButtons
         onCancel={onDone}
         cancel="Keep PO"
         save="Cancel PO"
         destructive
-        busy={busy}
+        busy={cancel.busy}
         onSave={run}
       />
     </>
   );
 }
 
-function Choice({
-  id,
+/** One of the two things to do with what came, and what it means. */
+function Ticked({
   value,
   title,
   disabled = false,
   children,
 }: {
-  readonly id: string;
   readonly value: string;
   readonly title: string;
   readonly disabled?: boolean;
   readonly children: ReactNode;
 }) {
+  const id = useId();
   return (
     <div className="flex items-start gap-3">
       <RadioGroupItem id={id} value={value} disabled={disabled} className="mt-0.5" />
@@ -412,26 +388,17 @@ export function UnlockPoDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
-  const unlock = useAtomSet(unlockPurchaseOrderAtom, { mode: "promiseExit" });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const unlock = useSave(unlockPurchaseOrderAtom, [purchasingKey]);
   const run = async () => {
-    setBusy(true);
-    setError(null);
-    const exit = await unlock({ payload: { poNo: order.poNo }, reactivityKeys: [purchasingKey] });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`PO ${order.poNo} unlocked`);
-      onOpenChange(false);
-      return;
-    }
-    setError(describeExit(exit));
+    if (!(await unlock.run({ poNo: order.poNo }))) return;
+    toast.success(`PO ${order.poNo} unlocked`);
+    onOpenChange(false);
   };
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        setError(null);
+        unlock.refuse(null);
         onOpenChange(next);
       }}
     >
@@ -440,12 +407,12 @@ export function UnlockPoDialog({
           It was printed for {order.supplierName}, so it is locked against changes. Unlock it to
           change it, then print it and send it again so the supplier has the new version.
         </DialogHead>
-        <Refusal message={error} />
+        <Refusal message={unlock.error} />
         <DialogButtons
           onCancel={() => onOpenChange(false)}
           cancel="Keep locked"
           save="Unlock PO"
-          busy={busy}
+          busy={unlock.busy}
           onSave={run}
         />
       </DialogContent>
@@ -463,31 +430,22 @@ export function CancelReceiptDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
-  const id = useId();
-  const cancel = useAtomSet(cancelGoodsReceiptAtom, { mode: "promiseExit" });
+  const cancel = useSave(cancelGoodsReceiptAtom, [purchasingKey, stockKey]);
   const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const run = async () => {
-    setBusy(true);
-    setError(null);
-    const exit = await cancel({
-      payload: { grnNo, ...(reason.trim() ? { reason: reason.trim() } : {}) },
-      reactivityKeys: [purchasingKey, stockKey],
+    const cancelled = await cancel.run({
+      grnNo,
+      ...(reason.trim() ? { reason: reason.trim() } : {}),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`GRN ${grnNo} cancelled`);
-      onOpenChange(false);
-      return;
-    }
-    setError(describeExit(exit));
+    if (!cancelled) return;
+    toast.success(`GRN ${grnNo} cancelled`);
+    onOpenChange(false);
   };
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        setError(null);
+        cancel.refuse(null);
         onOpenChange(next);
       }}
     >
@@ -508,20 +466,19 @@ export function CancelReceiptDialog({
           )}
         </DialogHead>
         <InputField
-          id={id}
           label="Reason"
           autoComplete="off"
           placeholder="e.g. Booked to the wrong PO"
           value={reason}
           onValue={setReason}
         />
-        <Refusal message={error} />
+        <Refusal message={cancel.error} />
         <DialogButtons
           onCancel={() => onOpenChange(false)}
           cancel="Keep receipt"
           save="Cancel receipt"
           destructive
-          busy={busy}
+          busy={cancel.busy}
           disabled={directToCustomer && reason.trim() === ""}
           onSave={run}
         />

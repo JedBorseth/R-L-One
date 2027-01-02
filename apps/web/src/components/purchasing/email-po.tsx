@@ -29,8 +29,8 @@ import { documentEmailKeys, emailPurchaseOrdersMutation } from "@/rpc/document-e
 import { companySettingsAtom } from "@/rpc/invoices";
 import { purchaseOrdersToPrintAtom } from "@/rpc/purchasing";
 import { makePurchaseOrdersPdf, usePoPdfInputs } from "./pdf/use-po-pdf";
-import { orderPoRef, posEmailText } from "./po-wording";
-import { filesToSend, MissingDrawings } from "./tooling-po";
+import { filesToSend, orderPoRef, posEmailText } from "./po-wording";
+import { MissingDrawings } from "./tooling-po";
 
 const DocumentEmailDialog = openedLater(() =>
   import("@/components/email/document-email-dialog").then((m) => m.DocumentEmailDialog),

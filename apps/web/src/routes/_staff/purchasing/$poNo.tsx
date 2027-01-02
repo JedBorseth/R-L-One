@@ -62,7 +62,6 @@ import {
   hasNoPrice,
   NO_PRICE,
   PoLineStatusBadge,
-  PoStatusBadge,
   poCategoryLabels,
   poTypeLabels,
   ReceiptBar,
@@ -279,7 +278,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
             <span>
               PO <span className="font-mono tracking-normal">{order.poNo}</span>
             </span>
-            <PoStatusBadge status={displayStatus(order.status, anyReceived)} />
+            <PoLineStatusBadge status={displayStatus(order.status, anyReceived)} />
             {notCancelled && (
               <span
                 className={cn(

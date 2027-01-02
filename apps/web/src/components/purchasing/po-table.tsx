@@ -1,13 +1,13 @@
 import type {
   PurchaseOrderBookLine,
   PurchaseOrderCategory,
-  PurchaseOrderSendState,
+  PurchaseOrderLineStatus,
   PurchaseOrderSummary,
   PurchaseOrderType,
 } from "@rl-one/domain";
 import { Code } from "@/components/app/page";
-import { DataTableColumnHeader } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { titled } from "@/components/data-table/titled";
 import { PickAllBox, PickBox } from "@/components/email/picked";
 import { moneyIn } from "@/components/money-in";
 import { useCadRates } from "@/lib/cad-rates";
@@ -18,8 +18,7 @@ import {
   displayStatus,
   factsByPo,
   NO_PRICE,
-  type PoDisplayStatus,
-  PoStatusBadge,
+  PoLineStatusBadge,
   poCategoryLabels,
   poSendStateLabels,
   poSendStateOptions,
@@ -29,32 +28,15 @@ import {
 } from "./po-meta";
 
 /** One row of a purchase order list: the header plus facts from its open lines. */
-export interface PoRow {
-  readonly poNo: number;
-  readonly supplierCode: string;
-  readonly supplierName: string;
-  readonly type: PurchaseOrderType;
-  readonly category: PurchaseOrderCategory;
-  readonly orderDate: string;
+export interface PoRow extends Omit<PurchaseOrderSummary, "status" | "outstanding"> {
+  readonly status: PurchaseOrderLineStatus;
   readonly nextDue: string | null;
   readonly overdueLines: number;
-  readonly status: PoDisplayStatus;
-  readonly lineCount: number;
   readonly openLines: number;
-  /** Values are `null` when the user can't see costs. */
-  readonly totalValue: number | null;
+  /** `null` when the user can't see costs. */
   readonly outstandingValue: number | null;
-  /** Lines with no price, which those values are without: of the order, and still to come. */
-  readonly noPriceLines: number | null;
+  /** Lines still to come with no price, which `outstandingValue` is without. */
   readonly outstandingNoPrice: number;
-  readonly currencyCode: string;
-  readonly exchangeRate: number | null;
-  /** Supplier follow-ups not yet cleared. */
-  readonly openFollowUps: number;
-  /** `null`: brought over from the old system, which kept no record of sending it. */
-  readonly sendState: PurchaseOrderSendState | null;
-  readonly lastSentAt: Date | null;
-  readonly printedAt: Date | null;
 }
 
 export const buildPoRows = (
@@ -63,34 +45,20 @@ export const buildPoRows = (
   today = todayIso(),
 ): ReadonlyArray<PoRow> => {
   const facts = factsByPo(lines, today);
-  return orders.map((po) => {
+  return orders.map(({ status, outstanding, ...po }) => {
     const f = facts.get(po.poNo);
     const openLines = f?.outstandingLines ?? 0;
     return {
-      poNo: po.poNo,
-      supplierCode: po.supplierCode,
-      supplierName: po.supplierName,
-      type: po.type,
-      category: po.category,
-      orderDate: po.orderDate,
-      nextDue: po.status === "open" ? (f?.nextDue ?? null) : null,
+      ...po,
+      nextDue: status === "open" ? (f?.nextDue ?? null) : null,
       overdueLines: f?.overdueLines ?? 0,
       status: displayStatus(
-        po.status,
-        (f?.anyReceived ?? false) || (po.outstanding && openLines < po.lineCount),
+        status,
+        (f?.anyReceived ?? false) || (outstanding && openLines < po.lineCount),
       ),
-      lineCount: po.lineCount,
       openLines,
-      totalValue: po.totalValue,
       outstandingValue: f?.outstandingValue ?? 0,
-      noPriceLines: po.noPriceLines,
       outstandingNoPrice: f?.outstandingNoPrice ?? 0,
-      currencyCode: po.currencyCode,
-      exchangeRate: po.exchangeRate,
-      openFollowUps: po.openFollowUps,
-      sendState: po.sendState,
-      lastSentAt: po.lastSentAt,
-      printedAt: po.printedAt,
     };
   });
 };
@@ -134,14 +102,13 @@ const columnHelper = createDataTableColumns<PoRow>();
 const baseColumns = columnHelper.columns([
   columnHelper.accessor((r) => String(r.poNo), {
     id: "poNo",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="PO" />,
+    ...titled("PO", { cellClassName: "w-24" }),
     cell: (info) => <Code>{info.getValue()}</Code>,
     sortFn: "alphanumeric",
-    meta: { label: "PO", cellClassName: "w-24" },
   }),
   columnHelper.accessor("supplierName", {
     id: "supplier",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Supplier" />,
+    ...titled("Supplier", { facet: {} }),
     cell: (info) => (
       <span
         data-whole=""
@@ -152,16 +119,14 @@ const baseColumns = columnHelper.columns([
       </span>
     ),
     filterFn: "oneOf",
-    meta: { label: "Supplier", facet: {} },
   }),
   // Hidden by default; keeps account codes searchable.
   columnHelper.accessor("supplierCode", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Account" />,
+    ...titled("Account", { priority: 2 }),
     cell: (info) => <Code className="text-muted-foreground">{info.getValue()}</Code>,
-    meta: { priority: 2, label: "Account" },
   }),
   columnHelper.accessor("type", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
+    ...titled("Type", { facet: { options: poTypeOptions } }),
     cell: (info) => {
       const { category } = info.row.original;
       return (
@@ -174,41 +139,36 @@ const baseColumns = columnHelper.columns([
       );
     },
     filterFn: "oneOf",
-    meta: { label: "Type", facet: { options: poTypeOptions } },
   }),
   columnHelper.accessor("orderDate", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
+    ...titled("Ordered"),
     cell: (info) => (
       <span className="text-muted-foreground tabular">{formatDate(info.getValue())}</span>
     ),
-    meta: { label: "Ordered" },
   }),
   columnHelper.accessor((r) => r.nextDue ?? "", {
     id: "due",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Expected" />,
+    ...titled("Expected"),
     cell: (info) => <DueDate dueOn={info.row.original.nextDue} />,
-    meta: { label: "Expected" },
   }),
   columnHelper.accessor("status", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    ...titled("Status", { facet: { options: poStatusOptions } }),
     cell: (info) => (
       <span className="flex items-center gap-1.5">
-        <PoStatusBadge status={info.getValue()} />
+        <PoLineStatusBadge status={info.getValue()} />
         <FollowUpFlag count={info.row.original.openFollowUps} />
       </span>
     ),
     filterFn: "oneOf",
-    meta: { label: "Status", facet: { options: poStatusOptions } },
   }),
   columnHelper.accessor((r) => r.sendState ?? "", {
     id: "sent",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Sent" />,
+    ...titled("Sent", { priority: 2, facet: { options: poSendStateOptions } }),
     cell: (info) => <SentCell row={info.row.original} />,
     filterFn: "oneOf",
-    meta: { priority: 2, label: "Sent", facet: { options: poSendStateOptions } },
   }),
   columnHelper.accessor("lineCount", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,
+    ...titled("Lines", { priority: 3, align: "right" }),
     cell: (info) => {
       const { openLines, lineCount } = info.row.original;
       return openLines > 0 && openLines < lineCount ? (
@@ -220,17 +180,15 @@ const baseColumns = columnHelper.columns([
         formatInteger(lineCount)
       );
     },
-    meta: { priority: 3, label: "Lines", align: "right" },
   }),
   columnHelper.accessor((r) => r.totalValue ?? 0, {
     id: "totalValue",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
+    ...titled("Value", { align: "right" }),
     cell: (info) => (
       <span className="font-medium">
         <PoValue po={info.row.original} />
       </span>
     ),
-    meta: { label: "Value", align: "right" },
   }),
 ]);
 
@@ -274,29 +232,27 @@ const canPick = (row: PoRow) => row.status !== "cancelled";
 
 /** Sent and when, printed and when, or, in amber, changed since or not sent yet. */
 function SentCell({ row }: { readonly row: PoRow }) {
-  if (row.sendState === null) return <span className="text-muted-foreground">—</span>;
-  if (row.sendState === "not_sent") {
+  const state = row.sendState;
+  if (state === null) return <span className="text-muted-foreground">—</span>;
+  const label = poSendStateLabels[state];
+  if (state === "sent" || state === "printed") {
+    const at = state === "sent" ? row.lastSentAt : row.printedAt;
     return (
-      <span className={row.status === "cancelled" ? "text-muted-foreground" : "text-warning-ink"}>
-        {poSendStateLabels.not_sent}
+      <span className="text-muted-foreground tabular">
+        {label}
+        {at && ` ${formatDate(at)}`}
       </span>
     );
   }
-  if (row.sendState === "changed") {
-    return (
-      <span
-        className="text-warning-ink"
-        title={row.lastSentAt ? `Last sent ${formatDate(row.lastSentAt)}` : undefined}
-      >
-        {poSendStateLabels.changed}
-      </span>
-    );
-  }
-  const at = row.sendState === "sent" ? row.lastSentAt : row.printedAt;
+  const changed = state === "changed";
   return (
-    <span className="text-muted-foreground tabular">
-      {poSendStateLabels[row.sendState]}
-      {at && ` ${formatDate(at)}`}
+    <span
+      className={
+        !changed && row.status === "cancelled" ? "text-muted-foreground" : "text-warning-ink"
+      }
+      title={changed && row.lastSentAt ? `Last sent ${formatDate(row.lastSentAt)}` : undefined}
+    >
+      {label}
     </span>
   );
 }
