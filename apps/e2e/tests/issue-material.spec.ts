@@ -3,8 +3,8 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { openJob, openOnJob } from "./jobs.ts";
 import { holdCalls } from "./lost-answer.ts";
 import { sheetOf } from "./office-helpers.ts";
-import { boardName, newJob } from "./print-helpers.ts";
-import { addStock, closeWith, millGrade, stockSheet } from "./records.ts";
+import { boardName, newJob, testCode } from "./print-helpers.ts";
+import { addStock, closeWith, stockSheet } from "./records.ts";
 import { choose, press, says, shows } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
@@ -163,8 +163,8 @@ test("issues up to 10% more, and the job remembers the percent chosen", async ({
 test("shows how many out of each board and the % of the sheet used", async ({ page, rpc }) => {
   // A 23.5 x 63.875 inch blank: one out of a 24 x 64 inch sheet, two out of a 48 x 64 inch one.
   const sheetsIn = async (deckle16ths: number, chop16ths: number) => {
-    const { materialId } = await millGrade(rpc);
-    const sheet = await sheetOf(rpc, materialId, { deckle16ths, chop16ths });
+    const grade = await rpc.createMaterial({ grade: `${testCode()}B`, description: "ZZ board" });
+    const sheet = await sheetOf(rpc, grade.id, { deckle16ths, chop16ths });
     await addStock(rpc, sheet.id, 2000);
     return sheet;
   };

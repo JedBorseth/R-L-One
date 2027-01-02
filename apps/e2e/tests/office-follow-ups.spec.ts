@@ -15,13 +15,7 @@ import {
   says,
   shows,
 } from "./screen.ts";
-import {
-  createShipment,
-  linesToShip,
-  readyToShip,
-  restFollows,
-  shipLine,
-} from "./shipping-helpers.ts";
+import { createShipment, readyToShip, restFollows, shipLine } from "./shipping-helpers.ts";
 import { boughtForOrder } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -191,7 +185,7 @@ test("goods a supplier took to the customer are received from their BOL, with no
   rpc,
 }) => {
   const { code, poNo } = await boughtForOrder(rpc);
-  const [line] = await linesToShip(rpc, code);
+  const [line] = await rpc.listDespatchableLines({ customerCode: code });
   const { despatchNo } = await rpc.createDespatch({
     customerCode: code,
     supplierHasOrder: true,
