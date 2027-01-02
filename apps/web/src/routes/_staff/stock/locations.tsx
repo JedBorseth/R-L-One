@@ -72,7 +72,7 @@ const kindAndCustomer: ReadonlyArray<Column<LocationStockLine | LocatedStockLine
 const figures: ReadonlyArray<Column<LocationStockLine | LocatedStockLine>> = [
   {
     header: "Pallets",
-    priority: 2,
+    priority: "phone",
     cell: (l) => qty(l.pallets),
     numeric: true,
     sort: (l) => l.pallets,
@@ -312,7 +312,6 @@ function ByPart({ search }: { readonly search: Search }) {
             columns={byPartColumns}
             rowKey={byPartKey}
             empty="No stock matches."
-            printAll
           />
         </div>
       )}
@@ -347,7 +346,6 @@ function ByBin({ search }: { readonly search: Search }) {
             columns={byBinColumns}
             rowKey={byBinKey}
             empty="No stock matches."
-            printAll
           />
         </div>
       )}

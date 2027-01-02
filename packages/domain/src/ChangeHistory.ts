@@ -5,8 +5,7 @@ import { Authentication, Forbidden } from "./Auth.ts";
 import type { Permission } from "./Permissions.ts";
 
 /**
- * The record of changes (docs/change-history.md): who changed a record, when, and what each
- * field was before and after. Triggers in the database write it; these are the records whose
+ * docs/change-history.md. Triggers in the database write the history; these are the records whose
  * pages show it.
  */
 export const HISTORY_KINDS = [
@@ -36,7 +35,7 @@ export const HISTORY_KINDS = [
 export const HistoryKind = Schema.Literals(HISTORY_KINDS);
 export type HistoryKind = typeof HistoryKind.Type;
 
-/** What reading each kind's history needs: the same as opening the record. */
+/** The same as opening the record. */
 export const HISTORY_KIND_PERMISSIONS: { readonly [Kind in HistoryKind]: Permission } = {
   customer: "sales.view",
   supplier: "purchasing.view",
@@ -62,7 +61,7 @@ export const HISTORY_KIND_PERMISSIONS: { readonly [Kind in HistoryKind]: Permiss
   priceIncrease: "prices.view",
 };
 
-/** The table each kind's records live in: where their own rows' history is filed. */
+/** Where the history of their own rows is filed. */
 export const HISTORY_ROOT_TABLES: { readonly [Kind in HistoryKind]: string } = {
   customer: "customers",
   supplier: "suppliers",
@@ -89,8 +88,8 @@ export const HISTORY_ROOT_TABLES: { readonly [Kind in HistoryKind]: string } = {
 };
 
 /**
- * Setup screens and shared boards whose History lists every change to what they set, removed
- * rows included: there is no one record to open it from. Each needs what its screen does.
+ * Setup screens and shared boards whose History lists every change to what they set, removed rows
+ * included: there is no one record to open it from.
  */
 export const HISTORY_AREAS = [
   "codes",
@@ -120,7 +119,7 @@ export const HISTORY_AREAS = [
 export const HistoryArea = Schema.Literals(HISTORY_AREAS);
 export type HistoryArea = typeof HistoryArea.Type;
 
-/** Each area's tables, and what reading their history needs: the same as opening the screen. */
+/** The permission is the one that opens the screen. */
 export const HISTORY_AREA_TABLES: {
   readonly [Area in HistoryArea]: {
     readonly permission: Permission;
@@ -215,61 +214,55 @@ export const HISTORY_AREA_TABLES: {
 };
 
 export const ChangeAction = Schema.Literals(["insert", "update", "delete"]);
-export type ChangeAction = typeof ChangeAction.Type;
 
-/** One field of a change, its values written out for reading. */
+/** Its values written out for reading. */
 export class FieldChange extends Schema.Class<FieldChange>("FieldChange")({
-  /** The column, as the database names it (`due_on`); `historyFieldLabel` says it in words. */
+  /** As the database names it (`due_on`); `historyFieldLabel` says it in words. */
   field: Schema.String,
   /** Null when the field was empty, or the row was new (or, for `after`, removed). */
   before: Schema.NullOr(Schema.String),
   after: Schema.NullOr(Schema.String),
   /**
-   * The values are withheld: a price without `prices.view`, a cost without `costs.view`, or
-   * a contact's details without `contacts.view`. That the field changed still shows.
+   * Withheld: a price without `prices.view`, a cost without `costs.view`, or a contact's details
+   * without `contacts.view`. That the field changed still shows.
    */
   hidden: Schema.Boolean,
 }) {}
 
-/** One row inserted, updated or deleted, as part of a record's history. */
+/** One row inserted, updated or deleted. */
 export class ChangeHistoryEntry extends Schema.Class<ChangeHistoryEntry>("ChangeHistoryEntry")({
   id: Schema.Int,
   at: Schema.Date,
   action: ChangeAction,
-  /** The table the row is in: the record's own, or a child's (`sales_order_lines`). */
+  /** The record's own, or a child's (`sales_order_lines`). */
   table: Schema.String,
   recordId: Schema.String,
-  /** What a child row is called (its line number, a contact's surname), when it says. */
   label: Schema.NullOr(Schema.String),
   /** An `auth_user` id, `orderline-import`, the seed's user, or null when nobody was named. */
   actorId: Schema.NullOr(Schema.String),
   actorName: Schema.NullOr(Schema.String),
-  /** The person made it through an AI connected to RL One (docs/mcp.md), not on screen. */
+  /** Made through an AI connected to RL One (docs/mcp.md), not on screen. */
   viaAi: Schema.Boolean,
-  /** Changed fields; on an insert or delete, the row's filled-in fields. Empty for an import. */
+  /** On an insert or delete, the row's filled-in fields. Empty for an import. */
   fields: Schema.Array(FieldChange),
 }) {}
 
 export class ChangeHistoryPage extends Schema.Class<ChangeHistoryPage>("ChangeHistoryPage")({
-  /** Newest first. */
   entries: Schema.Array(ChangeHistoryEntry),
-  /** Pass as `before` for the next page; null when there is no more. */
+  /** Pass as `before` for the next page. */
   nextBefore: Schema.NullOr(Schema.Int),
 }) {}
 
 export const ListRecordHistoryInput = Schema.Struct({
   kind: HistoryKind,
   /**
-   * The record as its page names it: a customer or supplier code, a spec's item number, or
-   * a quote, order, job, purchase order, despatch, invoice, goods received note, return, trip,
-   * complaint, quote request, design request or supplier quote request number. A price increase, supplier invoice, CRM task, stock part, die or plate is named by its row id.
+   * As the record's page names it: a code, an item number or a document number. A price increase,
+   * supplier invoice, CRM task, stock part, die or plate is named by its row id.
    */
   key: Schema.NonEmptyString,
-  /** An entry id from `nextBefore`: entries older than it. */
+  /** From `nextBefore`: entries older than it. */
   before: Schema.optionalKey(Schema.Int),
-  limit: Schema.optionalKey(
-    Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
-  ),
+  limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
 });
 export type ListRecordHistoryInput = typeof ListRecordHistoryInput.Type;
 
@@ -282,19 +275,15 @@ export type ListAreaHistoryInput = typeof ListAreaHistoryInput.Type;
 
 export class ChangeHistoryRpcs extends RpcGroup.make(
   /**
-   * A record's history and its child rows' (a sales order's lines, a customer's contacts),
-   * newest first. A record with no history, or none at all, has an empty page. Needs the
-   * permission that opens the record (`HISTORY_KIND_PERMISSIONS`).
+   * The record's own and its child rows', newest first. Needs the permission that opens the record
+   * (`HISTORY_KIND_PERMISSIONS`).
    */
   Rpc.make("listRecordHistory", {
     payload: ListRecordHistoryInput,
     success: ChangeHistoryPage,
     error: Forbidden,
   }),
-  /**
-   * Every change to what a Setup screen or a shared board sets, newest first, removed rows
-   * included. Needs the permission that opens the screen (`HISTORY_AREA_TABLES`).
-   */
+  /** Newest first. Needs the permission that opens the screen (`HISTORY_AREA_TABLES`). */
   Rpc.make("listAreaHistory", {
     payload: ListAreaHistoryInput,
     success: ChangeHistoryPage,
@@ -302,7 +291,7 @@ export class ChangeHistoryRpcs extends RpcGroup.make(
   }),
 ).middleware(Authentication) {}
 
-/** What each recorded table's rows are called in a History list. */
+/** In a History list. */
 export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   customers: "Customer",
   contacts: "Contact",
@@ -451,7 +440,7 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
 export const historyTableLabel = (table: string): string =>
   HISTORY_TABLE_LABELS[table] ?? sentence(table.replace(/s$/, ""));
 
-/** Columns whose names don't read well as words. */
+/** Whose names don't read well as words. */
 const FIELD_LABELS: Readonly<Record<string, string>> = {
   size_bytes: "Size in bytes",
   body: "Text",
@@ -523,8 +512,8 @@ const sentence = (words: string): string => {
 };
 
 /**
- * A column in words: `due_on` → "Due on", `length_16ths` → "Length", `rep_code` → "Rep",
- * `line_no` → "Line no.", `markup_pct` → "Markup %".
+ * `due_on` → "Due on", `length_16ths` → "Length", `line_no` → "Line no.", `markup_pct` → "Markup
+ * %".
  */
 export const historyFieldLabel = (field: string): string => {
   const known = FIELD_LABELS[field];

@@ -84,12 +84,8 @@ import {
 } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
-import { AmendLineDialog, kitChangeText } from "@/components/orders/amend-line-dialog";
 import { BoardOrderedNotice } from "@/components/orders/board-ordered-notice";
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
-import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
-import { ChangeItemDialog } from "@/components/orders/change-item-dialog";
-import { CloseLineShortDialog } from "@/components/orders/close-line-short-dialog";
 import { CrossBorderBadge } from "@/components/orders/cross-border";
 import {
   addressLabel,
@@ -97,16 +93,11 @@ import {
   useDeliveryAddresses,
 } from "@/components/orders/delivery-address-select";
 import { DepositsPanel } from "@/components/orders/deposits-panel";
-import { chargesBillable, EditChargesDialog } from "@/components/orders/edit-charges-dialog";
-import { EditOrderDialog } from "@/components/orders/edit-order-dialog";
-import { EditPoDialog } from "@/components/orders/edit-po-dialog";
-import { AddLines } from "@/components/orders/entry/add-lines";
 import {
   OutdatedVersionNotices,
   PriceChangeNotices,
   UnbilledToolingNotice,
 } from "@/components/orders/item-version-notices";
-import { LineDetailsDialog } from "@/components/orders/line-details-dialog";
 import {
   BoardAfterDueNotice,
   componentJobRows,
@@ -124,7 +115,12 @@ import {
 } from "@/components/orders/line-jobs";
 import { CustomerTold, PromisedDate } from "@/components/orders/new-date";
 import { OrderActions, OrderPriceHoldNotice } from "@/components/orders/order-actions";
-import { orderFigures, shippedText } from "@/components/orders/order-figures";
+import {
+  billableLines,
+  kitChangeText,
+  orderFigures,
+  shippedText,
+} from "@/components/orders/order-figures";
 import { OrderNextStep } from "@/components/orders/order-next-step";
 import { OrderPaymentsPanel, OrderPrepaymentNotice } from "@/components/orders/order-prepayment";
 import {
@@ -133,16 +129,10 @@ import {
   orderTypeLabel,
   ShippedBar,
 } from "@/components/orders/order-status";
-import {
-  OrderPalletPricesDialog,
-  palletPriceLines,
-} from "@/components/orders/pallet-prices-dialog";
 import { LinePriceNotes } from "@/components/orders/price-notes";
 import { PrintAllJobSheets } from "@/components/orders/print-job-sheets";
 import { RepeatOrderButton } from "@/components/orders/repeat-order";
-import { RollBackDialog } from "@/components/orders/roll-back-dialog";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
-import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
 import { JobsLeftOpen } from "@/components/production/job-left-open";
 import { PoLineStatusBadge } from "@/components/purchasing/po-meta";
 import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
@@ -174,6 +164,7 @@ import {
   todayIso,
 } from "@/lib/format";
 import { palletLines, palletPriceText, palletSumText } from "@/lib/pallet-charge";
+import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { boolean, recordTab, searchParams } from "@/lib/search-params";
 import { purchaseLineText } from "@/lib/units";
@@ -183,6 +174,43 @@ import { customerReturnsAtom } from "@/rpc/customer-returns";
 import { orderKitsQuery } from "@/rpc/kits";
 import { orderDespatchesQuery, orderInvoicesQuery, salesOrderQuery } from "@/rpc/orders";
 import { orderPurchaseLinesAtom } from "@/rpc/purchasing";
+
+const AmendLineDialog = openedLater(() =>
+  import("@/components/orders/amend-line-dialog").then((m) => m.AmendLineDialog),
+);
+const CancelLineDialog = openedLater(() =>
+  import("@/components/orders/cancel-line-dialog").then((m) => m.CancelLineDialog),
+);
+const ChangeItemDialog = openedLater(() =>
+  import("@/components/orders/change-item-dialog").then((m) => m.ChangeItemDialog),
+);
+const CloseLineShortDialog = openedLater(() =>
+  import("@/components/orders/close-line-short-dialog").then((m) => m.CloseLineShortDialog),
+);
+const EditChargesDialog = openedLater(() =>
+  import("@/components/orders/edit-charges-dialog").then((m) => m.EditChargesDialog),
+);
+const EditOrderDialog = openedLater(() =>
+  import("@/components/orders/edit-order-dialog").then((m) => m.EditOrderDialog),
+);
+const EditPoDialog = openedLater(() =>
+  import("@/components/orders/edit-po-dialog").then((m) => m.EditPoDialog),
+);
+const AddLines = openedLater(() =>
+  import("@/components/orders/entry/add-lines").then((m) => m.AddLines),
+);
+const LineDetailsDialog = openedLater(() =>
+  import("@/components/orders/line-details-dialog").then((m) => m.LineDetailsDialog),
+);
+const OrderPalletPricesDialog = openedLater(() =>
+  import("@/components/orders/pallet-prices-dialog").then((m) => m.OrderPalletPricesDialog),
+);
+const RollBackDialog = openedLater(() =>
+  import("@/components/orders/roll-back-dialog").then((m) => m.RollBackDialog),
+);
+const RaiseOutworkDialog = openedLater(() =>
+  import("@/components/outwork/raise-outwork-dialog").then((m) => m.RaiseOutworkDialog),
+);
 
 export const Route = createFileRoute("/_staff/orders/$orderNo")({
   // `add`: opens with a line to add, from the old address of the page that added them.
@@ -1552,14 +1580,14 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
     canCall("setOrderCharges") &&
     can("prices.view") &&
     order.status !== "cancelled" &&
-    (chargesBillable(order) || order.charges.some((c) => !c.invoiced));
+    (billableLines(order).length > 0 || order.charges.some((c) => !c.invoiced));
   const pallets = palletLines(order.lines.filter((l) => l.status !== "cancelled"));
   const mayEditPallets =
     canCall("updateOrderLine") &&
     can("prices.view") &&
     can("prices.edit") &&
     order.status === "open" &&
-    palletPriceLines(order).length > 0;
+    billableLines(order).length > 0;
   const [editing, setEditing] = useState(false);
   const [editingPallets, setEditingPallets] = useState(false);
   return (

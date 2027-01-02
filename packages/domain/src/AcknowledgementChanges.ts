@@ -1,8 +1,8 @@
 import * as Schema from "effect/Schema";
 
 /**
- * What changed on an order between the acknowledgement its customer was last sent and the one it
- * prints now, so the new one says so (docs/departures.md, "Acknowledgements").
+ * What changed on an order since the acknowledgement its customer was last sent, so the new one
+ * says so (docs/departures.md, "Acknowledgements").
  */
 
 export const AckChangeField = Schema.Literals([
@@ -23,10 +23,10 @@ export type AckChangeField = typeof AckChangeField.Type;
 const Value = Schema.NullOr(Schema.Union([Schema.String, Schema.Number]));
 
 export const AckChange = Schema.Struct({
-  /** The order line; null for the order itself. */
+  /** Null for the order itself. */
   lineNo: Schema.NullOr(Schema.Int),
   field: AckChangeField,
-  /** What it is about: the line's description, or the charge's. */
+  /** The line's description, or the charge's. */
   what: Schema.String,
   /** Prices and charges are null for staff without `prices.view`. */
   from: Value,
@@ -34,7 +34,7 @@ export const AckChange = Schema.Struct({
 });
 export type AckChange = typeof AckChange.Type;
 
-/** What an acknowledgement said, as far as its changes are told. */
+/** As far as its changes are told. */
 export const AckSnapshot = Schema.Struct({
   customerPo: Schema.String,
   shipTo: Schema.String,
@@ -55,11 +55,10 @@ export const AckSnapshot = Schema.Struct({
 });
 export type AckSnapshot = typeof AckSnapshot.Type;
 
-/** The changes that hold a price. */
 export const isPriceChange = (change: Pick<AckChange, "field">) =>
   change.field === "price" || change.field === "charge";
 
-/** What differs from the acknowledgement last sent, the order's own first, then line by line. */
+/** The order's own first, then line by line. */
 export const acknowledgementChanges = (
   sent: AckSnapshot,
   now: AckSnapshot,

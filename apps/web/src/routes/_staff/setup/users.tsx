@@ -26,11 +26,11 @@ import { MoreRowsToCome } from "@/components/data-table/growing";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { InputField } from "@/components/field-box";
 import { FilterBar, SearchFilter } from "@/components/filters";
-import { fillColumn, OneLine } from "@/components/one-line";
+import { emailText, fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
-import { StaffPreferencesDialog } from "@/components/setup/staff-preferences-dialog";
+
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { setPreviewRole, useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import {
   accessAuditAtom,
   expectedStaffAtom,
@@ -49,6 +50,10 @@ import {
   staffKey,
   staffMembersAtom,
 } from "@/rpc/access";
+
+const StaffPreferencesDialog = openedLater(() =>
+  import("@/components/setup/staff-preferences-dialog").then((m) => m.StaffPreferencesDialog),
+);
 
 export const Route = createFileRoute("/_staff/setup/users")({ component: UsersPage });
 
@@ -200,7 +205,11 @@ function UsersTable({
     },
     {
       header: "Email",
-      cell: (m) => <OneLine className="max-w-52">{m.email}</OneLine>,
+      cell: (m) => (
+        <OneLine text={m.email} className="max-w-52">
+          {emailText(m.email)}
+        </OneLine>
+      ),
       sort: (m) => m.email,
     },
     {
@@ -448,7 +457,7 @@ function ExpectedStaffSection({
   const columns: ReadonlyArray<Column<ExpectedStaff>> = [
     {
       header: "Email",
-      cell: (e) => <span className="font-medium">{e.email}</span>,
+      cell: (e) => <span className="font-medium">{emailText(e.email)}</span>,
       sort: (e) => e.email,
     },
     {
@@ -703,7 +712,7 @@ function AuditTable({ entries }: { readonly entries: ReadonlyArray<AccessAuditEn
       cell: (e) => <span className="font-medium">{e.userName || "—"}</span>,
       sort: (e) => e.userName,
     },
-    { header: "Email", cell: (e) => e.userEmail, sort: (e) => e.userEmail },
+    { header: "Email", cell: (e) => emailText(e.userEmail), sort: (e) => e.userEmail },
     { header: "Change", cell: describeChange, sort: describeChange },
     {
       header: "By",

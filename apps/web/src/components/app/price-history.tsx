@@ -1,7 +1,7 @@
 import type { LastPriced, SpecPriceHistoryRow } from "@rl-one/domain";
 import { HistoryIcon } from "lucide-react";
 import { Panel } from "@/components/app/page";
-import { increasePctText } from "@/components/quotes/requote-dialog";
+import { increasePctText } from "@/components/quotes/requote-reason";
 import {
   Table,
   TableBody,

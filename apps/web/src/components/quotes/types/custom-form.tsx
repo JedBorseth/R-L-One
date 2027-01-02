@@ -11,13 +11,14 @@ import {
   type CustomCostSource,
   type CustomInputs,
   type CustomTooling,
+  customBlankNow,
   customDieCut,
   customDieLayout,
   customFluteListed,
+  customOldBlank,
   customOutsOnSheet,
   customRates,
   customRatesInUse,
-  customSuggestBlank,
   type DieSheet,
   type DieSheetLayout,
   defaultBoardSpec,
@@ -34,6 +35,7 @@ import {
   readyMadeSteps,
   stockSheetOnLine,
   unitPriceText,
+  withBlankNow,
   withCustomDie,
   withNumberOut,
   withSheetSize,
@@ -134,7 +136,10 @@ function BoxSection({ inputs, f, ctx }: SectionProps) {
   const dieCut = customDieCut(inputs);
   const first = inputs.board[0];
   const flute = first?.board?.flute ?? "C";
-  const blank = customSuggestBlank(style, inputs.dims, flute);
+  const blank = customBlankNow(inputs);
+  const old = customOldBlank(inputs);
+  const fresh = withBlankNow(inputs);
+  const freshLine = fresh.board[0];
   const sheet = first && first.sheetW > 0 && first.sheetL > 0 ? first : null;
   const outs = blank && sheet ? customOutsOnSheet(blank, sheet.sheetW, sheet.sheetL) : 0;
   const putBlank = (patch: Partial<CustomBoardLine>) => {
@@ -169,6 +174,23 @@ function BoxSection({ inputs, f, ctx }: SectionProps) {
           </span>
         )}
       </div>
+      {old && (
+        <div className="bg-warning-soft text-warning-ink flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm">
+          <span>
+            That blank is for an earlier size, style or flute. The box now makes{" "}
+            {inchesText(old.now.w)} × {inchesText(old.now.l)} in.
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => f.set({ blank: fresh.blank, board: fresh.board })}
+          >
+            Take the new blank
+            {freshLine &&
+              `: ${freshLine.outs} out of a ${inchesText(freshLine.sheetW)} × ${inchesText(freshLine.sheetL)} sheet`}
+          </Button>
+        </div>
+      )}
       {blankOpen && !dieCut && (
         <div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
           {!CUSTOM_BLANK_STYLES.includes(style) ? (

@@ -27,7 +27,7 @@ import { orderTypeLabel } from "@/components/orders/order-status";
 import { ClosedDayHint, PastDueWarning } from "@/components/orders/po-warnings";
 import { PriceCutReason } from "@/components/orders/price-cut-reason";
 import { PriceInput } from "@/components/price-input";
-import { increasePctText } from "@/components/quotes/requote-dialog";
+import { increasePctText } from "@/components/quotes/requote-reason";
 import { ItemGapsNote } from "@/components/specs/item-gaps-note";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";

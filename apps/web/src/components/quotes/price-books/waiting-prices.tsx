@@ -10,12 +10,14 @@ import { fillColumn, OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import {
   cancelScheduledPriceBookAtom,
   priceBookKeys,
   scheduledPriceBooksAtom,
 } from "@/rpc/price-books";
-import { SaveDialog } from "./dialogs";
+
+const SaveDialog = openedLater(() => import("./dialogs").then((m) => m.SaveDialog));
 
 /**
  * The prices of a book that wait for their day (docs/quoting.md, "Prices with a date to come").

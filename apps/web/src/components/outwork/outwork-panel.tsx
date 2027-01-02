@@ -12,10 +12,15 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
+import { openedLater } from "@/lib/preloadable";
 import { queryIf } from "@/rpc/allowed";
 import { outworkQuery } from "@/rpc/outwork";
-import { type OutworkTarget, RaiseOutworkDialog } from "./raise-outwork-dialog";
+import type { OutworkTarget } from "./raise-outwork-dialog";
 import { SendOutDialog } from "./send-out-dialog";
+
+const RaiseOutworkDialog = openedLater(() =>
+  import("./raise-outwork-dialog").then((m) => m.RaiseOutworkDialog),
+);
 
 const statusLabel: Record<OutworkStatus, { readonly label: string; readonly tone: Tone }> = {
   to_order: { label: "No PO yet", tone: "warning" },

@@ -16,29 +16,26 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { cellWithNote, condensedTable } from "@/components/data-table/condensed";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { formatBreakTotalIn } from "@/components/quotes/break-total";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { useQuoteCurrency } from "@/lib/customer-currency";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatCadIn, formatInteger, formatMoney } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import {
   decideQuoteAtom,
   quoteWorkflowKeys,
   quotingSetupAtom,
-  submitQuoteAtom,
-  takeBackQuoteApprovalAtom,
   withdrawQuoteAtom,
 } from "@/rpc/quote-workflow";
 import { AlsoBilled } from "./also-billed";
-import { type QuoteApprovers, useQuoteApprovers } from "./approvers";
+import { eitherOf, lastApprovalEvent, lastSubmission, Note, useWhoApproves, who } from "./approval";
 import { AskedFor } from "./asked-for";
 import { earlierPricesOf } from "./earlier-prices";
 import { approvalKey } from "./editor/badges";
@@ -51,9 +48,11 @@ import {
   priceDecisions,
 } from "./price-answers";
 import { marginText, QuotePriceCautions } from "./price-cautions";
-import { marginTone } from "./price-table";
 import { savedWarnings } from "./quote-copy";
+import { TakeBackDialog } from "./take-back-dialog";
 import { useQuotingContext } from "./use-quoting";
+
+const SubmitDialog = openedLater(() => import("./submit-dialog").then((m) => m.SubmitDialog));
 
 /**
  * Approval state and actions on a quote: submit with a note (author), approve / send back /
@@ -83,35 +82,6 @@ export const APPROVAL_LABELS: Record<ApprovalStatus, { label: string; tone: Tone
   changes: { label: "Changes asked", tone: "warning" },
   rejected: { label: "Rejected", tone: "critical" },
 };
-
-const APPROVAL_ACTIONS = new Set<QuoteEvent["action"]>([
-  "submitted",
-  "withdrawn",
-  "approved",
-  "changes",
-  "rejected",
-  "approval_taken_back",
-  "edited_after_approval",
-]);
-
-const lastApprovalEvent = (events: ReadonlyArray<QuoteEvent>, action?: QuoteEvent["action"]) =>
-  [...events]
-    .filter((e) => (action ? e.action === action : APPROVAL_ACTIONS.has(e.action)))
-    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id)[0];
-
-/** The last time the quote was submitted for approval. */
-export const lastSubmission = (events: ReadonlyArray<QuoteEvent>) =>
-  lastApprovalEvent(events, "submitted");
-
-/**
- * Whether the quote is held for an approver other than the person looking. One still marked
- * submitted that no longer needs approval (the settings changed) is held for nobody.
- */
-export const waitsForApprover = (
-  quote: Pick<Quote, "approvalStatus" | "needsApproval" | "canApprove">,
-) => quote.approvalStatus === "submitted" && quote.needsApproval && !quote.canApprove;
-
-const who = (e: QuoteEvent | undefined) => e?.createdByName ?? e?.createdBy ?? "someone";
 
 const unitPrice = (v: number | null) => (v === null ? "—" : unitPriceText(v));
 
@@ -306,33 +276,6 @@ function When({ event }: { readonly event: QuoteEvent }) {
   return <p className="text-muted-foreground text-xs">{dateTime(event.createdAt)}</p>;
 }
 
-function Note({
-  text,
-  strong,
-  tone,
-}: {
-  readonly text: string;
-  readonly strong?: boolean;
-  readonly tone?: "warning" | "critical";
-}) {
-  if (text.trim() === "") return null;
-  return (
-    <p
-      className={cn(
-        "rounded-md px-3 py-2 text-sm whitespace-pre-wrap break-words",
-        tone === "warning"
-          ? "bg-warning-soft text-warning-ink"
-          : tone === "critical"
-            ? "bg-critical-soft text-critical-ink"
-            : "bg-muted",
-        strong && "font-medium",
-      )}
-    >
-      {text}
-    </p>
-  );
-}
-
 // ---------------------------------------------------------------------------------------
 // Author: submit
 
@@ -376,197 +319,6 @@ function SubmitButton({
   );
 }
 
-/** Submits a quote for approval with a note; the caller has saved it. */
-export function SubmitDialog({
-  quote,
-  open,
-  onOpenChange,
-  onChanged,
-  beforeSubmit,
-}: {
-  readonly quote: Quote;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly onChanged: (quote: Quote) => void;
-  readonly beforeSubmit?: (() => Promise<Quote | null>) | undefined;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHead title={<>Submit quote {quote.reference} for approval</>}>
-          {quote.needsApproval
-            ? "An approver checks the prices and margins, then approves it or sends it back with comments. You're notified of the answer."
-            : "This quote needs no approval. Submitted, it waits on Needs my approval and can't go to the customer until you or another approver approves it, or you withdraw it."}
-        </DialogHead>
-        {open && (
-          <SubmitForm
-            quote={quote}
-            onClose={() => onOpenChange(false)}
-            onChanged={onChanged}
-            beforeSubmit={beforeSubmit}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function SubmitForm({
-  quote,
-  onClose,
-  onChanged,
-  beforeSubmit,
-}: {
-  readonly quote: Quote;
-  readonly onClose: () => void;
-  readonly onChanged: (quote: Quote) => void;
-  readonly beforeSubmit?: (() => Promise<Quote | null>) | undefined;
-}) {
-  const submit = useAtomSet(submitQuoteAtom, { mode: "promiseExit" });
-  const [note, setNote] = useState("");
-  const [pending, setPending] = useState(false);
-  const noteId = useId();
-  const currency = useQuoteCurrency(quote);
-  const access = useAccess();
-  const seeMargins = access.can("margins.view") && access.can("prices.view");
-  const setup = useAtomValue(quotingSetupAtom);
-  const minMargin = AsyncResult.isSuccess(setup) ? setup.value.settings.approval.minMarginPct : 0;
-  const last = lastApprovalEvent(quote.events);
-  const answered = last?.action === "changes" || last?.action === "rejected" ? last : null;
-  const noBreaks = quote.breaks.length === 0;
-  const noCustomer = quote.customerCode === null;
-
-  const go = async () => {
-    setPending(true);
-    // Anything changed since the dialog opened is saved too (a no-op when nothing did).
-    if (beforeSubmit && !(await beforeSubmit())) {
-      setPending(false);
-      return;
-    }
-    const exit = await submit({
-      payload: { quoteNo: quote.quoteNo, ...(note.trim() === "" ? {} : { note: note.trim() }) },
-      reactivityKeys: quoteWorkflowKeys(quote.quoteNo),
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      const q = exit.value;
-      toast.success(
-        q.approvalStatus === "approved"
-          ? "Auto-approved: under the approval limit"
-          : `Quote ${quote.reference} submitted for approval`,
-      );
-      onChanged(q);
-      onClose();
-      return;
-    }
-    toast.error("Couldn't submit the quote", { description: describeExit(exit) ?? undefined });
-  };
-
-  return (
-    <form className="grid gap-4" onSubmit={submits(go)}>
-      {answered !== null && (
-        <div
-          role="note"
-          className="bg-warning-soft text-warning-ink grid gap-1 rounded-md px-3 py-2 text-sm"
-        >
-          <p className="font-medium">
-            {answered.action === "rejected" ? "Rejected" : "Sent back"} by {who(answered)}. Check
-            that this is done before it goes again:
-          </p>
-          <Note text={answered.note} strong tone="warning" />
-        </div>
-      )}
-      {noCustomer && (
-        <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
-          Pick a customer on the quote before submitting it for approval.
-        </p>
-      )}
-      {noBreaks ? (
-        <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
-          This quote has no prices yet. Add a quantity and save it first.
-        </p>
-      ) : (
-        <div className="overflow-x-auto rounded-md border">
-          <table className={cn("w-full text-sm", condensedTable)}>
-            <thead className="text-muted-foreground bg-muted/50 text-xs">
-              <tr>
-                <th className="px-3 py-2 text-right font-medium">Quantity</th>
-                <th className="px-3 py-2 text-right font-medium">Unit price</th>
-                <th className="px-3 py-2 text-right font-medium">Total</th>
-                {seeMargins && <th className="px-3 py-2 text-right font-medium">Margin</th>}
-              </tr>
-            </thead>
-            <tbody className="tabular-nums">
-              {quote.breaks.map((b) => (
-                <tr key={b.seq} className="border-t">
-                  <td className="px-3 py-1.5 text-right">{formatInteger(b.quantity)}</td>
-                  <td className="px-3 py-1.5 text-right">
-                    {formatCadIn(b.unitPrice, currency, unitPriceText)}
-                  </td>
-                  <td className="px-3 py-1.5 text-right">{formatBreakTotalIn(b, currency)}</td>
-                  {seeMargins && (
-                    <td
-                      className={cn(
-                        "px-3 py-1.5 text-right font-medium",
-                        hasNoCost(b)
-                          ? "text-warning-ink"
-                          : b.marginPct !== null && marginTone(b.marginPct, minMargin),
-                      )}
-                    >
-                      {marginText(b)}
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {quote.costMissingWhy !== null && (
-        <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
-          The margin can't be worked out: {quote.costMissingWhy}. The approver sees this and has to
-          accept it.
-        </p>
-      )}
-      <QuotePriceCautions quote={quote} />
-      {!notesFilled(quote.notesDoc) && (
-        <p className="text-muted-foreground text-sm">
-          The customer requirements page is empty; the approver will see that.
-        </p>
-      )}
-      <GoesTo />
-      <Labelled id={noteId} label="Note to the approver">
-        <Textarea
-          id={noteId}
-          rows={3}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Target price, competitor, rush, anything unusual…"
-        />
-      </Labelled>
-      <DialogButtons
-        onCancel={onClose}
-        locked={pending}
-        save={pending ? "Submitting…" : "Submit for approval"}
-        disabled={pending || noBreaks || noCustomer}
-      />
-    </form>
-  );
-}
-
-/** Who can answer a quote now; undefined until known, or when no approver is named. */
-function useWhoApproves() {
-  const setup = useAtomValue(quotingSetupAtom);
-  const named = AsyncResult.isSuccess(setup) ? setup.value.settings.approval.approvers : [];
-  const approvers = useQuoteApprovers(named);
-  return named.length === 0 ? undefined : approvers;
-}
-
-const eitherOf = (people: QuoteApprovers["able"]) =>
-  new Intl.ListFormat("en", { type: "disjunction" }).format(
-    people.map((person) => person.name || person.email),
-  );
-
 /** Whoever asked, or anyone else reading it: who the quote is waiting for. */
 function WaitsWith() {
   const approvers = useWhoApproves();
@@ -608,26 +360,6 @@ function WhyApproval({ quote }: { readonly quote: Quote }) {
       <span className="font-medium">Why it needs approval:</span> {why}.{" "}
       <span className="font-medium">Minimum margin:</span>{" "}
       {minMarginPct > 0 ? pct(minMarginPct) : "none set"}.
-    </p>
-  );
-}
-
-/** Who the quote goes to, by name: they are notified as it is submitted. */
-function GoesTo() {
-  const approvers = useWhoApproves();
-  if (approvers === undefined) return null;
-  if (approvers.able.length === 0) {
-    return (
-      <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
-        Nobody in RL One can approve quotes at the moment. Ask an admin to give someone the Quoting
-        or Manager role.
-      </p>
-    );
-  }
-  return (
-    <p className="text-sm">
-      Goes to <span className="font-medium">{eitherOf(approvers.able)}</span>. They're notified now,
-      and each working morning while it waits.
     </p>
   );
 }
@@ -691,70 +423,6 @@ function TakeBackButton({
       </Button>
       <TakeBackDialog quote={quote} open={open} onOpenChange={setOpen} onChanged={onChanged} />
     </>
-  );
-}
-
-/** Takes an approval back, with why; the quote waits for approval again. */
-export function TakeBackDialog({
-  quote,
-  open,
-  onOpenChange,
-  onChanged,
-}: {
-  readonly quote: Quote;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly onChanged: (quote: Quote) => void;
-}) {
-  const takeBack = useAtomSet(takeBackQuoteApprovalAtom, { mode: "promiseExit" });
-  const [note, setNote] = useState("");
-  const [pending, setPending] = useState(false);
-  const noteId = useId();
-  const go = async () => {
-    setPending(true);
-    const exit = await takeBack({
-      payload: { quoteNo: quote.quoteNo, ...(note.trim() === "" ? {} : { note: note.trim() }) },
-      reactivityKeys: quoteWorkflowKeys(quote.quoteNo),
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Quote ${quote.reference} is waiting for approval again`);
-      onOpenChange(false);
-      setNote("");
-      onChanged(exit.value);
-      return;
-    }
-    toast.error("Couldn't take the approval back", {
-      description: describeExit(exit) ?? undefined,
-    });
-  };
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHead title={<>Take back approval of quote {quote.reference}</>}>
-          It waits for approval again, and can't go to the customer until then.
-          {quote.status === "sent" && " The customer already has the prices sent."} Its author is
-          told.
-        </DialogHead>
-        <form className="grid gap-4" onSubmit={submits(go)}>
-          <Labelled
-            id={noteId}
-            label={
-              <>
-                Why <span className="text-muted-foreground font-normal">(optional)</span>
-              </>
-            }
-          >
-            <Textarea id={noteId} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-          </Labelled>
-          <DialogButtons
-            onCancel={() => onOpenChange(false)}
-            save={pending ? "Saving…" : "Take back approval"}
-            disabled={pending}
-          />
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }
 

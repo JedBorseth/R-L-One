@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { billableLines } from "@/components/orders/order-figures";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -16,10 +17,6 @@ import { countPallets, readPalletPrice } from "@/lib/pallet-charge";
 import { cadTwin } from "@/lib/price-twin";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey, updateOrderLineAtom } from "@/rpc/orders";
-
-/** The lines whose pallets can still be billed: open, and not made without invoicing. */
-export const palletPriceLines = (order: SalesOrder) =>
-  order.lines.filter((l) => l.status === "open" && l.orderType !== "works_only");
 
 /**
  * What each open line of an order charges per pallet, in the order's currency. For this order
@@ -58,7 +55,7 @@ function PalletPricesForm({
 }) {
   const id = useId();
   const update = useAtomSet(updateOrderLineAtom, { mode: "promiseExit" });
-  const lines = palletPriceLines(order);
+  const lines = billableLines(order);
   /** What was typed, by line; a line not in it keeps its price. */
   const [typed, setTyped] = useState<Readonly<Record<number, string>>>({});
   /** Each line's price when it was first typed over: refused if a colleague changed it since. */
@@ -74,6 +71,7 @@ function PalletPricesForm({
   const save = async () => {
     setPending(true);
     setError(null);
+    const saved: Array<number> = [];
     for (const { line, price } of rows) {
       if (price === undefined || price === line.palletPrice) continue;
       const exit = await update({
@@ -91,9 +89,14 @@ function PalletPricesForm({
         // What a colleague saved is fetched, so saving again is a choice made knowing it.
         noteLiveChange();
         setOpened({});
-        setError(`Couldn't save line ${line.lineNo}: ${describeExit(exit)}`);
+        const failed =
+          saved.length === 0
+            ? `Couldn't save line ${line.lineNo}:`
+            : `Saved line${saved.length === 1 ? "" : "s"} ${saved.join(", ")}, but not line ${line.lineNo}.`;
+        setError(`${failed} ${describeExit(exit)}`);
         return;
       }
+      saved.push(line.lineNo);
     }
     setPending(false);
     toast.success(`Pallet price on order ${order.orderNo} saved`);

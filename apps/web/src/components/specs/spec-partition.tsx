@@ -19,7 +19,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatInteger } from "@/lib/format";
-import { PartitionEntryDialog } from "./partition-entry-dialog";
+import { openedLater } from "@/lib/preloadable";
+
+const PartitionEntryDialog = openedLater(() =>
+  import("./partition-entry-dialog").then((m) => m.PartitionEntryDialog),
+);
 
 const size = (w: number, l: number) => `${inchesText(w)} × ${inchesText(l)}″`;
 

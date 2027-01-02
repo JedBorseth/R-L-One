@@ -10,7 +10,7 @@ import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { JobLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { SupplierCell } from "@/components/purchasing/cells";
-import { EtaDialog, type EtaLine } from "@/components/purchasing/expected/dialogs";
+import type { EtaLine } from "@/components/purchasing/expected/dialogs";
 import { etaText } from "@/components/purchasing/expected/model";
 import { OrderBookTabs } from "@/components/purchasing/order-book-tabs";
 import { useBoardRunsOn } from "@/components/purchasing/use-board-runs-on";
@@ -20,12 +20,17 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { addDays, date, daysBetween, formatDate, formatDue, qty } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
+import { openedLater } from "@/lib/preloadable";
 import { boolean, number, searchParams, string } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
 import { purchaseLineText, purchaseUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { expectedDeliveriesKey } from "@/rpc/expected-deliveries";
 import { purchasingKey } from "@/rpc/purchasing";
+
+const EtaDialog = openedLater(() =>
+  import("@/components/purchasing/expected/dialogs").then((m) => m.EtaDialog),
+);
 
 /**
  * The PO chase list (OrderlineBOX PO Progress Chase List, `PCKe011`): purchase order lines

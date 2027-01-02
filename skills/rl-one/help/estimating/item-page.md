@@ -247,9 +247,13 @@ quantity needs (**Sheets for**, starting at the first price break; no overs adde
   stock. Each shows how many blanks fit, least waste first. Picking one sets the sheet size to
   that size, the number out across and along, and the trim, and clears **Custom sheet size**.
 - Type a sheet size, then **Lay out on this sheet** to fit as many blanks as it holds.
+- On a partition both count whole partitions (or pieces of one kind, when the long and short pieces are
+  cut from different sheets). One with a die keeps the die's number.
 - Change **Number out across** or **along** to run a different number up. On a worked-out
   sheet the sheet follows; on a sheet you set, RL One warns when the blanks no longer fit, with
-  how many the sheet does fit. Saving a number the sheet can't hold asks **Is that right?** first.
+  how many the sheet does fit. On a partition the number counts whole partitions, and the warning
+  shows only when that many can't come off the sheet. Saving a number the sheet can't hold asks
+  **Is that right?** first.
 
 Picking or typing a sheet marks the sheet size **Manual**. The job sheet, **Board to
 order**, board decisions and issuing material all use this sheet and number up. A board

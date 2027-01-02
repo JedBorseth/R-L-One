@@ -7,13 +7,18 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
-import { InkDialog } from "@/components/stock/ink-dialog";
+
 import { inkStatus, inkTypeLabels, pailsText } from "@/components/stock/ink-model";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatMoney, formatNumber } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { boolean, searchParams } from "@/lib/search-params";
 import { inksAtom } from "@/rpc/ink";
+
+const InkDialog = openedLater(() =>
+  import("@/components/stock/ink-dialog").then((m) => m.InkDialog),
+);
 
 /**
  * Stock, Ink (docs/ink.md): every ink colour with its stock on hand, on order and used, what
@@ -97,7 +102,7 @@ function InkPage() {
       cell: (i) => (i.inkType === "stock" && i.minStock > 0 ? qty(i.minStock, i.unitCode) : "—"),
       numeric: true,
       sort: (i) => (i.inkType === "stock" ? i.minStock : null),
-      priority: 1,
+      priority: "phone",
     },
     {
       header: "Used (90 days)",
@@ -122,7 +127,7 @@ function InkPage() {
                 : `${formatMoney(i.price)} ${unitPer(i.priceUnitCode ?? i.unitCode)}`,
             numeric: true,
             sort: (i: Ink) => i.price,
-            priority: 2 as const,
+            priority: "phone" as const,
           },
         ]
       : []),

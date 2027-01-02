@@ -120,3 +120,49 @@ test("runs an item on a stock sheet size, and its jobs and Board to order use it
   await expect(page.getByTestId(`needs-${woNo}`)).toHaveText("250");
   await expect(line).toContainText("50 × 82 in");
 });
+
+test("counts whole partitions on the sheet of a partition, not its long pieces", async ({
+  page,
+  request,
+}) => {
+  const code = testCode(8);
+  await rpc(request, "createCustomer", { code, name: `ZZ Partition ${code}` });
+  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: `ZZ partition plan ${code}`,
+    blankWidth16ths: 8 * 16,
+    blankLength16ths: 15 * 16,
+    sheetDeckle16ths: 24 * 16,
+    sheetChop16ths: 70 * 16,
+    sheetManual: true,
+    partitionPieces: {
+      cells: "6 cell - 2 x 3",
+      method: "slotted",
+      together: true,
+      dieTrimIn: 0,
+      pieces: [
+        { key: "long", label: "Long pieces", perUnit: 1, heightIn: 8, lengthIn: 15, slots: 2 },
+        { key: "short", label: "Short pieces", perUnit: 2, heightIn: 8, lengthIn: 10, slots: 1 },
+      ],
+      sheets: [],
+    },
+  });
+  await page.goto(`/specs/${specNo}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const sheet = page.getByRole("dialog");
+  const plan = sheet.getByTestId("production-sheet");
+
+  // Six come off it, which six long pieces side by side would not.
+  await sheet.getByLabel("Number out across", { exact: true }).fill("6");
+  await sheet.getByLabel("Number out along", { exact: true }).fill("1");
+  await expect(plan.getByTestId("sheet-figures")).toContainText("6 (6 across × 1 along)");
+  await expect(plan.getByRole("alert")).toHaveCount(0);
+
+  await sheet.getByLabel("Number out across", { exact: true }).fill("41");
+  await expect(plan.getByRole("alert")).toContainText(
+    "41 whole partitions a sheet is more than the layout fits, 6",
+  );
+  // Laid out, it is the six whole partitions, not the twelve long pieces it would hold.
+  await plan.getByRole("button", { name: "Lay out on this sheet" }).click();
+  await expect(plan.getByTestId("sheet-figures")).toContainText("6 (3 across × 2 along)");
+});

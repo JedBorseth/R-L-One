@@ -2,22 +2,17 @@ import * as Schema from "effect/Schema";
 import { type BoardPriceBand, bandPrice, boardLineValue, moneyText } from "./BoardOrder.ts";
 
 /**
- * Re-ordering stock sheets from usage: how fast each size is used, how many weeks the stock
- * covers, what to order to cover the supplier's lead time plus a target number of weeks, and
- * where the order lands in the supplier's price breaks. Pure functions: the server works the
- * review out (`reviewStockBoardOrder`) so the Board stock re-order panel, a board PO's line
- * form and the Claude connector all say the same thing.
- *
- * Price breaks and the order minimum are the ones Board to order uses for job board
- * (`bandPrice`, `boardLineValue` in `BoardOrder.ts`; the supplier's board minimum and
- * small-order premium).
+ * Re-ordering stock sheets from usage: weeks of cover, what to order for the supplier's lead time
+ * plus a target number of weeks, and where that lands in the supplier's price breaks (those of
+ * `BoardOrder.ts`). Pure functions, so the Board stock re-order panel, a board PO's line form and
+ * the Claude connector all say the same thing.
  */
 
-/** Weeks of usage ordered on top of the lead time when neither the size nor supplier says. */
+/** On top of the lead time, when neither the size nor supplier says. */
 export const DEFAULT_COVER_WEEKS = 4;
-/** Weeks of cover an order is flagged past when neither the size nor supplier says. */
+/** An order past it is flagged, when neither the size nor supplier says. */
 export const DEFAULT_MAX_COVER_WEEKS = 8;
-/** The usage window cover and suggestions are worked out from, weeks. */
+/** Cover and suggestions are worked out from usage over this window. */
 export const USAGE_BASIS_WEEKS = 13;
 
 const EPS = 1e-9;
@@ -25,21 +20,21 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
-/** Sheets used a week over a window, from the sheets issued in it and the history there is. */
+/** From the sheets issued in the window and the history there is. */
 export const sheetsPerWeek = (sheets: number, windowWeeks: number, historyWeeks: number) =>
   r2(Math.max(0, sheets) / Math.max(1, Math.min(windowWeeks, historyWeeks)));
 
-/** Weeks `sheets` last at `weeklySheets` a week; null when nothing is used. */
+/** Null when nothing is used. */
 export const weeksOfCover = (sheets: number, weeklySheets: number): number | null =>
   weeklySheets > 0 ? r1(Math.max(0, sheets) / weeklySheets) : null;
 
-/** `sheets` rounded up to a whole bundle or pallet of `multiple` sheets. */
+/** To a whole bundle or pallet of `multiple` sheets. */
 export const roundUpToMultiple = (sheets: number, multiple: number | null) => {
   const whole = Math.max(0, Math.ceil(sheets - EPS));
   return multiple && multiple > 1 ? Math.ceil(whole / multiple - EPS) * multiple : whole;
 };
 
-/** A size's re-order settings once its own and its supplier's are put together. */
+/** The size's own and its supplier's put together. */
 export interface CoverSettings {
   readonly leadDays: number;
   readonly coverWeeks: number;
@@ -47,18 +42,12 @@ export interface CoverSettings {
 }
 
 /**
- * The size's own target and maximum weeks win, then the supplier's, then 4 and 8 weeks. The
- * lead time is the supplier's, else the company's purchase lead time.
+ * The size's own weeks win, then the supplier's, then the defaults. The lead time is the
+ * supplier's, else the company's purchase lead time.
  */
 export const coverSettings = (
-  size: { readonly ownCoverWeeks: number | null; readonly ownMaxCoverWeeks: number | null },
-  supplier:
-    | {
-        readonly leadDays: number | null;
-        readonly coverWeeks: number | null;
-        readonly maxCoverWeeks: number | null;
-      }
-    | undefined,
+  size: Pick<StockOrderLineInput, "ownCoverWeeks" | "ownMaxCoverWeeks">,
+  supplier: Pick<StockOrderSupplierTerms, "leadDays" | "coverWeeks" | "maxCoverWeeks"> | undefined,
   companyLeadDays: number,
 ): CoverSettings => ({
   leadDays: supplier?.leadDays ?? companyLeadDays,
@@ -67,8 +56,8 @@ export const coverSettings = (
 });
 
 /**
- * The sheets to order so what is available covers the lead time plus the target weeks at
- * `weeklySheets`, rounded up to a bundle; 0 when it already does, null with no usage.
+ * To cover the lead time plus the target weeks, rounded up to a bundle; 0 when what is available
+ * already does, null with no usage.
  */
 export const suggestedOrderSheets = (input: {
   readonly weeklySheets: number;
@@ -83,10 +72,8 @@ export const suggestedOrderSheets = (input: {
 };
 
 /**
- * A minimum and re-order level from usage: the minimum covers the lead time plus a week, the
- * re-order level the lead time plus the target weeks (re-ordering brings a size back up to the
- * higher of the two, so the re-order level is also what an order tops it up to). Null with no
- * usage.
+ * The minimum covers the lead time plus a week, the re-order level the lead time plus the target
+ * weeks: re-ordering tops a size up to the higher of the two. Null with no usage.
  */
 export const suggestedLevels = (
   weeklySheets: number,
@@ -101,7 +88,7 @@ export const suggestedLevels = (
       }
     : null;
 
-/** Where `ft2` falls in a supplier's price breaks, and the next cheaper break above it. */
+/** The price break `ft2` falls in, and the next cheaper one above it. */
 export const boardTier = (
   bands: ReadonlyArray<BoardPriceBand>,
   ft2: number,
@@ -123,14 +110,13 @@ export const boardTier = (
   return { index: index + 1, count: sorted.length, band, next };
 };
 
-/** A quantity to choose from, with its area and the weeks of cover it leaves. */
+/** A quantity to choose from. */
 export const StockBoardOrderOption = Schema.Struct({
-  /** `suggested`: from usage; `next_break`: the next price break; `reorder_level`: back up to
-   * the minimum or re-order level. */
+  /** `suggested`: from usage; `reorder_level`: back up to the minimum or re-order level. */
   kind: Schema.Literals(["suggested", "next_break", "reorder_level"]),
   sheets: Schema.Int,
   msf: Schema.Number,
-  /** Weeks of cover once it arrives (with what is available); null with no usage. */
+  /** Once it arrives, with what is available; null with no usage. */
   weeksOfCover: Schema.NullOr(Schema.Number),
   /** Past the size's maximum weeks of cover. */
   overMax: Schema.Boolean,
@@ -138,16 +124,16 @@ export const StockBoardOrderOption = Schema.Struct({
 });
 export type StockBoardOrderOption = typeof StockBoardOrderOption.Type;
 
-/** One size of the order, reviewed. Money is null for staff without `costs.view`. */
+/** Money is null for staff without `costs.view`. */
 export const StockBoardOrderReviewLine = Schema.Struct({
   partId: Schema.Int,
   supplierCode: Schema.String,
   sheets: Schema.Number,
   msf: Schema.Number,
-  /** The price per MSF the line takes (typed, else the supplier's break); null = none. */
+  /** Typed, else the supplier's break; null = none. */
   pricePerMsf: Schema.NullOr(Schema.Number),
   value: Schema.NullOr(Schema.Number),
-  /** The price break the line (or the whole order, see `breaksPerOrder`) lands in. */
+  /** That the line lands in, or the whole order (`breaksPerOrder`). */
   tier: Schema.NullOr(
     Schema.Struct({
       /** 1-based, of `count`. */
@@ -157,18 +143,18 @@ export const StockBoardOrderReviewLine = Schema.Struct({
       pricePerMsf: Schema.NullOr(Schema.Number),
     }),
   ),
-  /** The next cheaper price break, when a typed price does not override the supplier's. */
+  /** The next cheaper one, unless a typed price overrides the supplier's. */
   nextBreak: Schema.NullOr(
     Schema.Struct({
       /** Sheets on this line that reach it, and how many more that is. */
       sheets: Schema.Int,
       extraSheets: Schema.Int,
-      /** MSF more on the line (or the order) to reach it. */
+      /** On the line, or the order. */
       extraMsf: Schema.Number,
       fromMsf: Schema.Number,
       pricePerMsf: Schema.NullOr(Schema.Number),
       savingPerMsf: Schema.NullOr(Schema.Number),
-      /** What the lower price saves on the MSF already being ordered. */
+      /** On the MSF already being ordered. */
       savingOnOrder: Schema.NullOr(Schema.Number),
       weeksOfCover: Schema.NullOr(Schema.Number),
     }),
@@ -176,38 +162,35 @@ export const StockBoardOrderReviewLine = Schema.Struct({
   leadDays: Schema.Int,
   coverWeeks: Schema.Number,
   maxCoverWeeks: Schema.Number,
-  /** Sheets used a week (the last 13 weeks, or the history there is). */
+  /** Over the last 13 weeks, or the history there is. */
   weeklySheets: Schema.Number,
-  /** Weeks what is available covers now, and once this order arrives; null with no usage. */
+  /** Of what is available now, and once this order arrives; null with no usage. */
   weeksOfCoverNow: Schema.NullOr(Schema.Number),
   weeksOfCoverAfter: Schema.NullOr(Schema.Number),
-  /** The order takes the size past its maximum weeks of cover. */
   overMaxCover: Schema.Boolean,
-  /** The quantities side by side: from usage, at the next break, back to the re-order level. */
   options: Schema.Array(StockBoardOrderOption),
-  /** What the buyer should know, most useful first. */
+  /** Most useful first. */
   notes: Schema.Array(Schema.String),
 });
 export type StockBoardOrderReviewLine = typeof StockBoardOrderReviewLine.Type;
 
-/** One supplier's PO of the order, reviewed. */
 export const StockBoardOrderReviewPo = Schema.Struct({
   supplierCode: Schema.String,
   supplierName: Schema.String,
   lines: Schema.Int,
-  /** MSF of the lines reviewed plus any already on the PO. */
+  /** Any already on the PO included. */
   msf: Schema.Number,
   value: Schema.NullOr(Schema.Number),
-  /** The currency the supplier's prices, and `value`, are in. */
+  /** Of the supplier's prices, and `value`. */
   currencyCode: Schema.String,
   /** Canadian dollars per one unit of it; null without a rate. */
   exchangeRate: Schema.NullOr(Schema.Number),
-  /** The supplier's price breaks count the whole order's area, not each line's. */
+  /** The price breaks count the whole order's area, not each line's. */
   breaksPerOrder: Schema.Boolean,
   minMsf: Schema.Number,
-  /** MSF short of the supplier's minimum; 0 when it is met. */
+  /** 0 when it is met. */
   shortOfMinimumMsf: Schema.Number,
-  /** The small-order premium the order pays under the minimum; null = none or not known. */
+  /** Paid under the minimum; null = none or not known. */
   smallOrderPremium: Schema.NullOr(Schema.Number),
   notes: Schema.Array(Schema.String),
 });
@@ -219,11 +202,10 @@ export const StockBoardOrderReview = Schema.Struct({
 });
 export type StockBoardOrderReview = typeof StockBoardOrderReview.Type;
 
-/** A supplier's board terms, as the review needs them. */
 export interface StockOrderSupplierTerms {
   readonly supplierCode: string;
   readonly supplierName: string;
-  /** The currency its prices and premium are in; Canadian dollars when absent. */
+  /** Of its prices and premium; Canadian dollars when absent. */
   readonly currencyCode?: string;
   /** Canadian dollars per one unit of it; null or absent without a rate. */
   readonly exchangeRate?: number | null;
@@ -235,22 +217,21 @@ export interface StockOrderSupplierTerms {
   readonly maxCoverWeeks: number | null;
 }
 
-/** A size on the order, with its stock and usage. */
 export interface StockOrderLineInput {
   readonly partId: number;
   readonly supplierCode: string;
   readonly sheets: number;
   readonly sheetFt2: number;
-  /** A price per MSF typed over the supplier's; undefined/null = the supplier's. */
+  /** Typed over the supplier's; undefined/null = the supplier's. */
   readonly pricePerMsf?: number | null;
-  /** The supplier's price breaks for the size's grade; empty when it has none. */
+  /** For the size's grade; empty when it has none. */
   readonly bands: ReadonlyArray<BoardPriceBand>;
-  /** What the supplier was last paid for the grade, used when it has no price on file. */
+  /** For the grade, used when the supplier has no price on file. */
   readonly lastPaid?: { readonly pricePerMsf: number; readonly poNo: number } | null;
   /** On hand less held for jobs, plus on order. */
   readonly available: number;
   readonly weeklySheets: number;
-  /** Sheets back to the minimum or re-order level (0 when not due). */
+  /** Back to the minimum or re-order level (0 when not due). */
   readonly reorderSheets: number;
   readonly ownCoverWeeks: number | null;
   readonly ownMaxCoverWeeks: number | null;
@@ -260,10 +241,10 @@ export interface StockOrderLineInput {
 export interface StockOrderReviewInput {
   readonly lines: ReadonlyArray<StockOrderLineInput>;
   readonly suppliers: ReadonlyArray<StockOrderSupplierTerms>;
-  /** ft² already on the PO from lines not being reviewed, by supplier (a PO's other lines). */
+  /** ft² already on the PO from lines not being reviewed, by supplier. */
   readonly otherFt2?: Readonly<Record<string, number>>;
   readonly companyLeadDays: number;
-  /** Prices, values and savings are shown only to staff with `costs.view`. */
+  /** As the user has `costs.view`. */
   readonly showMoney: boolean;
 }
 
@@ -274,11 +255,7 @@ const weeksText = (w: number) => `${r1(w).toLocaleString("en-CA")} ${w === 1 ? "
 const coverText = (w: number | null) =>
   w === null ? "" : `, ${r1(w).toLocaleString("en-CA")} ${w === 1 ? "week's" : "weeks'"} cover`;
 
-/**
- * Reviews an order of stock sheets: each size's MSF, price break and the next one, weeks of
- * cover before and after, the suggestion from usage beside the next break and the re-order
- * level proposal; and each supplier's PO against its minimum.
- */
+/** Each size's price breaks, cover and options, and each supplier's PO against its minimum. */
 export const reviewStockBoardOrder = (input: StockOrderReviewInput): StockBoardOrderReview => {
   const show = input.showMoney;
   const terms = new Map(input.suppliers.map((s) => [s.supplierCode, s]));
@@ -291,7 +268,7 @@ export const reviewStockBoardOrder = (input: StockOrderReviewInput): StockBoardO
   for (const [code, ft2] of Object.entries(other)) {
     poFt2.set(code, (poFt2.get(code) ?? 0) + Math.max(0, ft2));
   }
-  /** The area a line's price break is read at: the whole order's, or the line's. */
+  /** The whole order's, or the line's. */
   const basisFt2 = (line: StockOrderLineInput, sheets: number, extraOrderFt2 = 0) =>
     terms.get(line.supplierCode)?.breaksPerOrder
       ? (poFt2.get(line.supplierCode) ?? 0) + extraOrderFt2
@@ -318,8 +295,8 @@ export const reviewStockBoardOrder = (input: StockOrderReviewInput): StockBoardO
       const extraFt2 = next.fromFt2 - basis;
       const extraSheets = roundUpToMultiple(extraFt2 / line.sheetFt2, line.orderMultiple);
       const atSheets = sheets + extraSheets;
-      // What the lower price saves on the MSF already being ordered: this line's, or every
-      // line to the supplier whose break moves too when breaks count the whole order.
+      // This line's saving, or that of every line to the supplier whose break moves too when breaks
+      // count the whole order.
       const after = basis + extraSheets * line.sheetFt2;
       const repriced = supplier?.breaksPerOrder
         ? input.lines.filter((l) => l.supplierCode === line.supplierCode && l.pricePerMsf == null)

@@ -1,6 +1,6 @@
 import { type ComponentProps, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { StockSheetDialog } from "../stock-sheets-card.tsx";
+import { StockSheetDialog } from "../stock-sheet-dialog.tsx";
 
 export function useStockSheetDialog(
   props: Omit<ComponentProps<typeof StockSheetDialog>, "open" | "onOpenChange">,

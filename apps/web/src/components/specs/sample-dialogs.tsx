@@ -352,12 +352,7 @@ function VersionSelect({
   return (
     <form.AppField name="versionNo">
       {(f) => (
-        <f.SelectField
-          label="Version"
-          placeholder="Latest"
-          options={options}
-          className={className}
-        />
+        <f.SelectField label="Version" none="Latest" options={options} className={className} />
       )}
     </form.AppField>
   );
@@ -768,26 +763,5 @@ function ReplyOption({
       {icon}
       {children}
     </ToggleGroupItem>
-  );
-}
-
-/** The "Record reply" button in a samples table; only pending samples can be answered. */
-export function RecordReplyButton({
-  sample,
-  onClick,
-}: {
-  readonly sample: SpecSample;
-  readonly onClick: (sample: SpecSample) => void;
-}) {
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="h-7 compact:h-6 compact:px-2 compact:text-xs"
-      onClick={() => onClick(sample)}
-      aria-label={`Record reply to sample ${sample.sampleNo} of ${sampleSubject(sample)}`}
-    >
-      Record reply
-    </Button>
   );
 }

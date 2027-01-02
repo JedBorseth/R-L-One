@@ -22,7 +22,7 @@ import {
   warehouseCodesAtom,
 } from "@/rpc/stock";
 import { categoryLabels } from "./model";
-import { palletNumber } from "./move-pallet-dialog";
+import { palletNumber } from "./pallet-columns";
 import { PartPicker } from "./part-picker";
 import { mutationErrorMessage } from "./rpc-errors";
 
@@ -158,10 +158,17 @@ function TransferFormBody({
   useTakesScans((scanned) => {
     const to = locations.find((l) => l.code.toUpperCase() === scanned.toUpperCase());
     if (to !== undefined && locations.length > 1) {
-      return () => form.setFieldValue("locationCode", to.code);
+      return () => {
+        form.setFieldValue("locationCode", to.code);
+        return `Going to ${to.code}`;
+      };
     }
     const from = freePallets.find((p) => p.id === palletNumber(scanned));
-    return from === undefined ? null : () => form.setFieldValue("palletId", String(from.id));
+    if (from === undefined) return null;
+    return () => {
+      form.setFieldValue("palletId", String(from.id));
+      return `From pallet #${from.id}`;
+    };
   });
 
   // Preselect the only free pallet, the usual case.
@@ -256,7 +263,7 @@ function TransferFormBody({
                 {(f) => (
                   <f.SelectField
                     label="To location"
-                    placeholder="Same as the pallet"
+                    none="Same as the pallet"
                     options={locations.map((l) => ({
                       value: l.code,
                       label: l.description || l.code,
@@ -272,7 +279,7 @@ function TransferFormBody({
                 {(f) => (
                   <f.SelectField
                     label="To warehouse"
-                    placeholder="Same as the pallet"
+                    none="Same as the pallet"
                     options={warehouses.map((w) => ({
                       value: w.code,
                       label: w.description || w.code,

@@ -2,10 +2,10 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type ItemRebuildStart,
   itemNumber,
-  type QuoteTypeId,
+  QUOTE_TYPE_TITLES,
+  QuoteTypeId,
   type SpecDetail,
 } from "@rl-one/domain";
-import { quoteEngines } from "@rl-one/domain/quoting";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -149,7 +149,7 @@ function StartForm({
         <Choice
           value={type}
           onChange={setPicked}
-          options={quoteEngines().map((e) => [e.id, e.title])}
+          options={QuoteTypeId.literals.map((t) => [t, QUOTE_TYPE_TITLES[t]])}
           id={id}
           className="w-full"
         />

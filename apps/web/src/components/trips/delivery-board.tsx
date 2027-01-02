@@ -60,11 +60,10 @@ import { DespatchLink } from "@/components/links";
 import { shownRects } from "@/components/planning/dnd";
 import { grabCard, useCardSensors } from "@/components/planning/sensors";
 import { RushTag } from "@/components/rush";
+
 import {
   AddStopButton,
-  PoPickupDialog,
   type PoPickupRequest,
-  QuickStopDialog,
   type QuickStopRequest,
   StopBody,
   StopCard,
@@ -111,6 +110,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
 import { useOpenOnToday } from "@/lib/planning-back";
+import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { driversAtom, trucksAtom } from "@/rpc/transport";
 import {
@@ -130,6 +130,13 @@ import {
 import { byPosition, placeItems, putBefore, sameKeys } from "./delivery-board-order";
 import { PinnedScrollStrip } from "./pinned-scroll-strip";
 import { RouteMapsMenu } from "./route-maps";
+
+const QuickStopDialog = openedLater(() =>
+  import("@/components/trips/board-stop-dialogs").then((m) => m.QuickStopDialog),
+);
+const PoPickupDialog = openedLater(() =>
+  import("@/components/trips/board-stop-dialogs").then((m) => m.PoPickupDialog),
+);
 
 /**
  * The delivery board (Trello card 62; docs/transport.md, "Delivery board"): the delivery

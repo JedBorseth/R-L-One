@@ -6,11 +6,15 @@ import { useState } from "react";
 import { JobLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { openedLater } from "@/lib/preloadable";
 import { useToday } from "@/lib/today";
 import { whoCan } from "@/lib/who-can";
 import { queryIf } from "@/rpc/allowed";
 import { orderLineJobsQuery } from "@/rpc/production";
-import { CancelJobDialog } from "./job-plan-dialogs";
+
+const CancelJobDialog = openedLater(() =>
+  import("./job-plan-dialogs").then((m) => m.CancelJobDialog),
+);
 
 /*
  * An order line set to be made can ship from stock instead. Its job then has nothing to make, but

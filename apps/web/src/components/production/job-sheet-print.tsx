@@ -16,8 +16,7 @@ import {
   PrintShell,
 } from "@/components/print/print-page";
 import { PrinterReminder } from "@/components/print/printer-reminder";
-import { productShape } from "@/components/production/docket-facts";
-import { docketLabel, docketTypes } from "@/components/production/job-sheet-document";
+import { docketLabel, docketTypes, productShape } from "@/components/production/docket-facts";
 import { isDocketType } from "@/components/production/job-sheet-search";
 import { makeJobSheetsPdf } from "@/components/production/production-pdf";
 import { SheetGapsNotice } from "@/components/production/sheet-gaps-notice";
@@ -29,52 +28,36 @@ import { itemFlagsAtom } from "@/rpc/item-flags";
 import { jobSheetQuery, markJobSheetsPrintedAtom, productionKey } from "@/rpc/production";
 
 /**
- * The job sheet print page for one job (`/production/$woNo/print`) or several
- * (`/production/print?wos=…`, one page each): the job sheets as one PDF made in the browser
- * (pdf/job-sheet-pdf.tsx), every docket on its own page. Printing records the print on every
- * job not printed before, for users who may; a reprint keeps the first print's date. Before
- * printing, the docket layout can be changed and the drawing of the finished box swapped for
- * SEE CAD, when the CAD is the drawing to work from. Several jobs print grouped by docket type,
- * and one type can be printed on its own, on the card it goes on; an order's (`orderNo`) print in
- * line order, at once.
+ * The print page for one job's sheet or several's, as one PDF. Printing records the print on every
+ * job not printed before; a reprint keeps the first print's date. Several jobs print grouped by
+ * docket type; an order's (`orderNo`) print in line order, at once.
  */
+
+const BACK = "text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm";
 
 export function BackToJob({ woNo }: { readonly woNo: number | null }) {
   return woNo === null ? (
-    <Link
-      to="/production"
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm"
-    >
+    <Link to="/production" className={BACK}>
       <ArrowLeftIcon className="size-3.5" />
       Production
     </Link>
   ) : (
-    <Link
-      to="/production/$woNo"
-      params={{ woNo: String(woNo) }}
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm"
-    >
+    <Link to="/production/$woNo" params={{ woNo: String(woNo) }} className={BACK}>
       <ArrowLeftIcon className="size-3.5" />
       Job {woNo}
     </Link>
   );
 }
 
-/** Back to the sales order whose job sheets these are. */
 export function BackToOrder({ orderNo }: { readonly orderNo: number }) {
   return (
-    <Link
-      to="/orders/$orderNo"
-      params={{ orderNo: String(orderNo) }}
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm"
-    >
+    <Link to="/orders/$orderNo" params={{ orderNo: String(orderNo) }} className={BACK}>
       <ArrowLeftIcon className="size-3.5" />
       Order {orderNo}
     </Link>
   );
 }
 
-/** Back to the machine's tablet, for a page the shop floor opened. */
 export function BackToFloor() {
   return (
     <Link
@@ -90,7 +73,7 @@ export function BackToFloor() {
 /** How long the print dialog has to take its copy of the PDF before the sheets are made again. */
 const PRINT_SENT_MS = 2000;
 
-/** Sheets of one docket type print together, in the order picked, so its coloured card goes in once. */
+/** Sheets of one docket type print together, so its coloured card goes in once. */
 const byDocket = (a: JobSheet, b: JobSheet) =>
   docketTypes.indexOf(a.docketType) - docketTypes.indexOf(b.docketType);
 
@@ -104,17 +87,11 @@ export function JobSheetsPrint({
   onDocketChange,
 }: {
   readonly woNos: ReadonlyArray<number>;
-  /**
-   * Opened from the shop floor (Trello card 102): prints at once, goes back to the machine,
-   * and prints only a job already released, unless the user may release it.
-   */
+  /** From the shop floor (Trello card 102): prints at once, and only a job already released. */
   readonly floor?: boolean;
-  /** All of a sales order's job sheets: they print at once, in the order given. */
   readonly orderNo?: number | undefined;
-  /** Override every sheet's docket layout; omit to use each job's own. */
   readonly docket: DocketType | undefined;
   readonly onDocketChange: (docket: DocketType | undefined) => void;
-  /** Several jobs: print only those whose own docket is this one, for its coloured card. */
   readonly only?: DocketType | undefined;
   readonly onOnlyChange?: (only: DocketType | undefined) => void;
 }) {
@@ -144,24 +121,33 @@ export function JobSheetsPrint({
   const markPrinted = useAtomSet(markJobSheetsPrintedAtom, { mode: "promiseExit" });
   const canMarkPrinted = useAccess().canCall("markJobSheetsPrinted");
   const [seeCad, setSeeCad] = useState(false);
-  // The PDF, once every job and the item flags have loaded (a failed flags load prints none).
+  const sheets = useMemo(() => {
+    const loaded = results.flatMap((r) =>
+      AsyncResult.isSuccess(r.result) ? [r.result.value] : [],
+    );
+    return loaded.length === results.length ? loaded : null;
+  }, [results]);
+  const printable = useMemo(
+    () =>
+      (sheets ?? []).filter(
+        (s) => s.status !== "cancelled" && (only === undefined || s.docketType === only),
+      ),
+    [sheets, only],
+  );
   const made = useMemo(() => {
-    if (!results.every((r) => AsyncResult.isSuccess(r.result))) return null;
-    if (AsyncResult.isInitial(flagsResult)) return null;
+    if (printable.length === 0 || AsyncResult.isInitial(flagsResult)) return null;
+    // A failed flags load prints none.
     const allFlags = AsyncResult.isSuccess(flagsResult) ? flagsResult.value.flags : [];
-    const dockets = results
-      .map((r) => (r.result as AsyncResult.Success<JobSheet, unknown>).value)
-      .filter((s) => s.status !== "cancelled" && (only === undefined || s.docketType === only))
-      .sort(orderNo === undefined ? byDocket : () => 0)
-      .map((s) => ({
+    const dockets = (orderNo === undefined ? [...printable].sort(byDocket) : printable).map(
+      (s) => ({
         sheet: s,
         docket: docket ?? s.docketType,
         seeCad,
         flags: allFlags.filter((f) => (s.flagIds ?? []).includes(f.id)),
-      }));
-    if (dockets.length === 0) return null;
+      }),
+    );
     return () => makeJobSheetsPdf(dockets, title);
-  }, [results, flagsResult, docket, only, seeCad, title, orderNo]);
+  }, [printable, flagsResult, docket, seeCad, title, orderNo]);
   // Recording the prints reloads each sheet, now printed: the PDF on its way to the printer stays
   // as it is until it has gone, or a big batch would be swapped from under the print dialog.
   const [printing, setPrinting] = useState(false);
@@ -172,32 +158,26 @@ export function JobSheetsPrint({
   /** The jobs printed before this page was opened: its own print marks the others. */
   const printedBefore = useRef<ReadonlyArray<number> | null>(null);
 
-  const failed = results.find((r) => AsyncResult.isFailure(r.result));
-  if (failed) {
+  if (sheets === null) {
+    const failed = results.find((r) => AsyncResult.isFailure(r.result));
     return (
       <PrintShell title={title} back={back}>
-        <PrintNotice
-          title="Can't print"
-          reasons={[`Job ${failed.woNo} was not found, or couldn't be loaded.`]}
-        />
+        {failed ? (
+          <PrintNotice
+            title="Can't print"
+            reasons={[`Job ${failed.woNo} was not found, or couldn't be loaded.`]}
+          />
+        ) : (
+          <DocumentSkeleton />
+        )}
       </PrintShell>
     );
   }
-  if (results.some((r) => !AsyncResult.isSuccess(r.result))) {
-    return (
-      <PrintShell title={title} back={back}>
-        <DocumentSkeleton />
-      </PrintShell>
-    );
-  }
-  const sheets = results.map((r) => (r.result as AsyncResult.Success<JobSheet, unknown>).value);
   const cancelled = sheets.filter((s) => s.status === "cancelled");
   const live = sheets.filter((s) => s.status !== "cancelled");
-  // The jobs' own dockets, in the order they print, with how many of each there are.
   const groups = docketTypes
     .map((type) => ({ type, count: live.filter((s) => s.docketType === type).length }))
     .filter((g) => g.count > 0 || g.type === only);
-  const printable = live.filter((s) => only === undefined || s.docketType === only);
   printedBefore.current ??= live.filter((s) => s.jobSheetPrintedAt !== null).map((s) => s.woNo);
   const reprints = printable
     .filter((s) => printedBefore.current?.includes(s.woNo))
@@ -224,7 +204,7 @@ export function JobSheetsPrint({
     return shape === "box" || shape === "tray";
   });
 
-  /** Users who can't release jobs to the floor (`markJobSheetsPrinted`) print without recording it. */
+  /** Users who can't release jobs to the floor print without recording it. */
   const recordPrint = async () => {
     if (!canMarkPrinted) return;
     const toMark = printable.filter((s) => s.jobSheetPrintedAt === null);

@@ -1,5 +1,6 @@
 import type { ItemFlag, JobSheet } from "@rl-one/domain";
-import { renderPdf } from "@/components/pdf/kit/layout";
+import type { ReactElement } from "react";
+import { type OnLayout, renderPdf } from "@/components/pdf/kit/layout";
 import type { LabelPallet, LabelSheet } from "@/components/production/pallet-label-run";
 import { fitDockets, fitPalletLabels, fitProductionTags } from "./fit";
 import { type DocketInput, JobSheetsPdf } from "./job-sheet-pdf";
@@ -13,9 +14,8 @@ import {
 import { ProductionTagsPdf } from "./production-tag-pdf";
 
 /**
- * The production paperwork as PDF files: each document fitted to its page by the floor's rule
- * (fit.ts), then set. The fonts must be registered first (render-production-pdf.ts in the
- * browser, scripts/pdf/render-production.tsx in Node).
+ * The production paperwork as PDF files, each document fitted to its page (fit.tsx). The fonts
+ * must be registered first (render-production-pdf.ts in the browser).
  */
 
 export interface PdfFile {
@@ -23,20 +23,39 @@ export interface PdfFile {
   readonly pageCount: number;
 }
 
-/** Job sheets, each docket on its own page (a laminated docket on two). */
+const fileOf = async (draw: (onLayout: OnLayout) => ReactElement): Promise<PdfFile> => {
+  const { blob, pages } = await renderPdf(draw);
+  return { blob, pageCount: pages.length };
+};
+
 export const jobSheetsPdfFile = async (
   dockets: ReadonlyArray<DocketInput>,
   title?: string,
 ): Promise<PdfFile & { readonly dockets: ReadonlyArray<DocketInput> }> => {
   const fitted = await fitDockets(dockets);
-  const { blob, pages } = await renderPdf((onLayout) => (
+  const file = await fileOf((onLayout) => (
     <JobSheetsPdf dockets={fitted} title={title} onLayout={onLayout} />
   ));
-  return { blob, pageCount: pages.length, dockets: fitted };
+  return { ...file, dockets: fitted };
 };
 
-/** Pallet labels: `copies` of each of `pallets`, numbered among `all`, one label a page. */
-export const palletLabelsPdfFile = async (
+/** Each group's labels fitted, one label a page. */
+const labelsPdfFile = async (
+  title: string,
+  groups: ReadonlyArray<LabelGroup>,
+  options: PalletLabelOptions,
+) => {
+  const fitted: Array<LabelGroup> = [];
+  for (const { sheet, labels } of groups) {
+    fitted.push({ sheet, labels: await fitPalletLabels(sheet, labels, options) });
+  }
+  return fileOf((onLayout) => (
+    <PalletLabelsPdf title={title} groups={fitted} onLayout={onLayout} {...options} />
+  ));
+};
+
+/** `copies` of each of `pallets`, numbered among `all`. */
+export const palletLabelsPdfFile = (
   sheet: JobSheet,
   run: {
     readonly pallets: ReadonlyArray<LabelPallet>;
@@ -44,21 +63,14 @@ export const palletLabelsPdfFile = async (
     readonly copies: number;
   },
   options: PalletLabelOptions,
-): Promise<PdfFile> => {
-  const labels = await fitPalletLabels(sheet, labelRun(run.pallets, run.all, run.copies), options);
-  const { blob, pages } = await renderPdf((onLayout) => (
-    <PalletLabelsPdf
-      title={`Pallet labels for job ${sheet.woNo}`}
-      groups={[{ sheet, labels }]}
-      onLayout={onLayout}
-      {...options}
-    />
-  ));
-  return { blob, pageCount: pages.length };
-};
+) =>
+  labelsPdfFile(
+    `Pallet labels for job ${sheet.woNo}`,
+    [{ sheet, labels: labelRun(run.pallets, run.all, run.copies) }],
+    options,
+  );
 
-/** Load tags for goods received: each line's pallets numbered among its own, one tag a page. */
-export const receiptTagsPdfFile = async (
+export const receiptTagsPdfFile = (
   title: string,
   lines: ReadonlyArray<{
     readonly sheet: LabelSheet;
@@ -66,44 +78,32 @@ export const receiptTagsPdfFile = async (
     readonly all: ReadonlyArray<LabelPallet>;
   }>,
   options: PalletLabelOptions,
-): Promise<PdfFile> => {
-  const groups: Array<LabelGroup> = [];
-  for (const { sheet, pallets, all } of lines) {
-    groups.push({
-      sheet,
-      labels: await fitPalletLabels(sheet, labelRun(pallets, all, 1), options),
-    });
-  }
-  const { blob, pages } = await renderPdf((onLayout) => (
-    <PalletLabelsPdf title={title} groups={groups} onLayout={onLayout} {...options} />
-  ));
-  return { blob, pageCount: pages.length };
-};
+) =>
+  labelsPdfFile(
+    title,
+    lines.map(({ sheet, pallets, all }) => ({ sheet, labels: labelRun(pallets, all, 1) })),
+    options,
+  );
 
-/** Load tags for pallets of any goods, each saying its own; numbered as given, one a page. */
-export const loadTagsPdfFile = async (
+/** Load tags for pallets of any goods, each saying its own. */
+export const loadTagsPdfFile = (
   tags: ReadonlyArray<LabelPrint & { readonly sheet: LabelSheet }>,
   options: PalletLabelOptions,
-): Promise<PdfFile> => {
-  const groups: Array<LabelGroup> = [];
-  for (const { sheet, ...tag } of tags) {
-    groups.push({ sheet, labels: await fitPalletLabels(sheet, [tag], options) });
-  }
-  const { blob, pages } = await renderPdf((onLayout) => (
-    <PalletLabelsPdf title="Load tags" groups={groups} onLayout={onLayout} {...options} />
-  ));
-  return { blob, pageCount: pages.length };
-};
+) =>
+  labelsPdfFile(
+    "Load tags",
+    tags.map(({ sheet, ...tag }) => ({ sheet, labels: [tag] })),
+    options,
+  );
 
-/** Production tags, one a page; each quantity null to write it in. */
 export const productionTagsPdfFile = async (
   sheet: JobSheet,
   flags: ReadonlyArray<ItemFlag>,
   quantities: ReadonlyArray<number | null>,
   seq: number | null,
-): Promise<PdfFile> => {
+) => {
   const fits = await fitProductionTags({ sheet, flags, count: quantities.length, seq }, quantities);
-  const { blob, pages } = await renderPdf((onLayout) => (
+  return fileOf((onLayout) => (
     <ProductionTagsPdf
       sheet={sheet}
       flags={flags}
@@ -113,5 +113,4 @@ export const productionTagsPdfFile = async (
       onLayout={onLayout}
     />
   ));
-  return { blob, pageCount: pages.length };
 };

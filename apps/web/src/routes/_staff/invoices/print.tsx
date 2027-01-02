@@ -4,6 +4,7 @@ import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PrinterIcon } from "lucide-react";
 import { useState } from "react";
+import { CustomerPicker } from "@/components/customers/customer-picker";
 import { Labelled } from "@/components/field-box";
 import {
   BackToInvoices,
@@ -13,7 +14,6 @@ import {
 } from "@/components/invoices/invoice-print";
 import { CustomerCopyOnly } from "@/components/print/customer-copy";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
-import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";

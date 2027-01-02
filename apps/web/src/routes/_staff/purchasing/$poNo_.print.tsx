@@ -7,12 +7,18 @@ import { type ReactNode, useMemo, useState } from "react";
 import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { EmailPosButton } from "@/components/purchasing/email-po";
+import { UnpricedLines } from "@/components/purchasing/no-price-notice";
 import { makePurchaseOrdersPdf, usePoPdfInputs } from "@/components/purchasing/pdf/use-po-pdf";
-import { MarkSentDialog, UnpricedLines } from "@/components/purchasing/po-actions";
+
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { purchaseOrderAtom } from "@/rpc/purchasing";
+
+const MarkSentDialog = openedLater(() =>
+  import("@/components/purchasing/po-actions").then((m) => m.MarkSentDialog),
+);
 
 /**
  * A purchase order as the supplier gets it: a PDF made in the browser

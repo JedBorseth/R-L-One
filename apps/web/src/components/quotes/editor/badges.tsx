@@ -1,11 +1,11 @@
 import {
   type ApprovalStatus,
   awaitsConversion,
+  QUOTE_TYPE_TITLES,
   type QuoteStatus,
   type QuoteSummary,
-  type QuoteTypeId,
+  QuoteTypeId,
 } from "@rl-one/domain";
-import { QUOTE_ENGINES, quoteEngines } from "@rl-one/domain/quoting";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
 import { quoteStatusLabel, quoteStatusTone } from "@/components/quotes/quote-status";
@@ -106,11 +106,11 @@ export function QuoteStandingBadge({ quote }: { readonly quote: Standing }) {
 }
 
 /** "Slotted boxes" for "slotted". */
-export const quoteTypeTitle = (id: QuoteTypeId) => QUOTE_ENGINES[id]?.title ?? id;
+export const quoteTypeTitle = (id: QuoteTypeId) => QUOTE_TYPE_TITLES[id];
 
-export const quoteTypeOptions: ReadonlyArray<FacetOption> = quoteEngines().map((e) => ({
-  value: e.id,
-  label: e.title,
+export const quoteTypeOptions: ReadonlyArray<FacetOption> = QuoteTypeId.literals.map((value) => ({
+  value,
+  label: QUOTE_TYPE_TITLES[value],
 }));
 
 /** An open quote (draft or sent) past its valid-until date. */

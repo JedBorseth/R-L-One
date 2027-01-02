@@ -4,18 +4,23 @@ import { createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { MessageSquareWarningIcon } from "lucide-react";
 import { useId, useState } from "react";
-import { ComplaintDialog } from "@/components/complaints/complaint-dialog";
+
 import { ComplaintList } from "@/components/complaints/complaints";
+import { CustomerPicker } from "@/components/customers/customer-picker";
 import { Labelled } from "@/components/field-box";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { PeriodFilter } from "@/components/period-filter";
-import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { openedLater } from "@/lib/preloadable";
 import { code, day, literal, searchParams, string } from "@/lib/search-params";
 import { complaintReasonsAtom, complaintsList } from "@/rpc/complaints";
+
+const ComplaintDialog = openedLater(() =>
+  import("@/components/complaints/complaint-dialog").then((m) => m.ComplaintDialog),
+);
 
 const complaintsSearch = searchParams({
   customer: string,

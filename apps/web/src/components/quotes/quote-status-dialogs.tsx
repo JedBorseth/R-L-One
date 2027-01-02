@@ -1,12 +1,19 @@
 import type { Quote, QuoteSummary } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import { createContext, type ReactNode, useContext, useState } from "react";
-import { SubmitDialog, TakeBackDialog } from "./approval-bar";
-import { ConvertQuoteDialog } from "./convert-dialog";
-import { LostQuoteDialog } from "./lost-dialog";
+import { openedLater } from "@/lib/preloadable";
 import { type QuoteStatusAction, QuoteStatusMenu, useUndoDecision } from "./quote-status-menu";
-import { SendQuoteDialog } from "./send-dialog";
-import { WonQuoteDialog } from "./won-dialog";
+
+const TakeBackDialog = openedLater(() =>
+  import("./take-back-dialog").then((m) => m.TakeBackDialog),
+);
+const SubmitDialog = openedLater(() => import("./submit-dialog").then((m) => m.SubmitDialog));
+const ConvertQuoteDialog = openedLater(() =>
+  import("./convert-dialog").then((m) => m.ConvertQuoteDialog),
+);
+const LostQuoteDialog = openedLater(() => import("./lost-dialog").then((m) => m.LostQuoteDialog));
+const SendQuoteDialog = openedLater(() => import("./send-dialog").then((m) => m.SendQuoteDialog));
+const WonQuoteDialog = openedLater(() => import("./won-dialog").then((m) => m.WonQuoteDialog));
 
 interface StatusHost {
   readonly pick: (action: QuoteStatusAction, quote: Quote) => void;

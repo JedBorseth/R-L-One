@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
-import { BOX_GAP_MS, scanBurst } from "@/lib/scan";
+import { BOX_GAP_MS, isScanInBox, scanBurst } from "@/lib/scan";
 import { isTouchScreen, SCAN_TARGET } from "@/lib/touch-screen";
 
 /**
@@ -19,8 +19,12 @@ type Place = "words" | "count" | "scans" | "list" | "none";
 /**
  * What a screen does with `code`, or null when it is nothing it knows. Scanned into a box for words
  * (a packing slip's number, a note), take only what can't have been meant for it.
+ *
+ * What it gives back does it, and returns what it did in a few words ("Going to A1"), which are shown
+ * when the code was scanned into a box for a number: the cursor is there, not where it changed. It
+ * returns nothing when the screen says it by itself.
  */
-type TakesScan = (code: string, into: Place) => (() => void) | null;
+type TakesScan = (code: string, into: Place) => (() => unknown) | null;
 
 interface Taker {
   readonly takes: TakesScan;
@@ -64,6 +68,12 @@ const placeOf = (at: EventTarget | null): Place => {
   return at.matches('select, [role="combobox"]') ? "list" : "none";
 };
 
+/** In a box for a date, which takes a month's name, and not one for a number. */
+const isDateBox = (at: EventTarget | null) =>
+  at instanceof HTMLInputElement &&
+  (/^(?:date|time|datetime-local|month|week)$/.test(at.type) ||
+    at.parentElement?.closest('[data-slot="input"]') != null);
+
 const stop = (event: Event) => {
   event.preventDefault();
   event.stopPropagation();
@@ -105,7 +115,7 @@ const hear = (page: Window): (() => void) => {
   /** Whether the scan is dealt with, and its Enter goes no further. */
   const taken = (code: string, place: Place) => {
     const screens = listening();
-    let act: (() => void) | null = null;
+    let act: (() => unknown) | null = null;
     for (const screen of screens) {
       act = screen.takes(code, place);
       if (act !== null) break;
@@ -113,13 +123,15 @@ const hear = (page: Window): (() => void) => {
     const typed = place === "words" || place === "scans";
     if (act === null && (typed || (screens.length === 0 && !isTouchScreen()))) return false;
     if (before !== null) putBack(before);
-    act?.();
-    if (place === "count") {
+    if (act !== null) {
+      const did = act();
+      if (place === "count" && typeof did === "string") toast.info(did, { id: "scan-used" });
+    } else if (place === "count") {
       toast.info("That was a scan, not a count", {
         id: "scan-not-count",
-        ...(act === null && { description: "The box is as it was." }),
+        description: "The box is as it was.",
       });
-    } else if (act === null) {
+    } else {
       toast.info(`${code} was scanned, and not used`, {
         id: "scan-not-used",
         ...(topDialog() !== null && { description: "Finish or close this window first." }),
@@ -144,7 +156,7 @@ const hear = (page: Window): (() => void) => {
         before = box && { box, value: box.value };
       }
       const boxed = place !== "none" && place !== "list";
-      if (scan !== null && (!boxed || scan.widest <= BOX_GAP_MS)) {
+      if (scan !== null && (!boxed || isScanInBox(scan, place === "count" && !isDateBox(at)))) {
         byKey = false;
         if (taken(scan.code, place)) {
           ahead = [];

@@ -1,6 +1,7 @@
 import type { IsoDate } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { useId } from "react";
+import { CustomerPicker } from "@/components/customers/customer-picker";
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { StartReturnButton } from "@/components/despatch/start-return";
 import { Labelled } from "@/components/field-box";
@@ -8,7 +9,6 @@ import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { PeriodFilter } from "@/components/period-filter";
-import { CustomerPicker } from "@/components/quotes/quote-header";
 import { useAccess } from "@/lib/access";
 import { day, literal, searchParams, string } from "@/lib/search-params";
 import { customerReturnsList } from "@/rpc/customer-returns";

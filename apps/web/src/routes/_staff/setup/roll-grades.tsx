@@ -9,11 +9,19 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { formatRollWidth } from "@/components/stock/roll-figures";
-import { RollGradeDialog, RollSupplierRuleDialog } from "@/components/stock/roll-grade-dialog";
+
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatInteger, formatNumber } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { rollGradesAtom, rollSupplierRulesAtom } from "@/rpc/roll-stock";
+
+const RollSupplierRuleDialog = openedLater(() =>
+  import("@/components/stock/roll-grade-dialog").then((m) => m.RollSupplierRuleDialog),
+);
+const RollGradeDialog = openedLater(() =>
+  import("@/components/stock/roll-grade-dialog").then((m) => m.RollGradeDialog),
+);
 
 /**
  * Roll grades (Trello card 72): each grade of Masonite or chipboard roll RL buys, with the basis

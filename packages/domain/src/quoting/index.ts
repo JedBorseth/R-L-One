@@ -12,7 +12,7 @@ import { withJobPrint } from "./job-print.ts";
 import { withMsfBands } from "./msf-bands.ts";
 import { withOneTimeCharges } from "./one-time.ts";
 import { withOrderMinimum } from "./order-minimum.ts";
-import { fitsInRows, overLayout, withOverLayout } from "./over-layout.ts";
+import { fitsInRows, overDie, overLayout, withOverLayout } from "./over-layout.ts";
 import { withPiecesPerPallet } from "./pallet-quantity.ts";
 import { withPriceExtras } from "./price-extras.ts";
 import { withBoardNearBreaks } from "./quote-boards.ts";
@@ -314,16 +314,15 @@ const laminated = <I extends LaminationDieCutInputs & LaminationGluingInputs>(
                       die: p.die,
                     },
                   }),
-                  over: (inputs, p) => {
+                  over: (inputs, p, ctx) => {
                     const piece = opts.sheet.piece(inputs);
                     const sheet = inputs.dieCut?.sheet;
                     if (!(piece && sheet && p.sheetW && p.sheetL)) return [];
-                    return overLayout(
-                      "die",
-                      "pieces",
-                      p.up ?? numberOutOf(sheet),
-                      fitsInRows(piece, { w: p.sheetW, l: p.sheetL }),
-                    );
+                    const up = p.up ?? numberOutOf(sheet);
+                    const on = { w: p.sheetW, l: p.sheetL };
+                    return dieSheetOnProcess(sheet, piece, p, ctx)
+                      ? overDie("die", "pieces", up, piece, on)
+                      : overLayout("die", "pieces", up, fitsInRows(piece, on));
                   },
                 },
               ),

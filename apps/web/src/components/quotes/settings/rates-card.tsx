@@ -17,12 +17,18 @@ import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
+import { openedLater } from "@/lib/preloadable";
 import {
   quotingSetupKey,
   scheduledQuotingRatesAtom,
   setQuotingRatesMutation,
 } from "@/rpc/quoting-setup";
-import { RatesDateDialog, RatesImpactDialog, WaitingRates } from "./rates-schedule";
+import { WaitingRates } from "./rates-schedule";
+
+const RatesImpactDialog = openedLater(() =>
+  import("./rates-dialogs").then((m) => m.RatesImpactDialog),
+);
+const RatesDateDialog = openedLater(() => import("./rates-dialogs").then((m) => m.RatesDateDialog));
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 

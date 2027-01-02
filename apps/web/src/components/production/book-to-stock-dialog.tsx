@@ -9,7 +9,6 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { PackageCheckIcon } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
@@ -17,7 +16,6 @@ import { Choice } from "@/components/choice";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FieldDescription } from "@/components/ui/field";
@@ -54,38 +52,6 @@ export const stockWarning = (job: WorksOrder, quantity: number, madeNow = 0): st
     ? "Nothing has been booked off the last machine yet."
     : `That is ${formatInteger(quantity - Math.max(waiting, 0))} more than the job has made (${formatInteger(made)} made, ${formatInteger(job.bookedToStockQty)} already in stock).`;
 };
-
-/**
- * Says when goods the job made are not in stock yet, so a finished job does not drop out of
- * sight with its stock still on the floor.
- */
-export function ToBookToStock({
-  job,
-  onBook,
-}: {
-  readonly job: WorksOrder;
-  readonly onBook: (() => void) | undefined;
-}) {
-  const waiting = job.madeQty - job.bookedToStockQty;
-  if (job.status === "cancelled" || job.sample !== null || waiting <= 0) return null;
-  return (
-    <div
-      role="status"
-      className="bg-warning-soft text-warning-ink flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
-    >
-      <PackageCheckIcon className="size-4 shrink-0" />
-      <span className="flex-1">
-        {formatInteger(waiting)} made and not booked to stock yet.
-        {job.status === "complete" && " The job is complete: book its stock so it can ship."}
-      </span>
-      {onBook && (
-        <Button size="sm" variant="outline" onClick={onBook}>
-          Book to stock
-        </Button>
-      )}
-    </div>
-  );
-}
 
 /** "Book to stock" on a job: finished goods off the job into stock, on pallets. */
 export function BookToStockDialog({
@@ -394,7 +360,7 @@ export function StockBookingFields({
               value={stock.warehouseCode}
               onChange={stock.setWarehouseCode}
               options={warehouses.map((w) => [w.code, w.description || w.code])}
-              placeholder="Default warehouse"
+              none="Default warehouse"
               id="stock-warehouse"
               className="w-full"
             />
@@ -406,7 +372,7 @@ export function StockBookingFields({
               value={stock.locationCode}
               onChange={stock.setLocationCode}
               options={locations.map((l) => [l.code, l.description || l.code])}
-              placeholder="Main warehouse"
+              none="Main warehouse"
               id="stock-location"
               className="w-full"
             />

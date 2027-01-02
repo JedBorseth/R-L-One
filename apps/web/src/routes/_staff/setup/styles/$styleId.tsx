@@ -5,21 +5,29 @@ import { useState } from "react";
 import { CrumbLabel } from "@/components/app/breadcrumbs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
-import { blankLayoutLabel, DIMS_MODES, StyleDialog } from "@/components/estimating/style-dialog";
+
+import { blankLayoutLabel, conditionsText, DIMS_MODES } from "@/components/estimating/style-labels";
 import { StyleRouteEditor } from "@/components/estimating/style-route-editor";
-import {
-  CloneStyleDialog,
-  conditionsText,
-  StyleStepDialog,
-} from "@/components/estimating/style-step-dialogs";
+
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatNumber, money, qty, text } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { styleAtom } from "@/rpc/estimating";
+
+const StyleDialog = openedLater(() =>
+  import("@/components/estimating/style-dialog").then((m) => m.StyleDialog),
+);
+const StyleStepDialog = openedLater(() =>
+  import("@/components/estimating/style-step-dialogs").then((m) => m.StyleStepDialog),
+);
+const CloneStyleDialog = openedLater(() =>
+  import("@/components/estimating/style-step-dialogs").then((m) => m.CloneStyleDialog),
+);
 
 export const Route = createFileRoute("/_staff/setup/styles/$styleId")({ component: StylePage });
 

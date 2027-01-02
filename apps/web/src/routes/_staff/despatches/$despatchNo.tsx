@@ -21,15 +21,15 @@ import { OrderInstructionsText } from "@/components/delivery/order-instructions"
 import { palletBreakdown, palletCount } from "@/components/despatch/bol-copy";
 import { BolJobsLeftOpen } from "@/components/despatch/bol-jobs-left-open";
 import { CancelDespatchDialog } from "@/components/despatch/cancel-despatch-dialog";
-import { CorrectDespatchDialog } from "@/components/despatch/correct-despatch-dialog";
-import { CustomerReturnList, RecordReturnDialog } from "@/components/despatch/customer-returns";
+
+import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { DeliveryProblemPanel } from "@/components/despatch/delivery-problem";
-import { DespatchDeliveryDialog } from "@/components/despatch/despatch-delivery-dialog";
+
 import { invoiceIn } from "@/components/despatch/model";
 import { ProofOfDeliveryPanel } from "@/components/despatch/proof-of-delivery";
 import { ReadyForPickup } from "@/components/despatch/ready-for-pickup";
 import { DetailList } from "@/components/detail-list";
-import { DespatchFreightDialog } from "@/components/freight/despatch-freight";
+
 import { ItemFlags } from "@/components/item-flags";
 import { KeepOpen } from "@/components/keep-open";
 import {
@@ -51,10 +51,24 @@ import { useAccess } from "@/lib/access";
 import { customsGaps, hasCustomsPage } from "@/lib/customs";
 import { date, dateTime, formatMoney, formatMoneyIn, formatPlace, qty, text } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
+import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
 import { despatchAtom } from "@/rpc/despatch";
+
+const CorrectDespatchDialog = openedLater(() =>
+  import("@/components/despatch/correct-despatch-dialog").then((m) => m.CorrectDespatchDialog),
+);
+const RecordReturnDialog = openedLater(() =>
+  import("@/components/despatch/customer-return-dialogs").then((m) => m.RecordReturnDialog),
+);
+const DespatchDeliveryDialog = openedLater(() =>
+  import("@/components/despatch/despatch-delivery-dialog").then((m) => m.DespatchDeliveryDialog),
+);
+const DespatchFreightDialog = openedLater(() =>
+  import("@/components/freight/despatch-freight").then((m) => m.DespatchFreightDialog),
+);
 
 export const Route = createFileRoute("/_staff/despatches/$despatchNo")({
   validateSearch: searchParams(recordTab),

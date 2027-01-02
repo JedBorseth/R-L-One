@@ -2,9 +2,18 @@ import type { SpecSample } from "@rl-one/domain";
 import { type ReactNode, useState } from "react";
 import type { Column } from "@/components/data-table";
 import { useAccess } from "@/lib/access";
+import { openedLater } from "@/lib/preloadable";
 import { sampleReplyColumns } from "./sample-columns";
-import { EditSampleDialog, SampleReplyDialog } from "./sample-dialogs";
-import { SendSampleDialog } from "./send-sample-dialog";
+
+const EditSampleDialog = openedLater(() =>
+  import("./sample-dialogs").then((m) => m.EditSampleDialog),
+);
+const SampleReplyDialog = openedLater(() =>
+  import("./sample-dialogs").then((m) => m.SampleReplyDialog),
+);
+const SendSampleDialog = openedLater(() =>
+  import("./send-sample-dialog").then((m) => m.SendSampleDialog),
+);
 
 /**
  * What can be done to the samples in a list: the dialogs, to put beside the table, and the

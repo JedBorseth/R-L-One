@@ -24,12 +24,20 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
 import { date, formatDate, formatMoney, label, qty, text } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { sizeInches } from "@/lib/units";
 import { toolingListAtom, toolingSettingsAtom } from "@/rpc/tooling";
+import { kindName } from "./kind-name";
 import { PlateInksDialog } from "./plate-inks-dialog";
-import { kindName, RetireToolingDialog, ToolingDialog } from "./tooling-dialogs";
-import { ToolingFilesButton, ToolingFilesDialog } from "./tooling-files";
-import { FlagRepairDialog, RepairedDialog, RepairFlag } from "./tooling-repair";
+import { ToolingFilesButton } from "./tooling-files";
+import { ToolingFilesDialog } from "./tooling-files-dialog";
+import { RepairFlag } from "./tooling-repair";
+import { FlagRepairDialog, RepairedDialog } from "./tooling-repair-dialogs";
+
+const ToolingDialog = openedLater(() => import("./tooling-dialogs").then((m) => m.ToolingDialog));
+const RetireToolingDialog = openedLater(() =>
+  import("./tooling-dialogs").then((m) => m.RetireToolingDialog),
+);
 
 export interface ToolingSearch {
   readonly q?: string | undefined;

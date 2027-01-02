@@ -241,3 +241,12 @@ export const movementLabels: Record<StockMovementType, string> = {
   pallet_use: "Pallets used",
   pallet_reuse: "Pallets reused",
 };
+
+/**
+ * Who sees Used in warehouse on a part: stock boxes (Finish stock), trim (pallet bases and
+ * shrouding) and any part marked as used in our warehouse.
+ */
+export const offersWarehouseUse = (part: {
+  readonly category: StockCategory;
+  readonly warehouseUse: boolean;
+}) => part.warehouseUse || part.category === "finishedStock" || part.category === "trim";

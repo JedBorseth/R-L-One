@@ -8,14 +8,17 @@ import {
   type CustomInputs,
   type CustomOp,
   customEngine,
+  customOldBlank,
   customOutsOnSheet,
   customRates,
   customRatesInUse,
   customSuggestBlank,
+  isOldBlank,
   newCustomBoardLine,
   newCustomOp,
   readyMadeRoutings,
   readyMadeSteps,
+  withBlankNow,
 } from "../../src/quoting/types/custom.ts";
 import type { CalcColumn, QuotingContext } from "../../src/quoting/types.ts";
 
@@ -521,6 +524,56 @@ describe("custom engine: inputs, rates, describe, item", () => {
     expect(customSuggestBlank("Display", { L: 12, W: 10, D: 8 }, "C")).toBeNull();
     // 18 3/8 × 45 3/4 on 48 × 96: 2 × 2 = 4 one way, 1 × 5 = 5 the other
     expect(customOutsOnSheet({ w: 18.375, l: 45.75 }, 48, 96)).toBe(5);
+  });
+
+  it("says when the blank it holds is for an earlier size, and takes the new one", () => {
+    const { ctx } = makeCtx();
+    const held = { w: 18.375, l: 45.75 };
+    const quote = (
+      over: Record<string, unknown>,
+      sheet = { sheetW: 18.375, sheetL: 45.75, outs: 1 },
+    ) =>
+      inputs(ctx, {
+        style: "RSC",
+        dims: { L: 12, W: 10, D: 8 },
+        blank: held,
+        board: [line({ ...sheet, board: BOARD })],
+        ...over,
+      });
+    const said = (I: CustomInputs) => customEngine.calc(I, ctx).warnings.filter(isOldBlank);
+    const small = { dims: { L: 6, W: 5, D: 4 } };
+
+    expect(said(quote({}))).toEqual([]);
+    expect(said(quote(small))).toEqual([
+      "The blank on this quote, 18.375 × 45.75 in, and its sheet are for an earlier size, style or flute. The box now makes a blank of 9.375 × 23.75 in. Until the quote takes the new one, its item is made with the old one.",
+    ]);
+    // Nothing is suggested for a die cut or for other styles, and with no blank none is old.
+    for (const none of [{ style: "Display" }, { style: "Die-cut" }, { dieRef: "ZZ1" }]) {
+      expect(said(quote({ ...small, ...none }))).toEqual([]);
+    }
+    expect(said(quote({ ...small, blank: null }))).toEqual([]);
+
+    const taken = (sheet?: { sheetW: number; sheetL: number; outs: number; stock?: true }) => {
+      const now = withBlankNow(quote(small, sheet));
+      expect(customOldBlank(now)).toBeNull();
+      expect(now.blank).toEqual({ w: 9.375, l: 23.75 });
+      const { sheetW, sheetL, outs, stock } = now.board[0]!;
+      return { sheetW, sheetL, outs, stock };
+    };
+    // A sheet made to the old blank is made to the new one; a bigger one is kept and cut again.
+    expect(taken()).toEqual({ sheetW: 9.375, sheetL: 23.75, outs: 1, stock: undefined });
+    expect(taken({ sheetW: 48, sheetL: 96, outs: 5, stock: true })).toEqual({
+      sheetW: 48,
+      sheetL: 96,
+      outs: 20,
+      stock: true,
+    });
+    expect(taken({ sheetW: 20, sheetL: 20, outs: 1, stock: true })).toEqual({
+      sheetW: 9.375,
+      sheetL: 23.75,
+      outs: 1,
+      stock: undefined,
+    });
   });
 
   it("describes the quote and turns a column into an item", () => {

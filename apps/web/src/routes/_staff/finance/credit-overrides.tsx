@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { ConfirmDialog, useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import { CustomerPicker } from "@/components/customers/customer-picker";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
@@ -15,7 +16,6 @@ import { CustomerLink, DespatchLink, InvoiceLink, OrderLink } from "@/components
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";

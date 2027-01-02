@@ -70,7 +70,7 @@ import {
 import { ItemNumbers, References, StockLedger } from "../shared/index.ts";
 import { itemFlutes } from "../shared/itemFlutes.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
-import { keysetPage, type SortKey } from "../shared/Paging.ts";
+import { keysetPage, type SortKey, wordKeys } from "../shared/Paging.ts";
 import { beforeIncreaseSql } from "../shared/PriceToCome.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { rowsOf } from "../shared/rows.ts";
@@ -108,8 +108,8 @@ export interface Seen {
 const itemNoKey: SortKey<SpecSummary> = { sql: "s.item_no", type: "text", value: (r) => r.specNo };
 const specSortKeys: Record<(typeof specSorts)[number], ReadonlyArray<SortKey<SpecSummary>>> = {
   specNo: [itemNoKey],
-  customer: [{ sql: "c.name", type: "text", value: (r) => r.customerName }, itemNoKey],
-  description: [{ sql: "v.description", type: "text", value: (r) => r.description }, itemNoKey],
+  customer: [...wordKeys<SpecSummary>("c.name", (r) => r.customerName), itemNoKey],
+  description: [...wordKeys<SpecSummary>("v.description", (r) => r.description), itemNoKey],
   status: [{ sql: "v.status", type: "text", value: (r) => r.status }, itemNoKey],
   // To the millisecond, as the row carries it.
   created: [

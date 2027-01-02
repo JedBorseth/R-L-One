@@ -3,12 +3,10 @@ import { type MovedPallet, type PalletMove, PalletsMoved, type StockPallet } fro
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { ForkliftIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
 import { failureOf } from "@/components/customers/customer-meta";
-import type { Column } from "@/components/data-table";
 import { DialogHead, submits } from "@/components/dialog-parts";
 import { FieldBox } from "@/components/field-box";
 import { touchDialog } from "@/components/floor/touch";
@@ -18,6 +16,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { dateTime, formatInteger, formatNumber } from "@/lib/format";
+import { markSoon } from "@/lib/mark-soon";
 import { useScanQueue, useTakesScans } from "@/lib/scans";
 import { scanTarget } from "@/lib/touch-screen";
 import {
@@ -30,6 +29,7 @@ import {
 import { stocktakeKey } from "@/rpc/stocktakes";
 import { FormAlert } from "./form-alert";
 import { nextMove, noMoves, type PalletRun } from "./move-queue";
+import { palletNumber } from "./pallet-columns";
 import { mutationErrorMessage } from "./rpc-errors";
 
 /** The pallet a row's Move button opens the dialog with. */
@@ -39,13 +39,6 @@ export interface MovePalletTarget {
   readonly quantity: number;
   readonly locationCode: string;
 }
-
-/** The pallet number typed or scanned off a load tag ("274", "#274", "P274"); null when it is not one yet. */
-export const palletNumber = (text: string): number | null => {
-  const match = /^P?\s*#?\s*(\d{1,9})$/i.exec(text.trim());
-  const id = match ? Number(match[1]) : 0;
-  return id > 0 ? id : null;
-};
 
 /** Pallet numbers in words: "#12", "#12 and #14", "#12, #14 and 3 more". */
 const palletsNamed = (ids: ReadonlyArray<number>) => {
@@ -138,6 +131,7 @@ export function MovePalletDialog({
   open,
   onOpenChange,
   pallets: chosen = null,
+  startWith = null,
   touch = false,
   onMoved,
 }: {
@@ -145,6 +139,8 @@ export function MovePalletDialog({
   readonly onOpenChange: (open: boolean) => void;
   /** Left out, the dialog asks for a pallet's number, and for the next once it is moved. */
   readonly pallets?: ReadonlyArray<MovePalletTarget> | null;
+  /** The pallet whose tag was scanned to open it: asked about first, with no `pallets`. */
+  readonly startWith?: number | null | undefined;
   /** On the forklift's own screen: sized for gloves. */
   readonly touch?: boolean;
   readonly onMoved?: () => void;
@@ -154,7 +150,7 @@ export function MovePalletDialog({
       <DialogContent className={touch ? touchDialog : "sm:max-w-[480px]"}>
         {open &&
           (chosen === null ? (
-            <MoveByNumber />
+            <MoveByNumber startWith={startWith} />
           ) : (
             <MoveChosen
               pallets={chosen}
@@ -238,7 +234,7 @@ function MoveChosen({
  * One pallet after another, by number: a truckload put away without closing the dialog, or touching
  * it. A tag scanned is a pallet and a location's label its place, whichever box has the cursor.
  */
-function MoveByNumber() {
+function MoveByNumber({ startWith }: { readonly startWith: number | null }) {
   const move = useMovePallets();
   const look = useAtomSet(fetchPalletAtom, { mode: "promiseExit" });
   const locations = useLocations();
@@ -255,8 +251,11 @@ function MoveByNumber() {
     setText(String(palletId));
     box.current?.focus();
     // Once it is drawn: the next one is typed over it.
-    requestAnimationFrame(() => box.current?.select());
+    if (box.current) markSoon(box.current, requestAnimationFrame);
   };
+  // The tag scanned to open the window, as if it was scanned in it.
+  const askFirst = useEffectEvent(() => startWith !== null && ask(startWith));
+  useEffect(() => void askFirst(), []);
   const putAt = (to: string) => {
     step({ tag: "place", to, seen: seen.current });
     setText((now) => (palletNumber(now) === open ? "" : now));
@@ -562,23 +561,3 @@ function WhereTo({
     </FieldBox>
   );
 }
-
-/** Move, on an open pallet's row; board is kept by the sheet, with no location. */
-export const palletMoveColumn = (
-  onMove: (pallet: MovePalletTarget) => void,
-): Column<StockPallet> => ({
-  header: "",
-  keep: true,
-  cell: (p) =>
-    p.partKind !== "board" && p.quantity > 0 && p.closedAt === null ? (
-      <Button
-        size="sm"
-        variant="ghost"
-        aria-label={`Move pallet ${p.id}`}
-        onClick={() => onMove(p)}
-      >
-        <ForkliftIcon />
-        Move
-      </Button>
-    ) : null,
-});

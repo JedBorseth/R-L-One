@@ -16,7 +16,7 @@ import { RecordFiles } from "@/components/app/record-files";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { CommentThread } from "@/components/comments/comment-thread";
 import { MoveButtons } from "@/components/design-requests/move";
-import { DesignRequestDialog } from "@/components/design-requests/request-dialog";
+
 import { RequestPictures } from "@/components/design-requests/request-files";
 import { DesignDue, RushBadge } from "@/components/design-requests/request-list";
 import { DetailList } from "@/components/detail-list";
@@ -28,10 +28,15 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime, text } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { attachmentsKey, attachmentsQuery, copyAttachmentsMutation } from "@/rpc/attachments";
 import { designRequestAtom } from "@/rpc/design-requests";
+
+const DesignRequestDialog = openedLater(() =>
+  import("@/components/design-requests/request-dialog").then((m) => m.DesignRequestDialog),
+);
 
 export const Route = createFileRoute("/_staff/design-requests/$requestNo")({
   validateSearch: searchParams(recordTab),

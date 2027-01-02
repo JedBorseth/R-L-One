@@ -69,6 +69,28 @@ export const parseSearch = (text: string): ParsedSearch => {
 /** Enough to look records up by: two characters, or a single digit. */
 export const isSearchable = (query: string) => query.length >= 2 || /^\d$/.test(query);
 
+/** A number without the letters it is written with: "RT-105" is trip 105. */
+const bare = (number: string) => number.replace(/^[a-z]{1,2}-?(?=\d)/, "");
+
+/**
+ * The record an Enter pressed before the results came was meant for: the one whose number is exactly
+ * what was typed, else the only one found. None when several could be meant, or for a name: what it
+ * finds has to be read first.
+ */
+export const meantBy = <Hit extends { readonly number: string | null }>(
+  query: string,
+  hits: ReadonlyArray<Hit>,
+): Hit | undefined => {
+  const wanted = query.trim().toLowerCase();
+  if (!/\d/.test(wanted)) return undefined;
+  const numbered = (read: (number: string) => string) =>
+    hits.filter((hit) => hit.number !== null && read(hit.number.toLowerCase()) === wanted);
+  const exact = numbered((number) => number);
+  const found = exact.length > 0 ? exact : numbered(bare);
+  if (found.length > 0) return found.length === 1 ? found[0] : undefined;
+  return hits.length === 1 ? hits[0] : undefined;
+};
+
 const wordsOf = (text: string): ReadonlyArray<string> =>
   text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 

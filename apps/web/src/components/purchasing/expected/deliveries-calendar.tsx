@@ -14,11 +14,13 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { addDays, date, formatLongDate, formatNumber } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { useToday } from "@/lib/today";
 import { deliveryUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
-import { EtaDialog } from "./dialogs";
 import { mondayOf, PART_LABELS, totals, weekdayOf, whatText } from "./model";
+
+const EtaDialog = openedLater(() => import("./dialogs").then((m) => m.EtaDialog));
 
 export type CalendarView = "week" | "month";
 

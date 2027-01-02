@@ -8,16 +8,15 @@ import { customRates } from "./custom.ts";
 import { partitionRates } from "./partition/rates.ts";
 
 /**
- * What a die cutter costs an hour and where that figure is entered (docs/quoting.md, "One die
- * cutter, one rate"). Boxes, partitions and Custom quotes each have a rate row of their own for
- * the same machine, so the three can differ until every row names the RL One machine and Setup ›
- * Machines has its rate. The costing says which rate it used, and what the others are.
+ * Boxes, partitions and Custom quotes each have a rate row for the same die cutter, so they can
+ * differ until every row names the RL One machine and Setup › Machines has its rate
+ * (docs/quoting.md, "One die cutter, one rate"). The costing says which rate it used, and what the
+ * others are.
  */
 
-/** The quote types that have a die cutter rate of their own, as staff know them. */
-export type CutterRateTable = "Boxes" | "Partitions" | "Custom";
+type CutterRateTable = "Boxes" | "Partitions" | "Custom";
 
-export interface CutterRate {
+interface CutterRate {
   readonly table: CutterRateTable;
   /** $ an hour as the quote type prices it, whatever it adds in it. */
   readonly hourly: number;
@@ -37,49 +36,41 @@ const CUSTOM_CENTRE: Readonly<Partial<Record<DieCutter, string>>> = {
 
 const dollars = (v: number) => `$${v.toFixed(2)}`;
 
-/** Each table's rate for a die cutter; a table with no rate for it is left out. */
+/** A table with no rate for it is left out. */
 export const cutterRates = (cutter: DieCutter, ctx: QuotingContext): ReadonlyArray<CutterRate> => {
   const benefits = benefitsTotal(ctx.settings);
-  const from = (
-    table: CutterRateTable,
-    code: string | null | undefined,
-    wages: number,
-    burdened: boolean,
-  ) => {
+  /** `wages`: what the table adds benefits to; null when it adds none. */
+  const from = (table: CutterRateTable, code: string | null | undefined, wages: number | null) => {
     const named = code?.trim().toUpperCase();
     const machine = named ? ctx.machines?.find((m) => m.code.toUpperCase() === named) : undefined;
     if (machine && machineFigures(machine) !== null) return `Setup › Machines (${machine.code})`;
-    return burdened && benefits > 0
+    return wages !== null && benefits > 0
       ? `Quoting rates › ${table}, ${dollars(wages)} plus ${(benefits * 100).toFixed(2)}% benefits`
       : `Quoting rates › ${table}`;
   };
+  const rates: Array<CutterRate> = [];
   const box = boxesRates(ctx.savedRates(BOXES_RATES_KEY)).machines.find((m) => m.key === cutter);
+  if (box)
+    rates.push({
+      table: "Boxes",
+      hourly: machineCalc(box, ctx.settings).hourly,
+      from: from("Boxes", box.machineCode, box.noBen ? null : num(box.wages)),
+    });
   const part = cutter === "jumbo" ? undefined : partitionRates(ctx).machines[cutter];
+  if (part)
+    rates.push({
+      table: "Partitions",
+      hourly: num(part.wages) * (1 + (part.noBen ? 0 : benefits)) + num(part.machine),
+      from: from("Partitions", part.machineCode, part.noBen ? null : num(part.wages)),
+    });
   const centre = customRates(ctx).workcenters.find((w) => w.key === CUSTOM_CENTRE[cutter]);
-  const rates: ReadonlyArray<CutterRate | null> = [
-    box
-      ? {
-          table: "Boxes",
-          hourly: machineCalc(box, ctx.settings).hourly,
-          from: from("Boxes", box.machineCode, num(box.wages), !box.noBen),
-        }
-      : null,
-    part
-      ? {
-          table: "Partitions",
-          hourly: num(part.wages) * (1 + (part.noBen ? 0 : benefits)) + num(part.machine),
-          from: from("Partitions", part.machineCode, num(part.wages), !part.noBen),
-        }
-      : null,
-    centre
-      ? {
-          table: "Custom",
-          hourly: centre.ratePerHr,
-          from: from("Custom", centre.machineCode, centre.ratePerHr, false),
-        }
-      : null,
-  ];
-  return rates.filter((r): r is CutterRate => r !== null && r.hourly > 0);
+  if (centre)
+    rates.push({
+      table: "Custom",
+      hourly: centre.ratePerHr,
+      from: from("Custom", centre.machineCode, null),
+    });
+  return rates.filter((r) => r.hourly > 0);
 };
 
 /** "$150.00 on Partitions quotes and $100.00 on Custom ones", those that differ from `than`. */
@@ -88,7 +79,7 @@ const others = (rates: ReadonlyArray<CutterRate>, than: number) => {
   return differ.map((r) => `${dollars(r.hourly)} on ${r.table} quotes`).join(" and ");
 };
 
-/** A die cutter whose rate is not the same on every quote type, in words; null when it is. */
+/** In words; null when every quote type has the same rate. */
 export const cutterRatesDiffer = (cutter: DieCutter, ctx: QuotingContext): string | null => {
   const rates = cutterRates(cutter, ctx);
   const [first] = rates;
@@ -99,7 +90,6 @@ export const cutterRatesDiffer = (cutter: DieCutter, ctx: QuotingContext): strin
         .join(", ")}.`;
 };
 
-/** `engine` with the hourly rate of each die cutter it runs, and where it comes from, in its costing. */
 export const withCutterRate = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
   table: CutterRateTable,

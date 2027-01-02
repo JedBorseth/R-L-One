@@ -1,15 +1,12 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { Quote } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { SendIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
 import { QuotePriceCautions } from "./price-cautions";
@@ -23,31 +20,8 @@ import {
   useSentHow,
 } from "./sent-how";
 
-/** The drafts on a customer's copy that can be marked sent, for staff who may. */
-export const useDraftsToMark = (quotes: ReadonlyArray<Quote>): ReadonlyArray<Quote> => {
-  const canMark = useAccess().canCall("sendQuote");
-  return canMark ? quotes.filter((q) => q.status === "draft" && !q.needsApproval) : [];
-};
-
 const named = (quotes: ReadonlyArray<Quote>) =>
   quotes.length === 1 ? `quote ${quotes[0]?.reference}` : `${quotes.length} quotes`;
-
-/** The button that opens the dialog. */
-export function MarkSentButton({
-  drafts,
-  onClick,
-}: {
-  readonly drafts: ReadonlyArray<Quote>;
-  readonly onClick: () => void;
-}) {
-  if (drafts.length === 0) return null;
-  return (
-    <Button variant="outline" onClick={onClick}>
-      <SendIcon />
-      {drafts.length === 1 ? "Mark sent" : `Mark ${drafts.length} sent`}
-    </Button>
-  );
-}
 
 /**
  * Marks the drafts on a customer's copy sent: how they went, who to and a note, once for all of

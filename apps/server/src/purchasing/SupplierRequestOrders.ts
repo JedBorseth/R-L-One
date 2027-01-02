@@ -2,7 +2,6 @@ import {
   answeredLine,
   boardLineValue,
   boardPerMsf,
-  type IsoDate,
   itemNumber,
   type NewPurchaseOrderLine,
   type RequestOrderType,
@@ -10,6 +9,7 @@ import {
   SupplierRequestChoice,
   type SupplierRequestItem,
   SupplierRequestOrder,
+  type SupplierRequestRpcs,
   sheetFt2Of,
   unitCount,
   unitPer,
@@ -21,8 +21,9 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { BoardList } from "../quoting/BoardList.ts";
 import { actorId } from "../shared/Actor.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { invalid, invalidState } from "../shared/refusals.ts";
-import { rowsOf } from "../shared/rows.ts";
+import { atomic, rowsOf } from "../shared/rows.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 import { SupplierPartPrices } from "./SupplierPartPrices.ts";
@@ -38,7 +39,6 @@ const readSheets = rowsOf({ id: Schema.Int });
 const readGrades = rowsOf({ grade: Schema.String, fluteCode: Schema.NullOr(Schema.String) });
 const readUnits = rowsOf({ price: Schema.Number, unitCode: Schema.String });
 
-/** A price on a reply, and what it buys. */
 interface Answer {
   readonly item: SupplierRequestItem;
   readonly line: SupplierRequestBreak;
@@ -52,10 +52,7 @@ interface Bought {
   readonly problem: string | null;
 }
 
-/**
- * Buying at the prices a supplier gave (domain SupplierRequest.ts): what each one would order,
- * raising the purchase order, and keeping them as the supplier's price for the next one.
- */
+/** Buying at the prices a supplier gave (domain SupplierRequest.ts). */
 export class SupplierRequestOrders extends Context.Service<SupplierRequestOrders>()(
   "rl-one/purchasing/SupplierRequestOrders",
   {
@@ -108,23 +105,19 @@ export class SupplierRequestOrders extends Context.Service<SupplierRequestOrders
         } satisfies Bought;
       });
 
-      /** The order line an answer makes, at the quantity asked for or another. */
       const lineOf = ({ item, line, price }: Answer, orderType: RequestOrderType, qty?: number) => {
         const answer = { ...line, price };
         if (item.board !== null) {
           const perMsf = boardPerMsf(answer, item.board);
-          return perMsf === null
-            ? null
-            : {
-                quantity: Math.ceil(qty ?? line.quantity),
-                unitCode: "EAC",
-                price: perMsf,
-                value: boardLineValue(
-                  Math.ceil(qty ?? line.quantity),
-                  sheetFt2Of(item.board.width16ths, item.board.length16ths),
-                  perMsf,
-                ),
-              };
+          if (perMsf === null) return null;
+          const quantity = Math.ceil(qty ?? line.quantity);
+          const ft2 = sheetFt2Of(item.board.width16ths, item.board.length16ths);
+          return {
+            quantity,
+            unitCode: "EAC",
+            price: perMsf,
+            value: boardLineValue(quantity, ft2, perMsf),
+          };
         }
         // A price for the lot is for the quantity it was given at, whatever is ordered.
         const priced = answeredLine(answer, orderType === "stocked_product");
@@ -246,7 +239,6 @@ export class SupplierRequestOrders extends Context.Service<SupplierRequestOrders
         return out;
       });
 
-      /** The answers picked, one an item, of a request whose prices can still be used. */
       const picked = Effect.fn("SupplierRequestOrders.picked")(function* (
         requestNo: number,
         seqs: ReadonlyArray<number>,
@@ -262,9 +254,7 @@ export class SupplierRequestOrders extends Context.Service<SupplierRequestOrders
             `Request ${requestNo} is cancelled`,
           );
         }
-        if (seqs.length === 0) {
-          return yield* invalid("Pick at least one price");
-        }
+        if (seqs.length === 0) return yield* invalid("Pick at least one price");
         const chosen: Array<Answer> = [];
         for (const seq of seqs) {
           const answer = answers.find((a) => a.line.seq === seq);
@@ -291,19 +281,18 @@ export class SupplierRequestOrders extends Context.Service<SupplierRequestOrders
         return kept;
       });
 
-      const keep = Effect.fn("SupplierRequestOrders.keep")(
-        function* (requestNo: number, seqs: ReadonlyArray<number>) {
-          const { request, chosen } = yield* picked(requestNo, seqs);
-          if ((yield* keepAll(request, chosen)) === 0) {
-            return yield* invalid(
-              "No price is kept for these: only board and bought-in items have a price on file",
-            );
-          }
-          return yield* choices(requestNo);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+      const keep = Effect.fn("SupplierRequestOrders.keep")(function* (
+        requestNo: number,
+        seqs: ReadonlyArray<number>,
+      ) {
+        const { request, chosen } = yield* picked(requestNo, seqs);
+        if ((yield* keepAll(request, chosen)) === 0) {
+          return yield* invalid(
+            "No price is kept for these: only board and bought-in items have a price on file",
+          );
+        }
+        return yield* choices(requestNo);
+      }, atomic(sql));
 
       /** The board part of the grade and size, added as a stock sheet when there is none. */
       const boardPart = Effect.fn("SupplierRequestOrders.boardPart")(function* (
@@ -336,72 +325,61 @@ export class SupplierRequestOrders extends Context.Service<SupplierRequestOrders
         return made.id;
       });
 
-      const raise = Effect.fn("SupplierRequestOrders.raise")(
-        function* (input: {
-          readonly requestNo: number;
-          readonly lines: ReadonlyArray<{ readonly seq: number; readonly quantity?: number }>;
-          readonly dueOn?: IsoDate;
-          readonly keepPrices?: boolean;
-        }) {
-          const { request, chosen } = yield* picked(
-            input.requestNo,
-            input.lines.map((l) => l.seq),
-          );
-          const kinds = new Set<RequestOrderType>();
-          const lines: Array<NewPurchaseOrderLine> = [];
-          const pricesKept = input.keepPrices ? yield* keepAll(request, chosen) : 0;
-          for (const [i, answer] of chosen.entries()) {
-            const bought = yield* boughtAs(answer.item);
-            if (bought.problem !== null) {
-              return yield* invalid(bought.problem);
-            }
-            const line = lineOf(answer, bought.orderType, input.lines[i]!.quantity);
-            if (line === null) {
-              return yield* invalid(unusable(answer.line));
-            }
-            kinds.add(bought.orderType);
-            const { board } = answer.item;
-            const partId = board === null ? bought.partId : yield* boardPart(board);
-            // A supplier is only bought board from in the grades it is known to sell.
-            if (board !== null) {
-              yield* sql`
+      const raise = Effect.fn("SupplierRequestOrders.raise")(function* (
+        input: Payloads<typeof SupplierRequestRpcs>["raiseSupplierRequestOrder"],
+      ) {
+        const { request, chosen } = yield* picked(
+          input.requestNo,
+          input.lines.map((l) => l.seq),
+        );
+        const kinds = new Set<RequestOrderType>();
+        const lines: Array<NewPurchaseOrderLine> = [];
+        const pricesKept = input.keepPrices ? yield* keepAll(request, chosen) : 0;
+        for (const [i, answer] of chosen.entries()) {
+          const bought = yield* boughtAs(answer.item);
+          if (bought.problem !== null) return yield* invalid(bought.problem);
+          const line = lineOf(answer, bought.orderType, input.lines[i]!.quantity);
+          if (line === null) return yield* invalid(unusable(answer.line));
+          kinds.add(bought.orderType);
+          const { board } = answer.item;
+          const partId = board === null ? bought.partId : yield* boardPart(board);
+          // A supplier is only bought board from in the grades it is known to sell.
+          if (board !== null) {
+            yield* sql`
                 INSERT INTO supplier_materials (material_id, supplier_code, currency_code)
                 SELECT ${board.materialId}, code, currency_code FROM suppliers
                 WHERE code = ${request.supplierCode}
                 ON CONFLICT (material_id, supplier_code) DO UPDATE SET active = true
-              `.pipe(Effect.orDie);
-            }
-            lines.push({
-              ...(partId === null ? { description: answer.item.description } : { partId }),
-              quantity: line.quantity,
-              ...(board === null ? { unitCode: line.unitCode } : {}),
-              price: line.price,
-              ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),
-            } as NewPurchaseOrderLine);
+              `;
           }
-          const [type, other] = [...kinds];
-          if (type === undefined || other !== undefined) {
-            return yield* invalid(
-              "Board, bought-in items and other things go on separate purchase orders: pick one kind at a time",
-            );
-          }
-          const order = yield* purchasing
-            .createPurchaseOrder({
-              type,
-              supplierCode: request.supplierCode,
-              notes: `Your quote on our request ${request.requestNo}`,
-              lines,
-            })
-            .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
-          yield* sql`
+          lines.push({
+            ...(partId === null ? { description: answer.item.description } : { partId }),
+            quantity: line.quantity,
+            ...(board === null ? { unitCode: line.unitCode } : {}),
+            price: line.price,
+            ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),
+          } as NewPurchaseOrderLine);
+        }
+        const [type, other] = [...kinds];
+        if (type === undefined || other !== undefined) {
+          return yield* invalid(
+            "Board, bought-in items and other things go on separate purchase orders: pick one kind at a time",
+          );
+        }
+        const order = yield* purchasing
+          .createPurchaseOrder({
+            type,
+            supplierCode: request.supplierCode,
+            notes: `Your quote on our request ${request.requestNo}`,
+            lines,
+          })
+          .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
+        yield* sql`
             UPDATE purchase_orders SET supplier_request_no = ${request.requestNo}
             WHERE po_no = ${order.poNo}
-          `.pipe(Effect.orDie);
-          return new SupplierRequestOrder({ poNo: order.poNo, pricesKept });
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `;
+        return new SupplierRequestOrder({ poNo: order.poNo, pricesKept });
+      }, atomic(sql));
 
       return { choices, keep, raise };
     }),

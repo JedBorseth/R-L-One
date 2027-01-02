@@ -90,7 +90,7 @@ import { IS_LOT_UNIT, KEPT_QTY, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { ADDRESS_COUNTRY, LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import { orderInstructionsSql, ordersOnBol } from "../shared/orderInstructions.ts";
-import { keysetPage, type SortKey } from "../shared/Paging.ts";
+import { keysetPage, type SortKey, wordKeys } from "../shared/Paging.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
@@ -263,7 +263,7 @@ const despatchSortKeys: Record<
     { sql: "d.despatch_date", type: "date", value: (d) => d.despatchDate },
     despatchNoKey,
   ],
-  customer: [{ sql: "c.name", type: "text", value: (d) => d.customerName }, despatchNoKey],
+  customer: [...wordKeys<DespatchSummary>("c.name", (d) => d.customerName), despatchNoKey],
 };
 
 /**

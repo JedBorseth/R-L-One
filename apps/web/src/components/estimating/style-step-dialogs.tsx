@@ -15,15 +15,8 @@ import { describeExit } from "@/lib/errors";
 import { cloneStyleAtom, estimatingKey, flutesAtom, setStyleRouteAtom } from "@/rpc/estimating";
 import { costCentreCodesAtom } from "@/rpc/setup";
 import { fluteOptions, NONE } from "./dialog-parts";
+import { JOINS } from "./style-labels";
 import { styleStepInput } from "./style-route-editor";
-
-const JOINS: ReadonlyArray<{ value: RouteJoinCondition; label: string }> = [
-  { value: "any", label: "Any" },
-  { value: "glued", label: "Glued job" },
-  { value: "stitched", label: "Stitched job" },
-  { value: "joined", label: "Joined job" },
-  { value: "unjoined", label: "Unjoined job" },
-];
 
 const PRINTS = [
   { value: NONE, label: "Any" },
@@ -36,24 +29,6 @@ const YES_NO_ANY: ReadonlyArray<{ value: RouteCondition; label: string }> = [
   { value: "yes", label: "Yes" },
   { value: "no", label: "No" },
 ];
-
-/** The conditions of a style step in words, "" when it is always copied. */
-export const conditionsText = (op: StyleRouteOp): string => {
-  const parts: Array<string> = [];
-  if (op.joinCondition !== "any")
-    parts.push(JOINS.find((j) => j.value === op.joinCondition)!.label);
-  if (op.printColours !== null)
-    parts.push(op.printColours === 0 ? "Plain" : `${op.printColours} colour`);
-  if (op.handHoles) parts.push("Hand holes");
-  if (op.componentNo !== null) parts.push(`Component ${op.componentNo}`);
-  const yn = (label: string, c: RouteCondition) => {
-    if (c !== "any") parts.push(`${label} ${c}`);
-  };
-  yn("Stock board", op.stockBoard);
-  yn("Die cut", op.dieCut);
-  yn("Case maker", op.caseMaker);
-  return parts.join(" · ");
-};
 
 const ConditionsForm = Schema.Struct({
   costCentreCode: Schema.String,

@@ -3,10 +3,11 @@ import { PackagePlusIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Refusal } from "@/components/refusal";
-import { NewSpecDialog } from "@/components/specs/new-spec-dialog";
+
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatMoneyIn } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { BlankLineRow } from "./blank-line";
 import { ChargesEditor } from "./charges-editor";
@@ -15,6 +16,10 @@ import { quantityOnOthers } from "./line-draft";
 import { type WaitingItem, WaitingItems } from "./new-items";
 import type { EntryLines } from "./use-entry-lines";
 import { WaitingLineRow } from "./waiting-line";
+
+const NewSpecDialog = openedLater(() =>
+  import("@/components/specs/new-spec-dialog").then((m) => m.NewSpecDialog),
+);
 
 /**
  * The lines, charges, totals and save button a new order and lines added to a saved one share.

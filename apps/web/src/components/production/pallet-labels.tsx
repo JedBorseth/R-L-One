@@ -18,6 +18,8 @@ import {
   type LabelOptions,
   MAX_AHEAD_LABELS,
   MAX_COPIES,
+  MAX_ON_PALLET,
+  wholeUpTo,
 } from "@/components/production/pallet-label-run";
 import { makePalletLabelsPdf } from "@/components/production/production-pdf";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -27,23 +29,51 @@ import { formatInteger } from "@/lib/format";
 import { companySettingsAtom } from "@/rpc/invoices";
 import { jobSheetQuery } from "@/rpc/production";
 
-/** A whole number from 1 to `max` typed in a box; null for anything else. */
-const wholeOrNull = (text: string, max: number) => {
-  const n = Number(text.trim());
-  return Number.isInteger(n) && n >= 1 && n <= max ? n : null;
-};
+function Tick({
+  checked,
+  onChange,
+  children,
+}: {
+  readonly checked: boolean;
+  readonly onChange: (on: boolean) => void;
+  readonly children: string;
+}) {
+  return (
+    <Label className="text-sm font-normal">
+      <Checkbox checked={checked} onCheckedChange={(v) => onChange(v === true)} />
+      {children}
+    </Label>
+  );
+}
 
-/** The most boxes one pallet label counts. */
-const MAX_ON_PALLET = 10_000_000;
+function AheadBox({
+  label,
+  invalid,
+  onType,
+  ...input
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly invalid: boolean;
+  readonly onType: (text: string) => void;
+  readonly max?: number;
+  readonly className: string;
+}) {
+  return (
+    <Label className="grid gap-1.5 text-sm font-normal">
+      {label}
+      <Input
+        type="number"
+        min={1}
+        aria-invalid={invalid || undefined}
+        onChange={(e) => onType(e.target.value)}
+        {...input}
+      />
+    </Label>
+  );
+}
 
-const wholeNumber = (text: string, min: number, max: number) =>
-  Math.min(max, Math.max(min, Math.trunc(Number(text)) || min));
-
-/**
- * The pallet label page for one job: label the pallets it booked to stock (those with stock
- * on them, by default all of them, or the ones a booking made), or print labels ahead of
- * production; how many copies of each, which address; then one label a letter page.
- */
+/** The pallet label page: for the pallets a job booked to stock, or ahead of production. */
 export function PalletLabelsPrint({
   woNo,
   options,
@@ -53,9 +83,7 @@ export function PalletLabelsPrint({
 }: {
   readonly woNo: number;
   readonly options: LabelOptions;
-  /** Label only these pallets (a booking's); null for every pallet with stock on it. */
   readonly palletIds: ReadonlyArray<number> | null;
-  /** Opened from a machine's tablet: goes back to the machine. */
   readonly floor?: boolean;
   readonly onOptionsChange: (options: LabelOptions) => void;
 }) {
@@ -63,18 +91,15 @@ export function PalletLabelsPrint({
   const companyResult = useAtomValue(companySettingsAtom);
   const back = floor ? <BackToFloor /> : <BackToJob woNo={woNo} />;
   const title = `Pallet labels for job ${woNo}`;
-  if (AsyncResult.isFailure(result)) {
-    return (
-      <PrintShell title={title} back={back}>
-        <PrintNotice title="Can't print" reasons={[`Job ${woNo} was not found.`]} />
-      </PrintShell>
-    );
-  }
   // RL Packaging's address prints on a label: the labels wait for it (a failed load prints none).
   if (!AsyncResult.isSuccess(result) || AsyncResult.isInitial(companyResult)) {
     return (
       <PrintShell title={title} back={back}>
-        <DocumentSkeleton />
+        {AsyncResult.isFailure(result) ? (
+          <PrintNotice title="Can't print" reasons={[`Job ${woNo} was not found.`]} />
+        ) : (
+          <DocumentSkeleton />
+        )}
       </PrintShell>
     );
   }
@@ -147,29 +172,26 @@ function LoadedLabels({
     perPallet: String(defaults.perPallet),
     last: String(defaults.last),
   };
-  const aheadCount = wholeOrNull(run.count, MAX_AHEAD_LABELS);
-  const aheadQty = wholeOrNull(run.perPallet, MAX_ON_PALLET);
-  const aheadLast = run.last.trim() === "" ? aheadQty : wholeOrNull(run.last, MAX_ON_PALLET);
+  const aheadCount = wholeUpTo(MAX_AHEAD_LABELS, run.count);
+  const aheadQty = wholeUpTo(MAX_ON_PALLET, run.perPallet);
+  const aheadLast = run.last.trim() === "" ? aheadQty : wholeUpTo(MAX_ON_PALLET, run.last);
   const aheadProblem =
     aheadCount === null
       ? `Labels: a whole number from 1 to ${MAX_AHEAD_LABELS}. Print more in another run.`
       : aheadQty === null
         ? "Pallet quantity: a whole number above 0."
-        : aheadLast === null
-          ? "Last pallet: a whole number above 0, or blank for a full one."
-          : null;
+        : "Last pallet: a whole number above 0, or blank for a full one.";
   const aheadRun =
-    options.ahead && aheadCount !== null && aheadQty !== null && aheadLast !== null
+    aheadCount !== null && aheadQty !== null && aheadLast !== null
       ? aheadPallets(sheet.partNo, aheadCount, aheadQty, aheadLast)
-      : [];
+      : null;
 
-  const all = options.ahead ? aheadRun : sheet.pallets;
-  const chosen = options.ahead ? aheadRun : onHand.filter((p) => !skipped.has(p.palletId));
+  const all = options.ahead ? (aheadRun ?? []) : sheet.pallets;
+  const chosen = options.ahead ? all : onHand.filter((p) => !skipped.has(p.palletId));
   const printable = options.ahead || onHand.length > 0;
   const set = (patch: Partial<LabelOptions>) => onOptionsChange({ ...options, ...patch });
   const supplier = sheet.supplierOrders.find((o) => o.poNo === options.supplierPo) ?? null;
 
-  // What the labels print, as a key: the PDF is made again only when it changes.
   const labelRun = { pallets: chosen, all, copies };
   const labelOptions = {
     blind: options.blind,
@@ -194,19 +216,18 @@ function LoadedLabels({
       actions={
         printable && (
           <>
-            <Label className="text-sm font-normal">
-              <Checkbox
-                checked={options.blind}
-                onCheckedChange={(v) =>
-                  set({
-                    blind: v === true,
-                    // RL Packaging's address would give the name away.
-                    ...(v === true && options.address === "company" ? { address: null } : {}),
-                  })
-                }
-              />
+            <Tick
+              checked={options.blind}
+              onChange={(blind) =>
+                set({
+                  blind,
+                  // RL Packaging's address would give the name away.
+                  ...(blind && options.address === "company" ? { address: null } : {}),
+                })
+              }
+            >
               Blind (no RL Packaging)
-            </Label>
+            </Tick>
             <Label className="text-sm font-normal">
               Address
               <Choice
@@ -221,19 +242,18 @@ function LoadedLabels({
                 className="h-8 w-40"
               />
             </Label>
-            <Label className="text-sm font-normal">
-              <Checkbox
-                checked={options.blankAddress}
-                onCheckedChange={(v) =>
-                  set({
-                    blankAddress: v === true,
-                    // The line takes the place of the customer's printed address.
-                    ...(v === true && options.address === "customer" ? { address: null } : {}),
-                  })
-                }
-              />
+            <Tick
+              checked={options.blankAddress}
+              onChange={(blankAddress) =>
+                set({
+                  blankAddress,
+                  // The line takes the place of the customer's printed address.
+                  ...(blankAddress && options.address === "customer" ? { address: null } : {}),
+                })
+              }
+            >
               Blank address
-            </Label>
+            </Tick>
             {sheet.supplierOrders.length > 0 && (
               <Label className="text-sm font-normal">
                 Supplier label
@@ -264,7 +284,10 @@ function LoadedLabels({
                 min={1}
                 max={MAX_COPIES}
                 value={copies}
-                onChange={(e) => setCopies(wholeNumber(e.target.value, 1, MAX_COPIES))}
+                onChange={(e) => {
+                  const typed = Math.trunc(Number(e.target.value)) || 1;
+                  setCopies(Math.min(MAX_COPIES, Math.max(1, typed)));
+                }}
                 className="w-16"
               />
             </Label>
@@ -285,43 +308,31 @@ function LoadedLabels({
       {options.ahead ? (
         <fieldset className="bg-card shadow-card flex flex-wrap items-end gap-4 rounded-xl p-4 print:hidden">
           <legend className="sr-only">Labels ahead of production</legend>
-          <Label className="grid gap-1.5 text-sm font-normal">
-            Labels
-            <Input
-              type="number"
-              min={1}
-              max={MAX_AHEAD_LABELS}
-              value={run.count}
-              aria-invalid={aheadCount === null || undefined}
-              onChange={(e) => setAhead({ ...run, count: e.target.value })}
-              className="w-24 tabular"
-            />
-          </Label>
-          <Label className="grid gap-1.5 text-sm font-normal">
-            Pallet quantity
-            <Input
-              type="number"
-              min={1}
-              value={run.perPallet}
-              aria-invalid={aheadQty === null || undefined}
-              onChange={(e) => setAhead({ ...run, perPallet: e.target.value })}
-              className="w-28 tabular"
-            />
-          </Label>
-          <Label className="grid gap-1.5 text-sm font-normal">
-            Last pallet
-            <Input
-              type="number"
-              min={1}
-              value={run.last}
-              aria-invalid={(aheadQty !== null && aheadLast === null) || undefined}
-              onChange={(e) => setAhead({ ...run, last: e.target.value })}
-              className="w-28 tabular"
-            />
-          </Label>
-          {aheadCount !== null && aheadQty !== null && aheadLast !== null ? (
+          <AheadBox
+            label="Labels"
+            max={MAX_AHEAD_LABELS}
+            value={run.count}
+            invalid={aheadCount === null}
+            onType={(count) => setAhead({ ...run, count })}
+            className="w-24 tabular"
+          />
+          <AheadBox
+            label="Pallet quantity"
+            value={run.perPallet}
+            invalid={aheadQty === null}
+            onType={(perPallet) => setAhead({ ...run, perPallet })}
+            className="w-28 tabular"
+          />
+          <AheadBox
+            label="Last pallet"
+            value={run.last}
+            invalid={aheadQty !== null && aheadLast === null}
+            onType={(last) => setAhead({ ...run, last })}
+            className="w-28 tabular"
+          />
+          {aheadRun ? (
             <span className="text-muted-foreground pb-2 text-sm tabular">
-              {formatInteger((aheadCount - 1) * aheadQty + aheadLast)} of{" "}
+              {formatInteger(aheadRun.reduce((sum, p) => sum + p.quantity, 0))} of{" "}
               {formatInteger(sheet.quantity)} on the job
             </span>
           ) : (

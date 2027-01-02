@@ -379,18 +379,6 @@ export interface SubRow {
   readonly cells: Readonly<Record<string, ReactNode>>;
 }
 
-/** A heading row's headings, less the columns left out to fit the screen. */
-const visibleHeaders = <H extends { readonly column: { readonly id: string } }>(
-  headers: ReadonlyArray<H>,
-  hidden: ReadonlySet<string>,
-) => headers.filter((header) => !hidden.has(header.column.id));
-
-/** A row's cells, less the columns left out to fit the screen. */
-const visibleCells = <TData extends RowData>(
-  row: Row<DataTableFeatures, TData>,
-  hidden: ReadonlySet<string>,
-) => row.getVisibleCells().filter((cell) => !hidden.has(cell.column.id));
-
 /** In compact view every cell is ruled off, like the grids staff used in OrderlineBOX. */
 const cellClass =
   "border-b border-border/70 px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:first:border-l";
@@ -438,7 +426,6 @@ export function DataTable<TData extends RowData>({
   const fit = useFitColumns(table);
   const shownColumns = table.getVisibleLeafColumns();
   const visibleColumns = shownColumns.filter((c) => !fit.hidden.has(c.id));
-  const columnCount = visibleColumns.length;
   // Display columns (a checkbox, row actions) hold no value to link from.
   const linkColumnId = getRowLink
     ? (
@@ -497,7 +484,7 @@ export function DataTable<TData extends RowData>({
         <>
           {inParts && growing.foot}
           {leftOut.length > 0 && !fit.hasMenu && (
-            <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs">
+            <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs print:hidden">
               <span>
                 Left out to fit the screen:{" "}
                 {leftOut.map((c) => c.columnDef.meta?.label ?? c.id).join(", ")}
@@ -514,7 +501,7 @@ export function DataTable<TData extends RowData>({
         <thead>
           {table.getHeaderGroups().map((group) => (
             <tr key={group.id}>
-              {visibleHeaders(group.headers, fit.hidden).map((header) => (
+              {group.headers.map((header) => (
                 <th
                   key={header.id}
                   data-col={header.column.id}
@@ -547,7 +534,7 @@ export function DataTable<TData extends RowData>({
           {rows.length === 0 ? (
             <tr>
               <td
-                colSpan={columnCount}
+                colSpan={shownColumns.length}
                 className={cn(
                   "text-center",
                   compactEmpty
@@ -588,7 +575,7 @@ export function DataTable<TData extends RowData>({
                     rowClass,
                   )}
                 >
-                  {visibleCells(row, fit.hidden).map((cell) => (
+                  {row.getVisibleCells().map((cell) => (
                     <td
                       key={cell.id}
                       data-col={cell.column.id}
@@ -621,10 +608,10 @@ export function DataTable<TData extends RowData>({
                   {main}
                   {lines.map((line) => (
                     <tr key={line.key} data-sub-row="" className="bg-brand-soft/30">
-                      {visibleColumns.map((column) => (
+                      {shownColumns.map((column) => (
                         <td
                           key={column.id}
-                          // Without it, leaving a column out to fit reads as new rows (`fit.ts`).
+                          // Left out to fit with its column (`fit.ts`).
                           data-col={column.id}
                           className={cn(
                             cellClass,

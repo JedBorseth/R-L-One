@@ -37,7 +37,6 @@ import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns, type FacetOption } from "@/components/data-table/features";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
-import { customerCsvColumns, withRepNames } from "@/components/exports/list-columns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
@@ -324,7 +323,7 @@ const makeColumns = (
       id: "nextFollowUp",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Next follow-up" />,
       cell: (info) => <DateOrDash on={info.getValue()} due />,
-      meta: { priority: 1, label: "Next follow-up" },
+      meta: { priority: "phone", label: "Next follow-up" },
     }),
     // Hidden to start with, one tick away under View, and all in the CSV.
     columnHelper.accessor((row) => row.taxCode ?? "", {
@@ -569,7 +568,10 @@ function CustomerTable() {
           <DataTableToolbar table={table} searchPlaceholder="Search code, name, street, city…">
             <ExportCsvButton
               table={table}
-              columns={withRepNames(customerCsvColumns, repNames)}
+              columns={async () => {
+                const m = await import("@/components/exports/list-columns");
+                return m.withRepNames(m.customerCsvColumns, repNames);
+              }}
               filename="customers"
               fetchAll={list.fetchAll}
             />

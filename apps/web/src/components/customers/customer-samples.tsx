@@ -13,11 +13,16 @@ import {
   sampleRequestedColumns,
   sampleStatusColumn,
 } from "@/components/specs/sample-columns";
-import { NewSampleDialog } from "@/components/specs/sample-dialogs";
+
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, qty } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { specSamplesList } from "@/rpc/specs";
+
+const NewSampleDialog = openedLater(() =>
+  import("@/components/specs/sample-dialogs").then((m) => m.NewSampleDialog),
+);
 
 const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
   sampleOfColumn,

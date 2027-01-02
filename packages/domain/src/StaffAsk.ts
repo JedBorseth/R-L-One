@@ -8,8 +8,7 @@ import type { Permission } from "./Permissions.ts";
 
 /**
  * Asking a colleague for the step only their role may do (docs/notifications.md, "Asking for
- * something only another role can do"): the order desk asks for an item to be approved, Production
- * for goods to be received. Nobody's role is widened by it.
+ * something only another role can do"). Nobody's role is widened by it.
  */
 export const STAFF_ASK_KINDS = [
   "approveItem",
@@ -22,15 +21,14 @@ export const StaffAskKind = Schema.Literals(STAFF_ASK_KINDS);
 export type StaffAskKind = typeof StaffAskKind.Type;
 
 export interface StaffAskRules {
-  /** Who is asked: everyone who holds this. They never see the button, only the request. */
+  /** Everyone who holds this is asked. They never see the button, only the request. */
   readonly permission: Permission;
-  /** The record it is about, which the person asking must be able to open. */
+  /** The person asking must be able to open it. */
   readonly record: CommentKind;
-  /** The button. */
   readonly button: string;
   /** "ZZ Donna asked you to …". */
   readonly wants: string;
-  /** Whether it says nothing without a note: which terms to set. */
+  /** It says nothing without a note: which terms to set. */
   readonly noteNeeded?: boolean;
 }
 
@@ -69,20 +67,18 @@ export const STAFF_ASKS: { readonly [Kind in StaffAskKind]: StaffAskRules } = {
   },
 };
 
-/** A request still waiting. It closes itself when the work is done. */
+/** Still waiting. It closes itself when the work is done. */
 export class StaffAsk extends Schema.Class<StaffAsk>("StaffAsk")({
   id: RowId,
   kind: StaffAskKind,
-  /** The record's number or code. */
   recordKey: Schema.String,
-  /** The record, named: "Item 1234 · ZZ Boxes". */
+  /** "Item 1234 · ZZ Boxes". */
   label: Schema.String,
-  /** Its page. */
   path: Schema.String,
   note: Schema.String,
   askedBy: Schema.String,
   askedAt: Schema.Date,
-  /** Who was told, by name. */
+  /** By name. */
   told: Schema.Array(Schema.String),
 }) {}
 
@@ -95,23 +91,22 @@ export type AskStaffInput = typeof AskStaffInput.Type;
 
 export class StaffAskRpcs extends RpcGroup.make(
   /**
-   * Asks everyone who can do it. Asked again while one waits, it answers with that one and tells
-   * nobody twice.
+   * Everyone who can do it. Asked again while one waits, it answers with that one and tells nobody
+   * twice.
    */
   Rpc.make("askStaff", {
     payload: AskStaffInput,
     success: StaffAsk,
     error: Schema.Union([Forbidden, NotFound, InvalidState, ValidationFailed]),
   }),
-  /** The request waiting on a record, if there is one. */
   Rpc.make("getStaffAsk", {
     payload: { kind: StaffAskKind, recordKey: Schema.String },
     success: Schema.NullOr(StaffAsk),
     error: Forbidden,
   }),
-  /** What is asked of the signed-in user, oldest first. */
+  /** Oldest first. */
   Rpc.make("listStaffAsks", { success: Schema.Array(StaffAsk) }),
-  /** Takes a request off the list without the work: by whoever it is asked of, or asked it. */
+  /** Without the work: by whoever it is asked of, or asked it. */
   Rpc.make("closeStaffAsk", {
     payload: { id: RowId },
     error: Schema.Union([Forbidden, NotFound]),

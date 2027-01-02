@@ -27,7 +27,6 @@ export interface SpecFact {
   /** Sizes are in inches here, with the millimetres in `detail`. Empty when unknown. */
   readonly value: string;
   readonly detail?: string | undefined;
-  /** Two columns wide, for a long run of scores. */
   readonly wide?: boolean;
 }
 
@@ -37,18 +36,15 @@ export const printMethodText = (sheet: JobSheet) =>
     : "Printed";
 
 /**
- * The numbers the machines are set to, for the printed job sheet and the shop-floor tablet;
- * which ones depends on the docket. The job sheet prints the die and plate in bands of their
- * own (`tooling: false`), which a labour docket has no room for; the tablet lists them here.
- *
- * Whatever the docket, what the item says is done to the product is listed (`doneFacts`): a layout
- * that leaves one out sends the job out without it.
+ * The numbers the machines are set to, for the printed job sheet and the shop-floor tablet. The job
+ * sheet prints the die and plate in bands of their own (`tooling: false`), which a labour docket
+ * has no room for. Every docket lists what is done to the product: one that left it out would
+ * send the job out without it.
  */
 export const specFacts = (
   sheet: JobSheet,
   docket: DocketType = sheet.docketType,
   options: {
-    /** List the die and print. */
     readonly tooling?: boolean;
     /** A laminated job whose spec has its inner sleeve. */
     readonly hasInner?: boolean;
@@ -57,110 +53,100 @@ export const specFacts = (
   const { tooling = true, hasInner = false } = options;
   const shape = productShape(sheet, docket);
   const labour = docket === "labour";
-  // A partition with no piece list: its size and blank as the item has them, and nothing worked
-  // out from them, since they may be the old system's stand-ins.
+  const size = [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
+  const blank = [sheet.blankWidth16ths, sheet.blankLength16ths];
+  const blankKnown = blank.every((d) => d > 0);
+  const done = doneFacts(sheet, tooling || labour);
+  // A partition with no piece list: nothing is worked out from its size and blank, which may be
+  // the old system's stand-ins.
   if (sheet.gaps.includes("pieces")) {
-    const size = [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
-    const onItem = [sheet.blankWidth16ths, sheet.blankLength16ths];
+    const sizeLabel = "Size on the item (L × W × H)";
     return [
-      {
-        key: "size",
-        label: "Size on the item (L × W × H)",
-        value: size.some((d) => d > 0) ? sizeInches(size) : "None",
-        detail: size.some((d) => d > 0) ? sizeMm(size) : undefined,
-      },
+      size.some((d) => d > 0)
+        ? sized("size", sizeLabel, size)
+        : { key: "size", label: sizeLabel, value: "None" },
       { key: "cells", label: "Cells and slots", value: "Not on file" },
       {
         key: "pieces",
         label: "Pieces and sheets",
         value: "Not on file: the office adds them on the item's page",
-        detail: onItem.every((d) => d > 0)
-          ? `The ${sizeInches(onItem)} blank on the item is not a whole partition`
+        detail: blankKnown
+          ? `The ${sizeInches(blank)} blank on the item is not a whole partition`
           : undefined,
         wide: true,
       },
-      ...doneFacts(sheet, tooling || labour),
+      ...done,
     ];
   }
   const pieces = shape === "partition" ? partitionPieces(sheet) : null;
   if (pieces) {
-    const inside = [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
+    const { cellsAlong, cellsAcross } = pieces;
     return [
       {
         key: "size",
         label: "Inside size (L × W × H)",
-        value: sizeInches(inside),
+        value: sizeInches(size),
         detail: insideMm(sheet, pieces),
       },
       {
         key: "cells",
         label: "Cells",
-        value: `${pieces.cellsAlong} × ${pieces.cellsAcross} = ${pieces.cellsAlong * pieces.cellsAcross}`,
+        value: `${cellsAlong} × ${cellsAcross} = ${cellsAlong * cellsAcross}`,
       },
-      ...pieceFacts(pieces.long, pieces.cellsAlong),
-      ...pieceFacts(pieces.short, pieces.cellsAcross),
-      ...doneFacts(sheet, tooling || labour),
+      ...pieceFacts(pieces.long, cellsAlong),
+      ...pieceFacts(pieces.short, cellsAcross),
+      ...done,
     ];
   }
+  const boxy = shape === "box" || shape === "tray";
   // A pad or strip with no product size on the spec is its blank, as its drawing shows.
-  const dims =
-    shape === "flat" || shape === "partition"
-      ? [sheet.length16ths || sheet.blankLength16ths, sheet.width16ths || sheet.blankWidth16ths]
-      : [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
-  const blank = [sheet.blankWidth16ths, sheet.blankLength16ths];
-  const blankKnown = blank.every((d) => d > 0);
+  const dims = boxy
+    ? size
+    : [sheet.length16ths || sheet.blankLength16ths, sheet.width16ths || sheet.blankWidth16ths];
   const numberUp = sheet.numberOutDeckle * sheet.numberOutChop;
-  const split = sheetSplit(sheet);
-  const slotted = shape === "box" && !sheet.dieCut ? slottedGeometry(sheet) : null;
-  // A stock sheet chosen for the job can take more than the item's own number out, as when the
-  // blanks are turned on it. What the sheets needed are counted from is what gets cut.
+  // A stock sheet chosen for the job can take more than the item's own number out.
   const sheetUp = sheet.board?.numberUp ?? numberUp;
-  const facts: Array<SpecFact> = [];
-  // A kit's size is its parts'.
-  if (!isKit(sheet) || dims.some((d) => d > 0)) {
-    facts.push({
-      key: "size",
-      label:
-        shape === "partition"
-          ? "Strip (L × H)"
-          : shape === "flat"
-            ? "Size (L × W)"
-            : "Inside size (L × W × D)",
-      value: sizeInches(dims),
-      detail: sizeMm(dims),
-    });
-  }
-  if (shape !== "flat" && shape !== "partition" && !labour) {
-    facts.push({
-      key: "blank",
-      label: "Blank (W × L)",
-      value: blankKnown ? sizeInches(blank) : NO_BLANK_TEXT,
-      detail: blankKnown ? sizeMm(blank) : undefined,
-    });
-  }
-  if (shape === "partition") {
-    facts.push({
+  const split = sheetSplit(sheet);
+  // A slotted blank is drawn turned half a turn (glue flap on the right): its scores are listed
+  // as drawn, left to right and top to bottom.
+  const asDrawn = shape === "box" && !sheet.dieCut;
+  const inOrder = (scores: ReadonlyArray<number>) => (asDrawn ? [...scores].reverse() : scores);
+  const mill = inOrder(sheet.millScores16ths);
+  const cross = inOrder(sheet.crossScores16ths);
+  const joint = sheet.joint === "none" ? "" : (jointLabel[sheet.joint as SpecJoint] ?? sheet.joint);
+  return [
+    // A kit's size is its parts'.
+    (!isKit(sheet) || dims.some((d) => d > 0)) &&
+      sized(
+        "size",
+        boxy ? "Inside size (L × W × D)" : shape === "flat" ? "Size (L × W)" : "Strip (L × H)",
+        dims,
+      ),
+    boxy &&
+      !labour &&
+      (blankKnown
+        ? sized("blank", "Blank (W × L)", blank)
+        : { key: "blank", label: "Blank (W × L)", value: NO_BLANK_TEXT }),
+    shape === "partition" && {
       key: "slots",
       label: "Slot spacing",
-      value: scoresInches(sheet.millScores16ths) || "None",
-      detail: scoresMm(sheet.millScores16ths),
-    });
-  } else if (!labour) {
-    // A slotted blank is drawn turned half a turn (glue flap on the right): list its scores
-    // in the order they are drawn, left to right and top to bottom.
-    const asDrawn = shape === "box" && !sheet.dieCut;
-    const mill = asDrawn ? [...sheet.millScores16ths].reverse() : sheet.millScores16ths;
-    const cross = asDrawn ? [...sheet.crossScores16ths].reverse() : sheet.crossScores16ths;
-    if (mill.length > 0) {
-      facts.push({
+      value: scoresInches(mill) || "None",
+      detail: scoresMm(mill),
+    },
+    shape !== "partition" &&
+      !labour &&
+      mill.length > 0 && {
         key: "mill",
-        label: shape === "box" ? millScoresLabel(slotted, asDrawn) : "Scores",
+        label:
+          shape === "box"
+            ? millScoresLabel(asDrawn ? slottedGeometry(sheet) : null, asDrawn)
+            : "Scores",
         value: scoresInches(mill),
         detail: scoresMm(mill),
-      });
-    }
-    if (cross.length > 0) {
-      facts.push({
+      },
+    shape !== "partition" &&
+      !labour &&
+      cross.length > 0 && {
         key: "cross",
         label: asDrawn
           ? "Cross scores as drawn (panels, glue flap)"
@@ -170,78 +156,72 @@ export const specFacts = (
         value: scoresInches(cross),
         detail: scoresMm(cross),
         wide: cross.length > 3,
-      });
-    }
-  }
-  if ((shape === "box" || shape === "tray") && !labour && sheet.closure !== "none") {
-    const joint =
-      sheet.joint === "none" ? "" : (jointLabel[sheet.joint as SpecJoint] ?? sheet.joint);
-    facts.push({
-      key: "closure",
-      label: "Closure",
-      value: closureLabel[sheet.closure as SpecClosure] ?? sheet.closure,
-      detail: [
-        joint && `${joint} joint`,
-        sheet.glueFlap16ths > 0 && `${inchText(sheet.glueFlap16ths)}″ glue flap`,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-    });
-  }
-  if (Math.max(numberUp, sheetUp) > 1 && !labour) {
+      },
+    boxy &&
+      !labour &&
+      sheet.closure !== "none" && {
+        key: "closure",
+        label: "Closure",
+        value: closureLabel[sheet.closure as SpecClosure] ?? sheet.closure,
+        detail: [
+          joint && `${joint} joint`,
+          sheet.glueFlap16ths > 0 && `${inchText(sheet.glueFlap16ths)}″ glue flap`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      },
     // Across and down only when they are known to fit the sheet: an item from the old system
     // often has "1 × 30" for 30 on a sheet however they lie.
-    facts.push(
-      split
-        ? {
-            key: "up",
-            label: "Number out (W × L)",
-            value: `${split.across} × ${split.down} = ${split.across * split.down}`,
-          }
-        : {
-            key: "up",
-            label: "Number out",
-            value: `${sheetUp} from ${sheet.board?.source === "stock" ? "the stock sheet" : "a sheet"}`,
-          },
-    );
-  }
-  if (docket === "laminated" && !hasInner && !isKit(sheet) && !sheet.kitOf) {
-    facts.push({ key: "inner", label: "Inner", value: "Not on the item" });
-  }
-  return [...facts, ...doneFacts(sheet, tooling || labour)];
+    Math.max(numberUp, sheetUp) > 1 &&
+      !labour && {
+        key: "up",
+        label: split ? "Number out (W × L)" : "Number out",
+        value: split
+          ? `${split.across} × ${split.down} = ${split.across * split.down}`
+          : `${sheetUp} from ${sheet.board?.source === "stock" ? "the stock sheet" : "a sheet"}`,
+      },
+    docket === "laminated" &&
+      !hasInner &&
+      !isKit(sheet) &&
+      !sheet.kitOf && { key: "inner", label: "Inner", value: "Not on the item" },
+    ...done,
+  ].filter(isFact);
 };
 
-/** Hand holes on any docket, as its facts grid says them; null for none. */
+const isFact = (fact: SpecFact | false | null): fact is SpecFact => !!fact;
+
+const sized = (key: string, label: string, dims: ReadonlyArray<number>): SpecFact => ({
+  key,
+  label,
+  value: sizeInches(dims),
+  detail: sizeMm(dims),
+});
+
 export const handHolesFact = (sheet: Pick<JobSheet, "handHoles">): SpecFact | null =>
   sheet.handHoles === "none"
     ? null
     : { key: "handholes", label: "Hand holes", value: handHolesLabel[sheet.handHoles] };
 
-/** What is done to the product on every docket: hand holes, and the die and print with `tooling`. */
-const doneFacts = (sheet: JobSheet, tooling: boolean): ReadonlyArray<SpecFact> => {
-  const holes = handHolesFact(sheet);
-  return [
-    ...(holes ? [holes] : []),
-    ...(tooling && sheet.dieCut
-      ? [{ key: "die", label: "Die", value: sheet.dieRef || "Die ref not on the item" }]
-      : []),
-    ...(tooling && sheet.printed
-      ? [
-          {
-            key: "print",
-            label: `Print${sheet.printRef ? ` · plate ${sheet.printRef}` : ""}`,
-            value: printMethodText(sheet),
-            detail: sheet.colours.join(", ") || undefined,
-          },
-        ]
-      : []),
-  ];
-};
+/** What is done to the product on every docket. */
+const doneFacts = (sheet: JobSheet, tooling: boolean): ReadonlyArray<SpecFact> =>
+  [
+    handHolesFact(sheet),
+    tooling &&
+      sheet.dieCut && {
+        key: "die",
+        label: "Die",
+        value: sheet.dieRef || "Die ref not on the item",
+      },
+    tooling &&
+      sheet.printed && {
+        key: "print",
+        label: `Print${sheet.printRef ? ` · plate ${sheet.printRef}` : ""}`,
+        value: printMethodText(sheet),
+        detail: sheet.colours.join(", "),
+      },
+  ].filter(isFact);
 
-/**
- * What the mill scores are, in the order they are drawn: a half-slotted box has one flap. "As
- * drawn" says why they can read the other way round from the board PO and the item.
- */
+/** "As drawn" says why they can read the other way round from the board PO and the item. */
 const millScoresLabel = (g: ReturnType<typeof slottedGeometry>, asDrawn: boolean) => {
   const scores = asDrawn ? "Mill scores as drawn" : "Mill scores";
   if (!g) return scores;
@@ -251,7 +231,6 @@ const millScoresLabel = (g: ReturnType<typeof slottedGeometry>, asDrawn: boolean
   return g.mill.length === 3 ? `${scores} (flap–depth–flap)` : `${scores} (flap, body, flap)`;
 };
 
-/** A partition's inside size in millimetres, each side as its piece has it. */
 const insideMm = (sheet: JobSheet, { long, short }: PartitionPieces) => {
   const side = (size: number, piece16ths: number, mm: number) =>
     size === piece16ths ? mm : toMm(size);
@@ -262,7 +241,6 @@ const insideMm = (sheet: JobSheet, { long, short }: PartitionPieces) => {
   ].join(" × ")} mm`;
 };
 
-/** A partition piece's count and size, and how far apart its slots are. */
 const pieceFacts = (piece: PartitionPiece, cells: number): ReadonlyArray<SpecFact> => {
   const every = piece.length16ths / cells;
   const name = piece.kind === "long" ? "Long pieces" : "Short pieces";

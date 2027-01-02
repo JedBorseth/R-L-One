@@ -17,22 +17,15 @@ import { Driver, TransportCode } from "./Transport.ts";
 import { MoveRestOfTripPayload, Trip, TripNo } from "./Trip.ts";
 
 /**
- * Driver mode: the driver's phone screen (docs/transport.md, "Driver mode"). A driver signs
- * in with their work account; the driver whose email it is sees their own trips for the day,
- * with the customers' addresses and phone numbers but no prices, and records each delivery:
- * who signed, how it went, a signature, a photo and where the phone was, and confirms each
- * collection picked up from a supplier. Despatch staff can open any driver's day, to cover
- * for them.
- *
- * Calls need `deliveries.drive` (the Driver role) or `despatch.edit`; a driver reaches only
- * the trips they drive.
+ * Driver mode: the driver's phone screen (docs/transport.md, "Driver mode"). The driver whose email
+ * the signed-in user has sees their own trips for the day, with addresses and phone numbers but no
+ * prices. Calls need `deliveries.drive` (the Driver role) or `despatch.edit`, which may open any
+ * driver's day.
  */
 
 /**
- * One driver's day: the delivery trips they drive on it, each with its stops in order, and
- * the collection trips (PCKm031), each with what to pick up from suppliers in order. Today also
- * has the trips of earlier days not finished, and those done in the last
- * `DRIVER_CHANGE_MINUTES`.
+ * The delivery and collection trips they drive on it, each in order. Today also has the trips of
+ * earlier days not finished, and those done in the last `DRIVER_CHANGE_MINUTES`.
  */
 export const DriverDay = Schema.Struct({
   date: IsoDate,
@@ -42,7 +35,7 @@ export const DriverDay = Schema.Struct({
   collectionTrips: Schema.Array(CollectionTrip),
   /** RL One's clock as it answered, for a phone whose own is wrong. Not in an older answer kept. */
   now: Schema.optionalKey(Schema.Date),
-  /** The empty pallet sizes in stock, to count those collected. Missing on a day kept on a phone. */
+  /** In stock, to count those collected. Missing on a day kept on a phone. */
   palletSizes: Schema.optionalKey(
     Schema.Array(Schema.Struct({ code: Schema.String, description: Schema.String })),
   ),
@@ -50,26 +43,30 @@ export const DriverDay = Schema.Struct({
 export type DriverDay = typeof DriverDay.Type;
 
 export const GetDriverDayPayload = Schema.Struct({
-  /** Defaults to today. */
   date: Schema.optionalKey(IsoDate),
-  /** Another driver's day; despatch staff only. Defaults to the signed-in user's own. */
+  /** Despatch staff only. Defaults to the signed-in user's own. */
   driverCode: Schema.optionalKey(TransportCode),
 });
 export type GetDriverDayPayload = typeof GetDriverDayPayload.Type;
 
-/** The largest customer's copy of a delivery receipt, in bytes (1 MB): it is emailed. */
+/** 1 MB: it is emailed. */
 export const CUSTOMER_COPY_MAX_BYTES = 1024 * 1024;
 
-const Receipt = Schema.Uint8ArrayFromBase64.check(
-  Schema.makeFilter((bytes: Uint8Array) =>
-    bytes.length > 0 && bytes.length <= PROOF_MAX_BYTES ? undefined : "At most 5 MB",
-  ),
-);
+const imageUpTo = (maxBytes: number, tooBig: string) =>
+  Schema.Uint8ArrayFromBase64.check(
+    Schema.makeFilter((bytes: Uint8Array) =>
+      bytes.length > 0 && bytes.length <= maxBytes ? undefined : tooBig,
+    ),
+  );
+const Receipt = imageUpTo(PROOF_MAX_BYTES, "At most 5 MB");
+
+/** What the phone's queue sends again with the same key is recorded once. */
+const IdempotencyKey = Schema.String.check(Schema.isMinLength(8), Schema.isMaxLength(100));
 
 /**
- * When something was recorded at the door, by the phone's clock, and what that clock said as it
- * was sent. The phone's clock may be wrong, so RL One counts back from its own by the time
- * between the two. Without `sentAt` (an older phone page) it takes the phone's word.
+ * When something was recorded, and sent, by the phone's clock. That clock may be wrong, so RL One
+ * counts back from its own by the time between the two. Without `sentAt` (an older phone page) it
+ * takes the phone's word.
  */
 const Captured = {
   capturedAt: Schema.Date,
@@ -77,15 +74,14 @@ const Captured = {
 };
 
 /**
- * A delivery recorded at the door. `receipt` is the proof of delivery the phone draws (a
- * JPEG with the despatch, who signed, the outcome, the signature, the photo and the
- * location); it becomes the despatch's proof unless one was uploaded by hand.
+ * `receipt` is the proof of delivery the phone draws (a JPEG); it becomes the despatch's proof
+ * unless one was uploaded by hand.
  */
 export const RecordDeliveryPayload = Schema.Struct({
   tripNo: TripNo,
   despatchNo: RowId,
   outcome: SignedOutcome,
-  /** Who received it, or who refused it; required unless refused. */
+  /** Or who refused it; required unless refused. */
   receiverName: Schema.String.check(Schema.isMaxLength(RECEIVER_NAME_MAX)),
   /** Required when the outcome is not "delivered". */
   note: Schema.String.check(Schema.isMaxLength(RECEIPT_NOTE_MAX)),
@@ -94,53 +90,38 @@ export const RecordDeliveryPayload = Schema.Struct({
   ...Captured,
   receipt: Receipt,
   /**
-   * The customer's copy (a JPEG): the BOL number, when it was delivered, who received it and
-   * the signature, without the photo, the location or the driver's note. It is what the
-   * customer is emailed (docs/transport.md, "Emailing the proof of delivery"). Optional, as a
-   * phone may still hold deliveries queued before it drew one: those are never emailed.
+   * The customer's copy (a JPEG), without the photo, the location or the driver's note: what the
+   * customer is emailed (docs/transport.md, "Emailing the proof of delivery"). Missing from
+   * deliveries a phone queued before it drew one: those are never emailed.
    */
-  customerCopy: Schema.optionalKey(
-    Schema.Uint8ArrayFromBase64.check(
-      Schema.makeFilter((bytes: Uint8Array) =>
-        bytes.length > 0 && bytes.length <= CUSTOMER_COPY_MAX_BYTES ? undefined : "At most 1 MB",
-      ),
-    ),
-  ),
-  /**
-   * The same delivery sent again (the phone retries when it gets signal) is recorded once.
-   */
-  idempotencyKey: Schema.String.check(Schema.isMinLength(8), Schema.isMaxLength(100)),
+  customerCopy: Schema.optionalKey(imageUpTo(CUSTOMER_COPY_MAX_BYTES, "At most 1 MB")),
+  idempotencyKey: IdempotencyKey,
 });
 export type RecordDeliveryPayload = typeof RecordDeliveryPayload.Type;
 
-/**
- * A stop the driver could not deliver (docs/transport.md, "Not delivered"): the goods come
- * back, and the BOL waits for another trip.
- */
+/** The goods come back, and the BOL waits for another trip (docs/transport.md, "Not delivered"). */
 export const RecordNotDeliveredPayload = Schema.Struct({
   tripNo: TripNo,
   despatchNo: RowId,
-  /** Why: "Customer closed". */
+  /** "Customer closed". */
   reason: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(RECEIPT_NOTE_MAX)),
   location: Schema.NullOr(GeoPoint),
   ...Captured,
-  /** Sent again by the phone's queue, it is recorded once. */
-  idempotencyKey: Schema.String.check(Schema.isMinLength(8), Schema.isMaxLength(100)),
+  idempotencyKey: IdempotencyKey,
 });
 export type RecordNotDeliveredPayload = typeof RecordNotDeliveredPayload.Type;
 
 /**
- * A correction to what was recorded for a BOL (docs/transport.md, "Changing a delivery"). The
- * signature and the time stay; the record as it was is kept in `pastDeliveries`.
+ * A correction (docs/transport.md, "Changing a delivery"). The signature and the time stay; the
+ * record as it was is kept in `pastDeliveries`.
  */
 export const ChangeDeliveryPayload = Schema.Struct({
   despatchNo: RowId,
   outcome: DeliveryOutcome,
-  /** Who received it; required unless refused or not delivered. */
+  /** Required unless refused or not delivered. */
   receiverName: Schema.String.check(Schema.isMaxLength(RECEIVER_NAME_MAX)),
   /** Required when anything but all good. */
   note: Schema.String.check(Schema.isMaxLength(RECEIPT_NOTE_MAX)),
-  /** Why it is being changed, if there is anything to say. */
   reason: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(RECEIPT_NOTE_MAX))),
   /** Left out, the counts stay as they were (short lines only while it is still short). */
   ...DeliveryCounts,
@@ -148,26 +129,25 @@ export const ChangeDeliveryPayload = Schema.Struct({
 export type ChangeDeliveryPayload = typeof ChangeDeliveryPayload.Type;
 
 /**
- * What became of a BOL that went on none of our trips: a carrier took it, or the customer
- * picked it up (docs/transport.md, "Recording a delivery from the office").
+ * What became of a BOL a carrier took or the customer picked up (docs/transport.md, "Recording a
+ * delivery from the office").
  */
 export const RecordDeliveryWithoutTripPayload = Schema.Struct({
   despatchNo: RowId,
   outcome: DeliveryOutcome,
-  /** Who received it; required unless refused or not delivered. */
+  /** Required unless refused or not delivered. */
   receiverName: Schema.String.check(Schema.isMaxLength(RECEIVER_NAME_MAX)),
-  /** Required when anything but all good; why, when not delivered. */
+  /** Required when anything but all good. */
   note: Schema.String.check(Schema.isMaxLength(RECEIPT_NOTE_MAX)),
   ...DeliveryCounts,
-  /** When it was delivered or picked up; not in the future. */
+  /** Not in the future. */
   capturedAt: Schema.Date,
   /**
-   * The receipt drawn from a signature on screen (a JPEG), as in driver mode: the BOL's proof
-   * of delivery unless one was uploaded by hand. A signed BOL is uploaded as a file instead.
+   * Drawn from a signature on screen (a JPEG): the BOL's proof of delivery unless one was uploaded
+   * by hand. A signed BOL is uploaded as a file instead.
    */
   receipt: Schema.optionalKey(Receipt),
-  /** The same record sent again is saved once. */
-  idempotencyKey: Schema.String.check(Schema.isMinLength(8), Schema.isMaxLength(100)),
+  idempotencyKey: IdempotencyKey,
 });
 export type RecordDeliveryWithoutTripPayload = typeof RecordDeliveryWithoutTripPayload.Type;
 
@@ -177,38 +157,30 @@ export class DriverRpcs extends RpcGroup.make(
     success: DriverDay,
     error: NotFound,
   }),
-  /**
-   * Record a delivery. The first on a planned trip marks it out; the last of its stops marks
-   * it done.
-   */
+  /** The first on a planned trip marks it out; the last of its stops marks it done. */
   Rpc.make("recordDelivery", {
     payload: RecordDeliveryPayload,
     success: Trip,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**
-   * A stop that could not be delivered, with why. It counts as done on its trip, and the BOL is
-   * free to go on another. Refused once a delivery is recorded: `changeDelivery` is for that.
+   * It counts as done on its trip, and the BOL is free to go on another. Refused once a delivery is
+   * recorded: `changeDelivery` is for that.
    */
   Rpc.make("recordNotDelivered", {
     payload: RecordNotDeliveredPayload,
     success: Trip,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
-  /**
-   * The truck can't finish its trip (it broke down): everything on it not delivered goes on another
-   * trip, planned already or made here. Each is recorded as not delivered on the first, with why.
-   * Gives the trip they go on.
-   */
+  /** The truck can't finish its trip (it broke down). Answers the trip the rest goes on. */
   Rpc.make("moveRestOfTrip", {
     payload: MoveRestOfTripPayload,
     success: Trip,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**
-   * What became of a BOL a carrier took or the customer picked up, from the office. Refused for
-   * one on a trip or going on our own truck (its driver records it), and once a delivery is
-   * recorded: `changeDelivery` is for that. Nobody outside RL is emailed.
+   * From the office. Refused for a BOL on a trip or going on our own truck (its driver records it),
+   * and once a delivery is recorded. Nobody outside RL is emailed.
    */
   Rpc.make("recordDeliveryWithoutTrip", {
     payload: RecordDeliveryWithoutTripPayload,
@@ -216,9 +188,8 @@ export class DriverRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**
-   * Correct what was recorded for a BOL. Despatch staff may at any time; a driver only their own
-   * record, within `DRIVER_CHANGE_MINUTES` of it arriving. Sending what already stands changes
-   * nothing. Nobody is emailed.
+   * Despatch staff may at any time; a driver only their own record, within `DRIVER_CHANGE_MINUTES`
+   * of it arriving. Sending what already stands changes nothing. Nobody is emailed.
    */
   Rpc.make("changeDelivery", {
     payload: ChangeDeliveryPayload,
@@ -226,10 +197,9 @@ export class DriverRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**
-   * A collection picked up at the supplier (or not after all), from the driver's phone. The
-   * first on a planned trip marks it out; the last of its collections marks it done. The
-   * quantity is what was picked up when it was not all the trip was to collect; the rest can
-   * go on another trip.
+   * A collection picked up at the supplier (or not after all). The first on a planned trip marks it
+   * out; the last of its collections marks it done. `quantity` is what was picked up when not all
+   * the trip was to collect; the rest can go on another trip.
    */
   Rpc.make("confirmCollection", {
     payload: {
@@ -244,16 +214,14 @@ export class DriverRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, ValidationFailed]),
   }),
   /**
-   * A quick stop on a delivery trip (docs/transport.md, "Board stops") ticked done, or not
-   * done after all, from the driver's phone. Like a delivery, the first puts a planned trip on
-   * the road and the last of its stops makes it done.
+   * A quick stop (docs/transport.md, "Board stops") ticked done, or not done after all. Like a
+   * delivery, the first puts a planned trip on the road and the last makes it done.
    */
   Rpc.make("markQuickStopDone", {
     payload: { tripNo: TripNo, pickupId: RowId, done: Schema.Boolean },
     success: Trip,
     error: NotFound,
   }),
-  /** The call-ahead tick, from the driver's phone. */
   Rpc.make("markStopCalled", {
     payload: { tripNo: TripNo, despatchNo: RowId, called: Schema.Boolean },
     success: Trip,

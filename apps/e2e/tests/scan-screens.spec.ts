@@ -70,10 +70,8 @@ async function palletsAt(request: APIRequestContext, quantities: ReadonlyArray<n
   return { from, to: await bay(), ids, whereabouts, partId: part.id };
 }
 
-test("a job sheet scanned over Issue board changes nothing, before or while it saves", async ({
-  page,
-  request,
-}) => {
+/** A ZZ board of 30 x 60 in sheets, `quantity` of them in stock. */
+async function boardInStock(request: APIRequestContext, quantity: number) {
   const grade = testCode();
   const material = await rpc<{ id: number }>(request, "createMaterial", {
     grade,
@@ -89,9 +87,138 @@ test("a job sheet scanned over Issue board changes nothing, before or while it s
   await rpc(request, "adjustStock", {
     confirmSharedStock: true,
     partId: board.id,
-    quantityDelta: 2000,
+    quantityDelta: quantity,
     reasonText: "ZZ e2e board",
   });
+  return { id: board.id, grade };
+}
+
+/** The buttons a message on the page covers any part of. */
+const coveredButtons = (page: Page) =>
+  page.evaluate(() => {
+    const messages = [...document.querySelectorAll("[data-sonner-toast]")].map((m) =>
+      m.getBoundingClientRect(),
+    );
+    return [...document.querySelectorAll("button, a[href]")]
+      .filter((b) => b.closest("[data-sonner-toast]") === null)
+      .filter((b) => {
+        const at = b.getBoundingClientRect();
+        // What is under a window, or scrolled away, is not there to be pressed.
+        const top = document
+          .elementsFromPoint(at.x + at.width / 2, at.y + at.height / 2)
+          .find((e) => e.closest("[data-sonner-toast]") === null);
+        return (
+          at.width > 0 &&
+          (b.contains(top ?? null) || top?.contains(b)) &&
+          messages.some(
+            (m) => m.left < at.right && m.right > at.left && m.top < at.bottom && m.bottom > at.top,
+          )
+        );
+      })
+      .map((b) => b.getAttribute("aria-label") ?? b.textContent);
+  });
+
+test("a number tapped is typed over, and far too many sheets are asked about once", async ({
+  page,
+  request,
+}) => {
+  const own = await boardInStock(request, 2000);
+  const other = await boardInStock(request, 2000);
+  // Sixteen boxes two up: 8 sheets, 9 with the extra 5%.
+  const { woNo, machineCode } = await newJob(
+    request,
+    { stockBoardPartId: own.id, numberOutDeckle: 2 },
+    { quantity: 16 },
+  );
+  const issued = async () =>
+    (
+      await rpc<{ materialIssues: ReadonlyArray<{ quantity: number }> }>(request, "getWorksOrder", {
+        woNo,
+      })
+    ).materialIssues
+      .map((i) => i.quantity)
+      .toSorted((a, b) => a - b);
+  await page.goto(`/floor?machine=${machineCode}`);
+  await expect(page.getByRole("button", { name: "Search", exact: true })).toBeEnabled({
+    timeout: 30_000,
+  });
+  await scan(page, woNo);
+
+  // What says that there is no board has the button to issue it, and it is there once.
+  const stock = await holdBack(page, "listPallets");
+  const stuck = page.getByTestId("cant-start");
+  await expect(stuck).toContainText("has not been issued");
+  await expect(page.getByRole("button", { name: "Issue board" })).toHaveCount(1);
+  await stuck.getByRole("button", { name: "Issue board" }).tap();
+  const issue = page.getByRole("dialog", { name: "Issue material" });
+  const sheets = issue.getByRole("spinbutton", { name: "Sheets 1" });
+  await expect(sheets).toHaveValue("9");
+
+  // Tapped before the stock is in, and typed once it is.
+  await sheets.tap();
+  stock.release();
+  await expect(issue.getByText("2,000 available").first()).toBeVisible();
+  await page.keyboard.type("12");
+  await expect(sheets).toHaveValue("12");
+  // A second tap is to put the cursor somewhere.
+  await sheets.tap();
+  await page.keyboard.type("5");
+  await expect(sheets).toHaveValue("125");
+  // Typed before the tap is done with, the 1 is not marked for the 2 to replace.
+  await issue.getByLabel("Notes").tap();
+  await sheets.evaluate((box: HTMLInputElement) => {
+    box.focus();
+    box.click();
+    document.execCommand("insertText", false, "1");
+  });
+  await page.keyboard.type("2");
+  await expect(sheets).toHaveValue("12");
+  await issue.getByLabel("Notes").tap();
+  await sheets.tap();
+  await page.keyboard.type("912");
+  await expect(sheets).toHaveValue("912");
+
+  // The question, which a stray Enter doesn't answer. Going back leaves the window as it was.
+  const question = page.getByRole("alertdialog", { name: "Is that right?" });
+  const goBack = question.getByRole("button", { name: "Go back and change it" });
+  const press = () => issue.getByRole("button", { name: "Issue", exact: true }).tap();
+  await press();
+  await expect(question).toContainText(`Job ${woNo} needs 9 sheets. This makes 912 issued.`);
+  await page.keyboard.press("Enter");
+  await scan(page, woNo);
+  await expect(question).toBeVisible();
+  await goBack.tap();
+  await expect(question).toBeHidden();
+  await expect(sheets).toHaveValue("912");
+  expect(await issued()).toEqual([]);
+
+  // Asked about the second board: the first has gone to the job, and isn't sent again.
+  await sheets.tap();
+  await page.keyboard.type("12");
+  await issue.getByRole("button", { name: "Add board" }).tap();
+  await issue.getByRole("combobox", { name: "Board 2" }).tap();
+  await page.getByRole("option", { name: new RegExp(other.grade) }).tap();
+  await issue.getByRole("spinbutton", { name: "Sheets 2" }).tap();
+  await page.keyboard.type("900");
+  await press();
+  await expect(question).toContainText("This makes 912 issued.");
+  await goBack.tap();
+  await expect(issue.getByText("Issued", { exact: true })).toHaveCount(1);
+  await expect(issue.getByRole("spinbutton", { name: "Sheets 2" })).toHaveValue("900");
+  expect(await issued()).toEqual([12]);
+  await press();
+  await question.getByRole("button", { name: "Yes, save it" }).tap();
+  // The window is out of reach under the question too: what says it is done is its message.
+  await expect(page.getByText(`Issued 912 to job ${woNo}`)).toBeVisible();
+  await expect(issue).toBeHidden();
+  expect(await issued()).toEqual([12, 900]);
+});
+
+test("a job sheet scanned over Issue board changes nothing, before or while it saves", async ({
+  page,
+  request,
+}) => {
+  const board = await boardInStock(request, 2000);
   const { woNo, machineCode } = await newJob(request, { stockBoardPartId: board.id });
 
   // Scanned before the machine has loaded, the job opens once it has.
@@ -182,6 +309,7 @@ test("no key starts or books anything on the tablet, and a scan is never a count
   await scan(page, woNo);
   await expect(said).toBeVisible();
   await expect(good).toHaveValue("");
+  expect(await coveredButtons(page)).toEqual([]);
   await good.fill("12");
   await dialog.getByRole("textbox", { name: "Scrap" }).click();
   await scan(page, `P${woNo}`, woNo);
@@ -220,6 +348,42 @@ test("five pallets are moved by ten scans, whatever still loads or saves", async
   // Each of them once.
   expect(moves.sent()).toBe(5);
   expect(await whereabouts()).toEqual(new Map(ids.map((id, i) => [id, places[i]!])));
+});
+
+test("a load tag scanned on the Forklift screen opens Move a pallet on it", async ({
+  page,
+  request,
+}) => {
+  const { from, to, ids, whereabouts } = await palletsAt(request, [11, 12]);
+  const [first, second] = ids as [number, number];
+  await page.goto("/forklift");
+  await expect(page.getByRole("button", { name: "Move a pallet" })).toBeVisible({
+    timeout: 30_000,
+  });
+  const dialog = page.getByRole("dialog");
+  // The tag and its label one right after the other, with no window open yet.
+  await scan(page, `P${first}`, to);
+  await expect(dialog.getByRole("status").filter({ hasText: "is at" })).toContainText(
+    `#${first} is at ${to}`,
+  );
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  // A tag printed before the barcode said P.
+  await scan(page, second);
+  await expect(page.getByRole("dialog", { name: `Move pallet #${second}` })).toContainText(
+    `Now at ${from}`,
+  );
+  await scan(page, to);
+  await expect(dialog.getByRole("status").filter({ hasText: "is at" })).toContainText(
+    `#${second} is at ${to}`,
+  );
+  expect(await whereabouts()).toEqual(new Map(ids.map((id) => [id, to])));
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  // A label by itself moves nothing.
+  await scan(page, to);
+  await expect(page.getByText(`${to} was scanned, and not used`)).toBeVisible();
+  await expect(dialog).toBeHidden();
 });
 
 test("a tag and a location's label are told apart in either box", async ({ page, request }) => {
@@ -282,8 +446,13 @@ test("a transfer takes the load tag and the location's label with the cursor in 
   const quantity = form.getByLabel("Quantity");
   await quantity.fill("3");
   await expect(form.getByRole("combobox", { name: "To location" })).toBeVisible();
-  await scan(page, ids[1]!, to);
+  await scan(page, `P${ids[1]}`);
+  await expect(page.getByText(`From pallet #${ids[1]}`)).toBeVisible();
   await expect(form.getByRole("combobox", { name: "From pallet" })).toContainText(`#${ids[1]}`);
+  // A tag from before the P. Three digits of it, or a new database's #29 would be a count.
+  await scan(page, String(ids[0]).padStart(3, "0"), to);
+  await expect(page.getByText(`Going to ${to}`)).toBeVisible();
+  await expect(form.getByRole("combobox", { name: "From pallet" })).toContainText(`#${ids[0]}`);
   await expect(form.getByRole("combobox", { name: "To location" })).toContainText(to);
   await expect(quantity).toHaveValue("3");
 });
@@ -307,6 +476,7 @@ test("a location's label scanned while receiving is where the goods go, and no q
   await expect(receive.getByRole("combobox", { name: "Put in" })).toBeVisible();
   await quantity.fill("25");
   await scan(page, to);
+  await expect(page.getByText(`Going to ${to}`)).toBeVisible();
   await expect(receive.getByRole("combobox", { name: "Put in" })).toContainText(to);
   await expect(quantity).toHaveValue("25");
   await expect(receive).toBeVisible();
@@ -388,7 +558,8 @@ test("a stocktake takes two scans made while the first count saves", async ({ pa
   for (const [i, palletId] of ids.entries()) {
     await scan(page, `P${palletId}`);
     await expect(quantity).toBeFocused();
-    await typeByHand(page, 21 + i * 10);
+    // Two digits rolled on the keys come as fast as a scan, and are the count all the same.
+    await (i === 0 ? typeByHand(page, 21) : scan(page, 31));
   }
   await expect.poll(held.sent).toBe(1);
   held.release();
@@ -398,6 +569,7 @@ test("a stocktake takes two scans made while the first count saves", async ({ pa
   await scan(page, `P${ids[0]}`, `P${ids[1]}`);
   await expect(code).toHaveValue(`P${ids[1]}`);
   await expect(quantity).toHaveValue("");
+  await expect(page.getByText(`Counting P${ids[1]}`)).toBeVisible();
   await quantity.fill("5");
   await scan(page, `P${ids[0]}`);
   await expect(page.getByRole("alert")).toContainText("Add the count of 5");

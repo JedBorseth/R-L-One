@@ -2,7 +2,7 @@ import { useAtomSet } from "@effect/atom-react";
 import type { PriceIncreaseLetter } from "@rl-one/domain";
 import { MailIcon } from "lucide-react";
 import { useMemo, useState } from "react";
-import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
+
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { type EmailStep, EmailSteps } from "@/components/email/email-steps";
@@ -11,10 +11,15 @@ import { useLetterhead } from "@/components/pdf/use-letterhead";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { todayIso } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { endOn } from "@/lib/sentence";
 import { documentEmailKeys, emailPriceLetterMutation } from "@/rpc/document-emails";
 import { letterEmailText, letterHeading } from "./letter-wording";
 import { makeLettersPdf } from "./pdf/use-letter-pdf";
+
+const DocumentEmailDialog = openedLater(() =>
+  import("@/components/email/document-email-dialog").then((m) => m.DocumentEmailDialog),
+);
 
 /**
  * Email customers their price increase letters, one after another, each looked over and sent or

@@ -13,14 +13,8 @@ import { RecordTabs } from "@/components/app/record-tabs";
 import { AskStaff } from "@/components/asks/ask-staff";
 import { ComplaintsSection, RaiseComplaintButton } from "@/components/complaints/complaints";
 import { type Column, DataTable } from "@/components/data-table";
-import {
-  CancelCustomerReturnDialog,
-  CreditReturnDialog,
-  MakeAgainDialog,
-  NoCreditDialog,
-  ReturnCredit,
-  useSaveNoCredit,
-} from "@/components/despatch/customer-returns";
+
+import { ReturnCredit, useSaveNoCredit } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
 import { KeepOpen } from "@/components/keep-open";
 import {
@@ -39,9 +33,23 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, money, qty, text } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { customerReturnAtom } from "@/rpc/customer-returns";
+
+const NoCreditDialog = openedLater(() =>
+  import("@/components/despatch/customer-return-dialogs").then((m) => m.NoCreditDialog),
+);
+const MakeAgainDialog = openedLater(() =>
+  import("@/components/despatch/customer-return-dialogs").then((m) => m.MakeAgainDialog),
+);
+const CreditReturnDialog = openedLater(() =>
+  import("@/components/despatch/customer-return-dialogs").then((m) => m.CreditReturnDialog),
+);
+const CancelCustomerReturnDialog = openedLater(() =>
+  import("@/components/despatch/customer-return-dialogs").then((m) => m.CancelCustomerReturnDialog),
+);
 
 export const Route = createFileRoute("/_staff/returns/$returnNo")({
   validateSearch: searchParams(recordTab),

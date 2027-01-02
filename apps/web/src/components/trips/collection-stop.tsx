@@ -1,16 +1,6 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import {
-  type MapStop,
-  type PurchaseOrderBookLine,
-  type SupplierAddress,
-  TRIP_PICKUP_KIND_LABELS,
-  type Trip,
-  type TripPickup,
-  type TripPickupKind,
-  tripLabel,
-} from "@rl-one/domain";
+import { useAtomSet } from "@effect/atom-react";
+import { TRIP_PICKUP_KIND_LABELS, type Trip, type TripPickup, tripLabel } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -19,28 +9,18 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { toast } from "sonner";
-import { Choice } from "@/components/choice";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { Labelled } from "@/components/field-box";
 import { PurchaseOrderLink } from "@/components/links";
-import { SupplierSelect } from "@/components/purchasing/supplier-select";
-import { Refusal } from "@/components/refusal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatDate, formatPlace, qty } from "@/lib/format";
+import { formatPlace, qty } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { collectionKeys } from "@/rpc/collection-trips";
-import { purchasingKey } from "@/rpc/purchasing";
-import { supplierAddressesAtom } from "@/rpc/suppliers";
-import { removeTripPickupMutation, saveTripPickupMutation, tripsKey } from "@/rpc/trips";
-import { RlOneClient } from "@/rpc-client";
+import { removeTripPickupMutation, tripsKey } from "@/rpc/trips";
+import { PickupBadge } from "./pickup-badge";
 import { pickupItemText, pickupQtyText, type TripRow, weightText } from "./trip-rows";
 
 export { type TripRow, tripRows } from "./trip-rows";
@@ -49,21 +29,6 @@ export { type TripRow, tripRows } from "./trip-rows";
  * Collection stops on a delivery trip (docs/transport.md, "Collection stops"): a call at a
  * supplier among the drops to pick up purchase order lines on the way.
  */
-
-/** Where Google Maps should go for a collection stop: its pin, else its address. */
-export const mapPickup = (pickup: TripPickup): MapStop | null =>
-  pickup.location ??
-  ([...pickup.collectFrom.lines, ...formatPlace(pickup.collectFrom)].join(", ").trim() || null);
-
-/** "Collection stop" (or a quick stop's "Pick up" / "Drop off") as a badge, so it never reads as a delivery. */
-export function PickupBadge({ kind = "collect" }: { readonly kind?: TripPickupKind }) {
-  return (
-    <Badge variant="outline" className="border-primary text-primary gap-1">
-      <PackageOpenIcon className="size-3" />
-      {kind === "collect" ? "Collection stop" : TRIP_PICKUP_KIND_LABELS[kind]}
-    </Badge>
-  );
-}
 
 /** What the stop is called: its supplier, or a quick stop's description. */
 export const pickupName = (pickup: TripPickup) =>
@@ -137,265 +102,6 @@ export function PickupSummary({
 
 /** A new collection stop on `trip`, or one of its stops to change. */
 export type PickupTarget = { readonly trip: Trip; readonly pickup: TripPickup | null };
-
-const OWN = "__own";
-const LAST = "__last";
-
-export function PickupDialog({
-  target,
-  onOpenChange,
-}: {
-  readonly target: PickupTarget | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={target !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
-        <DialogHead
-          title={
-            <>
-              {target?.pickup ? "Edit collection stop" : "Add a collection stop"}
-              {target && ` · ${tripLabel(target.trip.tripNo)}`}
-            </>
-          }
-        >
-          Pick up purchase order lines from a supplier on the way. The driver taps Collected there,
-          and the goods are booked in when the truck is back, as on a collection trip.
-        </DialogHead>
-        {target && <PickupFields target={target} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function PickupFields({
-  target,
-  onDone,
-}: {
-  readonly target: PickupTarget;
-  readonly onDone: () => void;
-}) {
-  const { trip, pickup } = target;
-  const save = useAtomSet(saveTripPickupMutation, { mode: "promiseExit" });
-  const { canCall } = useAccess();
-  const [supplierCode, setSupplierCode] = useState(pickup?.supplierCode ?? "");
-  const [addressId, setAddressId] = useState<string>(
-    pickup?.supplierAddressId == null ? OWN : String(pickup.supplierAddressId),
-  );
-  const [after, setAfter] = useState<string>(LAST);
-  const [notes, setNotes] = useState(pickup?.notes ?? "");
-  const [picked, setPicked] = useState<ReadonlyArray<number>>(
-    pickup?.collections.map((c) => c.poLineId) ?? [],
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  // Another supplier's lines can't come with it.
-  useEffect(() => {
-    if (supplierCode !== (pickup?.supplierCode ?? "")) {
-      setPicked([]);
-      setAddressId(OWN);
-    }
-  }, [supplierCode, pickup]);
-
-  const submit = async () => {
-    if (supplierCode === "") return setError("Choose the supplier");
-    if (picked.length === 0) return setError("Tick at least one line to collect");
-    setBusy(true);
-    setError(null);
-    const exit = await save({
-      payload: {
-        tripNo: trip.tripNo,
-        ...(pickup ? { pickupId: pickup.pickupId } : {}),
-        supplierCode,
-        supplierAddressId: addressId === OWN ? null : Number(addressId),
-        ...(pickup || after === LAST ? {} : { afterStops: Number(after) }),
-        notes,
-        collections: picked.map((poLineId) => ({ poLineId })),
-      },
-      reactivityKeys: [tripsKey, ...collectionKeys],
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(pickup ? "Collection stop saved" : "Collection stop added");
-      onDone();
-    } else setError(describeExit(exit) ?? "Could not save the collection stop");
-  };
-
-  return (
-    <div className="grid gap-4">
-      <Labelled tight id="pickup-supplier" label="Supplier">
-        <SupplierSelect id="pickup-supplier" value={supplierCode} onChange={setSupplierCode} />
-      </Labelled>
-      {supplierCode !== "" && (
-        <AddressSelect supplierCode={supplierCode} value={addressId} onChange={setAddressId} />
-      )}
-      {!pickup && (
-        <Labelled tight id="pickup-after" label="Where on the trip">
-          <Choice
-            value={after}
-            onChange={setAfter}
-            options={[
-              trip.stops.length > 0 && ["0", "Before the first drop"],
-              ...trip.stops.slice(0, -1).map(
-                (s) =>
-                  [
-                    String(s.seq),
-                    <>
-                      After drop {s.seq}, {s.customerName}
-                    </>,
-                  ] as const,
-              ),
-              [LAST, trip.stops.length === 0 ? "On the trip" : "After the last drop"],
-            ]}
-            id="pickup-after"
-            className="w-full"
-          />
-        </Labelled>
-      )}
-      {supplierCode !== "" &&
-        (canCall("listPurchaseOrderLines") ? (
-          <LinePicker
-            supplierCode={supplierCode}
-            tripNo={trip.tripNo}
-            picked={picked}
-            onChange={setPicked}
-          />
-        ) : (
-          <p className="text-muted-foreground text-sm">
-            Seeing a supplier's purchase order lines needs purchasing's view permission.
-          </p>
-        ))}
-      <Labelled tight id="pickup-notes" label="Notes for the driver">
-        <Textarea
-          id="pickup-notes"
-          value={notes}
-          maxLength={500}
-          rows={2}
-          onChange={(e) => setNotes(e.target.value)}
-        />
-      </Labelled>
-      <Refusal message={error} plain />
-      <DialogButtons
-        onCancel={onDone}
-        save={pickup ? "Save" : "Add collection stop"}
-        disabled={busy}
-        onSave={() => void submit()}
-      />
-    </div>
-  );
-}
-
-function AddressSelect({
-  supplierCode,
-  value,
-  onChange,
-}: {
-  readonly supplierCode: string;
-  readonly value: string;
-  readonly onChange: (value: string) => void;
-}) {
-  const addresses = AsyncResult.getOrElse(
-    useAtomValue(supplierAddressesAtom(supplierCode)),
-    () => [] as ReadonlyArray<SupplierAddress>,
-  ).filter((a) => a.active || String(a.id) === value);
-  const place = (a: SupplierAddress) =>
-    [a.name, a.addressLines[0], a.city].filter((s) => s && s.trim() !== "").join(", ");
-  return (
-    <Labelled tight id="pickup-address" label="Collect from">
-      <Choice
-        value={value}
-        onChange={onChange}
-        options={[
-          [OWN, "The supplier's own address"],
-          ...addresses.map(
-            (a) =>
-              [
-                String(a.id),
-                <>
-                  {place(a) || `Address ${a.number}`}
-                  {a.location ? "" : " (not on the map)"}
-                </>,
-              ] as const,
-          ),
-        ]}
-        id="pickup-address"
-        className="w-full"
-      />
-    </Labelled>
-  );
-}
-
-/** The supplier's lines with something still to collect, to tick for the stop. */
-function LinePicker({
-  supplierCode,
-  tripNo,
-  picked,
-  onChange,
-}: {
-  readonly supplierCode: string;
-  readonly tripNo: number;
-  readonly picked: ReadonlyArray<number>;
-  readonly onChange: (ids: ReadonlyArray<number>) => void;
-}) {
-  const result = useAtomValue(
-    RlOneClient.query(
-      "listPurchaseOrderLines",
-      { supplierCode, outstandingOnly: true, limit: 300 },
-      { reactivityKeys: [purchasingKey] },
-    ),
-  );
-  if (!AsyncResult.isSuccess(result))
-    return <p className="text-muted-foreground text-sm">Loading the supplier's lines…</p>;
-  const lines = result.value.filter((l) => l.toCollectQty > 0 || picked.includes(l.id));
-  const onOther = (l: PurchaseOrderBookLine) =>
-    l.collectionTripNo !== null && l.collectionTripNo !== tripNo && !l.collectionTripCollected;
-  return (
-    <fieldset className="grid gap-1.5">
-      <legend className="mb-1 text-sm font-medium">What to collect</legend>
-      {lines.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          Nothing is waiting to be collected from this supplier.
-        </p>
-      ) : (
-        <ul className="max-h-72 divide-y overflow-y-auto rounded-md border">
-          {lines.map((l) => (
-            <li key={l.id}>
-              {/* biome-ignore lint/a11y/noLabelWithoutControl: the checkbox is inside */}
-              <label className="flex items-start gap-3 p-2 text-sm">
-                <Checkbox
-                  className="mt-0.5"
-                  checked={picked.includes(l.id)}
-                  aria-label={`Collect PO ${l.poNo}/${l.lineNo}`}
-                  onCheckedChange={(checked) =>
-                    onChange(
-                      checked === true ? [...picked, l.id] : picked.filter((id) => id !== l.id),
-                    )
-                  }
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="font-medium">
-                    PO {l.poNo}/{l.lineNo}
-                  </span>{" "}
-                  {l.partNo && (
-                    <span className="font-mono text-[0.93em]">{pickupItemText(l)} </span>
-                  )}
-                  <span className="text-muted-foreground">{l.description}</span>
-                  <span className="text-muted-foreground block text-xs">
-                    {pickupQtyText(l.toCollectQty, l)} to collect
-                    {l.pallets !== null && ` · ${l.pallets} pallet${l.pallets === 1 ? "" : "s"}`}
-                    {l.dueOn && ` · due ${formatDate(l.dueOn)}`}
-                    {onOther(l) && ` · on ${tripLabel(l.collectionTripNo!)}: moves here`}
-                  </span>
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      )}
-    </fieldset>
-  );
-}
 
 /** Where `rows` put each collection stop, for `setTripStops`. */
 export const pickupPlaces = (rows: ReadonlyArray<TripRow>) => {

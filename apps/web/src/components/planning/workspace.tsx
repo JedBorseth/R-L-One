@@ -34,13 +34,15 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { useSetCadReady } from "@/components/production/cad-ready";
-import { HoldJobDialog, useReleaseJob } from "@/components/production/job-hold";
+
+import { useReleaseJob } from "@/components/production/job-hold";
 import { StepLine } from "@/components/production/job-step";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, formatInteger, formatNumber, formatPercent } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import {
   acceptPlanSuggestionsAtom,
   copyWeekCrewAtom,
@@ -59,7 +61,7 @@ import {
   PlanningBoard,
   type PlanningFocus,
 } from "./board";
-import { type DayChoice, DayDialog, type DayRequest } from "./day-dialog";
+import type { DayChoice, DayRequest } from "./day-dialog";
 import { type DragData, type DropData, planningCollisions } from "./dnd";
 import { OperatorBadge, PlanningDrawer } from "./drawer";
 import { HoursBoard } from "./hours";
@@ -84,6 +86,11 @@ import {
 import { BoardCard } from "./op-card";
 import { afterDue, hasLaterSteps, type Shift, ShiftList, usePlanSaved } from "./plan-shifts";
 import { boardAutoScroll, useCardSensors } from "./sensors";
+
+const HoldJobDialog = openedLater(() =>
+  import("@/components/production/hold-job-dialog").then((m) => m.HoldJobDialog),
+);
+const DayDialog = openedLater(() => import("./day-dialog").then((m) => m.DayDialog));
 
 /** The step the legend shows: the first of two, running now. */
 const LEGEND_STEP = new JobStep({ no: 1, of: 2, state: "current", waitsFor: null });

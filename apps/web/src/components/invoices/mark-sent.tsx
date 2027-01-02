@@ -18,11 +18,7 @@ import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
 import { invoiceKey, invoicesKey, markInvoicesSentMutation } from "@/rpc/invoices";
-import { sendMethodLabel, typeMeta } from "./invoice-meta";
-
-/** An issued or posted document is one the customer can have been sent. */
-export const canMarkSent = (invoice: Pick<InvoiceSummary, "status">) =>
-  invoice.status === "issued" || invoice.status === "posted";
+import { canMarkSent, sendMethodLabel, typeMeta } from "./invoice-meta";
 
 /** "Email to ap@example.com, with the signed BOL". */
 export const sendText = (send: InvoiceSend) =>

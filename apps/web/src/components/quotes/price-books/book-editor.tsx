@@ -22,12 +22,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { useReportEditing } from "@/lib/editing";
 import { formatDate } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { cadTwin } from "@/lib/price-twin";
 import { flutesAtom } from "@/rpc/estimating";
 import { priceBookImpactAtom, priceBookKeys, upsertPriceBookAtom } from "@/rpc/price-books";
 import { suppliersAtom } from "@/rpc/suppliers";
 import { AddersTable } from "./adders-table";
-import { AddGradeDialog, SaveDialog } from "./dialogs";
 import {
   ageText,
   type DraftBody,
@@ -41,11 +41,14 @@ import {
 import { GradeLimits } from "./grade-limits";
 import { HistoryPanel } from "./history";
 import { MarginImpact } from "./margin-impact";
-import { PasteDialog } from "./paste-dialog";
 import { PriceGrid } from "./price-grid";
 import { RulesEditor } from "./rules";
 import { useUnreadCells } from "./unread-cells";
 import { WaitingPrices } from "./waiting-prices";
+
+const SaveDialog = openedLater(() => import("./dialogs").then((m) => m.SaveDialog));
+const AddGradeDialog = openedLater(() => import("./dialogs").then((m) => m.AddGradeDialog));
+const PasteDialog = openedLater(() => import("./paste-dialog").then((m) => m.PasteDialog));
 
 export type EditorTab = "grid" | "limits" | "adders" | "rules" | "history" | "margins";
 

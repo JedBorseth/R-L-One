@@ -2,13 +2,11 @@ import { inchesText, type JobSheet, partitionSheetPlan } from "@rl-one/domain";
 import { inchText, sizeInches } from "@/lib/units";
 
 /**
- * A die cut on its sheet, worked out without React for the browser's docket
- * (docket-drawings.tsx) and the PDF (pdf/drawings.tsx): the finished size (the die, every piece
- * it cuts edge to edge), the trim round it and the sheet size (docs/quoting.md, "Finished size
- * and sheet size"). The docket calls the finished size the die size, as the floor does. Sizes
- * are sixteenths; width × length.
+ * A die cut on its sheet: the finished size (the die, every piece it cuts edge to edge), the
+ * trim round it and the sheet size (docs/quoting.md, "Finished size and sheet size"). The docket
+ * calls the finished size the die size, as the floor does. Sizes are sixteenths; width × length.
  */
-export interface DieOnSheet {
+interface DieOnSheet {
   readonly across: number;
   readonly along: number;
   readonly out: number;
@@ -21,14 +19,12 @@ export interface DieOnSheet {
 }
 
 /**
- * A die-cut job whose docket speaks of its finished and sheet size: the item has the die's size,
- * or more than one comes off the sheet. Any other die cut is one blank, its trim part of it, and
- * keeps the 0.5″ perimeter drawn inside it.
+ * A die-cut job whose docket speaks of its finished and sheet size. Any other die cut is one
+ * blank, its trim part of it, and keeps the 0.5″ perimeter drawn inside it.
  */
 export const hasDieSheet = (sheet: JobSheet): boolean =>
   sheet.dieCut && (!!sheet.die || sheet.numberOutDeckle * sheet.numberOutChop > 1);
 
-/** What a piece drawn on its own says on it: that it is one piece, or the die's number. */
 export const pieceLabel = (sheet: JobSheet) => {
   const out = sheet.numberOutDeckle * sheet.numberOutChop;
   return out > 1 ? "One piece" : sheet.dieRef ? `Die ${sheet.dieRef}` : "Die cut";
@@ -37,10 +33,7 @@ export const pieceLabel = (sheet: JobSheet) => {
 /** Rounding of sizes to the sixteenth. */
 const SLACK = 2;
 
-/**
- * The die on the sheet the job runs on; null when they do not go together as recorded: a stock
- * sheet that takes another number out, or a die bigger than its sheet.
- */
+/** Null when the die and the sheet the job runs on do not go together as recorded. */
 export const dieOnSheet = (sheet: JobSheet): DieOnSheet | null => {
   const board = sheet.board;
   if (!hasDieSheet(sheet) || !board) return null;
@@ -70,9 +63,8 @@ export const dieOnSheet = (sheet: JobSheet): DieOnSheet | null => {
   };
 };
 
-export interface DieSheetFact {
+interface DieSheetFact {
   readonly label: string;
-  /** Null when the item doesn't say. */
   readonly value: string | null;
   readonly missing?: string;
 }
@@ -84,30 +76,22 @@ const trimText = (w: number, l: number) =>
       ? `${inchText(w)}″ trim`
       : `${inchText(w)}″ × ${inchText(l)}″ trim`;
 
-/** The die in the DIE CUT band, with how many it cuts when the item has its size. */
 export const dieText = (sheet: JobSheet): string =>
   sheet.dieRef && sheet.die
     ? `${sheet.dieRef}, ${sheet.die.numberOutDeckle * sheet.die.numberOutChop} out`
     : sheet.dieRef;
 
-/**
- * The size of a partition's dies, which it keeps with the sheets they cut: one for whole
- * partitions, or one for each piece. Null for anything else, and for one cut without a die.
- */
+/** A partition keeps its dies' sizes with the sheets they cut; null without a die. */
 const partitionDieText = (sheet: JobSheet): string | null => {
   const dies = (sheet.partition?.sheets ?? []).flatMap((x) =>
     x.dieWidthIn !== null && x.dieLengthIn !== null
       ? [{ label: x.label, size: `${inchesText(x.dieWidthIn)} × ${inchesText(x.dieLengthIn)}″` }]
       : [],
   );
-  return dies.length === 0
-    ? null
-    : dies.length === 1
-      ? dies[0]!.size
-      : dies.map((d) => `${d.label.toLowerCase()} ${d.size}`).join(", ");
+  if (dies.length === 1) return dies[0]!.size;
+  return dies.map((d) => `${d.label.toLowerCase()} ${d.size}`).join(", ") || null;
 };
 
-/** The DIE CUT band's sizes, width × length; inches only, to keep the band to one line. */
 export const dieSheetFacts = (sheet: JobSheet): ReadonlyArray<DieSheetFact> => {
   const partitionDie = partitionDieText(sheet);
   if (!hasDieSheet(sheet) && partitionDie === null)
@@ -143,8 +127,7 @@ export interface Box {
   readonly h: number;
 }
 
-/** An entry of a sheet's key, its text centred on `x`, `y`. */
-export interface DieSheetKey {
+interface DieSheetKey {
   readonly x: number;
   readonly y: number;
   readonly text: string;
@@ -152,20 +135,17 @@ export interface DieSheetKey {
   readonly swatch: (Box & { readonly shaded: boolean }) | null;
 }
 
-/** The drawing in its own units: what to draw where, for either renderer. */
 export interface DieSheetDrawing {
   readonly caption: string;
   readonly width: number;
   readonly height: number;
   readonly sheet: Box;
-  /** Null on a sheet cut without a die. */
   readonly die: Box | null;
   readonly pieces: ReadonlyArray<Box>;
-  /** The pieces to shade, telling a partition's long pieces from its short ones. */
   readonly shaded: ReadonlyArray<Box>;
-  /** What a partition's piece is, written in the first of each kind that has room. */
+  /** A partition's kinds of piece, each written in its first when it has room. */
   readonly names: ReadonlyArray<{ readonly x: number; readonly y: number; readonly text: string }>;
-  /** What the pieces are, under the sheet, when a name has no room in its piece. */
+  /** The same under the sheet, when a name has no room in its piece. */
   readonly key: ReadonlyArray<DieSheetKey>;
   /** One piece's size, written in the first when several come out and it has room. */
   readonly pieceNote: {
@@ -174,9 +154,6 @@ export interface DieSheetDrawing {
     readonly text: string;
     readonly size: string;
   } | null;
-  /** The trim, the sheet less the die: an even-odd path; empty without a die. */
-  readonly trim: string;
-  /** Dimension lines with their end ticks. */
   readonly lines: ReadonlyArray<{
     readonly x1: number;
     readonly y1: number;
@@ -192,7 +169,6 @@ export interface DieSheetDrawing {
   }>;
 }
 
-/** How dark a partition's long pieces are, over the board. */
 export const LONG_SHADE = 0.22;
 
 const MAX_W = 290;
@@ -205,10 +181,8 @@ export const DIE_SHEET_TEXT = 16;
 const MIN_TRIM = 5;
 
 /**
- * The sheet drawn the way any blank on the docket is: length across, width down, flutes up it.
- * It takes the place of the piece's own drawing, which read as the die beside a smaller one, so
- * one piece's size is written in the first piece. The sheet size is marked below and on the left, the finished size above and on the
- * right. To scale, but for a trim too thin to see.
+ * The sheet drawn the way any blank on the docket is, in place of the piece's own drawing, which
+ * read as the die beside a smaller one. To scale, but for a trim too thin to see.
  */
 export const dieSheetDrawing = (sheet: JobSheet): DieSheetDrawing | null => {
   const lay = dieOnSheet(sheet);
@@ -259,7 +233,6 @@ export const dieSheetDrawing = (sheet: JobSheet): DieSheetDrawing | null => {
     names: [],
     key: [],
     pieceNote,
-    trim: trimOf(s, d),
     ...measures(
       s,
       { w: inchText(lay.sheetW), l: inchText(lay.sheetL) },
@@ -269,10 +242,9 @@ export const dieSheetDrawing = (sheet: JobSheet): DieSheetDrawing | null => {
 };
 
 const ring = (b: Box) => `M${b.x},${b.y} H${b.x + b.w} V${b.y + b.h} H${b.x} Z`;
-/** The sheet less its die, an even-odd path. */
-const trimOf = (sheet: Box, die: Box) => `${ring(sheet)} ${ring(die)}`;
+export const trimOf = (sheet: Box, die: Box) => `${ring(sheet)} ${ring(die)}`;
 
-/** The sheet's size below and on the left, and what is cut from it above and on the right. */
+/** The sheet's size below and on the left, what is cut from it above and on the right. */
 const measures = (
   s: Box,
   size: { readonly w: string; readonly l: string },
@@ -321,20 +293,20 @@ const measures = (
   };
 };
 
-/** The most one of two sheets takes: they stand one above the other, in the room of one. */
+/** Two sheets stand one above the other, in the room of one. */
 const TWO_MAX_W = 200;
 const TWO_MAX_H = 110;
-/** What fits "Short" in a piece. */
+/** The room "Short" takes in a piece. */
 const NAME_W = 36;
 const NAME_H = 18;
 
-/** The row a key takes under a sheet, its type, and a letter of it. */
+/** The row a key takes under a sheet. */
 const KEY_ROW = 28;
 export const KEY_TEXT = 19;
 const KEY_LETTER = KEY_TEXT * 0.56;
 const SWATCH = 14;
 
-/** A key under a sheet `width` wide, in the row that starts at `top`. */
+/** In the row that starts at `top`, under a sheet `width` wide. */
 const keyOf = (
   entries: ReadonlyArray<{ readonly text: string; readonly shaded: boolean | null }>,
   width: number,
@@ -364,9 +336,8 @@ const keyOf = (
 export type FluteDirection = "vertical" | "horizontal";
 
 /**
- * Which way the flutes run on a partition's piece drawn on its own, its length across and its
- * height up: up it, unless its sheet has the pieces turned. Board's flutes run across the sheet's
- * width, whatever is cut from it, so the sheet's layout says it, and both drawings agree.
+ * Which way the flutes run on a partition's piece drawn on its own: up it, unless its sheet has
+ * the pieces turned. Board's flutes run across the sheet's width, whatever is cut from it.
  */
 export const partitionFlute = (sheet: JobSheet, kind: "long" | "short"): FluteDirection => {
   const p = sheet.partition;
@@ -382,11 +353,7 @@ export const partitionFlute = (sheet: JobSheet, kind: "long" | "short"): FluteDi
 /** Room on a side of the sheet with nothing measured on it. */
 const BARE = 6;
 
-/**
- * A partition's sheets with every piece where it is cut, drawn the same way: one of whole
- * partitions, its long pieces shaded, or one for each kind of piece. A sheet whose pieces do not
- * fit as the item lists them is left out.
- */
+/** A partition's sheets; one whose pieces do not fit as the item lists them is left out. */
 export const partitionSheetDrawings = (sheet: JobSheet): ReadonlyArray<DieSheetDrawing> => {
   const p = sheet.partition;
   if (!p) return [];
@@ -419,15 +386,13 @@ export const partitionSheetDrawings = (sheet: JobSheet): ReadonlyArray<DieSheetD
     });
     // A name with no room in its piece is told under the sheet instead.
     const kinds = new Set(plan.pieces.map((x) => x.key));
-    const unnamed = names.length < kinds.size;
-    const key = !unnamed
-      ? []
-      : sets
-        ? [
-            { text: "Long", shaded: true },
-            { text: "Short", shaded: false },
-          ]
-        : [{ text: on.label, shaded: null }];
+    const entries = sets
+      ? [
+          { text: "Long", shaded: true },
+          { text: "Short", shaded: false },
+        ]
+      : [{ text: on.label, shaded: null }];
+    const key = names.length < kinds.size ? entries : [];
     const noun = sets ? (on.up === 1 ? "partition" : "partitions") : on.label.toLowerCase();
     return [
       {
@@ -441,7 +406,6 @@ export const partitionSheetDrawings = (sheet: JobSheet): ReadonlyArray<DieSheetD
         names,
         key: keyOf(key, PAD + boxW + far, PAD + boxH + far),
         pieceNote: null,
-        trim: die ? trimOf(s, die) : "",
         ...measures(
           s,
           { w: inchesText(on.widthIn), l: inchesText(on.lengthIn) },
@@ -454,25 +418,21 @@ export const partitionSheetDrawings = (sheet: JobSheet): ReadonlyArray<DieSheetD
   });
 };
 
-/** A drawing moved within its figure. */
 const moved = (d: DieSheetDrawing, dx: number, dy: number): DieSheetDrawing => {
   const shift = <A extends { readonly x: number; readonly y: number }>(a: A): A => ({
     ...a,
     x: a.x + dx,
     y: a.y + dy,
   });
-  const sheet = shift(d.sheet);
-  const die = d.die && shift(d.die);
   return {
     ...d,
-    sheet,
-    die,
+    sheet: shift(d.sheet),
+    die: d.die && shift(d.die),
     pieces: d.pieces.map(shift),
     shaded: d.shaded.map(shift),
     names: d.names.map(shift),
     key: d.key.map((k) => ({ ...shift(k), swatch: k.swatch && shift(k.swatch) })),
     pieceNote: d.pieceNote && shift(d.pieceNote),
-    trim: die ? trimOf(sheet, die) : "",
     lines: d.lines.map((n) => ({ x1: n.x1 + dx, y1: n.y1 + dy, x2: n.x2 + dx, y2: n.y2 + dy })),
     labels: d.labels.map(shift),
   };

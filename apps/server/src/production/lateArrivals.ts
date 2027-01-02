@@ -1,9 +1,10 @@
-import { arrivesAfterRun, dateText, type IsoDate } from "@rl-one/domain";
+import { arrivesAfterRun, dateText, IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { EXPECTED_ON } from "../purchasing/expectedOn.ts";
 import { OPEN_BOARD_LINES } from "../queues/boardSql.ts";
+import { rowsOf } from "../shared/rows.ts";
 import { JOB_BOARD_JSON } from "./jobBoardSql.ts";
 import { noteJobChange } from "./jobChanges.ts";
 import { IN_HOUSE } from "./outworkSql.ts";
@@ -11,15 +12,13 @@ import { WORKS_ORDER_JOINS } from "./rows.ts";
 import { ON_PLAN } from "./shippedOut.ts";
 import { PREVIOUS_OPERATION_JOIN, stepDone } from "./stepSql.ts";
 
-/** A step `o` of ours, planned and still to do. */
 const PLANNED_STEP = `(o.wo_no = w.wo_no AND o.planned_on IS NOT NULL AND NOT ${stepDone("o")}
   AND ${IN_HOUSE})`;
 
 /**
- * Jobs `w` planned to run before what they wait for is due in (domain `arrivesAfterRun`), one row
- * a job and kind: `wo_no`, `waits_for` ('board' or 'outwork'), `po_no`, `expected_on`, and the
- * first step it is too late for, `machine_code` on `planned_on`. A job with all the sheets it
- * needs, whatever else is on order, is not waiting. `which`: a condition on `w` to narrow it.
+ * Jobs `w` planned to run before what they wait for is due in (domain `arrivesAfterRun`), one row a
+ * job and kind, with the first step it is too late for. A job with all the sheets it needs is not
+ * waiting. `which`: a condition on `w`.
  */
 export const lateArrivalsSql = (which = "true") => `(
   WITH candidates AS MATERIALIZED (
@@ -63,17 +62,15 @@ export const lateArrivalsSql = (which = "true") => `(
     ORDER BY w.wo_no, o.planned_on, o.seq
   ) back)`;
 
-const Arrival = Schema.Struct({
+const readArrivals = rowsOf({
   woNo: Schema.Int,
   waitsFor: Schema.Literals(["board", "outwork"]),
   poNo: Schema.NullOr(Schema.Int),
-  expectedOn: Schema.String,
+  expectedOn: IsoDate,
   machine: Schema.String,
-  plannedOn: Schema.String,
+  plannedOn: IsoDate,
 });
-const decodeArrivals = Schema.decodeUnknownEffect(Schema.Array(Arrival));
 
-/** The late arrivals of the jobs that PO lines `poLineIds` are for. */
 const lateFor = (sql: SqlClient.SqlClient, poLineIds: ReadonlyArray<number>) =>
   Effect.gen(function* () {
     const jobs = yield* sql<{ woNo: number }>`
@@ -92,14 +89,13 @@ const lateFor = (sql: SqlClient.SqlClient, poLineIds: ReadonlyArray<number>) =>
       FROM ${sql.literal(lateArrivalsSql(`w.wo_no IN (${jobs.map((j) => Number(j.woNo)).join(", ")})`))} a
       LEFT JOIN machines m ON m.code = a.machine_code
       ORDER BY a.wo_no, a.waits_for
-    `.pipe(Effect.flatMap(decodeArrivals));
+    `.pipe(readArrivals);
   }).pipe(Effect.orDie);
 
 /**
- * Makes `change`, which may move the day PO lines `poLineIds` are expected, and notes for
- * Production every job it leaves planned to run before its board, or its work back from a
- * supplier, is due in (docs/notifications.md, "Goods due after the job runs"). Only what the
- * change made late, or later, is said. Joins the caller's transaction.
+ * Makes `change`, which may move the day PO lines `poLineIds` are expected, and tells Production of
+ * every job it leaves running before its goods are in (docs/notifications.md, "Goods due after the
+ * job runs"). Only what it made late, or later, is said. Joins the caller's transaction.
  */
 export const tellingLateArrivals =
   (sql: SqlClient.SqlClient, poLineIds: ReadonlyArray<number>) =>
@@ -120,8 +116,8 @@ export const tellingLateArrivals =
           sql,
           a.woNo,
           a.waitsFor === "board"
-            ? `Its board${po} is now due ${dateText(a.expectedOn as IsoDate)}, after it is planned on ${a.machine} on ${dateText(a.plannedOn as IsoDate)}.`
-            : `Its outside work${po} is now due back ${dateText(a.expectedOn as IsoDate)}, after its next step is planned on ${a.machine} on ${dateText(a.plannedOn as IsoDate)}.`,
+            ? `Its board${po} is now due ${dateText(a.expectedOn)}, after it is planned on ${a.machine} on ${dateText(a.plannedOn)}.`
+            : `Its outside work${po} is now due back ${dateText(a.expectedOn)}, after its next step is planned on ${a.machine} on ${dateText(a.plannedOn)}.`,
         );
       }
       return done;

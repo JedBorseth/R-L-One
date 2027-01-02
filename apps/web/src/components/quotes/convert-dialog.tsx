@@ -77,7 +77,6 @@ import {
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
 import { formatCadIn, formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
 import { useSendForBoardDecision } from "@/lib/order-entry-settings";
 import { itemPalletPriceText } from "@/lib/pallet-charge";
@@ -120,10 +119,11 @@ import {
 } from "./convert-pickers";
 import { convertedItem } from "./converted-spec";
 import { ExpiredNotice } from "./expired-notice";
+import { unfinishedSave } from "./lost-answer";
 import { QuotePriceCautions } from "./price-cautions";
 import { savedWarnings, shipToAddress, storedOneTime } from "./quote-copy";
 import { ApplyRebuildForm } from "./rebuild-apply";
-import { increasePctText } from "./requote-dialog";
+import { increasePctText } from "./requote-reason";
 import { StepMachines, stepsWithoutMachine } from "./step-machines";
 
 /** Turn a quote into a spec (and optionally an order). OWNER: quote workflow web agent. */
@@ -760,9 +760,8 @@ function ConvertForm({
       onClose();
       return;
     }
-    setRefusal(
-      describeExit(exit) ?? "The server did not answer. Check the connection and try again.",
-    );
+    const { lost, message } = unfinishedSave(exit);
+    setRefusal(lost ? message : `The quote was not converted. ${message}`);
   };
 
   if (blocked) {
@@ -1603,10 +1602,7 @@ function ConvertForm({
         )}
       </div>
 
-      <Refusal
-        id={`${ids.problem}-refusal`}
-        message={refusal === null ? null : `The quote was not converted. ${refusal}`}
-      />
+      <Refusal id={`${ids.problem}-refusal`} message={refusal} />
       {problem !== null && (
         <div
           id={ids.problem}
@@ -1655,7 +1651,7 @@ function OrderPicker({
   const [typed, setTyped] = useState("");
   const search = useSettled(typed.trim());
   const pick = (order: SalesOrderSummary | null) => {
-    onChange(order);
+    if (order?.orderNo !== value?.orderNo) onChange(order);
     setOpen(false);
   };
   return (
@@ -1676,7 +1672,7 @@ function OrderPicker({
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-72 p-0">
-          <Command shouldFilter={false}>
+          <Command shouldFilter={false} picked={value === null ? undefined : String(value.orderNo)}>
             <CommandInput placeholder="Order number or PO" value={typed} onValueChange={setTyped} />
             <CommandList>
               {/* First in the list, so Enter would pick it over the order searched for. */}

@@ -25,7 +25,7 @@ import { FreeSpaces } from "@/components/trips/free-spaces";
 import { LeftFromEarlier } from "@/components/trips/left-from-earlier";
 import { MoveStopMenu } from "@/components/trips/move-stop-menu";
 import { StopSummary, TripCard } from "@/components/trips/trip-card";
-import { PlanDialog, TripDialog, type TripTarget } from "@/components/trips/trip-dialogs";
+import type { TripTarget } from "@/components/trips/trip-dialogs";
 import { stopBols } from "@/components/trips/trip-rows";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { UnmappedPlaces } from "@/components/trips/unmapped-addresses";
@@ -42,11 +42,19 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate } from "@/lib/format";
 import { useRestorePlanningScroll } from "@/lib/planning-back";
+import { openedLater } from "@/lib/preloadable";
 import { useSaveInTurn } from "@/lib/save-in-turn";
 import { number, searchParams, string } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
 import { transportSettingsAtom } from "@/rpc/transport";
 import { addTripStopsMutation, deliveryRecordKeys, tripAtom, tripBoardAtom } from "@/rpc/trips";
+
+const TripDialog = openedLater(() =>
+  import("@/components/trips/trip-dialogs").then((m) => m.TripDialog),
+);
+const PlanDialog = openedLater(() =>
+  import("@/components/trips/trip-dialogs").then((m) => m.PlanDialog),
+);
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const tripsSearch = searchParams({

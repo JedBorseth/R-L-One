@@ -4,8 +4,6 @@ import { HandCoinsIcon, MoreHorizontalIcon, UserRoundPenIcon, XCircleIcon } from
 import { useState } from "react";
 import { ClearHoldButton, PriceHoldDialog, PriceHoldNotice } from "@/components/app/price-hold";
 import { KeepOpen } from "@/components/keep-open";
-import { CancelOrderDialog } from "@/components/orders/cancel-order-dialog";
-import { ChangeCustomerDialog } from "@/components/orders/change-customer-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -15,8 +13,16 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAccess } from "@/lib/access";
+import { openedLater } from "@/lib/preloadable";
 import { invoicesKey } from "@/rpc/invoices";
 import { salesOrdersKey, setOrderPriceHoldAtom } from "@/rpc/orders";
+
+const CancelOrderDialog = openedLater(() =>
+  import("@/components/orders/cancel-order-dialog").then((m) => m.CancelOrderDialog),
+);
+const ChangeCustomerDialog = openedLater(() =>
+  import("@/components/orders/change-customer-dialog").then((m) => m.ChangeCustomerDialog),
+);
 
 /** An order's hold shows on its invoices too, so both refetch. */
 const useSetHold = (orderNo: number) => {

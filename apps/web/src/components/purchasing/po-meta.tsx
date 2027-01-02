@@ -1,9 +1,13 @@
 import {
+  type GoodsReceiptSummary,
   HOME_CURRENCY,
+  type PurchaseDeliverTo,
+  type PurchaseOrder,
   type PurchaseOrderBookLine,
   type PurchaseOrderCategory,
   type PurchaseOrderLine,
   type PurchaseOrderLineStatus,
+  type PurchaseOrderSendMethod,
   type PurchaseOrderSendState,
   type PurchaseOrderStatus,
   type PurchaseOrderType,
@@ -12,6 +16,7 @@ import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
+import { useAccess } from "@/lib/access";
 import { daysBetween, formatDate, formatDue, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -302,3 +307,39 @@ export const errorTag = (cause: Cause.Cause<unknown>): string | undefined => {
     ? String(error._tag)
     : undefined;
 };
+
+/**
+ * The PO types lines are added to by hand here: sundries, stocked products, board (stock
+ * sheets) and tooling (dies and plates). Job board comes from Board to order and back-to-back
+ * lines from the sales order, but every line, of any PO, can be edited, completed or cancelled.
+ */
+export const entersLines = (order: PurchaseOrder) =>
+  order.type === "sundry" ||
+  order.type === "stocked_product" ||
+  order.type === "board" ||
+  order.type === "tooling";
+
+/** Where the supplier delivers, as the PO page and the printed PO say it. */
+export const deliverToLabel: Record<PurchaseDeliverTo, string> = {
+  company: "Our works",
+  customer: "Customer's delivery address",
+  blank: "No address (arranged with the supplier)",
+};
+
+export const sendMethodLabels: Record<PurchaseOrderSendMethod, string> = {
+  email: "Email",
+  phone: "Phone",
+  post: "Post",
+  other: "Other",
+};
+
+/**
+ * Whether the user may cancel a receipt: with `goods.receive` any, otherwise only one of goods the
+ * supplier took straight to the customer.
+ */
+export function useCanCancelReceipt() {
+  const { can, canCall } = useAccess();
+  return (receipt: Pick<GoodsReceiptSummary, "cancelledAt" | "directToCustomer">) =>
+    receipt.cancelledAt === null &&
+    (can("goods.receive") || (receipt.directToCustomer && canCall("cancelGoodsReceipt")));
+}

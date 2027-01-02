@@ -9,11 +9,7 @@ import { Panel } from "@/components/app/page";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
-import {
-  type JobTrimBoard,
-  MoveToTrimDialog,
-  type TrimFrom,
-} from "@/components/stock/move-to-trim-dialog";
+import type { JobTrimBoard, TrimFrom } from "@/components/stock/move-to-trim-dialog";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -22,10 +18,15 @@ import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { describeSheets, parseBoardPartNo } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { productionKey } from "@/rpc/production";
 import { jobTrimAtom, markRackTrimAtom, stockKey, unmarkRackTrimAtom } from "@/rpc/stock";
+
+const MoveToTrimDialog = openedLater(() =>
+  import("@/components/stock/move-to-trim-dialog").then((m) => m.MoveToTrimDialog),
+);
 
 /** The POs a job's board came from, oldest issue first (null = PO unknown). */
 export const jobBoardPos = (job: WorksOrder): ReadonlyArray<string | null> => {

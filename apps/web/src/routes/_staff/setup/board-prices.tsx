@@ -15,7 +15,7 @@ import {
   saveFailure,
 } from "@/components/quotes/price-books/book-editor";
 import { BookList } from "@/components/quotes/price-books/book-list";
-import { NewBookDialog } from "@/components/quotes/price-books/dialogs";
+
 import { toUpsert } from "@/components/quotes/price-books/draft";
 import { PriceCheck } from "@/components/quotes/price-books/price-check";
 import { Button } from "@/components/ui/button";
@@ -23,9 +23,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { todayIso } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { searchParams, string } from "@/lib/search-params";
 import { priceBookKeys, priceBooksAtom, upsertPriceBookAtom } from "@/rpc/price-books";
 import { quotingSetupAtom } from "@/rpc/quoting-setup";
+
+const NewBookDialog = openedLater(() =>
+  import("@/components/quotes/price-books/dialogs").then((m) => m.NewBookDialog),
+);
 
 const EDITOR_ID = "price-book-editor";
 

@@ -1,7 +1,7 @@
 import type { LastOrder } from "@rl-one/domain";
 import { HistoryIcon } from "lucide-react";
 import { OrderLink } from "@/components/links";
-import { increasePctText } from "@/components/quotes/requote-dialog";
+import { increasePctText } from "@/components/quotes/requote-reason";
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";

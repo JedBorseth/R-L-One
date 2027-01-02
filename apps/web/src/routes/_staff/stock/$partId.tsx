@@ -28,17 +28,14 @@ import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
-import { AdjustPalletsDialog } from "@/components/stock/adjust-pallets-dialog";
+
 import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
-import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
+
 import { LoadTagLink } from "@/components/stock/load-tag-link";
-import { categoryLabels } from "@/components/stock/model";
-import {
-  MovePalletDialog,
-  type MovePalletTarget,
-  palletMoveColumn,
-} from "@/components/stock/move-pallet-dialog";
-import { PartFormDialog } from "@/components/stock/part-form-dialog";
+import { categoryLabels, offersWarehouseUse } from "@/components/stock/model";
+import type { MovePalletTarget } from "@/components/stock/move-pallet-dialog";
+import { palletMoveColumn } from "@/components/stock/pallet-columns";
+
 import { boardSize } from "@/components/stock/part-no";
 import { PartStocktakes } from "@/components/stock/part-stocktakes";
 import {
@@ -51,9 +48,8 @@ import {
   rollPriceText,
   rollQuantityText,
 } from "@/components/stock/roll-figures";
-import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
-import { TransferStockDialog } from "@/components/stock/transfer-stock-dialog";
-import { offersWarehouseUse, WarehouseUseDialog } from "@/components/stock/warehouse-use-dialog";
+import type { SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
+
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import {
@@ -67,9 +63,32 @@ import {
   stockReference,
   text,
 } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { perWord, sheetSizeText } from "@/lib/units";
 import { partDetailAtom, partMovementsAtom } from "@/rpc/stock";
+
+const AdjustPalletsDialog = openedLater(() =>
+  import("@/components/stock/adjust-pallets-dialog").then((m) => m.AdjustPalletsDialog),
+);
+const AllocatePalletDialog = openedLater(() =>
+  import("@/components/stock/allocate-pallet-dialog").then((m) => m.AllocatePalletDialog),
+);
+const MovePalletDialog = openedLater(() =>
+  import("@/components/stock/move-pallet-dialog").then((m) => m.MovePalletDialog),
+);
+const PartFormDialog = openedLater(() =>
+  import("@/components/stock/part-form-dialog").then((m) => m.PartFormDialog),
+);
+const SplitPalletDialog = openedLater(() =>
+  import("@/components/stock/split-pallet-dialog").then((m) => m.SplitPalletDialog),
+);
+const TransferStockDialog = openedLater(() =>
+  import("@/components/stock/transfer-stock-dialog").then((m) => m.TransferStockDialog),
+);
+const WarehouseUseDialog = openedLater(() =>
+  import("@/components/stock/warehouse-use-dialog").then((m) => m.WarehouseUseDialog),
+);
 
 export const Route = createFileRoute("/_staff/stock/$partId")({ component: PartPage });
 

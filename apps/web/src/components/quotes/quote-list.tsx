@@ -11,21 +11,10 @@ import {
 } from "@rl-one/domain";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import {
-  CalculatorIcon,
-  FilePenLineIcon,
-  FilesIcon,
-  GaugeIcon,
-  HourglassIcon,
-  PrinterIcon,
-  SendIcon,
-  ShapesIcon,
-  TrophyIcon,
-  XIcon,
-} from "lucide-react";
+import { CalculatorIcon, FilesIcon, PrinterIcon, ShapesIcon, XIcon } from "lucide-react";
 import { type ReactNode, useContext, useMemo, useState } from "react";
 import { AiUncheckedBadge } from "@/components/app/ai-conversion";
-import { Code, EmptyMessage, Panel, StatCard } from "@/components/app/page";
+import { Code, EmptyMessage, Panel } from "@/components/app/page";
 import { RepLabel, useRepNames } from "@/components/customers/rep-label";
 import { besideStatus } from "@/components/data-table/condensed";
 import {
@@ -41,22 +30,20 @@ import { createDataTableColumns, type FacetOption } from "@/components/data-tabl
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { DateInput } from "@/components/date-input";
-import { quoteCsvColumns, withRepNames } from "@/components/exports/list-columns";
 import { ItemFlags } from "@/components/item-flags";
 import { OneLine } from "@/components/one-line";
 import { PeriodFilter } from "@/components/period-filter";
 import { NameAndCode } from "@/components/purchasing/cells";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
-import { formatDate, formatInteger, formatMoneyCompact, formatPercent } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
+import { openedLater } from "@/lib/preloadable";
 import { useRememberRecordList } from "@/lib/record-list";
 import { cn } from "@/lib/utils";
 import { quoteFilterOptionsAtom, quoteListPaging, quoteSummaryQuery } from "@/rpc/quotes";
-import { ChangeQuoteTypeDialog } from "./change-type-dialog";
 import {
   ApprovalBadge,
   approvalBesideStatus,
@@ -78,10 +65,14 @@ import {
   PrintPickContext,
 } from "./list-cells";
 import { LowMarginFlag, minBreak, PriceCount, priceCells, useMinMarginPct } from "./list-prices";
-import { LostQuotesDialog } from "./lost-dialog";
 import { QuoteStatusCell, QuoteStatusHost } from "./quote-status-dialogs";
 import { type QuoteTab, quoteTabs } from "./quote-tabs";
-import { printBlockers, useCanPrintQuotes } from "./workflow/print-page";
+import { printBlockers, useCanPrintQuotes } from "./workflow/print-rules";
+
+const ChangeQuoteTypeDialog = openedLater(() =>
+  import("./change-type-dialog").then((m) => m.ChangeQuoteTypeDialog),
+);
+const LostQuotesDialog = openedLater(() => import("./lost-dialog").then((m) => m.LostQuotesDialog));
 
 const tabLabel: Record<QuoteTab, string> = {
   all: "All",
@@ -162,7 +153,7 @@ function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
     // leave, so that they can say everything on one line. `data-whole` keeps it from wrapping.
     <div
       data-whole=""
-      className="max-w-[200px] min-w-32 md:max-lg:max-w-32 lg:min-w-[180px] min-[1440px]:max-w-[320px] compact:max-w-none compact:min-w-40 compact:[contain:inline-size]"
+      className="max-w-[200px] min-w-32 md:max-lg:max-w-32 lg:min-w-[180px] min-[1440px]:max-w-[320px] compact:max-w-none compact:min-w-40 compact:[contain:inline-size] in-[[data-fit-asides=all]]:min-w-28"
       title={q.description ? `${title} · ${q.description}` : title}
     >
       <div className="flex items-baseline gap-1.5">
@@ -171,7 +162,7 @@ function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
         {!isOpen(q.quoteNo) && <LowMarginFlag quote={q} minMarginPct={minMarginPct} />}
         <DateInRow
           quote={q}
-          className="ml-auto hidden shrink-0 compact:[tr:not(:has(>[data-col=quoteDate]))_&]:inline"
+          className="ml-auto hidden shrink-0 compact:[tr:not(:has(>[data-col=quoteDate]))_&]:inline compact:in-[[data-left-out~=quoteDate]]:inline"
         />
       </div>
       <div className="text-muted-foreground truncate text-xs font-normal compact:hidden">
@@ -223,7 +214,7 @@ const columns = columnHelper.columns([
           ) : null}
           <DateInRow
             quote={q}
-            className="compact:hidden [tr:has(>[data-col=quoteDate])_&]:hidden"
+            className="compact:hidden [:not([data-left-out~=quoteDate])>table_tr:has(>[data-col=quoteDate])_&]:hidden"
           />
         </div>
       );
@@ -281,25 +272,25 @@ const columns = columnHelper.columns([
     id: "minQty",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Min qty" />,
     cell: (info) => priceCells.quantity(minBreak(info.row.original)),
-    meta: { priority: 0, label: "Min qty", align: "right" },
+    meta: { priority: "phone", label: "Min qty", align: "right" },
   }),
   columnHelper.accessor((q) => minBreak(q)?.unitPrice ?? 0, {
     id: "unitPrice",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Unit price" />,
     cell: (info) => priceCells.unitPrice(minBreak(info.row.original)),
-    meta: { priority: 0, label: "Unit price", align: "right" },
+    meta: { priority: "phone", label: "Unit price", align: "right" },
   }),
   columnHelper.accessor((q) => minBreak(q)?.marginPct ?? 0, {
     id: "margin",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Margin" />,
     cell: (info) => <MinMarginCell quote={info.row.original} />,
-    meta: { priority: 0, label: "Margin", align: "right" },
+    meta: { priority: "phone", label: "Margin", align: "right" },
   }),
   columnHelper.accessor((q) => minBreak(q)?.total ?? 0, {
     id: "total",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
     cell: (info) => priceCells.total(minBreak(info.row.original)),
-    meta: { priority: 1, label: "Total", align: "right" },
+    meta: { priority: "phone", label: "Total", align: "right" },
   }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
@@ -662,7 +653,10 @@ export function QuoteList({
           >
             <ExportCsvButton
               table={table}
-              columns={(quotes) => withRepNames(quoteCsvColumns(quotes), repNames)}
+              columns={async (quotes) => {
+                const m = await import("@/components/exports/list-columns");
+                return m.withRepNames(m.quoteCsvColumns(quotes), repNames);
+              }}
               filename="quotes"
               fetchAll={list.fetchAll}
             />
@@ -952,125 +946,5 @@ function LostReasons({
             ),
       )}
     </nav>
-  );
-}
-
-/* ------------------------------------------------------------------------------------------ */
-/* Stat tiles                                                                                 */
-/* ------------------------------------------------------------------------------------------ */
-
-/** Drafts, quotes waiting on customers, win rate and approvals waiting on me. */
-export function QuoteStats() {
-  const summaryResult = useAtomValue(quoteSummaryQuery(ALL));
-  const summary = AsyncResult.isSuccess(summaryResult) ? summaryResult.value : undefined;
-
-  // A failed query shows a dash rather than a skeleton that never resolves.
-  const failed = AsyncResult.isFailure(summaryResult);
-  const pending = (isFailed: boolean) => (isFailed ? "—" : <ValueSkeleton />);
-
-  const seePrices = useAccess().can("prices.view");
-  const sentValue = summary?.sentValue ?? 0;
-  const expired = summary?.expiredCount ?? 0;
-  const won = summary?.wonCount ?? 0;
-  const lost = summary?.lostCount ?? 0;
-
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-      <StatCard
-        label="Drafts in progress"
-        icon={FilePenLineIcon}
-        value={summary ? formatInteger(summary.draftCount) : pending(failed)}
-        footer={summary && <span>not sent yet</span>}
-      />
-      <StatCard
-        label="Waiting on customer"
-        icon={SendIcon}
-        value={summary ? formatInteger(summary.sentCount) : pending(failed)}
-        footer={
-          summary && (
-            <span>
-              {seePrices ? `${formatMoneyCompact(sentValue)} at top quantity` : "sent"}
-              {expired > 0 && <span className="text-warning-ink"> · {expired} expired</span>}
-            </span>
-          )
-        }
-      />
-      {/* Pipeline values are selling values: zero from the server without `prices.view`. */}
-      {seePrices && (
-        <StatCard
-          label="Weighted pipeline"
-          icon={GaugeIcon}
-          value={
-            summary ? (
-              <span data-testid="weighted-pipeline">
-                {formatMoneyCompact(summary.weightedValue)}
-              </span>
-            ) : (
-              pending(AsyncResult.isFailure(summaryResult))
-            )
-          }
-          footer={
-            summary && (
-              <span>
-                of {formatMoneyCompact(summary.openValue)} open × win chance
-                {summary.unratedCount > 0 && (
-                  <span className="text-warning-ink"> · {summary.unratedCount} unrated</span>
-                )}
-              </span>
-            )
-          }
-        />
-      )}
-      <StatCard
-        label="Win rate"
-        icon={TrophyIcon}
-        value={
-          summary ? (won + lost > 0 ? formatPercent(won / (won + lost)) : "—") : pending(failed)
-        }
-        footer={
-          summary && (
-            <span>
-              {won} won · {lost} lost
-            </span>
-          )
-        }
-      />
-      <StatCard
-        label="Needs my approval"
-        icon={HourglassIcon}
-        value={
-          summary ? (
-            <span className={cn(summary.awaitingMyApprovalCount > 0 && "text-warning-ink")}>
-              {formatInteger(summary.awaitingMyApprovalCount)}
-            </span>
-          ) : (
-            pending(failed)
-          )
-        }
-        footer={summary && <span>submitted and waiting for you</span>}
-      />
-    </div>
-  );
-}
-
-function ValueSkeleton() {
-  return <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-7 w-20" />;
-}
-
-export function QuoteStatsSkeleton() {
-  return (
-    <div
-      className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
-      role="status"
-      aria-busy="true"
-      aria-label="Loading"
-    >
-      {["a", "b", "c", "d", "e"].map((k) => (
-        <div key={k} className="bg-card shadow-card h-[118px] rounded-xl p-5">
-          <Skeleton className="h-3.5 w-24" />
-          <Skeleton className="mt-4 h-7 w-20" />
-        </div>
-      ))}
-    </div>
   );
 }

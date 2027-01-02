@@ -48,20 +48,18 @@ const blankOptions = (o: BoardDecisionOptions) =>
 const blankSheet = (s: StockBoardSheet) => new StockBoardSheet({ ...s, unitCost: 0 });
 
 /** Sending, sending again and cancelling are the office's (`BOARD_DECISION_OFFICE`). */
-const office = Effect.gen(function* () {
-  const user = yield* CurrentUser;
-  if (!canSendForBoardDecision(user.permissions)) {
-    return yield* new Forbidden({ permission: BOARD_DECISION_OFFICE.join(" or ") });
-  }
-});
+const office = CurrentUser.use((user) =>
+  canSendForBoardDecision(user.permissions)
+    ? Effect.void
+    : Effect.fail(new Forbidden({ permission: BOARD_DECISION_OFFICE.join(" or ") })),
+);
 
 /** Issuing board as a decision is processed takes what issuing it from the job's page does. */
-const mayIssue = Effect.gen(function* () {
-  const user = yield* CurrentUser;
-  if (!canCall(user.permissions, "issueMaterial")) {
-    return yield* new Forbidden({ permission: permissionNeeded("issueMaterial") });
-  }
-});
+const mayIssue = CurrentUser.use((user) =>
+  canCall(user.permissions, "issueMaterial")
+    ? Effect.void
+    : Effect.fail(new Forbidden({ permission: permissionNeeded("issueMaterial") })),
+);
 
 export const BoardDecisionHandlers = BoardDecisionRpcs.toLayer(
   Effect.gen(function* () {

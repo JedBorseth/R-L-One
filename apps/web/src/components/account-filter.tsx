@@ -1,8 +1,8 @@
 import { useId } from "react";
+import { CustomerPicker } from "@/components/customers/customer-picker";
 import { Labelled } from "@/components/field-box";
 import { SearchFilter } from "@/components/filters";
 import { SupplierPicker } from "@/components/purchasing/supplier-picker";
-import { CustomerPicker } from "@/components/quotes/quote-header";
 import { useAccess } from "@/lib/access";
 
 interface AccountFilterProps {

@@ -3,14 +3,14 @@ import { type DeliveryWindow, deliveryWindowLabel, deliveryWindowRange } from ".
 import { TimeOfDay } from "./Transport.ts";
 
 /**
- * What the delivery board says of a delivery (its appointment and tags), and the one rule that
- * carries it onto the BOL, the printed trip and driver mode (docs/transport.md, "From the board
- * to the driver"). Every way a BOL is made goes through `deliveryPlanOf` and `startsBlind`.
+ * What the delivery board says of a delivery, and the one rule that carries it onto the BOL, the
+ * printed trip and driver mode (docs/transport.md, "From the board to the driver"). Every way a BOL
+ * is made goes through `deliveryPlanOf` and `startsBlind`.
  */
 
 /**
- * A delivery's appointment: at a time (`from` alone), in a window (`from` to `to`), or wanted
- * with the time not set yet (neither); with a short note ("dock 4").
+ * At a time (`from` alone), in a window (`from` to `to`), or wanted with the time not set yet
+ * (neither); with a short note ("dock 4").
  */
 export const DeliveryAppointment = Schema.Struct({
   from: Schema.NullOr(TimeOfDay),
@@ -19,11 +19,11 @@ export const DeliveryAppointment = Schema.Struct({
 });
 export type DeliveryAppointment = typeof DeliveryAppointment.Type;
 
-/** The part of the day a tag can stand for: Morning, Afternoon. */
+/** Morning, Afternoon. */
 export const TagWindow = Schema.Literals(["am", "pm"]);
 export type TagWindow = typeof TagWindow.Type;
 
-/** What the board says of one delivery: an order line, or one call-off instalment of it. */
+/** Of an order line, or one call-off instalment of it. */
 export const BoardMarks = Schema.Struct({
   appointment: Schema.NullOr(DeliveryAppointment),
   tags: Schema.Array(
@@ -36,11 +36,11 @@ export const BoardMarks = Schema.Struct({
 });
 export type BoardMarks = typeof BoardMarks.Type;
 
-/** When the goods are to arrive and how, for one BOL or one planned line. */
+/** For one BOL or one planned line. */
 export interface DeliveryPlan {
   readonly deliveryWindow: DeliveryWindow;
   readonly appointment: DeliveryAppointment | null;
-  /** The tags' names, for the driver; one that only says Morning or Afternoon is the window. */
+  /** For the driver; a tag that only says Morning or Afternoon is the window. */
   readonly tags: ReadonlyArray<string>;
   /** One of the deliveries is tagged to ship blind. */
   readonly blind: boolean;
@@ -52,10 +52,9 @@ const within = (inner: string, outer: string) => {
 };
 
 /**
- * The plan for deliveries going together, from what the board says of each: an appointment's
- * window, else the part of the day a tag stands for, else the customer's own `usual` window
- * (kept when it already falls inside the tag's). With several appointments the earliest counts,
- * with every note.
+ * For deliveries going together: an appointment's window, else the part of the day a tag stands
+ * for, else the customer's `usual` window (kept when it already falls inside the tag's). With
+ * several appointments the earliest counts, with every note.
  */
 export const deliveryPlanOf = (
   usual: DeliveryWindow,
@@ -87,8 +86,7 @@ export const deliveryPlanOf = (
 };
 
 /**
- * Whether a BOL starts blind: a delivery on it is tagged to ship blind, or its address always
- * ships blind. A blind BOL names only the consignee, so it needs a delivery address with a name:
+ * A blind BOL names only the consignee, so it needs a delivery address with a name:
  * `address_needs_name` is a delivery tagged blind that has none, which must not go out under our
  * name unnoticed.
  */
@@ -101,7 +99,6 @@ export const startsBlind = (input: {
     ? input.addressNamed || "address_needs_name"
     : input.alwaysBlind && input.addressNamed;
 
-/** What to say when a delivery tagged blind has no named address to go to. */
 export const BLIND_TAG_NEEDS_ADDRESS =
   "This delivery is tagged to ship blind, but its delivery address has no name, so the BOL would show our name. Name the address on the customer, or take the tag off on the delivery board";
 
@@ -111,10 +108,7 @@ export const appointmentTime = (a: DeliveryAppointment): string => {
   return a.from === null ? "" : a.to === null ? short(a.from) : `${short(a.from)}–${short(a.to)}`;
 };
 
-/**
- * When a delivery is to arrive, in words for the driver and the BOL: "Appointment 8:00–10:00 ·
- * dock 4", "Morning"; null for any time.
- */
+/** For the driver and the BOL: "Appointment 8:00–10:00 · dock 4", "Morning"; null for any time. */
 export const deliveryTimeText = (plan: {
   readonly deliveryWindow: string;
   readonly appointment?: DeliveryAppointment | null | undefined;

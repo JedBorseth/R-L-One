@@ -68,17 +68,21 @@ function PurchaseOrdersBySupplierPage() {
     ...(search.outstanding ? { outstandingOnly: true } : {}),
   });
 
+  // How much was bought, in what and for how much: the order date, what came in and the status
+  // go first where there isn't room.
   const columns: ReadonlyArray<ReportColumn<PurchaseOrderBookLine>> = [
     c.ordered,
     c.po,
     c.due,
     c.part,
     c.description,
-    c.quantity,
+    { ...c.quantity, priority: "phone" },
     c.received,
     c.outstanding,
-    c.unit,
-    ...(showCosts ? [c.price, c.pricePer, c.discount, c.value, c.currency] : []),
+    { ...c.unit, priority: "phone" },
+    ...(showCosts
+      ? [{ ...c.price, priority: "phone" as const }, c.pricePer, c.discount, c.value, c.currency]
+      : []),
     c.status,
   ];
 

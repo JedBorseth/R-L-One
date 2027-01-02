@@ -4,18 +4,20 @@ import { Link } from "@tanstack/react-router";
 import { DownloadIcon, PencilLineIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { DocumentSkeleton, PrintButton, PrintShell } from "@/components/print/print-page";
-import {
-  MarkSentButton,
-  MarkSentDialog,
-  useDraftsToMark,
-} from "@/components/quotes/mark-sent-dialog";
+import { MarkSentButton, useDraftsToMark } from "@/components/quotes/mark-sent-button";
+
 import { QUOTE_TERMS_ANCHOR } from "@/components/quotes/quote-terms";
-import { quoteFileName } from "@/components/quotes/workflow/print-page";
+import { quoteFileName } from "@/components/quotes/workflow/print-rules";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
+import { openedLater } from "@/lib/preloadable";
 import { type QuotePdfState, useQuotePdf, useQuotePdfInput } from "./use-quote-pdf";
+
+const MarkSentDialog = openedLater(() =>
+  import("@/components/quotes/mark-sent-dialog").then((m) => m.MarkSentDialog),
+);
 
 /**
  * The customer's copy of one or more quotes on screen: the PDF, made in the browser, shown in

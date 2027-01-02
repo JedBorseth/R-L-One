@@ -5,22 +5,41 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PackageCheckIcon, PackageOpenIcon, TagIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
 import { DialogHead } from "@/components/dialog-parts";
-import { BookToStockDialog } from "@/components/production/book-to-stock-dialog";
-import {
-  BoardRequirement,
-  IssueMaterialDialog,
-} from "@/components/production/issue-material-dialog";
+import { BoardRequirement } from "@/components/production/board-requirement";
+
 import { formatDateTime } from "@/components/production/job-detail-tables";
-import { ReturnIssueDialog } from "@/components/production/job-lifecycle-dialogs";
+
 import { isOutstanding } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { worksOrderQuery } from "@/rpc/production";
 import { bigButton, card, touchDialog } from "./touch";
+
+const BookToStockDialog = openedLater(() =>
+  import("@/components/production/book-to-stock-dialog").then((m) => m.BookToStockDialog),
+);
+const IssueMaterialDialog = openedLater(() =>
+  import("@/components/production/issue-material-dialog").then((m) => m.IssueMaterialDialog),
+);
+const ReturnIssueDialog = openedLater(() =>
+  import("@/components/production/job-lifecycle-dialogs").then((m) => m.ReturnIssueDialog),
+);
+
+/**
+ * Issue board when the machine's controls may open it too. The window stays here: it is still up when
+ * the first of its boards is issued, and the controls no longer say that there is none.
+ */
+export interface IssueFromControls {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  /** The controls have the button, so it is not shown twice. */
+  readonly buttonThere: boolean;
+}
 
 /**
  * Board in and stock out at the machine: issue the job's board, return what is left, book what came off to stock
@@ -30,22 +49,34 @@ import { bigButton, card, touchDialog } from "./touch";
 export function FloorJobActions({
   woNo,
   kitJob = false,
+  issue,
 }: {
   readonly woNo: number;
   /** A kit's assembly goes to stock by assembling it, in the office. */
   readonly kitJob?: boolean;
+  readonly issue?: IssueFromControls | undefined;
 }) {
   const result = useAtomValue(worksOrderQuery(woNo));
   return AsyncResult.builder(result)
     .onInitial(() => <Skeleton className="h-32 rounded-2xl" />)
     .onFailure(() => null)
-    .onSuccess((job) => <Actions job={job} kitJob={kitJob} />)
+    .onSuccess((job) => <Actions job={job} kitJob={kitJob} issue={issue} />)
     .render();
 }
 
-function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: boolean }) {
+function Actions({
+  job,
+  kitJob,
+  issue,
+}: {
+  readonly job: WorksOrder;
+  readonly kitJob: boolean;
+  readonly issue: IssueFromControls | undefined;
+}) {
   const { canCall } = useAccess();
-  const [issueOpen, setIssueOpen] = useState(false);
+  const [openHere, setOpenHere] = useState(false);
+  const issueOpen = issue?.open ?? openHere;
+  const setIssueOpen = issue?.onOpenChange ?? setOpenHere;
   const [stockOpen, setStockOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
   // Board out to the job that can still go back; undone issues are not listed.
@@ -94,7 +125,7 @@ function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: b
         )}
       </p>
       <div className="flex flex-wrap gap-3 *:flex-1">
-        {canIssue && (
+        {canIssue && !issue?.buttonThere && (
           <Button
             variant={boardMissing ? "default" : "outline"}
             className={bigButton}

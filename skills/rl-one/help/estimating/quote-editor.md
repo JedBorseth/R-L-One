@@ -171,6 +171,11 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
 - **Choose from stock…** (custom quotes, on a board line priced from **Price books**): the same
   list; **Use** fills in the sheet size. Check **Outs / sheet** after: it is worked out only for
   the first line, once the quote has a blank (**Suggest blank**).
+- **Suggest blank** (custom quotes: RSC, HSC, FOL and tray) works out the blank from the inside size and
+  the flute, and **Order sheets to this size** or **Cut from the … sheet** puts it on the quote. Change
+  the size, style or flute afterwards and the quote keeps that blank and its sheet, because the price was
+  given on them, and a warning gives both sizes. **Take the new blank** changes the blank, and the sheet
+  or the outs with it; the price follows. Converting asks about it too.
 - **Operations** (custom quotes): one row a step. **Work centre** lists every machine: the Custom
   rates' work centres, then the Boxes rates' machines (AOpack, Guillotine, Jumbo, Sheeter,
   Laminator…) at the same rates, then any other active machine in Setup › Machines. One marked
@@ -545,7 +550,11 @@ kept their rates follows the quoting settings until you type one.
 - A number a sheet (number out, number up, partitions a sheet, outs) above what the sheet can hold
   says so under its box: "The layout fits 3 a sheet". Saving asks **Is that right?**, and so does
   converting, because the job would run short of sheets. Kept, the sheets to order follow your number.
-  A die that fits its sheet is never asked about: its pieces may nest.
+  Some of the pieces may be turned to fit more. A Custom quote counts the blank its box size makes now;
+  with style Custom there is none, and nothing is asked. Its **Cut from the … sheet** button keeps every
+  blank the same way round, for the flute, so it can fill in fewer than you may type. A die that fits
+  its sheet may hold more, because shaped pieces nest: it asks only when they come to more than twice
+  the sheet.
 - Leaving with unsaved changes asks whether to save first. **New quote** asks too, once you have
   typed a title or a customer's name for it, or picked a customer.
 - Giving a draft to another customer clears the old one's contact, **Customer's name for it**,

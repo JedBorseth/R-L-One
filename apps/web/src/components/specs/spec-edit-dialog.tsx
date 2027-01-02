@@ -5,6 +5,7 @@ import {
   type DieCutType,
   dieCutTypeLabel,
   dieFromPressSheet,
+  firstSheetOver,
   isPieceUnit,
   listChanges,
   priceUnitOf,
@@ -33,7 +34,6 @@ import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { PencilIcon } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
@@ -400,28 +400,22 @@ function TrimSidesPicker({
  */
 export function SpecEditDialog({
   spec,
-  label,
+  open,
+  onOpenChange,
 }: {
   readonly spec: SpecDetail;
-  /** The button's name for screen readers, where a page has more than one. */
-  readonly label?: string;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
   return (
-    <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)} aria-label={label}>
-        <PencilIcon />
-        Edit
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <WideFormContent className="sm:max-w-[min(115rem,calc(100%-2rem))]">
-          <WideFormHeader title={`Edit item ${itemNumber(spec.specNo, spec.versionNo)}`}>
-            {spec.customerName} · the design, board and packing of this version
-          </WideFormHeader>
-          {open && <SpecDesignFields spec={spec} onDone={() => setOpen(false)} />}
-        </WideFormContent>
-      </Dialog>
-    </>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <WideFormContent className="sm:max-w-[min(115rem,calc(100%-2rem))]">
+        <WideFormHeader title={`Edit item ${itemNumber(spec.specNo, spec.versionNo)}`}>
+          {spec.customerName} · the design, board and packing of this version
+        </WideFormHeader>
+        {open && <SpecDesignFields spec={spec} onDone={() => onOpenChange(false)} />}
+      </WideFormContent>
+    </Dialog>
   );
 }
 
@@ -1608,26 +1602,34 @@ function SpecDesignFields({
                 };
                 const calc = sheetCalcOf(values);
                 const recorded = typed.deckle > 0 && typed.chop > 0;
+                const sheet = {
+                  blankWidth16ths: sixteenths(values.blankWidth),
+                  blankLength16ths: sixteenths(values.blankLength),
+                  sheetDeckle16ths: recorded
+                    ? typed.deckle
+                    : calc.kind === "blank"
+                      ? calc.deckle16ths
+                      : 0,
+                  sheetChop16ths: recorded
+                    ? typed.chop
+                    : calc.kind === "blank"
+                      ? calc.chop16ths
+                      : 0,
+                  numberOutDeckle: Math.max(1, values.numberOutDeckle ?? 1),
+                  numberOutChop: Math.max(1, values.numberOutChop ?? 1),
+                };
+                const over = firstSheetOver({
+                  ...spec,
+                  ...sheet,
+                  dieWidth16ths: sixteenths(values.dieWidth),
+                  dieLength16ths: sixteenths(values.dieLength),
+                });
                 return (
                   <ProductionSheetPlanner
                     quantity={spec.qtyBreaks[0]?.quantity ?? 1000}
-                    sheet={{
-                      blankWidth16ths: sixteenths(values.blankWidth),
-                      blankLength16ths: sixteenths(values.blankLength),
-                      sheetDeckle16ths: recorded
-                        ? typed.deckle
-                        : calc.kind === "blank"
-                          ? calc.deckle16ths
-                          : 0,
-                      sheetChop16ths: recorded
-                        ? typed.chop
-                        : calc.kind === "blank"
-                          ? calc.chop16ths
-                          : 0,
-                      numberOutDeckle: Math.max(1, values.numberOutDeckle ?? 1),
-                      numberOutChop: Math.max(1, values.numberOutChop ?? 1),
-                      onStockBoard: calc.kind === "stock",
-                    }}
+                    sheet={{ ...sheet, onStockBoard: calc.kind === "stock" }}
+                    over={over}
+                    partition={spec.partitionPieces}
                     onApply={(layout) => {
                       const quiet = { dontRunListeners: true } as const;
                       form.setFieldValue("sheetManual", true, quiet);
