@@ -3,20 +3,11 @@ import type { PurchaseOrder } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useMemo } from "react";
-import type { MadePdf } from "@/components/pdf/kit/pdf-frame";
+import { pdfMaker } from "@/components/pdf/kit/maker";
 import { attachmentsQuery } from "@/rpc/attachments";
 import { companySettingsAtom } from "@/rpc/invoices";
 import { supplierAddressesAtom, supplierAtom } from "@/rpc/suppliers";
 import type { PoPdfInput } from "./po-pdf-data";
-
-/**
- * Purchase order PDFs in the browser: what they need loaded (`usePoPdfInputs`), and the PDF
- * made from it (`makePurchaseOrdersPdf`). This module stays light: react-pdf and the fonts load
- * only when a PDF is made (render-po-pdf.ts, `import()`ed here).
- */
-
-/** Loads react-pdf and the purchase order PDF, once. */
-const loadRenderer = () => import("./render-po-pdf");
 
 /**
  * Everything the PDF of `orders` prints, once it has all loaded; null until then (or while
@@ -74,12 +65,8 @@ export function usePoPdfInputs(
   }, [orders, loaded]);
 }
 
-/** The PDF of `inputs`, made in the browser. Throws when there is nothing to print. */
-export const makePurchaseOrdersPdf = async (
-  inputs: ReadonlyArray<PoPdfInput>,
-): Promise<MadePdf> => {
-  const { renderPurchaseOrdersPdf } = await loadRenderer();
-  const file = await renderPurchaseOrdersPdf(inputs);
-  if (file === null) throw new Error("There is no purchase order to print");
-  return { blob: file.blob, pageCount: file.pageCount };
-};
+/** The PDF of the orders in `usePoPdfInputs`, made in the browser. */
+export const makePurchaseOrdersPdf = pdfMaker(
+  () => import("./po-pdf-file").then((m) => m.purchaseOrdersPdfFile),
+  "There is no purchase order to print",
+);

@@ -1,19 +1,18 @@
 import type { Quote } from "@rl-one/domain";
 import type { QuotingContext } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
-import { DownloadIcon, PencilLineIcon } from "lucide-react";
-import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
-import { DocumentSkeleton, PrintButton, PrintShell } from "@/components/print/print-page";
+import { PencilLineIcon } from "lucide-react";
+import { type ReactNode, useCallback, useId, useRef, useState } from "react";
+import { PdfView, useMadePdf } from "@/components/pdf/pdf-view";
 import { MarkSentButton, useDraftsToMark } from "@/components/quotes/mark-sent-button";
-
 import { QUOTE_TERMS_ANCHOR } from "@/components/quotes/quote-terms";
 import { quoteFileName } from "@/components/quotes/workflow/print-page";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { openedLater } from "@/lib/preloadable";
-import { type QuotePdfState, useQuotePdf, useQuotePdfInput } from "./use-quote-pdf";
+import type { QuotePdfInput } from "./quote-pdf-data";
+import { makeQuotePdf, useQuotePdfInput } from "./use-quote-pdf";
 
 const MarkSentDialog = openedLater(() =>
   import("@/components/quotes/mark-sent-dialog").then((m) => m.MarkSentDialog),
@@ -42,11 +41,8 @@ export function QuoteCustomerCopy({
   const [usd, setUsd] = useState<boolean | null>(null);
   const input = useQuotePdfInput({ quotes, ctx, usd });
   const fileName = quoteFileName(quotes) ?? "Quotation";
-  const pdf = useQuotePdf(input, fileName);
-  const frame = useRef<HTMLIFrameElement>(null);
-  // The URL the frame has finished loading: Print waits for the viewer, or it prints a blank.
-  const [shown, setShown] = useState<string | null>(null);
-  const url = pdf.status === "ready" ? pdf.url : null;
+  const make = useCallback((of: QuotePdfInput) => makeQuotePdf(of, fileName), [fileName]);
+  const pdf = useMadePdf(input, make);
   const drafts = useDraftsToMark(quotes);
   const [marking, setMarking] = useState<"pressed" | "asked" | null>(null);
   const askedOnce = useRef(false);
@@ -56,82 +52,26 @@ export function QuoteCustomerCopy({
     setMarking("asked");
   };
   return (
-    <PrintShell
+    <PdfView
+      pdf={pdf}
       fileName={fileName}
+      frameTitle="Customer quotation PDF"
       title={title}
       back={back}
-      actions={
-        <>
-          <MarkSentButton drafts={drafts} onClick={() => setMarking("pressed")} />
-          <DownloadPdf url={url} fileName={fileName} onDownload={askIfSent} />
-          <PrintButton
-            disabled={url === null || shown !== url}
-            print={() => url !== null && printFrame(frame.current, url)}
-            onPrinted={askIfSent}
-          />
-        </>
-      }
+      actions={<MarkSentButton drafts={drafts} onClick={() => setMarking("pressed")} />}
+      onDownload={askIfSent}
+      onPrinted={askIfSent}
     >
       {children}
       {/* Off until the quote has loaded: the box shows the customer's currency only then. */}
       <CopyControls showUsd={input?.showUsd ?? false} loading={input === null} onShowUsd={setUsd} />
-      <PdfFrame
-        pdf={pdf}
-        frame={frame}
-        onLoad={() => {
-          if (url !== null) setShown(url);
-        }}
-      />
       <MarkSentDialog
         drafts={drafts}
         asked={marking === "asked"}
         open={marking !== null}
         onOpenChange={(open) => !open && setMarking(null)}
       />
-    </PrintShell>
-  );
-}
-
-/**
- * Prints the PDF in `frame` through the browser's PDF viewer; where the browser won't print a
- * frame (or shows no viewer), the PDF opens in a tab of its own to print from there.
- */
-const printFrame = (frame: HTMLIFrameElement | null, url: string) => {
-  try {
-    const view = frame?.contentWindow;
-    if (!view) throw new Error("No PDF viewer");
-    view.focus();
-    view.print();
-  } catch {
-    window.open(url, "_blank", "noopener");
-  }
-};
-
-function DownloadPdf({
-  url,
-  fileName,
-  onDownload,
-}: {
-  readonly url: string | null;
-  readonly fileName: string;
-  readonly onDownload: () => void;
-}) {
-  const label = (
-    <>
-      <DownloadIcon />
-      Download PDF
-    </>
-  );
-  return url === null ? (
-    <Button variant="outline" disabled>
-      {label}
-    </Button>
-  ) : (
-    <Button variant="outline" asChild>
-      <a href={url} download={`${fileName}.pdf`} onClick={onDownload}>
-        {label}
-      </a>
-    </Button>
+    </PdfView>
   );
 }
 
@@ -175,43 +115,5 @@ function CopyControls({
         </Label>
       </div>
     </div>
-  );
-}
-
-function PdfFrame({
-  pdf,
-  frame,
-  onLoad,
-}: {
-  readonly pdf: QuotePdfState;
-  readonly frame: RefObject<HTMLIFrameElement | null>;
-  readonly onLoad: () => void;
-}) {
-  if (pdf.status === "failed") {
-    return (
-      <div className="bg-card shadow-card rounded-xl p-5">
-        <h2 className="text-sm font-semibold">Couldn't make the PDF</h2>
-        <p className="text-critical-ink bg-critical-soft mt-3 rounded-md px-3 py-2 text-sm">
-          {pdf.message}. Reload the page to try again.
-        </p>
-      </div>
-    );
-  }
-  if (pdf.status === "making") {
-    return (
-      <div role="status" aria-busy="true" aria-label="Making the PDF">
-        <DocumentSkeleton />
-      </div>
-    );
-  }
-  return (
-    <iframe
-      ref={frame}
-      key={pdf.url}
-      src={pdf.url}
-      title="Customer quotation PDF"
-      onLoad={onLoad}
-      className="bg-card shadow-card h-[calc(100dvh-14rem)] min-h-[32rem] w-full rounded-xl"
-    />
   );
 }

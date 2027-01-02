@@ -11,7 +11,7 @@ import { submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
+import { useMadePdf, usePdfViewer } from "@/components/pdf/pdf-view";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { EmailPosButton } from "@/components/purchasing/email-po";
 import { UnpricedLines } from "@/components/purchasing/no-price-notice";

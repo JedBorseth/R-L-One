@@ -144,7 +144,7 @@ export async function newStyle(
  * Replaces printing so a test can press Print; `printCount` reads how often it ran. A page
  * prints itself (`window.print`), or prints the PDF it shows through the PDF's frame, or opens
  * the PDF in a tab of its own to print from there when the browser shows no PDF viewer
- * (components/pdf/kit/viewer.tsx): each counts as one print.
+ * (components/pdf/pdf-view.tsx): each counts as one print.
  */
 export async function stubPrint(page: Page) {
   await page.addInitScript(() => {

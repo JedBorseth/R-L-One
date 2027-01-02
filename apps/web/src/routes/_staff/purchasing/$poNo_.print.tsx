@@ -4,7 +4,7 @@ import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, MailCheckIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
-import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
+import { useMadePdf, usePdfViewer } from "@/components/pdf/pdf-view";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { EmailPosButton } from "@/components/purchasing/email-po";
 import { UnpricedLines } from "@/components/purchasing/no-price-notice";

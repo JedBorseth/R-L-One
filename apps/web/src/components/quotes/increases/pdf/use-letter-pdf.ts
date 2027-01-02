@@ -1,13 +1,7 @@
-import type { MadePdf } from "@/components/pdf/kit/pdf-frame";
-import type { LettersPdfInput } from "./letter-pdf-data";
+import { pdfMaker } from "@/components/pdf/kit/maker";
 
-/**
- * The price increase letters PDF, made in the browser. This module stays light: react-pdf and
- * the fonts load only when a PDF is made (render-letter-pdf.ts, `import()`ed here).
- */
-export const makeLettersPdf = async (input: LettersPdfInput): Promise<MadePdf> => {
-  const { renderLettersPdf } = await import("./render-letter-pdf");
-  const file = await renderLettersPdf(input);
-  if (file === null) throw new Error("There is no letter to print");
-  return { blob: file.blob, pageCount: file.pageCount };
-};
+/** The price increase letters PDF, made in the browser. */
+export const makeLettersPdf = pdfMaker(
+  () => import("./letter-pdf-file").then((m) => m.lettersPdfFile),
+  "There is no letter to print",
+);

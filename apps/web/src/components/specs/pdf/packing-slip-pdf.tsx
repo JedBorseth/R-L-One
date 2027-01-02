@@ -12,14 +12,14 @@ import {
   SectionHeading,
   z,
 } from "@/components/despatch/pdf/bol-pdf-parts";
-import type { OnLayout } from "@/components/pdf/kit/layout";
+import { type OnLayout, renderPdf } from "@/components/pdf/kit/layout";
 import { PageFooter, PdfDocument, PdfPage } from "@/components/pdf/kit/page";
 import { TNUM } from "@/components/pdf/kit/text";
 import { COLORS, LEADING } from "@/components/pdf/kit/theme";
 import { formatDimensions } from "@/components/specs/spec-format";
 import { companyAddressLines } from "@/lib/company-address";
 import { formatDate, qty } from "@/lib/format";
-import { packingSlipTitle } from "./make-packing-slip-pdf";
+import { type PackingSlipInput, packingSlipTitle } from "./make-packing-slip-pdf";
 
 /**
  * What goes in the parcel with a sample: who it is from and to, how it went, and what it is a
@@ -127,3 +127,6 @@ export function PackingSlipPdf({
     </PdfDocument>
   );
 }
+
+export const packingSlipPdfFile = ({ slip, company }: PackingSlipInput) =>
+  renderPdf((onLayout) => <PackingSlipPdf slip={slip} company={company} onLayout={onLayout} />);

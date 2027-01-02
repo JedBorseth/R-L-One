@@ -14,7 +14,7 @@ import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/email-steps";
 import { Section } from "@/components/page";
-import { usePdf } from "@/components/pdf/document-view";
+import { useMadePdf } from "@/components/pdf/pdf-view";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -152,7 +152,7 @@ function EmailInvoices({
       ? { invoices: chosen, company, copy: false, proofs }
       : null;
   }, [ready, proofs, goingKey, details, company]);
-  const pdf = usePdf(input, makeInvoicePdf);
+  const pdf = useMadePdf(input, makeInvoicePdf);
   const leftOut = pdf.status === "ready" ? (pdf.leftOut ?? []) : [];
 
   // Its download's name, which needs the lines; nothing can be sent before the PDF is made.

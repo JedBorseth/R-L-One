@@ -1,12 +1,6 @@
 import { PrinterIcon } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
-import {
-  DownloadPdf,
-  type MadePdf,
-  PdfFrame,
-  useFramePrint,
-  useMadePdf,
-} from "@/components/pdf/pdf-view";
+import { type ReactNode, useState } from "react";
+import { DownloadPdf, type MadePdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/pdf-view";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,13 +11,8 @@ import {
 } from "@/components/ui/dialog";
 
 /**
- * A report's or list's Print button: opens the PDF of what the screen shows in a dialog, with
- * Download PDF and Print (the PDF, not the page), the PDF in the browser's own viewer. Built
- * from the parts of pdf-view.tsx, which a list with a print page of its own uses whole
- * (`PdfPrintPage`).
- *
- * `make` makes the document; the caller keeps it behind `import()` so react-pdf stays out of
- * every page's bundle until a PDF is asked for.
+ * A report's or list's Print button: opens the PDF of what the screen shows in a dialog, to
+ * download or print. `make` stays behind `import()`, so react-pdf loads only when it is asked for.
  */
 export function PrintPdfDialog({
   title,
@@ -57,9 +46,6 @@ export function PrintPdfDialog({
   );
 }
 
-/** `useMadePdf`'s maker: the dialog hands it the function to call. */
-const callMake = (make: () => Promise<MadePdf>) => make();
-
 function PdfDialogBody({
   title,
   fileName,
@@ -73,18 +59,16 @@ function PdfDialogBody({
 }) {
   // Made once, when the dialog opens: the screen may load more while it is open.
   const [once] = useState(() => make);
-  const pdf = useMadePdf(once, callMake);
-  const frame = useRef<HTMLIFrameElement>(null);
-  const url = pdf.status === "ready" ? pdf.url : null;
-  const printing = useFramePrint(frame, url);
+  const pdf = usePdf(once, 0);
+  const view = usePdfFrame(pdf);
   return (
     <DialogContent className="flex h-[calc(100dvh-2rem)] flex-col sm:max-w-[min(72rem,calc(100%-2rem))]">
       <DialogHeader className="pr-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <DialogTitle>{title}</DialogTitle>
           <div className="flex flex-wrap items-center gap-2">
-            <DownloadPdf url={url} fileName={fileName} />
-            <Button onClick={printing.print} disabled={!printing.ready}>
+            <DownloadPdf url={view.url} fileName={fileName} />
+            <Button onClick={view.print} disabled={!view.ready}>
               <PrinterIcon />
               Print
             </Button>
@@ -100,9 +84,9 @@ function PdfDialogBody({
       <div className="min-h-0 flex-1">
         <PdfFrame
           pdf={pdf}
-          frame={frame}
+          frame={view.frame}
           title={`${title} PDF`}
-          onLoad={printing.onLoad}
+          onLoad={view.onLoad}
           className="h-full min-h-[20rem]"
         />
       </div>
