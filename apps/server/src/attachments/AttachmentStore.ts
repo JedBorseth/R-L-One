@@ -11,14 +11,15 @@ import {
   canViewOriginalQuotes,
   DRAWING_KINDS,
   Forbidden,
-  NotFound,
   ORIGINAL_QUOTE_VIEW,
+  type Permission,
   type UpdateAttachmentPayload,
   type UploadAttachmentParams,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
@@ -28,11 +29,14 @@ import {
   purgeDueFiles,
   readAll,
   type StoredFile,
+  storedFile,
 } from "../files/FileStorage.ts";
+import { looksLike, SIGNATURE_BYTES } from "../files/fileTypes.ts";
 import { type CallerVia, nameActor } from "../history/session.ts";
 import { actorId } from "../shared/Actor.ts";
-import { invalid } from "../shared/refusals.ts";
+import { invalid, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { copiedFromSql, copyFilesSql, drawingStatusSql } from "./drawingSql.ts";
 
 const readAttachments = rowsAs(Attachment);
@@ -45,123 +49,44 @@ const readKeys = rowsOf({ value: Schema.Union([Schema.String, Schema.Int]) });
 const readCounts = rowsOf({ count: Schema.Int });
 const readKinds = rowsOf({ kind: AttachmentKind, originalQuote: Schema.Boolean });
 const readIds = rowsOf({ id: Schema.Int });
-const readDrawingRows = rowsOf({
-  kind: AttachmentKind,
-  drawing: Schema.NullOr(Schema.String),
-  poNo: Schema.NullOr(Schema.Int),
+
+const approval = (userId: string | null) => ({
+  approved_by: userId,
+  approved_at: userId === null ? null : new Date(),
 });
-const readLineOwners = rowsOf({ poNo: Schema.Int });
 
 /**
- * Where each kind of record is named in `attachments`, and how to find the record from the
- * key staff know it by. `lookup` returns the value stored in the column; its parameter is
- * the key (as a number for the numbered kinds).
+ * How a kind of record is named in `attachments`, and found by the key staff know it by: a number,
+ * or `text` in capitals.
  */
-const RECORDS: {
-  readonly [Kind in AttachmentKind]: {
-    readonly column: string;
-    readonly numbered: boolean;
-    readonly lookup: string;
-  };
-} = {
-  customer: {
-    column: "customer_code",
-    numbered: false,
-    lookup: "SELECT code AS value FROM customers WHERE code = upper($1)",
-  },
-  quote: {
-    column: "quote_id",
-    numbered: true,
-    lookup: "SELECT id AS value FROM quotes WHERE quote_no = $1",
-  },
-  spec: {
-    column: "spec_id",
-    numbered: false,
-    lookup: "SELECT id AS value FROM specs WHERE item_no = upper($1)",
-  },
-  salesOrder: {
-    column: "order_no",
-    numbered: true,
-    lookup: "SELECT order_no AS value FROM sales_orders WHERE order_no = $1",
-  },
-  job: {
-    column: "wo_no",
-    numbered: true,
-    lookup: "SELECT wo_no AS value FROM works_orders WHERE wo_no = $1",
-  },
-  purchaseOrder: {
-    column: "po_no",
-    numbered: true,
-    lookup: "SELECT po_no AS value FROM purchase_orders WHERE po_no = $1",
-  },
-  supplier: {
-    column: "supplier_code",
-    numbered: false,
-    lookup: "SELECT code AS value FROM suppliers WHERE code = upper($1)",
-  },
-  despatch: {
-    column: "despatch_no",
-    numbered: true,
-    lookup: "SELECT despatch_no AS value FROM despatch_notes WHERE despatch_no = $1",
-  },
-  tooling: {
-    column: "tooling_id",
-    numbered: true,
-    lookup: "SELECT id AS value FROM tooling WHERE id = $1",
-  },
-  complaint: {
-    column: "complaint_id",
-    numbered: true,
-    lookup: "SELECT id AS value FROM complaints WHERE id = $1",
-  },
-  supplierInvoice: {
-    column: "purchase_invoice_id",
-    numbered: true,
-    lookup: "SELECT id AS value FROM purchase_invoices WHERE id = $1",
-  },
-  goodsReceipt: {
-    column: "grn_no",
-    numbered: true,
-    lookup: "SELECT grn_no AS value FROM goods_receipts WHERE grn_no = $1",
-  },
-  supplierReturn: {
-    column: "supplier_return_id",
-    numbered: true,
-    lookup: "SELECT id AS value FROM supplier_returns WHERE id = $1",
-  },
-  customerReturn: {
-    column: "customer_return_id",
-    numbered: true,
-    lookup: "SELECT id AS value FROM customer_returns WHERE id = $1",
-  },
-  trip: {
-    column: "trip_no",
-    numbered: true,
-    lookup: "SELECT trip_no AS value FROM trips WHERE trip_no = $1",
-  },
-  crmTask: {
-    column: "crm_task_id",
-    numbered: true,
-    lookup: "SELECT id AS value FROM crm_tasks WHERE id = $1",
-  },
-  quoteRequest: {
-    column: "quote_request_id",
-    numbered: true,
-    lookup: "SELECT id AS value FROM quote_requests WHERE id = $1",
-  },
-  designRequest: {
-    column: "design_request_id",
-    numbered: true,
-    lookup: "SELECT id AS value FROM design_requests WHERE id = $1",
-  },
-  supplierRequest: {
-    column: "supplier_request_no",
-    numbered: true,
-    lookup: "SELECT request_no AS value FROM supplier_requests WHERE request_no = $1",
-  },
+const recordIn = (column: string, table: string, by = "id", { value = by, text = false } = {}) => ({
+  column,
+  numbered: !text,
+  lookup: `SELECT ${value} AS value FROM ${table} WHERE ${by} = ${text ? "upper($1)" : "$1"}`,
+});
+
+const RECORDS: { readonly [Kind in AttachmentKind]: ReturnType<typeof recordIn> } = {
+  customer: recordIn("customer_code", "customers", "code", { text: true }),
+  quote: recordIn("quote_id", "quotes", "quote_no", { value: "id" }),
+  spec: recordIn("spec_id", "specs", "item_no", { value: "id", text: true }),
+  salesOrder: recordIn("order_no", "sales_orders", "order_no"),
+  job: recordIn("wo_no", "works_orders", "wo_no"),
+  purchaseOrder: recordIn("po_no", "purchase_orders", "po_no"),
+  supplier: recordIn("supplier_code", "suppliers", "code", { text: true }),
+  despatch: recordIn("despatch_no", "despatch_notes", "despatch_no"),
+  tooling: recordIn("tooling_id", "tooling"),
+  complaint: recordIn("complaint_id", "complaints"),
+  supplierInvoice: recordIn("purchase_invoice_id", "purchase_invoices"),
+  goodsReceipt: recordIn("grn_no", "goods_receipts", "grn_no"),
+  supplierReturn: recordIn("supplier_return_id", "supplier_returns"),
+  customerReturn: recordIn("customer_return_id", "customer_returns"),
+  trip: recordIn("trip_no", "trips", "trip_no"),
+  crmTask: recordIn("crm_task_id", "crm_tasks"),
+  quoteRequest: recordIn("quote_request_id", "quote_requests"),
+  designRequest: recordIn("design_request_id", "design_requests"),
+  supplierRequest: recordIn("supplier_request_no", "supplier_requests", "request_no"),
 };
 
-/** What `kind`'s `lookup` takes for `key`, or null when no record can have that key. */
 const lookupKey = (kind: AttachmentKind, key: string): string | number | null => {
   const trimmed = key.trim();
   if (!RECORDS[kind].numbered) return trimmed;
@@ -200,33 +125,6 @@ const FROM = `
   LEFT JOIN auth_user ed ON ed.id = a.updated_by
   LEFT JOIN auth_user ap ON ap.id = a.approved_by`;
 
-/** The first bytes of the files a browser shows in place, so a renamed file is refused. */
-const looksLike = (contentType: string, data: Uint8Array): boolean => {
-  const starts = (...bytes: ReadonlyArray<number>) => bytes.every((b, i) => data[i] === b);
-  switch (contentType) {
-    case "application/pdf":
-      return starts(0x25, 0x50, 0x44, 0x46); // %PDF
-    case "image/jpeg":
-      return starts(0xff, 0xd8, 0xff);
-    case "image/png":
-      return starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
-    case "image/gif":
-      return starts(0x47, 0x49, 0x46, 0x38); // GIF8
-    case "image/webp":
-      // RIFF....WEBP
-      return (
-        starts(0x52, 0x49, 0x46, 0x46) &&
-        data[8] === 0x57 &&
-        data[9] === 0x45 &&
-        data[10] === 0x42 &&
-        data[11] === 0x50
-      );
-    default:
-      return true;
-  }
-};
-
-/** A file name as stored: no folders, no control characters, no padding. */
 const cleanName = (fileName: string) =>
   fileName
     .replace(/^.*[\\/]/, "")
@@ -234,50 +132,33 @@ const cleanName = (fileName: string) =>
     .replace(/[\u0000-\u001f\u007f]/g, "")
     .trim();
 
+const MAY = { view: canViewAttachments, edit: canEditAttachments, upload: canUploadAttachments };
+
 const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
-/**
- * The largest file kept in its row, where there is no object storage (the demo seed): the
- * limit from before the bucket.
- */
+/** The largest file kept in its row, where there is no object storage (the demo seed). */
 const ROW_MAX_BYTES = 10 * 1024 * 1024;
 
-/** How many of a file's first bytes `looksLike` reads. */
-const SIGNATURE_BYTES = 12;
-
-/** A new file: where it goes and what it is called, and its content (exactly `size` bytes). */
 export interface AttachmentUpload extends UploadAttachmentParams {
   readonly size: number;
   readonly body: FileBody;
-  /**
-   * Where the bulk run of original quote files copied it from (`pnpm import:quote-files`);
-   * never from a browser. Makes it an original quote file.
-   */
+  /** Where `pnpm import:quote-files` copied an original quote file from; never from a browser. */
   readonly sourcePath?: string;
   /**
-   * Set for an upload over plain HTTP, which `Authentication` doesn't wrap: the file is saved
-   * in the user's name for the record of changes, saying whether an AI sent it for them.
+   * For an upload over plain HTTP, which `Authentication` doesn't wrap: whether an AI sent the
+   * file.
    */
   readonly via?: CallerVia;
 }
 
-/** A file to send to the browser: what it is, and its content. */
 export interface OpenedAttachment {
   readonly file: Attachment;
   readonly content: StoredFile;
 }
 
-/** A file kept in its row, as a stream like one from storage. */
-const fromRow = (content: Uint8Array): StoredFile => ({
-  size: content.byteLength,
-  body: new Blob([content as Uint8Array<ArrayBuffer>]).stream(),
-});
-
 /**
- * Files attached to records (docs/attachments.md). Every call checks the signed-in user holds
- * the record kind's permissions (`ATTACHMENT_KIND_ACCESS`), and fails with `Forbidden` if
- * not. Only `open` reads a file's content. The content goes to `FileStorage` (the R2
- * bucket); without one, as in the demo seed, it is kept in the row, up to 10 MB.
+ * Files attached to records (docs/attachments.md). Every call checks the signed-in user holds the
+ * record kind's permissions (`ATTACHMENT_KIND_ACCESS`).
  */
 export class AttachmentStore extends Context.Service<AttachmentStore>()(
   "rl-one/attachments/AttachmentStore",
@@ -286,9 +167,8 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
       const sql = yield* SqlClient.SqlClient;
 
       /**
-       * Fails with `Forbidden`, naming the first permission missing, unless the user may. An
-       * original quote file needs `ORIGINAL_QUOTE_VIEW` too, and `edit` to add one (the shop
-       * floor's upload-only right never reaches them).
+       * An original quote file needs `ORIGINAL_QUOTE_VIEW` too, and `edit` to add one: the shop
+       * floor's upload-only right never reaches them.
        */
       const allowed = Effect.fn("AttachmentStore.allowed")(function* (
         kind: AttachmentKind,
@@ -296,16 +176,9 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
         originalQuote = false,
       ) {
         const user = yield* CurrentUser;
-        const can = (p: Parameters<typeof user.can>[0]) => user.can(p);
+        const can = (p: Permission) => user.can(p);
         const effective = originalQuote && action === "upload" ? "edit" : action;
-        const ok =
-          (effective === "view"
-            ? canViewAttachments(kind, can)
-            : effective === "upload"
-              ? canUploadAttachments(kind, can)
-              : canEditAttachments(kind, can)) &&
-          (!originalQuote || canViewOriginalQuotes(can));
-        if (ok) return;
+        if (MAY[effective](kind, can) && (!originalQuote || canViewOriginalQuotes(can))) return;
         const access = ATTACHMENT_KIND_ACCESS[kind];
         const needed = [
           ...(effective === "view" ? access.view : [...access.view, access.edit]),
@@ -319,67 +192,68 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
         kind: AttachmentKind,
         key: string,
       ) {
-        const spec = RECORDS[kind];
-        const notFound = new NotFound({ entity: ATTACHMENT_KIND_ACCESS[kind].label, key });
+        const { column, lookup } = RECORDS[kind];
+        const missing = notFound(ATTACHMENT_KIND_ACCESS[kind].label, key);
         const param = lookupKey(kind, key);
-        if (param === null) return yield* notFound;
-        const [row] = yield* sql.unsafe(spec.lookup, [param]).pipe(readKeys);
-        if (!row) return yield* notFound;
-        return { column: spec.column, value: row.value };
+        if (param === null) return yield* missing;
+        const { value } = yield* sql.unsafe(lookup, [param]).pipe(readKeys, oneOr(missing));
+        return { column, value };
       });
 
-      /** Refuses a drawing on a kind of record that keeps none. */
-      const drawingAllowed = (kind: AttachmentKind) =>
-        DRAWING_KINDS.includes(kind)
-          ? Effect.void
-          : Effect.fail(
-              invalid(
-                `Files on a ${ATTACHMENT_KIND_ACCESS[kind].label} can't be marked as a CAD or artwork`,
-              ),
-            );
+      const drawingAllowed = Effect.fnUntraced(function* (
+        kind: AttachmentKind,
+        originalQuote = false,
+      ) {
+        if (!DRAWING_KINDS.includes(kind)) {
+          return yield* invalid(
+            `Files on a ${ATTACHMENT_KIND_ACCESS[kind].label} can't be marked as a CAD or artwork`,
+          );
+        }
+        if (originalQuote) {
+          return yield* invalid("An original quote file can't be marked as a CAD or artwork");
+        }
+      });
 
       /** Refuses a PO line that is not on the purchase order `poNo` the file is on. */
       const lineOnPo = Effect.fn("AttachmentStore.lineOnPo")(function* (
         kind: AttachmentKind,
-        poNo: string | number | null,
+        poNo: string | number,
         poLineId: number,
       ) {
         const refuse = invalid("That line is not on this purchase order");
-        if (kind !== "purchaseOrder" || poNo === null) return yield* refuse;
-        const [line] = yield* sql`
+        if (kind !== "purchaseOrder") return yield* refuse;
+        const line = yield* sql`
           SELECT po_no AS "poNo" FROM purchase_order_lines WHERE id = ${poLineId}
-        `.pipe(readLineOwners);
-        if (!line || line.poNo !== Number(poNo)) return yield* refuse;
+        `.pipe(rowsOf({ poNo: Schema.Int }), oneOr(refuse));
+        if (line.poNo !== Number(poNo)) return yield* refuse;
       });
+
+      const seesOriginals = CurrentUser.useSync((user) =>
+        canViewOriginalQuotes((p) => user.can(p)),
+      );
 
       const read = (id: number) =>
         sql`SELECT ${sql.literal(COLUMNS)} FROM ${sql.literal(FROM)} WHERE a.id = ${id}`.pipe(
           readAttachments,
         );
 
-      /** The row's kind, after checking the user may `action` it. */
       const authorise = Effect.fn("AttachmentStore.authorise")(function* (
         id: number,
         action: "view" | "edit",
       ) {
-        const [row] = yield* sql`
+        const row = yield* sql`
           SELECT ${sql.literal(KIND_SQL)} AS kind, a.original_quote AS "originalQuote"
           FROM attachments a WHERE a.id = ${id}
-        `.pipe(readKinds);
-        if (!row) return yield* new NotFound({ entity: "File", key: String(id) });
+        `.pipe(readKinds, oneOr(notFound("File", id)));
         // Someone who may not see an original quote file is told it isn't there.
-        const user = yield* CurrentUser;
-        if (row.originalQuote && !canViewOriginalQuotes((p) => user.can(p))) {
-          return yield* new NotFound({ entity: "File", key: String(id) });
-        }
+        if (row.originalQuote && !(yield* seesOriginals)) return yield* notFound("File", id);
         yield* allowed(row.kind, action, row.originalQuote);
       });
 
       const list = Effect.fn("AttachmentStore.list")(function* (kind: AttachmentKind, key: string) {
         yield* allowed(kind, "view");
         const { column, value } = yield* record(kind, key);
-        const user = yield* CurrentUser;
-        const originals = canViewOriginalQuotes((p) => user.can(p));
+        const originals = yield* seesOriginals;
         return yield* sql`
           SELECT ${sql.literal(COLUMNS)} FROM ${sql.literal(FROM)}
           WHERE ${sql.literal(`a.${column}`)} = ${value}
@@ -389,8 +263,7 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
       });
 
       /**
-       * How many documents a record has: its files, and an item's linked documents. 0 when there
-       * is no such record. The caller checks the user may see the kind's files.
+       * A record's files, and an item's linked documents. The caller checks the user may see them.
        */
       const countDocuments = Effect.fn("AttachmentStore.countDocuments")(function* (
         kind: AttachmentKind,
@@ -423,7 +296,7 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
           return yield* invalid("Only an item or a quote keeps original quote files");
         }
         yield* allowed(input.kind, "upload", originalQuote);
-        const storage = yield* Effect.serviceOption(FileStorage);
+        const storage = Option.getOrUndefined(yield* Effect.serviceOption(FileStorage));
         const fileName = cleanName(input.fileName);
         const type = attachmentFileType(fileName);
         if (fileName === "" || !type) {
@@ -433,7 +306,7 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
         }
         const size = input.size;
         if (size === 0) return yield* invalid("The file is empty");
-        const limit = storage._tag === "Some" ? ATTACHMENT_MAX_BYTES : ROW_MAX_BYTES;
+        const limit = storage ? ATTACHMENT_MAX_BYTES : ROW_MAX_BYTES;
         if (size > limit) {
           return yield* invalid(
             `${fileName} is ${megabytes(size)}; a file can be at most ${megabytes(limit)}`,
@@ -441,10 +314,7 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
         }
         const { column, value } = yield* record(input.kind, input.key);
         const drawing = input.drawing ?? null;
-        if (drawing !== null) yield* drawingAllowed(input.kind);
-        if (drawing !== null && originalQuote) {
-          return yield* invalid("An original quote file can't be marked as a CAD or artwork");
-        }
+        if (drawing !== null) yield* drawingAllowed(input.kind, originalQuote);
         const poLineId = input.poLineId === undefined ? null : Number(input.poLineId);
         if (poLineId !== null) yield* lineOnPo(input.kind, value, poLineId);
         const approvedBy = drawing !== null && input.approved === "1" ? yield* actorId : null;
@@ -452,12 +322,12 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
 
         // Where the content goes: a new object in storage, or the row itself.
         let stored: { readonly storage_key: string } | { readonly content: Uint8Array };
-        if (storage._tag === "Some") {
+        if (storage) {
           const key = newStorageKey("attachments");
-          yield* storage.value.put(key, input.body, size);
-          const start = yield* storage.value.head(key, SIGNATURE_BYTES);
+          yield* storage.put(key, input.body, size);
+          const start = yield* storage.head(key, SIGNATURE_BYTES);
           if (!looksLike(type.contentType, start)) {
-            yield* storage.value.remove([key]);
+            yield* storage.remove([key]);
             return yield* notWhatItSays;
           }
           stored = { storage_key: key };
@@ -485,8 +355,7 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
             uploaded_by: uploadedBy,
             drawing,
             revision: drawing === null ? "" : (input.revision?.trim() ?? ""),
-            approved_by: approvedBy,
-            approved_at: approvedBy === null ? null : new Date(),
+            ...approval(approvedBy),
             po_line_id: poLineId,
             original_quote: originalQuote,
             source_path: input.sourcePath ?? null,
@@ -503,9 +372,7 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
           Effect.orDie,
           // A file nothing names is deleted at once.
           Effect.onError(() =>
-            storage._tag === "Some" && "storage_key" in stored
-              ? storage.value.remove([stored.storage_key])
-              : Effect.void,
+            storage && "storage_key" in stored ? storage.remove([stored.storage_key]) : Effect.void,
           ),
         );
         const [saved] = yield* read((row as { id: number }).id);
@@ -515,18 +382,17 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
 
       const open = Effect.fn("AttachmentStore.open")(function* (id: number) {
         yield* authorise(id, "view");
-        const [found] = yield* sql`
+        const missing = notFound("File", id);
+        const found = yield* sql`
           SELECT ${sql.literal(COLUMNS)}, a.storage_key AS "storageKey", a.content
           FROM ${sql.literal(FROM)}
           WHERE a.id = ${id}
-        `.pipe(readFiles);
-        const missing = new NotFound({ entity: "File", key: String(id) });
-        if (!found) return yield* missing;
+        `.pipe(readFiles, oneOr(missing));
         const { storageKey, content, ...file } = found;
-        if (content !== null) return { file, content: fromRow(content) };
-        const storage = yield* Effect.serviceOption(FileStorage);
-        if (storage._tag === "None" || storageKey === null) return yield* missing;
-        const stored = yield* storage.value.get(storageKey);
+        if (content !== null) return { file, content: storedFile(content) };
+        const storage = Option.getOrUndefined(yield* Effect.serviceOption(FileStorage));
+        if (!storage || storageKey === null) return yield* missing;
+        const stored = yield* storage.get(storageKey);
         if (!stored) return yield* missing;
         return { file, content: stored };
       });
@@ -535,8 +401,7 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
         input: UpdateAttachmentPayload,
       ) {
         yield* authorise(input.id, "edit");
-        const [current] = yield* read(input.id);
-        if (!current) return yield* new NotFound({ entity: "File", key: String(input.id) });
+        const current = yield* read(input.id).pipe(oneOr(notFound("File", input.id)));
         const patch: Record<string, unknown> = {};
         if (input.fileName !== undefined) {
           const fileName = cleanName(input.fileName);
@@ -550,22 +415,11 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
           patch.file_name = fileName;
         }
         if (input.note !== undefined) patch.note = input.note.trim();
-        const [row] = yield* sql`
-          SELECT ${sql.literal(KIND_SQL)} AS kind, a.drawing, a.po_no AS "poNo"
-          FROM attachments a WHERE a.id = ${input.id}
-        `.pipe(readDrawingRows);
-        const drawing = input.drawing === undefined ? (row?.drawing ?? null) : input.drawing;
+        const { drawing = current.drawing } = input;
         if (input.drawing !== undefined) {
-          if (input.drawing !== null) yield* drawingAllowed(current.kind);
-          if (input.drawing !== null && current.originalQuote) {
-            return yield* invalid("An original quote file can't be marked as a CAD or artwork");
-          }
           patch.drawing = input.drawing;
-          if (input.drawing === null) {
-            patch.revision = "";
-            patch.approved_at = null;
-            patch.approved_by = null;
-          }
+          if (input.drawing === null) Object.assign(patch, { revision: "", ...approval(null) });
+          else yield* drawingAllowed(current.kind, current.originalQuote);
         }
         if (input.revision !== undefined && drawing !== null)
           patch.revision = input.revision.trim();
@@ -573,17 +427,11 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
           if (drawing === null && input.approved) {
             return yield* invalid("Mark the file as a CAD or artwork before approving it");
           }
-          if (input.approved) {
-            patch.approved_at = new Date();
-            patch.approved_by = yield* actorId;
-          } else {
-            patch.approved_at = null;
-            patch.approved_by = null;
-          }
+          Object.assign(patch, approval(input.approved ? yield* actorId : null));
         }
         if (input.poLineId !== undefined) {
-          if (input.poLineId !== null)
-            yield* lineOnPo(current.kind, row?.poNo ?? null, input.poLineId);
+          // The file is on one record, so a PO's file is keyed by its PO number.
+          if (input.poLineId !== null) yield* lineOnPo(current.kind, current.key, input.poLineId);
           patch.po_line_id = input.poLineId;
         }
         if (Object.keys(patch).length > 0) {
@@ -617,16 +465,12 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
         const ids = [...new Set(input.ids)];
         // Every file copied must be one the user may see.
         const sources = yield* sql`
-          SELECT ${sql.literal(KIND_SQL)} AS kind, a.drawing, a.po_no AS "poNo"
+          SELECT ${sql.literal(KIND_SQL)} AS kind, a.drawing
           FROM attachments a WHERE a.id IN ${sql.in(ids)}
-        `.pipe(readDrawingRows);
-        if (sources.length !== ids.length) {
-          return yield* new NotFound({ entity: "File", key: ids.join(", ") });
-        }
+        `.pipe(rowsOf({ kind: AttachmentKind, drawing: Schema.NullOr(Schema.String) }));
+        if (sources.length !== ids.length) return yield* notFound("File", ids.join(", "));
         for (const kind of new Set(sources.map((s) => s.kind))) yield* allowed(kind, "view");
-        if (!DRAWING_KINDS.includes(input.kind) && sources.some((s) => s.drawing !== null)) {
-          yield* drawingAllowed(input.kind);
-        }
+        if (sources.some((s) => s.drawing !== null)) yield* drawingAllowed(input.kind);
         const copied = yield* sql
           .unsafe(
             copyFilesSql(
@@ -637,12 +481,7 @@ export class AttachmentStore extends Context.Service<AttachmentStore>()(
             [value, input.poLineId ?? null, JSON.stringify(ids)],
           )
           .pipe(readIds);
-        const saved: Array<Attachment> = [];
-        for (const { id } of copied) {
-          const [file] = yield* read(id);
-          if (file) saved.push(file);
-        }
-        return saved;
+        return (yield* Effect.forEach(copied, ({ id }) => read(id))).flat();
       });
 
       return { list, countDocuments, upload, open, update, remove, copy };

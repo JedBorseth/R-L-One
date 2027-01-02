@@ -5,14 +5,12 @@ import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { visibleOrder } from "../purchasing/redact.ts";
 import { OutworkRepo } from "./OutworkRepo.ts";
 
-/** Outwork; requires a `SqlClient` and the shared services. */
 export const OutworkLive = OutworkRepo.layer.pipe(Layer.provide(PurchasingRepo.layer));
 
 export const OutworkHandlers = OutworkRpcs.toLayer(
   Effect.gen(function* () {
     const outwork = yield* OutworkRepo;
     return {
-      // What the quote priced the work at is a cost.
       listOutwork: Effect.fnUntraced(function* (input) {
         const user = yield* CurrentUser;
         const items = yield* outwork.list(input);

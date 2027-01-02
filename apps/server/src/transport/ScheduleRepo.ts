@@ -24,11 +24,11 @@ import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { invalid } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { given } from "../shared/sqlParts.ts";
 import { estimatedPallets, estimatedWeight } from "./planningSql.ts";
 
 const readRows = rowsAs(ScheduleRow);
 
-/** A delivery that may not go out, and why (`BriefDeliveryProblem`). */
 const AtRiskRow = Schema.Struct({
   ...ScheduleRow.fields,
   lineOutstandingQty: Schema.Number,
@@ -45,14 +45,10 @@ const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 /**
- * Open order lines due between two dates, one row per delivery still owed (a call-off line
- * has a row per instalment), with the stock that could cover the line, where its job and
- * board are, and the trip it is planned on. The stock rule is Delivery requirements' (the
- * job's pallets and the part's free pallets, none already at the customer), and the board's is
- * the board status's. Free pallets go to the part's open deliveries in due order, whichever dates
- * are asked for, so a row's free stock is what the orders due before it leave: two orders of 85
- * are not both covered by the same 93. Its zone is the delivery address's, else the zone its post code maps to
- * (PCKm020), else the account's; its colour is its post code's.
+ * A row per delivery still owed: a call-off line has one per instalment. Free pallets go to the
+ * part's open deliveries in due order, whichever dates are asked for, so two orders of 85 are not
+ * both covered by the same 93. The zone is the address's, else its post code's (PCKm020), else the
+ * account's.
  */
 export const SCHEDULE_SELECT = (today: string) => `
   SELECT * FROM (
@@ -118,13 +114,9 @@ export const SCHEDULE_SELECT = (today: string) => `
     ${BOARD_FIGURES}
     WHERE sol.status = 'open'`;
 
-/**
- * Row `d` of `SCHEDULE_SELECT` is a delivery someone asked for. What a line in instalments has
- * left to call off is not: nobody knows when it goes, so it is on Shipping and the order alone.
- */
+/** What a line in instalments has left to call off is not: nobody knows when it goes. */
 const CALLED_FOR = `(d.call_off_id IS NOT NULL OR NOT ${hasSchedule("sol")})`;
 
-/** The delivery schedule and the schedule by day (docs/transport.md, "Delivery schedule"). */
 export class ScheduleRepo extends Context.Service<ScheduleRepo>()("rl-one/transport/ScheduleRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -133,8 +125,8 @@ export class ScheduleRepo extends Context.Service<ScheduleRepo>()("rl-one/transp
       from: string,
       to: string,
       filters: ReadonlyArray<Statement.Fragment>,
-      order: Statement.Fragment,
       overdue: boolean,
+      first: ReadonlyArray<Statement.Fragment> = [],
       page: PageBounds = {},
     ) =>
       sql`
@@ -144,7 +136,7 @@ export class ScheduleRepo extends Context.Service<ScheduleRepo>()("rl-one/transp
                  OR (${overdue} AND d.due_on < least(${from}::date, ${businessDate()}::date)))
           ) l
           WHERE ${sql.and(filters)}
-          ORDER BY ${order}
+          ORDER BY ${sql.csv([...first, sql`l."dueOn", l."customerCode", l."orderNo", l."lineNo", l."callOffSeq"`])}
           LIMIT ${page.limit ?? SCHEDULE_LIMIT} OFFSET ${page.offset ?? 0}
         `.pipe(readRows);
 
@@ -159,27 +151,23 @@ export class ScheduleRepo extends Context.Service<ScheduleRepo>()("rl-one/transp
         return yield* invalid(`A schedule covers at most ${SCHEDULE_MAX_DAYS} days`);
       const filters = [
         ...followed(input),
-        ...(input.planned === "planned" ? [sql`l."tripNo" IS NOT NULL`] : []),
-        ...(input.planned === "unplanned" ? [sql`l."tripNo" IS NULL`] : []),
-        ...(input.stock === "sufficient" ? [sql`l.covered`] : []),
-        ...(input.stock === "insufficient" ? [sql`NOT l.covered`] : []),
+        ...given(
+          input.planned === "planned" && sql`l."tripNo" IS NOT NULL`,
+          input.planned === "unplanned" && sql`l."tripNo" IS NULL`,
+          input.stock === "sufficient" && sql`l.covered`,
+          input.stock === "insufficient" && sql`NOT l.covered`,
+        ),
       ];
-      const then = sql`l."dueOn", l."customerCode", l."orderNo", l."lineNo", l."callOffSeq"`;
-      const order =
-        input.sortBy === "customer"
-          ? sql`l."customerCode", ${then}`
-          : input.sortBy === "zone"
-            ? sql`l."zoneCode" NULLS LAST, ${then}`
-            : input.sortBy === "trip"
-              ? sql`l."tripNo" NULLS LAST, ${then}`
-              : then;
-      return yield* rows(input.from, input.to, filters, order, input.overdue ?? false, input);
+      const first = {
+        customer: [sql`l."customerCode"`],
+        zone: [sql`l."zoneCode" NULLS LAST`],
+        trip: [sql`l."tripNo" NULLS LAST`],
+        due: [],
+      }[input.sortBy ?? "due"];
+      return yield* rows(input.from, input.to, filters, input.overdue ?? false, first, input);
     });
 
-    /**
-     * The plant's working days from `from`: a day works when the plant calendar gives it
-     * hours, else when the company's week does.
-     */
+    /** A day works when the plant calendar gives it hours, else when the company's week does. */
     const byDay = Effect.fn("ScheduleRepo.byDay")(function* (
       input: { readonly from: IsoDate; readonly overdue?: boolean | undefined } & Followed,
     ) {
@@ -203,13 +191,7 @@ export class ScheduleRepo extends Context.Service<ScheduleRepo>()("rl-one/transp
       const last = next
         ? calendar[calendar.findIndex((d) => d.day === next) - 1]!.day
         : calendar[calendar.length - 1]!.day;
-      const found = yield* rows(
-        from,
-        last,
-        followed(input),
-        sql`l."dueOn", l."customerCode", l."orderNo", l."lineNo", l."callOffSeq"`,
-        input.overdue ?? false,
-      );
+      const found = yield* rows(from, last, followed(input), input.overdue ?? false);
       const overdue = found.filter((r) => r.dueOn < from);
       const due = found.filter((r) => r.dueOn >= from);
       return [
@@ -224,10 +206,7 @@ export class ScheduleRepo extends Context.Service<ScheduleRepo>()("rl-one/transp
       ];
     });
 
-    /**
-     * Deliveries due between two dates that stock doesn't cover, or that go on our truck and
-     * are on no trip, soonest first; each row's `total` counts them all.
-     */
+    /** Each row's `total` counts them all. */
     const atRisk = Effect.fn("ScheduleRepo.atRisk")(function* (input: {
       readonly from: IsoDate;
       readonly to: IsoDate;

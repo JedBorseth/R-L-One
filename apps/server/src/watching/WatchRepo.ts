@@ -1,7 +1,7 @@
 import {
   COMMENT_KIND_PERMISSIONS,
   COMMENT_KINDS,
-  type CommentKind,
+  CommentKind,
   RecordWatch,
   RecordWatcher,
   type StaffUser,
@@ -17,22 +17,18 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
   canOpen,
-  decodeStaff,
+  openersAmong,
+  readStaff,
   type StaffRow,
   staffRows,
-  staffWhere,
 } from "../notifications/recipients.ts";
 import { NotificationSettingsRepo } from "../notifications/SettingsRepo.ts";
 import { findRecords, type RecordRef, recordKey } from "../shared/recordNames.ts";
 import { notFound } from "../shared/refusals.ts";
 import { rowsOf } from "../shared/rows.ts";
 
-const decodeWatching = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ watching: Schema.Boolean })),
-);
 const readWatchers = rowsOf({ key: Schema.String, userId: Schema.String });
-const readKeys = rowsOf({ kind: Schema.String, key: Schema.String });
-
+const readKeys = rowsOf({ kind: CommentKind, key: Schema.String });
 const readOrders = rowsOf({ orderNo: Schema.Int });
 
 /** Who watches which record (docs/notifications.md, "Watching"). */
@@ -53,15 +49,13 @@ export class WatchRepo extends Context.Service<WatchRepo>()("rl-one/watching/Wat
           WHERE record_kind = ${kind} AND record_key IN ${sql.in(keys)} AND watching
         `.pipe(readWatchers);
       if (rows.length === 0) return watchers;
-      const staff = yield* staffWhere(
+      const openers = yield* openersAmong(
         sql,
-        sql`u.id IN ${sql.in([...new Set(rows.map((row) => row.userId))])}`,
-      );
-      const mayOpen = new Map(
-        staff.filter((person) => canOpen(kind, person)).map((person) => [person.id, person]),
+        kind,
+        rows.map((row) => row.userId),
       );
       for (const { key, userId } of rows) {
-        const person = mayOpen.get(userId);
+        const person = openers.get(userId);
         if (person) watchers.set(key, [...(watchers.get(key) ?? []), person]);
       }
       return watchers;
@@ -96,7 +90,7 @@ export class WatchRepo extends Context.Service<WatchRepo>()("rl-one/watching/Wat
       // One statement: every record page reads this. `me` is always one row, so whether they
       // watch it comes back when nobody else does (one row, its staff columns null), and
       // holds even for someone `staffRows` or `canOpen` leaves out.
-      const rows = yield* sql`
+      const rows = yield* sql<{ watching: boolean; id: string | null }>`
           SELECT me.watching, s.id, s.email, s.name, s.roles
           FROM (SELECT EXISTS (SELECT 1 FROM record_watches
                                WHERE user_id = ${user.id} AND record_kind = ${kind}
@@ -107,12 +101,11 @@ export class WatchRepo extends Context.Service<WatchRepo>()("rl-one/watching/Wat
                          WHERE record_kind = ${kind} AND record_key = ${key} AND watching)`,
           )}) s ON true
         `.pipe(Effect.orDie);
-      const [mine] = yield* decodeWatching(rows).pipe(Effect.orDie);
-      const staff = yield* decodeStaff(rows.filter((row) => row.id !== null)).pipe(Effect.orDie);
+      const staff = yield* readStaff(Effect.succeed(rows.filter((row) => row.id !== null)));
       const throughOrderNo = kind === "job" ? yield* watchedOrderOf(user, key) : null;
       const others = staff.filter((person) => person.id !== user.id && canOpen(kind, person));
       return new RecordWatch({
-        watching: mine?.watching ?? false,
+        watching: rows[0]!.watching,
         throughOrderNo,
         others: others
           .map((person) => new RecordWatcher({ email: person.email, name: person.name }))
@@ -170,16 +163,9 @@ export class WatchRepo extends Context.Service<WatchRepo>()("rl-one/watching/Wat
       return new WatchedRecords({
         records: shown.flatMap((row) => {
           const record = found.get(row.kind)?.get(row.key);
-          return record === undefined
-            ? []
-            : [
-                new WatchedRecord({
-                  kind: row.kind as CommentKind,
-                  key: record.key,
-                  label: record.label,
-                  path: record.path,
-                }),
-              ];
+          if (record === undefined) return [];
+          const { key, label, path } = record;
+          return [new WatchedRecord({ kind: row.kind, key, label, path })];
         }),
         total: rows.length,
       });

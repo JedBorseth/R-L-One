@@ -4,7 +4,6 @@ import * as Layer from "effect/Layer";
 import { FloorRepo } from "./FloorRepo.ts";
 import { SheetRequests } from "./SheetRequests.ts";
 
-/** Sheet requests and the Forklift screen (domain SheetRequest.ts). */
 export const SheetRequestHandlers = SheetRequestRpcs.toLayer(
   Effect.gen(function* () {
     const service = yield* SheetRequests;

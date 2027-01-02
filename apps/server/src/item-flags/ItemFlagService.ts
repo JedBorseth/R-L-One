@@ -12,7 +12,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 
 /**
  * Item flags (Setup > Item flags; Trello card 70): the flags, the flags each quote sheet type
@@ -22,11 +23,8 @@ import { rowsAs, rowsOf } from "../shared/rows.ts";
 
 const readFlags = rowsAs(ItemFlag);
 const readTypes = rowsAs(ItemTypeFlags);
-const readSpecFlags = rowsAs(SpecFlags);
+const readSpecFlags = rowAs(SpecFlags);
 const readIds = rowsOf({ id: Schema.Int });
-
-/** Drop repeats and keep the order given. */
-const distinct = (ids: ReadonlyArray<number>) => [...new Set(ids)];
 
 export class ItemFlagService extends Context.Service<ItemFlagService>()(
   "rl-one/item-flags/ItemFlagService",
@@ -66,22 +64,14 @@ export class ItemFlagService extends Context.Service<ItemFlagService>()(
           WHERE lower(name) = lower(${name}) AND id <> ${input.id ?? 0}
         `.pipe(readIds);
         if (clash.length > 0) return yield* new AlreadyExists({ entity: "ItemFlag", key: name });
-        const rows =
+        const write =
           input.id === undefined
-            ? yield* sql`
-                INSERT INTO item_flags (name, colour) VALUES (${name}, ${input.colour})
-                RETURNING id, name, colour
-              `.pipe(readFlags)
-            : yield* sql`
-                UPDATE item_flags SET name = ${name}, colour = ${input.colour}, updated_at = now()
-                WHERE id = ${input.id}
-                RETURNING id, name, colour
-              `.pipe(readFlags);
-        const saved = rows[0];
-        if (saved === undefined) {
-          return yield* notFound("ItemFlag", input.id);
-        }
-        return saved;
+            ? sql`INSERT INTO item_flags (name, colour) VALUES (${name}, ${input.colour})
+                  RETURNING id, name, colour`
+            : sql`UPDATE item_flags SET name = ${name}, colour = ${input.colour}, updated_at = now()
+                  WHERE id = ${input.id}
+                  RETURNING id, name, colour`;
+        return yield* write.pipe(readFlags, oneOr(notFound("ItemFlag", input.id)));
       });
 
       const remove = Effect.fn("ItemFlagService.remove")(function* (id: number) {
@@ -91,34 +81,40 @@ export class ItemFlagService extends Context.Service<ItemFlagService>()(
         if (rows.length === 0) return yield* notFound("ItemFlag", id);
       });
 
+      /** Puts `flagIds` in place of the flags `owner`, an item type or one item, has. */
+      const replaceFlags = Effect.fnUntraced(function* (
+        table: "item_type_flags" | "spec_flags",
+        column: "item_type" | "spec_id",
+        owner: QuoteTypeId | number,
+        flagIds: ReadonlyArray<number>,
+      ) {
+        const ids = [...new Set(flagIds)];
+        yield* checkFlags(ids);
+        yield* Effect.gen(function* () {
+          yield* sql`DELETE FROM ${sql(table)} WHERE ${sql(column)} = ${owner}`;
+          for (const id of ids) {
+            yield* sql`INSERT INTO ${sql(table)} (${sql(column)}, flag_id) VALUES (${owner}, ${id})`;
+          }
+        }).pipe(atomic(sql));
+      });
+
       const setTypeFlags = Effect.fn("ItemFlagService.setTypeFlags")(function* (
         itemType: QuoteTypeId,
         flagIds: ReadonlyArray<number>,
       ) {
-        const ids = distinct(flagIds);
-        yield* checkFlags(ids);
-        yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              yield* sql`DELETE FROM item_type_flags WHERE item_type = ${itemType}`;
-              for (const id of ids) {
-                yield* sql`INSERT INTO item_type_flags (item_type, flag_id) VALUES (${itemType}, ${id})`;
-              }
-            }),
-          )
-          .pipe(Effect.orDie);
+        yield* replaceFlags("item_type_flags", "item_type", itemType, flagIds);
       });
 
-      const specId = Effect.fn("ItemFlagService.specId")(function* (specNo: string) {
-        const rows = yield* sql`SELECT id FROM specs WHERE item_no = ${specNo}`.pipe(readIds);
-        const row = rows[0];
-        if (row === undefined) return yield* notFound("Spec", specNo);
-        return row.id;
-      });
+      const specId = (specNo: string) =>
+        sql`SELECT id FROM specs WHERE item_no = ${specNo}`.pipe(
+          readIds,
+          oneOr(notFound("Spec", specNo)),
+          Effect.map((row) => row.id),
+        );
 
       const specFlags = Effect.fn("ItemFlagService.specFlags")(function* (specNo: string) {
         const id = yield* specId(specNo);
-        const rows = yield* sql`
+        return yield* sql`
           WITH t AS (SELECT spec_item_type(${id}) AS item_type)
           SELECT t.item_type AS "itemType",
                  coalesce((SELECT array_agg(flag_id ORDER BY flag_id) FROM item_type_flags
@@ -127,26 +123,13 @@ export class ItemFlagService extends Context.Service<ItemFlagService>()(
                            WHERE spec_id = ${id}), '{}') AS "extraFlagIds"
           FROM t
         `.pipe(readSpecFlags);
-        return rows[0]!;
       });
 
       const setSpecFlags = Effect.fn("ItemFlagService.setSpecFlags")(function* (
         specNo: string,
         flagIds: ReadonlyArray<number>,
       ) {
-        const id = yield* specId(specNo);
-        const ids = distinct(flagIds);
-        yield* checkFlags(ids);
-        yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              yield* sql`DELETE FROM spec_flags WHERE spec_id = ${id}`;
-              for (const flagId of ids) {
-                yield* sql`INSERT INTO spec_flags (spec_id, flag_id) VALUES (${id}, ${flagId})`;
-              }
-            }),
-          )
-          .pipe(Effect.orDie);
+        yield* replaceFlags("spec_flags", "spec_id", yield* specId(specNo), flagIds);
       });
 
       return { setup, save, remove, setTypeFlags, specFlags, setSpecFlags };

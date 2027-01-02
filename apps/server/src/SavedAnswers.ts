@@ -9,7 +9,6 @@ import type * as SqlClient from "effect/sql/SqlClient";
 const isKey = (key: string | undefined): key is string =>
   key !== undefined && key.length >= 8 && key.length <= 100;
 
-/** Each RPC's answer as JSON, both ways. */
 const codecs = new WeakMap<object, ReturnType<typeof codecOf>>();
 const codecOf = (schema: Schema.Top) => {
   const json = Schema.toCodecJson(schema) as unknown as Schema.Codec<unknown, unknown>;
@@ -26,12 +25,10 @@ const codecFor = (schema: Schema.Top) => {
 
 /**
  * Runs a save once for each `SAVE_KEY_HEADER` the browser sends (docs/saves-once.md). It goes
- * inside the save's own transaction (`asActor`), so the key and what was saved are kept or
- * undone together: a save that failed can be tried again under the same key, and one whose
- * answer was lost on the way back answers the same again and changes nothing. A second press
- * that arrives while the first is still saving waits for it at the `INSERT`.
- *
- * Answers a day old are cleared a few at a time, as new ones are kept.
+ * inside the save's own transaction (`asActor`), so the key and what was saved are kept or undone
+ * together: a save that failed can be tried again under the same key, and one whose answer was lost
+ * answers the same again. A second press that arrives while the first is still saving waits for it
+ * at the `INSERT`. Answers a day old are cleared a few at a time, as new ones are kept.
  */
 export const savedOnce =
   (sql: SqlClient.SqlClient, user: StaffUser, rpc: Rpc.AnyWithProps, headers: Headers) =>

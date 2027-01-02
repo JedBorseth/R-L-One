@@ -2,13 +2,11 @@ import { CALLER_HEADER, STAFF_USER_HEADER } from "@rl-one/domain";
 import { RpcSerialization } from "effect/rpc";
 
 /**
- * Headers only the website's own code may set: who is calling (`Authentication.ts`). They are
- * read from the HTTP request, which the website's proxies (`apps/web/src/server/backend.ts`)
- * and its MCP endpoint build; a call written into a request's body can never carry them.
+ * Headers only the website's own code may set: who is calling. They are read from the HTTP request;
+ * a call written into a request's body can never carry them.
  */
 const WEBSITE_ONLY_HEADERS: ReadonlySet<string> = new Set([STAFF_USER_HEADER, CALLER_HEADER]);
 
-/** What a caller is told when a call fails unexpectedly; the details stay in the logs. */
 export const UNEXPECTED_ERROR = "Something went wrong on the server.";
 
 const hiddenDefect = { name: "Error", message: UNEXPECTED_ERROR } as const;
@@ -23,20 +21,16 @@ const isWebsiteOnly = (header: unknown) =>
   typeof header[0] === "string" &&
   WEBSITE_ONLY_HEADERS.has(header[0].toLowerCase());
 
-/** A call from the wire, without any website-only header it carries in the body. */
 const withoutWebsiteHeaders = (message: unknown): unknown =>
   isMessage(message) && message._tag === "Request" && Array.isArray(message.headers)
     ? { ...message, headers: message.headers.filter((header) => !isWebsiteOnly(header)) }
     : message;
 
 /**
- * The backend's RPC serialization: `base` with two guards at the wire, so they hold for every
- * call whatever its handler or middleware does.
- *
- * - Calls: website-only headers in a call's body are dropped (`WEBSITE_ONLY_HEADERS`).
- * - Answers: an unexpected failure (a defect: a database error, a bug) reaches the caller as
- *   `UNEXPECTED_ERROR`, never its message, which can name tables, columns and constraints.
- *   The details are logged here, with the RPC's name, for the Worker's logs.
+ * `base` with two guards at the wire, so they hold for every call whatever its handler or
+ * middleware does: website-only headers in a call's body are dropped, and an unexpected failure
+ * reaches the caller as `UNEXPECTED_ERROR`, never its message, which can name tables, columns and
+ * constraints. The details are logged, with the RPC's name.
  */
 export const guardedSerialization = (
   base: RpcSerialization.RpcSerialization["Service"],
@@ -95,11 +89,9 @@ const json = guardedSerialization(RpcSerialization.json);
 const ndjson = guardedSerialization(RpcSerialization.ndjson);
 
 /**
- * How an RPC request's calls and answers are written, by its `Content-Type`. The staff screens
- * send several calls in one request (`apps/web/src/rpc-client.ts`) as newline-delimited JSON,
- * and each answer is streamed back as soon as it is ready, so a slow report never holds up the
- * quick calls sent with it. Everything else (the MCP endpoint, tests) sends plain JSON and gets
- * every answer at once. Both are guarded (`guardedSerialization`).
+ * The staff screens send several calls in one request as newline-delimited JSON, and each answer is
+ * streamed back as soon as it is ready, so a slow report never holds up the quick calls sent with
+ * it. Everything else (the MCP endpoint, tests) sends plain JSON and gets every answer at once.
  */
 export const serializationFor = (
   contentType: string | undefined,

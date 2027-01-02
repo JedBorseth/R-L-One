@@ -4,6 +4,8 @@
  * the request is signed with RL One's VAPID key (RFC 8292).
  */
 
+import { base64url, fromBase64url } from "../shared/base64.ts";
+
 /** RL One's VAPID key pair: the public key as browsers take it, and the private key. */
 export interface VapidKeys {
   /** The uncompressed P-256 point, base64url (65 bytes). */
@@ -40,19 +42,12 @@ const RECORD_SIZE = 4096;
 
 const encoder = new TextEncoder();
 
-export const base64url = (bytes: Uint8Array): string => {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-};
+export { base64url, fromBase64url };
 
-export const fromBase64url = (text: string): Uint8Array<ArrayBuffer> => {
-  const base64 = text.replace(/-/g, "+").replace(/_/g, "/").replace(/=+$/, "");
-  const binary = atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-};
+const utf8 = (text: string) => encoder.encode(text);
+const jwtPart = (claims: object) => base64url(utf8(JSON.stringify(claims)));
+const rawKey = async (key: CryptoKey) =>
+  new Uint8Array((await crypto.subtle.exportKey("raw", key)) as ArrayBuffer);
 
 const concat = (...parts: ReadonlyArray<Uint8Array>): Uint8Array<ArrayBuffer> => {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -86,11 +81,8 @@ export const generateVapidKeys = async (): Promise<VapidKeys> => {
     "sign",
     "verify",
   ])) as CryptoKeyPair;
-  const publicRaw = new Uint8Array(
-    (await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer,
-  );
   const privateJwk = (await crypto.subtle.exportKey("jwk", pair.privateKey)) as JsonWebKey;
-  return { publicKey: base64url(publicRaw), privateJwk };
+  return { publicKey: base64url(await rawKey(pair.publicKey)), privateJwk };
 };
 
 /** The `Authorization` header for a push to `endpoint`: a JWT signed with the VAPID key. */
@@ -99,18 +91,13 @@ export const vapidAuthorization = async (
   keys: VapidKeys,
   now: Date = new Date(),
 ): Promise<string> => {
-  const audience = new URL(endpoint).origin;
-  const header = base64url(encoder.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
-  const claims = base64url(
-    encoder.encode(
-      JSON.stringify({
-        aud: audience,
-        // At most a day ahead (RFC 8292 §2); 12 hours leaves room for a slow clock.
-        exp: Math.floor(now.getTime() / 1000) + 12 * 60 * 60,
-        sub: VAPID_SUBJECT,
-      }),
-    ),
-  );
+  const header = jwtPart({ typ: "JWT", alg: "ES256" });
+  const claims = jwtPart({
+    aud: new URL(endpoint).origin,
+    // At most a day ahead (RFC 8292 §2); 12 hours leaves room for a slow clock.
+    exp: Math.floor(now.getTime() / 1000) + 12 * 60 * 60,
+    sub: VAPID_SUBJECT,
+  });
   const unsigned = `${header}.${claims}`;
   const key = await crypto.subtle.importKey(
     "jwk",
@@ -121,7 +108,7 @@ export const vapidAuthorization = async (
   );
   // Web Crypto signs ECDSA as r‖s, the form JWS (ES256) wants.
   const signature = new Uint8Array(
-    await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, encoder.encode(unsigned)),
+    await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, utf8(unsigned)),
   );
   return `vapid t=${unsigned}.${base64url(signature)}, k=${keys.publicKey}`;
 };
@@ -146,9 +133,7 @@ export const encryptPayload = async (
   const local = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [
     "deriveBits",
   ])) as CryptoKeyPair;
-  const localPublic = new Uint8Array(
-    (await crypto.subtle.exportKey("raw", local.publicKey)) as ArrayBuffer,
-  );
+  const localPublic = await rawKey(local.publicKey);
   const shared = new Uint8Array(
     await crypto.subtle.deriveBits(
       // Workers' types spell it `$public`; the runtime and the standard say `public`.
@@ -159,13 +144,13 @@ export const encryptPayload = async (
   );
 
   // RFC 8291 §3.4: the input keying material, from the shared secret and the auth secret.
-  const keyInfo = concat(encoder.encode("WebPush: info\0"), browserKey, localPublic);
+  const keyInfo = concat(utf8("WebPush: info\0"), browserKey, localPublic);
   const ikm = await hkdf(authSecret, shared, keyInfo, 32);
 
   // RFC 8188 §2.2-2.3: the content key and nonce, from a random salt.
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const cek = await hkdf(salt, ikm, encoder.encode("Content-Encoding: aes128gcm\0"), 16);
-  const nonce = await hkdf(salt, ikm, encoder.encode("Content-Encoding: nonce\0"), 12);
+  const cek = await hkdf(salt, ikm, utf8("Content-Encoding: aes128gcm\0"), 16);
+  const nonce = await hkdf(salt, ikm, utf8("Content-Encoding: nonce\0"), 12);
 
   // One record, the last: the payload and the delimiter 0x02, no padding.
   const key = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
@@ -177,12 +162,9 @@ export const encryptPayload = async (
     ),
   );
 
-  const header = new Uint8Array(16 + 4 + 1 + localPublic.length);
-  header.set(salt, 0);
-  new DataView(header.buffer).setUint32(16, RECORD_SIZE);
-  header[20] = localPublic.length;
-  header.set(localPublic, 21);
-  return concat(header, cipher);
+  const recordSize = new Uint8Array(4);
+  new DataView(recordSize.buffer).setUint32(0, RECORD_SIZE);
+  return concat(salt, recordSize, new Uint8Array([localPublic.length]), localPublic, cipher);
 };
 
 /** The request that delivers `message` (JSON) to one browser. */
@@ -200,5 +182,5 @@ export const pushRequest = async (
     TTL: String(TTL_SECONDS),
     Urgency: "normal",
   },
-  body: await encryptPayload(target, encoder.encode(JSON.stringify(message))),
+  body: await encryptPayload(target, utf8(JSON.stringify(message))),
 });

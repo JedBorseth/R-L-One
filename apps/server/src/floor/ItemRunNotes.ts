@@ -4,10 +4,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { actorEmail, actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { notFound } from "../shared/refusals.ts";
 import { rowsAs } from "../shared/rows.ts";
+import { oneOr, requireRecord } from "../shared/sqlParts.ts";
 
 const { canChange: _canChange, ...noteFields } = ItemRunNote.fields;
 const NoteRow = Schema.Struct({ ...noteFields, writtenById: Schema.NullOr(Schema.String) });
@@ -16,16 +18,13 @@ const readNotes = rowsAs(NoteRow);
 /** The office may put anyone's note right; the floor only its own. */
 const OFFICE = "production.edit";
 
-/**
- * Notes for next time on an item (Trello card 102): written at the machine, shown on the job
- * screen whenever the item runs again.
- */
+/** Notes written at the machine, shown on the job screen whenever the item runs again. */
 export class ItemRunNotes extends Context.Service<ItemRunNotes>()("rl-one/floor/ItemRunNotes", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const references = yield* References;
 
-    const rows = (where: ReturnType<typeof sql.and>) =>
+    const rows = (where: Statement.Fragment) =>
       sql`
           SELECT n.id, s.item_no AS "specNo", n.machine_code AS "machineCode", n.note,
                  n.wo_no AS "woNo",
@@ -43,44 +42,29 @@ export class ItemRunNotes extends Context.Service<ItemRunNotes>()("rl-one/floor/
           ORDER BY n.written_at DESC, n.id DESC
         `.pipe(readNotes);
 
-    const shown = Effect.fn("ItemRunNotes.shown")(function* (
-      list: ReadonlyArray<typeof NoteRow.Type>,
-    ) {
-      const user = yield* CurrentUser;
-      const office = user.can(OFFICE);
-      return list.map(
-        ({ writtenById, ...note }) =>
-          new ItemRunNote({ ...note, canChange: office || writtenById === user.id }),
+    const shown = ({ writtenById, ...note }: typeof NoteRow.Type) =>
+      CurrentUser.useSync(
+        (user) =>
+          new ItemRunNote({ ...note, canChange: user.can(OFFICE) || writtenById === user.id }),
       );
-    });
 
-    const specId = Effect.fn("ItemRunNotes.specId")(function* (specNo: string) {
-      const [row] = yield* sql<{ id: number }>`
-          SELECT id FROM specs WHERE item_no = ${specNo}
-        `.pipe(Effect.orDie);
-      if (!row) return yield* notFound("Spec", specNo);
-      return row.id;
-    });
+    const specId = (specNo: string) =>
+      sql<{ id: number }>`SELECT id FROM specs WHERE item_no = ${specNo}`.pipe(
+        Effect.orDie,
+        oneOr(notFound("Spec", specNo)),
+        Effect.map((row) => row.id),
+      );
 
-    const one = Effect.fn("ItemRunNotes.one")(function* (id: number) {
-      const [row] = yield* rows(sql.and([sql`n.id = ${id}`]));
-      if (!row) return yield* notFound("ItemRunNote", id);
-      return row;
-    });
+    const one = (id: number) =>
+      rows(sql`n.id = ${id}`).pipe(oneOr(notFound("ItemRunNote", id)), Effect.flatMap(shown));
 
-    /** The note, if the signed-in user may change it. */
-    const changeable = Effect.fn("ItemRunNotes.changeable")(function* (id: number) {
-      const row = yield* one(id);
-      const user = yield* CurrentUser;
-      if (!user.can(OFFICE) && row.writtenById !== user.id) {
-        return yield* new Forbidden({ permission: OFFICE });
-      }
-      return row;
+    const requireChangeable = Effect.fn("ItemRunNotes.requireChangeable")(function* (id: number) {
+      if (!(yield* one(id)).canChange) return yield* new Forbidden({ permission: OFFICE });
     });
 
     const list = Effect.fn("ItemRunNotes.list")(function* (specNo: string) {
       yield* specId(specNo);
-      return yield* shown(yield* rows(sql.and([sql`s.item_no = ${specNo}`])));
+      return yield* Effect.forEach(yield* rows(sql`s.item_no = ${specNo}`), shown);
     });
 
     const add = Effect.fn("ItemRunNotes.add")(function* (input: {
@@ -92,18 +76,8 @@ export class ItemRunNotes extends Context.Service<ItemRunNotes>()("rl-one/floor/
     }) {
       yield* references.check("operatorCode", "operator", input.operatorCode);
       const spec = yield* specId(input.specNo);
-      if (input.machineCode !== undefined) {
-        const [machine] = yield* sql`
-            SELECT code FROM machines WHERE code = ${input.machineCode}
-          `.pipe(Effect.orDie);
-        if (!machine) return yield* notFound("Machine", input.machineCode);
-      }
-      if (input.woNo !== undefined) {
-        const [job] = yield* sql`
-            SELECT wo_no FROM works_orders WHERE wo_no = ${input.woNo}
-          `.pipe(Effect.orDie);
-        if (!job) return yield* notFound("WorksOrder", input.woNo);
-      }
+      yield* requireRecord(sql, "Machine", ["machines", "code"], input.machineCode);
+      yield* requireRecord(sql, "WorksOrder", ["works_orders", "wo_no"], input.woNo);
       // The account's own operator when it is linked to one and none was picked.
       const email = yield* actorEmail;
       const [linked] =
@@ -127,21 +101,21 @@ export class ItemRunNotes extends Context.Service<ItemRunNotes>()("rl-one/floor/
           })}
           RETURNING id
         `.pipe(Effect.orDie);
-      return (yield* shown([yield* one(inserted!.id)]))[0]!;
+      return yield* one(inserted!.id);
     });
 
     const update = Effect.fn("ItemRunNotes.update")(function* (id: number, note: string) {
-      yield* changeable(id);
+      yield* requireChangeable(id);
       const by = yield* actorId;
       yield* sql`
           UPDATE item_run_notes SET note = ${note}, updated_by = ${by}, updated_at = now()
           WHERE id = ${id}
         `.pipe(Effect.orDie);
-      return (yield* shown([yield* one(id)]))[0]!;
+      return yield* one(id);
     });
 
     const remove = Effect.fn("ItemRunNotes.remove")(function* (id: number) {
-      yield* changeable(id);
+      yield* requireChangeable(id);
       yield* sql`DELETE FROM item_run_notes WHERE id = ${id}`.pipe(Effect.orDie);
     });
 

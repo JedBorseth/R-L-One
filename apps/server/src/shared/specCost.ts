@@ -1,10 +1,9 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { rowsOf } from "./rows.ts";
 
-const decodeCosts = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ cost: Schema.NullOr(Schema.Number) })),
-);
+const readCosts = rowsOf({ cost: Schema.NullOr(Schema.Number) });
 
 /**
  * What one of an item costs at a quantity: its spec version's costing at the quantity break at
@@ -33,7 +32,6 @@ export const specCostEach = (
     ORDER BY (quantity <= ${quantity}::numeric) DESC, abs(quantity - ${quantity}::numeric)
     LIMIT 1
   `.pipe(
-    Effect.flatMap(decodeCosts),
-    Effect.map((rows) => rows[0]?.cost ?? null),
-    Effect.orDie,
+    readCosts,
+    Effect.map(([row]) => row?.cost ?? null),
   );

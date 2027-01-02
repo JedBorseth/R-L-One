@@ -13,6 +13,7 @@ import { dueDate } from "../invoicing/dueDate.ts";
 import { CHANGED_SINCE_EXPORT } from "../invoicing/InvoiceStore.ts";
 import { type TaxCodeInfo, taxBreakdown } from "../invoicing/taxBreakdown.ts";
 import { HOME_CURRENCY } from "../sales/currency.ts";
+import { groupBy } from "../shared/groupBy.ts";
 import { invalid } from "../shared/refusals.ts";
 import { rowsAs } from "../shared/rows.ts";
 import { postingTotals } from "./postingTotals.ts";
@@ -34,52 +35,35 @@ const QueriedRow = Schema.Struct({
 });
 const readExceptions = rowsAs(PostingException);
 const readRows = rowsAs(QueriedRow);
-const StoredTax = Schema.Struct({ name: Schema.String, taxValue: Schema.Number });
-type QueriedRow = typeof QueriedRow.Type;
-type StoredRow = Omit<QueriedRow, "taxSplit"> & {
-  readonly dueOn: InvoiceExportRow["dueOn"];
-  readonly invoiceTaxes: ReadonlyArray<typeof StoredTax.Type>;
-};
+
+const cents = (value: number) => Math.round(value * 100);
 
 /**
- * Each invoice's tax by tax name (GST, PST, HST, QST), split as its printed summary is and
+ * An invoice's tax by tax name (GST, PST, HST, QST), split as its printed summary is and
  * added up across codes. Taxes at 0% are left out. Credit notes come back negative, as the
  * rows' money does.
  */
-const invoiceTaxes = (
-  rows: ReadonlyArray<QueriedRow>,
+const taxesOf = (
+  lines: ReadonlyArray<typeof QueriedRow.Type>,
   codes: ReadonlyMap<string, TaxCodeInfo>,
-): ReadonlyMap<number, ReadonlyArray<typeof StoredTax.Type>> => {
-  const byInvoice = new Map<number, Array<QueriedRow>>();
-  for (const row of rows) {
-    const lines = byInvoice.get(row.invoiceNo) ?? [];
-    lines.push(row);
-    byInvoice.set(row.invoiceNo, lines);
+) => {
+  const sign = lines[0]!.type === "credit_note" ? -1 : 1;
+  const taxes = taxBreakdown(
+    lines.map((l) => ({
+      taxCode: l.taxCode === "" ? null : l.taxCode,
+      taxRatePct: l.taxRatePct,
+      goodsValue: sign * l.goodsValue,
+      taxValue: sign * l.taxValue,
+      taxSplit: l.taxSplit,
+    })),
+    codes,
+  );
+  const sums = new Map<string, number>();
+  for (const t of taxes) {
+    if (t.ratePct === 0) continue;
+    sums.set(t.name, (sums.get(t.name) ?? 0) + cents(t.taxValue ?? 0));
   }
-  const result = new Map<number, ReadonlyArray<typeof StoredTax.Type>>();
-  for (const [invoiceNo, lines] of byInvoice) {
-    const sign = lines[0]!.type === "credit_note" ? -1 : 1;
-    const taxes = taxBreakdown(
-      lines.map((l) => ({
-        taxCode: l.taxCode === "" ? null : l.taxCode,
-        taxRatePct: l.taxRatePct,
-        goodsValue: sign * l.goodsValue,
-        taxValue: sign * l.taxValue,
-        taxSplit: l.taxSplit,
-      })),
-      codes,
-    );
-    const cents = new Map<string, number>();
-    for (const t of taxes) {
-      if (t.ratePct === 0) continue;
-      cents.set(t.name, (cents.get(t.name) ?? 0) + Math.round((t.taxValue ?? 0) * 100));
-    }
-    result.set(
-      invoiceNo,
-      [...cents].map(([name, value]) => ({ name, taxValue: (sign * value) / 100 })),
-    );
-  }
-  return result;
+  return [...sums].map(([name, value]) => ({ name, taxValue: (sign * value) / 100 }));
 };
 
 /** More than this is not one accounting hand-off: narrow the dates. */
@@ -168,22 +152,27 @@ export class InvoiceExportRepo extends Context.Service<InvoiceExportRepo>()(
           );
         }
         const codes = yield* loadTaxCodes(sql);
-        const taxes = invoiceTaxes(found, codes);
+        const taxes = new Map(
+          [...groupBy(found, (row) => row.invoiceNo)].map(([invoiceNo, lines]) => [
+            invoiceNo,
+            taxesOf(lines, codes),
+          ]),
+        );
         return found.map(({ taxSplit: _, ...row }) => ({
           ...row,
-          dueOn: dueDate(row.paymentTerms, row.invoiceDate) as StoredRow["dueOn"],
-          invoiceTaxes: taxes.get(row.invoiceNo) ?? [],
+          dueOn: dueDate(row.paymentTerms, row.invoiceDate) as InvoiceExportRow["dueOn"],
+          invoiceTaxes: taxes.get(row.invoiceNo)!,
         }));
       });
 
       /** What those rows come to, and the documents among them to look at first. */
       const totals = Effect.fn("InvoiceExportRepo.totals")(function* (input: InvoiceExportPayload) {
         const found = yield* rows(input);
-        const numbers = [...new Set(found.map((row) => row.invoiceNo))];
+        const byInvoice = groupBy(found, (row) => row.invoiceNo);
         // One amended before accounting had it is in the file as it is now: only a change after
         // they were given it leaves QuickBooks with old values.
         const changed =
-          numbers.length === 0
+          byInvoice.size === 0
             ? []
             : yield* sql`
                 SELECT i.invoice_no AS id, i.invoice_no::text AS "documentNo", c.name,
@@ -194,41 +183,36 @@ export class InvoiceExportRepo extends Context.Service<InvoiceExportRepo>()(
                 FROM invoice_amendments a
                 JOIN invoices i ON i.id = a.invoice_id
                 JOIN customers c ON c.code = i.customer_code
-                WHERE i.invoice_no IN ${sql.in(numbers)} AND a.field <> 'status'
+                WHERE i.invoice_no IN ${sql.in([...byInvoice.keys()])} AND a.field <> 'status'
                   AND ${sql.literal(CHANGED_SINCE_EXPORT)}
                 GROUP BY i.id, c.name
               `.pipe(readExceptions);
-        const cents = (value: number) => Math.round(value * 100);
-        const sums = new Map<number, { row: StoredRow; goods: number; tax: number }>();
-        for (const row of found) {
-          const sum = sums.get(row.invoiceNo) ?? { row, goods: 0, tax: 0 };
-          sum.goods += cents(row.goodsValue);
-          sum.tax += cents(row.taxValue);
-          sums.set(row.invoiceNo, sum);
-        }
-        const unbalanced = [...sums.values()].flatMap(({ row, goods, tax }) =>
-          goods === cents(row.invoiceGoods) &&
-          tax === cents(row.invoiceTax) &&
-          goods + tax === cents(row.invoiceTotal)
+        const documentOf = (row: (typeof found)[number]) => ({
+          id: row.invoiceNo,
+          documentNo: String(row.invoiceNo),
+          name: row.customerName,
+          date: row.invoiceDate,
+        });
+        const unbalanced = [...byInvoice.values()].flatMap((lines) => {
+          const row = lines[0]!;
+          const goods = lines.reduce((sum, line) => sum + cents(line.goodsValue), 0);
+          const tax = lines.reduce((sum, line) => sum + cents(line.taxValue), 0);
+          return goods === cents(row.invoiceGoods) &&
+            tax === cents(row.invoiceTax) &&
+            goods + tax === cents(row.invoiceTotal)
             ? []
             : [
                 {
-                  id: row.invoiceNo,
-                  documentNo: String(row.invoiceNo),
-                  name: row.customerName,
-                  date: row.invoiceDate,
+                  ...documentOf(row),
                   problem: "out_of_balance" as const,
                   detail: `${((goods + tax) / 100).toFixed(2)} / ${row.invoiceTotal.toFixed(2)}`,
                 },
-              ],
-        );
+              ];
+        });
         return postingTotals(
           found.map((row) => ({
-            id: row.invoiceNo,
-            documentNo: String(row.invoiceNo),
+            ...documentOf(row),
             isCredit: row.type === "credit_note",
-            name: row.customerName,
-            date: row.invoiceDate,
             currencyCode: row.currencyCode,
             rate: row.currencyCode === HOME_CURRENCY ? 1 : row.exchangeRate,
             account: row.incomeAccount,

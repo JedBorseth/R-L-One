@@ -3,7 +3,6 @@ import {
   COMMENT_KIND_PERMISSIONS,
   Comment,
   type CommentKind,
-  CommentMention,
   CommentPosted,
   type CountCommentsInput,
   type EditCommentInput,
@@ -18,46 +17,26 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { designerIds, requesterId } from "../design-requests/DesignRequestNotices.ts";
 import {
+  actorOf,
   excerptOf,
   type NewNotification,
   NotificationRepo,
 } from "../notifications/NotificationRepo.ts";
 import { canOpen, type StaffRow, staffWhere } from "../notifications/recipients.ts";
 import { findRecords, type RecordRef, recordKey } from "../shared/recordNames.ts";
-import { notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { needs, notFound } from "../shared/refusals.ts";
+import { rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { WatchRepo } from "../watching/WatchRepo.ts";
 
-const CommentRow = Schema.Struct({
-  id: Schema.Number,
-  kind: Schema.String,
-  key: Schema.String,
-  authorId: Schema.String,
-  authorEmail: Schema.String,
-  authorName: Schema.String,
-  body: Schema.String,
-  createdAt: Schema.Date,
-  editedAt: Schema.NullOr(Schema.Date),
-  mentions: Schema.Array(Schema.Struct({ email: Schema.String, name: Schema.String })),
-});
-type CommentRow = typeof CommentRow.Type;
-const readComments = rowsAs(CommentRow);
-
+const readComments = rowsOf({ ...Comment.fields, authorId: Schema.String });
 const readIds = rowsOf({ id: Schema.String });
 const readCounts = rowsOf({ key: Schema.String, count: Schema.Number });
 
-const toComment = (row: CommentRow) =>
-  new Comment({
-    id: row.id,
-    kind: row.kind as CommentKind,
-    key: row.key,
-    authorEmail: row.authorEmail,
-    authorName: row.authorName,
-    body: row.body,
-    mentions: row.mentions.map((m) => new CommentMention(m)),
-    createdAt: row.createdAt,
-    editedAt: row.editedAt,
-  });
+const toComment = ({
+  authorId: _,
+  ...comment
+}: Effect.Success<ReturnType<typeof readComments>>[number]) => new Comment(comment);
 
 /**
  * Comments on records and who they notify (docs/notifications.md). A comment notifies the
@@ -71,17 +50,11 @@ export class CommentRepo extends Context.Service<CommentRepo>()("rl-one/comments
     const notifications = yield* NotificationRepo;
     const watches = yield* WatchRepo;
 
-    /** The record `key` names, or undefined when there is none. */
-    const findRecord = (kind: CommentKind, key: string) =>
-      findRecords(sql, kind, [key]).pipe(
-        Effect.map((found) => found.get(recordKey(kind, key) ?? "")),
-      );
-
+    /** The record `key` names. */
     const getRecord = (kind: CommentKind, key: string) =>
-      findRecord(kind, key).pipe(
-        Effect.flatMap((record) =>
-          record === undefined ? Effect.fail(notFound(kind, key)) : Effect.succeed(record),
-        ),
+      findRecords(sql, kind, [key]).pipe(
+        Effect.map((found) => [...found.values()]),
+        oneOr(notFound(kind, key)),
       );
 
     const selectComments = (where: Statement.Fragment) =>
@@ -139,64 +112,55 @@ export class CommentRepo extends Context.Service<CommentRepo>()("rl-one/comments
       }).pipe(Effect.orDie);
 
     const loadComment = (id: number) =>
-      selectComments(sql`c.id = ${id}`).pipe(Effect.map((rows) => rows[0]));
+      selectComments(sql`c.id = ${id}`).pipe(Effect.map(([row]) => toComment(row!)));
 
     /**
-     * Notifies `mentions` of a mention, `others` of a reply and `watchers` of a comment on a
-     * record they watch, each person once, leaving out the author and anyone who can't open
-     * the record. Returns the names of mentioned staff who can't open it.
+     * Notifies `mentions` of a mention, `others` of a reply and `watchers` (who can all open it)
+     * of a comment on a record they watch, each person once, leaving out the author and anyone
+     * who can't open the record. Returns the names of mentioned staff who can't open it.
      */
-    const send = (
+    const send = Effect.fnUntraced(function* (
       user: StaffUser,
       record: RecordRef,
-      kind: CommentKind,
-      comment: Comment,
+      { id, kind, body }: Comment,
       mentions: ReadonlyArray<StaffRow>,
-      others: ReadonlyArray<StaffRow>,
-      watchers: ReadonlyArray<StaffRow>,
-    ) =>
-      Effect.gen(function* () {
-        const notNotified: Array<string> = [];
-        const out: Array<NewNotification> = [];
-        const told = new Set<string>([user.id]);
-        const base = {
-          actorId: user.id,
-          actorName: user.name || user.email,
-          recordKind: kind,
-          recordKey: record.key,
-          recordLabel: record.label,
-          path: `${record.path}#${record.anchor ?? ""}comment-${comment.id}`,
-          commentId: comment.id,
-          excerpt: excerptOf(comment.body),
-        };
-        for (const person of mentions) {
+      others: ReadonlyArray<StaffRow> = [],
+      watchers: ReadonlyArray<StaffRow> = [],
+    ) {
+      const out: Array<NewNotification> = [];
+      const told = new Set([user.id]);
+      const tell = (
+        people: ReadonlyArray<StaffRow>,
+        why: (person: StaffRow) => Pick<NewNotification, "kind" | "otherwise">,
+      ) => {
+        for (const person of people) {
           if (told.has(person.id)) continue;
-          told.add(person.id);
-          if (!canOpen(kind, person)) {
-            notNotified.push(person.name || person.email);
-            continue;
-          }
-          out.push({ ...base, userId: person.id, kind: "mention" });
-        }
-        const watching = new Set(watchers.map((w) => w.id));
-        for (const person of others) {
-          if (told.has(person.id) || !canOpen(kind, person)) continue;
           told.add(person.id);
           out.push({
-            ...base,
+            ...actorOf(user),
+            ...why(person),
             userId: person.id,
-            kind: "reply",
-            ...(watching.has(person.id) ? { otherwise: "watched" as const } : {}),
+            recordKind: kind,
+            recordKey: record.key,
+            recordLabel: record.label,
+            path: `${record.path}#${record.anchor ?? ""}comment-${id}`,
+            commentId: id,
+            excerpt: excerptOf(body),
           });
         }
-        for (const person of watchers) {
-          if (told.has(person.id)) continue;
-          told.add(person.id);
-          out.push({ ...base, userId: person.id, kind: "watched" });
-        }
-        yield* notifications.notify(out);
-        return notNotified;
-      });
+      };
+      const opens = (person: StaffRow) => canOpen(kind, person);
+      const watching = new Set(watchers.map((w) => w.id));
+      tell(mentions.filter(opens), () => ({ kind: "mention" }));
+      tell(others.filter(opens), ({ id }) =>
+        watching.has(id) ? { kind: "reply", otherwise: "watched" } : { kind: "reply" },
+      );
+      tell(watchers, () => ({ kind: "watched" }));
+      yield* notifications.notify(out);
+      return mentions
+        .filter((person) => person.id !== user.id && !opens(person))
+        .map((person) => person.name || person.email);
+    });
 
     const add = Effect.fn("CommentRepo.add")(function* (user: StaffUser, input: AddCommentInput) {
       const record = yield* getRecord(input.kind, input.key);
@@ -234,54 +198,37 @@ export class CommentRepo extends Context.Service<CommentRepo>()("rl-one/comments
       const id = Number(inserted[0]!.id);
       const people = yield* mentioned(input.mentions);
       yield* saveMentions(id, people);
-      const comment = toComment((yield* loadComment(id))!);
+      const comment = yield* loadComment(id);
       const watchers = yield* watches.watchers(input.kind, record.key);
-      const notNotified = yield* send(
-        user,
-        record,
-        input.kind,
-        comment,
-        people,
-        participants,
-        watchers,
-      );
+      const notNotified = yield* send(user, record, comment, people, participants, watchers);
       yield* watches.commented(user.id, input.kind, record.key);
       return new CommentPosted({ comment, notNotified });
     });
 
     /** The comment `id`, if `user` wrote it. */
-    const ownComment = (user: StaffUser, id: number) =>
-      Effect.gen(function* () {
-        const row = yield* loadComment(id);
-        if (row === undefined) return yield* notFound("comment", id);
-        if (!user.can(COMMENT_KIND_PERMISSIONS[row.kind as CommentKind])) {
-          return yield* new Forbidden({
-            permission: COMMENT_KIND_PERMISSIONS[row.kind as CommentKind],
-          });
-        }
-        if (row.authorId !== user.id) {
-          return yield* new Forbidden({ permission: "comment.author" });
-        }
-        return row;
-      });
+    const ownComment = Effect.fnUntraced(function* (user: StaffUser, id: number) {
+      const row = yield* selectComments(sql`c.id = ${id}`).pipe(oneOr(notFound("comment", id)));
+      yield* needs(COMMENT_KIND_PERMISSIONS[row.kind]);
+      if (row.authorId !== user.id) return yield* new Forbidden({ permission: "comment.author" });
+      return row;
+    });
 
     const edit = Effect.fn("CommentRepo.edit")(function* (
       user: StaffUser,
       input: EditCommentInput,
     ) {
       const before = yield* ownComment(user, input.id);
-      const kind = before.kind as CommentKind;
-      const record = yield* getRecord(kind, before.key);
+      const record = yield* getRecord(before.kind, before.key);
       yield* sql`
           UPDATE comments SET body = ${input.body.trim()}, edited_at = now() WHERE id = ${input.id}
         `.pipe(Effect.orDie);
       const people = yield* mentioned(input.mentions);
       yield* saveMentions(input.id, people);
-      const comment = toComment((yield* loadComment(input.id))!);
+      const comment = yield* loadComment(input.id);
       // Only people the change newly mentions are told; the rest heard when it was posted.
       const already = new Set(before.mentions.map((m) => m.email.toLowerCase()));
       const added = people.filter((p) => !already.has(p.email.toLowerCase()));
-      const notNotified = yield* send(user, record, kind, comment, added, [], []);
+      const notNotified = yield* send(user, record, comment, added);
       return new CommentPosted({ comment, notNotified });
     });
 
