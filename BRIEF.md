@@ -74,7 +74,8 @@ nobody can find.
 
 Web (`apps/web/src`): `useSave` (`lib/use-save.ts`) in place of `useAtomSet` + busy + error state;
 `DialogHead`, `DialogButtons`, `DialogFor`, `submits` (`components/dialog-parts.tsx`); `Choice`
-(`components/choice.tsx`); `Labelled`, `FieldBox`, `InputField` (`components/field-box.tsx`);
+(`components/choice.tsx`; `none="Main warehouse"` for one that may stay empty, `data-adds=""` for one that adds what is
+picked, where the `Select` it replaces has them); `Labelled`, `FieldBox`, `InputField` (`components/field-box.tsx`);
 `<Button>` is `type="button"` unless it says otherwise. Already there: `components/form.tsx`,
 `confirm.tsx`, `filters.tsx`, `query-view.tsx`, `data-table.tsx`, `refusal.tsx`, `lib/errors.ts`,
 `lib/format.ts`. `components/stock/split-pallet-dialog.tsx` shows them together. docs/ui.md describes
@@ -112,6 +113,9 @@ together. What gave most in the server areas done so far: input interfaces, row 
 copies that repeat a class of the contract's (read the row as that class, or spread it); one rule or one piece
 of SQL kept in two or three services; a transaction or an error wrapper written out.
 
+A record page's panels start loading at the click: `panelQueries` in `lib/prefetch-routes.ts` names the query each one
+asks. If you change what a panel asks (another query, other arguments), change it there too, or the page asks twice.
+
 If you want a shared part that isn't there, put it in your area and name it in your report.
 
 ## Check your work
@@ -127,7 +131,9 @@ are free and don't slow anybody down; only quick ones run here. `H` below is `~/
    comments and types must not be in it.
 3. While you work on something, one or two test files at a time may run here:
    `bash H/heavy.sh pnpm --filter @rl-one/web exec vitest run test/<file> …` (the same for `domain`; server
-   tests from `apps/server`). Put `heavy.sh` in front of anything heavy: it waits for its turn.
+   tests from `apps/server`). Put `heavy.sh` in front of anything heavy: it waits for its turn. There is one turn for
+   everybody on the machine, so a script of your own goes in with a limit: `heavy.sh timeout -k 5 300 …`. One that never
+   ended held up every other agent for half an hour.
 4. Everything else on GitHub (it needs `gh` signed in: `gh auth status`; if it isn't, skip these, push, and say so in
    your report: the agent that started you runs them): **`bash H/remote.sh check`** from your checkout runs lint, every
    package's typecheck, every test and the demo data on what is in your checkout now, committed or not, and
