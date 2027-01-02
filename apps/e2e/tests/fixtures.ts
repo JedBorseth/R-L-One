@@ -11,7 +11,7 @@ type Contracts =
 type Sent<T> = T extends Date | string
   ? string
   : T extends ReadonlyArray<infer One>
-    ? ReadonlyArray<Sent<One>>
+    ? ReadonlyArray<Sent<One> | null | undefined>
     : T extends object
       ? { readonly [Key in keyof T]: Sent<T[Key]> | null | undefined }
       : T;
