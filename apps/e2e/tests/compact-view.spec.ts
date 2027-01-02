@@ -42,9 +42,9 @@ const rowHeight = async (page: Page) => {
   return (await row.first().boundingBox())?.height ?? 0;
 };
 
-test("compact view makes rows shorter", async ({ page, rpc }) => {
+test("compact view makes rows shorter", async ({ page }) => {
   await signInFresh(page, "rows");
-  const { code } = await newCustomer(rpc);
+  const { code } = await newCustomer(rpcOf(page.request));
   const list = `/customers?q=${code}`;
 
   await page.goto(list);
