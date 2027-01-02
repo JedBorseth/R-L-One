@@ -48,6 +48,7 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   // one trip, the morning stop first.
   await page.getByRole("button", { name: "Plan the day" }).click();
   const plan = page.getByRole("dialog", { name: "Plan the day" });
+  await expect(plan.getByRole("checkbox").first()).toBeVisible();
   for (const box of await plan.getByRole("checkbox").all()) {
     const name = await box.evaluate((el) => el.closest("label")?.textContent ?? "");
     if (!name.includes(truckCode)) await box.uncheck();

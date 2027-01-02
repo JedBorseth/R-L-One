@@ -68,7 +68,7 @@ function TripPicker({
           ),
         ]}
         size="sm"
-        className="h-8 w-32 in-data-fit-tight:w-30"
+        className="h-8 w-32 in-data-fit-tight:w-30 in-data-fit-tight:px-1.5"
         aria-label={`Trip for order ${orderText(row)}`}
       />
       {row.tripNo !== null && (
