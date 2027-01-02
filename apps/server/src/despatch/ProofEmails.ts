@@ -14,39 +14,23 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { readBytes } from "../files/FileStorage.ts";
 import { emailAddressOf, keepEmail, senderCopy } from "../mail/emailRecords.ts";
-import { MAIL_FROM, Mailer, type MailerService, type MailResult } from "../mail/Mailer.ts";
-import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { MAIL_FROM, Mailer, type MailerService } from "../mail/Mailer.ts";
+import { jsonRows } from "../shared/JsonRows.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
-import { rowsOf } from "../shared/rows.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 
 /**
- * Emailing a despatch's proof of delivery to the customer (docs/transport.md, "Emailing the
- * proof of delivery"; the owner's decisions of 2026-12-29):
+ * Emailing a despatch's proof of delivery to the customer (docs/transport.md, "Emailing the proof of
+ * delivery"): the customer's copy the phone drew, of a delivery our driver confirmed, and never a
+ * carrier's signed BOL. By itself only when the outcome is "all good"; otherwise from the BOL.
  *
- * - only for a customer whose "Email proof of delivery" switch is on;
- * - only for a delivery our driver confirmed in driver mode, never a carrier's signed BOL
- *   uploaded as a scan;
- * - with the customer's copy the phone drew attached: the signature, never the photo;
- * - by itself only when the outcome is "all good"; otherwise (or to send one again) from the
- *   BOL's "Email proof of delivery";
- * - to the delivery address's contact email, else the order's contact (who ordered, else the
- *   contact on the item ordered), else nobody, which is recorded.
- *
- * Whoever presses the button is copied and gets the replies, as for any email staff send. One
- * RL One sends by itself copies nobody and takes its replies at orders@, which the whole desk
- * reads: no one person asked for it.
- *
- * Every attempt is an `email_sends` row with `document_type` "despatch".
+ * Whoever presses the button is copied and gets the replies. One RL One sends by itself copies nobody
+ * and takes its replies at orders@, which the whole desk reads: no one person asked for it.
  */
 
-/** `email_sends.document_type` of a despatch's proof of delivery. */
-export const PROOF_EMAIL_DOCUMENT = "despatch";
+const PROOF_EMAIL_DOCUMENT = "despatch";
 
-/**
- * Where a despatch's proof of delivery is emailed, for a read over `despatch_notes d` joined to
- * `delivery_addresses da` on its delivery address: the address's contact email, else that
- * of who placed one of its orders, else the contact on the item of one of its lines.
- */
+/** Who it goes to, over `despatch_notes d` and its delivery address `da`. */
 const RECIPIENT = `
   coalesce(
     nullif(btrim(da.contact_email), ''),
@@ -70,8 +54,8 @@ const EMAILS = `
   WHERE es.document_type = '${PROOF_EMAIL_DOCUMENT}' AND es.document_id = d.despatch_no`;
 
 /**
- * The columns `proofEmailingOf` reads, for a read over `despatch_notes d`, `customers c` and
- * `delivery_addresses da` (the despatch's delivery address, left joined).
+ * What `proofEmailingOf` reads, over `despatch_notes d`, `customers c` and the delivery address `da`
+ * (left joined).
  */
 export const PROOF_EMAILING_COLUMNS = `
   c.email_proof_of_delivery AS "proofEmailCustomerOn",
@@ -80,27 +64,23 @@ export const PROOF_EMAILING_COLUMNS = `
   (${RECIPIENT}) AS "proofEmailRecipient",
   ${jsonRows(EMAILS, "x.id")} AS "proofEmails"`;
 
-const decodeEmailingRow = Schema.decodeUnknownEffect(
-  Schema.Struct({
-    proofEmailCustomerOn: Schema.Boolean,
-    proofEmailHasCopy: Schema.Boolean,
-    proofEmailRecipient: Schema.NullOr(Schema.String),
-    proofEmails: Schema.Unknown,
-  }),
-);
-const decodeEmails = decodeJsonRows(ProofEmail);
+const readEmailing = rowsOf({
+  proofEmailCustomerOn: Schema.Boolean,
+  proofEmailHasCopy: Schema.Boolean,
+  proofEmailRecipient: Schema.NullOr(Schema.String),
+  proofEmails: Schema.toCodecJson(Schema.Array(ProofEmail)),
+});
 
-/** A despatch's `ProofEmailing`, from a row read with `PROOF_EMAILING_COLUMNS`. */
 export const proofEmailingOf = (row: unknown): Effect.Effect<ProofEmailing> =>
-  Effect.gen(function* () {
-    const r = yield* decodeEmailingRow(row).pipe(Effect.orDie);
-    return {
-      customerOn: r.proofEmailCustomerOn,
-      hasCustomerCopy: r.proofEmailHasCopy,
-      recipient: emailAddressOf(r.proofEmailRecipient),
-      emails: yield* decodeEmails(r.proofEmails),
-    };
-  });
+  Effect.succeed([row]).pipe(
+    readEmailing,
+    Effect.map(([r]) => ({
+      customerOn: r!.proofEmailCustomerOn,
+      hasCustomerCopy: r!.proofEmailHasCopy,
+      recipient: emailAddressOf(r!.proofEmailRecipient),
+      emails: r!.proofEmails,
+    })),
+  );
 
 const Line = Schema.Struct({
   id: Schema.Int,
@@ -109,8 +89,6 @@ const Line = Schema.Struct({
   quantity: Schema.Number,
   customerPo: Schema.String,
 });
-type Line = typeof Line.Type;
-const decodeLines = decodeJsonRows(Line);
 
 const LINES = `
   SELECT dl.id, coalesce(nullif(sol.description, ''), dl.kept_item ->> 'description', p.description, '')
@@ -124,7 +102,7 @@ const LINES = `
   LEFT JOIN spec_versions v ON v.id = p.spec_version_id
   WHERE dl.despatch_no = d.despatch_no`;
 
-const readFacts = rowsOf({
+const Facts = Schema.Struct({
   despatchNo: Schema.Int,
   status: Schema.String,
   customerOn: Schema.Boolean,
@@ -133,28 +111,19 @@ const readFacts = rowsOf({
   capturedAt: Schema.NullOr(Schema.Date),
   recipient: Schema.NullOr(Schema.String),
   hasCopy: Schema.Boolean,
-  copyKey: Schema.NullOr(Schema.String),
-  copyContent: Schema.NullOr(Schema.Uint8Array),
-  autoSent: Schema.Boolean,
-  lines: Schema.Unknown,
-});
-
-/** What a proof of delivery email needs to know about despatch `despatchNo`. */
-interface Facts {
-  readonly despatchNo: number;
-  readonly status: string;
-  readonly customerOn: boolean;
-  readonly outcome: DeliveryOutcome | null;
-  readonly receiverName: string | null;
-  readonly capturedAt: Date | null;
-  readonly recipient: string | null;
-  readonly hasCopy: boolean;
-  readonly copyKey: string | null;
-  readonly copyContent: Uint8Array | null;
+  storageKey: Schema.NullOr(Schema.String),
+  content: Schema.NullOr(Schema.Uint8Array),
   /** An automatic email of it has gone out already. */
-  readonly autoSent: boolean;
-  readonly lines: ReadonlyArray<Line>;
-}
+  autoSent: Schema.Boolean,
+  lines: Schema.Array(Line),
+});
+type Facts = typeof Facts.Type;
+const readFacts = rowsAs(Facts);
+
+/** A delivery our driver confirmed. */
+type Delivered = Facts & { readonly receiverName: string; readonly capturedAt: Date };
+const delivered = (f: Facts): f is Delivered =>
+  f.outcome !== null && f.receiverName !== null && f.capturedAt !== null;
 
 const dateFormat = businessFormat("en-US", {
   month: "2-digit",
@@ -176,43 +145,33 @@ const timeOf = (at: Date) => {
 };
 const quantityFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
-/** The customer's POs on the despatch, each once, in line order. */
-const posOf = (lines: ReadonlyArray<Line>) => [
-  ...new Set(lines.map((l) => l.customerPo.trim()).filter((po) => po !== "")),
-];
-
 /**
- * The email: "Delivered: your PO … (BOL …)", and a plain-text body with when it was delivered
- * and who received it, the lines and quantities, and RL Packaging's closing. Never a price, a
- * cost, a note, a member of staff or the driver's photo.
+ * When it was delivered and who received it, the lines and quantities. Never a price, a cost, a note,
+ * a member of staff or the driver's photo.
  */
-export const proofEmailMessage = (facts: {
-  readonly despatchNo: number;
-  readonly receiverName: string;
-  readonly capturedAt: Date;
-  readonly lines: ReadonlyArray<Line>;
-}) => {
-  const pos = posOf(facts.lines);
-  const subject =
-    pos.length > 0
-      ? `Delivered: your PO ${pos.join(", ")} (BOL ${facts.despatchNo})`
-      : `Delivered: BOL ${facts.despatchNo}`;
-  const lines = facts.lines.map((l) => {
-    const ref = l.customerRef.trim();
-    const what = [l.description.trim(), ref ? `(your ref ${ref})` : ""].filter(Boolean).join(" ");
-    return `- ${quantityFormat.format(l.quantity)} x ${what || "item"}`;
-  });
+const proofEmailMessage = ({ despatchNo, receiverName, capturedAt, lines }: Delivered) => {
+  const pos = [...new Set(lines.map((l) => l.customerPo.trim()).filter((po) => po !== ""))].join(
+    ", ",
+  );
+  // Nobody has to be named for a load that was refused.
+  const [verb, by] =
+    receiverName === ""
+      ? ["brought to you", ""]
+      : ["delivered", `, and received by ${receiverName}`];
   const text = [
     "Hello,",
     "",
-    // Nobody has to be named for a load that was refused.
-    `Your order was ${facts.receiverName === "" ? "brought to you" : "delivered"} on ${dateFormat.format(facts.capturedAt)} at ${timeOf(facts.capturedAt)}${facts.receiverName === "" ? "" : `, and received by ${facts.receiverName}`}.`,
+    `Your order was ${verb} on ${dateFormat.format(capturedAt)} at ${timeOf(capturedAt)}${by}.`,
     "",
-    `Bill of lading: ${facts.despatchNo}`,
-    ...(pos.length > 0 ? [`Your PO: ${pos.join(", ")}`] : []),
+    `Bill of lading: ${despatchNo}`,
+    ...(pos ? [`Your PO: ${pos}`] : []),
     "",
     "On this delivery:",
-    ...lines,
+    ...lines.map((l) => {
+      const ref = l.customerRef.trim();
+      const what = [l.description.trim(), ref && `(your ref ${ref})`].filter(Boolean).join(" ");
+      return `- ${quantityFormat.format(l.quantity)} x ${what || "item"}`;
+    }),
     "",
     "The signed proof of delivery is attached.",
     "",
@@ -220,6 +179,9 @@ export const proofEmailMessage = (facts: {
     "RL Packaging",
     MAIL_FROM,
   ].join("\n");
+  const subject = pos
+    ? `Delivered: your PO ${pos} (BOL ${despatchNo})`
+    : `Delivered: BOL ${despatchNo}`;
   return { subject, text };
 };
 
@@ -229,85 +191,71 @@ export class ProofEmails extends Context.Service<ProofEmails>()("rl-one/despatch
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
 
-    const facts = (despatchNo: number) =>
+    const factsOf = (despatchNo: number) =>
       sql`
-          SELECT d.despatch_no AS "despatchNo", d.status,
-                 c.email_proof_of_delivery AS "customerOn",
-                 sd.outcome, sd.receiver_name AS "receiverName",
-                 sd.captured_at AS "capturedAt",
-                 (${sql.literal(RECIPIENT)}) AS recipient,
-                 (pdc.despatch_no IS NOT NULL) AS "hasCopy",
-                 pdc.storage_key AS "copyKey", pdc.content AS "copyContent",
-                 EXISTS (SELECT 1 FROM email_sends es
-                         WHERE es.document_type = ${PROOF_EMAIL_DOCUMENT}
-                           AND es.document_id = d.despatch_no
-                           AND es.automatic AND es.outcome = 'sent') AS "autoSent",
-                 ${sql.literal(jsonRows(LINES, "x.id"))} AS lines
-          FROM despatch_notes d
-          JOIN customers c ON c.code = d.customer_code
-          LEFT JOIN delivery_addresses da ON da.id = d.delivery_address_id
-          LEFT JOIN stop_deliveries sd ON sd.despatch_no = d.despatch_no
-          LEFT JOIN delivery_customer_copies pdc ON pdc.despatch_no = d.despatch_no
-          WHERE d.despatch_no = ${despatchNo}
-        `.pipe(
+        SELECT d.despatch_no AS "despatchNo", d.status,
+               c.email_proof_of_delivery AS "customerOn",
+               sd.outcome, sd.receiver_name AS "receiverName",
+               sd.captured_at AS "capturedAt",
+               (${sql.literal(RECIPIENT)}) AS recipient,
+               (pdc.despatch_no IS NOT NULL) AS "hasCopy",
+               pdc.storage_key AS "storageKey", pdc.content,
+               EXISTS (SELECT 1 FROM email_sends es
+                       WHERE es.document_type = ${PROOF_EMAIL_DOCUMENT}
+                         AND es.document_id = d.despatch_no
+                         AND es.automatic AND es.outcome = 'sent') AS "autoSent",
+               ${sql.literal(jsonRows(LINES, "x.id"))} AS lines
+        FROM despatch_notes d
+        JOIN customers c ON c.code = d.customer_code
+        LEFT JOIN delivery_addresses da ON da.id = d.delivery_address_id
+        LEFT JOIN stop_deliveries sd ON sd.despatch_no = d.despatch_no
+        LEFT JOIN delivery_customer_copies pdc ON pdc.despatch_no = d.despatch_no
+        WHERE d.despatch_no = ${despatchNo}
+      `.pipe(
         readFacts,
-        Effect.flatMap(([row]) =>
-          row === undefined
-            ? Effect.succeed(undefined)
-            : decodeLines(row.lines).pipe(
-                Effect.map(
-                  (lines): Facts => ({
-                    ...row,
-                    recipient: emailAddressOf(row.recipient),
-                    lines,
-                  }),
-                ),
-              ),
-        ),
+        Effect.map(([facts]) => facts),
       );
 
     /**
-     * Sends the customer's copy to the despatch's recipient and records what happened: with no
-     * recipient nothing is sent and that is recorded; a refusal from Microsoft is recorded as
-     * failed.
+     * Sends the customer's copy and records what happened: that there was nobody to send it to, or
+     * Microsoft's refusal, too. `sender` pressed the button; null when RL One sends it by itself.
      */
     const deliver = Effect.fn("ProofEmails.deliver")(function* (
-      f: Facts & { readonly receiverName: string; readonly capturedAt: Date },
+      f: Delivered,
       copy: Uint8Array,
-      options: {
-        readonly sentBy: string;
-        readonly mailer: MailerService;
-        /** Who pressed the button; null when RL One sends it by itself. */
-        readonly sender: StaffUser | null;
-      },
+      mailer: MailerService,
+      sentBy: string,
+      sender: StaffUser | null,
     ) {
       const { subject, text } = proofEmailMessage(f);
-      const to = f.recipient === null ? [] : [f.recipient];
+      const recipient = emailAddressOf(f.recipient);
+      const to = recipient === null ? [] : [recipient];
       const { cc, replyTo } =
-        options.sender === null ? { cc: [], replyTo: MAIL_FROM } : senderCopy(options.sender, to);
-      const base = {
-        documentType: PROOF_EMAIL_DOCUMENT,
-        documentId: f.despatchNo,
-        automatic: options.sender === null,
-        subject,
-        body: text,
-        sentBy: options.sentBy,
-      };
-      if (to.length === 0) {
-        return yield* keepEmail(sql, {
-          ...base,
-          recipients: [],
-          withheld: [],
-          outcome: "logged",
-          detail: PROOF_EMAIL_NO_ADDRESS,
+        sender === null ? { cc: [], replyTo: MAIL_FROM } : senderCopy(sender, to);
+      const keep = (
+        result: Pick<Parameters<typeof keepEmail>[1], "outcome" | "detail" | "withheld">,
+      ) =>
+        keepEmail(sql, {
+          documentType: PROOF_EMAIL_DOCUMENT,
+          documentId: f.despatchNo,
+          automatic: sender === null,
+          subject,
+          body: text,
+          sentBy,
+          recipients: to,
+          ...(to.length > 0 && { cc, replyTo }),
+          outcome: result.outcome,
+          detail: result.detail,
+          withheld: result.withheld,
         });
+      if (to.length === 0) {
+        return yield* keep({ outcome: "logged", detail: PROOF_EMAIL_NO_ADDRESS, withheld: [] });
       }
-      const copied = { ...base, recipients: to, cc, replyTo };
-      const result: MailResult | { readonly failed: string } = yield* options.mailer
+      return yield* mailer
         .send({
           to,
-          ...(cc.length > 0 ? { cc } : {}),
-          ...(replyTo === null ? {} : { replyTo }),
+          ...(cc.length > 0 && { cc }),
+          ...(replyTo !== null && { replyTo }),
           subject,
           text,
           attachments: [
@@ -318,28 +266,17 @@ export class ProofEmails extends Context.Service<ProofEmails>()("rl-one/despatch
             },
           ],
         })
-        .pipe(Effect.catchTag("MailFailed", (e) => Effect.succeed({ failed: e.message })));
-      if ("failed" in result) {
-        return yield* keepEmail(sql, {
-          ...copied,
-          withheld: [],
-          outcome: "failed",
-          detail: result.failed,
-        });
-      }
-      return yield* keepEmail(sql, {
-        ...copied,
-        withheld: result.withheld,
-        outcome: result.outcome,
-        detail: result.detail,
-      });
+        .pipe(
+          Effect.catchTag("MailFailed", (e) =>
+            Effect.succeed({ outcome: "failed" as const, detail: e.message, withheld: [] }),
+          ),
+          Effect.flatMap(keep),
+        );
     });
 
     /**
-     * After a delivery our driver confirmed is saved (`afterCommit`): emails the customer's copy
-     * when the customer is switched on, the outcome is all good and no automatic email of it
-     * has gone out. Never fails: a mail that can't go out is recorded, and anything unexpected
-     * is logged, so the driver's confirm stands either way.
+     * Once a delivery our driver confirmed is saved (`afterCommit`). Never fails: what goes wrong is
+     * logged, so the driver's confirm stands either way.
      */
     const afterDelivery = Effect.fn("ProofEmails.afterDelivery")(
       function* (input: {
@@ -350,75 +287,51 @@ export class ProofEmails extends Context.Service<ProofEmails>()("rl-one/despatch
       }) {
         // A phone that queued the delivery before it drew a customer's copy: nothing to send.
         if (input.customerCopy === undefined || !isJpeg(input.customerCopy)) return;
-        const f = yield* facts(input.despatchNo);
+        const f = yield* factsOf(input.despatchNo);
         if (
-          f === undefined ||
-          !f.customerOn ||
-          f.status !== "confirmed" ||
-          f.outcome !== "delivered" ||
-          f.receiverName === null ||
-          f.capturedAt === null ||
-          f.autoSent
+          f?.customerOn &&
+          f.status === "confirmed" &&
+          f.outcome === "delivered" &&
+          delivered(f) &&
+          !f.autoSent
         ) {
-          return;
+          yield* deliver(f, input.customerCopy, input.mailer, input.userId, null);
         }
-        yield* deliver(
-          { ...f, receiverName: f.receiverName, capturedAt: f.capturedAt },
-          input.customerCopy,
-          {
-            sender: null,
-            sentBy: input.userId,
-            mailer: input.mailer,
-          },
-        );
       },
       Effect.catchCause((cause) =>
         Effect.logError("Proof of delivery not emailed after the delivery", cause),
       ),
     );
 
-    const refuse = (despatchNo: number, message: string) =>
-      invalidState("Despatch", despatchNo, message);
-
-    /** The BOL's "Email proof of delivery": send it now. The id of its `email_sends` row. */
+    /** The id of the email's `email_sends` row. */
     const sendNow = Effect.fn("ProofEmails.sendNow")(function* (despatchNo: number) {
+      const refuse = (message: string) => invalidState("Despatch", despatchNo, message);
       const user = yield* CurrentUser;
-      const f = yield* facts(despatchNo);
+      const f = yield* factsOf(despatchNo);
       if (f === undefined) return yield* notFound("Despatch", despatchNo);
       if (f.status !== "confirmed") {
-        return yield* refuse(despatchNo, "The shipment is cancelled: nothing was delivered on it");
+        return yield* refuse("The shipment is cancelled: nothing was delivered on it");
       }
-      if (f.outcome === null || f.receiverName === null || f.capturedAt === null) {
+      if (!delivered(f)) {
         return yield* refuse(
-          despatchNo,
           "Only a delivery our driver confirmed in driver mode can be emailed, and this BOL has none",
         );
       }
       if (!f.hasCopy) {
         return yield* refuse(
-          despatchNo,
           "The driver's phone sent no customer's copy with this delivery, so there is nothing to email",
         );
       }
       if (!f.customerOn) {
         return yield* refuse(
-          despatchNo,
           "This customer isn't set to get proof of delivery by email: switch on Email proof of delivery on the customer first",
         );
       }
-      const copy = yield* readBytes({ storageKey: f.copyKey, content: f.copyContent });
+      const copy = yield* readBytes(f);
       if (copy === undefined) {
-        return yield* refuse(despatchNo, "The customer's copy of the delivery couldn't be found");
+        return yield* refuse("The customer's copy of the delivery couldn't be found");
       }
-      return yield* deliver(
-        { ...f, receiverName: f.receiverName, capturedAt: f.capturedAt },
-        copy,
-        {
-          sender: user,
-          sentBy: user.id,
-          mailer: yield* Mailer,
-        },
-      );
+      return yield* deliver(f, copy, yield* Mailer, user.id, user);
     });
 
     return { afterDelivery, sendNow };

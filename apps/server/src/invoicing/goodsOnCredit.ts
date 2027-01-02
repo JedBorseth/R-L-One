@@ -19,17 +19,15 @@ const readShipped = rowsOf({
   cost: Schema.Number,
 });
 
-/** A quantity of an invoice line that a credit note says came back, into stock or to scrap. */
-export interface GoodsCredited {
+interface GoodsCredited {
   readonly invoiceLineId: number;
   readonly lineNo: number;
   readonly quantity: number;
 }
 
 /**
- * Holds the BOL an invoice bills, as recording a return on it does, so a credit note and a return
- * can't both take the last of its goods back. Before the invoice is locked, as a BOL's cancelling
- * locks them in that order.
+ * Holds the BOL an invoice bills, so a credit note and a return can't both take the last of its
+ * goods back. Before the invoice is locked, as cancelling a BOL does.
  */
 export const holdShipment = (sql: SqlClient.SqlClient, invoiceNo: number) =>
   sql`
@@ -39,10 +37,9 @@ export const holdShipment = (sql: SqlClient.SqlClient, invoiceNo: number) =>
   `.pipe(Effect.asVoid, Effect.orDie);
 
 /**
- * Checks that the goods a credit note takes back can still be out there, and answers with what each
- * line's cost when they left, by invoice line: no more comes back of a BOL than it shipped, its
- * returns included (`CAME_BACK`), and goods a return took back are credited from that return.
- * `exceptCreditId` is the credit note being amended.
+ * Checks that the goods a credit note takes back can still be out there: no more than the BOL
+ * shipped, and not what a return took back (`CAME_BACK`). Answers with what each line's cost when
+ * they left. `exceptCreditId` is the credit note being amended.
  */
 export const goodsOnCredit = Effect.fn("goodsOnCredit")(function* (
   sql: SqlClient.SqlClient,

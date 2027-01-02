@@ -5,9 +5,8 @@ import { actorId } from "../shared/Actor.ts";
 import { rowsOf } from "../shared/rows.ts";
 
 /**
- * Whether customer return `r` still waits for accounts: it counts, no live credit note is on it,
- * and nobody has said it needs none. The one definition behind the "Returns to credit" queue, the
- * returns list's Not credited filter, the delivery problem it leaves open and the invoices' warning.
+ * Return `r` still waits for accounts: it counts, no live credit note is on it, and nobody has said
+ * it needs none.
  */
 export const RETURN_TO_CREDIT = (r: string) => `(
   ${r}.cancelled_at IS NULL AND ${r}.no_credit_at IS NULL
@@ -15,9 +14,9 @@ export const RETURN_TO_CREDIT = (r: string) => `(
                   WHERE rcn.id = ${r}.credit_note_id AND rcn.status <> 'void'))`;
 
 /**
- * `InvoiceSummary.returnsToCredit` of invoice `i`: returns of the goods it bills, and, when this
- * invoice bills an order line a return reopened ("Ship them again"), that earlier return, whose
- * customer pays for the goods twice until it is credited.
+ * `InvoiceSummary.returnsToCredit` of invoice `i`: returns of the goods it bills, and of an order
+ * line it bills that a return reopened ("Ship them again"), whose customer pays twice until that
+ * return is credited.
  */
 export const INVOICE_RETURNS_JSON = `
   CASE WHEN i.type = 'invoice' AND i.status <> 'void' AND i.despatch_no IS NOT NULL THEN (
@@ -39,10 +38,10 @@ export const INVOICE_RETURNS_JSON = `
   ) ELSE '[]'::json END`;
 
 /**
- * SQL: how many of invoice line `l`'s goods are left to bill once its returns are off it: those
- * still to credit, and those already taken off this invoice. Null with none. Each comes off what
- * the line billed when it was recorded, so a quantity lowered before for something else is not
- * taken for it. `upTo` (SQL, a return number) counts the returns up to that one alone.
+ * SQL: how many of invoice line `l`'s goods are left to bill once its returns are off it, those to
+ * credit and those taken off already. Null with none. Each comes off what the line billed when it
+ * was recorded, so a quantity lowered before for something else is not taken for it. `upTo` (SQL, a
+ * return number) counts returns up to that one alone.
  */
 export const KEPT_QUANTITY = (l: string, upTo = "NULL::integer") => {
   const counts = (r: string) => `${r}.despatch_line_id = ${l}.despatch_line_id
@@ -65,10 +64,9 @@ export const KEPT_QUANTITY = (l: string, upTo = "NULL::integer") => {
 const readReturns = rowsOf({ id: Schema.Int, takenOff: Schema.Boolean, off: Schema.Boolean });
 
 /**
- * Settle the returns whose goods an invoice no longer bills, after a quantity on it changed, and put
- * back on the returns to credit those it bills again: nobody credits them a second time, nor
- * forgets them. Oldest first, each as a whole. Once the invoice is issued (`issued`) a return is
- * credited, not taken off, so then they are only put back.
+ * After a quantity changed on an invoice: settles the returns whose goods it no longer bills,
+ * oldest first and each as a whole, and puts back on the returns to credit those it bills again.
+ * Once it is issued a return is credited, not taken off, so then they are only put back.
  */
 export const settleReturnsTakenOff = (
   sql: SqlClient.SqlClient,
