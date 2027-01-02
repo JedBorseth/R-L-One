@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
 import { press, says } from "./screen.ts";
+import { readyToShip, shipLine } from "./shipping-helpers.ts";
 
 /** What the page reads again without a live connection, every 10 seconds. */
 const CATCH_UP = { timeout: 30_000 };
@@ -12,14 +13,8 @@ test("promises no day for a rest nothing will make, and closes it short from the
   browser,
   rpc,
 }) => {
-  const { code, orderNo, woNo } = await newJob(rpc);
-  await rpc.bookToStock({ woNo, quantity: 400 });
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  await rpc.createDespatch({
-    customerCode: code,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 400 }],
-  });
+  const { code, orderNo, woNo, lineId } = await readyToShip(rpc, 400);
+  await shipLine(rpc, code, lineId, 400);
   const { token } = await rpc.createStatusLink({ orderNo });
 
   const baseURL = test.info().project.use.baseURL;

@@ -2,7 +2,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
 import { isRefused, openDialog, says } from "./screen.ts";
-import { delivery, testDate } from "./transport-helpers.ts";
+import { delivery, ON_MAP, testDate, tripWith } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -18,29 +18,17 @@ test("a customer switched on is emailed our driver's proof of delivery, by itsel
   page,
   request,
   rpc,
+  newTruckAndDriver,
 }) => {
-  const driverCode = testCode().slice(0, 8);
-  const truckCode = testCode().slice(0, 8);
-  await rpc.saveDriver({ code: driverCode, name: `ZZ Driver ${driverCode}` });
-  await rpc.saveTruck({
-    code: truckCode,
-    name: `ZZ Truck ${truckCode}`,
-    floorSpots: 10,
-    maxWeightLb: 5000,
-    usualDriverCode: driverCode,
-  });
+  const { truckCode } = await newTruckAndDriver();
   const date = testDate();
   const site = { name: "ZZ Dock", contactName: "ZZ Dana", contactEmail: "zz.dock@example.com" };
-  const short = await delivery(rpc, date, { lat: 49.1, lng: -122.3 }, { site });
+  const short = await delivery(rpc, date, ON_MAP, { site });
   const allGood = await delivery(rpc, date, { lat: 49.2, lng: -122.4 }, { site });
-  const trip = await rpc.createTrip({
-    tripDate: date,
-    truckCode,
-    despatchNos: [short.despatchNo, allGood.despatchNo],
-  });
+  const tripNo = await tripWith(rpc, date, truckCode, short, allGood);
   const record = (despatchNo: number, outcome: string) =>
     rpc.recordDelivery({
-      tripNo: trip.tripNo,
+      tripNo,
       despatchNo,
       outcome,
       receiverName: "ZZ Receiver",
@@ -52,51 +40,47 @@ test("a customer switched on is emailed our driver's proof of delivery, by itsel
       idempotencyKey: `zz-pod-${despatchNo}-${testCode()}`,
     });
 
-  try {
-    // Off until someone switches it on, on the customer's edit sheet.
-    await page.goto(`/customers/${short.code}?tab=details`);
-    const details = page.getByRole("tabpanel", { name: "Details" });
-    await expect(details).toContainText("Not emailed");
-    const sheet = await openDialog(page, "Edit", new RegExp(`Edit ${short.name}`));
-    await sheet.getByLabel("Email proof of delivery").check();
-    await closeWith(sheet, "Save");
-    await expect(details).toContainText("Emailed when our driver delivers");
+  // Off until someone switches it on, on the customer's edit sheet.
+  await page.goto(`/customers/${short.code}?tab=details`);
+  const details = page.getByRole("tabpanel", { name: "Details" });
+  await expect(details).toContainText("Not emailed");
+  const sheet = await openDialog(page, "Edit", new RegExp(`Edit ${short.name}`));
+  await sheet.getByLabel("Email proof of delivery").check();
+  await closeWith(sheet, "Save");
+  await expect(details).toContainText("Emailed when our driver delivers");
 
-    // Short at the door: not emailed by itself.
-    await record(short.despatchNo, "short");
-    expect((await emailingOf(rpc, short.despatchNo)).emails).toEqual([]);
+  // Short at the door: not emailed by itself.
+  await record(short.despatchNo, "short");
+  expect((await emailingOf(rpc, short.despatchNo)).emails).toEqual([]);
 
-    // The office sends it once it has spoken to the customer.
-    await page.goto(`/despatches/${short.despatchNo}`);
-    const emails = page.getByRole("region", { name: "Proof of delivery emails" });
-    await expect(emails).toContainText("Goes to zz.dock@example.com");
-    await isRefused(emails, "Email proof of delivery", "Not sent: email isn't set up here");
-    const log = emails.getByRole("list", { name: "Proof of delivery email log" });
-    await says(log, "Not emailed", "Sent by hand");
+  // The office sends it once it has spoken to the customer.
+  await page.goto(`/despatches/${short.despatchNo}`);
+  const emails = page.getByRole("region", { name: "Proof of delivery emails" });
+  await expect(emails).toContainText("Goes to zz.dock@example.com");
+  await isRefused(emails, "Email proof of delivery", "Not sent: email isn't set up here");
+  const log = emails.getByRole("list", { name: "Proof of delivery email log" });
+  await says(log, "Not emailed", "Sent by hand");
 
-    // All good, to a customer switched on: it goes by itself once the delivery is saved.
-    await rpc.updateCustomer({ code: allGood.code, emailProofOfDelivery: true });
-    await record(allGood.despatchNo, "delivered");
-    await expect
-      .poll(async () => (await emailingOf(rpc, allGood.despatchNo)).emails.length, {
-        timeout: 30_000,
-      })
-      .toBe(1);
-    await page.goto(`/despatches/${allGood.despatchNo}`);
-    const automatic = page.getByRole("list", { name: "Proof of delivery email log" });
-    await says(automatic, "Automatic", "Not sent: email isn't set up here");
+  // All good, to a customer switched on: it goes by itself once the delivery is saved.
+  await rpc.updateCustomer({ code: allGood.code, emailProofOfDelivery: true });
+  await record(allGood.despatchNo, "delivered");
+  await expect
+    .poll(async () => (await emailingOf(rpc, allGood.despatchNo)).emails.length, {
+      timeout: 30_000,
+    })
+    .toBe(1);
+  await page.goto(`/despatches/${allGood.despatchNo}`);
+  const automatic = page.getByRole("list", { name: "Proof of delivery email log" });
+  await says(automatic, "Automatic", "Not sent: email isn't set up here");
 
-    // The order's status link names the BOL and opens the customer's copy, and no other's.
-    const [order] = await rpc.listSalesOrders({ customerCode: allGood.code });
-    const { token } = await rpc.createStatusLink({ orderNo: order!.orderNo });
-    await page.goto(`/s/${token}`);
-    await expect(page.getByText(`BOL ${allGood.despatchNo}`)).toBeVisible();
-    const link = page.getByRole("link", { name: /Proof of delivery/ });
-    const proof = await request.get((await link.getAttribute("href"))!);
-    expect(proof.headers()["content-type"]).toBe("image/jpeg");
-    expect((await proof.body()).toString("base64")).toBe(JPEG);
-    expect((await request.get(`/s/${token}/proof/${short.despatchNo}`)).status()).toBe(404);
-  } finally {
-    await rpc.setTruckActive({ code: truckCode, active: false });
-  }
+  // The order's status link names the BOL and opens the customer's copy, and no other's.
+  const [order] = await rpc.listSalesOrders({ customerCode: allGood.code });
+  const { token } = await rpc.createStatusLink({ orderNo: order!.orderNo });
+  await page.goto(`/s/${token}`);
+  await expect(page.getByText(`BOL ${allGood.despatchNo}`)).toBeVisible();
+  const link = page.getByRole("link", { name: /Proof of delivery/ });
+  const proof = await request.get((await link.getAttribute("href"))!);
+  expect(proof.headers()["content-type"]).toBe("image/jpeg");
+  expect((await proof.body()).toString("base64")).toBe(JPEG);
+  expect((await request.get(`/s/${token}/proof/${short.despatchNo}`)).status()).toBe(404);
 });

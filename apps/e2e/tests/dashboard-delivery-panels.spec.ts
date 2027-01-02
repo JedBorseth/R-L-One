@@ -1,9 +1,9 @@
-import type { Browser, Page } from "@playwright/test";
-import { type Role, signIn } from "./auth.ts";
+import type { Browser } from "@playwright/test";
+import type { Role } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
-import { testCode } from "./quotes-helpers.ts";
-import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { signedInAs, supplierNamed } from "./office-helpers.ts";
+import { orderedItem } from "./records.ts";
 import { rowWith, shows } from "./screen.ts";
 
 /**
@@ -18,21 +18,15 @@ test.describe.configure({ timeout: 60_000 });
 
 /** Someone of this test's own, so arranging their dashboard affects no other test. */
 async function someone(browser: Browser, name: string, role: Role, dashboard: string) {
-  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  const page = await context.newPage();
-  await signIn(page.request, `zz-e2e-panels-${name}@rlpackaging.ca`, [role]);
+  const page = await signedInAs(browser, `zz-e2e-panels-${name}@rlpackaging.ca`, [role]);
   // A retry starts from the default.
   await rpcOf(page.request).setMyDashboard({ dashboard, panels: null });
   return page;
 }
 
-const heading = (page: Page, name: string) => page.getByRole("heading", { level: 2, name });
-
 /** A supplier with a line received on time, one received 3 days late and one overdue. */
 async function supplierWithDeliveries(rpc: Rpc) {
-  const code = testCode(10);
-  const name = `ZZ Late Mill ${code}`;
-  await rpc.createSupplier({ code, name });
+  const code = await supplierNamed(rpc, "ZZ Late Mill");
   const line = async (dueOn: string, receive: boolean) => {
     const po = await rpc.createPurchaseOrder({
       type: "sundry",
@@ -46,7 +40,7 @@ async function supplierWithDeliveries(rpc: Rpc) {
   await line(businessDaysFromToday(0), true);
   await line(businessDaysFromToday(-3), true);
   await line(businessDaysFromToday(-5), false);
-  return { code, name };
+  return { code, name: `ZZ Late Mill ${code}` };
 }
 
 test("Orders by stage writes out every stage and opens the list behind it", async ({
@@ -54,14 +48,7 @@ test("Orders by stage writes out every stage and opens the list behind it", asyn
   rpc,
 }) => {
   // An open order with nothing in stock or started.
-  const customer = await customerNamed(rpc, "ZZ Stages");
-  const spec = await rpc.createSpec({
-    customerCode: customer,
-    description: "ZZ stages carton",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  await orderItem(rpc, spec.specNo, 100, { price: 1.5, dueIn: 10 });
+  const { code: customer } = await orderedItem(rpc, "ZZ Stages", { quantity: 100 });
 
   const page = await someone(browser, "production", "production", "production");
   try {
@@ -123,7 +110,9 @@ test("Supplier on-time ranks suppliers and leads to the supplier's own figures",
     await row.getByRole("link", { name: supplier.name }).click();
 
     await expect(page).toHaveURL(new RegExp(`/suppliers/${supplier.code}$`));
-    await expect(heading(page, "On-time deliveries")).toBeVisible({ timeout: FIRST_LOAD });
+    await expect(page.getByRole("heading", { level: 2, name: "On-time deliveries" })).toBeVisible({
+      timeout: FIRST_LOAD,
+    });
     await shows(page, /^1 of 3 lines\. This month /, "1 overdue, not all in");
   } finally {
     await page.context().close();

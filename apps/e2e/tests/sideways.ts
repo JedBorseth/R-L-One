@@ -5,10 +5,13 @@ import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { test as base, expect, type Rpc, rpcOf } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
+import { newTaskType, sheetOf, supplierNamed } from "./office-helpers.ts";
 import { tableFaults } from "./one-line.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
-import { addCode, CARTON, orderItem, priceAndApprove } from "./records.ts";
-import { fillIn, press, rowWith } from "./screen.ts";
+import { approvedItem, customerNamed, orderItem } from "./records.ts";
+import { fillIn, openDialog, rowWith } from "./screen.ts";
+import { shipLine } from "./shipping-helpers.ts";
+import { tripWith } from "./transport-helpers.ts";
 
 /**
  * The sideways-scroll guard's shared parts. Nothing on a staff screen scrolls sideways at the
@@ -95,58 +98,45 @@ const LONG = {
  * a sample request, a die and a plate.
  */
 async function seed(rpc: Rpc): Promise<Seed> {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: `ZZ ${code} ${LONG.customer}` });
-  const usCustomer = testCode();
-  await rpc.createCustomer({
-    code: usCustomer,
-    name: `ZZ ${usCustomer} ${LONG.customer}`,
-    currencyCode: "USD",
-  });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ ${LONG.item}`,
-    ...CARTON,
-    palletQty: 250,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const created = await orderItem(rpc, spec.specNo, 1000, {
+  const today = businessToday();
+  const buyer = `ZZ ${LONG.customer}`;
+  const code = await customerNamed(rpc, buyer);
+  const usCustomer = await customerNamed(rpc, buyer, { currencyCode: "USD" });
+  const specNo = await approvedItem(rpc, code, `ZZ ${LONG.item}`, { palletQty: 250 });
+  const { orderNo, woNo, lineId } = await orderItem(rpc, specNo, 1000, {
     price: 1.5,
     customerPo: `ZZ-PO-${code}-SPRING-DISPLAYS`,
     dueIn: 10,
   });
-  const { woNo } = created;
   const machineCode = await createTestMachine(rpc, {
     description: "ZZ sweep flexo folder gluer, four colour",
   });
-  await rpc.addJobOperation({ woNo, seq: 10, machineCode });
-  const job = { code, specNo: spec.specNo, orderNo: created.order.orderNo, woNo, machineCode };
+  const step = await rpc.addJobOperation({ woNo, seq: 10, machineCode });
   const quote = await rpc.createQuote({
     quoteType: "partition",
-    customerCode: job.code,
-    title: `ZZ sweep ${job.code} ${LONG.item}`,
+    customerCode: code,
+    title: `ZZ sweep ${code} ${LONG.item}`,
   });
-  const taskType = testCode();
-  await addCode(rpc, "crm_task_type", taskType, `ZZ follow up ${taskType}`);
+  const { code: taskTypeCode } = await newTaskType(rpc);
   await rpc.createCrmTask({
-    customerCode: job.code,
-    taskTypeCode: taskType,
+    customerCode: code,
+    taskTypeCode,
     dueOn: businessDaysFromToday(3),
-    specNo: job.specNo,
+    specNo,
     notes: `ZZ ${LONG.note}`,
   });
   await rpc.createContact({
-    customerCode: job.code,
+    customerCode: code,
     forename: "ZZ Alexandrina",
     surname: `Featherstonehaugh-Montgomery ${code}`,
   });
   await rpc.logCustomerActivity({
-    customerCode: job.code,
-    occurredOn: businessToday(),
+    customerCode: code,
+    occurredOn: today,
     notes: `ZZ ${LONG.note}`,
   });
   await rpc.createSpecSample({
-    specNo: job.specNo,
+    specNo,
     quantity: 2,
     requestedBy: "ZZ Alexandrina Featherstonehaugh-Montgomery",
   });
@@ -158,17 +148,8 @@ async function seed(rpc: Rpc): Promise<Seed> {
       location: "ZZ Tooling store, back wall, rack 14, shelf B",
     });
   }
-  const { operations } = await rpc.getWorksOrder({ woNo: job.woNo });
-  const [first] = operations;
-  if (first) {
-    await rpc.planOperation({
-      operationId: first.id,
-      plannedOn: businessToday(),
-      pushLater: false,
-    });
-  }
-  const mill = testCode();
-  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill} ${LONG.supplier}` });
+  await rpc.planOperation({ operationId: step.id, plannedOn: today, pushLater: false });
+  const mill = await supplierNamed(rpc, `ZZ Mill ${LONG.supplier}`);
   const grade = await rpc.createMaterial({
     grade: `ZZ ${testCode()} C`,
     description: `ZZ ${LONG.board}`,
@@ -178,13 +159,7 @@ async function seed(rpc: Rpc): Promise<Seed> {
     supplierCode: mill,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
-  const sheet = await rpc.createPart({
-    kind: "board",
-    materialId: grade.id,
-    deckle16ths: 480,
-    chop16ths: 960,
-    sheetCost: 1.25,
-  });
+  const sheet = await sheetOf(rpc, grade.id);
   const po = await rpc.createPurchaseOrder({
     type: "board",
     supplierCode: mill,
@@ -194,20 +169,15 @@ async function seed(rpc: Rpc): Promise<Seed> {
         quantity: 500,
         price: 100,
         priceBasis: "per_msf",
-        worksOrderNo: job.woNo,
+        worksOrderNo: woNo,
         dueOn: businessDaysFromToday(3),
       },
     ],
   });
-  await rpc.bookToStock({ woNo: job.woNo, quantity: 400, pallets: [{ quantity: 400 }] });
-  const [line] = await rpc.listDespatchableLines({ customerCode: job.code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  const today = businessToday();
-  const despatch = await rpc.createDespatch({
-    customerCode: job.code,
+  await rpc.bookToStock({ woNo, quantity: 400, pallets: [{ quantity: 400 }] });
+  const { despatchNo, invoiceNo } = await shipLine(rpc, code, lineId, 400, {
     despatchDate: today,
     deliveryMethod: "own_truck",
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 400 }],
   });
   const truckCode = testCode().slice(0, 8);
   await rpc.saveTruck({
@@ -216,24 +186,20 @@ async function seed(rpc: Rpc): Promise<Seed> {
     floorSpots: 10,
     maxWeightLb: 5000,
   });
-  const trip = await rpc.createTrip({
-    tripDate: today,
-    truckCode,
-    despatchNos: [despatch.despatchNo],
-  });
+  const tripNo = await tripWith(rpc, today, truckCode, { despatchNo });
   return {
-    customer: job.code,
+    customer: code,
     usCustomer,
     supplier: mill,
     quoteNo: quote.quoteNo,
-    specNo: job.specNo,
-    orderNo: job.orderNo,
-    woNo: job.woNo,
-    machineCode: job.machineCode,
+    specNo,
+    orderNo,
+    woNo,
+    machineCode,
     poNo: po.poNo,
-    despatchNo: despatch.despatchNo,
-    invoiceNo: despatch.invoiceNo!,
-    tripNo: trip.tripNo,
+    despatchNo,
+    invoiceNo: invoiceNo!,
+    tripNo,
     today,
   };
 }
@@ -407,6 +373,17 @@ const keptKey = (where: string) => {
   return [parts.join("/"), ...tab].join(" [").replace(/ \(\d+\)\]$/, "]");
 };
 
+/** What `look` still finds once it has had up to two seconds to come to nothing. */
+async function untilNone<T>(page: Page, look: () => Promise<ReadonlyArray<T>>) {
+  let found = await look();
+  const until = Date.now() + 2000;
+  while (found.length > 0 && Date.now() < until) {
+    await page.waitForTimeout(200);
+    found = await look();
+  }
+  return found;
+}
+
 /** The columns of `where` left out to fit though it always shows them (`KEPT`). */
 async function missing(page: Page, where: string) {
   const kept = KEPT[keptKey(where)] ?? [];
@@ -419,12 +396,7 @@ async function missing(page: Page, where: string) {
           .filter((name) => names.includes(name)),
       kept,
     );
-  let found = await look();
-  const until = Date.now() + 2000;
-  while (found.length > 0 && Date.now() < until) {
-    await page.waitForTimeout(200);
-    found = await look();
-  }
+  const found = await untilNone(page, look);
   return found.map((name) => ({ what: `left out: ${name} (kept-columns.json)`, by: 0 }));
 }
 
@@ -458,12 +430,7 @@ async function steady(page: Page) {
 
 /** What is wrong with the tables on screen once they have stopped changing (`tableFaults`). */
 async function steadyFaults(page: Page) {
-  let found = await tableFaults(page);
-  const until = Date.now() + 2000;
-  while (found.length > 0 && Date.now() < until) {
-    await page.waitForTimeout(200);
-    found = await tableFaults(page);
-  }
+  const found = await untilNone(page, () => tableFaults(page));
   return found.map((f) => ({ what: `${f.fault}: ${f.where}: ${f.what}`, by: 0 }));
 }
 
@@ -539,6 +506,11 @@ export async function sweep(page: Page, path: string, findings: Array<Finding>) 
   }
 }
 
+async function pressEdit(page: Page) {
+  const dialog = await openDialog(page, "Edit", undefined, { exact: true });
+  await expect(dialog).toBeVisible();
+}
+
 /** Dialogs, side sheets and the command menu with a table or a long form. */
 export const overlays = (
   r: Seed,
@@ -587,18 +559,12 @@ export const overlays = (
   {
     name: "edit customer",
     path: `/customers/${r.customer}`,
-    show: async (page) => {
-      await press(page, "Edit", { exact: true });
-      await expect(page.getByRole("dialog")).toBeVisible();
-    },
+    show: pressEdit,
   },
   {
     name: "edit supplier",
     path: `/suppliers/${r.supplier}`,
-    show: async (page) => {
-      await press(page, "Edit", { exact: true });
-      await expect(page.getByRole("dialog")).toBeVisible();
-    },
+    show: pressEdit,
   },
   {
     name: "stock part side sheet",

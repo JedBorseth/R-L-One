@@ -1,7 +1,6 @@
 import type { Browser } from "@playwright/test";
-import { signIn } from "./auth.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
-import { pressUntil } from "./office-helpers.ts";
+import { pressUntil, signedInAs } from "./office-helpers.ts";
 import { newQuote } from "./quotes-helpers.ts";
 import { addCode } from "./records.ts";
 import { press, says } from "./screen.ts";
@@ -10,10 +9,7 @@ import { testCode } from "./test-codes.ts";
 /** A second person, with settings and watches of their own, in a browser of their own. */
 async function secondPerson(browser: Browser) {
   const name = `zz-e2e-watch-${testCode("", 8).toLowerCase()}`;
-  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  const page = await context.newPage();
-  await signIn(page.request, `${name}@rlpackaging.ca`, ["sales"]);
-  return { page, context };
+  return signedInAs(browser, `${name}@rlpackaging.ca`, ["sales"]);
 }
 
 test("watching a record tells you of its comments and key changes", async ({ browser, rpc }) => {
@@ -21,7 +17,7 @@ test("watching a record tells you of its comments and key changes", async ({ bro
   const code = testCode("W");
   await rpc.createCustomer({ code, name: "ZZ Watched Customer" });
   const { quoteNo: quote } = await newQuote(rpc, { quoteType: "partition" });
-  const { page, context } = await secondPerson(browser);
+  const page = await secondPerson(browser);
 
   // On a record with tabs, the button sits beside them, whichever tab is open.
   await page.goto(`/customers/${code}`);
@@ -60,7 +56,7 @@ test("watching a record tells you of its comments and key changes", async ({ bro
   );
   await list.getByRole("button").nth(1).click();
   await expect(page).toHaveURL(new RegExp(`/customers/${code}#comment-\\d+$`));
-  await context.close();
+  await page.context().close();
 });
 
 test("what you're notified about is yours to turn off, and watching stops from the list", async ({
@@ -70,7 +66,7 @@ test("what you're notified about is yours to turn off, and watching stops from t
   test.setTimeout(90_000);
   const code = testCode("W");
   await rpc.createCustomer({ code, name: "ZZ Settings Customer" });
-  const { page, context } = await secondPerson(browser);
+  const page = await secondPerson(browser);
   await rpcOf(page.request).setRecordWatch({ kind: "customer", key: code, watching: true });
 
   await page.goto("/");
@@ -111,5 +107,5 @@ test("what you're notified about is yours to turn off, and watching stops from t
   await expect(dialog.getByRole("link", { name: /ZZ Settings Customer/ })).toBeVisible();
   await press(dialog, /^Stop watching Customer/);
   await expect(dialog.getByText("You aren't watching anything")).toBeVisible();
-  await context.close();
+  await page.context().close();
 });

@@ -2,7 +2,7 @@ import type { Browser, Page } from "@playwright/test";
 import { canSeedSql, sql } from "./db.ts";
 import { expect, test } from "./fixtures.ts";
 import { RPC } from "./lost-answer.ts";
-import { isDrawn, signedInAs } from "./office-helpers.ts";
+import { isDrawn, openBell, signedInAs } from "./office-helpers.ts";
 import { openDialog, photo, press, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -33,19 +33,6 @@ async function typeMessage(page: Page, message: string) {
     await expect(send).toBeEnabled({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   return { box, send };
-}
-
-/** Opens the bell, which has one alert nobody read, and returns what it lists. */
-async function openBell(page: Page) {
-  await page.goto("/connect-claude");
-  const bell = page.getByRole("button", { name: "Notifications (1 unread)" });
-  await expect(bell).toBeVisible();
-  const list = page.getByRole("list", { name: "Notifications" });
-  await expect(async () => {
-    await bell.click({ timeout: 2_000 });
-    await expect(list).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 20_000 });
-  return list;
 }
 
 test("an admin sends everyone an alert from SYSTEM, after confirming it", async ({ page }) => {
@@ -94,6 +81,7 @@ test("an alert shows in full on the bell, and clicking it marks it read", async 
     [email, message],
   );
 
+  await page.goto("/connect-claude");
   const list = await openBell(page);
   const alert = list.getByRole("button");
   await says(alert, "Alert from SYSTEM", "ZZ end");
@@ -137,6 +125,7 @@ test("an admin sends one person an alert with a picture, and sees who got it", a
   await expect(chosen).toHaveCount(0);
 
   // It is on their bell with its picture, and on nobody else's: the admin's has none of it.
+  await theirs.goto("/connect-claude");
   const list = await openBell(theirs);
   await expect(list).toContainText(message);
   const picture = list.getByRole("img", { name: "Sent with the alert, 1" });

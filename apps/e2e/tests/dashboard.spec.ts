@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { pickCustomer } from "./pickers.ts";
-import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { orderedItem } from "./records.ts";
 import { rowWith } from "./screen.ts";
 
 /**
@@ -54,15 +54,11 @@ test("switches between light and dark", async ({ page }) => {
 
 /** An order taken today for a ZZ customer, due three days ago, with its works order. */
 async function lateOrderToday(rpc: Rpc) {
-  const code = await customerNamed(rpc, "ZZ Dashboard");
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ dashboard carton",
-    ...CARTON,
+  const { code, orderNo, woNo } = await orderedItem(rpc, "ZZ Dashboard", {
+    quantity: 100,
+    dueIn: -3,
   });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const created = await orderItem(rpc, spec.specNo, 100, { price: 1.5, dueIn: -3 });
-  return { code, orderNo: created.order.orderNo, woNo: created.line.worksOrderNo };
+  return { code, orderNo, woNo };
 }
 
 test("late jobs and orders taken lead to the lists behind them", async ({ page, rpc }) => {

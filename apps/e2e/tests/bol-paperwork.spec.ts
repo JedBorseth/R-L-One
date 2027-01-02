@@ -2,9 +2,19 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
-import { closeWith, orderItem, priceAndApprove } from "./records.ts";
-import { choose, fillIn, openDialog, pickAction, press, rowWith, says, shows } from "./screen.ts";
-import { restFollows } from "./shipping-helpers.ts";
+import { approvedItem, closeWith, orderItem } from "./records.ts";
+import {
+  choose,
+  contains,
+  fillIn,
+  openDialog,
+  pickAction,
+  press,
+  rowWith,
+  says,
+  shows,
+} from "./screen.ts";
+import { createShipment, newSite, readyToShip, restFollows } from "./shipping-helpers.ts";
 
 /**
  * What an order and a ship-to say about shipping reaches whoever ships and drives it: special
@@ -19,21 +29,14 @@ test("ships by carrier with the order's instructions and the carrier's details o
   page,
   rpc,
 }) => {
-  const { code, woNo } = await newJob(rpc);
+  const { code, orderNo, ref } = await readyToShip(rpc, 400);
   await rpc.updateCustomer({ code, deliveryMethod: "carrier" });
-  await rpc.bookToStock({ woNo, quantity: 400 });
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
   await rpc.updateSalesOrder({
-    orderNo: line.orderNo,
+    orderNo,
     specialInstructions: "ZZ before 10 am, tail lift",
   });
 
-  await page.goto("/despatch");
-  await page.getByPlaceholder("Search lines…").fill(code);
-  const ref = `${line.orderNo}/${line.lineNo}`;
-  await page.getByRole("checkbox", { name: `Select line ${ref}` }).check();
-  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
+  const dialog = await createShipment(page, code, ref);
   await expect(dialog.getByTestId("order-instructions")).toContainText(
     "ZZ before 10 am, tail lift",
   );
@@ -59,29 +62,20 @@ test("ships by carrier with the order's instructions and the carrier's details o
 
   await page.getByRole("link", { name: "Print BOL" }).click();
   const { text } = await downloadPdf(page);
-  for (const printed of [
+  contains(
+    text,
     "ZZ-PRO-4417",
     "ZZ Freight Payers, 9 ZZ Audit Way",
     "$1,250.50",
     "ZZ before 10 am, tail lift",
     "600 to follow",
-  ]) {
-    expect(text).toContain(printed);
-  }
+  );
 });
 
 test("starts a BOL blind for an address that always ships blind", async ({ page, rpc }) => {
-  const { code, woNo } = await newJob(rpc);
-  await rpc.bookToStock({ woNo, quantity: 100 });
-  const site = await rpc.createDeliveryAddress({
-    customerCode: code,
-    name: "ZZ End Customer",
-    addressLines: ["9 ZZ Yard"],
-    city: "Othertown",
-  });
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  await rpc.updateSalesOrder({ orderNo: line.orderNo, deliveryAddressId: site.id });
+  const { code, orderNo, ref } = await readyToShip(rpc, 100);
+  const site = await newSite(rpc, code, { name: "ZZ End Customer" });
+  await rpc.updateSalesOrder({ orderNo, deliveryAddressId: site.id });
 
   await page.goto(`/customers/${code}`);
   await page.getByRole("tab", { name: /Delivery addresses/ }).click();
@@ -92,10 +86,7 @@ test("starts a BOL blind for an address that always ships blind", async ({ page,
   await closeWith(edit, "Save");
   await expect(card).toContainText("Always blind");
 
-  await page.goto("/despatch");
-  await page.getByPlaceholder("Search lines…").fill(code);
-  await page.getByRole("checkbox", { name: `Select line ${line.orderNo}/${line.lineNo}` }).check();
-  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
+  const dialog = await createShipment(page, code, ref);
   await expect(dialog.getByRole("checkbox", { name: /Blind BOL/ })).toBeChecked();
   await expect(dialog).toContainText("This address always ships blind.");
 });
@@ -107,17 +98,10 @@ test("groups an order's lines on the delivery board and shows its instructions",
   const { code, specNo } = await newJob(rpc);
   const dueOn = businessDaysFromToday(2);
   // An item goes on an order once, so its second line is another item.
-  const second = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ second carton",
-    length16ths: 160,
-    width16ths: 160,
-    depth16ths: 160,
-  });
-  await priceAndApprove(rpc, second.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { order } = await rpc.createOrderFromSpec({ specNo, quantity: 100, price: 1.5, dueOn });
+  const second = await approvedItem(rpc, code, "ZZ second carton");
+  const { order } = await orderItem(rpc, specNo, 100, { price: 1.5, dueOn });
   await rpc.createOrderFromSpec({
-    specNo: second.specNo,
+    specNo: second,
     orderNo: order.orderNo,
     quantity: 200,
     price: 1.5,

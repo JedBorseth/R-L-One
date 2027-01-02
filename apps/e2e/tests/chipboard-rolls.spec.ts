@@ -1,21 +1,13 @@
-import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { pick, supplierNamed } from "./office-helpers.ts";
 import { newCustomer, testCode } from "./quotes-helpers.ts";
-import { fillIn, openDialog, panelNamed, press, rowWith, says, shows } from "./screen.ts";
+import { choose, fillIn, openDialog, panelNamed, press, rowWith, says, shows } from "./screen.ts";
 
 /** Chipboard rolls: bought by the ton, received by weight, stocked for any job. ZZ data only. */
 
 async function newSupplier(rpc: Rpc) {
-  const code = testCode(8);
-  const name = `ZZ Rolls ${code}`;
-  await rpc.createSupplier({ code, name });
-  return { code, name };
-}
-
-/** Picks an option in a shadcn select found by its label. */
-async function choose(page: Page, label: string | RegExp, option: string | RegExp) {
-  await page.getByRole("combobox", { name: label }).click();
-  await page.getByRole("option", { name: option }).click();
+  const code = await supplierNamed(rpc, "ZZ Rolls");
+  return { code, name: `ZZ Rolls ${code}` };
 }
 
 test("orders a won partition's rolls in one action and receives them by weight", async ({
@@ -41,7 +33,7 @@ test("orders a won partition's rolls in one action and receives them by weight",
   await expect(panel.getByText(/lin ft/).first()).toBeVisible();
   await expect(panel.getByText(/ t$/).first()).toBeVisible();
 
-  await choose(page, "Roll supplier", `${supplier.name} (${supplier.code})`);
+  await pick(page, "Roll supplier", `${supplier.name} (${supplier.code})`);
   await panel.getByLabel("Price per ton").fill("900");
   await press(panel, "Raise roll PO");
 
@@ -103,12 +95,8 @@ test("raises a roll PO for stock from purchasing", async ({ page, rpc }) => {
   await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
   const dialog = await openDialog(page, "New roll PO", "New roll PO");
   await expect(dialog).toBeVisible();
-  await choose(page, "Supplier", `${supplier.name} (${supplier.code})`);
-  await choose(
-    page,
-    "Roll on line 1",
-    new RegExp(roll.partNo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
-  );
+  await pick(page, "Supplier", `${supplier.name} (${supplier.code})`);
+  await choose(page, "Roll on line 1", new RegExp(escapeRegExp(roll.partNo)));
   await fillIn(dialog, { "Quantity on line 1": "2", "Price per ton on line 1": "800" });
   // 2 t = 4,000 lb = 40 MSF at 100 lb/MSF; 40,000 ft² off a 42" (3.5 ft) roll = 11,429 lin ft.
   await expect(

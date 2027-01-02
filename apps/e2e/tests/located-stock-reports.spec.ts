@@ -1,60 +1,29 @@
-import { readFile } from "node:fs/promises";
-import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { newBay, stockIn } from "./office-helpers.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
-import { addCode, CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
-import { contains, openPage, press, rowWith } from "./screen.ts";
+import { addStock, orderedItem } from "./records.ts";
+import { contains, openPage, press, rowWith, savedFile } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
-/** Presses Download CSV and returns the file's name and text. */
-async function downloadCsv(page: Page) {
-  const download = page.waitForEvent("download");
-  await press(page, "Download CSV");
-  const file = await download;
-  return {
-    name: file.suggestedFilename(),
-    text: await readFile((await file.path()) ?? "", "utf8"),
-  };
-}
-
 /** A ZZ "other" part with 8 on two pallets at a location of its own. */
 async function partInBay(rpc: Rpc) {
-  const location = testCode("LR", 10);
-  await addCode(rpc, "location", location, `ZZ e2e bay ${location}`);
+  const location = await newBay(rpc);
   const partNo = testCode("LSR-", 14);
   const part = await rpc.createPart({
     kind: "other",
     partNo,
     description: "ZZ e2e located widget",
   });
-  for (const quantity of [5, 3]) {
-    await rpc.adjustStock({
-      partId: part.id,
-      quantityDelta: quantity,
-      reasonText: "ZZ e2e opening stock",
-      confirmSharedStock: true,
-      locationCode: location,
-    });
-  }
+  for (const quantity of [5, 3]) await stockIn(rpc, location, part.id, quantity);
   return { location, partNo };
 }
 
 /** A ZZ customer with one finished part (from an order of an approved spec), 30 in stock. */
 async function customerWithStock(rpc: Rpc) {
-  const code = await customerNamed(rpc, "ZZ Site");
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ customer site carton",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const created = await orderItem(rpc, spec.specNo, 500, { price: 1.5, dueIn: 10 });
-  const { partId, partNo } = created.line;
-  for (const quantity of [10, 20]) {
-    await rpc.adjustStock({ partId, quantityDelta: quantity, reasonText: "ZZ e2e opening stock" });
-  }
+  const { code, partId, partNo } = await orderedItem(rpc, "ZZ Site", { quantity: 500 });
+  for (const quantity of [10, 20]) await addStock(rpc, partId, quantity);
   return { code, partNo };
 }
 
@@ -69,7 +38,7 @@ test("inventory by location downloads as CSV and prints, in both views", async (
   const summary = page.getByTestId("report-summary");
   await expect(summary).toContainText(`By part · Part "${partNo}" · 1 row`);
 
-  const byPart = await downloadCsv(page);
+  const byPart = await savedFile(page, "Download CSV");
   expect(byPart.name).toMatch(/^inventory-by-location-\d{4}-\d{2}-\d{2}\.csv$/);
   contains(
     byPart.text,
@@ -94,7 +63,7 @@ test("inventory by location downloads as CSV and prints, in both views", async (
   await page.getByRole("radio", { name: "By warehouse bin" }).click();
   await expect(bay).toBeVisible();
   await expect(summary).toContainText(`By warehouse bin · Part "${partNo}" · 1 row`);
-  const byBin = await downloadCsv(page);
+  const byBin = await savedFile(page, "Download CSV");
   expect(byBin.name).toMatch(/^inventory-by-warehouse-bin-\d{4}-\d{2}-\d{2}\.csv$/);
   contains(
     byBin.text,
@@ -116,7 +85,7 @@ test("customer location inventory downloads as CSV and prints without the transf
   const summary = page.getByTestId("report-summary");
   await expect(summary).toContainText(`Customer ${code} · 1 row`);
 
-  const csv = await downloadCsv(page);
+  const csv = await savedFile(page, "Download CSV");
   expect(csv.name).toMatch(/^customer-location-inventory-\d{4}-\d{2}-\d{2}\.csv$/);
   contains(
     csv.text,

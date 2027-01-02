@@ -1,21 +1,19 @@
-import { signIn } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
+import { openJob, openOnJob } from "./jobs.ts";
+import { makeMany, newBay, sheetOf, signedInAs } from "./office-helpers.ts";
 import { newJob, testCode } from "./print-helpers.ts";
-import { addCode } from "./records.ts";
-import { openDialog } from "./screen.ts";
+import { addCode, addStock } from "./records.ts";
+import { createShipment, readyToShip, toShipOf } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
 test("starts the stock location from the user's preferences", async ({ browser, rpc }) => {
-  const location = testCode("L");
-  await addCode(rpc, "location", location, `ZZ Bay ${location}`);
+  const location = await newBay(rpc);
   const { woNo } = await newJob(rpc);
 
   // A user of their own, so no other test sees these preferences.
   const email = `zz-e2e-defaults-${Date.now()}@rlpackaging.ca`;
-  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  const user = await context.newPage();
-  await signIn(user.request, email, ["admin"]);
+  const user = await signedInAs(browser, email, ["admin"]);
   const staff = await rpc.listStaffMembers();
   const userId = staff.find((s) => s.email === email)?.id;
   if (!userId) throw new Error(`${email} is not listed`);
@@ -30,43 +28,26 @@ test("starts the stock location from the user's preferences", async ({ browser, 
   // Lists load their number of rows at a time (OrderlineBOX "Max Search Results"): here as many
   // tens as fill the window, not the standard 50, which would be every one of these.
   const tag = testCode("R");
-  for (let from = 0; from < 45; from += 15) {
-    await Promise.all(
-      Array.from({ length: 15 }, (_, k) =>
-        rpc.createSupplier({ code: testCode(), name: `ZZ Rows ${tag} ${from + k}` }),
-      ),
-    );
-  }
+  await makeMany(45, (i) => rpc.createSupplier({ code: testCode(), name: `ZZ Rows ${tag} ${i}` }));
   await user.goto(`/suppliers?q=${tag}`);
   await expect(user.getByTestId("list-count")).toHaveText(/^First [1-4]0 of 45 suppliers$/);
 
   // Booking to stock starts at their location.
-  await user.goto(`/production/${woNo}`);
-  await expect(user.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
-  await user.getByRole("button", { name: "Book to stock" }).first().click();
-  const stock = user.getByRole("dialog");
-  await expect(stock.getByRole("heading", { name: "Book to stock" })).toBeVisible();
+  await openJob(user, woNo);
+  const stock = await openOnJob(user, "Book to stock");
   await expect(stock.getByRole("combobox", { name: "Stock location", exact: true })).toContainText(
-    `ZZ Bay ${location}`,
+    `ZZ e2e bay ${location}`,
   );
   await user.keyboard.press("Escape");
   await expect(stock).toBeHidden();
-  await context.close();
+  await user.context().close();
 });
 
 test("says what a BOL's empty pallets weigh beside its gross weight", async ({ page, rpc }) => {
   const palletType = testCode("P");
   await addCode(rpc, "pallet_type", palletType, "ZZ e2e pallet", { weightKg: 20 });
-  const job = await newJob(rpc, { palletTypeCode: palletType });
-  await rpc.bookToStock({ woNo: job.woNo, quantity: 1000 });
-  const [line] = await rpc.listDespatchableLines({ customerCode: job.code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  const ref = `${line.orderNo}/${line.lineNo}`;
-
-  await page.goto("/despatch");
-  await page.getByPlaceholder("Search lines…").fill(job.code);
-  await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
-  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
+  const { code, ref } = await readyToShip(rpc, 1000, { palletTypeCode: palletType });
+  const dialog = await createShipment(page, code, ref);
 
   // With a pallet count, the pallets' weight in pounds (4 x 20 kg).
   await dialog.getByLabel("Pallets", { exact: true }).fill("4");
@@ -85,37 +66,19 @@ test("starts a BOL's gross weight from the board's weight until one is typed", a
     description: "ZZ e2e weighed board",
     lbsPerMsf: 125,
   });
-  const sheet = await rpc.createPart({
-    kind: "board",
-    materialId: board.id,
-    deckle16ths: 480,
-    chop16ths: 1040,
-    sheetCost: 1.25,
-  });
-  await rpc.adjustStock({
-    partId: sheet.id,
-    quantityDelta: 1000,
-    reasonText: "ZZ e2e board",
-    confirmSharedStock: true,
-  });
-  const job = await newJob(rpc, { stockBoardPartId: sheet.id });
+  const sheet = await sheetOf(rpc, board.id, { chop16ths: 1040 });
+  await addStock(rpc, sheet.id, 1000);
+  const { woNo, code, ref } = await newJob(rpc, { stockBoardPartId: sheet.id });
   // A job with board takes it before anything is booked to stock.
-  await rpc.issueMaterial({ woNo: job.woNo, partId: sheet.id, quantity: 1000 });
-  await rpc.bookToStock({ woNo: job.woNo, quantity: 1000 });
-  const [line] = await rpc.listDespatchableLines({ customerCode: job.code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  const ref = `${line.orderNo}/${line.lineNo}`;
-
-  await page.goto("/despatch");
-  await page.getByPlaceholder("Search lines…").fill(job.code);
-  await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
-  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
+  await rpc.issueMaterial({ woNo, partId: sheet.id, quantity: 1000 });
+  await rpc.bookToStock({ woNo, quantity: 1000 });
+  const dialog = await createShipment(page, code, ref);
   const gross = dialog.getByLabel("Gross weight (lb)", { exact: true });
 
   await expect(gross).toHaveValue("1303");
   await expect(dialog.getByText("Estimated from the board.")).toBeVisible();
   // It follows the quantity, and stops once a weight is typed.
-  const quantity = dialog.getByLabel(`Quantity to ship for line ${ref}`);
+  const quantity = toShipOf(dialog, ref);
   await quantity.fill("500");
   await expect(gross).toHaveValue("652");
   await gross.fill("700");

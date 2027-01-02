@@ -1,66 +1,45 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, testCode } from "./print-helpers.ts";
+import { newJob } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
 import { choose, contains, fillIn, openDialog, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
-test("keeps a truck's registration, tail lift and stacking", async ({ page, rpc }) => {
+test("keeps a truck's registration, tail lift and stacking", async ({ page, newTruck }) => {
   // Wide enough for every column: a narrower screen leaves out the registration.
   await page.setViewportSize({ width: 1920, height: 1080 });
-  const truckCode = testCode().slice(0, 8);
-  await rpc.saveTruck({
-    code: truckCode,
-    name: `ZZ Truck ${truckCode}`,
-    floorSpots: 12,
-    maxWeightLb: 10_000,
+  const { truckCode } = await newTruck({ floorSpots: 12 });
+  await page.goto("/setup/transport");
+  await expect(page.getByLabel("The plant on the map")).toBeVisible();
+  const dialog = await openDialog(page, `Edit ${truckCode}`, `Edit truck ${truckCode}`);
+  await fillIn(dialog, {
+    Registration: "zz 42 ab",
+    "Vehicle type": "Straight truck",
+    "Vehicle height (ft)": "13.5",
+    "Length (in)": "48",
+    "Width (in)": "40",
+    "Stacked high": "2",
   });
-  try {
-    await page.goto("/setup/transport");
-    await expect(page.getByLabel("The plant on the map")).toBeVisible();
-    const dialog = await openDialog(page, `Edit ${truckCode}`, `Edit truck ${truckCode}`);
-    await fillIn(dialog, {
-      Registration: "zz 42 ab",
-      "Vehicle type": "Straight truck",
-      "Vehicle height (ft)": "13.5",
-      "Length (in)": "48",
-      "Width (in)": "40",
-      "Stacked high": "2",
-    });
-    await expect(dialog).toContainText("Takes 24 pallets: 12 on the floor, 2 high.");
-    await dialog.getByLabel("Tail lift").check();
-    await closeWith(dialog, "Save");
-    const row = rowWith(page, truckCode);
-    await says(row, "ZZ 42 AB", "Straight truck", "12 × 2", "Tail lift");
-  } finally {
-    await rpc.setTruckActive({ code: truckCode, active: false });
-  }
+  await expect(dialog).toContainText("Takes 24 pallets: 12 on the floor, 2 high.");
+  await dialog.getByLabel("Tail lift").check();
+  await closeWith(dialog, "Save");
+  const row = rowWith(page, truckCode);
+  await says(row, "ZZ 42 AB", "Straight truck", "12 × 2", "Tail lift");
 });
 
 test("plans an order line onto a trip from the schedule, and prints its pick and drop lists", async ({
   page,
   rpc,
+  newTruckAndDriver,
 }) => {
   const job = await newJob(rpc);
   const due = businessDaysFromToday(10);
   // The customer's site needs a tail lift, which the truck doesn't have.
   await rpc.updateCustomer({ code: job.code, deliveryRestrictions: ["tail_lift"] });
-  const driverCode = testCode().slice(0, 8);
-  const truckCode = testCode().slice(0, 8);
-  await rpc.saveDriver({ code: driverCode, name: `ZZ Driver ${driverCode}` });
-  await rpc.saveTruck({
-    code: truckCode,
-    name: `ZZ Truck ${truckCode}`,
-    floorSpots: 10,
-    maxWeightLb: 10_000,
-    usualDriverCode: driverCode,
-  });
-  const trip = await rpc.createTrip({
-    tripDate: due,
-    truckCode,
-  });
+  const { truckCode, truckName, driverName } = await newTruckAndDriver();
+  const trip = await rpc.createTrip({ tripDate: due, truckCode });
   const label = `RT-${trip.tripNo}`;
   const order = `${job.orderNo}/1`;
 
@@ -101,7 +80,7 @@ test("plans an order line onto a trip from the schedule, and prints its pick and
     await expect(page.getByRole("heading", { name: `Drop list ${label}` })).toBeVisible();
     const drop = await downloadPdf(page);
     expect(drop.pages).toHaveLength(1);
-    contains(drop.text, label, `ZZ Truck ${truckCode}`, `ZZ Driver ${driverCode}`);
+    contains(drop.text, label, truckName, driverName);
 
     // A trip has no page of its own, so the breadcrumbs name it without linking to it.
     const crumbs = page.getByRole("navigation", { name: "breadcrumb" });
@@ -111,7 +90,7 @@ test("plans an order line onto a trip from the schedule, and prints its pick and
     // Every trip across days, by truck.
     await page.goto(`/trips/list?from=${due}&to=${due}&truck=${truckCode}`);
     const listed = rowWith(page, label);
-    await says(listed, `ZZ Truck ${truckCode}`, "Planned");
+    await says(listed, truckName, "Planned");
 
     // By day: the line is on the first day's table, not covered by stock.
     await page.goto(`/trips/by-day?from=${due}`);
@@ -120,6 +99,5 @@ test("plans an order line onto a trip from the schedule, and prints its pick and
     await expect(line).not.toHaveAttribute("data-covered", "true");
   } finally {
     await rpc.deleteTrip({ tripNo: trip.tripNo });
-    await rpc.setTruckActive({ code: truckCode, active: false });
   }
 });

@@ -2,19 +2,11 @@ import type { Locator } from "@playwright/test";
 import { TEST_EMAIL } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { pick } from "./office-helpers.ts";
+import { newTaskType, pick } from "./office-helpers.ts";
 import { chooseCustomer } from "./pickers.ts";
 import { newCustomer, testCode } from "./quotes-helpers.ts";
 import { addCode, CARTON, closeWith } from "./records.ts";
 import { fillIn, openDialog, openPage, pickAction, press, rowWith, says } from "./screen.ts";
-
-/** A made-up CRM task type; returns its code and the label the type pickers show. */
-async function newTaskType(rpc: Rpc) {
-  const code = testCode();
-  const description = `ZZ Call ${code}`;
-  await addCode(rpc, "crm_task_type", code, description);
-  return { code, option: `${description} (${code})` };
-}
 
 const taskAction = (row: Locator, action: "Edit" | "Complete" | "Delete") =>
   pickAction(row, "Task actions", action);

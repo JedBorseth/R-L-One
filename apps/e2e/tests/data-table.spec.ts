@@ -1,20 +1,17 @@
 import type { Page } from "@playwright/test";
+import { openCustomers } from "./customer-helpers.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { newTaxCode } from "./records.ts";
 import { choose, openDialog, press, rowWith } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
-async function openCustomers(page: Page) {
-  await page.goto("/customers");
-  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
-}
-
 /** Adds a customer through the dialog, on a made-up tax code (an account needs one). */
 async function addCustomer(page: Page, code: string, name: string) {
   const tax = await newTaxCode(rpcOf(page.request));
   const dialog = await openDialog(page, "New customer", "New customer");
-  await dialog.getByLabel("Code", { exact: true }).fill(code.toLowerCase());
-  await expect(dialog.getByLabel("Code", { exact: true })).toHaveValue(code);
+  const codeBox = dialog.getByLabel("Code", { exact: true });
+  await codeBox.fill(code.toLowerCase());
+  await expect(codeBox).toHaveValue(code);
   await dialog.getByLabel("Name", { exact: true }).fill(name);
   await choose(dialog, "Tax code", tax.label, { exact: true });
   await press(dialog, "Add customer");
@@ -66,14 +63,11 @@ test("a list row is a real link, opens from the keyboard, and the list survives 
 
   await page.goBack();
   await expect(page.getByLabel("Search")).toHaveValue(code);
-  await expect(page.getByRole("columnheader", { name: "Name" })).toHaveAttribute(
-    "aria-sort",
-    "ascending",
-  );
-  await expect(rowWith(page, code)).toHaveCount(1);
+  await expect(nameHeader).toHaveAttribute("aria-sort", "ascending");
+  await expect(row).toHaveCount(1);
 
   // A click on the row (not on the link) still opens it.
-  await rowWith(page, code).getByText("ZZ Table Keys Co").click();
+  await row.getByText("ZZ Table Keys Co").click();
   await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
 });
 

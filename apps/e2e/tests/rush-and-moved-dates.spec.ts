@@ -1,6 +1,8 @@
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
+import { firstStep } from "./jobs.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
+import { findUnplanned, laneOf } from "./plan-board.ts";
 import { newJob } from "./print-helpers.ts";
 import { choose, pickAction, press, rowWith, says } from "./screen.ts";
 
@@ -20,21 +22,14 @@ test("a job marked rush shows it on its order, the plan and its job sheet", asyn
   await expect(line).toContainText("Rush");
 
   await page.goto("/planning?layout=calendar");
-  const drawer = page.getByRole("complementary", { name: "Planning drawer" });
-  await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(woNo));
-  await expect(
-    drawer.getByRole("button", { name: `Unscheduled job ${woNo}`, exact: false }),
-  ).toContainText("Rush");
+  await expect(await findUnplanned(page, woNo)).toContainText("Rush");
 
   // And on the lanes, the layout Planning opens in.
-  const job = await rpc.getWorksOrder({ woNo });
-  const operationId = job.operations[0]!.id;
+  const { id: operationId } = await firstStep(rpc, woNo);
   await rpc.planOperation({ operationId, plannedOn: businessDaysFromToday(3) });
   await page.goto("/planning");
   await expect(
-    page
-      .locator(`section[data-lane="${machineCode}"]`)
-      .locator(`[data-operation="${operationId}"] [data-rush]`),
+    laneOf(page, machineCode).locator(`[data-operation="${operationId}"] [data-rush]`),
   ).toBeVisible();
 
   await page.goto(`/production/${woNo}/print`);
@@ -62,10 +57,11 @@ test("a date we move keeps the promise, says why, and records telling the custom
   await expect(dialog).toHaveCount(0);
 
   const notice = page.getByRole("status", { name: "Due date moved" });
-  await expect(notice).toContainText(
+  await says(
+    notice,
     `Promised ${shownDate(promised)}, now ${shownDate(later)} · Board late · ZZ mill down`,
+    "Customer not told",
   );
-  await expect(notice).toContainText("Customer not told");
 
   // The order line says the same, and telling the customer is recorded once for both.
   // Wide enough that no column is left out to fit.
@@ -95,11 +91,7 @@ test("a job's CAD is marked ready on its page and shows on the plan", async ({ p
   await expect(page.getByText("Not marked ready")).toHaveCount(0);
 
   await page.goto("/planning?layout=calendar");
-  const drawer = page.getByRole("complementary", { name: "Planning drawer" });
-  await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(woNo));
-  await expect(
-    drawer.getByRole("button", { name: `Unscheduled job ${woNo}`, exact: false }),
-  ).toContainText("CAD ready");
+  await expect(await findUnplanned(page, woNo)).toContainText("CAD ready");
 
   await page.goto(`/production/${woNo}`);
   await pickAction(page, "More actions", "CAD not ready any more");

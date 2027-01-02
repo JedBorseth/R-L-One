@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { holds, loaded, pressUntil } from "./office-helpers.ts";
+import { holds, loaded, pick, pressUntil, supplierNamed } from "./office-helpers.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
 import { fillIn, press, rowWith, says } from "./screen.ts";
@@ -15,19 +15,9 @@ test.use({ viewport: { width: 1920, height: 1000 } });
  * taken off, and a suggested order changed, raised as a PO. ZZ data only.
  */
 
-/** Picks an option in a shadcn select found by its label. */
-async function choose(page: Page, label: string | RegExp, option: string | RegExp) {
-  await page.getByRole("combobox", { name: label }).click();
-  await page.getByRole("option", { name: option }).click();
-}
-
 /** Opens a dialog with a button, retrying while the page hydrates. */
-async function open(page: Page, button: string, dialogName: string) {
-  const dialog = await pressUntil(page, button, page.getByRole("dialog", { name: dialogName }), {
-    exact: true,
-  });
-  return dialog;
-}
+const open = (page: Page, button: string, dialogName: string) =>
+  pressUntil(page, button, page.getByRole("dialog", { name: dialogName }), { exact: true });
 
 test("adds a pallet size, counts it, uses it on a booking and orders more", async ({
   page,
@@ -36,9 +26,8 @@ test("adds a pallet size, counts it, uses it on a booking and orders more", asyn
   test.setTimeout(150_000);
   const code = testCode();
   const size = `${code} x 48`;
-  const supplierCode = testCode("S");
+  const supplierCode = await supplierNamed(rpc, "ZZ Pallet supplier");
   const supplierName = `ZZ Pallet supplier ${supplierCode}`;
-  await rpc.createSupplier({ code: supplierCode, name: supplierName });
 
   // A new stocked size, bought at $12, with a minimum of 100 and a usual order of 50.
   await page.goto("/stock/empty-pallets");
@@ -48,7 +37,7 @@ test("adds a pallet size, counts it, uses it on a booking and orders more", asyn
   await dialog.getByLabel("Size").fill(size);
   await expect(dialog.getByLabel("Code")).toHaveValue(size);
   await expect(dialog.getByLabel("Stocked")).toBeChecked();
-  await choose(page, "Supplier", `${supplierName} (${supplierCode})`);
+  await pick(page, "Supplier", `${supplierName} (${supplierCode})`);
   await fillIn(dialog, { "Cost per pallet": "12", Minimum: "100", "Usual order": "50" });
   await closeWith(dialog, "Add size");
   // The size's row on the list (Pallets to order below has a row for it too).
@@ -76,16 +65,16 @@ test("adds a pallet size, counts it, uses it on a booking and orders more", asyn
     pallets: Array.from({ length: 5 }, () => ({ quantity: 200, palletTypeCode: size })),
   });
   await page.reload();
-  await expect(row.getByLabel(`Count of ${size}`)).toHaveValue("75");
+  await expect(count).toHaveValue("75");
 
   // 10 reused pallets from a delivery, no PO; 3 broken taken off.
   const reuse = await open(page, "Add reused", "Add reused pallets");
-  await choose(page, "Size", size);
+  await pick(page, "Size", size);
   await reuse.getByLabel("Pallets").fill("10");
   await closeWith(reuse, "Add reused");
-  await expect(row.getByLabel(`Count of ${size}`)).toHaveValue("85");
+  await expect(count).toHaveValue("85");
   const takeOff = await open(page, "Take off", "Take pallets off");
-  await choose(page, "Size", size);
+  await pick(page, "Size", size);
   // Typed without the mouse: Tab goes past the ready-made reasons, so a space presses none of them.
   await takeOff.getByLabel("Pallets").focus();
   await page.keyboard.type("3", { delay: 120 });
@@ -94,7 +83,7 @@ test("adds a pallet size, counts it, uses it on a booking and orders more", asyn
   await holds(takeOff, { Reason: "Left in the yard", Pallets: "3" });
   await press(takeOff, "Broken");
   await closeWith(takeOff, "Take off");
-  await expect(row.getByLabel(`Count of ${size}`)).toHaveValue("82");
+  await expect(count).toHaveValue("82");
 
   // The history lists each change with the count before and after.
   const history = page.getByRole("dialog", { name: `History of ${size}` });

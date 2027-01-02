@@ -1,12 +1,11 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { pdfFile, tabIsOpen } from "./office-helpers.ts";
 import { newJob } from "./print-helpers.ts";
 import { newCustomer } from "./quotes-helpers.ts";
 import { press } from "./screen.ts";
 
 /** The tabs on record pages (docs/ui.md): Documents, Comments, History and Notes. */
-
-const pdf = Buffer.from("%PDF-1.4\n% ZZ test drawing\n");
 
 const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
 const background = (page: Page, name: string) =>
@@ -16,7 +15,7 @@ test("attaching a file to a job tints its Documents tab and counts it", async ({
   test.setTimeout(60_000);
   const { woNo } = await newJob(rpc);
   await page.goto(`/production/${woNo}`);
-  await expect(tab(page, "Details")).toHaveAttribute("aria-selected", "true");
+  await tabIsOpen(page, "Details", { exact: true });
   await expect(page.getByRole("heading", { name: "Job status" })).toBeVisible();
   const plain = await background(page, "History");
   expect(await background(page, "Documents")).toBe(plain);
@@ -27,9 +26,7 @@ test("attaching a file to a job tints its Documents tab and counts it", async ({
   await expect(page).toHaveURL(new RegExp(`/production/${woNo}\\?tab=documents$`));
   await expect(page.getByText("No files yet")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Job status" })).toHaveCount(0);
-  await page
-    .getByLabel("Files to upload")
-    .setInputFiles({ name: "zz-die.pdf", mimeType: "application/pdf", buffer: pdf });
+  await page.getByLabel("Files to upload").setInputFiles(pdfFile("zz-die.pdf"));
   await expect(tab(page, "Documents, 1")).toBeVisible();
   expect(await background(page, "Documents, 1")).not.toBe(plain);
   // The count is read with the page, not only after an upload.
@@ -48,7 +45,7 @@ test("the tab is in the address, for a link, a reload and Back", async ({ page, 
   const { woNo, specNo, orderNo } = await newJob(rpc);
   for (const path of [`/production/${woNo}`, `/specs/${specNo}`, `/orders/${orderNo}`]) {
     await page.goto(`${path}?tab=history`);
-    await expect(tab(page, "History")).toHaveAttribute("aria-selected", "true");
+    await tabIsOpen(page, "History", { exact: true });
     await expect(page.getByTestId("history-entry").last()).toBeVisible();
   }
 
@@ -58,13 +55,13 @@ test("the tab is in the address, for a link, a reload and Back", async ({ page, 
   await page.getByRole("link", { name: "Print job sheet" }).click();
   await expect(page).toHaveURL(new RegExp(`/production/${woNo}/print`));
   await page.goBack();
-  await expect(tab(page, "History")).toHaveAttribute("aria-selected", "true");
+  await tabIsOpen(page, "History", { exact: true });
   await tab(page, "Details").click();
   await expect(page).toHaveURL(new RegExp(`/production/${woNo}$`));
 
   // A tab the record hasn't got opens the first.
   await page.goto(`/production/${woNo}?tab=zz`);
-  await expect(tab(page, "Details")).toHaveAttribute("aria-selected", "true");
+  await tabIsOpen(page, "Details", { exact: true });
 });
 
 test("an item's orders, jobs and samples are tabs with their counts", async ({ page, rpc }) => {
@@ -74,9 +71,9 @@ test("an item's orders, jobs and samples are tabs with their counts", async ({ p
   const heading = (name: string) => page.getByRole("heading", { name, exact: true });
 
   await page.goto(`/specs/${specNo}`);
-  await expect(tab(page, "Order history, 1")).toBeVisible();
-  await expect(tab(page, "Jobs, 1")).toBeVisible();
-  await expect(tab(page, "Samples, 1")).toBeVisible();
+  for (const name of ["Order history, 1", "Jobs, 1", "Samples, 1"]) {
+    await expect(tab(page, name)).toBeVisible();
+  }
   // They are no longer panels on Details.
   await expect(heading("Design")).toBeVisible();
   for (const name of ["Order history", "Jobs", "Samples"]) {

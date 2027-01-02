@@ -1,7 +1,8 @@
+import { openAddresses } from "./customer-helpers.ts";
 import { expect, test } from "./fixtures.ts";
 import { pick } from "./office-helpers.ts";
 import { testCode } from "./print-helpers.ts";
-import { closeWith } from "./records.ts";
+import { closeWith, customerNamed } from "./records.ts";
 import { fillIn, openDialog, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -83,10 +84,8 @@ test("keeps the plant's location from a pasted Google Maps link", async ({ page,
 });
 
 test("lets a delivery address be put on the map", async ({ page, rpc }) => {
-  const code = testCode();
-  await rpc.createCustomer({ code, name: "ZZ Mapped" });
-  await page.goto(`/customers/${code}`);
-  await page.getByRole("tab", { name: /Delivery addresses/ }).click();
+  const code = await customerNamed(rpc, "ZZ Mapped");
+  await openAddresses(page, code);
   const dialog = await openDialog(
     page.getByRole("tabpanel"),
     "Add address",

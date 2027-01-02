@@ -1,46 +1,29 @@
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { supplierNamed, tabIsOpen } from "./office-helpers.ts";
-import { newCustomer, testCode } from "./quotes-helpers.ts";
-import { addCode } from "./records.ts";
-import { openDialog, press, rowWith, says } from "./screen.ts";
+import { addComment, newTaskType, sundryPo, tabIsOpen } from "./office-helpers.ts";
+import { newCustomer } from "./quotes-helpers.ts";
+import { openDialog, photo, press, rowWith, says } from "./screen.ts";
 
 /**
  * Files, comments and history on the records that came after orders and jobs: goods receipts,
  * returns to suppliers, trips and CRM tasks. ZZ data only.
  */
 
-// A 1×1 PNG, as a tablet's camera would hand over.
-const photo = {
-  name: "zz-damage.png",
-  mimeType: "image/png",
-  buffer: Buffer.from(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-    "base64",
-  ),
-};
+const damage = photo("zz-damage.png");
 
 /** A receipt of 10 with 2 of them damaged. */
 async function damagedReceipt(rpc: Rpc) {
-  const supplierCode = await supplierNamed(rpc, "ZZ Supplier");
-  const po = await rpc.createPurchaseOrder({
-    type: "sundry",
-    supplierCode,
-    lines: [
-      {
-        description: "ZZ stretch wrap",
-        quantity: 10,
-        unitCode: "EAC",
-        price: 2.5,
-        dueOn: businessDaysFromToday(3),
-      },
-    ],
+  const { poNo, lineIds } = await sundryPo(rpc, "ZZ Supplier", {
+    description: "ZZ stretch wrap",
+    quantity: 10,
+    price: 2.5,
+    dueOn: businessDaysFromToday(3),
   });
   const grn = await rpc.receiveGoods({
-    poNo: po.poNo,
+    poNo,
     lines: [
-      { poLineId: po.lines[0]!.id, quantity: 10, damagedQty: 2, damageNote: "ZZ crushed corner" },
+      { poLineId: lineIds[0]!, quantity: 10, damagedQty: 2, damageNote: "ZZ crushed corner" },
     ],
   });
   return { grnNo: grn.grnNo, grnLineId: grn.lines[0]!.id };
@@ -59,14 +42,13 @@ test("keeps a photo of damaged goods, a comment and history on the receipt", asy
   await tabIsOpen(page, "Documents");
   const camera = page.getByLabel("Photo to upload");
   await expect(camera).toHaveAttribute("capture", "environment");
-  await camera.setInputFiles(photo);
+  await camera.setInputFiles(damage);
   await expect(page.getByRole("button", { name: "Open zz-damage.png" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Documents, 1" })).toBeVisible();
 
   await page.getByRole("tab", { name: "Comments" }).click();
   const thread = page.getByRole("tabpanel", { name: "Comments" });
-  await thread.getByRole("combobox", { name: "Add a comment" }).fill("ZZ sent to the supplier");
-  await press(thread, "Comment", { exact: true });
+  await addComment(thread, "ZZ sent to the supplier");
   await expect(thread.getByTestId("comment")).toHaveCount(1);
 
   await page.getByRole("tab", { name: "History", exact: true }).click();
@@ -81,15 +63,14 @@ test("opens a return's files and history from its row", async ({ page, rpc }) =>
   await page.goto(`/goods-in/${grnNo}`);
   const name = `Return to supplier ${id}`;
   const sheet = await openDialog(page, `Files and history of ${name}`, name, { timeout: 30_000 });
-  await sheet.getByLabel("Files to upload").setInputFiles(photo);
+  await sheet.getByLabel("Files to upload").setInputFiles(damage);
   await expect(sheet.getByRole("button", { name: "Open zz-damage.png" })).toBeVisible();
   await expect(sheet).toContainText("ZZ crushed");
 });
 
 test("opens one CRM task from its link, with its comments and history", async ({ page, rpc }) => {
   const customer = await newCustomer(rpc);
-  const taskTypeCode = testCode();
-  await addCode(rpc, "crm_task_type", taskTypeCode, `ZZ Call ${taskTypeCode}`);
+  const { code: taskTypeCode } = await newTaskType(rpc);
   const task = (notes: string) =>
     rpc.createCrmTask({
       customerCode: customer.code,

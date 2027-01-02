@@ -1,9 +1,8 @@
 import { expect, test } from "./fixtures.ts";
 import { supplierNamed } from "./office-helpers.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { testCode } from "./print-helpers.ts";
 import { contains } from "./screen.ts";
-import { delivery, testDate } from "./transport-helpers.ts";
+import { delivery, ON_MAP, testDate, tripWith } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -53,67 +52,49 @@ test("prints the POs ticked on the purchase order list, in one run", async ({ pa
 test("prints a day's trip lists and BOLs together, and BOLs ticked on the BOL list", async ({
   page,
   rpc,
+  newTruckAndDriver,
 }) => {
   const date = testDate();
-  const code = testCode().slice(0, 8);
-  await rpc.saveDriver({ code, name: `ZZ Driver ${code}` });
-  await rpc.saveTruck({
-    code,
-    name: `ZZ Truck ${code}`,
-    floorSpots: 10,
-    maxWeightLb: 10_000,
-    usualDriverCode: code,
-  });
+  const { truckCode } = await newTruckAndDriver();
   const drops = [
-    await delivery(rpc, date, { lat: 49.1, lng: -122.3 }),
+    await delivery(rpc, date, ON_MAP),
     await delivery(rpc, date, { lat: 49.2, lng: -122.6 }),
   ];
   const trips: Array<number> = [];
-  for (const drop of drops) {
-    const { tripNo } = await rpc.createTrip({
-      tripDate: date,
-      truckCode: code,
-      despatchNos: [drop.despatchNo],
-    });
-    trips.push(tripNo);
-  }
-  const empty = await rpc.createTrip({ tripDate: date, truckCode: code });
+  for (const drop of drops) trips.push(await tripWith(rpc, date, truckCode, drop));
+  const empty = await rpc.createTrip({ tripDate: date, truckCode });
 
-  try {
-    // Every trip's drop list in one PDF, a page each; the trip with no stops is named instead.
-    await page.goto(`/trips?date=${date}`);
-    await page.getByRole("link", { name: "Print drop lists" }).click({ timeout: 30_000 });
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Drop lists for /);
-    await expect(page.getByText(`Left out, no stops yet: RT-${empty.tripNo}.`)).toBeVisible();
-    const dropLists = await downloadPdf(page);
-    expect(dropLists.fileName).toBe(`Drop lists ${date}.pdf`);
-    expect(dropLists.pages).toHaveLength(2);
-    for (const tripNo of trips) expect(dropLists.text).toContain(`RT-${tripNo}`);
-    for (const drop of drops) expect(dropLists.text).toContain(drop.name);
+  // Every trip's drop list in one PDF, a page each; the trip with no stops is named instead.
+  await page.goto(`/trips?date=${date}`);
+  await page.getByRole("link", { name: "Print drop lists" }).click({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Drop lists for /);
+  await expect(page.getByText(`Left out, no stops yet: RT-${empty.tripNo}.`)).toBeVisible();
+  const dropLists = await downloadPdf(page);
+  expect(dropLists.fileName).toBe(`Drop lists ${date}.pdf`);
+  expect(dropLists.pages).toHaveLength(2);
+  for (const tripNo of trips) expect(dropLists.text).toContain(`RT-${tripNo}`);
+  for (const drop of drops) expect(dropLists.text).toContain(drop.name);
 
-    // The pick lists are a click away.
-    await page.getByRole("link", { name: "Pick lists", exact: true }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Pick lists for /);
-    const pickLists = await downloadPdf(page);
-    expect(pickLists.fileName).toBe(`Pick lists ${date}.pdf`);
-    expect(pickLists.pages).toHaveLength(2);
+  // The pick lists are a click away.
+  await page.getByRole("link", { name: "Pick lists", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Pick lists for /);
+  const pickLists = await downloadPdf(page);
+  expect(pickLists.fileName).toBe(`Pick lists ${date}.pdf`);
+  expect(pickLists.pages).toHaveLength(2);
 
-    // And the BOLs on those trips.
-    await page.goto(`/trips?date=${date}`);
-    await page.getByRole("link", { name: "Print 2 BOLs" }).click({ timeout: 30_000 });
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("2 BOLs to print");
+  // And the BOLs on those trips.
+  await page.goto(`/trips?date=${date}`);
+  await page.getByRole("link", { name: "Print 2 BOLs" }).click({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("2 BOLs to print");
 
-    // The BOL list prints what is ticked, or the whole of a list narrowed down.
-    await page.goto(`/despatches?from=${date}&to=${date}`);
-    await expect(page.getByRole("link", { name: "Print 2 BOLs" })).toBeVisible();
-    const [one, other] = drops as [(typeof drops)[0], (typeof drops)[0]];
-    await page.getByRole("checkbox", { name: `Tick BOL ${one.despatchNo}` }).check();
-    await page.getByRole("link", { name: "Print 1 BOL" }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("1 BOL to print");
-    const bols = await downloadPdf(page);
-    expect(bols.text).toContain(`BOL no. ${one.despatchNo}`);
-    expect(bols.text).not.toContain(`BOL no. ${other.despatchNo}`);
-  } finally {
-    await rpc.setTruckActive({ code, active: false });
-  }
+  // The BOL list prints what is ticked, or the whole of a list narrowed down.
+  await page.goto(`/despatches?from=${date}&to=${date}`);
+  await expect(page.getByRole("link", { name: "Print 2 BOLs" })).toBeVisible();
+  const [one, other] = drops as [(typeof drops)[0], (typeof drops)[0]];
+  await page.getByRole("checkbox", { name: `Tick BOL ${one.despatchNo}` }).check();
+  await page.getByRole("link", { name: "Print 1 BOL" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("1 BOL to print");
+  const bols = await downloadPdf(page);
+  expect(bols.text).toContain(`BOL no. ${one.despatchNo}`);
+  expect(bols.text).not.toContain(`BOL no. ${other.despatchNo}`);
 });

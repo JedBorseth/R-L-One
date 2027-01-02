@@ -1,9 +1,10 @@
 import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
+import { operatorFor } from "./jobs.ts";
 import { tableFaults } from "./one-line.ts";
-import { createTestMachine, newJob, testCode } from "./print-helpers.ts";
-import { addCode, CARTON, orderItem, priceAndApprove } from "./records.ts";
+import { createTestMachine, newJob } from "./print-helpers.ts";
+import { approvedItem, customerNamed, orderItem } from "./records.ts";
 import { rowWith } from "./screen.ts";
 
 /**
@@ -46,8 +47,7 @@ test("the delivery schedule shows who an order is for and where it goes, a line 
   });
   // As wide as a row gets: the job has been on a machine, whose code is never cut.
   const machineCode = await createTestMachine(rpc, { description: "ZZ test press" });
-  const operatorCode = `ZZOP${code.slice(-4)}`;
-  await addCode(rpc, "operator", operatorCode, `ZZ Operator ${code}`);
+  const { operatorCode } = await operatorFor(rpc, code);
   const step = await rpc.addJobOperation({ woNo: line.worksOrderNo, seq: 10, machineCode });
   await rpc.bookProduction({
     operationId: step.id,
@@ -100,25 +100,18 @@ test("a customer's name reads in every list that shows it, on one line, and none
   rpc,
 }) => {
   test.setTimeout(120_000);
-  const code = testCode();
+  const code = await customerNamed(rpc, "ZZ Northfield Organic Produce");
   const name = `ZZ Northfield Organic Produce ${code}`;
-  await rpc.createCustomer({ code, name });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ regular slotted carton, one colour, with a divider",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn: businessDaysFromToday(10),
-    // Longer than its column: it is cut short, and doesn't take the room the name needs.
-    customerPo: `${code} BLANKET ORDER SPRING RELEASE NUMBER 4 REV 2`,
-  });
+  const specNo = await approvedItem(
+    rpc,
+    code,
+    "ZZ regular slotted carton, one colour, with a divider",
+  );
+  // Longer than its column: the PO is cut short, and doesn't take the room the name needs.
+  const customerPo = `${code} BLANKET ORDER SPRING RELEASE NUMBER 4 REV 2`;
+  await orderItem(rpc, specNo, 1000, { price: 1.5, dueIn: 10, customerPo });
   await rpc.createSpecSample({
-    specNo: spec.specNo,
+    specNo,
     quantity: 3,
     dueOn: businessDaysFromToday(7),
     notes: "ZZ one plain, two printed",

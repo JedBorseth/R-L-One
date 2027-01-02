@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures.ts";
 import { loaded, openLoaded, pick } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
-import { fillIn, isRefused, openDialog, openPage, rowWith, says } from "./screen.ts";
+import { fillIn, isRefused, openDialog, openPage, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -17,21 +17,16 @@ test.afterEach(async () => {
 const detail = (page: Page, label: string) =>
   page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
 
-/** Picks `option` in the select labelled `label`. */
-async function choose(page: Page, label: string, option: string | RegExp) {
-  await pick(page, label, option);
-}
-
 test("adds a style, edits it and sets its standard route", async ({ page, rpc }) => {
   const suffix = testCode(6).slice(2);
   const flute = `ZZ${suffix}`;
   const styleNo = `ZZ${suffix}`;
-  const press = `Z${suffix}P`;
+  const printer = `Z${suffix}P`;
   const gluer = `Z${suffix}G`;
   await rpc.upsertFlute({ code: flute, description: "ZZ e2e flute" });
   cleanup.push(() => rpc.upsertFlute({ code: flute, active: false }));
   for (const [code, description] of [
-    [press, "ZZ e2e press"],
+    [printer, "ZZ e2e press"],
     [gluer, "ZZ e2e gluer"],
   ] as const) {
     await rpc.createMachine({ code, description, setupMinutes: 30 });
@@ -69,24 +64,24 @@ test("adds a style, edits it and sets its standard route", async ({ page, rpc })
   const route = page.locator("section, [data-slot='card']").filter({
     has: page.getByText("Standard route", { exact: true }),
   });
-  await page.getByRole("button", { name: "Edit route" }).click();
-  await page.getByRole("button", { name: "Add step" }).click();
-  await choose(page, "Step 1 machine", new RegExp(`^${press}`));
-  await page.getByRole("button", { name: "Add step" }).click();
+  await press(page, "Edit route");
+  await press(page, "Add step");
+  await pick(page, "Step 1 machine", new RegExp(`^${printer}`));
+  await press(page, "Add step");
   await expect(page.getByLabel("Step 2 sequence")).toHaveValue("20");
-  await choose(page, "Step 2 machine", new RegExp(`^${gluer}`));
+  await pick(page, "Step 2 machine", new RegExp(`^${gluer}`));
   await page.getByLabel("Step 2 setup minutes").fill("15");
-  await page.getByRole("button", { name: "Save route" }).click();
+  await press(page, "Save route");
   await expect(page.getByRole("button", { name: "Edit route" })).toBeVisible();
-  const pressRow = rowWith(route, press);
+  const pressRow = rowWith(route, printer);
   const gluerRow = rowWith(route, gluer);
   await says(pressRow, "10", "30");
   await says(gluerRow, "20", "15");
 
   // Take the press off again.
-  await page.getByRole("button", { name: "Edit route" }).click();
+  await press(page, "Edit route");
   await expect(page.getByLabel("Step 1 setup minutes")).toHaveValue("30");
-  await page.getByRole("button", { name: "Remove step 1" }).click();
+  await press(page, "Remove step 1");
   // The first save's toast can still cover the button (and pauses while the pointer is on it).
   await page.getByRole("button", { name: "Save route" }).press("Enter");
   await expect(page.getByRole("button", { name: "Edit route" })).toBeVisible();

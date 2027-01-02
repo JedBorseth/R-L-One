@@ -1,10 +1,6 @@
 import { expect, test } from "./fixtures.ts";
-import {
-  chooseInvoiceCustomer,
-  openManualInvoice,
-  pickInvoiceLineItem,
-} from "./invoice-helpers.ts";
-import { holds, loaded, openLoaded } from "./office-helpers.ts";
+import { pickInvoiceLineItem } from "./invoice-helpers.ts";
+import { holds, invoiceFor, loaded, openLoaded } from "./office-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
 import { choose, press, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
@@ -73,11 +69,7 @@ test("bills a charge item on a manual invoice, charged to its income account", a
     addressLines: ["1 Test Lane"],
     postcode: "Z0Z 0Z0",
   });
-  await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible();
-  await openManualInvoice(page);
-  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await chooseInvoiceCustomer(page, dialog, customer);
+  const dialog = await invoiceFor(page, customer);
 
   await pickInvoiceLineItem(page, dialog, chargeCode);
   await holds(dialog, { "Description, line 1": "ZZ tariff charge", "Price, line 1": "12.5" });

@@ -1,11 +1,10 @@
 import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob } from "./print-helpers.ts";
-import { testCode } from "./quotes-helpers.ts";
-import { CARTON, closeWith, newTaxCode, priceAndApprove } from "./records.ts";
-import { choose, openDialog, pickAction, press, rowWith } from "./screen.ts";
+import { approvedItem, closeWith, taxedCustomer } from "./records.ts";
+import { choose, contains, openDialog, pickAction, press, rowWith } from "./screen.ts";
+import { newSite, readyToShip, shipLine } from "./shipping-helpers.ts";
 
 /**
  * Repeating an order with several lines, a ship-to of its own on a line (one BOL per ship-to),
@@ -18,32 +17,17 @@ test.describe.configure({ timeout: 120_000 });
 const line = (page: Page, n: number) =>
   page.getByRole("region", { name: `Line ${n}`, exact: true });
 
-const orderableItem = async (rpc: Rpc, customerCode: string, what: string) => {
-  const { specNo } = await rpc.createSpec({
-    customerCode,
-    description: what,
-    priceUnitCode: "EAC",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, specNo, [{ quantity: 500, totalCostPer1000: 1300, priceEach: 2 }]);
-  return specNo;
-};
-
 test("repeats two of an order's lines, one to a ship-to of its own", async ({ page, rpc }) => {
-  const code = testCode();
-  const { code: taxCode } = await newTaxCode(rpc);
-  await rpc.createCustomer({ code, name: `ZZ Repeat ${code}`, taxCode });
-  const depot = await rpc.createDeliveryAddress({
-    customerCode: code,
-    name: "ZZ North Depot",
-    addressLines: ["9 ZZ Yard"],
-    city: "Othertown",
-  });
+  const { code } = await taxedCustomer(rpc, "ZZ Repeat", { ratePct: 5 });
+  const depot = await newSite(rpc, code, { name: "ZZ North Depot" });
   const names = ["ZZ repeat outer", "ZZ repeat inner", "ZZ repeat pad"];
   const lines: Array<{ specNo: string; quantity: number; price: number; dueOn: string }> = [];
   for (const name of names) {
     lines.push({
-      specNo: await orderableItem(rpc, code, name),
+      specNo: await approvedItem(rpc, code, name, {
+        priceUnitCode: "EAC",
+        breaks: [{ quantity: 500, totalCostPer1000: 1300, priceEach: 2 }],
+      }),
       quantity: 500,
       price: 2,
       dueOn: businessDaysFromToday(10),
@@ -90,13 +74,9 @@ test("repeats two of an order's lines, one to a ship-to of its own", async ({ pa
 });
 
 test("prints a commercial invoice with a BOL to the US", async ({ page, rpc }) => {
-  const { code, woNo, specNo } = await newJob(rpc);
-  await rpc.bookToStock({ woNo, quantity: 400 });
-  const site = await rpc.createDeliveryAddress({
-    customerCode: code,
+  const { code, orderNo, lineId, specNo } = await readyToShip(rpc, 400);
+  const site = await newSite(rpc, code, {
     name: "ZZ Border Warehouse",
-    addressLines: ["9 ZZ Yard"],
-    city: "Othertown",
     region: "WA",
     country: "US",
   });
@@ -109,21 +89,15 @@ test("prints a commercial invoice with a BOL to the US", async ({ page, rpc }) =
   await expect(page.getByTestId("spec-hs-code")).toHaveText("4819.10");
   await expect(page.getByTestId("spec-origin")).toHaveText("Canada");
 
-  const [ready] = await rpc.listDespatchableLines({ customerCode: code });
-  if (!ready) throw new Error("the job's order line is not ready to ship");
-
   // The line goes to the US from the order's own page.
-  await page.goto(`/orders/${ready.orderNo}`);
+  await page.goto(`/orders/${orderNo}`);
   await pickAction(page, "Actions for line 1", /Edit PO, ship-to or description/);
   const details = page.getByRole("dialog", { name: /^Details of line/ });
   await choose(details, "Ship to", /ZZ Border Warehouse/);
   await closeWith(details, "Save");
   await expect(page.getByText("Cross-border").first()).toBeVisible();
 
-  const bol = await rpc.createDespatch({
-    customerCode: code,
-    lines: [{ salesOrderLineId: ready.salesOrderLineId, quantity: 400 }],
-  });
+  const bol = await shipLine(rpc, code, lineId, 400);
   expect(bol.deliveryAddressId).toBe(site.id);
 
   await page.goto(`/despatches/${bol.despatchNo}/print`);
@@ -131,7 +105,5 @@ test("prints a commercial invoice with a BOL to the US", async ({ page, rpc }) =
   await expect(tick).toBeChecked();
   await expect(page.getByTestId("customs-note")).toContainText("No gross or net weight");
   const { text } = await downloadPdf(page);
-  for (const printed of ["COMMERCIAL INVOICE", "4819.10", "United States", String(bol.invoiceNo)]) {
-    expect(text).toContain(printed);
-  }
+  contains(text, "COMMERCIAL INVOICE", "4819.10", "United States", String(bol.invoiceNo));
 });

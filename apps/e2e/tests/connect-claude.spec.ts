@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { request as playwrightRequest } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect, SIGNED_OUT, test } from "./fixtures.ts";
 import { holds, sidebar } from "./office-helpers.ts";
 import { press, shows } from "./screen.ts";
 
@@ -63,11 +63,8 @@ test("a member of staff signs in and allows an app to read only, which gets a co
 }) => {
   test.skip(onStaging, "Staging has no dev sign-in button.");
   // Register the app the way Claude does: no credentials, no cookies.
-  const anonymous = await playwrightRequest.newContext({
-    baseURL: site,
-    storageState: { cookies: [], origins: [] },
-  });
-  const registered = await anonymous.post("/api/auth/oauth2/register", {
+  const app = await playwrightRequest.newContext({ baseURL: site, storageState: SIGNED_OUT });
+  const registered = await app.post("/api/auth/oauth2/register", {
     data: {
       client_name: "ZZ Claude",
       redirect_uris: [CALLBACK],
@@ -78,8 +75,8 @@ test("a member of staff signs in and allows an app to read only, which gets a co
   });
   expect(registered.status(), await registered.text()).toBeLessThan(300);
   const { client_id: clientId } = (await registered.json()) as { client_id: string };
-  await anonymous.dispose();
 
+  const resource = new URL("/mcp", site).href.replace(/\/$/, "");
   const verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const authorize = `/api/auth/oauth2/authorize?${new URLSearchParams({
@@ -95,7 +92,7 @@ test("a member of staff signs in and allows an app to read only, which gets a co
   })}`;
 
   // Signed out, as when Claude first opens the browser.
-  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const context = await browser.newContext({ storageState: SIGNED_OUT });
   const page = await context.newPage();
   await context.route(`${CALLBACK}**`, (route) =>
     route.fulfill({ contentType: "text/plain", body: "ZZ callback" }),
@@ -126,21 +123,17 @@ test("a member of staff signs in and allows an app to read only, which gets a co
   await context.close();
 
   // The token it gets may only read.
-  const client = await playwrightRequest.newContext({
-    baseURL: site,
-    storageState: { cookies: [], origins: [] },
-  });
-  const token = await client.post("/api/auth/oauth2/token", {
+  const token = await app.post("/api/auth/oauth2/token", {
     form: {
       grant_type: "authorization_code",
       code: code ?? "",
       redirect_uri: CALLBACK,
       client_id: clientId,
       code_verifier: verifier,
-      resource: new URL("/mcp", site).href.replace(/\/$/, ""),
+      resource,
     },
   });
   expect(token.status(), await token.text()).toBe(200);
   expect(((await token.json()) as { scope?: string }).scope).toBe("offline_access");
-  await client.dispose();
+  await app.dispose();
 });

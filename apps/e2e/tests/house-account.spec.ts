@@ -1,8 +1,8 @@
 import { businessDaysFromToday } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { expect, test } from "./fixtures.ts";
 import { tabIsOpen } from "./office-helpers.ts";
-import { testCode } from "./quotes-helpers.ts";
-import { closeWith, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
+import { chooseCustomer } from "./pickers.ts";
+import { addStock, approvedItem, closeWith, orderItem, taxedCustomer } from "./records.ts";
 import { fillIn, openDialog, openPage, pickAction, press, rowWith, says } from "./screen.ts";
 
 // The stock list loads several RPCs; a cold dev server can take a while.
@@ -14,14 +14,6 @@ test.describe.configure({ timeout: 120_000 });
  * stock items. Only one account is the house account, so this file holds a single test.
  */
 
-async function newCustomer(rpc: Rpc, label: string) {
-  const code = testCode();
-  const name = `ZZ ${label} ${code}`;
-  const taxCode = await newTaxCode(rpc);
-  await rpc.createCustomer({ code, name, taxCode: taxCode.code });
-  return { code, name };
-}
-
 test("sells the house account's stock items to any customer, with their stock as Finish stock", async ({
   page,
   rpc,
@@ -31,21 +23,16 @@ test("sells the house account's stock items to any customer, with their stock as
   for (const { code } of current) {
     await rpc.updateCustomer({ code, houseAccount: false });
   }
-  const house = await newCustomer(rpc, "House");
-  const buyer = await newCustomer(rpc, "Buyer");
-  const other = await newCustomer(rpc, "Other buyer");
+  const house = await taxedCustomer(rpc, "ZZ House", { ratePct: 5 });
+  const buyer = await taxedCustomer(rpc, "ZZ Buyer", { ratePct: 5 });
+  const other = await taxedCustomer(rpc, "ZZ Other buyer", { ratePct: 5 });
   const description = `ZZ plain shipper ${house.code}`;
-  const { specNo } = await rpc.createSpec({
-    customerCode: house.code,
-    description,
-    length16ths: 192,
-    width16ths: 160,
-    depth16ths: 128,
+  const specNo = await approvedItem(rpc, house.code, description, {
+    breaks: [
+      { quantity: 500, totalCostPer1000: 1300, priceEach: 2 },
+      { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 },
+    ],
   });
-  await priceAndApprove(rpc, specNo, [
-    { quantity: 500, totalCostPer1000: 1300, priceEach: 2 },
-    { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 },
-  ]);
 
   // Setup makes the account the house account on its edit sheet.
   await openPage(page, `/customers/${house.code}`, house.name);
@@ -57,37 +44,33 @@ test("sells the house account's stock items to any customer, with their stock as
   await expect(page.getByRole("link", { name: "New order" })).toHaveCount(0);
 
   // Another customer's order makes the item's part; stock counted in is free stock.
-  const first = await orderItem(rpc, specNo, 500, {
+  const { line: sold } = await orderItem(rpc, specNo, 500, {
     customerCode: other.code,
     orderType: "sales_only",
     dueIn: 10,
   });
-  await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: first.line.partId,
-    quantityDelta: 750,
-    reasonText: "ZZ e2e stock items",
-  });
+  await addStock(rpc, sold.partId, 750);
 
   // Its stock is Finish stock, not a customer's product.
   await page.goto("/stock?type=finishedStock");
   await tabIsOpen(page, /^Finish stock/);
-  await page.getByPlaceholder("Search parts…").fill(first.line.partNo);
-  const row = rowWith(page, first.line.partNo);
+  await page.getByPlaceholder("Search parts…").fill(sold.partNo);
+  const row = rowWith(page, sold.partNo);
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Finish stock");
   await page.getByRole("tab", { name: /^Finish customer's product/ }).click();
   await expect(page).toHaveURL(/type=finished(&|$)/);
-  await expect(rowWith(page, first.line.partNo)).toHaveCount(0);
+  await expect(rowWith(page, sold.partNo)).toHaveCount(0);
 
   // A normal customer orders it in order entry, where it is marked as a stock item.
   await page.goto("/orders/new");
+  const search = page.getByPlaceholder("Search customer name or code…");
   await page.getByRole("combobox", { name: "Customer" }).click();
-  await page.getByPlaceholder("Search customer name or code…").fill(house.code);
+  await search.fill(house.code);
   await expect(page.getByRole("option", { name: house.name })).toHaveCount(0);
-  await page.getByPlaceholder("Search customer name or code…").fill(buyer.code);
+  await search.fill(buyer.code);
   await page.getByRole("option", { name: buyer.name }).click();
-  await expect(page.getByPlaceholder("Search customer name or code…")).toBeHidden();
+  await expect(search).toBeHidden();
   await press(page, "Add line");
   await page
     .getByPlaceholder("Item, part number, their reference or description…")
@@ -126,9 +109,7 @@ test("sells the house account's stock items to any customer, with their stock as
   await page.goto(`/orders/${orderNo}`);
   await pickAction(page, "More order actions", "Change customer…");
   const change = page.getByRole("dialog", { name: `Change the customer on order ${orderNo}` });
-  await change.getByRole("combobox", { name: "New customer" }).click();
-  await page.getByPlaceholder("Search customer name or code…").fill(other.code);
-  await page.getByRole("option", { name: other.name }).click();
+  await chooseCustomer(change, other.code, "New customer");
   await closeWith(change, "Change customer");
   await expect(page.getByRole("link", { name: other.name }).first()).toBeVisible();
 });

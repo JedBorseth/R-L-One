@@ -1,7 +1,9 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
+import { openJob, openOnJob } from "./jobs.ts";
+import { sheetOf } from "./office-helpers.ts";
 import { createTestMachine, millBoard } from "./print-helpers.ts";
-import { CARTON, closeWith, customerNamed } from "./records.ts";
+import { addStock, CARTON, closeWith, customerNamed } from "./records.ts";
 import { says } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
@@ -19,7 +21,7 @@ test("issues a sample's board from a stock sheet chosen as Board decisions choos
 }) => {
   const code = await customerNamed(rpc, "ZZ Sample board");
   // The item's board is a mill grade, ordered for its jobs; its blank is 23.5 x 63.875 in.
-  const spec = await rpc.createSpec({
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ sample carton",
     ...CARTON,
@@ -28,40 +30,26 @@ test("issues a sample's board from a stock sheet chosen as Board decisions choos
     supplierMaterialId: await millBoard(rpc),
   });
   const machineCode = await createTestMachine(rpc, { description: "ZZ sample table" });
-  await rpc.setSpecRoute({ specNo: spec.specNo, route: [{ seq: 10, machineCode }] });
+  await rpc.setSpecRoute({ specNo, route: [{ seq: 10, machineCode }] });
 
   // A stock sheet in the building, 48 x 64 in: two of the blank out of each.
   const material = await rpc.createMaterial({
     grade: `${code}S`,
     description: "ZZ e2e stock sheet",
   });
-  const sheet = await rpc.createPart({
-    kind: "board",
-    materialId: material.id,
-    deckle16ths: 768,
-    chop16ths: 1024,
-    sheetCost: 1.25,
-  });
-  await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: sheet.id,
-    quantityDelta: 40,
-    reasonText: "ZZ e2e board",
-  });
+  const sheet = await sheetOf(rpc, material.id, { deckle16ths: 768, chop16ths: 1024 });
+  await addStock(rpc, sheet.id, 40);
 
   const sample = await rpc.createSpecSample({
-    specNo: spec.specNo,
+    specNo,
     quantity: 4,
     dueOn: businessDaysFromToday(7),
   });
   const made = await rpc.makeSpecSample({ id: sample.id });
   const woNo = made.job!.woNo;
 
-  await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "Issue material" }).first().click();
-  const issue = page.getByRole("dialog", { name: "Issue material" });
+  await openJob(page, woNo);
+  const issue = await openOnJob(page, "Issue material");
 
   // On top, the sheet the sample needs.
   const needed = issue.getByTestId("sample-sheet-needed");

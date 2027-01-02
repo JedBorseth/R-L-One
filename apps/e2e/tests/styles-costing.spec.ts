@@ -15,10 +15,6 @@ test.afterEach(async () => {
 const detail = (page: Page, label: string) =>
   page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
 
-async function choose(page: Page, label: string, option: string | RegExp) {
-  await pick(page, label, option);
-}
-
 test("records a flute's board flutes, take-up and end cell difference", async ({ page, rpc }) => {
   const code = testCode(6);
   cleanup.push(() => rpc.upsertFlute({ code, active: false }));
@@ -62,8 +58,8 @@ test("gives a style components and route conditions, and copies it", async ({ pa
   await page.goto(`/setup/styles/${style.id}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`Style ZZ${suffix}`);
   const edit = await openDialog(page, "Edit style");
-  await choose(page, "Blank layout (FEFCO)", "0201 Regular slotted (RSC)");
-  await choose(page, "Dimensions", "Calculated blank, manual scores");
+  await pick(page, "Blank layout (FEFCO)", "0201 Regular slotted (RSC)");
+  await pick(page, "Dimensions", "Calculated blank, manual scores");
   await edit.getByLabel("Slits", { exact: true }).click();
   await press(edit, "Add component");
   await fillIn(
@@ -79,7 +75,7 @@ test("gives a style components and route conditions, and copies it", async ({ pa
 
   // The step is copied only to glued items.
   const step = await openDialog(page, "Conditions of step 10", `Step 10 · ${machine}`);
-  await choose(page, "Join type", "Glued job");
+  await pick(page, "Join type", "Glued job");
   await closeWith(step, "Save step");
   await expect(rowWith(page, machine)).toContainText("Glued job");
 
@@ -91,7 +87,7 @@ test("gives a style components and route conditions, and copies it", async ({ pa
   await expect(rowWith(page, machine)).toContainText("Glued job");
 
   const copy = await openDialog(page, "Copy style", /^Copy style/);
-  await choose(page, "New flute", new RegExp(`^${other}`));
+  await pick(page, "New flute", new RegExp(`^${other}`));
   await closeWith(copy, "Copy style");
   await expect(page.getByRole("heading", { level: 1 })).toContainText(other);
   const copyId = Number(page.url().split("/").pop());
@@ -112,7 +108,7 @@ test("costs an item made without a quote on the quote engine", async ({ page, rp
   });
   cleanup.push(() => rpc.updateStyle({ id: style.id, live: false }));
   // An inside 12 x 10 x 8 RSC in B flute.
-  const spec = await rpc.createSpec({
+  const { specNo } = await rpc.createSpec({
     customerCode: customer,
     styleId: style.id,
     description: "ZZ costed RSC",
@@ -121,19 +117,16 @@ test("costs an item made without a quote on the quote engine", async ({ page, rp
     depth16ths: 128,
     glueFlap16ths: 26,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 500 }, { quantity: 1000 }],
-  });
+  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500 }, { quantity: 1000 }] });
 
-  await page.goto(`/specs/${spec.specNo}`);
+  await page.goto(`/specs/${specNo}`);
   await expect(page.getByText("Not costed on the quote engine")).toBeVisible();
-  const dialog = await openDialog(page, "Cost it", `Cost ${spec.specNo}`);
+  const dialog = await openDialog(page, "Cost it", `Cost ${specNo}`);
   await expect(dialog.getByText("The item has no board yet: pick the board.")).toBeVisible();
   await closeWith(dialog, "Apply costing");
   await expect(page.getByRole("button", { name: "Recost" })).toBeVisible();
 
-  const costed = await rpc.getSpec({ specNo: spec.specNo });
+  const costed = await rpc.getSpec({ specNo });
   expect(costed.qtyBreaks.map((b) => b.quantity)).toEqual([500, 1000]);
   for (const b of costed.qtyBreaks) {
     expect(b.totalCostPer1000).toBeGreaterThan(0);

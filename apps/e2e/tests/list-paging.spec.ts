@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { RPC } from "./lost-answer.ts";
+import { makeMany } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, customerNamed } from "./records.ts";
 import { press, rowWith } from "./screen.ts";
@@ -27,9 +29,7 @@ test("a list loads more rows as you scroll, and searches, sorts and exports on t
       name: `ZZ Paging ${tag} ${String(i).padStart(3, "0")}`,
     });
   await make(0);
-  for (let from = 1; from < COUNT; from += 15) {
-    await Promise.all(Array.from({ length: Math.min(15, COUNT - from) }, (_, k) => make(from + k)));
-  }
+  await makeMany(COUNT - 1, (i) => make(i + 1));
 
   await page.goto(`/customers?q=${tag}`);
   const count = page.getByTestId("list-count");
@@ -45,7 +45,7 @@ test("a list loads more rows as you scroll, and searches, sorts and exports on t
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
+  await page.route(RPC, async (route) => {
     const body = route.request().postData() ?? "";
     if (!body.includes('"limit":500')) return route.continue();
     if (body.includes('"after"')) await held;
@@ -56,7 +56,7 @@ test("a list loads more rows as you scroll, and searches, sorts and exports on t
   await expect(page.getByRole("button", { name: "Exporting… 50 rows so far" })).toBeDisabled();
   release();
   const csv = await readFile((await (await saved).path()) ?? "", "utf8");
-  await page.unroute(/\/rpc\/?(\?.*)?$/);
+  await page.unroute(RPC);
   await expect(page.getByRole("button", { name: "Export CSV" })).toBeEnabled();
   const lines = csv
     .replace(/^\uFEFF/, "")

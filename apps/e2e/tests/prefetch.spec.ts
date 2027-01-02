@@ -2,16 +2,16 @@ import type { Page, Request } from "@playwright/test";
 import { signIn, TEST_EMAIL } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
-import { sidebar } from "./office-helpers.ts";
-import { newCustomer, testCode } from "./quotes-helpers.ts";
-import { addCode } from "./records.ts";
+import { RPC } from "./lost-answer.ts";
+import { newTaskType, sidebar } from "./office-helpers.ts";
+import { newCustomer } from "./quotes-helpers.ts";
 import { rowWith } from "./screen.ts";
 
 /** Counts the browser's RPC requests that call `tag`. */
 function countCalls(page: Page, tag: string) {
   const calls: Request[] = [];
   const isCall = (request: Request) =>
-    /\/rpc\/?(\?.*)?$/.test(request.url()) && (request.postData() ?? "").includes(`"${tag}"`);
+    RPC.test(request.url()) && (request.postData() ?? "").includes(`"${tag}"`);
   page.on("request", (request) => {
     if (isCall(request)) calls.push(request);
   });
@@ -22,6 +22,8 @@ function countCalls(page: Page, tag: string) {
   };
 }
 
+const customersLink = (page: Page) => sidebar(page).getByRole("link", { name: "Customers" });
+
 test("hovering a sidebar link loads the page's data before the click", async ({ page }) => {
   await page.goto("/suppliers");
   await expect(page.getByRole("heading", { name: "Suppliers", exact: true })).toBeVisible();
@@ -29,9 +31,7 @@ test("hovering a sidebar link loads the page's data before the click", async ({ 
   await expect(page.getByRole("table").first()).toBeVisible();
 
   const pageCustomers = countCalls(page, "pageCustomers");
-  const link = sidebar(page).getByRole("link", {
-    name: "Customers",
-  });
+  const link = customersLink(page);
   const answered = pageCustomers.answered();
   await link.hover();
   await answered;
@@ -45,8 +45,7 @@ test("hovering a sidebar link loads the page's data before the click", async ({ 
 
 test("hovering a record link loads the record before the click", async ({ page, rpc }) => {
   const customer = await newCustomer(rpc);
-  const type = testCode();
-  await addCode(rpc, "crm_task_type", type, `ZZ Prefetch ${type}`);
+  const { code: type } = await newTaskType(rpc);
   await rpc.createCrmTask({
     customerCode: customer.code,
     taskTypeCode: type,
@@ -78,9 +77,7 @@ test("hovering with an expired session stays put; following the link signs in", 
   // The session goes (cookies dropped in this browser only), then a link is hovered.
   await page.context().clearCookies();
   const pageCustomers = countCalls(page, "pageCustomers");
-  const link = sidebar(page).getByRole("link", {
-    name: "Customers",
-  });
+  const link = customersLink(page);
   const answered = pageCustomers.answered();
   await link.hover();
   expect((await (await answered).text()).includes("Unauthorized")).toBe(true);
@@ -102,7 +99,7 @@ test("signing out drops what was prefetched", async ({ page }) => {
 
   const pageCustomers = countCalls(page, "pageCustomers");
   const answered = pageCustomers.answered();
-  await sidebar(page).getByRole("link", { name: "Customers" }).hover();
+  await customersLink(page).hover();
   await answered;
 
   await page.getByTestId("user-menu").click();
@@ -114,7 +111,7 @@ test("signing out drops what was prefetched", async ({ page }) => {
   await signIn(page.request);
   await page.goBack();
   await expect(page).toHaveURL(/\/suppliers$/);
-  await sidebar(page).getByRole("link", { name: "Customers" }).click();
+  await customersLink(page).click();
   await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
   expect(pageCustomers.count()).toBeGreaterThan(1);
 });

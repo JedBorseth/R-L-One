@@ -1,14 +1,7 @@
-import { signIn } from "./auth.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
+import { signedInAs } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
-import {
-  addCode,
-  CARTON,
-  closeWith,
-  customerNamed,
-  orderItem,
-  priceAndApprove,
-} from "./records.ts";
+import { addCode, closeWith, orderedItem } from "./records.ts";
 import { choose, fillIn, openDialog, press, rowWith, says } from "./screen.ts";
 
 /**
@@ -21,19 +14,12 @@ test.describe.configure({ timeout: 120_000 });
 
 /** An order for a new customer (with `repCode`, if given) due in two working days. */
 async function orderDueSoon(rpc: Rpc, repCode?: string) {
-  const code = await customerNamed(rpc, "ZZ Rep orders", { ...(repCode ? { repCode } : {}) });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ rep carton",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const created = await orderItem(rpc, spec.specNo, 1000, {
-    price: 1.5,
-    customerPo: `ZZPO-${code}`,
-    dueIn: 2,
-  });
-  return { code, orderNo: created.order.orderNo };
+  const customerPo = `ZZPO-${testCode()}`;
+  const customer = { ...(repCode && { repCode }) };
+  return {
+    ...(await orderedItem(rpc, "ZZ Rep orders", { customer, customerPo, dueIn: 2 })),
+    customerPo,
+  };
 }
 
 test("a sales rep sees their own orders and where production has got to, and everyone's", async ({
@@ -49,11 +35,8 @@ test("a sales rep sees their own orders and where production has got to, and eve
 
   // A sales user of this test's own.
   const email = `zz-e2e-rep-${rep.toLowerCase()}@rlpackaging.ca`;
-  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  const user = await context.newPage();
+  const user = await signedInAs(browser, email, ["sales"]);
   try {
-    await signIn(user.request, email, ["sales"]);
-
     // The admin says which rep they are.
     await page.goto("/setup/users");
     const dialog = page.getByRole("dialog");
@@ -69,16 +52,16 @@ test("a sales rep sees their own orders and where production has got to, and eve
     // The order book opens on their customers' orders, with the rep and production stage.
     await user.goto("/orders?view=week");
     await expect(user.getByRole("combobox", { name: "Whose orders" })).toHaveText("My orders");
-    const row = rowWith(user, `ZZPO-${mine.code}`);
+    const row = rowWith(user, mine.customerPo);
     await expect(row).toBeVisible();
     await says(row, repName, "Waiting for production");
-    await expect(rowWith(user, `ZZPO-${other.code}`)).toHaveCount(0);
+    await expect(rowWith(user, other.customerPo)).toHaveCount(0);
 
     // All reps shows the other customer's too.
     await choose(user, "Whose orders", "All reps");
     await expect(user).toHaveURL(/rep=all/);
     await user.getByRole("textbox", { name: "Search" }).fill(other.code);
-    await expect(rowWith(user, `ZZPO-${other.code}`)).toBeVisible();
+    await expect(rowWith(user, other.customerPo)).toBeVisible();
 
     // The Sales dashboard: their orders this week, and everyone's on request.
     await user.goto("/?dashboard=sales");
@@ -111,6 +94,6 @@ test("a sales rep sees their own orders and where production has got to, and eve
     const saved = await rpcOf(user.request).getCustomer({ code: lead });
     expect([saved.repCode, saved.pipelineStage]).toEqual([rep, "lead"]);
   } finally {
-    await context.close();
+    await user.context().close();
   }
 });

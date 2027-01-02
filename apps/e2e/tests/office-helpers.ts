@@ -85,6 +85,33 @@ export async function supplierNamed(
   return code;
 }
 
+/** A type of CRM task, from Setup > Codes: its code, and its label in the type pickers. */
+export async function newTaskType(rpc: Rpc) {
+  const code = testCode();
+  const description = `ZZ Call ${code}`;
+  await addCode(rpc, "crm_task_type", code, description);
+  return { code, option: `${description} (${code})` };
+}
+
+/** Says something in a record's comments. */
+export async function addComment(thread: Locator, text: string) {
+  await thread.getByRole("combobox", { name: "Add a comment" }).fill(text);
+  await press(thread, "Comment", { exact: true });
+}
+
+/** Opens the bell, which has one notification nobody read, and returns what it lists. */
+export async function openBell(page: Page) {
+  const bell = page.getByRole("button", { name: "Notifications (1 unread)" });
+  await expect(bell).toBeVisible();
+  const list = page.getByRole("list", { name: "Notifications" });
+  // Retried: a click before the page hydrates does nothing.
+  await expect(async () => {
+    await bell.click({ timeout: 2_000 });
+    await expect(list).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  return list;
+}
+
 type PoLines = Sent<"createPurchaseOrder">["lines"];
 
 /** A sundry PO with these lines, to a supplier of its own. `lineIds` are its lines'. */

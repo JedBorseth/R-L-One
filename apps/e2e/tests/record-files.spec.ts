@@ -1,15 +1,21 @@
 import { readFile } from "node:fs/promises";
+import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { pdfFile } from "./office-helpers.ts";
 import { closeWith } from "./records.ts";
-import { fillIn, openDialog, panelNamed, press } from "./screen.ts";
+import { fillIn, openDialog, panelNamed, photo, press } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
-const pdf = Buffer.from("%PDF-1.4\n% ZZ test drawing\n");
-// A 1×1 PNG, so the viewer has a real picture to show.
-const png = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-  "base64",
-);
+const dieline = pdfFile("dieline.pdf");
+
+/** What a file's Download link saves, under its own name. */
+async function downloaded(panel: Locator, name: string) {
+  const downloading = panel.page().waitForEvent("download");
+  await panel.getByRole("link", { name: `Download ${name}` }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe(name);
+  return readFile(await download.path());
+}
 
 test("uploads, opens, downloads, renames and deletes files on a record", async ({ page, rpc }) => {
   const code = testCode("F");
@@ -22,10 +28,7 @@ test("uploads, opens, downloads, renames and deletes files on a record", async (
   await expect(panel.getByText("No files yet")).toBeVisible();
 
   // The Upload files button opens a picker; several files go at once.
-  await panel.getByLabel("Files to upload").setInputFiles([
-    { name: "dieline.pdf", mimeType: "application/pdf", buffer: pdf },
-    { name: "sample.png", mimeType: "image/png", buffer: png },
-  ]);
+  await panel.getByLabel("Files to upload").setInputFiles([dieline, photo("sample.png")]);
   await expect(page.getByText("2 files uploaded")).toBeVisible();
   const files = panel.getByRole("list", { name: "Files" });
   await expect(files.getByRole("listitem")).toHaveCount(2);
@@ -59,11 +62,7 @@ test("uploads, opens, downloads, renames and deletes files on a record", async (
   await expect(viewer).toBeHidden();
 
   // Download saves the file as uploaded.
-  const downloading = page.waitForEvent("download");
-  await panel.getByRole("link", { name: "Download dieline.pdf" }).click();
-  const download = await downloading;
-  expect(download.suggestedFilename()).toBe("dieline.pdf");
-  expect(await readFile(await download.path())).toEqual(pdf);
+  expect(await downloaded(panel, "dieline.pdf")).toEqual(dieline.buffer);
 
   // Rename it and add a note.
   const form = await openDialog(panel, "Rename dieline.pdf", "Rename or add a note");
@@ -95,19 +94,12 @@ test("keeps a file bigger than a database row could hold", async ({ page, rpc })
 
   // 12 MB: over the 10 MB a file could be when it was kept in Postgres.
   const big = Buffer.alloc(12 * 1024 * 1024, 0x20);
-  pdf.copy(big);
-  await panel.getByLabel("Files to upload").setInputFiles({
-    name: "print-ready.pdf",
-    mimeType: "application/pdf",
-    buffer: big,
-  });
+  dieline.buffer.copy(big);
+  const printReady = { ...pdfFile("print-ready.pdf"), buffer: big };
+  await panel.getByLabel("Files to upload").setInputFiles(printReady);
   await expect(page.getByText("File uploaded")).toBeVisible({ timeout: 60_000 });
   const files = panel.getByRole("list", { name: "Files" });
   await expect(files.getByRole("listitem")).toContainText("12.0 MB");
 
-  const downloading = page.waitForEvent("download");
-  await panel.getByRole("link", { name: "Download print-ready.pdf" }).click();
-  const download = await downloading;
-  expect(download.suggestedFilename()).toBe("print-ready.pdf");
-  expect((await readFile(await download.path())).equals(big)).toBe(true);
+  expect((await downloaded(panel, "print-ready.pdf")).equals(big)).toBe(true);
 });

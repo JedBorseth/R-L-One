@@ -1,8 +1,6 @@
-import { signIn } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
-import { tabIsOpen } from "./office-helpers.ts";
+import { addComment, newTaskType, openBell, signedInAs, tabIsOpen } from "./office-helpers.ts";
 import { newQuote, openQuote, openQuoteTab } from "./quotes-helpers.ts";
-import { addCode } from "./records.ts";
 import { press, rowWith } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -17,9 +15,7 @@ test("comments on a record, mentions someone, and they are notified and reply", 
 
   // Someone in sales to mention: their name is their email's local part.
   const name = `zz-e2e-mention-${testCode("", 8).toLowerCase()}`;
-  const austin = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  const theirs = await austin.newPage();
-  await signIn(theirs.request, `${name}@rlpackaging.ca`, ["sales"]);
+  const theirs = await signedInAs(browser, `${name}@rlpackaging.ca`, ["sales"]);
 
   await page.goto(`/customers/${code}`);
   await expect(page.getByRole("heading", { name: "ZZ Notify Customer" })).toBeVisible();
@@ -43,10 +39,7 @@ test("comments on a record, mentions someone, and they are notified and reply", 
 
   // They see it on the bell, and opening it takes them to the comment.
   await theirs.goto("/");
-  const bell = theirs.getByRole("button", { name: "Notifications (1 unread)" });
-  await expect(bell).toBeVisible();
-  await bell.click();
-  const list = theirs.getByRole("list", { name: "Notifications" });
+  const list = await openBell(theirs);
   await expect(list.getByRole("button")).toContainText(
     `mentioned you on Customer ${code} · ZZ Notify Customer`,
   );
@@ -57,24 +50,18 @@ test("comments on a record, mentions someone, and they are notified and reply", 
   await expect(theirThread.getByText("can we deliver today?")).toBeInViewport();
 
   // Their reply reaches whoever started the conversation.
-  await theirThread
-    .getByRole("combobox", { name: "Add a comment" })
-    .fill("Monday / Tuesday is preferred by the customer");
-  await press(theirThread, "Comment", { exact: true });
+  await addComment(theirThread, "Monday / Tuesday is preferred by the customer");
   await expect(theirThread.getByTestId("comment")).toHaveCount(2);
   // Opening the notification marked it read.
   await expect(theirs.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
-  await austin.close();
+  await theirs.context().close();
 });
 
 test("a quote's comments are a tab of it, and a link to one opens it", async ({ page, rpc }) => {
   const quote = await newQuote(rpc, { quoteType: "partition" });
   await openQuote(page, quote);
   const thread = await openQuoteTab(page, "Comments");
-  await thread
-    .getByRole("combobox", { name: "Add a comment" })
-    .fill("Customer X wants 4% off to win");
-  await press(thread, "Comment", { exact: true });
+  await addComment(thread, "Customer X wants 4% off to win");
   await expect(thread.getByTestId("comment")).toContainText("Customer X wants 4% off to win");
   await expect(page.getByRole("tab", { name: "Comments, 1" })).toBeVisible();
 
@@ -110,14 +97,10 @@ test("RL One can be installed as an app", async ({ request }) => {
 test("giving someone a follow-up tells them on the bell", async ({ browser, rpc }) => {
   const code = testCode("F");
   await rpc.createCustomer({ code, name: "ZZ Follow-up Customer" });
-  const taskType = testCode();
-  await addCode(rpc, "crm_task_type", taskType, `ZZ Call ${taskType}`);
+  const { code: taskType } = await newTaskType(rpc);
 
-  const name = `zz-e2e-followup-${testCode("", 8).toLowerCase()}`;
-  const email = `${name}@rlpackaging.ca`;
-  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  const theirs = await context.newPage();
-  await signIn(theirs.request, email, ["sales"]);
+  const email = `zz-e2e-followup-${testCode("", 8).toLowerCase()}@rlpackaging.ca`;
+  const theirs = await signedInAs(browser, email, ["sales"]);
 
   await rpc.createCrmTask({
     customerCode: code,
@@ -128,15 +111,12 @@ test("giving someone a follow-up tells them on the bell", async ({ browser, rpc 
   });
 
   await theirs.goto("/");
-  const bell = theirs.getByRole("button", { name: "Notifications (1 unread)" });
-  await expect(bell).toBeVisible();
-  await bell.click();
-  const notice = theirs.getByRole("list", { name: "Notifications" }).getByRole("button").first();
+  const notice = (await openBell(theirs)).getByRole("button").first();
   await expect(notice).toContainText(`gave you a follow-up on Customer ${code}`);
 
   // It opens their follow-ups, with the task on the list.
   await notice.click();
   await expect(theirs).toHaveURL(/\/crm\?assignedTo=/);
   await expect(rowWith(theirs, "Ask about the spring range")).toBeVisible();
-  await context.close();
+  await theirs.context().close();
 });

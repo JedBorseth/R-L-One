@@ -1,49 +1,42 @@
+import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./quotes-helpers.ts";
-import { closeWith, customerNamed, orderItem } from "./records.ts";
+import { sheetOf } from "./office-helpers.ts";
+import { addStock, closeWith, customerNamed, millGrade, orderItem } from "./records.ts";
 import { choose, fillIn, openDialog, press, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
 /** A mill grade with a 50" x 82" stock sheet of it in stock, and a pending 24" x 40" blank on it. */
 async function itemOnMillBoard(rpc: Rpc) {
-  const code = testCode(8);
-  const mill = { code: testCode(10), name: `ZZ Mill ${code}` };
-  await rpc.createSupplier(mill);
-  const grade = await rpc.createMaterial({
-    grade: `ZZ ${code} C`,
-    description: "ZZ e2e production sheet board",
-  });
-  const price = await rpc.upsertSupplierMaterial({
-    materialId: grade.id,
-    supplierCode: mill.code,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-  });
-  const stock = await rpc.createPart({
-    kind: "board",
-    partNo: `ZZE2E-${testCode(8)}`,
-    description: "ZZ e2e stock sheet",
-    materialId: grade.id,
+  const { materialId, grade, supplierMaterialId } = await millGrade(rpc);
+  const stock = await sheetOf(rpc, materialId, {
     deckle16ths: 50 * 16,
     chop16ths: 82 * 16,
     isStockBoard: true,
   });
-  await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: stock.id,
-    quantityDelta: 400,
-    reasonText: "ZZ e2e production sheet",
-  });
-  await rpc.createCustomer({ code, name: `ZZ Sheet ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ sheet plan ${code}`,
+  await addStock(rpc, stock.id, 400);
+  const { specNo } = await rpc.createSpec({
+    customerCode: await customerNamed(rpc, "ZZ Sheet"),
+    description: "ZZ sheet plan",
     blankWidth16ths: 24 * 16,
     blankLength16ths: 40 * 16,
-    supplierMaterialId: price.id,
+    supplierMaterialId,
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 1000, priceEach: 1.5 }] });
-  return { specNo: spec.specNo, grade: `ZZ ${code} C` };
+  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 1000, priceEach: 1.5 }] });
+  return { specNo, grade };
+}
+
+/** An item's design open to change, and its plan: the sheet it is cut from, and how many. */
+async function openPlan(page: Page, specNo: string) {
+  await page.goto(`/specs/${specNo}`);
+  const sheet = await openDialog(page, "Edit", undefined, { exact: true });
+  const plan = sheet.getByTestId("production-sheet");
+  return {
+    sheet,
+    plan,
+    figures: plan.getByTestId("sheet-figures"),
+    needed: plan.getByTestId("sheets-needed"),
+  };
 }
 
 test("runs an item on a stock sheet size, and its jobs and Board to order use it", async ({
@@ -51,17 +44,14 @@ test("runs an item on a stock sheet size, and its jobs and Board to order use it
   rpc,
 }) => {
   const { specNo, grade } = await itemOnMillBoard(rpc);
-  await page.goto(`/specs/${specNo}`);
-  const sheet = await openDialog(page, "Edit", undefined, { exact: true });
-  const plan = sheet.getByTestId("production-sheet");
+  const { sheet, plan, figures, needed } = await openPlan(page, specNo);
 
   // Worked out from the blank at first: one up, no trim, a sheet a box.
-  await expect(plan.getByTestId("sheet-figures")).toContainText("24″ × 40″");
-  await expect(plan.getByTestId("sheets-needed")).toHaveText("1,000 sheets (1 up, no overs)");
+  await expect(figures).toContainText("24″ × 40″");
+  await expect(needed).toHaveText("1,000 sheets (1 up, no overs)");
 
   // Run it on the 50" x 82" stock size: two across and two along, two inches trim each way.
   await choose(plan, "Run on a stock sheet size", `50″ × 82″ · ${grade} · 4 up · 400 free`);
-  const figures = plan.getByTestId("sheet-figures");
   await says(
     figures,
     "50″ × 82″",
@@ -69,10 +59,10 @@ test("runs an item on a stock sheet size, and its jobs and Board to order use it
     "2″ width · 2″ length",
     "6.3% of the sheet",
   );
-  await expect(plan.getByTestId("sheets-needed")).toHaveText("250 sheets (4 up, no overs)");
+  await expect(needed).toHaveText("250 sheets (4 up, no overs)");
   await expect(sheet.getByTestId("calc-Sheet size")).toContainText("Manual");
   await plan.getByLabel("Sheets for").fill("1001");
-  await expect(plan.getByTestId("sheets-needed")).toHaveText("251 sheets (4 up, no overs)");
+  await expect(needed).toHaveText("251 sheets (4 up, no overs)");
 
   // A different number up on the same sheet: the blanks no longer fit.
   await sheet.getByLabel("Number out along", { exact: true }).fill("3");
@@ -129,13 +119,11 @@ test("counts whole partitions on the sheet of a partition, not its long pieces",
       sheets: [],
     },
   });
-  await page.goto(`/specs/${specNo}`);
-  const sheet = await openDialog(page, "Edit", undefined, { exact: true });
-  const plan = sheet.getByTestId("production-sheet");
+  const { sheet, plan, figures } = await openPlan(page, specNo);
 
   // Six come off it, which six long pieces side by side would not.
   await fillIn(sheet, { "Number out across": "6", "Number out along": "1" }, { exact: true });
-  await expect(plan.getByTestId("sheet-figures")).toContainText("6 (6 across × 1 along)");
+  await expect(figures).toContainText("6 (6 across × 1 along)");
   await expect(plan.getByRole("alert")).toHaveCount(0);
 
   await sheet.getByLabel("Number out across", { exact: true }).fill("41");
@@ -144,5 +132,5 @@ test("counts whole partitions on the sheet of a partition, not its long pieces",
   );
   // Laid out, it is the six whole partitions, not the twelve long pieces it would hold.
   await press(plan, "Lay out on this sheet");
-  await expect(plan.getByTestId("sheet-figures")).toContainText("6 (3 across × 2 along)");
+  await expect(figures).toContainText("6 (3 across × 2 along)");
 });

@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { acquireQuotingSettingsLock, testCode } from "./quotes-helpers.ts";
+import { supplierNamed } from "./office-helpers.ts";
+import { acquireQuotingSettingsLock } from "./quotes-helpers.ts";
 import { choose, openDialog, openPage, press } from "./screen.ts";
 
 // The buying exchange rate is a shared quoting setting: hold the settings lock against
@@ -95,15 +96,13 @@ test("the buying exchange rate follows the Bank of Canada until it is turned off
 });
 
 test("a new US$ purchase order starts with the Bank of Canada rate", async ({ page, rpc }) => {
-  const code = testCode();
-  const name = `ZZ US Supplies ${code}`;
-  await rpc.createSupplier({ code, name, currencyCode: "USD" });
+  const code = await supplierNamed(rpc, "ZZ US Supplies", { currencyCode: "USD" });
   const fx = await rpc.latestFxRate();
 
   await page.goto("/purchasing");
   await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
   const dialog = await openDialog(page, "New PO", "New purchase order", { exact: true });
-  await choose(dialog, "Supplier", new RegExp(name));
+  await choose(dialog, "Supplier", new RegExp(`ZZ US Supplies ${code}`));
   const rate = dialog.getByLabel(/Exchange rate/);
   if (fx === null) {
     await expect(rate).toHaveValue("");

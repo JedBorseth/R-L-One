@@ -1,30 +1,24 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
-import { testCode } from "./print-helpers.ts";
-import { closeWith, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
+import { issue } from "./invoice-helpers.ts";
+import { invoiceFor } from "./office-helpers.ts";
+import { approvedItem, closeWith, orderItem, taxedCustomer } from "./records.ts";
 import { choose, openDialog, press } from "./screen.ts";
 
 test.setTimeout(90_000);
 
 /** A ZZ customer with an open order for 1,000 at 2.00 at 0% tax. */
 async function newOrder(rpc: Rpc) {
-  const code = testCode();
-  const { code: taxCode } = await newTaxCode(rpc, 0);
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Deposit ${code}`,
+  const { code } = await taxedCustomer(rpc, "ZZ Deposit", {
+    ratePct: 0,
     addressLines: ["9 ZZ Box Lane"],
     postcode: "V0V 0V0",
-    taxCode,
   });
-  const spec = await rpc.createSpec({ customerCode: code, description: "ZZ shipper" });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 1000, priceEach: 2 }]);
-  const created = await orderItem(rpc, spec.specNo, 1000, {
-    price: 2,
-    customerPo: `ZZPO-${code}`,
-    dueIn: 15,
+  const specNo = await approvedItem(rpc, code, "ZZ shipper", {
+    breaks: [{ quantity: 1000, priceEach: 2 }],
   });
-  return { code, orderNo: created.order.orderNo };
+  const customerPo = `ZZPO-${code}`;
+  const { orderNo } = await orderItem(rpc, specNo, 1000, { price: 2, customerPo, dueIn: 15 });
+  return { code, orderNo };
 }
 
 test("a deposit is raised on an order, sent, and credited when the order is cancelled", async ({
@@ -41,7 +35,7 @@ test("a deposit is raised on an order, sent, and credited when the order is canc
 
   const { deposits } = await rpc.orderDeposits({ salesOrderNo: orderNo });
   const { invoiceNo } = deposits[0]!;
-  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+  await issue(rpc, invoiceNo);
 
   // Sent to the customer, which RL One only records.
   await page.goto(`/invoices/${invoiceNo}`);
@@ -75,10 +69,7 @@ test("a new invoice shows the deposit it takes off, and says while that is still
   const { code, orderNo } = await newOrder(rpc);
   const deposit = await rpc.createDeposit({ salesOrderNo: orderNo, of: { percent: 25 } });
 
-  await page.goto("/invoices");
-  await openManualInvoice(page);
-  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await chooseInvoiceCustomer(page, dialog, code);
+  const dialog = await invoiceFor(page, code);
   await choose(dialog, "Our order no.", new RegExp(`^${orderNo}`));
   await expect(dialog).toContainText(`Less deposit, invoice ${deposit.invoiceNo}`);
   // 1,000 at 2.00, less a quarter: what the server then makes it.
@@ -95,7 +86,7 @@ test("a new invoice shows the deposit it takes off, and says while that is still
   await page.goto(`/invoices/${final?.invoiceNo}`);
   const warning = page.getByRole("note", { name: "Deposit warning" });
   await expect(warning).toContainText(`deposit invoice ${deposit.invoiceNo}`);
-  await rpc.issueInvoices({ invoiceNos: [deposit.invoiceNo] });
+  await issue(rpc, deposit.invoiceNo);
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(String(final?.invoiceNo));
   await expect(warning).toHaveCount(0);
