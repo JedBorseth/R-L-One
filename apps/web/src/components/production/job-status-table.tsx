@@ -574,7 +574,11 @@ export function JobStatusTable({
                       >
                         {inHouse(formatInteger(op.loadedQty))}
                       </Cell>
-                      <Cell col="bookable">
+                      <Cell
+                        col="bookable"
+                        data-many-lines=""
+                        className="min-w-32 whitespace-normal compact:min-w-28"
+                      >
                         {inHouse(
                           done ? (
                             dash

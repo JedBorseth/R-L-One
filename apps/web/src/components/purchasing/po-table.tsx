@@ -120,7 +120,7 @@ function PoValue({ po }: { readonly po: PoRow }) {
     <>
       {moneyIn(po.totalValue, buying(po))}
       {missing > 0 && (
-        <span className="text-muted-foreground text-xs font-normal">
+        <span data-aside="note" className="text-muted-foreground text-xs font-normal">
           {" "}
           + {missing} with no price
         </span>
@@ -166,9 +166,12 @@ const baseColumns = columnHelper.columns([
       const { category } = info.row.original;
       return (
         <span>
-          {poTypeLabels[info.getValue()]}
+          <span data-kept="">{poTypeLabels[info.getValue()]}</span>
           {category !== defaultCategory[info.getValue()] && (
-            <span className="text-muted-foreground"> · {poCategoryLabels[category]}</span>
+            <span data-aside="note" className="text-muted-foreground">
+              {" "}
+              · {poCategoryLabels[category]}
+            </span>
           )}
         </span>
       );

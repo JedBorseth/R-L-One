@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { MessageSquareReplyIcon } from "lucide-react";
 import { useState } from "react";
 import { Panel } from "@/components/app/page";
+import { ByAt } from "@/components/data-table/by-at";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -16,7 +17,7 @@ import { CustomerLink, JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { AnswerBoardDecisionDialog } from "@/components/purchasing/board-decisions";
 import { Button } from "@/components/ui/button";
-import { date, dateTime } from "@/lib/format";
+import { date } from "@/lib/format";
 import { boardDecisionsAtom } from "@/rpc/board-decisions";
 
 /**
@@ -84,9 +85,9 @@ const columns = helper.columns([
   helper.accessor("returnedAt", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Sent back" />,
     cell: ({ row }) => (
-      <OneLine className="text-muted-foreground max-w-64">
-        {`${row.original.returnedByName ?? "—"} · ${dateTime(row.original.returnedAt)}`}
-      </OneLine>
+      <span className="text-muted-foreground">
+        <ByAt name={row.original.returnedByName} at={row.original.returnedAt} />
+      </span>
     ),
     meta: { label: "Sent back", priority: 1 },
   }),

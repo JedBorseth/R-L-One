@@ -243,13 +243,16 @@ export const stockShort = (
  * Where a line's goods go as one short label: "ZZ Yard · Othertown", "Address 2", "Account
  * address · Testville".
  */
-export const deliverToLabel = (line: DespatchableLine): string => {
-  if (line.deliveryAddressId === null) {
-    return ["Account address", line.city.trim()].filter(Boolean).join(" · ");
-  }
-  const name = line.deliveryAddressName?.trim() || `Address ${line.deliveryAddressNumber ?? ""}`;
-  return [name.trim(), line.deliveryAddressCity?.trim()].filter(Boolean).join(" · ");
-};
+export const deliverToLabel = (line: DespatchableLine): string =>
+  [deliverToName(line), deliverToCity(line)].filter(Boolean).join(" · ");
+
+export const deliverToName = (line: DespatchableLine): string =>
+  line.deliveryAddressId === null
+    ? "Account address"
+    : (line.deliveryAddressName?.trim() || `Address ${line.deliveryAddressNumber ?? ""}`).trim();
+
+export const deliverToCity = (line: DespatchableLine): string =>
+  (line.deliveryAddressId === null ? line.city : (line.deliveryAddressCity ?? "")).trim();
 
 /** Whether lines going to this line's address can be despatched blind: a named delivery address. */
 export const canShipBlind = (line: DespatchableLine): boolean =>

@@ -14,6 +14,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { ListHead } from "@/components/data-table/frozen";
+import { DeliverToCell } from "@/components/despatch/deliver-to";
 import { deliverToLabel } from "@/components/despatch/model";
 import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
@@ -357,11 +358,7 @@ function DeliveryRequirementsPage() {
       priority: 2,
       className: "w-1/6",
       sort: deliverToLabel,
-      cell: (l) => (
-        <OneLine fill className="min-w-32">
-          {deliverToLabel(l)}
-        </OneLine>
-      ),
+      cell: (l) => <DeliverToCell line={l} />,
     },
     {
       header: "Post code",

@@ -72,6 +72,8 @@ export interface ReportColumn<T> {
    * (`FitPriority`).
    */
   readonly priority?: FitPriority;
+  /** Its cells may have two lines: see `Column.manyLines` (`components/data-table.tsx`). */
+  readonly manyLines?: boolean;
   /** In the CSV and on paper only: on screen another column's cell says it. */
   readonly offScreen?: boolean;
 }
@@ -293,8 +295,10 @@ export function ReportTable<T>({
                       <TableCell
                         key={column.header}
                         data-col={column.header}
+                        data-many-lines={column.manyLines ? "" : undefined}
                         className={cn(
                           column.numeric && "text-right tabular-nums",
+                          column.manyLines && "whitespace-normal",
                           column.className,
                         )}
                       >

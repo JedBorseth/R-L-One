@@ -43,8 +43,11 @@ export interface Column<T> {
   /** Never left out, in a table that sets no priorities, which otherwise leaves out from the right. */
   keep?: boolean;
   /**
-   * Its cells may have more than one line: only in a table worked through line by line that has
-   * more on a row than any screen is wide (Board to order). Everywhere else a row is one line.
+   * Its cells may have more than one line, and are never cut short. For words the column is for (a
+   * machine, a flag, what a job waits for, a decision), which a table with no room would cut to
+   * "10016 · …": with a `min-w-…` that keeps them to two lines. And for Board to order, which is
+   * worked through line by line and has more on a row than any screen is wide. Names, descriptions
+   * and notes are cut instead (docs/ui.md, "One record, one line").
    */
   manyLines?: boolean;
   /** Only the heading wraps, onto two lines: for a narrow column of figures with a long name. */
