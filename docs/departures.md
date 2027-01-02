@@ -1069,7 +1069,8 @@ a laminated box two pages (below), and a labour
 job the finished product; jobs several out show how the blanks sit on the board sheet. The
 flat drawings are hatched along the flutes, marked "Flute direction": flutes run along the
 deckle, and the blank's width (flap, depth, flap) lies along the deckle, so a box's flutes
-run up its sides. The sheet prints only what the floor works from: no
+run up its sides. A partition's piece shows its flutes the way its sheet lays it, sideways when the
+layout turns it. The sheet prints only what the floor works from: no
 addresses, set-up times, run speeds or estimated hours (those stay on the job screen), the
 route has write-ins for good quantity and initials, packing has a blank box for pallet counts, and the notes box appears only when the
 job has notes. A description that says divider pad is a pad, not a partition.

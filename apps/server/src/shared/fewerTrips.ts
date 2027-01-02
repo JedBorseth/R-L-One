@@ -1,6 +1,7 @@
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Semaphore from "effect/Semaphore";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type { Connection } from "effect/sql/SqlConnection";
@@ -138,12 +139,26 @@ export const fewerTrips =
     Effect.contextWith((context: Context.Context<R>) => {
       const transaction = Context.getOption(context, sql.transactionService);
       if (transaction._tag === "None") return effect;
-      const [connection, depth] = transaction.value;
+      // Changed in place, not given to `effect` as a new level. The worker's client
+      // (`@alchemy.run/sql`) finds the transaction a nested `withTransaction` belongs to by this very
+      // object, and for any other goes round it, to the plain connection: everything inside would
+      // take a trip each again, and overtake what is waiting here.
+      const level = transaction.value as [connection: Connection, depth: number];
+      const [connection] = level;
       const executeBatch = connection.executeBatch?.bind(connection);
       if (executeBatch === undefined || grouped.has(connection)) return effect;
       const { conn, flush } = group(connection, executeBatch);
-      return effect.pipe(
-        Effect.provideService(sql.transactionService, [conn, depth]),
-        Effect.tap(() => Effect.orDie(flush)),
+      return Effect.suspend(() => {
+        level[0] = conn;
+        return effect;
+      }).pipe(
+        Effect.onExit((exit) =>
+          Exit.isSuccess(exit) ? Effect.orDie(flush) : Effect.ignore(flush),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            level[0] = connection;
+          }),
+        ),
       );
     });

@@ -194,6 +194,65 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
   ).toHaveText(["2"]);
 });
 
+test("asks before it keeps more partitions a sheet than the layout fits, and again at convert", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const customer = await newCustomer(request);
+  const quote = await newQuote(request, {
+    quoteType: "partition",
+    customerCode: customer.code,
+    title: "ZZ too many a sheet",
+  });
+  const { inputs } = await rpc<{ inputs: { sheet: Record<string, unknown> } }>(
+    request,
+    "getQuote",
+    { quoteNo: quote.quoteNo },
+  );
+  // 12 × 10 × 10 chipboard, 12 cells: three whole ones off 41 in of a 48 in roll.
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...inputs,
+      L: 12,
+      W: 10,
+      H: 10,
+      cutting: { method: "slotted", together: true, dieTrim: 0, dies: {}, die2Cost: 0 },
+      sheet: { ...inputs.sheet, rollW: 48, maxL: 41, layout: "sets", sets: 0 },
+      columns: { mode: "qty", values: [1000] },
+    },
+  });
+  await openQuote(page, quote);
+
+  const perSheet = page.getByRole("textbox", { name: "Partitions a sheet" }).first();
+  const fits = page.getByText("The layout fits 3 a sheet");
+  await expect(perSheet).toHaveAttribute("placeholder", /^auto \d$/);
+  await expect(fits).toBeHidden();
+  await perSheet.fill("40");
+  await expect(fits).toBeVisible();
+
+  // Going back keeps what was typed and saves nothing; a yes saves it.
+  const save = page.getByRole("button", { name: /^Save\b/ });
+  const question = page.getByRole("alertdialog", { name: "Is that right?" });
+  await save.click();
+  await expect(question).toContainText(
+    "40 whole partitions a sheet is more than the layout fits, 3",
+  );
+  await question.getByRole("button", { name: "Go back and change it" }).click();
+  await expect(perSheet).toHaveValue("40");
+  await save.click();
+  await question.getByRole("button", { name: "Yes, save it" }).click();
+  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
+
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
+  await dialog.getByRole("button", { name: "Create order" }).click();
+  await expect(question).toContainText("40 whole partitions a sheet");
+  await question.getByRole("button", { name: "Yes, save it" }).click();
+  await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
+});
+
 test("records what a partition is printed in", async ({ page, request }) => {
   const customer = await newCustomer(request);
   const quote = await newQuote(request, {

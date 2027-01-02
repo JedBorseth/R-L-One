@@ -16,6 +16,7 @@ import {
   SelectInput,
   TextInput,
 } from "../fields.tsx";
+import { useOverLayout } from "../over-layout.tsx";
 import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
 
 const STRIPPING = ["0", "1", "2", "3", "4"].map((value) => ({
@@ -46,6 +47,7 @@ export function DieProcessesFields({
   /** Its die can run a sheet of its own size. */
   readonly ownSheet?: boolean | undefined;
 }) {
+  const over = useOverLayout();
   const list = value ?? [];
   const set = (next: ReadonlyArray<DieProcess>) => onChange(next.length === 0 ? undefined : next);
   const change = (i: number, next: DieProcess) => set(list.map((p, j) => (j === i ? next : p)));
@@ -113,6 +115,7 @@ export function DieProcessesFields({
                 onChange={(v) =>
                   change(i, v && v > 0 ? { ...p, up: Math.round(v) } : without(p, "up"))
                 }
+                hint={over.onProcess(i)}
               />
               {ownSheet && (
                 <>

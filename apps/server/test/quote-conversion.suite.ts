@@ -27,7 +27,6 @@ import {
 } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -42,7 +41,16 @@ import { SpecCostingHandlers } from "../src/specs/costing-handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
 import { StockHandlers } from "../src/stock/handlers.ts";
 import { RollStockHandlers } from "../src/stock/rollStockHandlers.ts";
-import { asRoles, fixtures, freeEct, rolledBack, testLayer, zz } from "./support.ts";
+import {
+  asRoles,
+  fixtures,
+  freeEct,
+  rolledBack,
+  testLayer,
+  WorkerSqlLive,
+  watchTrips,
+  zz,
+} from "./support.ts";
 
 /**
  * Converting a quote of every type with the real engines (docs/quote-to-invoice-gaps.md 1.1
@@ -59,6 +67,7 @@ import { asRoles, fixtures, freeEct, rolledBack, testLayer, zz } from "./support
  * the same rows in parallel would see each other's settings.
  */
 
+// On the worker's own client: a conversion is one long save, with saves inside it.
 const TestLive = testLayer(
   Layer.mergeAll(
     QuoteHandlers,
@@ -72,6 +81,7 @@ const TestLive = testLayer(
     StockHandlers,
     RollStockHandlers,
   ),
+  WorkerSqlLive,
 );
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
@@ -270,33 +280,6 @@ const quoteFor = (
     });
     return { quote: saved, customerCode };
   }).pipe(Effect.orDie);
-
-/** Runs `effect` in a transaction, counting its trips to the database and its statements. */
-const countTrips =
-  (sql: SqlClient.SqlClient) =>
-  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    Effect.gen(function* () {
-      const [connection, depth] = Option.getOrThrow(
-        yield* Effect.serviceOption(sql.transactionService),
-      );
-      const count = { trips: 0, statements: 0 };
-      const counting: typeof connection = Object.assign(Object.create(connection), {
-        execute: (...of: Parameters<typeof connection.execute>) => {
-          count.trips++;
-          count.statements++;
-          return connection.execute(...of);
-        },
-        executeBatch: (statements: Parameters<NonNullable<typeof connection.executeBatch>>[0]) => {
-          count.trips++;
-          count.statements += statements.length;
-          return connection.executeBatch!(statements);
-        },
-      });
-      const result = yield* effect.pipe(
-        Effect.provideService(sql.transactionService, [counting, depth]),
-      );
-      return { result, ...count };
-    }).pipe(sql.withTransaction);
 
 /** A style's number and flute. */
 const styleOf = (id: number | null) =>
@@ -1477,7 +1460,7 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
-      "takes few trips to the database, each of which is 60 ms from the worker",
+      "takes few trips to the database, each of which takes the worker about 45 ms",
       () =>
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;
@@ -1493,13 +1476,17 @@ export const quoteConversionSuite = () =>
                 board: quoteBoard(grade, book),
                 machines: { gluing: true },
               }));
-              const { result, trips, statements } = yield* countTrips(sql)(
-                quotes.convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } }),
-              );
+              const trips: Array<number> = [];
+              const result = yield* quotes
+                .convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } })
+                .pipe(
+                  watchTrips(sql, (statements) => trips.push(statements.length)),
+                  sql.withTransaction,
+                );
               expect(result.salesOrderNo).not.toBeNull();
-              // 109 statements, savepoints aside, each took a trip of its own before `fewerTrips`.
-              expect(statements).toBeGreaterThan(90);
-              expect(trips).toBeLessThanOrEqual(48);
+              // About 120 statements, each of which took a trip of its own before `fewerTrips`.
+              expect(trips.reduce((sum, n) => sum + n, 0)).toBeGreaterThan(90);
+              expect(trips.length).toBeLessThanOrEqual(50);
             }),
           );
         }),

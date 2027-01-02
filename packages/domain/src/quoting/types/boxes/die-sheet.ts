@@ -1,4 +1,5 @@
 import { inchesText, num, numOr } from "../../common.ts";
+import { SHEET_SLACK_IN } from "../../over-layout.ts";
 
 /**
  * How a die and its sheet are sized, for every quote that is die cut (docs/quoting.md, "Finished
@@ -123,6 +124,10 @@ export const dieOnSheet = (
 /** The die, with the trim asked for, fits a sheet of that size. */
 export const dieFits = (lay: DieSheetLayout, sheetW: number, sheetL: number): boolean =>
   lay.sheetW <= sheetW + 1e-6 && lay.sheetL <= sheetL + 1e-6;
+
+/** The die itself goes on a sheet of that size, whatever trim it leaves. */
+export const dieGoesOn = (lay: DieSheetLayout, sheetW: number, sheetL: number): boolean =>
+  lay.finishedW <= sheetW + SHEET_SLACK_IN && lay.finishedL <= sheetL + SHEET_SLACK_IN;
 
 /** The same trim, with the most pieces a sheet of that size gives; null when none fit. */
 export const mostOutOnSheet = (

@@ -47,6 +47,7 @@ import {
   MAX_PRINT_COLOURS,
   missingQuoteSize,
   oneTimeForQty,
+  overLayoutDoubt,
   palletTypeOfSize,
   parseStockGrade,
   type QuoteRun,
@@ -93,6 +94,7 @@ import { customerIncreasesSince } from "../sales/lastOrder.ts";
 import { toUnitPrice } from "../sales/OrderPricing.ts";
 import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
 import { actorId } from "../shared/Actor.ts";
+import { askFirst } from "../shared/AskFirst.ts";
 import { fewerTrips } from "../shared/fewerTrips.ts";
 import { invalid, invalidState } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
@@ -1321,6 +1323,15 @@ export class ConvertQuote extends Context.Service<ConvertQuote>()("rl-one/quotin
           input.machines,
           active,
         );
+        // Asked of every quote, whoever saved it: from here the floor is told that number.
+        if (boughtIn === undefined) {
+          const quantities = [main, ...chosen].map((b) => b.quantity);
+          yield* askFirst(
+            (run.result.overLayout ?? [])
+              .filter((o) => (o.quantities ?? quantities).some((q) => quantities.includes(q)))
+              .map(overLayoutDoubt),
+          );
+        }
         const routeDrafts = draft?.route ?? [];
         // A die only another break is made with is not this order's.
         const oneTime = oneTimeForQty(results.oneTime, column?.qty);

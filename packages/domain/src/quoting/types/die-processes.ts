@@ -5,6 +5,7 @@ import type {
   CalcResult,
   CalcRow,
   OneTimeCharge,
+  OverLayout,
   QuoteEngine,
   QuotingContext,
 } from "../types.ts";
@@ -48,6 +49,12 @@ export interface DieProcessType<I> {
   readonly cutters: ReadonlyArray<DieCutter>;
   /** The inputs run on a process instead of the quote's own. */
   readonly on: (inputs: I, process: DieProcess, ctx: QuotingContext) => I;
+  /** A process's number out above what its own sheet holds, when `on` can't show it. */
+  readonly over?: (
+    inputs: I,
+    process: DieProcess,
+    ctx: QuotingContext,
+  ) => ReadonlyArray<OverLayout>;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -165,12 +172,27 @@ const priceOnProcesses = <I extends DieProcessInputs>(
       summary: [...main.result.summary, ...processes.map(processSummary)],
     };
   }
-  const { rows, split } = mergeRows(used);
-  const label = (r: Run) => (r.process ? DIE_CUTTER_LABELS[r.process.machine] : "Quote's own");
   const quantitiesOf = (r: Run) =>
     r.result.columns.filter((c, i) => picked[i] === r && c.qty > 0).map((c) => c.qty);
+  const overLayout = used.flatMap((r): ReadonlyArray<OverLayout> => {
+    const found = [
+      ...(r.result.overLayout ?? []),
+      ...(r.process ? (type.over?.(own, r.process, ctx) ?? []) : []),
+    ];
+    const quantities = quantitiesOf(r);
+    // A process with no number of its own runs the quote's, which is said where that was typed.
+    return found.map((o) =>
+      r.process === null || r.process.up === undefined
+        ? { ...o, quantities }
+        : { ...o, quantities, process: processes.indexOf(r.process) },
+    );
+  });
+  const { rows, split } = mergeRows(used);
+  const label = (r: Run) => (r.process ? DIE_CUTTER_LABELS[r.process.machine] : "Quote's own");
+  const { overLayout: _own, ...firstResult } = first.result;
   return {
-    ...first.result,
+    ...firstResult,
+    ...(overLayout.length > 0 ? { overLayout } : {}),
     columns: main.result.columns.map((mine, i): CalcColumn => {
       const run = picked[i] ?? main;
       const col = run.result.columns.find((c) => c.key === mine.key) ?? mine;

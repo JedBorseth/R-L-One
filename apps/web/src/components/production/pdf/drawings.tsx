@@ -20,8 +20,11 @@ import {
   type DieSheetDrawing,
   dieOnSheet,
   dieSheetDrawing,
+  type FluteDirection,
   hasDieSheet,
+  KEY_TEXT,
   LONG_SHADE,
+  partitionFlute,
   partitionSheetDrawings,
   pieceLabel,
   stackDrawings,
@@ -107,8 +110,6 @@ const tintOf = (board: { readonly grade: string } | null): BoardTint => {
   const liner = boardLiner(board);
   return liner === null || liner === "kraft" ? KRAFT_TINT : WHITE_TINT;
 };
-
-type FluteDirection = "vertical" | "horizontal";
 
 /** One drawing: its size in drawing units, its caption, and what to draw (`id` keeps clip ids apart). */
 export interface FigureSpec {
@@ -1100,7 +1101,12 @@ const padDrawing = (sheet: JobSheet, tint: BoardTint): FigureSpec | null => {
   };
 };
 
-const partitionPieceDrawing = (piece: PartitionPiece, k: number, tint: BoardTint): FigureSpec => {
+const partitionPieceDrawing = (
+  piece: PartitionPiece,
+  k: number,
+  tint: BoardTint,
+  flute: FluteDirection,
+): FigureSpec => {
   const l = piece.length16ths;
   const h = piece.height16ths;
   const pad = { left: 32, right: 12, top: 24, bottom: 64 };
@@ -1126,10 +1132,10 @@ const partitionPieceDrawing = (piece: PartitionPiece, k: number, tint: BoardTint
     caption: `${name} × ${piece.count}: ${slotText}, cut halfway`,
     width: p.width,
     height: p.height,
-    flute: "vertical",
+    flute,
     body: (id) => (
       <>
-        <FluteFill id={`${id}-flute`} direction="vertical" tint={tint} box={p} shapes={rect} />
+        <FluteFill id={`${id}-flute`} direction={flute} tint={tint} box={p} shapes={rect} />
         <Rect x={X(0)} y={Y(0)} width={l * k} height={h * k} fill="none" {...cutStyle} />
         {slots.map((x) => (
           <Rect
@@ -1275,6 +1281,37 @@ const cutSheet = (sheet: JobSheet, d: DieSheetDrawing, tint: BoardTint, id: stri
         <Label key={n.text} x={n.x} y={n.y} size={DIM_TEXT} weight={600} halo>
           {n.text}
         </Label>
+      ))}
+      {d.key.map(({ x, y, text, swatch: s }) => (
+        <G key={text}>
+          {s && (
+            <>
+              <Rect x={s.x} y={s.y} width={s.w} height={s.h} fill={tint.blank} />
+              {s.shaded && (
+                <Rect
+                  x={s.x}
+                  y={s.y}
+                  width={s.w}
+                  height={s.h}
+                  fill={INK}
+                  fillOpacity={LONG_SHADE}
+                />
+              )}
+              <Rect
+                x={s.x}
+                y={s.y}
+                width={s.w}
+                height={s.h}
+                fill="none"
+                stroke={INK}
+                strokeWidth={1.1}
+              />
+            </>
+          )}
+          <Label x={x} y={y} size={KEY_TEXT} weight={700}>
+            {text}
+          </Label>
+        </G>
       ))}
       {die && (
         <>
@@ -1532,8 +1569,8 @@ export const docketFigures = (
         600 / (pieces.long.length16ths + pieces.short.length16ths),
         130 / pieces.long.height16ths,
       );
-      figures.push(partitionPieceDrawing(pieces.long, k, tint));
-      figures.push(partitionPieceDrawing(pieces.short, k, tint));
+      figures.push(partitionPieceDrawing(pieces.long, k, tint, partitionFlute(sheet, "long")));
+      figures.push(partitionPieceDrawing(pieces.short, k, tint, partitionFlute(sheet, "short")));
     } else {
       figures.push(partitionStrip(sheet, tint));
     }

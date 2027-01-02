@@ -76,13 +76,18 @@ After the move, CPU is the largest part of a big screen's load (about 13 ms a ca
 
 ## Saves of many statements
 
-Converting a quote into an item, its order and its job is about 110 statements. Sent one at a time,
-with BEGIN, COMMIT and two more for each nested save, they were 123 trips to the database and took
-5.6 to 6.2 seconds on staging. They now go in about 45.
+Converting a quote into an item, its order and its job is about 120 statements, and its time is the
+trips they take: the server's own work is under 0.1 s of it. A plain slotted box, converted by the
+worker's own client through a local proxy that holds each answer back 45 ms:
 
-`fewerTrips` (`apps/server/src/shared/fewerTrips.ts`) does it. It wraps a save inside its
-transaction. Every statement is still sent, in the same order, on the same connection, so locks,
-document numbers first (`holdNumbers`), are taken as before. But:
+| | Trips | Time |
+| --- | --- | --- |
+| A trip for each statement | 122 | 5.8 s (staging: 5.6 to 6.2 s) |
+| With `fewerTrips` | 47 | 2.3 s |
+
+`fewerTrips` (`apps/server/src/shared/fewerTrips.ts`) wraps a save inside its transaction. Every
+statement is still sent, in the same order, on the same connection, so locks, document numbers first
+(`holdNumbers`), are taken as before. But:
 
 - a write that returns nothing, and a savepoint, goes with the next statement that is waited for;
 - statements asked for side by side (`Effect.all(…, { concurrency: "unbounded" })`) go together.
@@ -90,7 +95,12 @@ document numbers first (`holdNumbers`), are taken as before. But:
 To take trips out of a wrapped save, ask for the reads that don't depend on each other side by side.
 Outside a wrapped save that changes nothing, as a transaction sends one statement at a time. A failed
 write is reported by a later statement, so use it only where a failed statement ends the whole save.
-`quote-conversion.suite.ts` counts the trips of a plain item and fails when they creep up.
+
+Its first version (#716) changed nothing on staging (5.3 to 7.7 s, 114 trips). The worker's client
+(`@alchemy.run/sql`) gives a nested `withTransaction` the plain connection unless the transaction is
+the very object it made, and a conversion is one such nested save. The tests ran on
+`@effect/sql-pg`'s own client, where it worked. So `quote-conversion.suite.ts` runs on the worker's
+client, and fails when a plain item's trips creep up.
 
 ## Measuring again
 

@@ -108,7 +108,9 @@ straight to the tablet's default printer.
   long + 4 short). 1,000 ÷ 6 = 167 sheets") so the cutter can check it. On stock sheets chosen for the job it counts the
   sheets chosen, and then its own board for the rest, as the board block does. Beside its
   pieces is a drawing of the sheet with every piece where it is cut, long pieces shaded; with a sheet
-  for each kind of piece, both sheets. A laminated box's inner sleeve page shows the sleeve board's MSF.
+  for each kind of piece, both sheets. Pieces too small to have **Long** or **Short** written in them
+  are named under the sheet instead. **Flute direction** under each drawing is the way the flutes run
+  in it: when the sheet has the pieces turned, the piece's own drawing shows its flutes sideways too. A laminated box's inner sleeve page shows the sleeve board's MSF.
 - A partition's sizes in millimetres are the ones it was given in (400 × 300.5 × 250 mm), not worked
   back from the nearest sixteenth.
 - **Check the flute**, in a black border, when the item's style is for one flute and the board is

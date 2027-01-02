@@ -156,6 +156,7 @@ import { ZoneFreightFields } from "./editor/zone-freight-fields";
 import { CustomerCurrency, QField, QuoteForm } from "./fields";
 import { LostQuoteDialog } from "./lost-dialog";
 import { NotesEditor } from "./notes-editor";
+import { OverLayouts } from "./over-layout";
 import { QuoteAiConversion } from "./quote-ai-conversion";
 import { printedText } from "./quote-copy";
 import { JobSection, type QuoteHeaderValue } from "./quote-header";
@@ -883,7 +884,9 @@ export function QuoteEditor({
           <BoardCompareOff off={boardPrices}>
             <CustomerCurrency value={currency}>
               <AskedFor asked={saved.asked} board={run.description.boardLabel} />
-              <Form {...form} />
+              <OverLayouts value={run.result.overLayout ?? []}>
+                <Form {...form} />
+              </OverLayouts>
             </CustomerCurrency>
           </BoardCompareOff>
         </div>
