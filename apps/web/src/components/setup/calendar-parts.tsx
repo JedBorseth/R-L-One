@@ -39,14 +39,15 @@ export const useMachineOptions = (current: string) => [
     .map((m) => ({ value: m.code, label: `${m.code} · ${m.description}` })),
 ];
 
-/** Hours set the kind of day unless staff choose it. */
+/** Hours set the kind of day unless staff choose it. Letters typed there are NaN: no change. */
 export const hoursSetKind = (form: {
   readonly getFieldValue: (name: "dayClass") => CalendarDayClass;
   readonly setFieldValue: (name: "dayClass", value: CalendarDayClass) => void;
 }) => ({
   onChange: ({ value }: { readonly value: number | undefined }) => {
-    const open = (value ?? 0) > 0;
-    if (open !== isClosedClass(form.getFieldValue("dayClass"))) return;
-    form.setFieldValue("dayClass", open ? "short" : "closed");
+    const hours = value ?? 0;
+    const closed = isClosedClass(form.getFieldValue("dayClass"));
+    if (hours > 0 && closed) form.setFieldValue("dayClass", "short");
+    if (hours <= 0 && !closed) form.setFieldValue("dayClass", "closed");
   },
 });
