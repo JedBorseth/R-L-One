@@ -1,31 +1,16 @@
-import {
-  CurrentUser,
-  dateText,
-  Forbidden,
-  type IsoDate,
-  LinkedPurchaseLine,
-  type PurchaseLineChange,
-  unitCount,
-} from "@rl-one/domain";
+import { dateText, LinkedPurchaseLine, type PurchaseLineChange, unitCount } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import type * as SqlClient from "effect/sql/SqlClient";
-import { invalid, invalidState } from "../shared/refusals.ts";
+import { invalid, invalidState, needs } from "../shared/refusals.ts";
 import { rowsAs } from "../shared/rows.ts";
 
 const LinkedRow = Schema.Struct({
-  id: Schema.Int,
-  poNo: Schema.Int,
-  lineNo: Schema.Int,
-  kind: Schema.Literals(["bought_in", "board"]),
-  supplierName: Schema.String,
-  quantity: Schema.Number,
-  receivedQty: Schema.Number,
-  unitCode: Schema.String,
+  ...Struct.omit(LinkedPurchaseLine.fields, ["locked", "proposedQuantity", "note"]),
   status: Schema.String,
-  printedOn: Schema.NullOr(Schema.String),
 });
-export type LinkedRow = typeof LinkedRow.Type;
+type LinkedRow = typeof LinkedRow.Type;
 const readLinked = rowsAs(LinkedRow);
 
 /**
@@ -66,7 +51,7 @@ const label = (line: LinkedRow) => `PO ${line.poNo} line ${line.lineNo}`;
  * Why a PO line can be neither changed nor cancelled with its order line: goods have been
  * received on it, or its PO was printed and is locked (PCKs016). Null when it can be.
  */
-export const whyLocked = (line: LinkedRow): string | null => {
+const whyLocked = (line: LinkedRow): string | null => {
   if (line.status === "complete") return `${label(line)} is complete`;
   if (line.receivedQty > 0) {
     return `${label(line)} has ${line.receivedQty.toLocaleString("en-CA")} received: change it on the PO`;
@@ -112,20 +97,7 @@ export const previewLines = (
           ? line.quantity
           : scaledBoard(line.quantity, change.job.quantity, change.to);
     }
-    return new LinkedPurchaseLine({
-      id: line.id,
-      poNo: line.poNo,
-      lineNo: line.lineNo,
-      kind: line.kind,
-      supplierName: line.supplierName,
-      quantity: line.quantity,
-      receivedQty: line.receivedQty,
-      unitCode: line.unitCode,
-      printedOn: line.printedOn as IsoDate | null,
-      locked,
-      proposedQuantity,
-      note,
-    });
+    return new LinkedPurchaseLine({ ...line, locked, proposedQuantity, note });
   });
 
 /** Recompute the given POs' status from their lines (as PurchasingRepo keeps it). */
@@ -141,12 +113,6 @@ const refreshStatus = (sql: SqlClient.SqlClient, poNos: ReadonlyArray<number>) =
           FROM purchase_order_lines l WHERE l.po_no = po.po_no)
         WHERE ${sql.in("po.po_no", [...new Set(poNos)])}
       `.pipe(Effect.asVoid, Effect.orDie);
-
-const requirePurchasing = Effect.gen(function* () {
-  if (!(yield* CurrentUser).can("purchasing.edit")) {
-    return yield* new Forbidden({ permission: "purchasing.edit" });
-  }
-});
 
 /**
  * Changes the linked PO lines the caller confirmed to their new quantities, in the caller's
@@ -170,7 +136,7 @@ export const changeLinkedLines = Effect.fn("changeLinkedLines")(function* (
     if (change.quantity !== line.quantity) changing.push({ line, quantity: change.quantity });
   }
   if (changing.length === 0) return;
-  yield* requirePurchasing;
+  yield* needs("purchasing.edit");
   for (const { line, quantity } of changing) {
     yield* sql`UPDATE purchase_order_lines SET quantity = ${quantity} WHERE id = ${line.id}`.pipe(
       Effect.orDie,
@@ -205,7 +171,7 @@ export const cancelBoughtInLines = Effect.fn("cancelBoughtInLines")(function* (
       `the item is bought in on ${bought.map(label).join(", ")}: cancel the PO line with it`,
     );
   }
-  yield* requirePurchasing;
+  yield* needs("purchasing.edit");
   yield* sql`
     UPDATE purchase_order_lines SET status = 'cancelled', completed_at = now()
     WHERE ${sql.in(

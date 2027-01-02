@@ -37,7 +37,6 @@ import { CALL_OFF_DESPATCHED } from "./CallOffRepo.ts";
 import { closeLineJob } from "./closeLineJob.ts";
 import { currencyOf, type SaleCurrency } from "./currency.ts";
 import {
-  type LateStep,
   moveNote,
   promisedAfter,
   recordCustomerTold,
@@ -807,10 +806,8 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
         repriceOthers,
         requireScheduled,
         lockOrderLines,
-        /** The customer has been told of the date a move left (`order_date_changes`). */
         customerTold: (changeId: number) => recordCustomerTold(sql, changeId),
-        /** What happens next about a line due later than promised, and whose job it is. */
-        setLateStep: (step: LateStep) => setLateStep(sql, step),
+        setLateStep: (step: Parameters<typeof setLateStep>[1]) => setLateStep(sql, step),
         apply,
         priceAwaitsApproval,
       };

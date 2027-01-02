@@ -1,15 +1,15 @@
 import {
   BUSINESS_TIME_ZONE,
-  type CurrentUser,
   NEW_PROMISE_REASONS,
-  type NotFound,
   ORDER_DATE_REASON_LABELS,
   type OrderDateReason,
+  type SalesOrderRpcs,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { CONTACT_NAME } from "../shared/contactName.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { notFound } from "../shared/refusals.ts";
 import { CALL_OFF_DESPATCHED } from "./CallOffRepo.ts";
 import { hasSchedule } from "./deliveries.ts";
@@ -21,7 +21,7 @@ import { hasSchedule } from "./deliveries.ts";
  */
 
 /** Why a date moved, as whoever moved it said. */
-export interface MoveReason {
+interface MoveReason {
   readonly reason?: OrderDateReason | undefined;
   readonly note?: string | undefined;
   readonly customerTold?: boolean | undefined;
@@ -72,10 +72,7 @@ export const recordMove = Effect.fn("recordMove")(function* (
 });
 
 /** The customer has been told of the date move `changeId` left; saying so again changes nothing. */
-export const recordCustomerTold: (
-  sql: SqlClient.SqlClient,
-  changeId: number,
-) => Effect.Effect<void, NotFound, CurrentUser> = Effect.fn("recordCustomerTold")(function* (
+export const recordCustomerTold = Effect.fn("recordCustomerTold")(function* (
   sql: SqlClient.SqlClient,
   changeId: number,
 ) {
@@ -87,26 +84,16 @@ export const recordCustomerTold: (
     WHERE id = ${changeId}
     RETURNING id
   `.pipe(Effect.orDie);
-  if (rows.length === 0) {
-    return yield* notFound("OrderDateChange", changeId);
-  }
+  if (rows.length === 0) return yield* notFound("OrderDateChange", changeId);
 });
 
-/** What happens next about a line due later than promised, and whose job it is. */
-export interface LateStep {
-  readonly salesOrderLineId: number;
-  readonly nextStep: string;
-  /** A staff email. */
-  readonly owner: string | null;
-}
-
-/** Keeps the step on its order line, or takes it off when it says nothing. */
-export const setLateStep: (
+/**
+ * Keeps what happens next about a line due later than promised, and whose job it is (`owner`, a
+ * staff email), or takes it off when it says nothing.
+ */
+export const setLateStep = Effect.fn("setLateStep")(function* (
   sql: SqlClient.SqlClient,
-  step: LateStep,
-) => Effect.Effect<void, NotFound, CurrentUser> = Effect.fn("setLateStep")(function* (
-  sql: SqlClient.SqlClient,
-  { salesOrderLineId, ...step }: LateStep,
+  { salesOrderLineId, ...step }: Payloads<typeof SalesOrderRpcs>["setLateOrderStep"],
 ) {
   const nextStep = step.nextStep.trim();
   const owner = step.owner?.trim().toLowerCase() || null;
@@ -125,39 +112,41 @@ export const setLateStep: (
           updated_by = EXCLUDED.updated_by, updated_at = now()
     RETURNING sales_order_line_id
   `.pipe(Effect.orDie);
-  if (rows.length === 0) {
-    return yield* notFound("SalesOrderLine", salesOrderLineId);
-  }
+  if (rows.length === 0) return yield* notFound("SalesOrderLine", salesOrderLineId);
 });
 
 /** A timestamp column as the plant's calendar day. */
 const plantDate = (column: string) =>
   `(${column} AT TIME ZONE '${BUSINESS_TIME_ZONE}')::date::text`;
 
-/** What move `dc` says of itself, for the JSON of an `OrderDateMove`. */
-const MOVE_FIELDS = `
+/** Move `dc` of line `l`, or of its call-off `co`, as an `OrderDateMove`. */
+const MOVE_JSON = (l: string) => `
+  json_build_object(
+    'changeId', dc.id,
+    'promisedOn', (CASE WHEN dc.call_off_id IS NULL THEN ${l}.promised_on ELSE co.promised_on END)::text,
+    'dueOn', (CASE WHEN dc.call_off_id IS NULL THEN ${l}.due_on ELSE co.due_on END)::text,
     'reason', dc.reason, 'note', dc.note, 'movedOn', ${plantDate("dc.changed_at")},
     'movedBy', (SELECT said_by(coalesce(nullif(mu.name, ''), mu.email), dc.via_ai) FROM auth_user mu
                 WHERE mu.id = dc.changed_by),
     'customerToldOn', ${plantDate("dc.customer_told_at")},
     'customerToldBy', (SELECT coalesce(nullif(tu.name, ''), tu.email) FROM auth_user tu
-                       WHERE tu.id = dc.customer_told_by)`;
+                       WHERE tu.id = dc.customer_told_by))`;
+
+/** Whether move `dc` leaves what it moved still to ship and due later than promised. */
+const LATER_THAN_PROMISED = (l: string) => `
+  CASE WHEN dc.call_off_id IS NULL THEN ${l}.due_on > ${l}.promised_on
+       ELSE co.due_on > co.promised_on AND co.quantity > ${CALL_OFF_DESPATCHED} END`;
 
 /**
  * The latest move that leaves order line `l`, or a call-off of it still to ship, due later than
  * first promised, as JSON (domain `OrderDateMove`); null for none, or a line no longer open.
  */
 export const DATE_MOVE_JSON = (l: string) => `(
-  SELECT json_build_object(
-    'changeId', dc.id,
-    'promisedOn', (CASE WHEN dc.call_off_id IS NULL THEN ${l}.promised_on ELSE co.promised_on END)::text,
-    'dueOn', (CASE WHEN dc.call_off_id IS NULL THEN ${l}.due_on ELSE co.due_on END)::text,
-    ${MOVE_FIELDS})
+  SELECT ${MOVE_JSON(l)}
   FROM order_date_changes dc
   LEFT JOIN sales_order_call_offs co ON co.id = dc.call_off_id
   WHERE dc.sales_order_line_id = ${l}.id AND ${l}.status = 'open'
-    AND CASE WHEN dc.call_off_id IS NULL THEN ${l}.due_on > ${l}.promised_on
-             ELSE co.due_on > co.promised_on AND co.quantity > ${CALL_OFF_DESPATCHED} END
+    AND ${LATER_THAN_PROMISED(l)}
   ORDER BY dc.id DESC LIMIT 1)`;
 
 /**
@@ -177,11 +166,7 @@ export const MOVED_LINES = `
            coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
            p.part_no AS "partNo",
            coalesce(nullif(l.description, ''), p.description, '') AS description,
-           json_build_object(
-             'changeId', dc.id,
-             'promisedOn', (CASE WHEN co.id IS NULL THEN l.promised_on ELSE co.promised_on END)::text,
-             'dueOn', (CASE WHEN co.id IS NULL THEN l.due_on ELSE co.due_on END)::text,
-             ${MOVE_FIELDS}) AS "dateMove",
+           ${MOVE_JSON("l")} AS "dateMove",
            coalesce(${CONTACT_NAME("ct")}, '') AS "contactName",
            coalesce(nullif(ct.phone, ''), nullif(ct.mobile, ''), '') AS "contactPhone",
            coalesce(ct.email, '') AS "contactEmail",
@@ -196,8 +181,7 @@ export const MOVED_LINES = `
     LEFT JOIN sales_order_call_offs co ON co.id = dc.call_off_id
     LEFT JOIN contacts ct ON ct.id = so.contact_id
     LEFT JOIN late_order_steps ls ON ls.sales_order_line_id = l.id
-    WHERE CASE WHEN dc.call_off_id IS NULL THEN l.due_on > l.promised_on
-               ELSE co.due_on > co.promised_on AND co.quantity > ${CALL_OFF_DESPATCHED} END
+    WHERE ${LATER_THAN_PROMISED("l")}
       AND NOT EXISTS (SELECT 1 FROM order_date_changes later
                       WHERE later.sales_order_line_id = dc.sales_order_line_id
                         AND later.call_off_id IS NOT DISTINCT FROM dc.call_off_id

@@ -2,9 +2,10 @@ import { businessDate, IncreaseSince, LastOrder } from "@rl-one/domain";
 import { roundUnitPrice } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
-import { rowAs, rowsAs } from "../shared/rows.ts";
+import { rowAs, rowsOf } from "../shared/rows.ts";
 
 const Increases = Schema.Array(IncreaseSince);
 export const readIncreases = rowAs(Schema.Struct({ increases: Increases }));
@@ -45,20 +46,11 @@ export const customerIncreasesSince = (
     Effect.withSpan("customerIncreasesSince"),
   );
 
-const LastLineRow = Schema.Struct({
-  customerCode: Schema.String,
-  orderNo: Schema.Int,
-  lineNo: Schema.Int,
-  orderDate: Schema.String,
-  versionNo: Schema.Int,
-  quantity: Schema.Number,
-  priceUnitCode: Schema.String,
+const readLastLines = rowsOf({
+  ...Struct.omit(LastOrder.fields, ["increasesSince", "increasePct", "priceWithIncreases"]),
   price: Schema.Number,
-  currencyCode: Schema.String,
-  exchangeRate: Schema.NullOr(Schema.Number),
   increases: Increases,
 });
-const readLastLines = rowsAs(LastLineRow);
 
 /**
  * The spec's customer's last order of it, any version, dated on or before `asOf` (default
@@ -75,7 +67,7 @@ export const lastOrderOf = Effect.fn("lastOrderOf")(function* (
 ) {
   const upTo = asOf ?? businessDate();
   const [line] = yield* sql`
-    SELECT so.customer_code AS "customerCode", l.order_no AS "orderNo", l.line_no AS "lineNo",
+    SELECT l.order_no AS "orderNo", l.line_no AS "lineNo",
            so.order_date::text AS "orderDate", v.version_no AS "versionNo",
            l.quantity::float8 AS quantity, l.price_unit_code AS "priceUnitCode",
            l.price::float8 AS price, so.currency_code AS "currencyCode",
@@ -93,20 +85,13 @@ export const lastOrderOf = Effect.fn("lastOrderOf")(function* (
     LIMIT 1
   `.pipe(readLastLines);
   if (!line) return null;
-  const since = compoundedSince(line.increases, line.orderDate);
+  const { increases, ...last } = line;
+  const since = compoundedSince(increases, last.orderDate);
   return new LastOrder({
-    orderNo: line.orderNo,
-    lineNo: line.lineNo,
-    orderDate: line.orderDate as LastOrder["orderDate"],
-    versionNo: line.versionNo,
-    quantity: line.quantity,
-    priceUnitCode: line.priceUnitCode,
-    price: line.price,
-    currencyCode: line.currencyCode,
-    exchangeRate: line.exchangeRate,
+    ...last,
     increasesSince: since?.increases ?? [],
     increasePct: since?.pct ?? 0,
-    priceWithIncreases: since === null ? null : roundUnitPrice(line.price * since.factor),
+    priceWithIncreases: since === null ? null : roundUnitPrice(last.price * since.factor),
   });
 });
 

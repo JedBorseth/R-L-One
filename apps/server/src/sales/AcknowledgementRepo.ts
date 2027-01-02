@@ -5,46 +5,52 @@ import {
   AckSnapshot,
   acknowledgementChanges,
   IsoDate,
-  type ListOrderAcknowledgementsInput,
   MAX_ACKNOWLEDGEMENT_BATCH,
   OrderAcknowledgement,
   PrintedAddress,
   SalesOrderCharge,
+  type SalesOrderRpcs,
   SalesOrderStatus,
 } from "@rl-one/domain";
-import { quotingSettings } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
+import { overUnderPct } from "../despatch/shipping.ts";
 import { actorId } from "../shared/Actor.ts";
 import { atOnce } from "../shared/atOnce.ts";
 import { CONTACT_NAME } from "../shared/contactName.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { given } from "../shared/sqlParts.ts";
 import { ACK_CHANGED } from "./ackChanged.ts";
 import { ORDER_QUOTES } from "./orderQuotes.ts";
 
-/** An address row as a `PrintedAddress` JSON object (null when the join found no row). */
+/** The address of row `alias` as a `PrintedAddress` (null when the join found no row). */
 const addressJson = (alias: string, key: string, name: string) => `
-  CASE WHEN ${alias}.${key} IS NULL THEN NULL ELSE json_build_object(
+  CASE WHEN ${alias}.${key} IS NOT NULL THEN json_build_object(
     'name', ${name}, 'lines', ${alias}.address_lines, 'city', ${alias}.city,
     'region', ${alias}.region, 'postcode', ${alias}.postcode, 'country', ${alias}.country,
     'phone', ${alias}.phone) END`;
+/** Delivery address `da` of a `customer`, whose name stands in for its own. */
+const shipToJson = (da: string, customer: string) =>
+  addressJson(da, "id", `coalesce(nullif(${da}.name, ''), ${customer}.name)`);
 
 const Header = Schema.Struct({
   orderNo: Schema.Int,
   orderDate: IsoDate,
   status: SalesOrderStatus,
-  customerCode: Schema.String,
+  customerCode: OrderAcknowledgement.fields.customerCode,
   customerName: Schema.String,
   invoiceAddress: PrintedAddress,
   deliveryAddress: Schema.NullOr(PrintedAddress),
   customerPo: Schema.String,
   orderedBy: Schema.String,
   paymentTerms: Schema.String,
-  currencyCode: Schema.String,
+  currencyCode: OrderAcknowledgement.fields.currencyCode,
   specialInstructions: Schema.String,
   ackSentAt: Schema.NullOr(Schema.Date),
   ackSentBy: Schema.NullOr(Schema.String),
@@ -63,36 +69,29 @@ const readLines = rowsAs(AcknowledgementLine);
 const readDocuments = rowsAs(AcknowledgementSpecDocument);
 const readCharges = rowsAs(SalesOrderCharge);
 const readQuoteNos = rowsOf({ reference: Schema.String });
-const readSettings = rowsOf({ value: Schema.Unknown });
 const readIds = rowsOf({ id: Schema.Int });
 
+const SAID_OF_LINE = [
+  "lineNo",
+  "partNo",
+  "description",
+  "quantity",
+  "price",
+  "priceUnitText",
+  "dueOn",
+  "customerPo",
+] as const;
 /** The part of an acknowledgement a later one is compared with. */
 const snapshotOf = (
-  ack: Pick<
-    OrderAcknowledgement,
-    | "customerPo"
-    | "deliveryAddress"
-    | "invoiceAddress"
-    | "specialInstructions"
-    | "lines"
-    | "charges"
-  >,
+  ack: Omit<AckSnapshot, "shipTo" | "charges"> &
+    Pick<OrderAcknowledgement, "deliveryAddress" | "invoiceAddress" | "charges">,
 ): AckSnapshot => {
   const to = ack.deliveryAddress ?? ack.invoiceAddress;
   return {
     customerPo: ack.customerPo,
     shipTo: [to.name, ...to.lines, to.city].filter((s) => s.trim() !== "").join(", "),
     specialInstructions: ack.specialInstructions,
-    lines: ack.lines.map((l) => ({
-      lineNo: l.lineNo,
-      partNo: l.partNo,
-      description: l.description,
-      quantity: l.quantity,
-      price: l.price,
-      priceUnitText: l.priceUnitText,
-      dueOn: l.dueOn,
-      customerPo: l.customerPo,
-    })),
+    lines: ack.lines.map((l) => Struct.pick(l, SAID_OF_LINE)),
     charges: ack.charges.map((c) => ({ description: c.description, value: c.value ?? 0 })),
   };
 };
@@ -115,8 +114,7 @@ export class AcknowledgementRepo extends Context.Service<AcknowledgementRepo>()(
           SELECT so.order_no AS "orderNo", so.order_date::text AS "orderDate", so.status,
                  c.code AS "customerCode", c.name AS "customerName",
                  ${sql.literal(addressJson("c", "code", "c.name"))} AS "invoiceAddress",
-                 ${sql.literal(addressJson("da", "id", "coalesce(nullif(da.name, ''), c.name)"))}
-                   AS "deliveryAddress",
+                 ${sql.literal(shipToJson("da", "c"))} AS "deliveryAddress",
                  so.customer_po AS "customerPo",
                  coalesce(${sql.literal(CONTACT_NAME("ct"))}, '') AS "orderedBy",
                  c.payment_terms AS "paymentTerms",
@@ -157,7 +155,7 @@ export class AcknowledgementRepo extends Context.Service<AcknowledgementRepo>()(
                  l.order_type AS "orderType",
                  l.due_on::text AS "dueOn", l.delivery_ref AS "deliveryRef",
                  CASE WHEN l.own_ship_to THEN coalesce(
-                   ${sql.literal(addressJson("lda", "id", "coalesce(nullif(lda.name, ''), lc.name)"))},
+                   ${sql.literal(shipToJson("lda", "lc"))},
                    ${sql.literal(addressJson("lc", "code", "lc.name"))}) END AS "shipTo",
                  coalesce((SELECT json_agg(json_build_object(
                              'seq', co.seq, 'dueOn', co.due_on::text,
@@ -209,21 +207,16 @@ export class AcknowledgementRepo extends Context.Service<AcknowledgementRepo>()(
           ORDER BY q.quote_no
         `.pipe(readQuoteNos);
 
-        const settingsQuery = sql`
-          SELECT value FROM quoting_settings WHERE id = 1
-        `.pipe(readSettings);
-
         // Independent reads: side by side rather than six round trips one after another.
-        const [[header], lines, documents, charges, quotes, [settingsRow]] = yield* atOnce([
+        const [[header], lines, documents, charges, quotes, overUnder] = yield* atOnce([
           headerQuery,
           linesQuery,
           documentsQuery,
           chargesQuery,
           quotesQuery,
-          settingsQuery,
+          overUnderPct(sql),
         ]);
         if (!header) return yield* notFound("SalesOrder", orderNo);
-        const overUnderPct = quotingSettings(settingsRow?.value ?? {}).overUnderPct;
 
         const cancelled = header.status === "cancelled";
         const shipBy = cancelled ? null : (lines.map((l) => l.dueOn).sort()[0] ?? null);
@@ -246,65 +239,58 @@ export class AcknowledgementRepo extends Context.Service<AcknowledgementRepo>()(
         return new OrderAcknowledgement({
           ...ofOrder,
           ...revised,
-          customerCode: header.customerCode as OrderAcknowledgement["customerCode"],
-          currencyCode: header.currencyCode as OrderAcknowledgement["currencyCode"],
           quoteNos: quotes.map((q) => q.reference),
           shipBy,
           lines,
           documents,
           charges,
           total: cancelled ? 0 : owed,
-          overUnderPct,
+          overUnderPct: overUnder,
         });
       });
 
-      const markSent = Effect.fn("AcknowledgementRepo.markSent")(
-        function* (orderNo: number) {
-          const by = yield* actorId;
-          yield* sql`SELECT order_no FROM sales_orders WHERE order_no = ${orderNo} FOR UPDATE`;
-          // What it says as it goes out, with its revision: the next one tells what changed.
-          const going = yield* get(orderNo);
-          const snapshot = {
-            ...snapshotOf(going),
-            revision: going.revision,
-            changes: going.changes,
-          };
-          yield* sql`
+      const markSent = Effect.fn("AcknowledgementRepo.markSent")(function* (orderNo: number) {
+        yield* sql`SELECT 1 FROM sales_orders WHERE order_no = ${orderNo} FOR UPDATE`;
+        // What it says as it goes out, with its revision: the next one tells what changed.
+        const going = yield* get(orderNo);
+        const { revision, changes } = going;
+        const snapshot = { ...snapshotOf(going), revision, changes };
+        yield* sql`
             UPDATE sales_orders
-            SET ack_sent_at = now(), ack_sent_by = ${by},
+            SET ack_sent_at = now(), ack_sent_by = ${yield* actorId},
                 ack_sent_digest = order_ack_digest(order_no),
                 ack_sent_snapshot = ${JSON.stringify(snapshot)}::jsonb
             WHERE order_no = ${orderNo}
           `;
-          return yield* get(orderNo);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+        return yield* get(orderNo);
+      }, atomic(sql));
 
       /** A batch run over a range of orders (`PCKp033`), lowest number first. */
-      const list = Effect.fn("AcknowledgementRepo.list")(function* (
-        input: ListOrderAcknowledgementsInput,
-      ) {
-        // A run over a range leaves cancelled orders out; one picked by its number is wanted.
-        const where = [
-          input.orderNos === undefined
-            ? sql`so.status <> 'cancelled'`
-            : sql.in("so.order_no", input.orderNos),
-        ];
-        if (input.fromOrderNo !== undefined) where.push(sql`so.order_no >= ${input.fromOrderNo}`);
-        if (input.toOrderNo !== undefined) where.push(sql`so.order_no <= ${input.toOrderNo}`);
-        if (input.fromDate !== undefined) {
-          where.push(sql`so.order_date >= ${input.fromDate}::date`);
-        }
-        if (input.toDate !== undefined) where.push(sql`so.order_date <= ${input.toDate}::date`);
-        if (where.length === 1 && input.orderNos === undefined) {
+      const list = Effect.fn("AcknowledgementRepo.list")(function* ({
+        orderNos,
+        fromOrderNo,
+        toOrderNo,
+        fromDate,
+        toDate,
+        awaitingOnly,
+      }: Payloads<typeof SalesOrderRpcs>["listOrderAcknowledgements"]) {
+        const range = given(
+          fromOrderNo !== undefined && sql`so.order_no >= ${fromOrderNo}`,
+          toOrderNo !== undefined && sql`so.order_no <= ${toOrderNo}`,
+          fromDate !== undefined && sql`so.order_date >= ${fromDate}::date`,
+          toDate !== undefined && sql`so.order_date <= ${toDate}::date`,
+        );
+        if (range.length === 0 && orderNos === undefined) {
           return yield* invalid("Give a range of order numbers or order dates");
         }
-        if (input.awaitingOnly) {
-          where.push(sql`so.status = 'open'`);
-          where.push(sql`${sql.literal(`(so.ack_sent_at IS NULL OR ${ACK_CHANGED("so")})`)}`);
-        }
+        const where = given(
+          // A run over a range leaves cancelled orders out; one picked by its number is wanted.
+          orderNos === undefined ? sql`so.status <> 'cancelled'` : sql.in("so.order_no", orderNos),
+          ...range,
+          awaitingOnly &&
+            sql`so.status = 'open'
+                AND (so.ack_sent_at IS NULL OR ${sql.literal(ACK_CHANGED("so"))})`,
+        );
         const rows = yield* sql`
           SELECT so.order_no AS id FROM sales_orders so
           WHERE ${sql.and(where)}
@@ -323,14 +309,12 @@ export class AcknowledgementRepo extends Context.Service<AcknowledgementRepo>()(
       });
 
       /** Marks each order's acknowledgement sent, in one transaction. */
-      const markAllSent = Effect.fn("AcknowledgementRepo.markAllSent")(
-        function* (orderNos: ReadonlyArray<number>) {
-          const unique = [...new Set(orderNos)].sort((a, b) => a - b);
-          return yield* Effect.forEach(unique, (orderNo) => markSent(orderNo));
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+      const markAllSent = Effect.fn("AcknowledgementRepo.markAllSent")(function* (
+        orderNos: ReadonlyArray<number>,
+      ) {
+        const unique = [...new Set(orderNos)].sort((a, b) => a - b);
+        return yield* Effect.forEach(unique, (orderNo) => markSent(orderNo));
+      }, atomic(sql));
 
       return { get, markSent, list, markAllSent };
     }),
