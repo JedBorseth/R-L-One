@@ -36,7 +36,7 @@ test("prints a label for each pallet a job made", async ({ page, rpc }) => {
     "PALLET1of2",
     "465 × 318 × 267 mm",
   );
-  prints(labels.pages[1] ?? "", "QUANTITYONPALLET150");
+  prints(labels.pages[1], "QUANTITYONPALLET150");
 
   // Leave the second pallet out and print two copies of the first.
   await page.getByRole("checkbox", { name: new RegExp(`Pallet ${second}`) }).click();

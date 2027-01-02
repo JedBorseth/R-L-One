@@ -17,8 +17,8 @@ import { choose, openDialog, pickAction, press, rowWith, says, shows } from "./s
 const kitComponents = (page: Page) => page.locator("section").filter({ hasText: "Kit components" });
 
 /**
- * A ZZ customer with a box and a pad spec, costed at 1.20 each, and a pending kit spec whose route is one
- * hand-assembly step on a made-up work centre (a crew of 4, 200 kits an hour). The box is
+ * A ZZ customer with a box and a pad spec, costed at 1.20 each, and a pending kit spec whose route
+ * is one hand-assembly step on a made-up work centre (a crew of 4, 200 kits an hour). The box is
  * made from a stock sheet; the pad needs no board.
  */
 async function newKit(rpc: Rpc) {

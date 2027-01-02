@@ -187,8 +187,8 @@ test("prints several job sheets in one run", async ({ page, rpc }) => {
   // One docket a page, in the order picked.
   const pdf = await downloadPdf(page);
   expect(pdf.pages).toHaveLength(2);
-  prints(pdf.pages[0] ?? "", `Jobno.${first.woNo}`);
-  prints(pdf.pages[1] ?? "", `Jobno.${second.woNo}`);
+  prints(pdf.pages[0], `Jobno.${first.woNo}`);
+  prints(pdf.pages[1], `Jobno.${second.woNo}`);
   await press(page, "Print", { exact: true });
   await expect(page.getByText("2 job sheets marked printed")).toBeVisible();
 });
@@ -202,8 +202,8 @@ test("several job sheets print grouped by docket type, or one type on its own", 
   await page.goto(`/production/print?wos=${pad.woNo},${box.woNo}`);
   // Boxes first, whatever order they were picked in.
   const all = await downloadPdf(page);
-  prints(all.pages[0] ?? "", `Jobno.${box.woNo}`);
-  prints(all.pages[1] ?? "", `Jobno.${pad.woNo}`);
+  prints(all.pages[0], `Jobno.${box.woNo}`);
+  prints(all.pages[1], `Jobno.${pad.woNo}`);
 
   await choose(page, "Dockets to print", "Pad / die cut dockets (1)");
   await expect(page.getByRole("heading", { name: "Pad / die cut dockets" })).toBeVisible();

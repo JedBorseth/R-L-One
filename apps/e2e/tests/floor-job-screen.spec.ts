@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { jobForToday } from "./jobs.ts";
+import { jobForToday, jobToBook, planToday } from "./jobs.ts";
 import { downloadPdf, prints, squashed } from "./pdf-text.ts";
 import { createTestMachine, jobSheet, printCount, stubPrint } from "./print-helpers.ts";
 import { closeWith, stockSheet } from "./records.ts";
@@ -24,7 +24,7 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
   const suffix = testCode("", 8).slice(-5);
   const dieRef = `ZZD${suffix}`;
   const flag = testCode("F", 10);
-  const { code, specNo, woNo, machineCode } = await jobForToday(rpc, {
+  const { code, specNo, woNo, machineCode, operationId } = await jobToBook(rpc, {
     dieCut: true,
     dieRef,
     printed: true,
@@ -34,6 +34,7 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
   });
   const next = await createTestMachine(rpc, { description: "ZZ test folder" });
   await rpc.addJobOperation({ woNo, seq: 20, machineCode: next });
+  await planToday(rpc, operationId);
   await rpc.createTooling({ kind: "die", number: dieRef, location: "ZZ rack 7" });
   // The plate is on the register (so its ink shows), with nowhere recorded to keep it.
   await rpc.createTooling({ kind: "plate", number: `ZZP${suffix}`, colours: ["Black"] });
@@ -119,8 +120,9 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   await stubPrint(page);
   const first = await jobForToday(rpc);
   const { machineCode } = first;
-  const second = await jobForToday(rpc);
+  const second = await jobToBook(rpc);
   await rpc.updateJobOperation({ operationId: second.operationId, machineCode });
+  await planToday(rpc, second.operationId);
 
   await page.goto(`/floor?machine=${machineCode}`);
   const list = toRun(page);
