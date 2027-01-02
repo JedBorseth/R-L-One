@@ -325,7 +325,7 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
   const save = useSave(
     savePriceIncreaseMutation,
     [priceIncreasesKey, `priceIncrease:${increase.id}`],
-    toastRefusal("Couldn't save the draft"),
+    toastRefusal,
   );
   const canChange = useAccess().canCall("savePriceIncrease");
 

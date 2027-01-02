@@ -31,11 +31,7 @@ export function WaitingPrices({
   readonly onOpen: (prices: ScheduledPriceBook) => void;
 }) {
   const result = useAtomValue(scheduledPriceBooksAtom);
-  const cancel = useSave(
-    cancelScheduledPriceBookAtom,
-    priceBookKeys(code),
-    toastRefusal("Couldn't remove them"),
-  );
+  const cancel = useSave(cancelScheduledPriceBookAtom, priceBookKeys(code), toastRefusal);
   const [removing, setRemoving] = useState<ScheduledPriceBook | null>(null);
   if (AsyncResult.isFailure(result)) {
     return (

@@ -71,7 +71,7 @@ export function RatesCard({
   const { run: save, busy: saving } = useSave(
     setQuotingRatesMutation,
     [quotingSetupKey],
-    toastRefusal("Couldn't save the rates"),
+    toastRefusal,
   );
   const Editor = RATES_EDITORS[ratesKey];
   const draftJson = useMemo(() => JSON.stringify(draft), [draft]);

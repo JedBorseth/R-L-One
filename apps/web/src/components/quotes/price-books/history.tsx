@@ -27,11 +27,7 @@ export function HistoryPanel({
   readonly readOnly: boolean;
 }) {
   const result = useAtomValue(priceBookHistoryAtom(book.code));
-  const restore = useSave(
-    restorePriceBookAtom,
-    priceBookKeys(book.code),
-    toastRefusal("The version could not be restored. Try again."),
-  );
+  const restore = useSave(restorePriceBookAtom, priceBookKeys(book.code), toastRefusal);
   const [pick, setPick] = useState<PriceBookVersion | null>(null);
   const columns: ReadonlyArray<Column<PriceBookVersion>> = [
     { header: "Version", cell: (v) => `#${v.id}`, sort: (v) => v.id, priority: 3 },

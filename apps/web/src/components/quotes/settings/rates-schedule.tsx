@@ -22,11 +22,7 @@ export function WaitingRates({
   readonly onOpen: (rates: ScheduledQuotingRates) => void;
   readonly onRemoved: (id: number) => void;
 }) {
-  const cancel = useSave(
-    cancelScheduledQuotingRatesMutation,
-    [quotingSetupKey],
-    toastRefusal("Couldn't remove them"),
-  );
+  const cancel = useSave(cancelScheduledQuotingRatesMutation, [quotingSetupKey], toastRefusal);
   const [removing, setRemoving] = useState<number | null>(null);
   if (waiting.length === 0) return null;
   const remove = async (rates: ScheduledQuotingRates) => {

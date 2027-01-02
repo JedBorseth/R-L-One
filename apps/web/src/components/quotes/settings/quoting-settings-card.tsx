@@ -101,12 +101,12 @@ export function QuotingSettingsCard({
   const { run: save, busy: saving } = useSave(
     updateQuotingSettingsMutation,
     [quotingSetupKey, quotesKey],
-    toastRefusal("Couldn't save the settings"),
+    toastRefusal,
   );
   const { run: refreshFx, busy: checking } = useSave(
     refreshFxRateMutation,
     [quotingSetupKey, quotesKey],
-    toastRefusal("Couldn't reach the Bank of Canada"),
+    toastRefusal,
   );
   const dirty = JSON.stringify(draft) !== JSON.stringify(value);
   useHoldLiveUpdates(dirty);
