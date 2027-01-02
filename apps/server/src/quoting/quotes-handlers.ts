@@ -1,11 +1,4 @@
-import {
-  CurrentUser,
-  ExchangeRates,
-  Forbidden,
-  type Quote,
-  QuoteConversionPreview,
-  QuoteEmailed,
-} from "@rl-one/domain";
+import { CurrentUser, ExchangeRates, QuoteConversionPreview, QuoteEmailed } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -17,7 +10,9 @@ import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { SalesOrderLive } from "../sales/handlers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { askAboutOrder, askAboutQuote } from "../shared/AskFirst.ts";
+import { shownBy } from "../shared/Contacts.ts";
 import { offsetPage } from "../shared/Paging.ts";
+import { needs } from "../shared/refusals.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { BankOfCanada } from "./BankOfCanada.ts";
@@ -32,6 +27,7 @@ import { QuoteRepo } from "./QuoteRepo.ts";
 import { QuoteSets } from "./QuoteSets.ts";
 import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
 import {
+  eachShownBy,
   redactConvertResult,
   redactQuote,
   redactQuoteEmailed,
@@ -89,59 +85,10 @@ export const quotesHandlers = Effect.gen(function* () {
   const converter = yield* ConvertQuote;
   const missingSteps = yield* MissingSteps;
   const sets = yield* QuoteSets;
-  /** Blanks the prices, costs and workings the caller may not see. */
-  const visible = <E, R>(quote: Effect.Effect<Quote, E, R>) =>
-    Effect.gen(function* () {
-      const q = yield* quote;
-      return redactQuote(yield* CurrentUser, q);
-    });
-  const handlers: Pick<
-    QuoteHandlerFns,
-    | "getQuotingSetup"
-    | "updateQuotingSettings"
-    | "latestFxRate"
-    | "getExchangeRates"
-    | "refreshFxRate"
-    | "countItemPalletCharges"
-    | "applyItemPalletCharge"
-    | "setQuotingRates"
-    | "listQuotes"
-    | "pageQuotes"
-    | "listQuoteFilterOptions"
-    | "searchQuotesBySize"
-    | "pageQuotesBySize"
-    | "summarizeQuotes"
-    | "listMyQuoteFollowUps"
-    | "getQuote"
-    | "rateQuote"
-    | "createQuote"
-    | "saveQuote"
-    | "previewQuoteTypeChange"
-    | "changeQuoteType"
-    | "duplicateQuote"
-    | "deleteQuote"
-    | "sendQuote"
-    | "emailQuote"
-    | "requoteQuote"
-    | "setQuoteStatus"
-    | "submitQuote"
-    | "withdrawQuote"
-    | "decideQuote"
-    | "takeBackQuoteApproval"
-    | "markQuoteAiReviewed"
-    | "saveQuoteSet"
-    | "deleteQuoteSet"
-    | "previewQuoteConversion"
-    | "getKitPartCosts"
-    | "getMissingRouteSteps"
-    | "addMissingRouteSteps"
-    | "convertQuote"
-  > = {
-    getQuotingSetup: () =>
-      Effect.gen(function* () {
-        const s = yield* setup.get();
-        return redactQuotingSetup(yield* CurrentUser, s);
-      }),
+  const visible = shownBy(redactQuote);
+  const shownSetup = shownBy(redactQuotingSetup);
+  return {
+    getQuotingSetup: () => shownSetup(setup.get()),
     updateQuotingSettings: ({ settings }) =>
       Effect.gen(function* () {
         const user = yield* CurrentUser;
@@ -164,30 +111,13 @@ export const quotesHandlers = Effect.gen(function* () {
         });
       }),
     refreshFxRate: () =>
-      Effect.gen(function* () {
-        yield* fx.refresh(yield* actorId);
-        const s = yield* setup.get();
-        return redactQuotingSetup(yield* CurrentUser, s);
-      }),
+      actorId.pipe(Effect.flatMap(fx.refresh), Effect.andThen(shownSetup(setup.get()))),
     countItemPalletCharges: () => itemPallets.counts(),
     applyItemPalletCharge: ({ scope, price }) =>
-      Effect.gen(function* () {
-        if (!(yield* CurrentUser).can("prices.edit")) {
-          return yield* new Forbidden({ permission: "prices.edit" });
-        }
-        return yield* itemPallets.apply(scope, price);
-      }),
+      Effect.andThen(needs("prices.edit"), itemPallets.apply(scope, price)),
     setQuotingRates: ({ ratesKey, value, seen, ...when }) =>
-      Effect.gen(function* () {
-        const s = yield* setup.setRates(ratesKey, value, seen, when);
-        return redactQuotingSetup(yield* CurrentUser, s);
-      }),
-    listQuotes: (filter) =>
-      Effect.gen(function* () {
-        const rows = yield* quotes.list(filter);
-        const user = yield* CurrentUser;
-        return rows.map((q) => redactQuoteSummary(user, q));
-      }),
+      shownSetup(setup.setRates(ratesKey, value, seen, when)),
+    listQuotes: (filter) => eachShownBy(redactQuoteSummary)(quotes.list(filter)),
     pageQuotes: (input) =>
       Effect.gen(function* () {
         const user = yield* CurrentUser;
@@ -198,11 +128,7 @@ export const quotesHandlers = Effect.gen(function* () {
     // No price, cost or contact on a size match: nothing to hide.
     searchQuotesBySize: (query) => quotes.searchBySize(query),
     pageQuotesBySize: (query) => offsetPage(quotes.searchBySize, query),
-    summarizeQuotes: (filter) =>
-      Effect.gen(function* () {
-        const summary = yield* quotes.summarize(filter);
-        return redactQuoteListSummary(yield* CurrentUser, summary);
-      }),
+    summarizeQuotes: (filter) => shownBy(redactQuoteListSummary)(quotes.summarize(filter)),
     listMyQuoteFollowUps: () => quotes.followUps(),
     getQuote: ({ quoteNo }) => visible(quotes.get(quoteNo)),
     rateQuote: (input) => visible(quotes.rate(input)),
@@ -216,19 +142,13 @@ export const quotesHandlers = Effect.gen(function* () {
       Effect.gen(function* () {
         const user = yield* CurrentUser;
         const { priceOverrides: _, usdSell: __, ...rest } = input;
-        return yield* visible(
-          askAboutQuote(
-            quotes.get(input.quoteNo),
-            quotes.save(user.can("prices.view") ? input : rest),
-          ),
-        );
+        return yield* askAboutQuote(
+          quotes.get(input.quoteNo),
+          quotes.save(user.can("prices.view") ? input : rest),
+        ).pipe(visible);
       }),
     previewQuoteTypeChange: ({ quoteNos, to }) =>
-      Effect.gen(function* () {
-        const user = yield* CurrentUser;
-        const changes = yield* quotes.previewTypeChange(quoteNos, to);
-        return changes.map((change) => redactQuoteTypeChange(user, change));
-      }),
+      eachShownBy(redactQuoteTypeChange)(quotes.previewTypeChange(quoteNos, to)),
     changeQuoteType: (input) => visible(quotes.changeType(input)),
     duplicateQuote: (input) => visible(quotes.duplicate(input)),
     deleteQuote: ({ quoteNo }) => quotes.remove(quoteNo),
@@ -248,40 +168,26 @@ export const quotesHandlers = Effect.gen(function* () {
     decideQuote: (input) => visible(quotes.decide(input)),
     takeBackQuoteApproval: (input) => visible(quotes.takeBackApproval(input)),
     markQuoteAiReviewed: (input) => visible(quotes.markAiReviewed(input)),
-    saveQuoteSet: (input) =>
-      Effect.gen(function* () {
-        const set = yield* sets.save(input);
-        return redactQuoteSet(yield* CurrentUser, set);
-      }),
+    saveQuoteSet: (input) => shownBy(redactQuoteSet)(sets.save(input)),
     deleteQuoteSet: ({ id }) => sets.remove(id),
-    /** Raising the sales order as well is an order entry, so it also needs `orders.edit`. */
     previewQuoteConversion: ({ quoteNo, otherPrice }) =>
-      Effect.gen(function* () {
-        const user = yield* CurrentUser;
-        const preview = yield* converter.preview(quoteNo, otherPrice);
-        return user.can("prices.view")
-          ? preview
-          : new QuoteConversionPreview({ ...preview, freight: [] });
-      }),
+      shownBy((user, preview: QuoteConversionPreview) =>
+        user.can("prices.view") ? preview : new QuoteConversionPreview({ ...preview, freight: [] }),
+      )(converter.preview(quoteNo, otherPrice)),
     getKitPartCosts: ({ itemNos, partIds, quoteNos = [] }) =>
       kitPartCosts(itemNos, partIds, quoteNos).pipe(
         Effect.provideService(SqlClient.SqlClient, sql),
       ),
     getMissingRouteSteps: missingSteps.get,
     addMissingRouteSteps: missingSteps.add,
+    /** Raising the sales order as well is an order entry, so it also needs `orders.edit`. */
     convertQuote: (input) =>
-      Effect.gen(function* () {
-        const user = yield* CurrentUser;
-        if (input.order !== undefined && !user.can("orders.edit")) {
-          return yield* new Forbidden({ permission: "orders.edit" });
-        }
-        const result = yield* askAboutOrder(sql)(
-          input.order?.addToOrderNo ?? null,
-          converter.convert(input),
-          ({ salesOrderNo }) => (salesOrderNo === null ? [] : [salesOrderNo]),
-        );
-        return redactConvertResult(user, result);
-      }),
-  };
-  return handlers;
+      askAboutOrder(sql)(
+        input.order?.addToOrderNo ?? null,
+        converter.convert(input),
+        ({ salesOrderNo }) => (salesOrderNo === null ? [] : [salesOrderNo]),
+      ).pipe(shownBy(redactConvertResult), (converting) =>
+        input.order === undefined ? converting : Effect.andThen(needs("orders.edit"), converting),
+      ),
+  } satisfies Partial<QuoteHandlerFns>;
 });

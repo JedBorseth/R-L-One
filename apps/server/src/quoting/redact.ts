@@ -21,9 +21,10 @@ import {
   StockSheet,
   seesQuoteWorkings,
 } from "@rl-one/domain";
-import { DEFAULT_SETTINGS, quoteFreight, storedOtherPrice } from "@rl-one/domain/quoting";
+import { DEFAULT_SETTINGS, isRecord, quoteFreight, storedOtherPrice } from "@rl-one/domain/quoting";
 import { redactAiConversion } from "../shared/AiConversions.ts";
-import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
+import { seesContacts, shownBy, withoutContacts } from "../shared/Contacts.ts";
+import { onlyGiven } from "../shared/sqlParts.ts";
 import { redactPriceHistory } from "../specs/priceHistory.ts";
 
 /**
@@ -44,22 +45,24 @@ const sightOf = (user: StaffUser): Sight => {
   return { prices, costs, margins: prices && user.can("margins.view") };
 };
 
+const seesWorkings = (user: StaffUser) => seesQuoteWorkings((p) => user.can(p));
+
+/** `shownBy` for a list. */
+export const eachShownBy = <A>(blank: (user: StaffUser, answer: A) => A) =>
+  shownBy((user, answers: ReadonlyArray<A>) => answers.map((answer) => blank(user, answer)));
+
 const redactBreak = (b: QuoteBreak, sight: Sight): QuoteBreak =>
   new QuoteBreak({
     ...b,
-    unitCost: sight.costs ? b.unitCost : null,
-    calcUnitPrice: sight.prices ? b.calcUnitPrice : null,
-    unitPrice: sight.prices ? b.unitPrice : null,
-    total: sight.prices ? b.total : null,
-    marginPct: sight.margins ? b.marginPct : null,
-    deliveredUnitPrice: sight.prices ? b.deliveredUnitPrice : null,
+    ...(sight.costs ? {} : { unitCost: null }),
+    ...(sight.prices
+      ? {}
+      : { calcUnitPrice: null, unitPrice: null, total: null, deliveredUnitPrice: null }),
+    ...(sight.margins ? {} : { marginPct: null }),
   });
 
 /** Starts the part of a `type_changed` event's note that names what did not carry across. */
 export const TYPE_CHANGE_LOST = ". Not carried across: ";
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * The stored CalcResult as `sight` allows: whole with costs; with prices, its one-time charges,
@@ -67,21 +70,24 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
  */
 const redactResults = (results: unknown, sight: Sight): unknown => {
   if (sight.costs && sight.prices) return results;
-  if (sight.prices && isRecord(results)) {
-    const otherPrice = storedOtherPrice(results);
-    const freight = quoteFreight(results);
-    return {
-      oneTime: results.oneTime ?? [],
-      ...(results.pallet === undefined ? {} : { pallet: results.pallet }),
-      ...(otherPrice === null ? {} : { otherPrice }),
-      ...(freight.length === 0 ? {} : { freight }),
-      ...(results.piecesPerPallet === undefined
-        ? {}
-        : { piecesPerPallet: results.piecesPerPallet }),
-    };
-  }
-  return null;
+  if (!sight.prices || !isRecord(results)) return null;
+  const { oneTime, pallet, piecesPerPallet } = results;
+  const freight = quoteFreight(results);
+  return onlyGiven({
+    oneTime: oneTime ?? [],
+    pallet,
+    otherPrice: storedOtherPrice(results) ?? undefined,
+    freight: freight.length === 0 ? undefined : freight,
+    piecesPerPallet,
+  });
 };
+
+/** What a quote shows of its prices, in a list and on its own. */
+const redactTotals = (q: Quote | QuoteSummary, sight: Sight) => ({
+  breaks: q.breaks.map((b) => redactBreak(b, sight)),
+  topTotal: sight.prices ? q.topTotal : null,
+  minMarginPct: sight.margins ? q.minMarginPct : null,
+});
 
 /**
  * A quote list row: break prices and the top total need `prices.view`, costs `costs.view` and
@@ -90,12 +96,7 @@ const redactResults = (results: unknown, sight: Sight): unknown => {
 export const redactQuoteSummary = (user: StaffUser, q: QuoteSummary): QuoteSummary => {
   const sight = sightOf(user);
   if (sight.margins && sight.costs) return q;
-  return new QuoteSummary({
-    ...q,
-    breaks: q.breaks.map((b) => redactBreak(b, sight)),
-    topTotal: sight.prices ? q.topTotal : null,
-    minMarginPct: sight.margins ? q.minMarginPct : null,
-  });
+  return new QuoteSummary({ ...q, ...redactTotals(q, sight) });
 };
 
 /**
@@ -152,20 +153,14 @@ export const redactQuoteSet = (user: StaffUser, set: QuoteSet): QuoteSet =>
       });
 
 /**
- * A quote as `user` may see it: the break fields as in a summary, the inputs and results
- * only to staff who see the workings (`seesQuoteWorkings`), the results trimmed to their
- * one-time charges and pallet without `costs.view`, and manual prices and the prices each send and
- * version went out at only with `prices.view`. Who each send went to (customer emails)
- * needs `contacts.view`, as do phone numbers and emails in its notes, and the customer's
- * copy's ship-to address and attention (and phone numbers and emails in its note and special
- * instructions). The price per pallet needs `prices.view`. `canApprove` also needs `quotes.approve`.
- * The quote's buying rate goes with the workings, as does what a change of type left behind; its
- * selling divisor with `prices.view`.
+ * A quote as `user` may see it: the inputs, buying rate and results only to staff who see the
+ * workings (`seesQuoteWorkings`), every price only with `prices.view`, and who it went to, its
+ * ship-to address and the phone numbers and emails in its notes only with `contacts.view`.
  */
 export const redactQuote = (user: StaffUser, q: Quote): Quote => {
   const sight = sightOf(user);
   const contacts = seesContacts(user);
-  const workings = seesQuoteWorkings((p) => user.can(p));
+  const workings = seesWorkings(user);
   const canApprove = q.canApprove && user.can("quotes.approve");
   const whole = sight.margins && sight.costs && contacts && workings;
   const canTakeBackApproval = q.canTakeBackApproval && user.can("quotes.approve");
@@ -174,46 +169,52 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
   }
   return new Quote({
     ...q,
-    breaks: q.breaks.map((b) => redactBreak(b, sight)),
-    topTotal: sight.prices ? q.topTotal : null,
-    minMarginPct: sight.margins ? q.minMarginPct : null,
-    inputs: workings ? q.inputs : null,
+    ...redactTotals(q, sight),
     results: workings ? redactResults(q.results, sight) : null,
-    priceOverrides: sight.prices ? q.priceOverrides : {},
-    fxUSDCAD: workings ? q.fxUSDCAD : null,
-    usdSell: sight.prices ? q.usdSell : null,
     aiConversion: redactAiConversion(q.aiConversion, sight.prices),
-    ...(sight.prices ? {} : redactPriceHistory(q.priceHistory, q.lastPriced)),
+    ...(workings
+      ? {}
+      : {
+          inputs: null,
+          fxUSDCAD: null,
+          // What a change of type left behind is read off the inputs, board and tooling costs too.
+          events: q.events.map((e) =>
+            e.action === "type_changed"
+              ? new QuoteEvent({ ...e, note: e.note.split(TYPE_CHANGE_LOST)[0] ?? "" })
+              : e,
+          ),
+        }),
+    ...(sight.prices
+      ? {}
+      : {
+          priceOverrides: {},
+          usdSell: null,
+          ...redactPriceHistory(q.priceHistory, q.lastPriced),
+          versions: q.versions.map((v) => new QuoteVersion({ ...v, prices: [] })),
+          priceApprovals: q.priceApprovals.map(
+            (a) => new QuotePriceApproval({ ...a, unitPrice: null, minUnitPrice: null }),
+          ),
+        }),
+    ...(contacts
+      ? {}
+      : {
+          customerNotes: withoutContacts(q.customerNotes),
+          internalNotes: withoutContacts(q.internalNotes),
+          notesDoc: q.notesDoc.map((b) => ({ ...b, text: withoutContacts(b.text) })),
+        }),
     sends: q.sends.map(
       (send) =>
         new QuoteSend({
           ...send,
-          recipients: contacts ? send.recipients : [],
-          note: contacts ? send.note : withoutContacts(send.note),
-          prices: sight.prices ? send.prices : [],
+          ...(contacts ? {} : { recipients: [], note: withoutContacts(send.note) }),
+          ...(sight.prices ? {} : { prices: [] }),
         }),
     ),
     emails: q.emails.map((e) => redactEmail(contacts, e)),
-    // What a change of type left behind is read off the inputs, board and tooling costs included.
-    events: workings
-      ? q.events
-      : q.events.map((e) =>
-          e.action === "type_changed"
-            ? new QuoteEvent({ ...e, note: e.note.split(TYPE_CHANGE_LOST)[0] ?? "" })
-            : e,
-        ),
     set: q.set === null ? null : redactQuoteSet(user, q.set),
-    versions: sight.prices
-      ? q.versions
-      : q.versions.map((v) => new QuoteVersion({ ...v, prices: [] })),
-    customerNotes: contacts ? q.customerNotes : withoutContacts(q.customerNotes),
-    internalNotes: contacts ? q.internalNotes : withoutContacts(q.internalNotes),
-    notesDoc: contacts
-      ? q.notesDoc
-      : q.notesDoc.map((b) => ({ ...b, text: withoutContacts(b.text) })),
     copy: new QuoteCopy({
       ...q.copy,
-      palletPrice: sight.prices ? q.copy.palletPrice : null,
+      ...(sight.prices ? {} : { palletPrice: null }),
       ...(contacts
         ? {}
         : {
@@ -225,11 +226,6 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
     }),
     canApprove,
     canTakeBackApproval,
-    priceApprovals: sight.prices
-      ? q.priceApprovals
-      : q.priceApprovals.map(
-          (a) => new QuotePriceApproval({ ...a, unitPrice: null, minUnitPrice: null }),
-        ),
   });
 };
 
@@ -259,9 +255,7 @@ export const redactConvertResult = (user: StaffUser, r: ConvertQuoteResult): Con
  * tables, to staff who see costs or the workings.
  */
 export const redactStockSheet = (user: StaffUser, s: StockSheet): StockSheet =>
-  user.can("costs.view") || seesQuoteWorkings((p) => user.can(p))
-    ? s
-    : new StockSheet({ ...s, unitCost: null });
+  user.can("costs.view") || seesWorkings(user) ? s : new StockSheet({ ...s, unitCost: null });
 
 /**
  * The quoting setup as `user` may see it. The rate tables, price books and costing settings
@@ -279,7 +273,7 @@ export const redactQuotingSetup = (user: StaffUser, setup: QuotingSetup): Quotin
         // A margin is one too, on prices they don't see.
         startingMargins: [],
       };
-  if (user.can("costs.view") || seesQuoteWorkings((p) => user.can(p))) {
+  if (user.can("costs.view") || seesWorkings(user)) {
     return new QuotingSetup({ ...setup, settings });
   }
   return new QuotingSetup({

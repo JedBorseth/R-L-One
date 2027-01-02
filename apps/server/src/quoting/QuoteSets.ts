@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { jsonRows } from "../shared/JsonRows.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
 import { SECOND_PRICE } from "./secondPrice.ts";
 
 /**
@@ -68,7 +68,7 @@ const PartRow = Schema.Struct({
 });
 const readParts = rowsAs(PartRow);
 const readSets = rowsOf({ id: Schema.Int, name: Schema.String, priceBy: Schema.String });
-const decodeSet = Schema.decodeUnknownEffect(QuoteSet);
+const readSet = rowAs(QuoteSet);
 
 /**
  * Multi-part quotes (domain QuoteSet.ts): one customer's quotes sold together as parts A, B, C.
@@ -82,15 +82,7 @@ export class QuoteSets extends Context.Service<QuoteSets>()("rl-one/quoting/Quot
       sql`
           SELECT s.id, s.name, s.price_by AS "priceBy", ${sql.literal(PARTS_JSON)} AS parts
           FROM quote_sets s WHERE s.id = ${id}
-        `.pipe(
-        Effect.flatMap(([row]) =>
-          decodeSet({
-            ...row,
-            parts: typeof row?.parts === "string" ? JSON.parse(row.parts) : row?.parts,
-          }),
-        ),
-        Effect.orDie,
-      );
+        `.pipe(readSet);
 
     /** The set and its parts, locked; refused once a part has gone to the customer. */
     const lockSet = Effect.fn("QuoteSets.lockSet")(function* (id: number) {
@@ -111,12 +103,10 @@ export class QuoteSets extends Context.Service<QuoteSets>()("rl-one/quoting/Quot
       const out = parts.find((p) => p.status !== "draft");
       return out === undefined
         ? Effect.void
-        : Effect.fail(
-            invalidState(
-              "Quote",
-              out.reference,
-              `Part ${partLetter(out.seq)} is ${out.status}, so the parts stay as the customer has them; requote them to change how they go together`,
-            ),
+        : invalidState(
+            "Quote",
+            out.reference,
+            `Part ${partLetter(out.seq)} is ${out.status}, so the parts stay as the customer has them; requote them to change how they go together`,
           );
     };
 
@@ -132,18 +122,15 @@ export class QuoteSets extends Context.Service<QuoteSets>()("rl-one/quoting/Quot
             FROM quotes q WHERE q.quote_no IN ${sql.in(input.parts.map((p) => p.quoteNo))}
             ORDER BY q.id FOR UPDATE OF q
           `.pipe(readQuotes);
-      const parts: Array<{
-        quote: typeof QuoteRow.Type;
-        perSet: number;
-        includedIn: number | null;
-      }> = [];
+      const parts: Array<(typeof input.parts)[number] & { readonly quote: typeof QuoteRow.Type }> =
+        [];
       for (const part of input.parts) {
         const quote = quotes.find((q) => q.quoteNo === part.quoteNo);
         if (!quote) return yield* notFound("Quote", part.quoteNo);
         if (quote.setId !== null && quote.setId !== input.id) {
           return yield* invalid(`Quote ${quote.reference} is a part of another multi-part quote`);
         }
-        parts.push({ quote, perSet: part.perSet, includedIn: part.includedIn });
+        parts.push({ ...part, quote });
       }
       const [first] = parts;
       const other = parts.find((p) => p.quote.customerCode !== first!.quote.customerCode);
@@ -177,18 +164,16 @@ export class QuoteSets extends Context.Service<QuoteSets>()("rl-one/quoting/Quot
         }
       }
       const values = { name: input.name.trim(), price_by: input.priceBy };
-      const [row] = yield* (
-        input.id === undefined
-          ? sql`INSERT INTO quote_sets ${sql.insert({ ...values, created_by: user.id })} RETURNING id`
-          : sql`UPDATE quote_sets SET ${sql.update(values)}, updated_at = now()
-                    WHERE id = ${input.id} RETURNING id`
-      ).pipe(Effect.orDie);
+      const [row] = yield* input.id === undefined
+        ? sql`INSERT INTO quote_sets ${sql.insert({ ...values, created_by: user.id })} RETURNING id`
+        : sql`UPDATE quote_sets SET ${sql.update(values)}, updated_at = now()
+                    WHERE id = ${input.id} RETURNING id`;
       const id = row!.id as number;
       if (!same) {
         yield* sql`
               DELETE FROM quote_set_parts
               WHERE set_id = ${id} AND quote_id NOT IN ${sql.in(parts.map((p) => p.quote.id))}
-            `.pipe(Effect.orDie);
+            `;
         for (const [i, part] of parts.entries()) {
           yield* sql`
                 INSERT INTO quote_set_parts ${sql.insert({
@@ -201,7 +186,7 @@ export class QuoteSets extends Context.Service<QuoteSets>()("rl-one/quoting/Quot
                 ON CONFLICT (quote_id) DO UPDATE
                 SET seq = excluded.seq, per_set = excluded.per_set,
                     included_in = excluded.included_in
-              `.pipe(Effect.orDie);
+              `;
         }
       }
       return yield* get(id);
@@ -211,8 +196,8 @@ export class QuoteSets extends Context.Service<QuoteSets>()("rl-one/quoting/Quot
     const remove = Effect.fn("QuoteSets.remove")(function* (id: number) {
       const { parts } = yield* lockSet(id);
       yield* refuseSent(parts);
-      yield* sql`DELETE FROM quote_set_parts WHERE set_id = ${id}`.pipe(Effect.orDie);
-      yield* sql`DELETE FROM quote_sets WHERE id = ${id}`.pipe(Effect.orDie);
+      yield* sql`DELETE FROM quote_set_parts WHERE set_id = ${id}`;
+      yield* sql`DELETE FROM quote_sets WHERE id = ${id}`;
     }, atomic(sql));
 
     return { save, remove };

@@ -32,7 +32,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { EstimatingRepo } from "../estimating/EstimatingRepo.ts";
 import { invalid } from "../shared/refusals.ts";
-import { rowsOf } from "../shared/rows.ts";
+import { atomic, rowsOf } from "../shared/rows.ts";
 import { PriceBookRepo } from "./PriceBookRepo.ts";
 
 const readSuppliers = rowsOf({ name: Schema.String, inactive: Schema.Boolean });
@@ -79,6 +79,28 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
     const estimating = yield* EstimatingRepo;
     const books = yield* PriceBookRepo;
 
+    /** One change to the board list at a time: the second sees the first's records. */
+    const takeTurns = sql`SELECT pg_advisory_xact_lock(hashtext('rl-one/board-list'))`.pipe(
+      Effect.orDie,
+    );
+
+    /** Holds the supplier's books, so an edit on Setup › Board prices isn't overwritten. */
+    const holdBooks = (supplierCode: string) =>
+      sql`
+        SELECT code FROM board_price_books
+        WHERE supplier_code = ${supplierCode} AND active FOR UPDATE
+      `.pipe(Effect.orDie);
+
+    const booksOf = (supplierCode: string) =>
+      Effect.map(books.list(false), (all) => all.filter((b) => b.supplierCode === supplierCode));
+
+    /** What purchasing keeps of the supplier's price for a grade, inactive or not. */
+    const ownPrice = (materialId: number, supplierCode: string) =>
+      Effect.map(
+        estimating.listSupplierMaterials({ materialId, supplierCode, includeInactive: true }),
+        ([own]) => own,
+      );
+
     /** The grade for this board, made when the board list has none. */
     const ensureMaterial = Effect.fn("BoardList.ensureMaterial")(function* (
       input: AddBoardInput,
@@ -118,11 +140,7 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
       input: AddBoardInput,
       materialId: number,
     ) {
-      const [found] = yield* estimating.listSupplierMaterials({
-        materialId,
-        supplierCode: input.supplierCode,
-        includeInactive: true,
-      });
+      const found = yield* ownPrice(materialId, input.supplierCode);
       if (found && !found.active) {
         return yield* invalid(
           `${input.supplierCode}'s price for ${found.grade} is inactive: make it active under Setup › Board grades`,
@@ -156,18 +174,32 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
     const saveBook = (...args: Parameters<typeof books.upsert>) =>
       books.upsert(...args).pipe(Effect.catchTag("InvalidState", Effect.die));
 
+    /** The supplier's first price list, with this board on it. */
+    const startBook = Effect.fnUntraced(function* (
+      board: AddBoardInput,
+      name: string,
+      actor: string | null,
+    ) {
+      return yield* saveBook(
+        {
+          code: yield* freeBookCode(board.supplierCode),
+          name,
+          supplierCode: board.supplierCode,
+          currency: board.currency ?? "CAD",
+          body: withQuotedBoard(emptyPriceBookBody(), board),
+        },
+        actor,
+      );
+    });
+
     const ensureBook = Effect.fn("BoardList.ensureBook")(function* (
       input: AddBoardInput,
       supplierName: string,
       actor: string | null,
     ) {
       const currency = input.currency ?? "CAD";
-      // Hold the supplier's books, so an edit on Setup › Board prices isn't overwritten.
-      yield* sql`
-          SELECT code FROM board_price_books
-          WHERE supplier_code = ${input.supplierCode} AND active FOR UPDATE
-        `.pipe(Effect.orDie);
-      const own = (yield* books.list(false)).filter((b) => b.supplierCode === input.supplierCode);
+      yield* holdBooks(input.supplierCode);
+      const own = yield* booksOf(input.supplierCode);
       const listing = own.find((b) => bookListsBoard(b, input));
       if (listing) {
         if (input.onlyMissing) return listing;
@@ -192,16 +224,7 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
         const text = own[0].currency === "USD" ? "US$" : "CA$";
         return yield* invalid(`${own[0].name} is a ${text} price list: type the price in ${text}`);
       }
-      return yield* saveBook(
-        {
-          code: yield* freeBookCode(input.supplierCode),
-          name: supplierName,
-          supplierCode: input.supplierCode as NonNullable<AddBoardInput["supplierCode"]>,
-          currency,
-          body: withQuotedBoard(emptyPriceBookBody(), input),
-        },
-        actor,
-      );
+      return yield* startBook(input, supplierName, actor);
     });
 
     /** `actor` is the auth_user id stamped on the price book. */
@@ -218,20 +241,14 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
         );
       }
       return yield* Effect.gen(function* () {
-        // Two people adding the same board at once: the second sees the first's records.
-        yield* sql`SELECT pg_advisory_xact_lock(hashtext('rl-one/board-list'))`.pipe(Effect.orDie);
+        yield* takeTurns;
         const [supplier] = yield* sql`
             SELECT name, inactive FROM suppliers WHERE code = ${input.supplierCode}
           `.pipe(readSuppliers);
         if (!supplier) {
-          return yield* new UnknownReference({
-            field: "supplierCode",
-            value: input.supplierCode,
-          });
+          return yield* new UnknownReference({ field: "supplierCode", value: input.supplierCode });
         }
-        if (supplier.inactive) {
-          return yield* invalid(`${supplier.name} is inactive`);
-        }
+        if (supplier.inactive) return yield* invalid(`${supplier.name} is inactive`);
         const book = yield* ensureBook(input, supplier.name, actor);
         const material = yield* ensureMaterial(input, flute);
         const price = yield* ensureSupplierPrice(input, material.id);
@@ -243,7 +260,7 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
           materialGrade: material.grade,
           supplierMaterialId: price.id,
         });
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      }).pipe(atomic(sql));
     });
 
     /**
@@ -256,146 +273,126 @@ export class BoardList extends Context.Service<BoardList>()("rl-one/quoting/Boar
       input: AnsweredBoardPrice,
       { save, actor }: { readonly save: boolean; readonly actor: string | null },
     ) {
-      return yield* Effect.gen(function* () {
-        if (save) {
-          yield* sql`SELECT pg_advisory_xact_lock(hashtext('rl-one/board-list'))`.pipe(
-            Effect.orDie,
-          );
-          yield* sql`
-              SELECT code FROM board_price_books
-              WHERE supplier_code = ${input.supplierCode} AND active FOR UPDATE
-            `.pipe(Effect.orDie);
-        }
-        const [supplier] = yield* sql`
+      if (save) {
+        yield* takeTurns;
+        yield* holdBooks(input.supplierCode);
+      }
+      const [supplier] = yield* sql`
             SELECT name, currency_code AS "currencyCode" FROM suppliers
             WHERE code = ${input.supplierCode}
           `.pipe(readSupplierMoney);
-        const { name, currencyCode } = supplier!;
-        const [own] = yield* estimating.listSupplierMaterials({
-          materialId: input.materialId,
-          supplierCode: input.supplierCode,
-          includeInactive: true,
-        });
-        if (own && own.currencyCode !== currencyCode && own.bands.length > 0) {
-          return yield* invalid(
-            `${name}'s prices for ${own.grade} are kept in ${own.currencyCode}, and this one is in ${currencyCode}: change them under Setup › Board grades`,
-          );
-        }
-
-        const notes: Array<string> = [];
-        const spec = stockSheetBoardSpec({
-          grade: input.grade,
-          fluteCode: input.fluteCode,
-          sheetW: input.width16ths / 16,
-          sheetL: input.length16ths / 16,
-          bookCode: "",
-        });
-        const ect = spec ? ectOfGradeKey(spec.grade) : null;
-        const currency =
-          currencyCode === "USD" || currencyCode === HOME_CURRENCY ? currencyCode : null;
-        const board: AddBoardInput | null =
-          spec !== null && spec.flute !== null && ect !== null && currency !== null
-            ? {
-                ect,
-                wall: spec.wall,
-                flute: spec.flute,
-                liner: spec.liner,
-                supplierCode: input.supplierCode as AddBoardInput["supplierCode"],
-                perMSF: input.perMsf,
-                currency,
-              }
-            : null;
-        const msf = input.ft2 / 1000;
-        const pricedAt = (book: PriceBook) => {
-          if (board === null) return null;
-          const now = makeBoardPricer([book], DEFAULT_SETTINGS).resolve(
-            boardSpecOf(board, book.code),
-            msf,
-          );
-          return now.ok ? now.perMSF : null;
-        };
-
-        // The price list quotes are priced from.
-        const lists = (yield* books.list(false)).filter(
-          (b) => b.supplierCode === input.supplierCode,
+      const { name, currencyCode } = supplier!;
+      const own = yield* ownPrice(input.materialId, input.supplierCode);
+      if (own && own.currencyCode !== currencyCode && own.bands.length > 0) {
+        return yield* invalid(
+          `${name}'s prices for ${own.grade} are kept in ${own.currencyCode}, and this one is in ${currencyCode}: change them under Setup › Board grades`,
         );
-        const book = lists.find((b) => b.currency === currency && b.body.tiers.length > 0);
-        let quotingNow: number | null = null;
-        let quotingThen: number | null = null;
-        let tierText = "";
-        if (board === null) {
-          notes.push(
-            "Quotes are not priced from it: the grade's name doesn't give an ECT and a flute.",
-          );
-        } else if (book) {
-          const answer = withAnsweredPrice(book, board, msf);
-          quotingNow = pricedAt(book);
-          quotingThen = pricedAt(new PriceBook({ ...book, body: answer.body }));
-          tierText = answer.tier.label;
-          if (quotingThen !== null && quotingThen < input.perMsf - 0.005) {
-            notes.push(
-              `${book.name} has it cheaper on its printed list, so quotes stay at that: check with the supplier whether the list still holds.`,
-            );
-          }
-          if (save) {
-            yield* saveBook(
-              { code: book.code, name: book.name, body: answer.body, reason: input.reason },
-              actor,
-            ).pipe(Effect.catchTag("UnknownReference", Effect.die));
-          }
-        } else if (lists[0]) {
-          notes.push(
-            `Quotes are not priced from it: ${lists[0].name} is a price list in ${lists[0].currency}.`,
-          );
-        } else {
-          quotingThen = input.perMsf;
-          if (save) {
-            yield* saveBook(
-              {
-                code: yield* freeBookCode(input.supplierCode),
-                name,
-                supplierCode: board.supplierCode,
-                currency: board.currency ?? "CAD",
-                body: withQuotedBoard(emptyPriceBookBody(), board),
-              },
-              actor,
-            ).pipe(Effect.catchTag("UnknownReference", Effect.die));
-          }
-        }
+      }
 
-        // What purchasing orders at: its own prices for the grade, else the price list.
-        const ownBands = (own?.bands ?? []).flatMap((b) =>
-          b.pricePerMsf === null ? [] : [{ ...b, pricePerMsf: b.pricePerMsf }],
-        );
-        const fromBook = ownBands.length === 0 && book !== undefined && quotingThen !== null;
-        const bands = fromBook ? [] : withBandPrice(ownBands, input.ft2, input.perMsf);
-        if (save) {
-          yield* estimating
-            .upsertSupplierMaterial({
-              materialId: input.materialId,
+      const notes: Array<string> = [];
+      const spec = stockSheetBoardSpec({
+        grade: input.grade,
+        fluteCode: input.fluteCode,
+        sheetW: input.width16ths / 16,
+        sheetL: input.length16ths / 16,
+        bookCode: "",
+      });
+      const ect = spec ? ectOfGradeKey(spec.grade) : null;
+      const currency =
+        currencyCode === "USD" || currencyCode === HOME_CURRENCY ? currencyCode : null;
+      const board: AddBoardInput | null =
+        spec !== null && spec.flute !== null && ect !== null && currency !== null
+          ? {
+              ect,
+              wall: spec.wall,
+              flute: spec.flute,
+              liner: spec.liner,
               supplierCode: input.supplierCode as AddBoardInput["supplierCode"],
-              active: true,
-              ...(fromBook ? {} : { bands, reason: input.reason }),
-            })
-            .pipe(Effect.catchTag(["NotFound", "UnknownReference"], Effect.die));
+              perMSF: input.perMsf,
+              currency,
+            }
+          : null;
+      const msf = input.ft2 / 1000;
+      const pricedAt = (book: PriceBook) => {
+        if (board === null) return null;
+        const now = makeBoardPricer([book], DEFAULT_SETTINGS).resolve(
+          boardSpecOf(board, book.code),
+          msf,
+        );
+        return now.ok ? now.perMSF : null;
+      };
+
+      // The price list quotes are priced from.
+      const lists = yield* booksOf(input.supplierCode);
+      const book = lists.find((b) => b.currency === currency && b.body.tiers.length > 0);
+      let quotingNow: number | null = null;
+      let quotingThen: number | null = null;
+      let tierText = "";
+      if (board === null) {
+        notes.push(
+          "Quotes are not priced from it: the grade's name doesn't give an ECT and a flute.",
+        );
+      } else if (book) {
+        const answer = withAnsweredPrice(book, board, msf);
+        quotingNow = pricedAt(book);
+        quotingThen = pricedAt(new PriceBook({ ...book, body: answer.body }));
+        tierText = answer.tier.label;
+        if (quotingThen !== null && quotingThen < input.perMsf - 0.005) {
+          notes.push(
+            `${book.name} has it cheaper on its printed list, so quotes stay at that: check with the supplier whether the list still holds.`,
+          );
         }
-        const band = ownBands[bandOf(ownBands, input.ft2)];
-        return {
-          orders: fromBook
-            ? `orders of ${tierText}`
-            : band && ownBands.length > 1
-              ? band.toFt2 >= ANY_ORDER_FT2
-                ? `orders over ${ft2Text(band.fromFt2)} sq ft`
-                : `orders of ${ft2Text(band.fromFt2)} to ${ft2Text(band.toFt2)} sq ft`
-              : "",
-          buyingNow: fromBook ? quotingNow : bandPrice(ownBands, input.ft2),
-          buyingThen: fromBook ? quotingThen : input.perMsf,
-          quotingNow,
-          quotingThen,
-          note: notes.join(" "),
-        } satisfies KeptBoardPrice;
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-    });
+        if (save) {
+          yield* saveBook(
+            { code: book.code, name: book.name, body: answer.body, reason: input.reason },
+            actor,
+          ).pipe(Effect.catchTag("UnknownReference", Effect.die));
+        }
+      } else if (lists[0]) {
+        notes.push(
+          `Quotes are not priced from it: ${lists[0].name} is a price list in ${lists[0].currency}.`,
+        );
+      } else {
+        quotingThen = input.perMsf;
+        if (save) {
+          yield* startBook(board, name, actor).pipe(
+            Effect.catchTag("UnknownReference", Effect.die),
+          );
+        }
+      }
+
+      // What purchasing orders at: its own prices for the grade, else the price list.
+      const ownBands = (own?.bands ?? []).flatMap((b) =>
+        b.pricePerMsf === null ? [] : [{ ...b, pricePerMsf: b.pricePerMsf }],
+      );
+      const fromBook = ownBands.length === 0 && book !== undefined && quotingThen !== null;
+      const bands = fromBook ? [] : withBandPrice(ownBands, input.ft2, input.perMsf);
+      if (save) {
+        yield* estimating
+          .upsertSupplierMaterial({
+            materialId: input.materialId,
+            supplierCode: input.supplierCode as AddBoardInput["supplierCode"],
+            active: true,
+            ...(fromBook ? {} : { bands, reason: input.reason }),
+          })
+          .pipe(Effect.catchTag(["NotFound", "UnknownReference"], Effect.die));
+      }
+      const band = ownBands[bandOf(ownBands, input.ft2)];
+      return {
+        orders: fromBook
+          ? `orders of ${tierText}`
+          : band && ownBands.length > 1
+            ? band.toFt2 >= ANY_ORDER_FT2
+              ? `orders over ${ft2Text(band.fromFt2)} sq ft`
+              : `orders of ${ft2Text(band.fromFt2)} to ${ft2Text(band.toFt2)} sq ft`
+            : "",
+        buyingNow: fromBook ? quotingNow : bandPrice(ownBands, input.ft2),
+        buyingThen: fromBook ? quotingThen : input.perMsf,
+        quotingNow,
+        quotingThen,
+        note: notes.join(" "),
+      } satisfies KeptBoardPrice;
+    }, atomic(sql));
 
     return { add, keepAnswer };
   }),

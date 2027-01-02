@@ -1,7 +1,6 @@
 import {
   BoardSupplierPreference,
   businessDate,
-  type InvalidState,
   PriceBook,
   QuotingMachine,
   QuotingSettingsValue,
@@ -11,6 +10,7 @@ import {
 import {
   bufferedFxRate,
   DEFAULT_SETTINGS,
+  isRecord,
   makeQuotingContext,
   quotingSettings,
 } from "@rl-one/domain/quoting";
@@ -23,7 +23,7 @@ import { actorId } from "../shared/Actor.ts";
 import { atOnce } from "../shared/atOnce.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { invalid, invalidState } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowAs, rowsOf } from "../shared/rows.ts";
 import { DuePrices } from "./DuePrices.ts";
 import { latestFxRate } from "./FxRateRepo.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
@@ -45,37 +45,25 @@ interface StoredSetup {
   readonly today: string;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-const BookRow = Schema.Struct({
-  code: Schema.String,
-  name: Schema.String,
-  supplierCode: Schema.NullOr(Schema.String),
-  currency: Schema.String,
-  effectiveDate: Schema.String,
-  body: Schema.Unknown,
-  active: Schema.Boolean,
-  updatedAt: Schema.Date,
-  updatedBy: Schema.NullOr(Schema.String),
-});
-const decodeBookRows = decodeJsonRows(BookRow);
-const decodeBook = Schema.decodeUnknownEffect(PriceBook);
+const decodeBook = Schema.decodeUnknownEffect(Schema.toCodecJson(PriceBook));
 const decodeSettings = Schema.decodeUnknownEffect(QuotingSettingsValue);
-const RateRow = Schema.Struct({ ratesKey: Schema.String, value: Schema.Unknown });
-const decodeRateRows = decodeJsonRows(RateRow);
-const SettingsRow = Schema.Struct({ value: Schema.Unknown, today: Schema.String });
-const readSettingsRows = rowsAs(SettingsRow);
-const SetupRow = Schema.Struct({
-  value: Schema.Unknown,
-  today: Schema.NullOr(Schema.String),
-  rates: Schema.Unknown,
-  books: Schema.Unknown,
-  supplierRules: Schema.Unknown,
-  machines: Schema.Unknown,
-  due: Schema.Boolean,
-});
-const readSetupRows = rowsAs(SetupRow);
+const decodeRateRows = decodeJsonRows(
+  Schema.Struct({ ratesKey: Schema.String, value: Schema.Unknown }),
+);
+const decodeRules = decodeJsonRows(BoardSupplierPreference);
+const decodeQuotingMachines = decodeJsonRows(QuotingMachine);
+const readSettingsRows = rowsOf({ value: Schema.Unknown });
+const readSetupRow = rowAs(
+  Schema.Struct({
+    value: Schema.Unknown,
+    today: Schema.NullOr(Schema.String),
+    rates: Schema.Unknown,
+    books: Schema.Array(Schema.Unknown),
+    supplierRules: Schema.Unknown,
+    machines: Schema.Unknown,
+    due: Schema.Boolean,
+  }),
+);
 
 const RATES = jsonRows(`SELECT rates_key AS "ratesKey", value FROM quoting_rates`, `x."ratesKey"`);
 /** Whether a book's prices or a table's rates were to start by `today` and are still waiting. */
@@ -93,7 +81,6 @@ const ACTIVE_BOOKS = jsonRows(
   "x.code",
 );
 
-const decodeRules = decodeJsonRows(BoardSupplierPreference);
 const SUPPLIER_RULES = jsonRows(
   `SELECT r.id, m.grade, m.flute_code AS "fluteCode", r.supplier_code AS "supplierCode",
           r.min_width_16ths AS "minWidth16ths", r.max_width_16ths AS "maxWidth16ths",
@@ -105,7 +92,6 @@ const SUPPLIER_RULES = jsonRows(
   "x.id",
 );
 
-const decodeQuotingMachines = decodeJsonRows(QuotingMachine);
 const MACHINES = jsonRows(
   `SELECT code, description, operators, run_speed::float8 AS "runSpeed",
           setup_minutes AS "setupMinutes", labour_rate::float8 AS "labourRate",
@@ -125,7 +111,11 @@ const MACHINES = jsonRows(
 export const settingsFrom = (value: unknown): Effect.Effect<QuotingSettingsValue> =>
   decodeSettings(quotingSettings(isRecord(value) ? value : {})).pipe(Effect.orDie);
 
-const RATES_KEY = /^[a-z][a-z0-9_]{0,31}$/;
+/** The engine's context for `setup`, changed as `change` says. */
+const contextOf = (
+  { rawSettings, today, ...setup }: StoredSetup,
+  change: Partial<Pick<StoredSetup, "books" | "rates" | "machines">> = {},
+) => makeQuotingContext({ ...setup, ...change, settings: rawSettings }, today);
 
 /**
  * Quoting settings (one JSON row merged over `DEFAULT_SETTINGS`), the rate tables (one JSON
@@ -142,22 +132,20 @@ export class QuotingSetupRepo extends Context.Service<QuotingSetupRepo>()(
       const duePricesRepo = yield* DuePrices;
       const schedule = yield* RatesSchedule;
 
-      const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-        sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
-
       const readSettings = (lock = false) =>
         sql`
-          SELECT value, current_date::text AS today FROM quoting_settings WHERE id = 1
-          ${lock ? sql`FOR UPDATE` : sql``}
+          SELECT value FROM quoting_settings WHERE id = 1 ${lock ? sql`FOR UPDATE` : sql``}
         `.pipe(readSettingsRows);
 
       /** A book whose body does not read is left out (and logged), not fatal. */
-      const readableBooks = Effect.fnUntraced(function* (rows: ReadonlyArray<typeof BookRow.Type>) {
+      const readableBooks = Effect.fnUntraced(function* (rows: ReadonlyArray<unknown>) {
         const books: Array<PriceBook> = [];
         for (const row of rows) {
           const book = yield* decodeBook(row).pipe(
             Effect.tapError((error) =>
-              Effect.logWarning(`Price book ${row.code} does not read: ${error.message}`),
+              Effect.logWarning(
+                `Price book ${isRecord(row) ? row.code : row} does not read: ${error.message}`,
+              ),
             ),
             Effect.option,
           );
@@ -166,8 +154,8 @@ export class QuotingSetupRepo extends Context.Service<QuotingSetupRepo>()(
         return books;
       });
 
-      const readRow = Effect.fnUntraced(function* () {
-        const [row] = yield* sql`
+      const readRow = Effect.suspend(() =>
+        sql`
           SELECT s.value, s.today, ${sql.literal(RATES)} AS rates,
                  ${sql.literal(ACTIVE_BOOKS)} AS books,
                  ${sql.literal(SUPPLIER_RULES)} AS "supplierRules",
@@ -175,9 +163,8 @@ export class QuotingSetupRepo extends Context.Service<QuotingSetupRepo>()(
           FROM (SELECT 1) one
           LEFT JOIN (SELECT value, current_date::text AS today
                      FROM quoting_settings WHERE id = 1) s ON true
-        `.pipe(readSetupRows);
-        return row;
-      });
+        `.pipe(readSetupRow),
+      );
 
       /**
        * The whole setup in one statement (one trip to the database): every quote save and item
@@ -186,24 +173,22 @@ export class QuotingSetupRepo extends Context.Service<QuotingSetupRepo>()(
        * first, so what a quote costs never waits for it.
        */
       const readSetup = Effect.fn("QuotingSetupRepo.readSetup")(function* () {
-        const first = yield* readRow();
-        const row = first?.due
+        const first = yield* readRow;
+        const row = first.due
           ? yield* duePricesRepo.apply().pipe(
               Effect.catchCause((cause) => Effect.logError("Starting prices failed", cause)),
-              Effect.andThen(readRow()),
+              Effect.andThen(readRow),
             )
           : first;
-        const rawSettings = isRecord(row?.value) ? row.value : {};
-        const rates: Record<string, unknown> = {};
-        for (const r of yield* decodeRateRows(row?.rates)) rates[r.ratesKey] = r.value;
+        const rates = yield* decodeRateRows(row.rates);
         return {
-          settings: yield* settingsFrom(row?.value),
-          rates,
-          books: yield* readableBooks(yield* decodeBookRows(row?.books)),
-          supplierRules: yield* decodeRules(row?.supplierRules ?? []),
-          machines: yield* decodeQuotingMachines(row?.machines ?? []),
-          rawSettings,
-          today: row?.today ?? businessDate(),
+          settings: yield* settingsFrom(row.value),
+          rates: Object.fromEntries(rates.map((r) => [r.ratesKey, r.value])),
+          books: yield* readableBooks(row.books),
+          supplierRules: yield* decodeRules(row.supplierRules),
+          machines: yield* decodeQuotingMachines(row.machines),
+          rawSettings: isRecord(row.value) ? row.value : {},
+          today: row.today ?? businessDate(),
         } satisfies StoredSetup;
       });
 
@@ -214,17 +199,16 @@ export class QuotingSetupRepo extends Context.Service<QuotingSetupRepo>()(
       });
 
       const get = Effect.fn("QuotingSetupRepo.get")(function* () {
-        const [{ settings, rates, books, supplierRules, machines }, fx] = yield* atOnce([
+        const [{ rawSettings: _, today: __, ...setup }, fx] = yield* atOnce([
           readSetup(),
           latestFxRate(sql),
         ]);
-        return new QuotingSetup({ settings, rates, books, fx, supplierRules, machines });
+        return new QuotingSetup({ ...setup, fx });
       });
 
       /** The engine's context for today's setup. */
       const context = Effect.fn("QuotingSetupRepo.context")(function* () {
-        const { rawSettings, today, ...setup } = yield* readSetup();
-        return { ctx: makeQuotingContext({ ...setup, settings: rawSettings }, today) };
+        return { ctx: contextOf(yield* readSetup()) };
       });
 
       /** Two contexts for today's setup that differ in one book, to compare its prices. */
@@ -232,10 +216,9 @@ export class QuotingSetupRepo extends Context.Service<QuotingSetupRepo>()(
         before: PriceBook,
         after: PriceBook,
       ) {
-        const { rawSettings, today, ...setup } = yield* readSetup();
+        const setup = yield* readSetup();
         const others = setup.books.filter((b) => b.code !== before.code);
-        const withBook = (book: PriceBook) =>
-          makeQuotingContext({ ...setup, settings: rawSettings, books: [...others, book] }, today);
+        const withBook = (book: PriceBook) => contextOf(setup, { books: [...others, book] });
         return { before: withBook(before), after: withBook(after) };
       });
 
@@ -245,16 +228,9 @@ export class QuotingSetupRepo extends Context.Service<QuotingSetupRepo>()(
         before: unknown,
         after: unknown,
       ) {
-        const { rawSettings, today, ...setup } = yield* readSetup();
+        const setup = yield* readSetup();
         const withTable = (table: unknown) =>
-          makeQuotingContext(
-            {
-              ...setup,
-              settings: rawSettings,
-              rates: { ...setup.rates, [ratesKey]: table },
-            },
-            today,
-          );
+          contextOf(setup, { rates: { ...setup.rates, [ratesKey]: table } });
         return { before: withTable(before), after: withTable(after) };
       });
 
@@ -264,86 +240,78 @@ export class QuotingSetupRepo extends Context.Service<QuotingSetupRepo>()(
         patch: Readonly<Record<string, unknown>>,
       ) {
         const by = yield* actorId;
-        yield* transaction(
-          Effect.gen(function* () {
-            const [row] = yield* readSettings(true);
-            const rawSettings = isRecord(row?.value) ? row.value : {};
-            const currentSettings = yield* decodeSettings(quotingSettings(rawSettings)).pipe(
-              Effect.orDie,
+        const saving = Effect.gen(function* () {
+          const [row] = yield* readSettings(true);
+          const rawSettings = isRecord(row?.value) ? row.value : {};
+          const currentSettings = yield* settingsFrom(rawSettings);
+          const merged: Record<string, unknown> = { ...currentSettings };
+          const stored: Record<string, unknown> = { ...rawSettings };
+          for (const [key, value] of Object.entries(patch)) {
+            const field = settingsFields[key];
+            if (field === undefined || !(key in DEFAULT_SETTINGS)) {
+              return yield* invalid(`Unknown quoting setting "${key}"`);
+            }
+            // Objects (benefits, approval) take the keys given over their current value.
+            const next =
+              isRecord(value) && isRecord(merged[key]) ? { ...merged[key], ...value } : value;
+            const decoded = yield* Schema.decodeUnknownEffect(field)(next).pipe(
+              Effect.mapError((error) => invalid(`Setting ${key}: ${error.message}`)),
             );
-            const merged: Record<string, unknown> = { ...currentSettings };
-            const stored: Record<string, unknown> = { ...rawSettings };
-            for (const [key, value] of Object.entries(patch)) {
-              const field = settingsFields[key];
-              if (field === undefined || !(key in DEFAULT_SETTINGS)) {
-                return yield* invalid(`Unknown quoting setting "${key}"`);
-              }
-              // Objects (benefits, approval) take the keys given over their current value.
-              const next =
-                isRecord(value) && isRecord(merged[key])
-                  ? { ...(merged[key] as Record<string, unknown>), ...value }
-                  : value;
-              const decoded = yield* Schema.decodeUnknownEffect(field)(next).pipe(
-                Effect.mapError((error) => invalid(`Setting ${key}: ${error.message}`)),
-              );
-              const tooMany = key === "oversPct" ? tooManyOvers(decoded as number) : null;
-              if (tooMany !== null) return yield* invalid(tooMany);
-              const clean =
-                key === "approval"
-                  ? (() => {
-                      const a = decoded as QuotingSettingsValue["approval"];
-                      return { ...a, approvers: [...new Set(a.approvers)] };
-                    })()
-                  : decoded;
-              merged[key] = clean;
-              stored[key] = clean;
-            }
-            // The second follow-up chases after the first, never before or with it.
-            const first = merged.followUpDays as number;
-            const second = merged.secondFollowUpDays as number;
-            if (
-              ("followUpDays" in patch || "secondFollowUpDays" in patch) &&
-              first > 0 &&
-              second > 0 &&
-              second <= first
-            ) {
-              return yield* invalid(
-                `The second follow-up must come after the first: more than ${first} working days, or 0 for none`,
-              );
-            }
-            // While the buying FX follows the Bank of Canada, it is the latest saved rate plus
-            // the buffer whatever the patch says (the settings form sends its whole draft), and
-            // turning `fxAuto` on or changing the buffer applies it at once. Before the first
-            // fetch it stays as it was.
-            if (merged.fxAuto === true) {
-              const fx = yield* latestFxRate(sql);
-              if (fx !== null) {
-                const rate = bufferedFxRate(fx.rate, merged.fxBufferPct as number);
-                merged.fxUSDCAD = rate;
-                stored.fxUSDCAD = rate;
-              } else {
-                merged.fxUSDCAD = currentSettings.fxUSDCAD;
-                if ("fxUSDCAD" in rawSettings) stored.fxUSDCAD = rawSettings.fxUSDCAD;
-                else delete stored.fxUSDCAD;
-              }
-            }
-            const next = yield* decodeSettings(merged).pipe(
-              Effect.mapError((error) => invalid(error.message)),
+            const tooMany = key === "oversPct" ? tooManyOvers(decoded as number) : null;
+            if (tooMany !== null) return yield* invalid(tooMany);
+            const approval = decoded as QuotingSettingsValue["approval"];
+            const clean =
+              key === "approval"
+                ? { ...approval, approvers: [...new Set(approval.approvers)] }
+                : decoded;
+            merged[key] = clean;
+            stored[key] = clean;
+          }
+          // The second follow-up chases after the first, never before or with it.
+          const first = merged.followUpDays as number;
+          const second = merged.secondFollowUpDays as number;
+          if (
+            ("followUpDays" in patch || "secondFollowUpDays" in patch) &&
+            first > 0 &&
+            second > 0 &&
+            second <= first
+          ) {
+            return yield* invalid(
+              `The second follow-up must come after the first: more than ${first} working days, or 0 for none`,
             );
-            // Every wording of the terms keeps its number, the one from before versions too.
-            if ("terms" in patch || "closing" in patch || "printValidUntil" in patch) {
-              yield* termsVersion(sql, currentSettings);
-              yield* termsVersion(sql, next);
+          }
+          // While the buying FX follows the Bank of Canada, it is the latest saved rate plus
+          // the buffer whatever the patch says (the settings form sends its whole draft), and
+          // turning `fxAuto` on or changing the buffer applies it at once. Before the first
+          // fetch it stays as it was.
+          if (merged.fxAuto === true) {
+            const fx = yield* latestFxRate(sql);
+            if (fx !== null) {
+              const rate = bufferedFxRate(fx.rate, merged.fxBufferPct as number);
+              merged.fxUSDCAD = rate;
+              stored.fxUSDCAD = rate;
+            } else {
+              merged.fxUSDCAD = currentSettings.fxUSDCAD;
+              if ("fxUSDCAD" in rawSettings) stored.fxUSDCAD = rawSettings.fxUSDCAD;
+              else delete stored.fxUSDCAD;
             }
-            yield* sql`
+          }
+          const next = yield* decodeSettings(merged).pipe(
+            Effect.mapError((error) => invalid(error.message)),
+          );
+          // Every wording of the terms keeps its number, the one from before versions too.
+          if ("terms" in patch || "closing" in patch || "printValidUntil" in patch) {
+            yield* termsVersion(sql, currentSettings);
+            yield* termsVersion(sql, next);
+          }
+          yield* sql`
               INSERT INTO quoting_settings (id, value, updated_at, updated_by)
               VALUES (1, ${JSON.stringify(stored)}::jsonb, now(), ${by})
               ON CONFLICT (id) DO UPDATE
               SET value = excluded.value, updated_at = now(), updated_by = excluded.updated_by
-            `.pipe(Effect.orDie);
-          }),
-        );
-        return yield* get();
+            `;
+        });
+        return yield* saving.pipe(atomic(sql), Effect.andThen(get()));
       });
 
       const setRates = Effect.fn("QuotingSetupRepo.setRates")(function* (
@@ -352,7 +320,7 @@ export class QuotingSetupRepo extends Context.Service<QuotingSetupRepo>()(
         seen?: unknown,
         when: { readonly effectiveDate?: string; readonly scheduledId?: number } = {},
       ) {
-        if (!RATES_KEY.test(ratesKey) || !engines.ratesKeys().has(ratesKey)) {
+        if (!engines.ratesKeys().has(ratesKey)) {
           return yield* invalid(`No quote type uses a rate table called "${ratesKey}"`);
         }
         if (!isRecord(value)) {
@@ -367,84 +335,61 @@ export class QuotingSetupRepo extends Context.Service<QuotingSetupRepo>()(
         const { effectiveDate, scheduledId } = when;
         if (effectiveDate !== undefined && effectiveDate > businessDate()) {
           // The table as it is saved, without the figures its rows read from Setup › Machines.
-          const { rawSettings, today, machines: _, ...setup } = yield* readSetup();
-          const ctx = makeQuotingContext({ ...setup, settings: rawSettings }, today);
-          yield* transaction(
-            Effect.gen(function* () {
-              if (seen !== undefined) {
-                // A table that is not saved is `null`, as in the save below.
-                const [now] = yield* sql<{ readonly same: boolean }>`
-                  SELECT coalesce((SELECT value = ${JSON.stringify(seen)}::jsonb FROM quoting_rates
-                                   WHERE rates_key = ${ratesKey}), ${seen === null}::boolean) AS same
-                `.pipe(Effect.orDie);
-                if (now?.same !== true) return yield* stale;
-              }
-              yield* schedule.keep({
-                ratesKey,
-                effectiveDate,
-                changes: rateChanges(engines.ratesOf(ratesKey, ctx), value),
-                scheduledId,
-                actor: by,
-              });
-            }),
-          );
-          return yield* get();
+          const ctx = contextOf(yield* readSetup(), { machines: [] });
+          const keeping = Effect.gen(function* () {
+            if (seen !== undefined) {
+              // A table that is not saved is `null`, as in the save below.
+              const [now] = yield* sql`
+                SELECT coalesce((SELECT value = ${JSON.stringify(seen)}::jsonb FROM quoting_rates
+                                 WHERE rates_key = ${ratesKey}), ${seen === null}::boolean) AS same
+              `;
+              if (now?.same !== true) return yield* stale;
+            }
+            yield* schedule.keep({
+              ratesKey,
+              effectiveDate,
+              changes: rateChanges(engines.ratesOf(ratesKey, ctx), value),
+              scheduledId,
+              actor: by,
+            });
+          });
+          return yield* keeping.pipe(atomic(sql), Effect.andThen(get()));
         }
-        yield* transaction(
-          Effect.gen(function* () {
-            // Waiting changes put in today instead wait no more.
-            if (scheduledId !== undefined) yield* schedule.cancel(scheduledId);
-            yield* saveNow(ratesKey, value, seen, by, stale);
-          }),
-        );
-        return yield* get();
+        const saving = Effect.gen(function* () {
+          // Waiting changes put in today instead wait no more.
+          if (scheduledId !== undefined) yield* schedule.cancel(scheduledId);
+          // In one statement, so two saves at once can't both pass: jsonb compares by value.
+          const saved = yield* sql`
+            INSERT INTO quoting_rates (rates_key, value, previous, effective_date, updated_at, updated_by)
+            SELECT ${ratesKey}, ${JSON.stringify(value)}::jsonb, '{}'::jsonb, ${businessDate()}::date,
+                   now(), ${by}
+            WHERE ${
+              seen === undefined || seen === null
+                ? sql`true`
+                : sql`EXISTS (SELECT 1 FROM quoting_rates WHERE rates_key = ${ratesKey})`
+            }
+            ON CONFLICT (rates_key) DO UPDATE
+            SET value = excluded.value, updated_at = now(), updated_by = excluded.updated_by,
+                previous = CASE WHEN quoting_rates.value = excluded.value
+                                THEN quoting_rates.previous ELSE quoting_rates.value END,
+                effective_date = CASE WHEN quoting_rates.value = excluded.value
+                                      THEN quoting_rates.effective_date ELSE excluded.effective_date END
+            WHERE ${
+              seen === undefined
+                ? sql`true`
+                : seen === null
+                  ? sql`false`
+                  : sql`(quoting_rates.value = ${JSON.stringify(seen)}::jsonb
+                         OR quoting_rates.value = excluded.value)`
+            }
+            RETURNING rates_key
+          `;
+          if (saved.length === 0) return yield* stale;
+        });
+        return yield* saving.pipe(atomic(sql), Effect.andThen(get()));
       });
 
-      const saveNow = Effect.fnUntraced(function* (
-        ratesKey: string,
-        value: unknown,
-        seen: unknown,
-        by: string | null,
-        stale: InvalidState,
-      ) {
-        // In one statement, so two saves at once can't both pass: jsonb compares by value.
-        const saved = yield* sql`
-          INSERT INTO quoting_rates (rates_key, value, previous, effective_date, updated_at, updated_by)
-          SELECT ${ratesKey}, ${JSON.stringify(value)}::jsonb, '{}'::jsonb, ${businessDate()}::date,
-                 now(), ${by}
-          WHERE ${
-            seen === undefined || seen === null
-              ? sql`true`
-              : sql`EXISTS (SELECT 1 FROM quoting_rates WHERE rates_key = ${ratesKey})`
-          }
-          ON CONFLICT (rates_key) DO UPDATE
-          SET value = excluded.value, updated_at = now(), updated_by = excluded.updated_by,
-              previous = CASE WHEN quoting_rates.value = excluded.value
-                              THEN quoting_rates.previous ELSE quoting_rates.value END,
-              effective_date = CASE WHEN quoting_rates.value = excluded.value
-                                    THEN quoting_rates.effective_date ELSE excluded.effective_date END
-          WHERE ${
-            seen === undefined
-              ? sql`true`
-              : seen === null
-                ? sql`false`
-                : sql`(quoting_rates.value = ${JSON.stringify(seen)}::jsonb
-                       OR quoting_rates.value = excluded.value)`
-          }
-          RETURNING rates_key
-        `.pipe(Effect.orDie);
-        if (saved.length === 0) return yield* stale;
-      });
-
-      return {
-        get,
-        settings,
-        context,
-        compareBooks,
-        compareRates,
-        updateSettings,
-        setRates,
-      };
+      return { get, settings, context, compareBooks, compareRates, updateSettings, setRates };
     }),
   },
 ) {

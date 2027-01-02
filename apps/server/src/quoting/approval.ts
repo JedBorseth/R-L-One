@@ -9,12 +9,7 @@ import { settingsFrom } from "./QuotingSetupRepo.ts";
  */
 
 /** The approval settings as the rules read them: approvers lower-cased. */
-export interface ApprovalRules {
-  readonly required: "all" | "off";
-  readonly approvers: ReadonlyArray<string>;
-  readonly autoApproveUnder: number;
-  /** A quote with a margin under this needs approval whatever it is worth; 0 = no minimum. */
-  readonly minMarginPct: number;
+export interface ApprovalRules extends Readonly<QuotingSettingsValue["approval"]> {
   /**
    * Approvers are named but none of them can approve (their roles lack `quotes.approve`, their
    * account is disabled, or they never signed in): anyone holding `quotes.approve` then may, so
@@ -28,10 +23,8 @@ export const approvalRules = (
   /** Whether one of the named approvers can approve. */
   approverAble: boolean,
 ): ApprovalRules => ({
-  required: settings.approval.required,
+  ...settings.approval,
   approvers: settings.approval.approvers.map((e) => e.trim().toLowerCase()),
-  autoApproveUnder: settings.approval.autoApproveUnder,
-  minMarginPct: settings.approval.minMarginPct,
   anyoneMayApprove: settings.approval.approvers.length > 0 && !approverAble,
 });
 

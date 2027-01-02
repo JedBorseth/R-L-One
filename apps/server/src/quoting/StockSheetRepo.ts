@@ -4,8 +4,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
-import { decodeRows } from "../estimating/sqlSupport.ts";
+import { rowsOf } from "../shared/rows.ts";
 
 /**
  * Stock sheets on quotes (docs/quoting.md, "Stock sheets"; rl-erp round 21): the full stock
@@ -20,18 +21,11 @@ import { decodeRows } from "../estimating/sqlSupport.ts";
  * board decision's stock sheets have it; the handler keeps it from staff who may not see it.
  */
 
-const SheetRow = Schema.Struct({
-  partId: Schema.Int,
-  partNo: Schema.String,
-  description: Schema.String,
-  materialGrade: Schema.String,
+const readSheets = rowsOf({
+  ...Struct.omit(StockSheet.fields, ["sheetW", "sheetL"]),
   fluteCode: Schema.NullOr(Schema.String),
   deckle16ths: Schema.Int,
   chop16ths: Schema.Int,
-  onHand: Schema.Number,
-  physical: Schema.Number,
-  locations: Schema.Array(Schema.String),
-  unitCost: Schema.NullOr(Schema.Number),
 });
 
 export class StockSheetRepo extends Context.Service<StockSheetRepo>()(
@@ -68,22 +62,16 @@ export class StockSheetRepo extends Context.Service<StockSheetRepo>()(
             AND p.deckle_16ths IS NOT NULL AND p.chop_16ths IS NOT NULL
             AND s.free > 0
           ORDER BY p.part_no
-        `.pipe(decodeRows(SheetRow));
-        return rows.flatMap((r) => {
-          const grade = parseStockGrade(r.materialGrade, r.fluteCode);
+        `.pipe(readSheets);
+        return rows.flatMap(({ fluteCode, deckle16ths, chop16ths, ...sheet }) => {
+          const grade = parseStockGrade(sheet.materialGrade, fluteCode);
           if (grade === null || !stockBoardMatches(query, grade)) return [];
           return [
             new StockSheet({
-              partId: r.partId,
-              partNo: r.partNo,
-              description: r.description,
-              materialGrade: r.materialGrade,
-              sheetW: r.deckle16ths / 16,
-              sheetL: r.chop16ths / 16,
-              onHand: r.onHand,
-              physical: r.physical,
-              locations: [...new Set(r.locations)],
-              unitCost: r.unitCost,
+              ...sheet,
+              sheetW: deckle16ths / 16,
+              sheetL: chop16ths / 16,
+              locations: [...new Set(sheet.locations)],
             }),
           ];
         });
