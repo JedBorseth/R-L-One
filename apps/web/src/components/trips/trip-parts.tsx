@@ -1,12 +1,35 @@
-import type { Trip, TripLine } from "@rl-one/domain";
-import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
-import type { ComponentProps } from "react";
+import { type GeoPoint, type Trip, type TripLine, tripLabel } from "@rl-one/domain";
+import * as Exit from "effect/Exit";
+import { ArrowDownIcon, ArrowUpIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
+import { toast } from "sonner";
+import { ConfirmButton } from "@/components/confirm";
 import { ShipButton } from "@/components/despatch/ship-line-dialog";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 
 /** A square button at the end of a stop's row. */
 export function RowButton(props: ComponentProps<typeof Button>) {
   return <Button variant="ghost" size="icon" className="size-8" {...props} />;
+}
+
+/** Beside a stop RL One has no location for, for those who may see where it is. */
+export function NotOnMap({
+  location,
+  children,
+}: {
+  readonly location: GeoPoint | null;
+  /** What follows from it. */
+  readonly children?: ReactNode;
+}) {
+  const { can } = useAccess();
+  if (location || !can("contacts.view")) return null;
+  return (
+    <span className="text-warning-foreground inline-flex items-center gap-1">
+      <TriangleAlertIcon className="size-3" />
+      Not on the map{children}
+    </span>
+  );
 }
 
 /** The buttons that move a stop earlier or later on its trip. */
@@ -54,5 +77,41 @@ export function ShipLineButton({ trip, line }: { readonly trip: Trip; readonly l
         onTrip: trip.status === "planned" ? trip.tripNo : null,
       }}
     />
+  );
+}
+
+/** Deletes a trip, once it is asked; `remove` is its mutation. */
+export function DeleteTripButton<E>({
+  tripNo,
+  description,
+  remove,
+  onDeleted,
+}: {
+  readonly tripNo: number;
+  readonly description: string;
+  readonly remove: () => Promise<Exit.Exit<unknown, E>>;
+  readonly onDeleted?: () => void;
+}) {
+  const label = tripLabel(tripNo);
+  return (
+    <ConfirmButton
+      size="sm"
+      variant="ghost"
+      aria-label={`Delete ${label}`}
+      title={`Delete ${label}?`}
+      description={description}
+      confirmLabel="Delete trip"
+      onConfirm={async () => {
+        const exit = await remove();
+        if (Exit.isSuccess(exit)) {
+          toast.success(`${label} deleted`);
+          onDeleted?.();
+        }
+        return exit;
+      }}
+    >
+      <Trash2Icon />
+      Delete
+    </ConfirmButton>
   );
 }

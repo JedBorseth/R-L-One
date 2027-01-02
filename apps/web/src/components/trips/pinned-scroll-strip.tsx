@@ -2,34 +2,43 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * A strip that scrolls sideways, with its scroll bar pinned in view (Trello card 73): at the top,
- * under the app's top bar, and at the bottom of the screen, while any of the strip shows. With
- * tall lanes the strip's own bar is far down the page; these two follow it and it follows them.
- * The wheel with shift, and a trackpad's sideways swipe, still scroll the strip itself.
- *
- * `name` is the strip's `data-scroll-x`: the bars carry it too, as the sideways-scroll guard
- * (`apps/e2e/tests/sideways.ts`) allows only named strips.
+ * A strip of lanes with one fixed at its left, so a card dragged out of it always has the trips
+ * beside it. On a phone the fixed lane is above the strip, and shorter.
  */
-export function PinnedScrollStrip({
+export function BesideStrip({
+  fixed,
+  ...strip
+}: {
+  readonly name: string;
+  readonly fixed: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-3 md:flex-row md:items-start">
+      <div className="max-md:[&_[data-scroll-y]]:max-h-[45dvh] md:pt-3">{fixed}</div>
+      <div className="min-w-0 md:flex-1">
+        <PinnedScrollStrip {...strip} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A strip that scrolls sideways, with its scroll bar pinned in view at the top and the bottom of
+ * the screen: with tall lanes its own is far down the page. The bars carry `name` too, as the
+ * sideways-scroll guard (`apps/e2e/tests/sideways.ts`) allows only named strips.
+ */
+function PinnedScrollStrip({
   name,
-  className,
-  barClassName,
   children,
 }: {
   readonly name: string;
-  /** The strip's own classes, such as its margins and padding. */
-  readonly className?: string;
-  /** The bars' margins: the strip's, so they line up with it. No padding: it would skew them. */
-  readonly barClassName?: string;
   readonly children: ReactNode;
 }) {
   const strip = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState<{ readonly scroll: number; readonly client: number }>({
-    scroll: 0,
-    client: 0,
-  });
+  const [width, setWidth] = useState({ scroll: 0, client: 0 });
 
   useEffect(() => {
     const el = strip.current;
@@ -76,7 +85,8 @@ export function PinnedScrollStrip({
         "[&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar-thumb]:bg-foreground/25 hover:[&::-webkit-scrollbar-thumb]:bg-foreground/40 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-muted [&::-webkit-scrollbar-track]:rounded-full",
         where === "top" ? "top-(--app-header-h)" : "bottom-0",
         !scrolls && "hidden",
-        barClassName,
+        // The strip's margins without its padding, which would skew them.
+        "-mx-5 md:ml-0",
       )}
     >
       <div style={{ width: width.scroll }} className="h-px" />
@@ -91,10 +101,7 @@ export function PinnedScrollStrip({
         data-scroll-x={name}
         onScroll={(e) => follow(e.currentTarget)}
         // Its own bar would sit under the lanes, far down the page: the pinned ones stand in.
-        className={cn(
-          "overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-          className,
-        )}
+        className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-5 px-5 pb-2 md:ml-0 md:pl-0"
       >
         {children}
       </div>

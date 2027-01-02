@@ -10,7 +10,7 @@ import {
   tripPdfTitle,
 } from "@/components/trips/pdf/trip-pdf-doc";
 import { useTripPdf } from "@/components/trips/pdf/use-trip-pdf";
-import { BACK, BackArrow, NoPdf } from "@/components/trips/print-parts";
+import { BackToTrips, NoPdf } from "@/components/trips/print-parts";
 import { isBare } from "@/components/trips/trip-rows";
 import { Button } from "@/components/ui/button";
 import { recordNo } from "@/lib/record-no";
@@ -39,15 +39,6 @@ function TripPrintPage() {
     <ClientOnly fallback={<NoPdf title={title} back={<BackToTrips />} />}>
       <TripPrint tripNo={no} doc={doc} title={title} />
     </ClientOnly>
-  );
-}
-
-function BackToTrips({ date }: { readonly date?: string }) {
-  return (
-    <Link to="/trips" search={date ? { date } : {}} className={BACK}>
-      <BackArrow />
-      Trips
-    </Link>
   );
 }
 

@@ -22,6 +22,7 @@ import { QueryView } from "@/components/query-view";
 import { ReportActions, ReportTable } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
 import { DeliveryBoardView } from "@/components/trips/delivery-board";
+import { cardKey } from "@/components/trips/delivery-board-order";
 import { DeliveryTagsButton } from "@/components/trips/delivery-card-tags";
 import { DeliveryTripsTab } from "@/components/trips/delivery-trips-tab";
 import { scheduleColumns } from "@/components/trips/schedule";
@@ -313,7 +314,6 @@ function TablePage() {
   );
 }
 
-const scheduleKey = (r: ScheduleRow) => `${r.salesOrderLineId}-${r.callOffSeq ?? 0}`;
 const EMPTY = "No order lines are due for delivery between these dates.";
 const ABOUT =
   "Open order lines due for delivery, with their stock, where the job is and their trip.";
@@ -338,7 +338,7 @@ function ScheduleTable({
       label="Delivery schedule"
       rows={rows}
       columns={scheduleColumns(trips, comments, canShip)}
-      rowKey={scheduleKey}
+      rowKey={cardKey}
       rowProps={(r) =>
         // A post code's colour is the truck's: it stays, and the star alone says starred.
         r.postcodeColour === null
@@ -377,7 +377,7 @@ function LoadedActions({
           eyebrow: "Trips",
           description: ABOUT,
           parameters: [...facts, ["Rep", repName]],
-          tables: [printTable({ columns, rows, rowKey: scheduleKey, empty: EMPTY })],
+          tables: [printTable({ columns, rows, rowKey: cardKey, empty: EMPTY })],
         }
       }
     />

@@ -26,22 +26,28 @@ import { purchasingKey } from "@/rpc/purchasing";
 import { supplierAddressesAtom, suppliersAtom } from "@/rpc/suppliers";
 import { addPoPickupMutation, saveQuickStopMutation, tripsKey } from "@/rpc/trips";
 import { RadioRow } from "./board-parts";
-import type { PoPickupRequest, QuickStopRequest } from "./board-stops";
+import type { StopRequest } from "./board-stops";
 import { stopPlaced } from "./delivery-board-order";
 import { PoLinePicker } from "./po-line-picker";
 
-const DIALOG = "max-h-[90dvh] overflow-y-auto sm:max-w-lg";
+interface FormProps {
+  readonly request: StopRequest;
+  readonly onClose: () => void;
+}
 
-export function QuickStopDialog({
+export function StopDialog({
   request,
   onClose,
 }: {
-  readonly request: QuickStopRequest | null;
+  readonly request: StopRequest | null;
   readonly onClose: () => void;
 }) {
   return (
-    <DialogFor on={request} onClose={onClose} className={DIALOG}>
-      {(asked) => <QuickStopForm request={asked} onClose={onClose} />}
+    <DialogFor on={request} onClose={onClose} className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      {(asked) => {
+        const Form = asked.po ? PoPickupForm : QuickStopForm;
+        return <Form request={asked} onClose={onClose} />;
+      }}
     </DialogFor>
   );
 }
@@ -57,13 +63,7 @@ interface Filled {
 
 type Source = "typed" | "customer" | "supplier";
 
-function QuickStopForm({
-  request,
-  onClose,
-}: {
-  readonly request: QuickStopRequest;
-  readonly onClose: () => void;
-}) {
+function QuickStopForm({ request, onClose }: FormProps) {
   const { stop } = request;
   const { run, busy, error, refuse } = useSave(saveQuickStopMutation, [tripsKey]);
   useSavingDialog(busy);
@@ -305,27 +305,7 @@ function AddressChoice({
   );
 }
 
-export function PoPickupDialog({
-  request,
-  onClose,
-}: {
-  readonly request: PoPickupRequest | null;
-  readonly onClose: () => void;
-}) {
-  return (
-    <DialogFor on={request} onClose={onClose} className={DIALOG}>
-      {(asked) => <PoPickupForm request={asked} onClose={onClose} />}
-    </DialogFor>
-  );
-}
-
-function PoPickupForm({
-  request,
-  onClose,
-}: {
-  readonly request: PoPickupRequest;
-  readonly onClose: () => void;
-}) {
+function PoPickupForm({ request, onClose }: FormProps) {
   const { run, busy, error, refuse } = useSave(addPoPickupMutation, [tripsKey, purchasingKey]);
   useSavingDialog(busy);
   const [by, setBy] = useState<"po" | "supplier">("po");

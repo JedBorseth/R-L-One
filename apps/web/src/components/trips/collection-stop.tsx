@@ -1,23 +1,21 @@
 import { TRIP_PICKUP_KIND_LABELS, type Trip, type TripPickup, tripLabel } from "@rl-one/domain";
-import { PackageOpenIcon, PencilIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { PackageOpenIcon, PencilIcon, XIcon } from "lucide-react";
 import { PurchaseOrderLink } from "@/components/links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useAccess } from "@/lib/access";
 import { formatPlace, qty } from "@/lib/format";
 import { useToldSave } from "@/lib/toast-refusal";
 import { cn } from "@/lib/utils";
 import { collectionKeys } from "@/rpc/collection-trips";
 import { removeTripPickupMutation, tripsKey } from "@/rpc/trips";
 import { PickupBadge } from "./pickup-badge";
-import { MoveButtons, RowButton } from "./trip-parts";
+import { MoveButtons, NotOnMap, RowButton } from "./trip-parts";
 import { counted, pickupItemText, pickupQtyText, type TripRow, weightText } from "./trip-rows";
 
 // Collection stops on a delivery trip: docs/transport.md, "Collection stops".
 
 /** What a collection stop is: the supplier, where, what to pick up, when. */
 function PickupSummary({ pickup }: { readonly pickup: TripPickup }) {
-  const { can } = useAccess();
   const quick = pickup.kind !== "collect";
   const place = quick
     ? pickup.collectFrom.lines.join(", ")
@@ -48,12 +46,7 @@ function PickupSummary({ pickup }: { readonly pickup: TripPickup }) {
           </span>
         )}
         {pickup.arriveAt && <span className="tabular">ETA {pickup.arriveAt}</span>}
-        {!pickup.location && can("contacts.view") && (
-          <span className="text-warning-foreground inline-flex items-center gap-1">
-            <TriangleAlertIcon className="size-3" />
-            Not on the map: time not estimated
-          </span>
-        )}
+        <NotOnMap location={pickup.location}>: time not estimated</NotOnMap>
       </p>
       <ul className="text-muted-foreground mt-0.5 text-xs">
         {pickup.collections.map((c) => (

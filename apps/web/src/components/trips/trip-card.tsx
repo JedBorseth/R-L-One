@@ -14,7 +14,6 @@ import {
   truckPallets,
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import {
   ClipboardListIcon,
   ListOrderedIcon,
@@ -24,7 +23,6 @@ import {
   PhoneIcon,
   PrinterIcon,
   SmartphoneIcon,
-  Trash2Icon,
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
@@ -32,7 +30,6 @@ import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from
 import { toast } from "sonner";
 import { RecordSheetButton } from "@/components/app/record-sheet";
 import { RowCommentsButton } from "@/components/comments/comments-button";
-import { ConfirmButton } from "@/components/confirm";
 import { restrictionLabels } from "@/components/customers/delivery-address-dialog";
 import { NotDeliveredButton } from "@/components/delivery/delivery-record-dialogs";
 import { instructionsOf, OrderInstructionsText } from "@/components/delivery/order-instructions";
@@ -45,7 +42,14 @@ import { MoveRestButton } from "@/components/trips/move-rest-button";
 import { MoveStopMenu } from "@/components/trips/move-stop-menu";
 import { TRIP_DOCUMENT_TITLES } from "@/components/trips/pdf/trip-pdf-doc";
 import { timeOnTrip } from "@/components/trips/recorded-time";
-import { MoveButtons, moved, RowButton, ShipLineButton } from "@/components/trips/trip-parts";
+import {
+  DeleteTripButton,
+  MoveButtons,
+  moved,
+  NotOnMap,
+  RowButton,
+  ShipLineButton,
+} from "@/components/trips/trip-parts";
 import {
   counted,
   stopBols,
@@ -169,7 +173,6 @@ export function StopSummary({
   readonly tripDate?: string;
   readonly extra?: ReactNode;
 }) {
-  const { can } = useAccess();
   const place = placeOf(stop);
   return (
     <Summary
@@ -191,12 +194,7 @@ export function StopSummary({
           <DeliveryTime of={stop} />
           <span className="tabular">{counted(stop.spots, "spot")}</span>
           <span className="tabular">{weightText(stop.weightLb, stop.weightEstimated)}</span>
-          {!stop.location && can("contacts.view") && (
-            <span className="text-warning-foreground inline-flex items-center gap-1">
-              <TriangleAlertIcon className="size-3" />
-              Not on the map
-            </span>
-          )}
+          <NotOnMap location={stop.location} />
           {restrictionsOf(stop)}
           {extra}
           {stop.supplierDelivers && stop.delivery === null && (
@@ -742,29 +740,15 @@ export function TripCard({
             </Button>
           ))}
         {editable && (
-          <ConfirmButton
-            size="sm"
-            variant="ghost"
-            aria-label={`Delete ${label}`}
-            title={`Delete ${label}?`}
+          <DeleteTripButton
+            tripNo={trip.tripNo}
             description={
               trip.stops.length > 0
                 ? `Its ${trip.stops.length} ${trip.stops.length === 1 ? "BOL goes" : "BOLs go"} back to Waiting for a trip.`
                 : "It has no BOLs on it."
             }
-            confirmLabel="Delete trip"
-            onConfirm={async () => {
-              const exit = await remove({
-                payload: { tripNo: trip.tripNo },
-                reactivityKeys: [tripsKey],
-              });
-              if (Exit.isSuccess(exit)) toast.success(`${label} deleted`);
-              return exit;
-            }}
-          >
-            <Trash2Icon />
-            Delete
-          </ConfirmButton>
+            remove={() => remove({ payload: { tripNo: trip.tripNo }, reactivityKeys: [tripsKey] })}
+          />
         )}
       </footer>
       <TripLeaveCheck

@@ -33,27 +33,22 @@ export const slideFor = (
   screen: Scroller,
   list: Scroller | null,
 ): { readonly list: number; readonly page: number } => {
-  const near = { top: screen.top, bottom: screen.bottom };
   const shown = list && {
     top: Math.max(list.top, screen.top),
     bottom: Math.min(list.bottom, screen.bottom),
   };
-  const slides = shown !== null && shown.bottom - shown.top >= LIST_IN_SIGHT;
-  if (moved.down) {
-    if (list && slides && list.scrollTop < list.end - 1) {
-      const by = speedAt(y - (shown.bottom - EDGE));
-      if (by > 0) return { list: by, page: 0 };
-    }
-    const by = screen.scrollTop < screen.end - 1 ? speedAt(y - (near.bottom - EDGE)) : 0;
-    if (by > 0) return { list: 0, page: by };
-  }
-  if (moved.up) {
-    if (list && slides && list.scrollTop > 0) {
-      const by = speedAt(shown.top + EDGE - y);
-      if (by > 0) return { list: -by, page: 0 };
-    }
-    const by = screen.scrollTop > 0 ? speedAt(near.top + EDGE - y) : 0;
-    if (by > 0) return { list: 0, page: -by };
+  /** How far `it` slides one way, by how near the card is to that edge of what shows of it. */
+  const by = (it: Scroller, edges: Pick<Scroller, "top" | "bottom">, way: 1 | -1) =>
+    way === 1
+      ? it.scrollTop < it.end - 1 && speedAt(y - (edges.bottom - EDGE))
+      : it.scrollTop > 0 && -speedAt(edges.top + EDGE - y);
+  for (const way of [1, -1] as const) {
+    if (!(way === 1 ? moved.down : moved.up)) continue;
+    const inList = list && shown && shown.bottom - shown.top >= LIST_IN_SIGHT;
+    const byList = inList && by(list, shown, way);
+    if (byList) return { list: byList, page: 0 };
+    const byPage = by(screen, screen, way);
+    if (byPage) return { list: 0, page: byPage };
   }
   return { list: 0, page: 0 };
 };

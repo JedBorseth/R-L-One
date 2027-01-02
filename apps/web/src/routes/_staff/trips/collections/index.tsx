@@ -6,7 +6,7 @@ import type { Column } from "@/components/data-table";
 import { Page, Section } from "@/components/page";
 import { areaText, type CollectionTripTarget } from "@/components/trips/collection-trip";
 import { TripList, tripColumns } from "@/components/trips/trip-list";
-import { tripListSearch } from "@/components/trips/trip-list-search";
+import { tripListSearch } from "@/components/trips/trip-searches";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";

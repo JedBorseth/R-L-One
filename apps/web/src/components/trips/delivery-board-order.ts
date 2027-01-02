@@ -32,8 +32,17 @@ export const cardKey = (c: {
 export const entryKey = (e: Entry) =>
   isStop(e) ? `stop-${e.stopId}` : isNote(e) ? `note-${e.noteId}` : cardKey(e);
 
-export const orderText = (c: DeliveryCard) =>
+export const orderText = (c: Pick<DeliveryCard, "orderNo" | "lineNo" | "callOffSeq">) =>
   `${c.orderNo}/${c.lineNo}${c.callOffSeq === null ? "" : ` #${c.callOffSeq}`}`;
+
+const BOARD_FLAGS: Partial<Record<DeliveryCard["board"] & string, string>> = {
+  to_order: "Board to order",
+  ordered: "Board on order",
+  late: "Board late",
+};
+/** Why the job's board isn't in yet; null when it is, or none is needed. */
+export const materialFlag = (c: Pick<DeliveryCard, "board">): string | null =>
+  (c.board && BOARD_FLAGS[c.board]) ?? null;
 
 /** A place as the server takes a stop's: never on a courier trip. */
 export const stopPlaced = <P extends Place>(place: P) => ({

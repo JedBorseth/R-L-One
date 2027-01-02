@@ -8,11 +8,9 @@ import {
   ExternalLinkIcon,
   LockIcon,
   MapPinIcon,
-  MoveIcon,
   PackageOpenIcon,
   PencilIcon,
   PlusIcon,
-  Trash2Icon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { poTypeLabels } from "@/components/purchasing/po-meta";
@@ -29,7 +27,8 @@ import { useToldSave } from "@/lib/toast-refusal";
 import { cn } from "@/lib/utils";
 import { purchasingKey } from "@/rpc/purchasing";
 import { deleteBoardStopMutation, setBoardStopDoneMutation, tripsKey } from "@/rpc/trips";
-import { LaneAction, MenuButton } from "./board-parts";
+import { useBoard } from "./board-context";
+import { DeleteItem, LaneAction, MenuButton, MenuItem, MoveItem, SmallLine } from "./board-parts";
 import type { Place } from "./delivery-board-order";
 
 /**
@@ -133,9 +132,7 @@ export function StopBody({
         </span>
       )}
       {(stop.contact || stop.phone) && (
-        <span className="text-muted-foreground block truncate text-[11px]">
-          {[stop.contact, stop.phone].filter(Boolean).join(" · ")}
-        </span>
+        <SmallLine>{[stop.contact, stop.phone].filter(Boolean).join(" · ")}</SmallLine>
       )}
       {stop.notes && (
         <span className="text-muted-foreground block truncate text-[11px] italic">
@@ -147,17 +144,8 @@ export function StopBody({
 }
 
 /** A stop's ⋯ menu. */
-export function StopMenu({
-  stop,
-  canEdit,
-  onEdit,
-  onMove,
-}: {
-  readonly stop: BoardStop;
-  readonly canEdit: boolean;
-  readonly onEdit: (stop: BoardStop) => void;
-  readonly onMove: (stop: BoardStop) => void;
-}) {
+export function StopMenu({ stop }: { readonly stop: BoardStop }) {
+  const { canEdit, onEditStop, onMove } = useBoard();
   const remove = useToldSave(deleteBoardStopMutation, [tripsKey, purchasingKey]);
   const setDone = useToldSave(setBoardStopDoneMutation, [tripsKey]);
   const { stopId } = stop;
@@ -188,34 +176,28 @@ export function StopMenu({
         {canEdit && (
           <>
             {quick && (
-              <DropdownMenuItem onSelect={() => onEdit(stop)}>
-                <PencilIcon />
+              <MenuItem icon={PencilIcon} onSelect={() => onEditStop(stop)}>
                 Edit…
-              </DropdownMenuItem>
+              </MenuItem>
             )}
-            <DropdownMenuItem disabled={stopLocked(stop)} onSelect={() => onMove(stop)}>
-              <MoveIcon />
-              Move to…
-            </DropdownMenuItem>
+            <MoveItem disabled={stopLocked(stop)} onSelect={() => onMove(stop)} />
             {quick && (
-              <DropdownMenuItem
+              <MenuItem
+                icon={stop.doneAt === null ? CheckCircle2Icon : CircleIcon}
                 onSelect={() => void setDone({ stopId, done: stop.doneAt === null })}
               >
-                {stop.doneAt === null ? <CheckCircle2Icon /> : <CircleIcon />}
                 {stop.doneAt === null ? "Mark done" : "Not done"}
-              </DropdownMenuItem>
+              </MenuItem>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
+            <DeleteItem
               disabled={stopLocked(stop)}
               onSelect={async () => {
                 if (await remove({ stopId })) toast.success("Stop deleted");
               }}
             >
-              <Trash2Icon />
               Delete
-            </DropdownMenuItem>
+            </DeleteItem>
           </>
         )}
       </DropdownMenuContent>
@@ -247,31 +229,24 @@ export function AddStopButton({
         </LaneAction>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-52">
-        <DropdownMenuItem onSelect={onQuick}>
-          <ArrowUpFromLineIcon />
+        <MenuItem icon={ArrowUpFromLineIcon} onSelect={onQuick}>
           Pick up or drop off…
-        </DropdownMenuItem>
+        </MenuItem>
         {seesPos && (
-          <DropdownMenuItem onSelect={onPo}>
-            <PackageOpenIcon />
+          <MenuItem icon={PackageOpenIcon} onSelect={onPo}>
             Pick up a PO…
-          </DropdownMenuItem>
+          </MenuItem>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-/** The quick stop dialog asks about: one to change, or a new one at `place`. */
-export interface QuickStopRequest {
+/** What the stop dialog asks about: PO lines to pick up, or a quick stop, new or to change. */
+export interface StopRequest {
+  readonly po: boolean;
   readonly stop: BoardStop | null;
   readonly place: Place;
-  /** Where it goes, in words: "Hold", "Mon 12/21/26, RT-104". */
-  readonly where: string;
-}
-
-/** The PO pickup dialog asks which PO lines to put at `place`. */
-export interface PoPickupRequest {
-  readonly place: Place;
+  /** `place` in words: "Hold", "Mon 12/21/26, RT-104". */
   readonly where: string;
 }

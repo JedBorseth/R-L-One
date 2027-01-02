@@ -21,8 +21,6 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -41,7 +39,8 @@ import {
   setDeliveryCardTagsMutation,
   tripsKey,
 } from "@/rpc/trips";
-import { CardAction } from "./board-parts";
+import { useBoard } from "./board-context";
+import { CardAction, MenuHeading, MenuItem } from "./board-parts";
 import { orderText } from "./delivery-board-order";
 
 const TAG_CLASSES: Record<DeliveryTagColour, string> = {
@@ -74,15 +73,8 @@ export const tagsOf = (card: DeliveryCard, tags: ReadonlyArray<DeliveryTag>) =>
   tags.filter((t) => card.tagIds.includes(t.tagId));
 
 /** The card's tag button: tick or untick tags, or open the list to change it. */
-export function CardTagsMenu({
-  card,
-  tags,
-  onManage,
-}: {
-  readonly card: DeliveryCard;
-  readonly tags: ReadonlyArray<DeliveryTag>;
-  readonly onManage: () => void;
-}) {
+export function CardTagsMenu({ card }: { readonly card: DeliveryCard }) {
+  const { tags, onManageTags } = useBoard();
   // Ticked one right after another, on this card or the next: each is saved, in turn.
   const setTags = useSaveInTurn(setDeliveryCardTagsMutation);
   const canManage = useAccess().canCall("saveDeliveryTag");
@@ -131,7 +123,7 @@ export function CardTagsMenu({
         </CardAction>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-52">
-        <DropdownMenuLabel className="text-muted-foreground text-xs">Tags</DropdownMenuLabel>
+        <MenuHeading>Tags</MenuHeading>
         {tags.length === 0 && (
           <span className="text-muted-foreground block px-2 py-1 text-xs">No tags yet.</span>
         )}
@@ -148,10 +140,9 @@ export function CardTagsMenu({
         {canManage && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={onManage}>
-              <SettingsIcon />
+            <MenuItem icon={SettingsIcon} onSelect={onManageTags}>
               Add or remove tags…
-            </DropdownMenuItem>
+            </MenuItem>
           </>
         )}
       </DropdownMenuContent>

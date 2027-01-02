@@ -5,13 +5,13 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { TruckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
+import { MenuHeading } from "@/components/trips/board-parts";
 import { TripItem } from "@/components/trips/free-spaces";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -122,10 +122,10 @@ function Trips({
       )}
       {days.map((day) => (
         <div key={day}>
-          <DropdownMenuLabel className="text-muted-foreground text-xs">
+          <MenuHeading>
             {formatDate(day)}
             {day === today ? " · Today" : ""}
-          </DropdownMenuLabel>
+          </MenuHeading>
           {trips
             .filter((t) => t.tripDate === day)
             .map((t) => (

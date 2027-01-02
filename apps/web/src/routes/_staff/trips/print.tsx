@@ -7,22 +7,16 @@ import { useMemo } from "react";
 import { PdfPrintPage } from "@/components/pdf/pdf-view";
 import type { TripDocumentKind } from "@/components/trips/pdf/trip-pdf-doc";
 import { useTripsPdf } from "@/components/trips/pdf/use-trip-pdf";
-import { BACK, BackArrow, NoPdf } from "@/components/trips/print-parts";
+import { BackToTrips, NoPdf } from "@/components/trips/print-parts";
 import { isBare } from "@/components/trips/trip-rows";
+import { isoDate } from "@/components/trips/trip-searches";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { literal, searchParams } from "@/lib/search-params";
 import { useTodayOnce } from "@/lib/today";
 import { tripBoardAtom, tripSheetAtom } from "@/rpc/trips";
 
-const ISO = /^\d{4}-\d{2}-\d{2}$/;
-const printSearch = searchParams({
-  date: (value) => {
-    const s = string(value);
-    return s && ISO.test(s) ? s : undefined;
-  },
-  doc: literal(["pick", "drop"] as const),
-});
+const printSearch = searchParams({ date: isoDate, doc: literal(["pick", "drop"] as const) });
 
 /** The pick lists or drop lists of every trip on a day, in one PDF, a page a trip. */
 export const Route = createFileRoute("/_staff/trips/print")({
@@ -37,18 +31,9 @@ function DayPrintPage() {
   const { date = today, doc = "drop" } = Route.useSearch();
   const title = `${TITLES[doc]} for ${formatDate(date)}`;
   return (
-    <ClientOnly fallback={<NoPdf title={title} back={<BackToDay date={date} />} />}>
+    <ClientOnly fallback={<NoPdf title={title} back={<BackToTrips date={date} />} />}>
       <DayPrint date={date} doc={doc} title={title} />
     </ClientOnly>
-  );
-}
-
-function BackToDay({ date }: { readonly date: string }) {
-  return (
-    <Link to="/trips" search={{ date }} className={BACK}>
-      <BackArrow />
-      Trips
-    </Link>
   );
 }
 
@@ -84,7 +69,7 @@ function DayPrint({
     return docs.length === 0 ? null : { title, docs };
   }, [sheets, doc, title]);
   const pdf = useTripsPdf(run);
-  const back = <BackToDay date={date} />;
+  const back = <BackToTrips date={date} />;
   const failed =
     AsyncResult.isFailure(result) ||
     (AsyncResult.isSuccess(result) && result.value.some((s) => AsyncResult.isFailure(s)));

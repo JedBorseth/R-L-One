@@ -88,22 +88,18 @@ function AppointmentForm({
   );
   const [to, setTo] = useState(a?.to ?? (usual ? minutesText(usual[1]) : ""));
   const [note, setNote] = useState(a?.note ?? "");
+  const times = {
+    none: null,
+    unset: { from: null, to: null },
+    time: { from: at, to: null },
+    window: { from, to },
+  }[kind];
   const ready =
-    kind === "none" ||
-    kind === "unset" ||
-    (kind === "time" && at !== "") ||
-    (kind === "window" && from !== "" && to !== "" && to > from);
+    kind === "time" ? at !== "" : kind !== "window" || (from !== "" && to !== "" && to > from);
 
   const submit = async () => {
     if (!ready) return;
-    const appointment =
-      kind === "none"
-        ? null
-        : {
-            from: kind === "time" ? at : kind === "window" ? from : null,
-            to: kind === "window" ? to : null,
-            note: note.trim(),
-          };
+    const appointment = times && { ...times, note: note.trim() };
     const { salesOrderLineId, callOffSeq } = card;
     if (!(await save.run({ salesOrderLineId, callOffSeq, appointment }))) return;
     toast.success(

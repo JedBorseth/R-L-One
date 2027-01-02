@@ -6,11 +6,11 @@ import { useCommentCounts } from "@/components/comments/comments-button";
 import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { Page, Section } from "@/components/page";
-
 import { QueryView } from "@/components/query-view";
 import { type ReportColumn, ReportTable } from "@/components/report/report";
 import { printTable, type ReportPrint } from "@/components/report/report-print";
-import { materialFlag, orderText, scheduleColumns, whereText } from "@/components/trips/schedule";
+import { cardKey, materialFlag, orderText } from "@/components/trips/delivery-board-order";
+import { scheduleColumns, whereText } from "@/components/trips/schedule";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -108,8 +108,6 @@ const printColumns: ReadonlyArray<ReportColumn<ScheduleRow>> = [
   },
 ];
 
-const rowKey = (row: ScheduleRow) => `${row.salesOrderLineId}-${row.callOffSeq ?? 0}`;
-
 /** The schedule as a PDF: a table a day, over as many pages as it takes. */
 const byDayPrint = (
   days: ReadonlyArray<ScheduleDay>,
@@ -124,7 +122,7 @@ const byDayPrint = (
       label: dayTitle(day),
       columns: printColumns,
       rows: day.rows,
-      rowKey,
+      rowKey: cardKey,
       empty: "Nothing due.",
     }),
   ),
@@ -231,7 +229,7 @@ function Days({ days }: { readonly days: ReadonlyArray<ScheduleDay> }) {
         label={TITLE}
         rows={lines}
         columns={columns}
-        rowKey={(l) => rowKey(l.row)}
+        rowKey={(l) => cardKey(l.row)}
         groupBy={{ key: (l) => String(l.at), label: ([first]) => first && dayTitle(first.day) }}
         rowProps={({ row }) => {
           // A covered row keeps its own highlight; its post code colour shows as the stripe alone.

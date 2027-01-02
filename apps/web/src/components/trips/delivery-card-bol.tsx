@@ -2,7 +2,6 @@ import {
   BLIND_TAG_NEEDS_ADDRESS,
   type CustomerCode,
   type DeliveryCard,
-  type DeliveryTag,
   type DraftDespatchLineInput,
   type IsoDate,
   MAX_SHIPMENT_MEASURE,
@@ -31,6 +30,7 @@ import { toastRefusal } from "@/lib/toast-refusal";
 import { useSave } from "@/lib/use-save";
 import { createDraftDespatchAtom, despatchKey } from "@/rpc/despatch";
 import { tripsKey } from "@/rpc/trips";
+import { useBoard } from "./board-context";
 import { cardKey, orderText } from "./delivery-board-order";
 
 /**
@@ -56,18 +56,7 @@ function usePrintDraft() {
 }
 
 /** The card's Print BOL / Reprint BOL button, and when its BOL was printed. */
-export function CardBolButton({
-  card,
-  cards,
-  tags,
-  today,
-}: {
-  readonly card: DeliveryCard;
-  /** Every card on the board: those going with it can go on the same BOL. */
-  readonly cards: ReadonlyArray<DeliveryCard>;
-  readonly tags: ReadonlyArray<DeliveryTag>;
-  readonly today: string;
-}) {
+export function CardBolButton({ card }: { readonly card: DeliveryCard }) {
   const access = useAccess();
   const print = usePrintDraft();
   const [asked, setAsked] = useState(false);
@@ -92,9 +81,6 @@ export function CardBolButton({
           {() => (
             <MakeBolForm
               card={card}
-              cards={cards}
-              tags={tags}
-              today={today}
               onCancel={() => setAsked(false)}
               onMade={(no) => {
                 setAsked(false);
@@ -109,13 +95,8 @@ export function CardBolButton({
 }
 
 /** On a draft, confirms it; else the cards going with this one start ticked on the new BOL. */
-export function CardShipButton({
-  card,
-  cards,
-}: {
-  readonly card: DeliveryCard;
-  readonly cards: ReadonlyArray<DeliveryCard>;
-}) {
+export function CardShipButton({ card }: { readonly card: DeliveryCard }) {
+  const { cards } = useBoard();
   return (
     <ShipButton
       compact
@@ -188,19 +169,14 @@ const lineFor = (c: DeliveryCard): DraftDespatchLineInput => ({
 /** Makes a card's BOL, those going with it ticked to go on it too, then prints it. */
 function MakeBolForm({
   card,
-  cards,
-  tags,
-  today,
   onCancel,
   onMade,
 }: {
   readonly card: DeliveryCard;
-  readonly cards: ReadonlyArray<DeliveryCard>;
-  readonly tags: ReadonlyArray<DeliveryTag>;
-  readonly today: string;
   readonly onCancel: () => void;
   readonly onMade: (draftNo: number) => void;
 }) {
+  const { cards, tags, today } = useBoard();
   const create = useSave(createDraftDespatchAtom, [tripsKey, despatchKey], toastRefusal);
   // One card per order line: a draft takes a line once.
   const others = cards

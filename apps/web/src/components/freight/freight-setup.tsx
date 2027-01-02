@@ -34,15 +34,20 @@ const METHOD_HINTS: Record<FreightMethod, string> = {
     "The rate card below: the zone of the delivery post code, else its city, else the address's own zone, at the standard rate for the pallets on the shipment.",
 };
 
-interface SettingsValues {
+const COSTS = [
+  ["singleWallCost", "Single wall pallet cost", { step: "0.01" }],
+  ["doubleWallCost", "Double wall pallet cost", { step: "0.01" }],
+] as const;
+const PALLETS = [
+  ["singleWallQty", "Single wall pallet quantity", { step: "1" }],
+  ["doubleWallQty", "Double wall pallet quantity", { step: "1" }],
+  ["palletLengthIn", "Pallet length (in)", { step: "1", reads: "size" }],
+  ["palletWidthIn", "Pallet width (in)", { step: "1", reads: "size" }],
+] as const;
+
+interface SettingsValues
+  extends Record<(typeof COSTS | typeof PALLETS)[number][0] | "fuelPct", number | undefined> {
   method: string;
-  singleWallCost: number | undefined;
-  doubleWallCost: number | undefined;
-  singleWallQty: number | undefined;
-  doubleWallQty: number | undefined;
-  palletLengthIn: number | undefined;
-  palletWidthIn: number | undefined;
-  fuelPct: number | undefined;
 }
 
 const settingsValues = (settings: FreightSettings): SettingsValues => ({
@@ -130,28 +135,11 @@ export function FreightSettingsForm({
         <fieldset className="grid gap-4 rounded-lg border px-4 py-3">
           <legend className="text-muted-foreground px-1 text-xs">Default delivery costs</legend>
           <div className="grid gap-4 sm:grid-cols-2">
-            {prices && (
-              <>
-                <form.AppField name="singleWallCost">
-                  {(f) => <f.NumberField label="Single wall pallet cost" min={0} step="0.01" />}
-                </form.AppField>
-                <form.AppField name="doubleWallCost">
-                  {(f) => <f.NumberField label="Double wall pallet cost" min={0} step="0.01" />}
-                </form.AppField>
-              </>
-            )}
-            <form.AppField name="singleWallQty">
-              {(f) => <f.NumberField label="Single wall pallet quantity" min={0} step="1" />}
-            </form.AppField>
-            <form.AppField name="doubleWallQty">
-              {(f) => <f.NumberField label="Double wall pallet quantity" min={0} step="1" />}
-            </form.AppField>
-            <form.AppField name="palletLengthIn">
-              {(f) => <f.NumberField reads="size" label="Pallet length (in)" min={0} step="1" />}
-            </form.AppField>
-            <form.AppField name="palletWidthIn">
-              {(f) => <f.NumberField reads="size" label="Pallet width (in)" min={0} step="1" />}
-            </form.AppField>
+            {[...(prices ? COSTS : []), ...PALLETS].map(([name, label, box]) => (
+              <form.AppField key={name} name={name}>
+                {(f) => <f.NumberField label={label} min={0} {...box} />}
+              </form.AppField>
+            ))}
           </div>
         </fieldset>
       </fieldset>

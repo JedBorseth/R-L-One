@@ -15,7 +15,6 @@ import {
 } from "@dnd-kit/core";
 import { useAtomValue } from "@effect/atom-react";
 import {
-  type BoardStop,
   COURIER_CARRIER_MAX,
   type CourierTrip,
   DELIVERY_NOTE_COLOURS,
@@ -38,23 +37,14 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ExternalLinkIcon,
   LockIcon,
-  MoveIcon,
   PackageIcon,
   PencilIcon,
   PlusIcon,
   StickyNoteIcon,
-  Trash2Icon,
   TriangleAlertIcon,
   TruckIcon,
 } from "lucide-react";
-import {
-  type ComponentProps,
-  createContext,
-  type ReactNode,
-  useContext,
-  useMemo,
-  useState,
-} from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
@@ -65,10 +55,9 @@ import { grabCard, useCardSensors } from "@/components/planning/sensors";
 import { RushTag } from "@/components/rush";
 import {
   AddStopButton,
-  type PoPickupRequest,
-  type QuickStopRequest,
   StopBody,
   StopMenu,
+  type StopRequest,
   stopLocked,
   stopTitle,
 } from "@/components/trips/board-stops";
@@ -96,7 +85,6 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -128,7 +116,18 @@ import {
   tripsKey,
   updateTripMutation,
 } from "@/rpc/trips";
-import { CardAction, LaneAction, MenuButton, RadioRow } from "./board-parts";
+import { BoardContext, type BoardContextValue, type DayTrip, useBoard } from "./board-context";
+import {
+  CardAction,
+  DeleteItem,
+  LaneAction,
+  MenuButton,
+  MenuHeading,
+  MenuItem,
+  MoveItem,
+  RadioRow,
+  SmallLine,
+} from "./board-parts";
 import {
   byPosition,
   type Entry,
@@ -136,6 +135,7 @@ import {
   entryKey,
   isNote,
   isStop,
+  materialFlag,
   type NotePlace,
   orderText,
   type Place,
@@ -144,14 +144,11 @@ import {
   sameKeys,
   stopPlaced,
 } from "./delivery-board-order";
-import { PinnedScrollStrip } from "./pinned-scroll-strip";
+import { BesideStrip } from "./pinned-scroll-strip";
 import { RouteMapsMenu } from "./route-maps";
 
-const QuickStopDialog = openedLater(() =>
-  import("@/components/trips/board-stop-dialogs").then((m) => m.QuickStopDialog),
-);
-const PoPickupDialog = openedLater(() =>
-  import("@/components/trips/board-stop-dialogs").then((m) => m.PoPickupDialog),
+const StopDialog = openedLater(() =>
+  import("@/components/trips/board-stop-dialogs").then((m) => m.StopDialog),
 );
 
 /** The delivery board (docs/transport.md, "Delivery board"): the delivery schedule as lanes. */
@@ -188,8 +185,6 @@ const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "
 export const dayText = (iso: string) =>
   `${weekday.format(new Date(`${iso}T00:00:00Z`))} ${formatDate(iso)}`;
 
-/** One of a day's trips: on our truck, or a courier's. */
-export type DayTrip = DeliveryBoardTrip | CourierTrip;
 export const isOurs = (t: DayTrip): t is DeliveryBoardTrip => "tripNo" in t;
 
 /** "Trip 1 (RT-101)", or "Courier 1": how staff say it, then its number. */
@@ -320,50 +315,6 @@ const announcements: Announcements = {
   onDragCancel: ({ active }) => `Cancelled moving ${entryName(dragged(active)!)}.`,
 };
 
-interface BoardContextValue
-  extends Pick<
-    DeliveryBoard,
-    "days" | "trips" | "courierTrips" | "courierRoutes" | "cards" | "tags" | "shipped"
-  > {
-  readonly today: string;
-  readonly canEdit: boolean;
-  /** Where an entry shows, counting moves the board has not caught up with. */
-  readonly placeOf: (entry: Entry) => Place;
-  /** Whether a card passes the Stock filter. */
-  readonly shows: (card: DeliveryCard) => boolean;
-  /**
-   * A lane's cards, stops and notes, in its order; the Stock filter hides only cards. On a trip
-   * its stops come last, in the trip's order of stops.
-   */
-  readonly entriesAt: (lane: string) => ReadonlyArray<Entry>;
-  readonly cardsAt: (lane: string) => ReadonlyArray<DeliveryCard>;
-  /** A note nobody has put in order: at the top where it sits. */
-  readonly unplaced: (entry: Entry) => boolean;
-  /** Asks where an entry goes. */
-  readonly onMove: (entry: Entry) => void;
-  /** Straight onto a place, without asking. */
-  readonly onPlaceCard: (card: DeliveryCard, place: Place) => void;
-  readonly onManageTags: () => void;
-  /** On one of our trucks, or a courier trip (null). */
-  readonly onAddTrip: (date: string, truckCode: string | null) => void;
-  readonly onSetDriver: (trip: DeliveryBoardTrip, driverCode: string | null) => void;
-  readonly onDeleteTrip: (trip: DayTrip) => void;
-  readonly onNameCourier: (trip: CourierTrip) => void;
-  /** Add a note at `place` (null `note`), or change one's words and colour. */
-  readonly onEditNote: (note: DeliveryNote | null, place: Place) => void;
-  readonly onColourNote: (note: DeliveryNote, colour: DeliveryNoteColour) => void;
-  readonly onDeleteNote: (note: DeliveryNote) => void;
-  readonly onAddStop: (place: Place, po: boolean) => void;
-  readonly onEditStop: (stop: BoardStop) => void;
-}
-
-const BoardContext = createContext<BoardContextValue | null>(null);
-export const useBoard = () => {
-  const value = useContext(BoardContext);
-  if (!value) throw new Error("useBoard outside the delivery board");
-  return value;
-};
-
 /** What was just moved and the lanes just put in order, by key, until the board catches up. */
 interface Pending {
   readonly board: DeliveryBoard;
@@ -423,8 +374,7 @@ export function DeliveryBoardView({
   const deleteTrip = useToldSave(deleteTripMutation, KEYS);
   const saveCourier = useToldSave(saveCourierTripMutation, KEYS);
   const deleteCourier = useToldSave(deleteCourierTripMutation, KEYS);
-  const [stopAsked, setStopAsked] = useState<QuickStopRequest | null>(null);
-  const [poAsked, setPoAsked] = useState<PoPickupRequest | null>(null);
+  const [stopAsked, setStopAsked] = useState<StopRequest | null>(null);
   const [courierAsked, setCourierAsked] = useState<CourierTrip | null>(null);
   const [asked, setAsked] = useState<MoveRequest | null>(null);
   const [noteAsked, setNoteAsked] = useState<NoteRequest | null>(null);
@@ -635,14 +585,11 @@ export function DeliveryBoardView({
     onDeleteNote: async ({ noteId }) => {
       if (await deleteNote({ noteId })) toast.success("Note deleted");
     },
-    onAddStop: (place, po) => {
-      const where = describePlace(place, board);
-      if (po) setPoAsked({ place, where });
-      else setStopAsked({ stop: null, place, where });
-    },
+    onAddStop: (place, po) =>
+      setStopAsked({ po, stop: null, place, where: describePlace(place, board) }),
     onEditStop: (stop) => {
       const place = placeOf(stop);
-      setStopAsked({ stop, place, where: describePlace(place, board) });
+      setStopAsked({ po: false, stop, place, where: describePlace(place, board) });
     },
   };
 
@@ -756,8 +703,7 @@ export function DeliveryBoardView({
           />
         )}
       </DialogFor>
-      <QuickStopDialog request={stopAsked} onClose={() => setStopAsked(null)} />
-      <PoPickupDialog request={poAsked} onClose={() => setPoAsked(null)} />
+      <StopDialog request={stopAsked} onClose={() => setStopAsked(null)} />
       <DialogFor on={noteAsked} onClose={() => setNoteAsked(null)} className="sm:max-w-md">
         {(request) => (
           <NoteForm
@@ -837,35 +783,6 @@ export function ShippedOnTrip({ trip }: { readonly trip: DeliveryBoardTrip }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-/**
- * A strip of lanes with one fixed at its left, so a card dragged out of it always has the trips
- * beside it. On a phone the fixed lane is above the strip, and shorter.
- */
-export function BesideStrip({
-  name,
-  fixed,
-  children,
-}: {
-  readonly name: string;
-  readonly fixed: ReactNode;
-  readonly children: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-3 md:flex-row md:items-start">
-      <div className="max-md:[&_[data-scroll-y]]:max-h-[45dvh] md:pt-3">{fixed}</div>
-      <div className="min-w-0 md:flex-1">
-        <PinnedScrollStrip
-          name={name}
-          className="-mx-5 px-5 pb-2 md:ml-0 md:pl-0"
-          barClassName="-mx-5 md:ml-0"
-        >
-          {children}
-        </PinnedScrollStrip>
-      </div>
-    </div>
   );
 }
 
@@ -1240,18 +1157,11 @@ export function AddTripButton({
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => board.onAddTrip(date, null)}>
-          <PackageIcon />
+        <MenuItem icon={PackageIcon} onSelect={() => board.onAddTrip(date, null)}>
           Courier trip
-        </DropdownMenuItem>
+        </MenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-function MenuHeading({ children }: { readonly children: ReactNode }) {
-  return (
-    <DropdownMenuLabel className="text-muted-foreground text-xs">{children}</DropdownMenuLabel>
   );
 }
 
@@ -1307,10 +1217,9 @@ function CourierMenu({ trip }: { readonly trip: CourierTrip }) {
     <DropdownMenu>
       <MenuButton label={`Actions: ${dayTripName(trip)}`} trip />
       <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuItem onSelect={() => board.onNameCourier(trip)}>
-          <PencilIcon />
+        <MenuItem icon={PencilIcon} onSelect={() => board.onNameCourier(trip)}>
           Carrier…
-        </DropdownMenuItem>
+        </MenuItem>
         <AddNoteItem trip={trip} />
         <DropdownMenuSeparator />
         <DeleteItem onSelect={() => board.onDeleteTrip(trip)}>Delete courier trip</DeleteItem>
@@ -1322,19 +1231,9 @@ function CourierMenu({ trip }: { readonly trip: CourierTrip }) {
 function AddNoteItem({ trip }: { readonly trip: DayTrip }) {
   const { onEditNote } = useBoard();
   return (
-    <DropdownMenuItem onSelect={() => onEditNote(null, tripPlace(trip))}>
-      <StickyNoteIcon />
+    <MenuItem icon={StickyNoteIcon} onSelect={() => onEditNote(null, tripPlace(trip))}>
       Add a note…
-    </DropdownMenuItem>
-  );
-}
-
-function DeleteItem({ children, ...item }: ComponentProps<typeof DropdownMenuItem>) {
-  return (
-    <DropdownMenuItem variant="destructive" {...item}>
-      <Trash2Icon />
-      {children}
-    </DropdownMenuItem>
+    </MenuItem>
   );
 }
 
@@ -1446,10 +1345,9 @@ function AddToTripButton({ card }: { readonly card: DeliveryCard }) {
           </DropdownMenuGroup>
         ))}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => board.onMove(card)}>
-          <PlusIcon />
+        <MenuItem icon={PlusIcon} onSelect={() => board.onMove(card)}>
           Another day, or a new trip…
-        </DropdownMenuItem>
+        </MenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -1500,12 +1398,7 @@ export function EntryCard({
         orderable={orderable && !(place.lane === "day" && place.tripNo !== null)}
         body={<StopBody stop={entry} className="hover:border-info transition-[border-color]" />}
       >
-        <StopMenu
-          stop={entry}
-          canEdit={board.canEdit}
-          onEdit={board.onEditStop}
-          onMove={board.onMove}
-        />
+        <StopMenu stop={entry} />
       </DragCard>
     );
   if (isNote(entry))
@@ -1617,7 +1510,7 @@ function CardFooter({ card }: { readonly card: DeliveryCard }) {
       <div className="flex min-w-0 flex-wrap items-center gap-x-0.5 empty:hidden">
         {board.canEdit && (
           <>
-            <CardTagsMenu card={card} tags={board.tags} onManage={board.onManageTags} />
+            <CardTagsMenu card={card} />
             <AppointmentButton card={card} />
             {!locked(card) && <AddToTripButton card={card} />}
           </>
@@ -1625,19 +1518,14 @@ function CardFooter({ card }: { readonly card: DeliveryCard }) {
         <CardBolHint card={card} />
       </div>
       <div className="flex min-w-0 gap-1 empty:hidden">
-        <CardBolButton card={card} cards={board.cards} tags={board.tags} today={board.today} />
-        <CardShipButton card={card} cards={board.cards} />
+        <CardBolButton card={card} />
+        <CardShipButton card={card} />
       </div>
     </div>
   );
 }
 
 const METHOD_TAGS = { own_truck: null, carrier: "Carrier", pickup: "Picks up" } as const;
-const BOARD_FLAGS: Partial<Record<DeliveryCard["board"] & string, string>> = {
-  to_order: "Board to order",
-  ordered: "Board on order",
-  late: "Board late",
-};
 
 function CardBody({
   card,
@@ -1653,7 +1541,7 @@ function CardBody({
   const flags = [
     card.late && !overdue && "Late",
     !card.covered && "Stock short",
-    card.board && BOARD_FLAGS[card.board],
+    materialFlag(card),
   ].filter(Boolean);
   const method = METHOD_TAGS[card.deliveryMethod];
   return (
@@ -1692,11 +1580,7 @@ function CardBody({
         <span className="font-mono font-semibold">{orderText(card)}</span>
         <span className="text-muted-foreground"> · {card.partNo}</span>
       </span>
-      {card.customerPo !== "" && (
-        <span className="text-muted-foreground block truncate text-[11px]">
-          PO {card.customerPo}
-        </span>
-      )}
+      {card.customerPo !== "" && <SmallLine>PO {card.customerPo}</SmallLine>}
       {card.orderLineCount > 1 && (
         <span className="text-info-ink block text-[11px] font-medium">
           Line {card.orderLineIndex} of {card.orderLineCount} on the order
@@ -1716,9 +1600,7 @@ function CardBody({
         </span>
       </span>
       {(card.deliverToName !== card.customerName || card.city) && (
-        <span className="text-muted-foreground block truncate text-[11px]">
-          To {[card.deliverToName, card.city].filter(Boolean).join(", ")}
-        </span>
+        <SmallLine>To {[card.deliverToName, card.city].filter(Boolean).join(", ")}</SmallLine>
       )}
       {card.specialInstructions.trim() !== "" && (
         <span
@@ -1756,25 +1638,9 @@ function CardMenu({ card }: { readonly card: DeliveryCard }) {
             Open order {card.orderNo}
           </Link>
         </DropdownMenuItem>
-        {board.canEdit && <MoveItem entry={card} disabled={locked(card)} />}
+        {board.canEdit && <MoveItem disabled={locked(card)} onSelect={() => board.onMove(card)} />}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-function MoveItem({
-  entry,
-  disabled = false,
-}: {
-  readonly entry: Entry;
-  readonly disabled?: boolean;
-}) {
-  const { onMove } = useBoard();
-  return (
-    <DropdownMenuItem disabled={disabled} onSelect={() => onMove(entry)}>
-      <MoveIcon />
-      Move to…
-    </DropdownMenuItem>
   );
 }
 
@@ -1800,11 +1666,10 @@ function NoteMenu({ note, place }: { readonly note: DeliveryNote; readonly place
     <DropdownMenu>
       <MenuButton label="Actions: note" />
       <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuItem onSelect={() => board.onEditNote(note, place)}>
-          <PencilIcon />
+        <MenuItem icon={PencilIcon} onSelect={() => board.onEditNote(note, place)}>
           Edit…
-        </DropdownMenuItem>
-        <MoveItem entry={note} />
+        </MenuItem>
+        <MoveItem onSelect={() => board.onMove(note)} />
         <DropdownMenuSeparator />
         <MenuHeading>Colour</MenuHeading>
         <DropdownMenuRadioGroup
@@ -1860,7 +1725,7 @@ function MoveForm({
   const board = useBoard();
   const [lane, setLane] = useState<DeliveryLane>(place.lane);
   const [date, setDate] = useState<string>(
-    place.lane === "day" && board.days.includes(place.date) ? place.date : board.days[0]!,
+    board.days.find((d) => place.lane === "day" && d === place.date) ?? board.days[0]!,
   );
   const [trip, setTrip] = useState(tripValue(place) || NO_TRIP);
   const [truck, setTruck] = useState("");

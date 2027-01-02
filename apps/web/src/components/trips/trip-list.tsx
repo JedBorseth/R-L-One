@@ -17,7 +17,7 @@ import { StatusBadge, statusText } from "@/components/status-badge";
 import { addDays, formatDate, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { driversAtom, trucksAtom } from "@/rpc/transport";
-import type { tripListSearch } from "./trip-list-search";
+import type { tripListSearch } from "./trip-searches";
 
 /** The columns both lists of trips start with. */
 export const tripColumns = <T extends Trip | CollectionTrip>({

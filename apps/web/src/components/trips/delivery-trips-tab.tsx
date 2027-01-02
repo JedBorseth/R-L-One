@@ -8,13 +8,12 @@ import {
 import { LockIcon, PackageIcon, TruckIcon } from "lucide-react";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { type DayTrip, useBoard } from "./board-context";
 import {
   AddNoteButton,
   AddStopAt,
   AddTripButton,
-  BesideStrip,
   bolCount,
-  type DayTrip,
   dayText,
   Empty,
   EntryCard,
@@ -34,9 +33,9 @@ import {
   tripLane,
   tripPlace,
   tripsOn,
-  useBoard,
 } from "./delivery-board";
 import { entryKey, isNote, isStop } from "./delivery-board-order";
+import { BesideStrip } from "./pinned-scroll-strip";
 
 /**
  * The delivery schedule's Trips tab: the week's trips as columns, day by day, after the week's

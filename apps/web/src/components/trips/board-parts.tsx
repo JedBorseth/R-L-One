@@ -1,7 +1,11 @@
-import { MoreHorizontalIcon } from "lucide-react";
+import { type LucideIcon, MoreHorizontalIcon, MoveIcon, Trash2Icon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
@@ -30,6 +34,11 @@ export function LaneAction(props: ComponentProps<typeof Button>) {
   );
 }
 
+/** A line of a card under its name, cut short where it doesn't fit. */
+export const SmallLine = ({ children }: { readonly children: ReactNode }) => (
+  <span className="text-muted-foreground block truncate text-[11px]">{children}</span>
+);
+
 /** The ⋯ of a card, or of a trip, seen once it is pointed at. */
 export function MenuButton({ label, trip }: { readonly label: string; readonly trip?: boolean }) {
   return (
@@ -47,6 +56,37 @@ export function MenuButton({ label, trip }: { readonly label: string; readonly t
     </DropdownMenuTrigger>
   );
 }
+
+export function MenuHeading({ children }: { readonly children: ReactNode }) {
+  return (
+    <DropdownMenuLabel className="text-muted-foreground text-xs">{children}</DropdownMenuLabel>
+  );
+}
+
+type ItemProps = ComponentProps<typeof DropdownMenuItem>;
+
+export function MenuItem({
+  icon: Icon,
+  children,
+  ...item
+}: ItemProps & { readonly icon: LucideIcon }) {
+  return (
+    <DropdownMenuItem {...item}>
+      <Icon />
+      {children}
+    </DropdownMenuItem>
+  );
+}
+
+export const DeleteItem = (props: ItemProps) => (
+  <MenuItem icon={Trash2Icon} variant="destructive" {...props} />
+);
+
+export const MoveItem = (props: ItemProps) => (
+  <MenuItem icon={MoveIcon} {...props}>
+    Move to…
+  </MenuItem>
+);
 
 /** One choice of a `RadioGroup`; `children` are boxes that go with it, on its line. */
 export function RadioRow({

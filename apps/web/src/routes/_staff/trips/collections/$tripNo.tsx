@@ -1,12 +1,9 @@
 import { useAtomSet } from "@effect/atom-react";
 import { type CollectionTrip, type TripStatus, tripLabel, truckPallets } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
-import { PackageOpenIcon, PencilIcon, PrinterIcon, Trash2Icon } from "lucide-react";
+import { PackageOpenIcon, PencilIcon, PrinterIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { toast } from "sonner";
 import { RecordTabs } from "@/components/app/record-tabs";
-import { ConfirmButton } from "@/components/confirm";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -15,6 +12,7 @@ import {
   CollectionList,
   type CollectionTripTarget,
 } from "@/components/trips/collection-trip";
+import { DeleteTripButton } from "@/components/trips/trip-parts";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -120,28 +118,14 @@ function TripDetail({ trip }: { readonly trip: CollectionTrip }) {
               </Link>
             </Button>
             {canEdit && planned && (
-              <ConfirmButton
-                variant="ghost"
-                size="sm"
-                aria-label={`Delete ${label}`}
-                title={`Delete ${label}?`}
+              <DeleteTripButton
+                tripNo={trip.tripNo}
                 description="Its lines can go on another trip."
-                confirmLabel="Delete trip"
-                onConfirm={async () => {
-                  const exit = await remove({
-                    payload: { tripNo: trip.tripNo },
-                    reactivityKeys: collectionKeys,
-                  });
-                  if (Exit.isSuccess(exit)) {
-                    toast.success(`${label} deleted`);
-                    void navigate({ to: "/trips/collections" });
-                  }
-                  return exit;
-                }}
-              >
-                <Trash2Icon />
-                Delete
-              </ConfirmButton>
+                remove={() =>
+                  remove({ payload: { tripNo: trip.tripNo }, reactivityKeys: collectionKeys })
+                }
+                onDeleted={() => void navigate({ to: "/trips/collections" })}
+              />
             )}
           </>
         }

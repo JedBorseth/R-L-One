@@ -12,25 +12,14 @@ import { StarButton } from "@/components/watching/stars";
 import { formatDate, qty, todayIso } from "@/lib/format";
 import { useToldSave } from "@/lib/toast-refusal";
 import { planOrderLinesMutation, tripsKey } from "@/rpc/trips";
-
-const BOARD_FLAGS: Partial<Record<NonNullable<ScheduleRow["board"]>, string>> = {
-  to_order: "Board to order",
-  ordered: "Board on order",
-  late: "Board late",
-};
-/** Why the job's board isn't in yet; null when it is, or none is needed. */
-export const materialFlag = (row: ScheduleRow): string | null =>
-  (row.board && BOARD_FLAGS[row.board]) ?? null;
+import { materialFlag, orderText } from "./delivery-board-order";
 
 /** Where the job is: its last machine, "Done" when complete, "Not started" before. */
-const whereText = (row: ScheduleRow): string => {
+export const whereText = (row: ScheduleRow): string => {
   if (row.worksOrderNo === null) return row.covered ? "Stock" : "No job";
   if (row.jobStatus === "complete") return "Done";
   return row.lastMachine ?? "Not started";
 };
-
-export const orderText = (row: ScheduleRow) =>
-  `${row.orderNo}/${row.lineNo}${row.callOffSeq === null ? "" : ` #${row.callOffSeq}`}`;
 
 const tripText = (row: ScheduleRow) =>
   row.tripNo === null
