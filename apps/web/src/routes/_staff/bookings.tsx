@@ -43,7 +43,6 @@ export const Route = createFileRoute("/_staff/bookings")({
   component: BookingsPage,
 });
 
-/** Why the machine stood and why sheets were scrapped, as the job's page says them. */
 const reasonsOf = (b: ProductionBooking) =>
   [
     b.downtimeReasonCode && `Down: ${b.downtimeReasonCode}`,
@@ -56,6 +55,24 @@ const reasonsOf = (b: ProductionBooking) =>
 const notesOf = (b: ProductionBooking) =>
   b.correctsId ? `Corrects #${b.correctsId}. ${b.notes}` : b.notes;
 
+const qtyColumn = <T,>(
+  header: string,
+  of: (row: T) => number,
+  more?: Partial<Column<T>>,
+): Column<T> => ({ header, sort: of, cell: (row) => qty(of(row)), numeric: true, ...more });
+
+const wordsColumn = <T,>(
+  header: string,
+  of: (row: T) => string | null,
+  className: string,
+  more?: Partial<Column<T>>,
+): Column<T> => ({
+  header,
+  sort: of,
+  cell: (row) => <OneLine className={className}>{of(row)}</OneLine>,
+  ...more,
+});
+
 const columns: ReadonlyArray<Column<ProductionBooking>> = [
   {
     header: "Booked at",
@@ -66,16 +83,16 @@ const columns: ReadonlyArray<Column<ProductionBooking>> = [
   { header: "Seq", priority: 3, sort: (b) => b.seq, cell: (b) => b.seq, numeric: true },
   { header: "Machine", sort: (b) => b.machineCode, cell: (b) => b.machineCode },
   { header: "Op", priority: 3, sort: (b) => b.operationCode, cell: (b) => text(b.operationCode) },
-  { header: "Good", sort: (b) => b.goodQty, cell: (b) => qty(b.goodQty), numeric: true },
-  { header: "Scrap", sort: (b) => b.scrapQty, cell: (b) => qty(b.scrapQty), numeric: true },
-  { header: "Setup h", sort: (b) => b.setupHours, cell: (b) => qty(b.setupHours), numeric: true },
-  { header: "Run h", sort: (b) => b.runHours, cell: (b) => qty(b.runHours), numeric: true },
-  { header: "Down h", sort: (b) => b.downHours, cell: (b) => qty(b.downHours), numeric: true },
+  qtyColumn("Good", (b) => b.goodQty),
+  qtyColumn("Scrap", (b) => b.scrapQty),
+  qtyColumn("Setup h", (b) => b.setupHours),
+  qtyColumn("Run h", (b) => b.runHours),
+  qtyColumn("Down h", (b) => b.downHours),
   {
     header: "Operator",
-    sort: (b) => bookedBy(b),
+    sort: bookedBy,
     cell: (b) => text(bookedBy(b)),
-    csv: (b) => bookedBy(b),
+    csv: bookedBy,
   },
   {
     header: "Crew",
@@ -84,12 +101,7 @@ const columns: ReadonlyArray<Column<ProductionBooking>> = [
     cell: (b) => b.crewSize ?? "—",
     numeric: true,
   },
-  {
-    header: "Reason",
-    priority: 1,
-    sort: reasonsOf,
-    cell: (b) => <OneLine className="max-w-40">{reasonsOf(b)}</OneLine>,
-  },
+  wordsColumn("Reason", reasonsOf, "max-w-40", { priority: 1 }),
   {
     header: "Notes",
     priority: 2,
@@ -122,58 +134,17 @@ const machineJobColumns = (today: string): ReadonlyArray<Column<MachineJob>> => 
       </div>
     ),
   },
-  {
-    header: "Customer",
-    priority: 1,
-    sort: (j) => j.customerName,
-    cell: (j) => <OneLine className="max-w-40">{j.customerName}</OneLine>,
-  },
-  {
-    header: "Customer PO",
-    sort: (j) => j.customerPo,
-    cell: (j) => <OneLine className="max-w-32">{j.customerPo}</OneLine>,
-  },
-  {
-    header: "Customer ref",
-    sort: (j) => j.customerRef,
-    cell: (j) => <OneLine className="max-w-32">{j.customerRef}</OneLine>,
-  },
-  {
-    header: "Item",
-    priority: 2,
-    sort: (j) => j.partNo,
-    cell: (j) => <OneLine className="max-w-40">{j.partNo}</OneLine>,
-  },
-  {
-    header: "Order qty",
-    priority: 2,
-    sort: (j) => j.orderQty,
-    cell: (j) => qty(j.orderQty),
-    numeric: true,
-  },
-  {
-    header: "Planned qty",
-    sort: (j) => j.plannedQty,
-    cell: (j) => qty(j.plannedQty),
-    numeric: true,
-  },
-  {
-    header: "Loaded",
-    priority: 2,
-    sort: (j) => j.loadedQty,
-    cell: (j) => qty(j.loadedQty),
-    numeric: true,
-  },
-  {
-    header: "Booked",
-    priority: 2,
-    sort: (j) => j.bookedQty,
-    cell: (j) => qty(j.bookedQty),
-    numeric: true,
-  },
+  wordsColumn("Customer", (j) => j.customerName, "max-w-40", { priority: 1 }),
+  wordsColumn("Customer PO", (j) => j.customerPo, "max-w-32"),
+  wordsColumn("Customer ref", (j) => j.customerRef, "max-w-32"),
+  wordsColumn("Item", (j) => j.partNo, "max-w-40", { priority: 2 }),
+  qtyColumn("Order qty", (j) => j.orderQty, { priority: 2 }),
+  qtyColumn("Planned qty", (j) => j.plannedQty),
+  qtyColumn("Loaded", (j) => j.loadedQty, { priority: 2 }),
+  qtyColumn("Booked", (j) => j.bookedQty, { priority: 2 }),
   {
     header: "Bookable",
-    sort: (j) => bookableText(j),
+    sort: bookableText,
     cell: (j) => (
       <StatusBadge tone={j.bookable ? "success" : "warning"}>{bookableText(j)}</StatusBadge>
     ),
@@ -194,9 +165,7 @@ const machineJobColumns = (today: string): ReadonlyArray<Column<MachineJob>> => 
 ];
 
 /**
- * Bookings By Machine / Jobs By Machine: what is still to run on one machine, planned on or
- * before a day, arrears included, in plan order. Print opens the list as a sheet and Export
- * CSV saves it (OrderlineBOX's `Print`).
+ * OrderlineBOX's Bookings By Machine: planned on or before a day, arrears included, in plan order.
  */
 function MachineJobs({
   machineCode,
@@ -211,7 +180,7 @@ function MachineJobs({
   const day = through ?? today;
   const atom = machineJobsQuery(machineCode, day as IsoDate);
   const result = useAtomValue(atom);
-  const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
+  const rows = AsyncResult.isSuccess(result) ? result.value : [];
   return (
     <Section
       title={`Outstanding on ${machineCode}`}
@@ -221,14 +190,13 @@ function MachineJobs({
           <Button
             variant="outline"
             size="sm"
-            disabled={rows === undefined || rows.length === 0}
-            onClick={() => {
-              if (rows === undefined) return;
+            disabled={rows.length === 0}
+            onClick={() =>
               downloadCsv(
                 `machine-jobs-${machineCode}-through-${day}.csv`,
                 machineJobsCsv(rows, today),
-              );
-            }}
+              )
+            }
           >
             <DownloadIcon />
             Export CSV
@@ -261,6 +229,8 @@ function MachineJobs({
   );
 }
 
+const isMachine = (code: string) => /^[A-Z0-9]{1,6}$/.test(code);
+
 /** The biggest number the database keeps a job number in. */
 const MAX_JOB_NO = 2_147_483_647;
 
@@ -276,7 +246,7 @@ function BookingsPage() {
   const unreadable =
     search.job && !(Number.isInteger(job) && job > 0 && job <= MAX_JOB_NO)
       ? `“${search.job}” is not a job number.`
-      : search.machine && !/^[A-Z0-9]{1,6}$/.test(search.machine)
+      : search.machine && !isMachine(search.machine)
         ? `No machine has the code “${search.machine}”.`
         : null;
   const list = pagedQuery(
@@ -305,7 +275,7 @@ function BookingsPage() {
         ) : undefined
       }
     >
-      {search.machine && /^[A-Z0-9]{1,6}$/.test(search.machine) && (
+      {search.machine && isMachine(search.machine) && (
         <MachineJobs
           machineCode={search.machine}
           through={search.through}

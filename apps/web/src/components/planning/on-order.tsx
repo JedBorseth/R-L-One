@@ -11,13 +11,13 @@ import { PackageCheckIcon, TriangleAlertIcon } from "lucide-react";
 import { Code, EmptyMessage, Panel, StatusBadge } from "@/components/app/page";
 import {
   DataTable,
-  DataTableColumnHeader,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
+import { titled } from "@/components/data-table/titled";
 import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { DueDate } from "@/components/purchasing/po-meta";
@@ -28,35 +28,25 @@ import { formatDate, formatInteger, formatNumber } from "@/lib/format";
 import { useToday } from "@/lib/today";
 import { stockOnOrderQuery } from "@/rpc/queues";
 
-/**
- * The planning page's "On order" view: stock bought that has not all arrived, the job each line
- * is for, and which jobs are planned to run before their stock is due. A line leaves it when it
- * is received in full, closed or cancelled.
- */
+/** Stock bought that has not all arrived, and which jobs are planned to run before it is due. */
 
 const unitOf = (line: StockOnOrderLine) =>
   line.kind === "board" ? "sheets" : line.kind === "roll" ? "lb" : unitCount(line.unitCode);
 
-/** How a line bears on the plan: what the Plan column says and the filter offers. */
-type Effect = "early" | "waiting" | "covered" | "stock";
-const effectOf = ({ job }: StockOnOrderLine): Effect =>
+const effects = {
+  early: "Runs before its stock",
+  waiting: "Waiting for stock",
+  covered: "Not held up",
+  stock: "For stock",
+};
+const effectOf = ({ job }: StockOnOrderLine): keyof typeof effects =>
   job === null ? "stock" : job.runsBeforeStock ? "early" : job.waiting ? "waiting" : "covered";
-const effectOptions: ReadonlyArray<{ readonly value: Effect; readonly label: string }> = [
-  { value: "early", label: "Runs before its stock" },
-  { value: "waiting", label: "Waiting for stock" },
-  { value: "covered", label: "Not held up" },
-  { value: "stock", label: "For stock" },
-];
-const effectLabel = (effect: Effect) => effectOptions.find((o) => o.value === effect)?.label ?? "";
-
-const dash = <span className="text-muted-foreground">—</span>;
 
 function PoCell({ line }: { readonly line: StockOnOrderLine }) {
   const canOpen = useAccess().canCall("getPurchaseOrder");
   return canOpen ? <PurchaseOrderLink poNo={line.poNo} /> : <Code>{line.poNo}</Code>;
 }
 
-/** The job the line is for, else the order, else stock. */
 function ForCell({ line }: { readonly line: StockOnOrderLine }) {
   const canOpen = useAccess().canCall("getSalesOrder");
   if (line.job !== null) return <JobLink woNo={line.job.woNo} />;
@@ -71,16 +61,14 @@ function ForCell({ line }: { readonly line: StockOnOrderLine }) {
   );
 }
 
-/** The board's grade and flute, or what any other item is. */
 const describe = (l: StockOnOrderLine) => boardName(l.grade, l.fluteCode) || l.description;
 
 const helper = createDataTableColumns<StockOnOrderLine>();
 const columns = helper.columns([
   helper.accessor((l) => `${l.poNo}/${l.lineNo}`, {
     id: "po",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="PO" />,
+    ...titled("PO"),
     cell: ({ row }) => <PoCell line={row.original} />,
-    meta: { label: "PO" },
   }),
   helper.accessor("lineNo", {
     header: "Line",
@@ -89,13 +77,12 @@ const columns = helper.columns([
     meta: { label: "Line", align: "right", priority: 3 },
   }),
   helper.accessor("supplierName", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Supplier" />,
+    ...titled("Supplier", { facet: {} }),
     cell: (info) => <OneLine className="max-w-36 2xl:max-w-56">{info.getValue()}</OneLine>,
-    meta: { label: "Supplier", facet: {} },
   }),
   helper.accessor((l) => `${l.partNo} ${l.description}`, {
     id: "item",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Board or item" />,
+    ...titled("Board or item"),
     cell: ({ row: { original: l } }) => {
       const size = boardSize(l.partNo, l.deckle16ths, l.chop16ths);
       return size === null ? (
@@ -106,13 +93,11 @@ const columns = helper.columns([
         </span>
       );
     },
-    meta: { label: "Board or item" },
   }),
-  helper.accessor((l) => describe(l), {
+  helper.accessor(describe, {
     id: "grade",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Grade" />,
+    ...titled("Grade", { label: "Grade or description", priority: 2 }),
     cell: (info) => <OneLine className="max-w-40">{info.getValue()}</OneLine>,
-    meta: { label: "Grade or description", priority: 2 },
   }),
   helper.accessor("partNo", {
     header: "Part no.",
@@ -121,28 +106,25 @@ const columns = helper.columns([
     meta: { label: "Part no.", priority: 3 },
   }),
   helper.accessor("quantity", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
+    ...titled("Ordered", { priority: 3, align: "right" }),
     cell: (info) => formatNumber(info.getValue()),
-    meta: { priority: 3, label: "Ordered", align: "right" },
   }),
   helper.accessor("receivedQty", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Received" />,
+    ...titled("Received", { priority: 3, align: "right" }),
     cell: (info) => formatNumber(info.getValue()),
-    meta: { priority: 3, label: "Received", align: "right" },
   }),
   helper.accessor("outstandingQty", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="To come" />,
+    ...titled("To come", { align: "right" }),
     cell: ({ row: { original: l } }) => (
       <span>
         <span className="font-semibold">{formatNumber(l.outstandingQty)}</span>{" "}
         <span className="text-muted-foreground text-xs">{unitOf(l)}</span>
       </span>
     ),
-    meta: { label: "To come", align: "right" },
   }),
   helper.accessor((l) => l.dueOn ?? "9999", {
     id: "due",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Stock due" />,
+    ...titled("Stock due"),
     cell: ({ row: { original: l } }) =>
       l.dueOn === null ? (
         <span className="text-muted-foreground">No date</span>
@@ -151,41 +133,36 @@ const columns = helper.columns([
           <DueDate dueOn={l.dueOn} />
         </span>
       ),
-    meta: { label: "Stock due" },
   }),
   helper.accessor((l) => `${l.job?.woNo ?? ""} ${l.orderNo ?? ""} ${l.customerPo}`.trim(), {
     id: "job",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="For" />,
+    ...titled("For"),
     cell: ({ row }) => <ForCell line={row.original} />,
-    meta: { label: "For" },
   }),
   helper.accessor(
     (l) => (l.job !== null || l.orderNo !== null ? (l.customerName ?? "Stock job") : ""),
     {
       id: "customer",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
+      ...titled("Customer", { priority: 2 }),
       cell: (info) => <OneLine className="max-w-36 2xl:max-w-56">{info.getValue()}</OneLine>,
-      meta: { label: "Customer", priority: 2 },
     },
   ),
   helper.accessor((l) => l.job?.dueOn ?? "9999", {
     id: "jobDue",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Job due" />,
+    ...titled("Job due", { priority: 2 }),
     cell: ({ row: { original: l } }) => (
       <span data-whole="">
         <DueDate dueOn={l.job?.dueOn ?? null} />
       </span>
     ),
-    meta: { priority: 2, label: "Job due" },
   }),
   helper.accessor((l) => l.job?.nextPlannedOn ?? "9999", {
     id: "next",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Next step" />,
+    ...titled("Next step", { priority: 1 }),
     enableGlobalFilter: false,
     cell: ({ row: { original: l } }) => <NextStep line={l} />,
-    meta: { label: "Next step", priority: 1 },
   }),
-  helper.accessor((l) => effectOf(l), {
+  helper.accessor(effectOf, {
     id: "plan",
     header: "Plan",
     enableGlobalFilter: false,
@@ -193,21 +170,23 @@ const columns = helper.columns([
     cell: (info) => {
       const effect = info.getValue();
       return effect === "early" ? (
-        <StatusBadge tone="critical">{effectLabel(effect)}</StatusBadge>
+        <StatusBadge tone="critical">{effects[effect]}</StatusBadge>
       ) : (
         <span data-whole="" className="text-muted-foreground">
-          {effectLabel(effect)}
+          {effects[effect]}
         </span>
       );
     },
-    meta: { label: "Plan", facet: { options: effectOptions } },
+    meta: {
+      label: "Plan",
+      facet: { options: Object.entries(effects).map(([value, label]) => ({ value, label })) },
+    },
   }),
 ]);
 
-/** The job's next step: its machine and the day it is planned. */
 function NextStep({ line }: { readonly line: StockOnOrderLine }) {
   const { job } = line;
-  if (job === null) return dash;
+  if (job === null) return <span className="text-muted-foreground">—</span>;
   if (job.nextMachineCode === null) {
     return <span className="text-muted-foreground">No step to run</span>;
   }
@@ -222,7 +201,6 @@ function NextStep({ line }: { readonly line: StockOnOrderLine }) {
   );
 }
 
-/** How many lines are on order, for the view's tab. */
 export function OnOrderCount() {
   const result = useAtomValue(stockOnOrderQuery(useToday()));
   if (!AsyncResult.isSuccess(result)) return null;

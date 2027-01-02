@@ -1,16 +1,9 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  CrewAssignment,
-  IsoDate,
-  PlanMove,
-  PlanSuggestion,
-  PlanWhatIf,
-  ReferenceCode,
-} from "@rl-one/domain";
+import { useAtomValue } from "@effect/atom-react";
+import type { IsoDate, PlanMove, PlanWhatIf } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
+import { isTagged } from "effect/Predicate";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import {
@@ -25,14 +18,14 @@ import {
   SunriseIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { ConfirmDialog } from "@/components/confirm";
 import { AreaHistoryButton } from "@/components/history/history-sheet";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { ArrearsButton } from "@/components/planning/arrears";
-import type { IsHidden } from "@/components/planning/board";
+import type { IsHidden } from "@/components/planning/board-context";
 import { boardCsv } from "@/components/planning/export";
 import { FloorNoticesButton } from "@/components/planning/floor-notices";
 import { JobsWithoutRoute } from "@/components/planning/jobs-without-route";
@@ -46,7 +39,7 @@ import {
 } from "@/components/planning/model";
 import { type MoveStart, MoveStepsButton } from "@/components/planning/move-steps";
 import { OnOrderCount, OnOrderView } from "@/components/planning/on-order";
-import { useBulkPlanSaved } from "@/components/planning/plan-shifts";
+import { refusedToast, useBulkPlanSaved } from "@/components/planning/plan-shifts";
 import { useTogether } from "@/components/planning/together";
 import {
   type HiddenWork,
@@ -68,8 +61,10 @@ import { useAccess } from "@/lib/access";
 import { downloadCsv } from "@/lib/csv";
 import { describeCause, describeExit } from "@/lib/errors";
 import { addDays, formatDate } from "@/lib/format";
+import { given } from "@/lib/given";
 import { boolean, code, day, literal, number, searchParams } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
@@ -88,13 +83,11 @@ import { stockOnOrderQuery } from "@/rpc/queues";
 const planningSearch = searchParams({
   /** The Monday of the week shown; omitted = this week. */
   week: day,
-  /** Every active machine gets a row. */
   all: boolean,
   /** Two weeks from `week`: ten working days on one screen (OrderlineBOX's Machine View). */
   ten: boolean,
   /** `on-order`: stock on order in place of the board. */
   view: literal(["on-order"]),
-  /** Jobs waiting for stock on order are left off the board. */
   hideWaiting: boolean,
   /** Only jobs ready to run: not held, board in stock, die, plates and ink in. */
   ready: boolean,
@@ -109,32 +102,27 @@ const planningSearch = searchParams({
   overdue: boolean,
 });
 
-/** Saved over whatever the plan has now, once the planner has seen that it changed. */
-const withoutWas = ({ was: _, ...move }: PlanMove): PlanMove => move;
-
-const isInvalidState = (exit: Exit.Failure<unknown, unknown>) => {
-  const failure = Cause.squash(exit.cause);
-  return (
-    typeof failure === "object" &&
-    failure !== null &&
-    "_tag" in failure &&
-    failure._tag === "InvalidState"
-  );
-};
-
 export const Route = createFileRoute("/_staff/planning")({
   validateSearch: planningSearch,
   component: PlanningPage,
 });
+
+const useSetSearch = () => {
+  const navigate = Route.useNavigate();
+  return (patch: ReturnType<typeof planningSearch>) =>
+    void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+};
+
+const loaded = <A, B>(result: AsyncResult.AsyncResult<A, unknown>, otherwise: B) =>
+  AsyncResult.isSuccess(result) ? result.value : otherwise;
 
 /** How far back the current week looks for operations still not done ("Behind"). */
 const LOOKBACK_DAYS = 28;
 /** How far the lanes look: back as far as the calendar, ahead to the most one fetch covers (92 days). */
 const LANES_AHEAD_DAYS = 92 - LOOKBACK_DAYS;
 
-const noCrew: ReadonlyArray<CrewAssignment> = [];
-const noOperators: ReadonlyArray<ReferenceCode> = [];
-const noSuggestions: ReadonlyArray<PlanSuggestion> = [];
+/** The same empty list each time, so nothing is worked out again for it. */
+const none: ReadonlyArray<never> = [];
 const allSuggestions = planSuggestionsQuery();
 const noWhatIf: Atom.Atom<AsyncResult.AsyncResult<PlanWhatIf, unknown>> = Atom.make(
   AsyncResult.initial<PlanWhatIf, unknown>(),
@@ -160,12 +148,9 @@ function PlanningPage() {
   );
 }
 
-type View = "board" | "on-order";
-
-/** The board, or what is on order, kept in the URL beside the week. */
 function PlanningTabs() {
-  const view: View = Route.useSearch().view ?? "board";
-  const navigate = Route.useNavigate();
+  const view = Route.useSearch().view ?? "board";
+  const setSearch = useSetSearch();
   const canSeeOnOrder = useAccess().canCall("stockOnOrder");
   // Once opened the board stays mounted behind the other tab, so a what-if isn't thrown away.
   const [boardOpened, setBoardOpened] = useState(view === "board");
@@ -173,12 +158,7 @@ function PlanningTabs() {
   return (
     <Tabs
       value={view}
-      onValueChange={(v) =>
-        void navigate({
-          search: (prev) => ({ ...prev, view: v === "on-order" ? "on-order" : undefined }),
-          replace: true,
-        })
-      }
+      onValueChange={(v) => setSearch({ view: v === "on-order" ? v : undefined })}
       className="gap-6"
     >
       {canSeeOnOrder && (
@@ -218,7 +198,7 @@ function PlanningTabs() {
 
 function PlanningView() {
   const search = Route.useSearch();
-  const navigate = Route.useNavigate();
+  const setSearch = useSetSearch();
   const today = useToday();
   const thisWeek = mondayOf(today);
   const layout: PlanningLayout = search.layout ?? "lanes";
@@ -252,16 +232,15 @@ function PlanningView() {
   const onOrderResult = useAtomValue(
     queryIf(hideWaiting && canCall("stockOnOrder"), () => stockOnOrderQuery(today)),
   );
-  const waitingJobs =
-    hideWaiting && AsyncResult.isSuccess(onOrderResult) ? onOrderResult.value?.waitingJobs : null;
+  const waitingJobs = loaded(onOrderResult, null)?.waitingJobs;
   const boardStatuses = useBoardStatuses();
   const readyOnly = search.ready === true && boardStatuses.state !== "off";
   const items = useMemo(
     () => [
-      ...(AsyncResult.isSuccess(scheduleResult)
-        ? scheduleResult.value.operations.filter((o) => o.completedAt === null).map(fromScheduled)
-        : []),
-      ...(AsyncResult.isSuccess(unplannedResult) ? unplannedResult.value.map(fromUnplanned) : []),
+      ...(loaded(scheduleResult, null)?.operations ?? [])
+        .filter((o) => o.completedAt === null)
+        .map(fromScheduled),
+      ...loaded(unplannedResult, []).map(fromUnplanned),
     ],
     [scheduleResult, unplannedResult],
   );
@@ -273,16 +252,20 @@ function PlanningView() {
       (byReadiness && !readyToRun(item, boardStatuses.byJob.get(item.woNo)));
   }, [waitingJobs, readyOnly, boardStatuses]);
   const noSpeed = useMemo(() => noSpeedWork(items), [items]);
-  const applyMoves = useAtomSet(applyPlanMovesAtom, { mode: "promiseExit" });
-  // What-if (OrderlineBOX's What If): moves are kept here and the board shows the plan they
-  // would make, worked out by the server without saving, until they are saved or thrown away.
+  // What-if (OrderlineBOX's What If): the board shows the plan these moves would make, worked out
+  // by the server without saving, until they are saved or thrown away.
   const [whatIf, setWhatIf] = useState<ReadonlyArray<PlanMove> | null>(null);
-  const [saving, setSaving] = useState(false);
   const bulkSaved = useBulkPlanSaved();
-  /** Move steps, open on a machine and day. */
   const [moveStart, setMoveStart] = useState<MoveStart | null>(null);
   /** Refused because somebody else moved a job meanwhile: the reason, and the next Save insists. */
   const [movedMeanwhile, setMovedMeanwhile] = useState<string | null>(null);
+  const save = useSave(applyPlanMovesAtom, [productionKey], (exit) => {
+    const why = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
+    if (movedMeanwhile === null && isTagged(why, "InvalidState")) {
+      setMovedMeanwhile(describeExit(exit));
+    } else refusedToast("Couldn't save the what-if", exit);
+    return null;
+  });
   const [askDiscard, setAskDiscard] = useState(false);
   const whatIfResult = useAtomValue(
     whatIf === null ? noWhatIf : planWhatIfQuery({ from, to, doneFrom, moves: whatIf }),
@@ -306,31 +289,15 @@ function PlanningView() {
 
   const saveWhatIf = async () => {
     const [first, ...rest] = whatIf ?? [];
-    if (first === undefined) {
-      setWhatIf(null);
-      return;
-    }
-    setSaving(true);
-    const exit = await applyMoves({
-      payload: {
-        moves:
-          movedMeanwhile === null
-            ? [first, ...rest]
-            : [withoutWas(first), ...rest.map((m) => withoutWas(m))],
-      },
-      reactivityKeys: [productionKey],
-    });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      const { moved, undo } = exit.value;
-      bulkSaved(`Saved ${moved} move${moved === 1 ? "" : "s"} to the plan`, undo);
-      setMovedMeanwhile(null);
-      setWhatIf(null);
-    } else if (movedMeanwhile === null && isInvalidState(exit)) {
-      setMovedMeanwhile(describeExit(exit));
-    } else {
-      toast.error("Couldn't save the what-if", { description: describeExit(exit) ?? undefined });
-    }
+    if (first === undefined) return setWhatIf(null);
+    // Saved over whatever the plan has now, once the planner has seen that it changed.
+    const sent = ({ was, ...move }: PlanMove): PlanMove =>
+      movedMeanwhile === null ? { ...move, ...given({ was }) } : move;
+    const done = await save.run({ moves: [sent(first), ...rest.map(sent)] });
+    if (!done) return;
+    const { moved, undo } = done.value;
+    bulkSaved(`Saved ${moved} move${moved === 1 ? "" : "s"} to the plan`, undo);
+    discardWhatIf();
   };
 
   const discardWhatIf = () => {
@@ -338,39 +305,56 @@ function PlanningView() {
     setWhatIf(null);
   };
 
-  /** Where the saved plan had a step when its first move was tried, for the save to check. */
-  const wasPlanned = (move: PlanMove, moves: ReadonlyArray<PlanMove>): Pick<PlanMove, "was"> => {
-    const earlier = moves.find((m) => m.operationId === move.operationId);
-    if (earlier) return earlier.was === undefined ? {} : { was: earlier.was };
-    const isIt = (o: { readonly operationId: number }) => o.operationId === move.operationId;
-    const planned = AsyncResult.isSuccess(scheduleResult)
-      ? scheduleResult.value.operations.find(isIt)
-      : undefined;
-    if (planned) return { was: { plannedOn: planned.plannedOn, machineCode: planned.machineCode } };
-    const waiting = AsyncResult.isSuccess(unplannedResult)
-      ? unplannedResult.value.find(isIt)
-      : undefined;
-    return waiting ? { was: { plannedOn: null, machineCode: waiting.machineCode } } : {};
+  const loads = [scheduleResult, machinesResult, unplannedResult] as const;
+  const failed = loads.find((load) => load._tag === "Failure");
+  if (failed) {
+    return (
+      <Panel>
+        <EmptyMessage
+          icon={TriangleAlertIcon}
+          title="Couldn't load the plan"
+          description={describeCause(failed.cause)}
+        />
+      </Panel>
+    );
+  }
+  const all = AsyncResult.all(loads);
+  if (!AsyncResult.isSuccess(all)) return <PlanningSkeleton />;
+
+  const [schedule, machines, unplanned] = all.value;
+  const focus =
+    search.job === undefined
+      ? null
+      : { woNo: search.job, machineCode: search.machine ?? null, day: search.day ?? null };
+
+  const goTo = (week: string) => setSearch({ week: week === thisWeek ? undefined : week });
+
+  const tryMove = (move: PlanMove) => {
+    setMovedMeanwhile(null);
+    setWhatIf((moves) => moves && [...moves, { ...move, ...wasPlanned(move, moves) }]);
   };
 
-  const goTo = (week: string) =>
-    navigate({
-      search: (prev) => ({ ...prev, week: week === thisWeek ? undefined : week }),
-      replace: true,
-    });
+  /** Where the saved plan had a step when its first move was tried, for the save to check. */
+  const wasPlanned = (move: PlanMove, moves: ReadonlyArray<PlanMove>): Pick<PlanMove, "was"> => {
+    const isIt = (o: { readonly operationId: number }) => o.operationId === move.operationId;
+    const earlier = moves.find(isIt);
+    if (earlier) return given({ was: earlier.was });
+    const step = [...schedule.operations, ...unplanned].find(isIt);
+    if (!step) return {};
+    const plannedOn = "plannedOn" in step ? step.plannedOn : null;
+    return { was: { plannedOn, machineCode: step.machineCode } };
+  };
 
-  const setHideWaiting = (hide: boolean) =>
-    navigate({
-      search: (prev) => ({ ...prev, hideWaiting: hide ? true : undefined }),
-      replace: true,
-    });
-
-  const setReadyOnly = (ready: boolean) =>
-    navigate({
-      search: (prev) => ({ ...prev, ready: ready ? true : undefined }),
-      replace: true,
-    });
-
+  const arrow = (label: string, days: number, icon: ReactNode) => (
+    <ToolbarButton
+      size="icon"
+      className="size-8"
+      aria-label={label}
+      onClick={() => goTo(addDays(weekOf, days))}
+    >
+      {icon}
+    </ToolbarButton>
+  );
   const toolbar = (
     <div className="contents">
       <ToggleGroup
@@ -380,116 +364,58 @@ function PlanningView() {
         aria-label="Layout"
         value={layout}
         onValueChange={(next) =>
-          next &&
-          void navigate({
-            search: (prev) => ({
-              ...prev,
-              layout: next === "calendar" || next === "hours" ? next : undefined,
-            }),
-            replace: true,
-          })
+          next && setSearch({ layout: next === "calendar" || next === "hours" ? next : undefined })
         }
       >
-        <ToggleGroupItem value="lanes" className="h-8 px-2.5 text-xs">
-          <KanbanIcon />
-          Lanes
-        </ToggleGroupItem>
-        <ToggleGroupItem value="calendar" className="h-8 px-2.5 text-xs">
-          <CalendarDaysIcon />
-          Calendar
-        </ToggleGroupItem>
-        <ToggleGroupItem value="hours" className="h-8 px-2.5 text-xs">
-          <ClockIcon />
-          Hours
-        </ToggleGroupItem>
+        {LAYOUTS.map(([value, Icon, label]) => (
+          <ToggleGroupItem key={value} value={value} className="h-8 px-2.5 text-xs">
+            <Icon />
+            {label}
+          </ToggleGroupItem>
+        ))}
       </ToggleGroup>
-      <label
-        htmlFor="planning-all-machines"
-        className="text-muted-foreground hidden items-center gap-2 text-xs font-medium sm:flex"
-      >
-        <Checkbox
-          id="planning-all-machines"
-          checked={showAll}
-          onCheckedChange={(v) =>
-            navigate({
-              search: (prev) => ({ ...prev, all: v === true ? true : undefined }),
-              replace: true,
-            })
-          }
-        />
+      <FilterTick filter="all" name="all-machines" checked={showAll}>
         All machines
-      </label>
-      <label
-        htmlFor="planning-ten-days"
-        className={cn(
-          "text-muted-foreground hidden items-center gap-2 text-xs font-medium sm:flex",
-          lanes && "sm:hidden",
-        )}
+      </FilterTick>
+      <FilterTick
+        filter="ten"
+        name="ten-days"
+        className={lanes ? "sm:hidden" : undefined}
+        checked={weeks === 2}
       >
-        <Checkbox
-          id="planning-ten-days"
-          checked={weeks === 2}
-          onCheckedChange={(v) =>
-            navigate({
-              search: (prev) => ({ ...prev, ten: v === true ? true : undefined }),
-              replace: true,
-            })
-          }
-        />
         Ten days
-      </label>
+      </FilterTick>
       {canCall("stockOnOrder") && (
-        <label
-          htmlFor="planning-hide-waiting"
-          className="text-muted-foreground hidden items-center gap-2 text-xs font-medium sm:flex"
-        >
-          <Checkbox
-            id="planning-hide-waiting"
-            checked={hideWaiting}
-            onCheckedChange={(v) => setHideWaiting(v === true)}
-          />
+        <FilterTick filter="hideWaiting" name="hide-waiting" checked={hideWaiting}>
           Hide jobs waiting for stock
-        </label>
+        </FilterTick>
       )}
       {boardStatuses.state !== "off" && (
-        <label
-          htmlFor="planning-ready"
+        <FilterTick
+          filter="ready"
+          name="ready"
           title="The job's next step, not on hold, board in stock or issued, and no die, plates or ink still to come. CAD ready is shown on the cards and hides nothing"
-          className="text-muted-foreground hidden items-center gap-2 text-xs font-medium sm:flex"
+          checked={readyOnly}
         >
-          <Checkbox
-            id="planning-ready"
-            checked={readyOnly}
-            onCheckedChange={(v) => setReadyOnly(v === true)}
-          />
           Ready to run only
-        </label>
+        </FilterTick>
       )}
       <ArrearsButton
         today={today}
-        days={AsyncResult.isSuccess(planLoaded) ? planLoaded.value.days : []}
-        machines={AsyncResult.isSuccess(machinesResult) ? machinesResult.value : []}
+        days={loaded(planLoaded, null)?.days ?? []}
+        machines={machines}
         open={search.overdue === true}
-        onOpenChange={(open) =>
-          void navigate({
-            search: (prev) => ({ ...prev, overdue: open || undefined }),
-            replace: true,
-          })
-        }
+        onOpenChange={(open) => setSearch({ overdue: open || undefined })}
       />
-      {AsyncResult.isSuccess(machinesResult) && (
-        <MoveStepsButton
-          today={today}
-          machines={machinesResult.value}
-          disabled={whatIf !== null}
-          start={moveStart}
-          onStart={setMoveStart}
-        />
-      )}
-      <Button
+      <MoveStepsButton
+        today={today}
+        machines={machines}
+        disabled={whatIf !== null}
+        start={moveStart}
+        onStart={setMoveStart}
+      />
+      <ToolbarButton
         variant={whatIf === null ? "outline" : "secondary"}
-        size="sm"
-        className="h-8"
         aria-pressed={whatIf !== null}
         disabled={whatIf === null && !canCall("planWhatIf")}
         onClick={() => {
@@ -499,98 +425,37 @@ function PlanningView() {
       >
         <FlaskConicalIcon />
         What if
-      </Button>
-      <Button variant="outline" size="sm" className="h-8" asChild>
+      </ToolbarButton>
+      <ToolbarButton asChild>
         <Link to="/planning/work-to" search={{ day: today }}>
           <PrinterIcon />
           Work-to
         </Link>
-      </Button>
-      <Button variant="outline" size="sm" className="h-8" asChild>
+      </ToolbarButton>
+      <ToolbarButton asChild>
         <Link to="/planning/morning">
           <SunriseIcon />
           Daily tasks
         </Link>
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-8"
-        disabled={!AsyncResult.isSuccess(scheduleResult) || !AsyncResult.isSuccess(machinesResult)}
+      </ToolbarButton>
+      <ToolbarButton
         onClick={() => {
-          if (!AsyncResult.isSuccess(scheduleResult) || !AsyncResult.isSuccess(machinesResult)) {
-            return;
-          }
           const first = lanes ? from : weekOf;
-          downloadCsv(
-            `planning-${first}-to-${to}.csv`,
-            boardCsv(scheduleResult.value, machinesResult.value, first, to),
-          );
+          downloadCsv(`planning-${first}-to-${to}.csv`, boardCsv(schedule, machines, first, to));
         }}
       >
         <DownloadIcon />
         CSV
-      </Button>
+      </ToolbarButton>
       <div className={cn("flex items-center gap-1", lanes && "hidden")}>
-        <Button
-          variant="outline"
-          size="icon"
-          className="size-8"
-          aria-label="Previous week"
-          onClick={() => goTo(addDays(weekOf, -7))}
-        >
-          <ChevronLeftIcon />
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-8"
-          disabled={weekOf === thisWeek}
-          onClick={() => goTo(thisWeek)}
-        >
+        {arrow("Previous week", -7, <ChevronLeftIcon />)}
+        <ToolbarButton disabled={weekOf === thisWeek} onClick={() => goTo(thisWeek)}>
           This week
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          className="size-8"
-          aria-label="Next week"
-          onClick={() => goTo(addDays(weekOf, 7))}
-        >
-          <ChevronRightIcon />
-        </Button>
+        </ToolbarButton>
+        {arrow("Next week", 7, <ChevronRightIcon />)}
       </div>
     </div>
   );
-
-  const why = [
-    AsyncResult.cause(scheduleResult),
-    AsyncResult.cause(machinesResult),
-    AsyncResult.cause(unplannedResult),
-  ].find(Option.isSome);
-  if (why) {
-    return (
-      <Panel>
-        <EmptyMessage
-          icon={TriangleAlertIcon}
-          title="Couldn't load the plan"
-          description={describeCause(why.value)}
-        />
-      </Panel>
-    );
-  }
-  if (
-    !AsyncResult.isSuccess(scheduleResult) ||
-    !AsyncResult.isSuccess(machinesResult) ||
-    !AsyncResult.isSuccess(unplannedResult)
-  ) {
-    return <PlanningSkeleton />;
-  }
-
-  const focus =
-    search.job === undefined
-      ? null
-      : { woNo: search.job, machineCode: search.machine ?? null, day: search.day ?? null };
 
   return (
     <div className="flex flex-col gap-4">
@@ -617,11 +482,11 @@ function PlanningView() {
         >
           <span>
             <span className="font-semibold">Job {focus.woNo}</span> is picked out
-            {focus.machineCode !== null && focus.day !== null
-              ? ` on ${focus.machineCode}, ${formatDate(focus.day)}.`
-              : focus.machineCode !== null
-                ? ` (${focus.machineCode}).`
-                : "."}
+            {focus.machineCode !== null &&
+              (focus.day !== null
+                ? ` on ${focus.machineCode}, ${formatDate(focus.day)}`
+                : ` (${focus.machineCode})`)}
+            .
           </span>
           <span className="flex items-center gap-3 font-medium">
             <Link
@@ -634,17 +499,7 @@ function PlanningView() {
             <button
               type="button"
               className="underline-offset-4 hover:underline"
-              onClick={() =>
-                void navigate({
-                  search: (prev) => ({
-                    ...prev,
-                    job: undefined,
-                    machine: undefined,
-                    day: undefined,
-                  }),
-                  replace: true,
-                })
-              }
+              onClick={() => setSearch({ job: undefined, machine: undefined, day: undefined })}
             >
               Clear
             </button>
@@ -674,7 +529,7 @@ function PlanningView() {
             </Button>
             <Button
               size="sm"
-              disabled={saving || whatIf.length === 0 || !canCall("applyPlanMoves")}
+              disabled={save.busy || whatIf.length === 0 || !canCall("applyPlanMoves")}
               onClick={() => void saveWhatIf()}
             >
               {movedMeanwhile === null ? "Save moves" : "Save anyway"}
@@ -686,26 +541,13 @@ function PlanningView() {
         key={weekOf}
         weekOf={weekOf}
         today={today}
-        machines={machinesResult.value}
-        schedule={whatIfPlan?.schedule ?? scheduleResult.value}
-        unplanned={whatIfPlan?.unplanned ?? unplannedResult.value}
-        whatIf={
-          whatIf === null
-            ? null
-            : {
-                onMove: (move) => {
-                  setMovedMeanwhile(null);
-                  setWhatIf((moves) =>
-                    moves === null ? moves : [...moves, { ...move, ...wasPlanned(move, moves) }],
-                  );
-                },
-              }
-        }
-        suggestions={
-          AsyncResult.isSuccess(suggestionsResult) ? suggestionsResult.value : noSuggestions
-        }
-        crew={AsyncResult.isSuccess(crewResult) ? crewResult.value.assignments : noCrew}
-        operators={AsyncResult.isSuccess(operatorsResult) ? operatorsResult.value : noOperators}
+        machines={machines}
+        schedule={whatIfPlan?.schedule ?? schedule}
+        unplanned={whatIfPlan?.unplanned ?? unplanned}
+        whatIf={whatIf && { onMove: tryMove }}
+        suggestions={loaded(suggestionsResult, none)}
+        crew={loaded(crewResult, null)?.assignments ?? none}
+        operators={loaded(operatorsResult, none)}
         showAllMachines={showAll}
         weeks={weeks}
         layout={layout}
@@ -724,40 +566,51 @@ function PlanningView() {
             : null
         }
         notice={
-          readyOnly
+          readyOnly || hideWaiting
             ? (hidden) => (
-                <ReadyNotice
+                <HiddenNotice
                   hidden={hidden}
                   state={
-                    boardStatuses.state === "ready"
-                      ? "ready"
-                      : boardStatuses.state === "failed"
-                        ? "failed"
-                        : "loading"
-                  }
-                  onShow={() =>
-                    void navigate({
-                      search: (prev) => ({ ...prev, ready: undefined, hideWaiting: undefined }),
-                      replace: true,
-                    })
-                  }
-                />
-              )
-            : hideWaiting
-              ? (hidden) => (
-                  <HiddenNotice
-                    hidden={hidden}
-                    state={
-                      waitingJobs
+                    readyOnly
+                      ? boardStatuses.state
+                      : waitingJobs
                         ? "ready"
                         : AsyncResult.isFailure(onOrderResult)
                           ? "failed"
                           : "loading"
-                    }
-                    onShow={() => void setHideWaiting(false)}
-                  />
-                )
-              : undefined
+                  }
+                  says={readyOnly ? READY_ONLY : WAITING_HIDDEN}
+                >
+                  {readyOnly ? (
+                    <button
+                      type="button"
+                      onClick={() => setSearch({ ready: undefined, hideWaiting: undefined })}
+                      className="font-medium underline-offset-4 hover:underline"
+                    >
+                      Show every job
+                    </button>
+                  ) : (
+                    <span className="flex items-center gap-3 font-medium">
+                      <Link
+                        from="/planning"
+                        to="/planning"
+                        search={(prev) => ({ ...prev, view: "on-order" as const })}
+                        className="underline-offset-4 hover:underline"
+                      >
+                        See what is on order
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setSearch({ hideWaiting: undefined })}
+                        className="underline-offset-4 hover:underline"
+                      >
+                        Show them
+                      </button>
+                    </span>
+                  )}
+                </HiddenNotice>
+              )
+            : undefined
         }
         refreshing={
           planLoaded.waiting ||
@@ -779,61 +632,88 @@ function PlanningView() {
   );
 }
 
-/** What "Ready to run only" leaves off the board, and what ready means. */
-function ReadyNotice({
-  hidden,
-  state,
-  onShow,
+const LAYOUTS = [
+  ["lanes", KanbanIcon, "Lanes"],
+  ["calendar", CalendarDaysIcon, "Calendar"],
+  ["hours", ClockIcon, "Hours"],
+] as const;
+
+const ToolbarButton = (props: ComponentProps<typeof Button>) => (
+  <Button variant="outline" size="sm" className="h-8" {...props} />
+);
+
+function FilterTick({
+  filter,
+  name,
+  checked,
+  title,
+  className,
+  children,
 }: {
-  readonly hidden: HiddenWork;
-  readonly state: "loading" | "failed" | "ready";
-  readonly onShow: () => void;
+  readonly filter: "all" | "ten" | "hideWaiting" | "ready";
+  readonly name: string;
+  readonly checked: boolean;
+  readonly title?: string;
+  readonly className?: string | undefined;
+  readonly children: string;
 }) {
+  const setSearch = useSetSearch();
+  const id = `planning-${name}`;
   return (
-    <div
-      role="status"
-      aria-label="Jobs hidden"
-      className="bg-info-soft text-info-ink mx-5 mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg px-3 py-2 text-xs"
+    <label
+      htmlFor={id}
+      title={title}
+      className={cn(
+        "text-muted-foreground hidden items-center gap-2 text-xs font-medium sm:flex",
+        className,
+      )}
     >
-      <span>
-        {state === "loading" ? (
-          "Finding the jobs ready to run…"
-        ) : state === "failed" ? (
-          "Couldn't work out which jobs are ready to run, so every job shows."
-        ) : hidden.jobs === 0 ? (
-          "Every job here is ready to run, so nothing is hidden."
-        ) : (
-          <>
-            <span className="font-semibold">
-              {hidden.jobs} job{hidden.jobs === 1 ? "" : "s"} hidden ({hidden.steps} step
-              {hidden.steps === 1 ? "" : "s"}), not ready to run:
-            </span>{" "}
-            an earlier step to run first, on hold, short of board, or waiting for a die, plates or
-            ink. Their hours still count in every total.
-          </>
-        )}
-      </span>
-      <button
-        type="button"
-        onClick={onShow}
-        className="font-medium underline-offset-4 hover:underline"
-      >
-        Show every job
-      </button>
-    </div>
+      <Checkbox
+        id={id}
+        checked={checked}
+        onCheckedChange={(on) => setSearch({ [filter]: on === true || undefined })}
+      />
+      {children}
+    </label>
   );
 }
 
-/** What "Hide jobs waiting for stock" leaves off the board, and that its hours still count. */
+const READY_ONLY = {
+  finding: "Finding the jobs ready to run…",
+  failed: "Couldn't work out which jobs are ready to run, so every job shows.",
+  none: "Every job here is ready to run, so nothing is hidden.",
+  why: "not ready to run:",
+  more: "an earlier step to run first, on hold, short of board, or waiting for a die, plates or ink. Their hours still count in every total.",
+};
+
+const WAITING_HIDDEN = {
+  finding: "Finding the jobs waiting for stock…",
+  failed: "Couldn't work out which jobs are waiting for stock, so every job shows.",
+  none: "No job here is waiting for stock on order, so nothing is hidden.",
+  why: "waiting for stock on order.",
+  more: "Their hours still count in every total. Jobs already started always show.",
+};
+
+/** What a filter leaves off the board, that its hours still count, and (children) how to see it. */
 function HiddenNotice({
   hidden,
   state,
-  onShow,
+  says,
+  children,
 }: {
   readonly hidden: HiddenWork;
-  readonly state: "loading" | "failed" | "ready";
-  readonly onShow: () => void;
+  readonly state: "off" | "loading" | "failed" | "ready";
+  readonly says: typeof READY_ONLY;
+  readonly children: ReactNode;
 }) {
+  const plain =
+    state === "failed"
+      ? says.failed
+      : state !== "ready"
+        ? says.finding
+        : hidden.jobs === 0
+          ? says.none
+          : null;
   return (
     <div
       role="status"
@@ -841,35 +721,17 @@ function HiddenNotice({
       className="bg-info-soft text-info-ink mx-5 mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg px-3 py-2 text-xs"
     >
       <span>
-        {state === "loading" ? (
-          "Finding the jobs waiting for stock…"
-        ) : state === "failed" ? (
-          "Couldn't work out which jobs are waiting for stock, so every job shows."
-        ) : hidden.jobs === 0 ? (
-          "No job here is waiting for stock on order, so nothing is hidden."
-        ) : (
+        {plain ?? (
           <>
             <span className="font-semibold">
               {hidden.jobs} job{hidden.jobs === 1 ? "" : "s"} hidden ({hidden.steps} step
-              {hidden.steps === 1 ? "" : "s"}), waiting for stock on order.
+              {hidden.steps === 1 ? "" : "s"}), {says.why}
             </span>{" "}
-            Their hours still count in every total. Jobs already started always show.
+            {says.more}
           </>
         )}
       </span>
-      <span className="flex items-center gap-3 font-medium">
-        <Link
-          from="/planning"
-          to="/planning"
-          search={(prev) => ({ ...prev, view: "on-order" as const })}
-          className="underline-offset-4 hover:underline"
-        >
-          See what is on order
-        </Link>
-        <button type="button" onClick={onShow} className="underline-offset-4 hover:underline">
-          Show them
-        </button>
-      </span>
+      {children}
     </div>
   );
 }

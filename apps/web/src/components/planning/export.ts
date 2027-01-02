@@ -1,14 +1,51 @@
-import type { Machine, MachineSchedule } from "@rl-one/domain";
+import type { Machine, MachineSchedule, ScheduledOperation } from "@rl-one/domain";
 import { boardGradeText, boardWhereText } from "@/components/production/job-board";
 import { shownStep, stepStatus } from "@/components/production/job-step-text";
-import { toCsv } from "@/lib/csv";
+import { type CsvColumn, cents, csvOf } from "@/lib/csv";
 import { orderNumber } from "@/lib/order-ref";
-import { resourceOf } from "./model";
+import { resourceOf, runOrder } from "./model";
 
-/**
- * The planning board as CSV (OrderlineBOX's Export on the Works Order Plan): every operation
- * still to do planned from `from` to `to`, by day, planning resource and run order.
- */
+interface Row {
+  readonly op: ScheduledOperation;
+  readonly resource: string;
+  readonly step: ReturnType<typeof shownStep>;
+}
+
+const COLUMNS: ReadonlyArray<CsvColumn<Row>> = [
+  { header: "Day", value: ({ op }) => op.plannedOn },
+  { header: "Resource", value: ({ resource }) => resource },
+  { header: "Machine", value: ({ op }) => op.machineCode },
+  { header: "Run order", value: ({ op }) => op.sequenceOnDay },
+  { header: "Job", value: ({ op }) => op.woNo },
+  { header: "Op", value: ({ op }) => op.seq },
+  { header: "Customer", value: ({ op }) => op.customerName },
+  { header: "Customer PO", value: ({ op }) => op.customerPo },
+  {
+    header: "Order",
+    value: ({ op }) => (op.orderNo === null ? "" : orderNumber({ ...op, orderNo: op.orderNo })),
+  },
+  { header: "Customer ref", value: ({ op }) => op.customerRef },
+  { header: "Item", value: ({ op }) => op.partNo },
+  { header: "Description", value: ({ op }) => op.description },
+  { header: "Planned qty", value: ({ op }) => op.plannedQty },
+  { header: "Booked qty", value: ({ op }) => op.bookedQty },
+  { header: "To make", value: ({ op }) => op.remainingQty },
+  { header: "Hours", value: ({ op }) => cents(op.estimatedHours) },
+  { header: "Due", value: ({ op }) => op.jobDueOn },
+  { header: "Late", value: ({ op }) => (op.late ? "Yes" : "") },
+  { header: "Board", value: ({ op }) => op.board && boardGradeText(op.board) },
+  {
+    header: "Board in stock",
+    value: ({ op }) => (op.board ? (op.board.inStock ? "Yes" : "Short") : ""),
+  },
+  { header: "Board where", value: ({ op }) => op.board && boardWhereText(op.board) },
+  { header: "Route", value: ({ op }) => op.route },
+  // Not "2/3", which a spreadsheet opens as a date.
+  { header: "Step", value: ({ step }) => step && `${step.no} of ${step.of}` },
+  { header: "Step status", value: ({ step }) => step && stepStatus(step) },
+];
+
+/** OrderlineBOX's Export on the Works Order Plan: everything still to do from `from` to `to`. */
 export function boardCsv(
   schedule: MachineSchedule,
   machines: ReadonlyArray<Machine>,
@@ -18,74 +55,16 @@ export function boardCsv(
   const byCode = new Map(machines.map((m) => [m.code, m]));
   const rows = schedule.operations
     .filter((op) => op.completedAt === null && op.plannedOn >= from && op.plannedOn <= to)
-    .map((op) => ({ op, resource: resourceOf(op.machineCode, byCode) }))
+    .map((op) => ({
+      op,
+      resource: resourceOf(op.machineCode, byCode),
+      step: shownStep(op.step),
+    }))
     .sort(
       (a, b) =>
         a.op.plannedOn.localeCompare(b.op.plannedOn) ||
         a.resource.localeCompare(b.resource) ||
-        (a.op.sequenceOnDay ?? Number.MAX_SAFE_INTEGER) -
-          (b.op.sequenceOnDay ?? Number.MAX_SAFE_INTEGER) ||
-        a.op.woNo - b.op.woNo ||
-        a.op.seq - b.op.seq,
+        runOrder(a.op, b.op),
     );
-  return toCsv(
-    [
-      "Day",
-      "Resource",
-      "Machine",
-      "Run order",
-      "Job",
-      "Op",
-      "Customer",
-      "Customer PO",
-      "Order",
-      "Customer ref",
-      "Item",
-      "Description",
-      "Planned qty",
-      "Booked qty",
-      "To make",
-      "Hours",
-      "Due",
-      "Late",
-      "Board",
-      "Board in stock",
-      "Board where",
-      "Route",
-      "Step",
-      "Step status",
-    ],
-    rows.map(({ op, resource }) => [
-      op.plannedOn,
-      resource,
-      op.machineCode,
-      op.sequenceOnDay,
-      op.woNo,
-      op.seq,
-      op.customerName ?? "",
-      op.customerPo,
-      op.orderNo === null ? "" : orderNumber({ orderNo: op.orderNo, lineNo: op.lineNo }),
-      op.customerRef ?? "",
-      op.partNo,
-      op.description,
-      op.plannedQty,
-      op.bookedQty,
-      op.remainingQty,
-      Math.round(op.estimatedHours * 100) / 100,
-      op.jobDueOn,
-      op.late ? "Yes" : "",
-      op.board ? boardGradeText(op.board) : "",
-      op.board ? (op.board.inStock ? "Yes" : "Short") : "",
-      op.board ? boardWhereText(op.board) : "",
-      op.route ?? "",
-      ...stepCells(op),
-    ]),
-  );
+  return csvOf(COLUMNS, rows);
 }
-
-/** "2 of 3" and "After step 1, JLP"; blank on a job of one step. */
-const stepCells = (op: MachineSchedule["operations"][number]): readonly [string, string] => {
-  const step = shownStep(op.step);
-  // Not "2/3", which a spreadsheet opens as a date.
-  return step === null ? ["", ""] : [`${step.no} of ${step.of}`, stepStatus(step)];
-};
