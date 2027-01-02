@@ -1,8 +1,9 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { newQuote, openQuote } from "./quotes-helpers.ts";
+import { newQuote, openQuote, saveQuote } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
 import { scoreField } from "./score-helpers.ts";
+import { openDialog, press } from "./screen.ts";
 
 /** The mill score parts the Box section shows ("4.625 – 13.375 – 4.5625 in"). */
 async function millScores(page: Page) {
@@ -24,14 +25,13 @@ test("scores set in the quote's score editor show in the mill scores line and ar
   const [first, middle, last] = worked as [string, string, string];
 
   // The editor opens on the worked-out scores, which add up to the blank.
-  await page.getByRole("button", { name: "Edit scores…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Scores" });
+  const dialog = await openDialog(page, "Edit scores…", "Scores");
   await expect(dialog.getByTestId("blank-drawing")).toBeVisible();
   await expect(scoreField(dialog, "Mill scores", 2)).toHaveValue(middle);
   await expect(dialog.getByTestId("quote-mill-scores-total")).toContainText("adds up");
 
   // Add a score: 2″ over, until the depth score gives the 2″ back.
-  await dialog.getByRole("button", { name: "Add score to Mill scores" }).click();
+  await press(dialog, "Add score to Mill scores");
   await scoreField(dialog, "Mill scores", 4).fill("2");
   await expect(dialog.getByTestId("quote-mill-scores-total")).toContainText("2″ over");
   const shorter = String(Number(middle) - 2);
@@ -49,13 +49,12 @@ test("scores set in the quote's score editor show in the mill scores line and ar
   );
 
   // Kept on the quote.
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await saveQuote(page);
   await page.reload();
   expect(await millScores(page)).toEqual([first, shorter, last, "2"]);
-  await page.getByRole("button", { name: "Edit scores…" }).click();
+  await press(page, "Edit scores…");
   await expect(dialog.getByLabel(/^Line 2 at /)).toBeChecked();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await press(dialog, "Cancel");
 
   // A bigger box keeps them, with a warning that they no longer add up.
   const depth = page.getByRole("textbox", { name: "Depth" });
@@ -66,7 +65,7 @@ test("scores set in the quote's score editor show in the mill scores line and ar
   expect(await millScores(page)).toEqual([first, shorter, last, "2"]);
 
   // Back to the worked-out scores: they follow the sizes again.
-  await page.getByRole("button", { name: "Use worked-out scores" }).click();
+  await press(page, "Use worked-out scores");
   await expect(page.getByText("Set by hand", { exact: true })).toHaveCount(0);
   const again = await millScores(page);
   expect(again).toHaveLength(3);

@@ -13,10 +13,12 @@ import {
   pricePanel,
   priceRow,
   retirePriceBook,
+  saveQuote,
   sendButton,
   sendTick,
   testCode,
 } from "./quotes-helpers.ts";
+import { openDialog, press, says } from "./screen.ts";
 
 /** "$1.379" → 1.379, "40.0%" → 40. */
 const numberIn = (text: string) => Number(text.replace(/[$,%\s]/g, ""));
@@ -67,8 +69,7 @@ test("a typed margin sets the price, and a typed price sets the margin", async (
   await first.fill("1500");
   await expect(marginOf(page, "1,500")).toHaveValue("45.0%");
 
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await saveQuote(page);
   await page.reload();
   await expect(marginOf(page, "1,500")).toHaveValue("45.0%");
   expect(await breakQuantities(page)).toEqual(["1,500", "2,500", "5,000", "10,000"]);
@@ -125,24 +126,24 @@ test("only the quantities ticked are sent; converting still offers them all", as
   ).toHaveText([/^1,000 at \$/, /^2,500 at \$/]);
   await expect(send).toContainText("Not sent: 5,000, 10,000");
   await send.getByRole("textbox", { name: "Sent to" }).fill("zz.buyer@example.com");
-  await send.getByRole("button", { name: "Mark sent" }).click();
+  await press(send, "Mark sent");
   await expect(send).toHaveCount(0);
 
   await openQuoteTab(page, "History");
   const log = page.getByRole("list", { name: "Sent log" });
-  await expect(log).toContainText("1,000 @");
-  await expect(log).toContainText("2,500 @");
+  await says(log, "1,000 @", "2,500 @");
   await expect(log).not.toContainText("5,000 @");
 
   await openQuote(page, quote);
   await expect(sendTick(page, "5,000")).not.toBeChecked();
   await expect(sendTick(page, "5,000")).toBeDisabled();
-  await page.getByRole("button", { name: "Convert to order" }).click();
-  const convert = page.getByRole("dialog", {
-    name: `Convert quote ${quote.reference} to an order`,
-  });
+  const convert = await openDialog(
+    page,
+    "Convert to order",
+    `Convert quote ${quote.reference} to an order`,
+  );
   await expect(convert.getByRole("button", { name: /^10,000 @/ })).toBeVisible();
-  await convert.getByRole("button", { name: "Change", exact: true }).click();
+  await press(convert, "Change", { exact: true });
   await expect(convert.getByRole("checkbox", { name: /^1,000 @/ })).toBeVisible();
   await expect(convert.getByRole("checkbox", { name: /^10,000 @/ })).toBeVisible();
 });
@@ -174,10 +175,9 @@ test("moving between tabs keeps unsaved changes, and leaving still asks", async 
   await openQuoteTab(page, "Board and costing");
   await page.getByRole("link", { name: "All quotes" }).click();
   const leave = page.getByRole("dialog", { name: "Leave without saving?" });
-  await leave.getByRole("button", { name: "Stay" }).click();
+  await press(leave, "Stay");
   await expect(unsaved).toBeVisible();
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await saveQuote(page);
 });
 
 test("every quote type has the same extras", async ({ page, rpc }) => {
@@ -189,7 +189,7 @@ test("every quote type has the same extras", async ({ page, rpc }) => {
     await expect(extras.getByRole("checkbox")).toHaveCount(2);
     await extras.getByRole("checkbox", { name: "Handholes" }).check();
     await extras.getByRole("checkbox", { name: "Count & band" }).check();
-    await extras.getByRole("button", { name: "Add an extra" }).click();
+    await press(extras, "Add an extra");
     await expect(page.getByRole("menuitem")).toHaveText([
       "Outside work",
       "Bought-in part",
@@ -200,8 +200,7 @@ test("every quote type has the same extras", async ({ page, rpc }) => {
     ]);
     await page.getByRole("menuitem", { name: "Tape" }).click();
     await extras.getByRole("textbox", { name: "Tape cost" }).fill("0.1");
-    await page.getByRole("button", { name: /^Save/ }).click();
-    await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+    await saveQuote(page);
     await page.reload();
     await expect(extras.getByRole("checkbox", { name: "Handholes" })).toBeChecked();
     await expect(extras.getByRole("checkbox", { name: "Count & band" })).toBeChecked();
@@ -209,7 +208,7 @@ test("every quote type has the same extras", async ({ page, rpc }) => {
   }
 });
 
-test("a slotted box quote fits a 1440 × 900 screen in compact view", async ({ browser, rpc }) => {
+test("a slotted box quote fits a 1440 × 900 screen in compact view", async ({ rpc, pageAs }) => {
   const customer = await newCustomer(rpc);
   const quote = await newQuote(rpc, {
     quoteType: "slotted",
@@ -217,33 +216,28 @@ test("a slotted box quote fits a 1440 × 900 screen in compact view", async ({ b
     title: "ZZ fits",
   });
   // A user of this test's own: compact view is kept with them.
-  const page = await pageAs(browser, ["admin", "estimating"]);
-  try {
-    await rpcOf(page.request).setCompactView({ compact: true });
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await openQuote(page, quote);
-    await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
-    await expect(priceOf(page, "1,000")).toBeVisible();
-    const last = page.locator('[data-slot="quote-section"]').last();
-    await expect(last).toContainText("Customer's copy");
-    await expect(last).toBeInViewport({ ratio: 1 });
-    const bottom = await last.evaluate((el) => el.getBoundingClientRect().bottom);
-    // The More buttons sit on one row: another would push this off the screen.
-    const buttons = last.getByRole("button");
-    const tops = await buttons.evaluateAll((els) =>
-      els.map((el) => el.getBoundingClientRect().top),
-    );
-    expect(new Set(tops).size, "the More buttons are on one row").toBe(1);
-    expect(bottom).toBeLessThanOrEqual(900);
-    await expect(pricePanel(page)).toBeInViewport({ ratio: 1 });
+  const page = await pageAs(["admin", "estimating"]);
 
-    // What most quotes leave alone opens under it.
-    const shipping = await openMore(page, "Pallets and freight");
-    await expect(shipping.getByRole("textbox", { name: "Truck freight" })).toBeVisible();
-    await expect(shipping.getByRole("region", { name: "Pallet and truck" })).toBeVisible();
-  } finally {
-    await page.context().close();
-  }
+  await rpcOf(page.request).setCompactView({ compact: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openQuote(page, quote);
+  await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
+  await expect(priceOf(page, "1,000")).toBeVisible();
+  const last = page.locator('[data-slot="quote-section"]').last();
+  await expect(last).toContainText("Customer's copy");
+  await expect(last).toBeInViewport({ ratio: 1 });
+  const bottom = await last.evaluate((el) => el.getBoundingClientRect().bottom);
+  // The More buttons sit on one row: another would push this off the screen.
+  const buttons = last.getByRole("button");
+  const tops = await buttons.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
+  expect(new Set(tops).size, "the More buttons are on one row").toBe(1);
+  expect(bottom).toBeLessThanOrEqual(900);
+  await expect(pricePanel(page)).toBeInViewport({ ratio: 1 });
+
+  // What most quotes leave alone opens under it.
+  const shipping = await openMore(page, "Pallets and freight");
+  await expect(shipping.getByRole("textbox", { name: "Truck freight" })).toBeVisible();
+  await expect(shipping.getByRole("region", { name: "Pallet and truck" })).toBeVisible();
 });
 
 /**
@@ -352,20 +346,21 @@ test("a slotted box quote like the real ones fits a 1440 × 900 screen in compac
     await expect(priceOf(page, "5,000")).toBeVisible();
 
     // It is the full quote this is about: each board price once, under the list it is off.
-    await expect(panel).toContainText(`${small.name}: $151.00 at 500, $121.00 at 1,000`);
-    await expect(panel).toContainText(`${large.name}: $112.00 at 2,500, $107.00 at 5,000`);
-    await expect(panel).toContainText("$250.00 an order, not in the prices above");
+    await says(
+      panel,
+      `${small.name}: $151.00 at 500, $121.00 at 1,000`,
+      `${large.name}: $112.00 at 2,500, $107.00 at 5,000`,
+      "$250.00 an order, not in the prices above",
+    );
     await expect(panel.getByRole("region", { name: "Same size items" })).toBeVisible();
-    await expect(panel).toContainText("Machine limits");
-    await expect(panel).toContainText("Pallet charge");
+    await says(panel, "Machine limits", "Pallet charge");
     const warnings = panel.getByRole("listitem").filter({ hasText: /calculated blank|ZZ orders/ });
     await expect(warnings).toHaveCount(2);
     await expect(page.getByText("Needs approval before it goes to the customer")).toHaveCount(0);
 
     // The inputs too, under a board whose price list has the long note, cut to its line.
     const board = page.getByRole("status").filter({ has: page.getByTestId("board-made-of") });
-    await expect(board).toContainText("$151.00/MSF");
-    await expect(board).toContainText(note);
+    await says(board, "$151.00/MSF", note);
     const whole = board.getByRole("button", { name: "Show all of this" });
     await expect(whole).toBeVisible();
     await expect(
@@ -378,7 +373,7 @@ test("a slotted box quote like the real ones fits a 1440 × 900 screen in compac
     const cut = await foot();
     await whole.click();
     expect(await foot()).toBeGreaterThan(cut);
-    await board.getByRole("button", { name: "Show less of this" }).click();
+    await press(board, "Show less of this");
 
     // All of it on the screen, none of it behind a scroll bar of its own.
     await expect(panel).toBeInViewport({ ratio: 1 });
@@ -390,7 +385,7 @@ test("a slotted box quote like the real ones fits a 1440 × 900 screen in compac
     const cutHeight = (await long.boundingBox())!.height;
     await all.click();
     expect((await long.boundingBox())!.height).toBeGreaterThan(cutHeight);
-    await long.getByRole("button", { name: "Show less of this" }).click();
+    await press(long, "Show less of this");
     await expect(all).toBeVisible();
 
     // A changed rate says so, with the way back, on its own line.

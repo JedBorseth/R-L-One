@@ -1,5 +1,6 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { fillIn, press, rowWith } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 test.setTimeout(120_000);
@@ -52,18 +53,18 @@ test("a receipt keeps what is typed when lines are shown, cancelled or left empt
   await rpc.cancelPurchaseOrderLine({ id: po.lines[1]!.id });
   await expect(dialog.getByText("Cancelled by somebody else")).toBeVisible(SEEN);
   await expect(first).toHaveValue("40");
-  await dialog.getByRole("button", { name: "Book receipt" }).click();
+  await press(dialog, "Book receipt");
   await expect(dialog.getByRole("alert")).toContainText("Line 2 has been cancelled");
   await second.fill("");
 
   // A line nothing came on can't be closed by a receipt, and says so.
   await first.fill("");
   await dialog.getByLabel("Close line 1").click();
-  await dialog.getByRole("button", { name: "Book receipt" }).click();
+  await press(dialog, "Book receipt");
   await expect(dialog.getByRole("alert")).toContainText("Line 1: nothing is received on it");
   await dialog.getByLabel("Close line 1").click();
   await first.fill("40");
-  await dialog.getByRole("button", { name: "Book receipt" }).click();
+  await press(dialog, "Book receipt");
   await expect(dialog).toBeHidden(SEEN);
   await expect
     .poll(async () => {
@@ -123,9 +124,8 @@ test("a supplier invoice reads thousands commas and asks for a missing date", as
   await expect(tick).toBeVisible(SEEN);
   await page.getByLabel("Supplier invoice no.").fill(testCode("INV", 12));
   await tick.click();
-  await page.getByRole("button", { name: "Add charge" }).click();
-  await page.getByLabel("Charge description, 1").fill("ZZ freight");
-  await page.getByLabel("Charge value, 1").fill("1,250.50");
+  await press(page, "Add charge");
+  await fillIn(page, { "Charge description, 1": "ZZ freight", "Charge value, 1": "1,250.50" });
   await expect(page.getByTestId("allocation-totals")).toContainText("$1,450.50");
 
   const date = page.getByLabel("Invoice date");
@@ -172,7 +172,7 @@ test("adjusting one pallet leaves the others as somebody else left them", async 
   ).toContainText("30", { timeout: 45_000 });
   await dialog.getByLabel("Reason", { exact: true }).fill("ZZ recount");
   await dialog.getByLabel(/Confirm shared stock/).click();
-  await dialog.getByRole("button", { name: "Save adjustment" }).click();
+  await press(dialog, "Save adjustment");
   await expect(dialog).toBeHidden(SEEN);
   const after = await rpc.getPart({ id: part.id });
   expect(after.physical).toBe(120);
@@ -188,7 +188,7 @@ test("outstanding purchase orders values a line at what is still to come", async
   await page.setViewportSize({ width: 1920, height: 1000 });
   await page.goto(`/reports/outstanding-purchase-orders?supplier=${supplierCode}`);
   // 100 at 2.00 with 40 in: 60 to come. The untouched line is still worth all of its 200.
-  const row = (lineNo: number) => page.getByRole("row").filter({ hasText: `${po.poNo}/${lineNo}` });
+  const row = (lineNo: number) => rowWith(page, `${po.poNo}/${lineNo}`);
   await expect(row(1)).toContainText("120.00", SEEN);
   await expect(row(2)).toContainText("200.00");
   await expect(page.getByRole("row").last()).toContainText("320.00");

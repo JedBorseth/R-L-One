@@ -6,7 +6,9 @@ import {
   priceOf,
   pricePanel,
   priceRow,
+  saveQuote,
 } from "./quotes-helpers.ts";
+import { press, says } from "./screen.ts";
 
 test("a US$ price is typed in its own box, and Tab and Enter go on from it", async ({
   page,
@@ -54,8 +56,7 @@ test("a US$ price is typed in its own box, and Tab and Enter go on from it", asy
   await page.keyboard.press("Enter");
   await expect(usdOf("5,000")).toBeFocused();
 
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await saveQuote(page);
   await page.reload();
   await expect(usd).toHaveValue("2.500");
   await expect(cad).toHaveValue(kept.toFixed(3));
@@ -149,7 +150,8 @@ test("says when nothing says what the die costs, and when there is no delivery a
   const shipTo = page.getByRole("combobox", { name: "Ship to" });
   await expect(shipTo).toContainText("No default delivery address");
   await shipTo.click();
-  await expect(page.getByRole("option", { name: /^No default delivery address/ })).toContainText(
+  await says(
+    page.getByRole("option", { name: /^No default delivery address/ }),
     "ships to the customer's own address",
   );
   await page.keyboard.press("Escape");
@@ -159,8 +161,9 @@ test("says when nothing says what the die costs, and when there is no delivery a
 
   const partition = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
   await openQuote(page, partition);
-  await page.getByRole("button", { name: "Convert to order" }).click();
-  await expect(page.getByRole("note", { name: "Check before converting" })).toContainText(
+  await press(page, "Convert to order");
+  await says(
+    page.getByRole("note", { name: "Check before converting" }),
     "nothing says what the die costs",
   );
 });
@@ -169,7 +172,7 @@ test("a bought-in part added to a kit is typed straight away", async ({ page, rp
   const customer = await newCustomer(rpc);
   const quote = await newQuote(rpc, { quoteType: "kitting", customerCode: customer.code });
   await openQuote(page, quote);
-  await page.getByRole("button", { name: "+ Add bought-in part" }).click();
+  await press(page, "+ Add bought-in part");
   const search = page.getByPlaceholder("Search part no. or description…");
   await expect(search).toBeFocused();
   await page.keyboard.type("ZZ foam end cap", { delay: 20 });
@@ -177,6 +180,6 @@ test("a bought-in part added to a kit is typed straight away", async ({ page, rp
   await page.keyboard.press("Escape");
   await expect(page.getByText(/^Bought-in part \d+$/)).toHaveCount(1);
 
-  await page.getByRole("button", { name: "+ Add item" }).click();
+  await press(page, "+ Add item");
   await expect(page.getByRole("textbox", { name: "Kit item 2" })).toBeFocused();
 });

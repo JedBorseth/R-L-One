@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { choose, fillIn, openDialog, openPage, press, rowWith, says } from "./screen.ts";
 
 // The job and stock screens load several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 150_000 });
@@ -79,66 +80,51 @@ test("issues board by PO, traces the PO to the job, and moves leftovers to trim 
   await openJob(page, woNo);
   await page.getByRole("button", { name: "Issue material" }).first().click();
   let issue = page.getByRole("dialog", { name: "Issue material" });
-  await issue.getByRole("button", { name: "None", exact: true }).click();
-  await issue.getByRole("combobox", { name: "PO for line 1" }).click();
-  await page.getByRole("option", { name: /^PO unknown/ }).click();
+  await press(issue, "None", { exact: true });
+  await choose(issue, "PO for line 1", /^PO unknown/);
   await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("100");
-  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await press(issue, "Issue", { exact: true });
   await expect(issue).toBeHidden();
 
   await page.getByRole("button", { name: "Issue material" }).first().click();
   issue = page.getByRole("dialog", { name: "Issue material" });
-  await issue.getByRole("button", { name: "None", exact: true }).click();
+  await press(issue, "None", { exact: true });
   await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("250");
-  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await press(issue, "Issue", { exact: true });
   await expect(issue).toBeHidden();
 
   const issued = page.getByRole("table").filter({ hasText: part.partNo }).first();
-  await expect(issued).toContainText(`PO ${poNo}`);
-  await expect(issued).toContainText("PO unknown");
+  await says(issued, `PO ${poNo}`, "PO unknown");
   const panel = page.locator('[data-slot="panel"]').filter({ hasText: "Board POs and trim" });
   await expect(panel).toContainText(`PO ${poNo}`);
 
   // Move 60 leftover sheets to trim: the job keeps the board, the trim is $0.
-  await panel.getByRole("button", { name: "Move leftovers to trim" }).click();
-  const move = page.getByRole("dialog", { name: "Move to trim" });
+  const move = await openDialog(panel, "Move leftovers to trim", "Move to trim");
   // It starts from the sheet the job ran on.
   await expect(move.getByRole("combobox", { name: "Grade" })).toContainText(grade.grade);
   await expect(move.getByLabel("Width (in)")).toHaveValue("30");
   await expect(move.getByLabel("Length (in)")).toHaveValue("60");
-  await move.getByLabel("Width (in)").fill("20");
-  await move.getByLabel("Length (in)").fill("30");
-  await move.getByLabel("Trimmed sheets").fill("60");
+  await fillIn(move, { "Width (in)": "20", "Length (in)": "30", "Trimmed sheets": "60" });
   await move.getByLabel("Original PO").click();
   await page.getByRole("option", { name: `PO ${poNo}` }).click();
   await closeWith(move, "Move to trim");
   await expect(panel).toContainText(/60 × TRIM/);
 
   // Rack trim, with its PO: nothing is counted.
-  await panel.getByRole("button", { name: "Used rack trim" }).click();
-  const rack = page.getByRole("dialog", { name: "Used rack trim" });
+  const rack = await openDialog(panel, "Used rack trim", "Used rack trim");
   await rack.getByLabel("PO on the load tag").fill(`PO ${poNo}`);
   await closeWith(rack, "Mark used rack trim");
   await expect(panel).toContainText("Used rack trim (not counted)");
 
   // The trim is on the Trim screen at $0, with its PO.
-  await page.goto("/stock/trim");
-  await expect(page.getByRole("heading", { name: "Trim", level: 1 })).toBeVisible();
-  const trimRow = page
-    .getByRole("row")
-    .filter({ hasText: `PO ${poNo}` })
-    .first();
+  await openPage(page, "/stock/trim", "Trim");
+  const trimRow = rowWith(page, `PO ${poNo}`).first();
   await expect(trimRow).toContainText("60");
-  await expect(
-    page
-      .getByRole("row")
-      .filter({ hasText: String(woNo) })
-      .first(),
-  ).toBeVisible();
+  await expect(rowWith(page, String(woNo)).first()).toBeVisible();
 
   // Trace the PO from the load tag: the job, its order, as sheets and rack trim, and the trim.
   await page.goto(`/stock/board-trace?po=${poNo}`);
-  const jobs = page.getByRole("row").filter({ hasText: String(woNo) });
+  const jobs = rowWith(page, String(woNo));
   await expect(jobs.first()).toBeVisible();
   await expect(jobs.filter({ hasText: String(orderNo) }).first()).toBeVisible();
   await expect(jobs.filter({ hasText: "Rack trim" })).toHaveCount(1);
@@ -151,13 +137,12 @@ test("adds trim by hand with its PO, and names board by grade and inches to move
 }) => {
   const { part, grade } = await boardOnTwoPos(rpc);
   await page.setViewportSize({ width: 1920, height: 1000 });
-  await page.goto("/stock/trim");
-  await expect(page.getByRole("heading", { name: "Trim", level: 1 })).toBeVisible();
+  await openPage(page, "/stock/trim", "Trim");
 
   // Move to trim: the board is found by its size in inches, and its part number is not shown.
   const move = page.getByRole("dialog", { name: "Move to trim" });
   await expect(async () => {
-    await page.getByRole("button", { name: "Move stock board to trim" }).click({ timeout: 1000 });
+    await press(page, "Move stock board to trim", { timeout: 1000 });
     await expect(move).toBeVisible({ timeout: 2000 });
   }).toPass();
   await move.getByRole("combobox", { name: "Stock board" }).click();
@@ -176,29 +161,24 @@ test("adds trim by hand with its PO, and names board by grade and inches to move
 
   // Add trim: under the cut-off it warns, and goes in only once told to track it anyway.
   const po = testCode("P", 10);
-  await page.getByRole("button", { name: "Add trim" }).click();
-  const add = page.getByRole("dialog", { name: "Add trim" });
+  const add = await openDialog(page, "Add trim", "Add trim");
   await expect(add).toContainText("go through Move to trim instead");
-  await add.getByRole("combobox", { name: "Grade" }).click();
-  await page.getByRole("option", { name: grade.grade }).click();
-  await add.getByLabel("Width (in)").fill("20");
-  await add.getByLabel("Length (in)").fill("30");
+  await choose(add, "Grade", grade.grade);
+  await fillIn(add, { "Width (in)": "20", "Length (in)": "30" });
   await expect(add.getByTestId("add-trim-sheet")).toHaveText(`${grade.grade} · 20 × 30 in`);
   await add.getByLabel("Sheets", { exact: true }).fill("30");
-  await add.getByLabel("PO on the load tag").fill(`PO ${po}`);
-  await add.getByLabel("Reason").fill("Opening count");
+  await fillIn(add, { "PO on the load tag": `PO ${po}`, Reason: "Opening count" });
   await expect(add).toContainText("30 sheets is under the trim cut-off");
-  await add.getByRole("button", { name: "Add trim" }).click();
+  await press(add, "Add trim");
   await expect(add.getByRole("alert")).toContainText("Track it anyway");
   await add.getByLabel("Track it anyway").check();
   await closeWith(add, "Add trim");
 
   // In stock with its PO, and in the history with where it came from and who added it.
-  const rows = page.getByRole("row").filter({ hasText: `PO ${po}` });
+  const rows = rowWith(page, `PO ${po}`);
   await expect(rows).toHaveCount(2);
   const added = rows.filter({ hasText: "Added by hand" });
-  await expect(added).toContainText(`TRIM ${grade.grade} · 20 × 30 in`);
-  await expect(added).toContainText("Opening count");
+  await says(added, `TRIM ${grade.grade} · 20 × 30 in`, "Opening count");
 });
 
 test("splits a finished pallet in two, keeping both in stock", async ({ page, rpc }) => {
@@ -216,21 +196,14 @@ test("splits a finished pallet in two, keeping both in stock", async ({ page, rp
   await split.click();
   const dialog = page.getByRole("dialog", { name: /^Split pallet #\d+$/ });
   await dialog.getByLabel("Boxes coming off").fill("100");
-  await dialog.getByRole("button", { name: "Split pallet" }).click();
+  await press(dialog, "Split pallet");
   await expect(dialog.getByRole("alert")).toBeVisible();
   await dialog.getByLabel("Boxes coming off").fill("40");
-  await dialog.getByRole("button", { name: "Split pallet" }).click();
-  const done = page.getByRole("dialog", { name: "Pallet split" });
-  await expect(done).toContainText("60 stay on pallet");
-  await expect(done).toContainText("40 are on new pallet");
+  const done = await openDialog(dialog, "Split pallet", "Pallet split");
+  await says(done, "60 stay on pallet", "40 are on new pallet");
   // The footer button, not the corner X (both are named Close).
   await done.getByRole("button", { name: "Close" }).first().click();
 
   // The split is in the part's history.
-  await expect(
-    page
-      .getByRole("row")
-      .filter({ hasText: /Split pallet \d+/ })
-      .first(),
-  ).toBeVisible();
+  await expect(rowWith(page, /Split pallet \d+/).first()).toBeVisible();
 });

@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newCustomer, newQuote } from "./quotes-helpers.ts";
+import { choose, openDialog, press } from "./screen.ts";
 
 test("prints several of a customer's quotes on one copy and marks them sent together", async ({
   page,
@@ -27,8 +28,7 @@ test("prints several of a customer's quotes on one copy and marks them sent toge
   expect(one.text).not.toContain(second.reference);
 
   // Add the customer's other open quote from the picker.
-  await page.getByRole("combobox", { name: "Add another quote" }).click();
-  await page.getByRole("option", { name: new RegExp(second.reference) }).click();
+  await choose(page, "Add another quote", new RegExp(second.reference));
   await expect(page).toHaveURL(new RegExp(`nos=${first.quoteNo}(%2C|,)${second.quoteNo}$`));
   await expect(
     page.getByText(/This customer has no other quotes that can go on the document/),
@@ -41,7 +41,7 @@ test("prints several of a customer's quotes on one copy and marks them sent toge
   expect((await downloadPdf(page)).text).toContain(customer.name);
 
   // Reorder: the second quote moves first.
-  await page.getByRole("button", { name: `Move quote ${second.reference} earlier` }).click();
+  await press(page, `Move quote ${second.reference} earlier`);
   await expect(page).toHaveURL(new RegExp(`nos=${second.quoteNo}(%2C|,)${first.quoteNo}$`));
   await expect(
     page.getByRole("button", { name: `Move quote ${second.reference} earlier` }),
@@ -51,11 +51,9 @@ test("prints several of a customer's quotes on one copy and marks them sent toge
     .toContain(second.reference);
 
   // Both drafts are marked sent in one go.
-  await page.getByRole("button", { name: "Mark 2 sent" }).click();
-  const mark = page.getByRole("dialog", { name: "Mark 2 quotes sent" });
-  await mark.getByRole("combobox", { name: "How" }).click();
-  await page.getByRole("option", { name: "By phone" }).click();
-  await mark.getByRole("button", { name: "Mark sent" }).click();
+  const mark = await openDialog(page, "Mark 2 sent", "Mark 2 quotes sent");
+  await choose(mark, "How", "By phone");
+  await press(mark, "Mark sent");
   await expect(page.getByText("2 quotes marked sent")).toBeVisible();
   for (const q of [first, second]) {
     const read = await rpc.getQuote({ quoteNo: q.quoteNo });
@@ -63,7 +61,7 @@ test("prints several of a customer's quotes on one copy and marks them sent toge
   }
 
   // Removing one leaves a single-quote copy, which cannot lose its last item.
-  await page.getByRole("button", { name: `Remove quote ${first.reference}` }).click();
+  await press(page, `Remove quote ${first.reference}`);
   await expect(page).toHaveURL(new RegExp(`nos=(%22)?${second.quoteNo}(%22)?$`));
   await expect
     .poll(async () => (await downloadPdf(page)).pages.join("\n"), { timeout: 30_000 })

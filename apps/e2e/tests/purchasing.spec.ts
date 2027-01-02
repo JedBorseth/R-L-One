@@ -1,6 +1,7 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { closeWith } from "./records.ts";
+import { fillIn, openDialog, openPage, press, rowWith, says, shows } from "./screen.ts";
 import { showEveryColumn } from "./table-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -34,8 +35,7 @@ async function createOrder(rpc: Rpc) {
 test("lists purchase orders and opens one", async ({ page, rpc }) => {
   const { code, poNo } = await createOrder(rpc);
 
-  await page.goto("/purchasing");
-  await expect(page.getByRole("heading", { name: "Purchase orders", level: 1 })).toBeVisible();
+  await openPage(page, "/purchasing", "Purchase orders");
   const search = page.getByPlaceholder("Search PO, supplier, job, grade, size…");
   await expect(search).toBeVisible();
   for (const label of [
@@ -48,16 +48,13 @@ test("lists purchase orders and opens one", async ({ page, rpc }) => {
   }
 
   await search.fill(code);
-  const row = page.getByRole("row").filter({ hasText: String(poNo) });
-  await expect(row).toContainText("Open");
-  await expect(row).toContainText("late");
-  await expect(row).toContainText("$220.00");
+  const row = rowWith(page, String(poNo));
+  await says(row, "Open", "late", "$220.00");
   await row.click();
 
   await expect(page).toHaveURL(new RegExp(`/purchasing/${poNo}$`));
   await expect(page.getByRole("heading", { name: `PO ${poNo}` })).toBeVisible();
-  await expect(page.getByText("ZZ stretch wrap")).toBeVisible();
-  await expect(page.getByText("Nothing received yet")).toBeVisible();
+  await shows(page, "ZZ stretch wrap", "Nothing received yet");
 });
 
 test("the overdue tile counts the lines its link opens", async ({ page, rpc }) => {
@@ -86,8 +83,7 @@ test("receives goods against a purchase order", async ({ page, rpc }) => {
   const { poNo } = await createOrder(rpc);
 
   await page.goto(`/purchasing/${poNo}`);
-  await page.getByRole("button", { name: "Receive goods" }).click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog", { name: "Receive goods" });
+  const dialog = await openDialog(page, "Receive goods", "Receive goods", { timeout: 30_000 });
   await expect(dialog).toBeVisible();
 
   // Nothing is taken as arrived until somebody says so.
@@ -96,7 +92,7 @@ test("receives goods against a purchase order", async ({ page, rpc }) => {
   await expect(dialog.getByText("Nothing to receive yet")).toBeVisible();
 
   // All of line 1, none of line 2.
-  await dialog.getByRole("button", { name: "Receive all" }).click();
+  await press(dialog, "Receive all");
   await expect(dialog.getByLabel("Quantity received for line 1")).toHaveValue("10");
   await dialog.getByLabel("Quantity received for line 2").fill("");
   await expect(dialog.getByText("1 of 2 lines on this receipt")).toBeVisible();
@@ -105,11 +101,12 @@ test("receives goods against a purchase order", async ({ page, rpc }) => {
   await showEveryColumn(page);
   await expect(page.getByRole("table", { name: "Receipts" })).toContainText("ZZ-ADV-E2E");
   // What came in waits for the supplier's invoice.
-  await expect(page.getByRole("status", { name: "Next step" })).toContainText(
+  await says(
+    page.getByRole("status", { name: "Next step" }),
     "aren't matched to the supplier's invoice yet",
   );
   await expect(page.getByText("Part received").first()).toBeVisible();
-  const line1 = page.getByRole("row").filter({ hasText: "ZZ stretch wrap" });
+  const line1 = rowWith(page, "ZZ stretch wrap");
   await expect(line1).toContainText("Complete");
 });
 
@@ -120,8 +117,7 @@ test("warns about over-receipts, refuses beyond 10% and flags follow-ups", async
   const { poNo } = await createOrder(rpc);
 
   await page.goto(`/purchasing/${poNo}`);
-  await page.getByRole("button", { name: "Receive goods" }).click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog", { name: "Receive goods" });
+  const dialog = await openDialog(page, "Receive goods", "Receive goods", { timeout: 30_000 });
   await expect(dialog).toBeVisible();
   const line1 = dialog.getByLabel("Quantity received for line 1");
   const line2 = dialog.getByLabel("Quantity received for line 2");
@@ -132,7 +128,8 @@ test("warns about over-receipts, refuses beyond 10% and flags follow-ups", async
   await line2.fill("");
   await expect(dialog.getByText(/More than 10% over .* this will be refused/)).toBeVisible();
   await book.click();
-  await expect(dialog.getByRole("alert")).toContainText(
+  await says(
+    dialog.getByRole("alert"),
     "Refused: Line 1: 12 in total is more than 10% over the 10 ordered",
   );
 
@@ -142,34 +139,33 @@ test("warns about over-receipts, refuses beyond 10% and flags follow-ups", async
   await book.click();
   const warning = dialog.getByRole("alert").filter({ hasText: "More than ordered" });
   await expect(warning).toContainText("Line 1: 1 pcs over the order");
-  await warning.getByRole("button", { name: "Receive the extra" }).click();
+  await press(warning, "Receive the extra");
   await expect(dialog).toBeHidden();
   await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
 
   const followUps = page.getByRole("table", { name: "Supplier follow-ups" });
-  const credit = followUps.getByRole("row").filter({ hasText: /Over-received\s*1 pcs/ });
+  const credit = rowWith(followUps, /Over-received\s*1 pcs/);
   await expect(credit).toContainText("Ask supplier for credit");
 
   // Line 2 closed half short with some damage: two more flags.
-  await page.getByRole("button", { name: "Receive goods" }).click();
+  await press(page, "Receive goods");
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Quantity received for line 2").fill("2");
   await dialog.getByLabel("Close line 2").click();
-  await dialog.getByLabel("Damaged quantity on line 2").fill("1");
-  await dialog.getByLabel("Damage note for line 2").fill("ZZ torn labels");
+  await fillIn(dialog, {
+    "Damaged quantity on line 2": "1",
+    "Damage note for line 2": "ZZ torn labels",
+  });
   await expect(dialog.getByText(/Closing 2 pcs short/)).toBeVisible();
   await closeWith(dialog, "Book receipt");
 
-  const sendRest = followUps.getByRole("row").filter({ hasText: /Short\s*2 pcs/ });
+  const sendRest = rowWith(followUps, /Short\s*2 pcs/);
   await expect(sendRest).toContainText("Ask supplier to send the rest");
-  await expect(followUps.getByRole("row").filter({ hasText: "ZZ torn labels" })).toContainText(
-    /Damaged\s*1 pcs/,
-  );
+  await says(rowWith(followUps, "ZZ torn labels"), /Damaged\s*1 pcs/);
   await expect(page.getByText("3 follow-ups")).toBeVisible();
 
   // Clearing it records who cleared it.
-  await sendRest.getByRole("button", { name: /^Clear/ }).click();
-  const clear = page.getByRole("dialog", { name: "Clear follow-up" });
+  const clear = await openDialog(sendRest, /^Clear/, "Clear follow-up");
   await clear.getByLabel("How it was resolved").fill("ZZ rest arriving Friday");
   await closeWith(clear, "Clear follow-up");
   await expect(sendRest).toContainText(/\w on \d\d\/\d\d\/\d\d/);
@@ -192,8 +188,7 @@ test("holds goods-in to the supplier's own shipping tolerance", async ({ page, r
   });
 
   await page.goto(`/purchasing/${order.poNo}`);
-  await page.getByRole("button", { name: "Receive goods" }).click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog", { name: "Receive goods" });
+  const dialog = await openDialog(page, "Receive goods", "Receive goods", { timeout: 30_000 });
   await expect(dialog).toContainText("Up to 5% over");
   const line = dialog.getByLabel("Quantity received for line 1");
   // 106 is within the default 10% but beyond this supplier's 5%.
@@ -227,7 +222,7 @@ test("a PO and a line nobody has priced say No price, not $0.00", async ({ page,
   };
   const none = await raise([0]);
   const some = await raise([20, 0]);
-  const row = (text: string | number) => page.getByRole("row").filter({ hasText: String(text) });
+  const row = (text: string | number) => rowWith(page, String(text));
 
   await page.goto("/purchasing");
   await page.getByPlaceholder("Search PO, supplier, job, grade, size…").fill(code);

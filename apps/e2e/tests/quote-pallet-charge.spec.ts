@@ -8,9 +8,12 @@ import {
   openMore,
   openQuote,
   pricePanel,
+  saveQuote,
   testCode,
+  typeIn,
 } from "./quotes-helpers.ts";
 import { closeWith, newTaxCode } from "./records.ts";
+import { choose, contains, fillIn, openDialog, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ mode: "serial", timeout: 180_000 });
 
@@ -76,7 +79,7 @@ test("a pallet price goes from the quote to the copy, the item, the order and th
   await prices.getByRole("textbox", { name: "Price of Standard" }).fill("11", { timeout: 60_000 });
   await prices.getByRole("textbox", { name: "Price of Oversize" }).fill("30");
   await expect(prices.getByRole("radio", { name: "New quotes start at Standard" })).toBeChecked();
-  await page.getByRole("button", { name: "Save settings" }).click();
+  await press(page, "Save settings");
   await expect(page.getByText("Quoting settings saved")).toBeVisible();
 
   const { customer, quote } = await slottedQuote(rpc, "ZZ pallets");
@@ -93,14 +96,16 @@ test("a pallet price goes from the quote to the copy, the item, the order and th
   await price.selectOption({ label: "Oversize $30.00" });
   await expect(panel).toContainText("2,000: 7 pallets $210.00");
   await expect(panel.getByRole("textbox", { name: "Price each, 1,000" })).toHaveValue(each);
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await saveQuote(page);
 
-  await page.getByRole("button", { name: "Print", exact: true }).click();
+  await press(page, "Print", { exact: true });
   const first = (await downloadPdf(page)).text;
-  expect(first).toContain("Pallets (extra) $30.00 per pallet");
-  expect(first).toContain("1,000: 4 pallets, $120.00");
-  expect(first).toContain("2,000: 7 pallets, $210.00");
+  contains(
+    first,
+    "Pallets (extra) $30.00 per pallet",
+    "1,000: 4 pallets, $120.00",
+    "2,000: 7 pallets, $210.00",
+  );
 
   const won = await rpc.convertQuote({
     quoteNo: quote.quoteNo,
@@ -113,8 +118,7 @@ test("a pallet price goes from the quote to the copy, the item, the order and th
   await page.goto(`/specs/${won.specNo}`);
   const fact = page.locator("dt", { hasText: /^Price per pallet$/ }).locator("xpath=..");
   await expect(fact).toContainText("$30.00 a pallet");
-  await fact.getByRole("button", { name: "Edit price per pallet" }).click();
-  const dialog = page.getByRole("dialog", { name: "Price per pallet" });
+  const dialog = await openDialog(fact, "Edit price per pallet", "Price per pallet");
   await dialog.getByRole("textbox", { name: "Price per pallet ($)" }).fill("35");
   await closeWith(dialog, "Save");
   await expect(fact).toContainText("$35.00 a pallet");
@@ -122,13 +126,11 @@ test("a pallet price goes from the quote to the copy, the item, the order and th
   // The order keeps the price it was entered at, as an estimate.
   await page.goto(`/orders/${won.salesOrderNo}`);
   const pallets = page.getByRole("listitem").filter({ hasText: "Pallets, line 1 (estimate)" });
-  await expect(pallets).toContainText("4 pallets × $30.00");
-  await expect(pallets).toContainText("$120.00");
+  await says(pallets, "4 pallets × $30.00", "$120.00");
   await page.goto(`/orders/${won.salesOrderNo}/acknowledgement`);
   const ack = (await downloadPdf(page)).text;
   const row = between(ack, "Pallets (estimate)", "Total ");
-  expect(row).toContain("the final pallet count is billed on the invoice");
-  expect(row).toContain("120.00");
+  contains(row, "the final pallet count is billed on the invoice", "120.00");
 
   // What shipped went on two pallets, so two are billed; staff can recount before it is issued.
   const order = await rpc.getSalesOrder({ orderNo: won.salesOrderNo });
@@ -139,10 +141,9 @@ test("a pallet price goes from the quote to the copy, the item, the order and th
     lines: [{ salesOrderLineId: line.id, quantity: 600, palletCount: 2 }],
   });
   await page.goto(`/invoices/${invoiceNo}`);
-  const billed = page.getByRole("row").filter({ hasText: "Pallets (charge)" });
+  const billed = rowWith(page, "Pallets (charge)");
   await expect(billed).toContainText("$60.00");
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const edit = page.getByRole("dialog", { name: `Edit invoice ${invoiceNo}` });
+  const edit = await openDialog(page, "Edit", `Edit invoice ${invoiceNo}`, { exact: true });
   await expect(edit.getByLabel("Quantity, line 1")).toHaveCount(0);
   await edit.getByLabel("Quantity, line 2").fill("3");
   await closeWith(edit, "Save invoice");
@@ -178,15 +179,13 @@ test("a new quote charges the standard 40 × 48 pallet at $12, and staff take it
   await expect(panel).toContainText("40 × 48 pallet · 1,000: 4 pallets $48.00");
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const standard = (await downloadPdf(page)).text;
-  expect(standard).toContain("40 × 48 pallets (extra) $12.00 per pallet");
-  expect(standard).toContain("1,000: 4 pallets, $48.00");
+  contains(standard, "40 × 48 pallets (extra) $12.00 per pallet", "1,000: 4 pallets, $48.00");
 
   // Taken off: nothing about pallets prints.
   await openQuote(page, quote);
   await price.selectOption({ label: "No pallet charge" });
   await expect(panel).not.toContainText("40 × 48 pallet");
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await saveQuote(page);
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const none = (await downloadPdf(page)).text;
   expect(none).toContain("ZZ standard charge");
@@ -195,18 +194,15 @@ test("a new quote charges the standard 40 × 48 pallet at $12, and staff take it
   // A custom pallet: its own size and a bigger price.
   await openQuote(page, quote);
   await price.selectOption({ label: "Custom pallet" });
-  await panel.getByRole("textbox", { name: "Custom pallet size" }).fill("48 × 48");
-  await panel.getByRole("textbox", { name: "Custom pallet price" }).fill("35");
+  await typeIn(panel, { "Custom pallet size": "48 × 48", "Custom pallet price": "35" });
   await expect(panel).toContainText("48 × 48 pallet · 1,000: 4 pallets $140.00");
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await saveQuote(page);
   await page.reload();
   await expect(price.locator("option:checked")).toHaveText("Custom pallet");
   await expect(panel.getByRole("textbox", { name: "Custom pallet size" })).toHaveValue("48 × 48");
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const custom = (await downloadPdf(page)).text;
-  expect(custom).toContain("48 × 48 pallets (extra) $35.00 per pallet");
-  expect(custom).toContain("2,000: 7 pallets, $245.00");
+  contains(custom, "48 × 48 pallets (extra) $35.00 per pallet", "2,000: 7 pallets, $245.00");
 });
 
 test("Apply to items says how many items each choice changes before it changes any", async ({
@@ -244,9 +240,7 @@ test("Apply to items says how many items each choice changes before it changes a
   await expect(confirm).toBeVisible();
   await dialog.getByRole("radio", { name: /All items/ }).click();
   await expect(dialog.getByRole("radio", { name: /All items/ })).toBeChecked();
-  await expect(dialog).toContainText(
-    /No item will change\.|[\d,]+ items? will change to \$12\.00 a pallet\./,
-  );
+  await says(dialog, /No item will change\.|[\d,]+ items? will change to \$12\.00 a pallet\./);
   await closeWith(dialog, "Cancel");
 });
 
@@ -263,8 +257,7 @@ test("free pallets read as included, and a quote with no default price starts wi
   await expect(price.locator("option:checked")).toHaveText("No pallet charge");
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
   await price.selectOption({ label: "Free" });
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await saveQuote(page);
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   expect((await downloadPdf(page)).text).toContain("Pallets included");
 });
@@ -279,30 +272,31 @@ test("plates and a die can be quoted to be confirmed, and converting asks for th
   await expect(page.getByRole("textbox", { name: "Plates (one-time)" })).toBeDisabled();
   // A slotted box has no die field of its own.
   const tooling = await openMore(page, "Tooling");
-  await tooling.getByRole("button", { name: "Cutting die", exact: true }).click();
+  await press(tooling, "Cutting die", { exact: true });
   await tooling.getByRole("textbox", { name: "Cutting die amount" }).fill("250");
-  await expect(pricePanel(page)).toContainText("Printing plates to be confirmed");
-  await expect(pricePanel(page)).toContainText("Cutting die $250.00");
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await says(pricePanel(page), "Printing plates to be confirmed", "Cutting die $250.00");
+  await saveQuote(page);
 
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const { text } = await downloadPdf(page);
   // No amount for the plates, only that it is to come.
-  expect(text).toContain("Printing plates (one-time) To be confirmed");
-  expect(text).toContain("Cutting die (one-time) $250.00 lot $250.00");
+  contains(
+    text,
+    "Printing plates (one-time) To be confirmed",
+    "Cutting die (one-time) $250.00 lot $250.00",
+  );
 
   await openQuote(page, quote);
-  await page.getByRole("button", { name: "Convert to order" }).click();
-  const convert = page.getByRole("dialog", {
-    name: `Convert quote ${quote.reference} to an order`,
-  });
+  const convert = await openDialog(
+    page,
+    "Convert to order",
+    `Convert quote ${quote.reference} to an order`,
+  );
   const charges = convert.getByRole("group", { name: "Charges to be confirmed" });
   await expect(charges.getByRole("textbox")).toHaveCount(1);
   await charges.getByRole("textbox", { name: "Printing plates ($)" }).fill("410");
-  await convert.getByRole("button", { name: "Change", exact: true }).click();
-  await convert.getByRole("combobox", { name: "Supply" }).click();
-  await page.getByRole("option", { name: "Buy it in, receive into stock" }).click();
+  await press(convert, "Change", { exact: true });
+  await choose(convert, "Supply", "Buy it in, receive into stock");
   await closeWith(convert, "Create order");
   const won = await rpc.getQuote({ quoteNo: quote.quoteNo });
   const order = await rpc.getSalesOrder({ orderNo: won.salesOrderNo });
@@ -322,13 +316,13 @@ test("the copy says who to ask, and prints the approval line and validity only w
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   const form = page.locator("#code-form");
   await form.getByLabel("Code", { exact: true }).fill(code, { timeout: 60_000 });
-  await form.getByLabel("Description").fill("ZZ Robin Rep");
-  await form.getByLabel("Email").fill("zz.robin@example.com");
-  await form.getByLabel("Phone").fill("555-0142");
-  await form.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("row").filter({ hasText: code })).toContainText(
-    "zz.robin@example.com · 555-0142",
-  );
+  await fillIn(form, {
+    Description: "ZZ Robin Rep",
+    Email: "zz.robin@example.com",
+    Phone: "555-0142",
+  });
+  await press(form, "Save");
+  await says(rowWith(page, code), "zz.robin@example.com · 555-0142");
 
   const { customer, quote } = await slottedQuote(rpc, "ZZ who to ask");
   await rpc.updateCustomer({
@@ -354,9 +348,7 @@ test("the copy says who to ask, and prints the approval line and validity only w
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const copy = (await downloadPdf(page)).text;
   const contact = between(copy, "YOUR CONTACT", "Our ref");
-  expect(contact).toContain("ZZ Robin Rep");
-  expect(contact).toContain("555-0142");
-  expect(contact).toContain("zz.robin@example.com");
+  contains(contact, "ZZ Robin Rep", "555-0142", "zz.robin@example.com");
   // Apart from the customer's own.
   expect(contact).not.toContain("555-0100");
   expect(copy.split("555-0100")).toHaveLength(2);
@@ -371,12 +363,11 @@ test("the copy says who to ask, and prints the approval line and validity only w
   await page.goto("/setup/quoting-rates");
   await page.getByRole("switch", { name: "Print an approval line" }).click({ timeout: 60_000 });
   await page.getByRole("switch", { name: /^Print “Prices are valid until/ }).click();
-  await page.getByRole("button", { name: "Save settings" }).click();
+  await press(page, "Save settings");
   await expect(page.getByText("Quoting settings saved")).toBeVisible();
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const signed = (await downloadPdf(page)).text;
-  expect(signed).toContain("Approved by:");
-  expect(signed).toContain("ZZ Signer");
+  contains(signed, "Approved by:", "ZZ Signer");
   expect(signed).not.toContain("Prices are valid until");
 });
 

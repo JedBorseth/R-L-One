@@ -1,6 +1,6 @@
-import { pageAs } from "./auth.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { openDialog, press, says } from "./screen.ts";
 
 /**
  * A customer's approved box ordered with a job whose sheet has been printed, then corrected
@@ -38,27 +38,19 @@ test("switches a job to the latest version from its notice and voids the printed
 
   await page.goto(`/production/${woNo}`);
   const notice = page.getByTestId("outdated-version-notice");
-  await expect(notice).toContainText(`This job is for ${specNo}`);
-  await expect(notice).toContainText(`${latest} is the latest approved version`);
-  await notice.getByRole("button", { name: "Switch to latest version" }).click();
-
-  const dialog = page.getByRole("dialog", { name: "Change line 1's item" });
+  await says(notice, `This job is for ${specNo}`, `${latest} is the latest approved version`);
+  const dialog = await openDialog(notice, "Switch to latest version", "Change line 1's item");
   await expect(dialog.getByRole("combobox", { name: "Version" })).toContainText(latest);
   const preview = dialog.getByTestId("change-item-preview");
-  await expect(preview).toContainText("Its job moves with it");
-  await expect(preview).toContainText("Price");
+  await says(preview, "Its job moves with it", "Price");
   // The new version's price differs: offered, but the line keeps its own unless ticked.
   await expect(dialog.getByRole("checkbox", { name: "Use new price" })).not.toBeChecked();
-  await dialog.getByRole("button", { name: "Change item" }).click();
-
-  const done = page.getByRole("dialog", { name: `Line 1 is now for ${latest}` });
-  await expect(done).toContainText("Its job moved with it.");
-  await expect(done).toContainText("is void: take it off the floor");
-  await done.getByRole("button", { name: "Done" }).click();
+  const done = await openDialog(dialog, "Change item", `Line 1 is now for ${latest}`);
+  await says(done, "Its job moved with it.", "is void: take it off the floor");
+  await press(done, "Done");
 
   const voided = page.getByTestId("job-sheet-void");
-  await expect(voided).toContainText("Reprint needed — earlier copy void");
-  await expect(voided).toContainText(`is void: item changed to ${latest}`);
+  await says(voided, "Reprint needed — earlier copy void", `is void: item changed to ${latest}`);
   await expect(page.getByTestId("outdated-version-notice")).toHaveCount(0);
 
   await page.getByRole("tab", { name: "History", exact: true }).click();
@@ -69,36 +61,31 @@ test("switches a job to the latest version from its notice and voids the printed
 
 test("a new price asked for without prices.edit waits for approval", async ({
   page,
-  browser,
   rpc,
+  pageAs,
 }) => {
   const { specNo, latest, orderNo } = await orderedThenCorrected(rpc);
-  const sales = await pageAs(browser, ["sales"]);
-  try {
-    await sales.goto(`/orders/${orderNo}`);
-    const notice = sales.getByTestId("outdated-version-notice");
-    await expect(notice).toContainText(`Line 1 is for ${specNo}`);
-    await notice.getByRole("button", { name: "Switch to latest version" }).click();
-    const dialog = sales.getByRole("dialog", { name: "Change line 1's item" });
-    await expect(dialog).toContainText("You can't change prices");
-    await dialog.getByRole("checkbox", { name: "Use new price" }).check();
-    await dialog.getByRole("button", { name: "Change item" }).click();
-    const done = sales.getByRole("dialog", { name: `Line 1 is now for ${latest}` });
-    await expect(done).toContainText("keeps its price until someone who can change prices");
-    await done.getByRole("button", { name: "Done" }).click();
+  const sales = await pageAs(["sales"]);
 
-    const asked = sales.getByTestId("price-change-notice");
-    await expect(asked).toContainText("Line 1: price change awaiting approval");
-    await expect(asked.getByRole("button", { name: "Approve new price" })).toHaveCount(0);
-  } finally {
-    await sales.context().close();
-  }
+  await sales.goto(`/orders/${orderNo}`);
+  const notice = sales.getByTestId("outdated-version-notice");
+  await expect(notice).toContainText(`Line 1 is for ${specNo}`);
+  const dialog = await openDialog(notice, "Switch to latest version", "Change line 1's item");
+  await expect(dialog).toContainText("You can't change prices");
+  await dialog.getByRole("checkbox", { name: "Use new price" }).check();
+  const done = await openDialog(dialog, "Change item", `Line 1 is now for ${latest}`);
+  await expect(done).toContainText("keeps its price until someone who can change prices");
+  await press(done, "Done");
+
+  const waiting = sales.getByTestId("price-change-notice");
+  await expect(waiting).toContainText("Line 1: price change awaiting approval");
+  await expect(waiting.getByRole("button", { name: "Approve new price" })).toHaveCount(0);
 
   // Someone who may change prices approves it: the line takes the new price.
   await page.goto(`/orders/${orderNo}`);
   const asked = page.getByTestId("price-change-notice");
   await expect(asked).toContainText(`Switched from ${specNo}`);
-  await asked.getByRole("button", { name: "Approve new price" }).click();
+  await press(asked, "Approve new price");
   await expect(page.getByText(`Line 1 is on ${latest}'s price`)).toBeVisible();
   await expect(page.getByTestId("price-change-notice")).toHaveCount(0);
 });

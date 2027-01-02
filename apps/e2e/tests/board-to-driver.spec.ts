@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { openDialog, pickAction, press, says } from "./screen.ts";
 import { restFollows } from "./shipping-helpers.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
@@ -55,16 +56,17 @@ test("ships a delivery tagged blind on a blind BOL, with its morning window for 
     await page.goto(`/trips?date=${date}`);
     const card = page.getByRole("article", { name: `RT-${trip.tripNo}` });
     const planned = card.getByRole("region", { name: /^Order lines planned on/ });
-    await expect(planned).toContainText("Morning");
-    await expect(planned).toContainText(blindName);
+    await says(planned, "Morning", blindName);
 
-    await card.getByRole("button", { name: `Ship order ${orderNo}/${line.lineNo}` }).click();
-    const form = page.getByRole("dialog");
+    const form = await openDialog(card, `Ship order ${orderNo}/${line.lineNo}`);
     await expect(form.getByRole("checkbox", { name: /Blind BOL/ })).toBeChecked();
-    await expect(form).toContainText("Tagged to ship blind on the delivery board.");
-    await expect(form).toContainText("From the delivery board: Morning");
+    await says(
+      form,
+      "Tagged to ship blind on the delivery board.",
+      "From the delivery board: Morning",
+    );
     await restFollows(form, `${orderNo}/${line.lineNo}`);
-    await form.getByRole("button", { name: "Ship and invoice" }).click();
+    await press(form, "Ship and invoice");
     // The new BOL opens over the day; the trip is behind it.
     await expect(page.getByRole("dialog", { name: /^BOL \d+$/ })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -79,19 +81,18 @@ test("ships a delivery tagged blind on a blind BOL, with its morning window for 
     });
     await page.goto(`/driver?driver=${driverCode}&date=${date}`);
     const stop = page.getByRole("listitem", { name: /^Stop 1: / });
-    await expect(stop).toContainText("Morning");
-    await expect(stop).toContainText(blindName);
-    await expect(stop).toContainText(
+    await says(
+      stop,
+      "Morning",
+      blindName,
       `Blind load. Don't say it is from RL Packaging or ZZ Print ${code}.`,
     );
     // The screen the receiver signs says what the packing slip does: where it goes and the goods,
     // never who sold them.
-    await stop.getByRole("button", { name: "Deliver to ZZ End Customer", exact: true }).click();
+    await press(stop, "Deliver to ZZ End Customer", { exact: true });
     const signing = page.getByRole("region", { name: "Deliver to ZZ End Customer" });
     await expect(signing).toContainText(`Packing slip ${despatchNo}`);
-    await expect(signing.getByRole("list", { name: "On this load" })).toContainText(
-      "250 × ZZ printed carton",
-    );
+    await says(signing.getByRole("list", { name: "On this load" }), "250 × ZZ printed carton");
     await expect(signing).not.toContainText(`ZZ Print ${code}`);
     await expect(signing).not.toContainText(/RL Packaging|BOL/);
   } finally {
@@ -122,9 +123,7 @@ test("a shipped BOL taken off its trip waits in sight, and goes on another day's
   const shipDate = async () => (await rpc.getDespatch({ despatchNo })).despatchDate;
   try {
     await page.goto(`/trips?date=${nextDay}`);
-    await page
-      .getByRole("button", { name: `Take BOL ${despatchNo} off RT-${first.tripNo}` })
-      .click({ timeout: 30_000 });
+    await press(page, `Take BOL ${despatchNo} off RT-${first.tripNo}`, { timeout: 30_000 });
     const waiting = page.getByRole("listitem").filter({
       has: page.getByRole("button", { name: `Add BOL ${despatchNo} to a trip` }),
     });
@@ -132,16 +131,15 @@ test("a shipped BOL taken off its trip waits in sight, and goes on another day's
 
     // On the delivery board too, whatever week it shows.
     await page.goto("/trips/schedule?view=board");
-    await expect(page.getByRole("region", { name: "Shipped, not on a trip" })).toContainText(
-      `BOL ${despatchNo}`,
-    );
+    await says(page.getByRole("region", { name: "Shipped, not on a trip" }), `BOL ${despatchNo}`);
 
     await page.goto(`/trips?date=${nextDay}`);
-    await waiting.getByRole("button", { name: `Add BOL ${despatchNo} to a trip` }).click();
-    await page.getByRole("menuitem", { name: new RegExp(`^RT-${second.tripNo} `) }).click();
-    await expect(page.getByRole("article", { name: `RT-${second.tripNo}` })).toContainText(
-      `BOL ${despatchNo}`,
+    await pickAction(
+      waiting,
+      `Add BOL ${despatchNo} to a trip`,
+      new RegExp(`^RT-${second.tripNo} `),
     );
+    await says(page.getByRole("article", { name: `RT-${second.tripNo}` }), `BOL ${despatchNo}`);
     await expect(waiting).toBeHidden();
     // The ship date is the invoice's date: moving the goods leaves it alone.
     expect(await shipDate()).toBe(date);

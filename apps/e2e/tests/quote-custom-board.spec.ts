@@ -4,6 +4,7 @@ import { businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newCustomer, newQuote, openQuote, retirePriceBook, testCode } from "./quotes-helpers.ts";
+import { openDialog, press, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -86,17 +87,20 @@ test("a board that isn't listed is typed in the quote and keeps its price", asyn
   await page.getByRole("textbox", { name: "Length" }).fill("20");
   await addLink(page).click();
   const dialog = addDialog(page);
-  await dialog.getByRole("button", { name: "Use this board" }).click();
+  await press(dialog, "Use this board");
   await expect(dialog.getByRole("alert")).toHaveText(/ECT/);
   const ect = oddEct();
   await fillBoard(page, { ect, mill: mill.code, price: "238", goodUntil: daysFromToday(30) });
   await expect(dialog.getByRole("radio", { name: "Use it on this quote only" })).toBeChecked();
-  await dialog.getByRole("button", { name: "Use this board" }).click();
+  await press(dialog, "Use this board");
   await expect(dialog).toHaveCount(0);
 
   await expect(page.getByRole("textbox", { name: "Length" })).toHaveValue("20");
-  await expect(custom(page)).toContainText(`BC flute ${ect} ECT DW`);
-  await expect(custom(page)).toContainText(`${mill.name}: $238.00/MSF · custom board, price typed`);
+  await says(
+    custom(page),
+    `BC flute ${ect} ECT DW`,
+    `${mill.name}: $238.00/MSF · custom board, price typed`,
+  );
   await expect(page.getByText("No board price")).toHaveCount(0);
   // Its price is the board's price: "Your $/MSF" would be a second one.
   await expect(page.getByRole("textbox", { name: "Your $/MSF" })).toHaveCount(0);
@@ -120,17 +124,15 @@ test("a board that isn't listed is typed in the quote and keeps its price", asyn
 
   // A price past its date warns and still prices.
   await openQuote(page, quote);
-  await custom(page).getByRole("button", { name: "Change board" }).click();
-  const change = page.getByRole("dialog", { name: "Change the board" });
+  const change = await openDialog(custom(page), "Change board", "Change the board");
   await expect(change.getByRole("textbox", { name: "ECT" })).toHaveValue(String(ect));
   await change.getByLabel("Good until (optional)").fill(daysFromToday(-1));
   await change.getByRole("textbox", { name: "Price per MSF" }).fill("300");
-  await change.getByRole("button", { name: "Use this board" }).click();
-  await expect(custom(page)).toContainText("has run out: check it with");
-  await expect(custom(page)).toContainText("$300.00/MSF");
+  await press(change, "Use this board");
+  await says(custom(page), "has run out: check it with", "$300.00/MSF");
   await expect(selling(page)).not.toHaveValue(price);
 
-  await custom(page).getByRole("button", { name: "Remove, pick a listed board" }).click();
+  await press(custom(page), "Remove, pick a listed board");
   await expect(custom(page)).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Grade", exact: true })).toBeVisible();
 });
@@ -165,7 +167,7 @@ test("a board added for everyone is listed on the next quote", async ({ page, rp
   const ect = oddEct();
   const dialog = await fillBoard(page, { ect, mill: mill.code, price: "240" });
   await dialog.getByRole("radio", { name: "Also add it to the board list for everyone" }).click();
-  await dialog.getByRole("button", { name: "Use this board" }).click();
+  await press(dialog, "Use this board");
   await expect(page.getByText(`ECT ${ect} BC is on the board list`)).toBeVisible();
   await expect(dialog).toHaveCount(0);
 
@@ -184,13 +186,14 @@ test("a board added for everyone is listed on the next quote", async ({ page, rp
     .click();
   await addLink(page).click();
   await fillBoard(page, { ect, mill: mill.code, price: "99" });
-  await expect(dialog.getByRole("status")).toContainText(
+  await says(
+    dialog.getByRole("status"),
     `${ect} ECT BC is already listed: ${mill.name} at $240.00/MSF`,
   );
   await dialog.getByRole("radio", { name: "Also add it to the board list for everyone" }).click();
-  await dialog.getByRole("button", { name: "Use this board" }).click();
+  await press(dialog, "Use this board");
   await expect(dialog.getByRole("alert")).toContainText("already lists this board");
-  await dialog.getByRole("button", { name: "Pick the listed board" }).click();
+  await press(dialog, "Pick the listed board");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Grade", exact: true })).toHaveValue(`ECT${ect}`);
   await expect(page.getByRole("status").filter({ hasText: "$240.00/MSF" })).toBeVisible();
@@ -231,11 +234,14 @@ test("converting a quote on a typed board puts it on the board list to buy", asy
   });
 
   await openQuote(page, quote);
-  await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
+  const dialog = await openDialog(
+    page,
+    "Convert to order",
+    `Convert quote ${quote.reference} to an order`,
+  );
   await expect(dialog.getByText(/No RL One board matches it/)).toBeVisible();
   await expect(dialog).toContainText(`It was typed on the quote: ${mill.name} at $238.00/MSF.`);
-  await dialog.getByRole("button", { name: "Add it to the board list" }).click();
+  await press(dialog, "Add it to the board list");
 
   // Filled in from the quote.
   const add = page.getByRole("dialog", { name: "Add it to the board list" });
@@ -245,16 +251,14 @@ test("converting a quote on a typed board puts it on the board list to buy", asy
   await expect(add.getByRole("combobox", { name: "Liner" })).toHaveValue("white");
   await expect(add.getByRole("combobox", { name: "Supplier" })).toHaveValue(mill.code);
   await expect(add.getByRole("textbox", { name: "Price per MSF" })).toHaveValue("238");
-  await add.getByRole("button", { name: "Add to the board list" }).click();
+  await press(add, "Add to the board list");
   await expect(add).toHaveCount(0);
 
-  await expect(dialog.getByRole("combobox", { name: "Board" })).toContainText(
-    `ECT ${ect} BC White · ${mill.name}`,
-  );
+  await says(dialog.getByRole("combobox", { name: "Board" }), `ECT ${ect} BC White · ${mill.name}`);
   await expect(dialog.getByText(/Bought for the job on Board to order/)).toBeVisible();
-  await dialog.getByRole("button", { name: "Change", exact: true }).click();
+  await press(dialog, "Change", { exact: true });
   await dialog.getByRole("checkbox", { name: "Also raise a sales order" }).uncheck();
-  await dialog.getByRole("button", { name: "Create item" }).click();
+  await press(dialog, "Create item");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+\.?/)).toBeVisible();
 

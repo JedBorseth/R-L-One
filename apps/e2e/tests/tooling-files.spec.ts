@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, closeWith, customerNamed } from "./records.ts";
+import { openDialog, openPage, panelNamed, press, rowWith } from "./screen.ts";
 
 /**
  * Die types on Setup (Trello card 88), and the files and items of a die (Trello card
@@ -16,8 +17,7 @@ const pdf = Buffer.from("%PDF-1.4\n% ZZ die drawing\n");
 const dxf = Buffer.from("0\nSECTION\n0\nEOF\n");
 
 async function openRegister(page: Page, path: string, heading: string) {
-  await page.goto(path);
-  await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
+  await openPage(page, path, heading);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 }
 
@@ -27,44 +27,39 @@ test('die types: the die form offers 66" Rotary and Pioneer, and a type added, r
   const name = `ZZ Cutter ${testCode(6)}`;
   const renamed = `${name} B`;
 
-  await page.goto("/setup/die-types");
-  await expect(page.getByRole("heading", { name: "Die types", level: 1 })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: '66" Rotary' })).toContainText("Active");
+  await openPage(page, "/setup/die-types", "Die types");
+  await expect(rowWith(page, '66" Rotary')).toContainText("Active");
 
-  await page.getByRole("button", { name: "New die type" }).click();
-  const create = page.getByRole("dialog", { name: "New die type" });
+  const create = await openDialog(page, "New die type", "New die type");
   await create.getByLabel("Name").fill(name);
   await closeWith(create, "Add die type");
-  const row = page.getByRole("row").filter({ hasText: name });
+  const row = rowWith(page, name);
   await expect(row).toContainText("Active");
 
   // A second type can't take the same name.
-  await page.getByRole("button", { name: "New die type" }).click();
-  const again = page.getByRole("dialog", { name: "New die type" });
+  const again = await openDialog(page, "New die type", "New die type");
   await again.getByLabel("Name").fill(name.toUpperCase());
-  await again.getByRole("button", { name: "Add die type" }).click();
+  await press(again, "Add die type");
   await expect(again.getByRole("alert")).toContainText("There is already a die type called");
   // The name typed is not thrown away without asking.
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await press(page, "Discard", { exact: true });
   await expect(again).toBeHidden();
 
-  await row.getByRole("button", { name: `Rename ${name}` }).click();
-  const rename = page.getByRole("dialog", { name: `Rename ${name}` });
+  const rename = await openDialog(row, `Rename ${name}`, `Rename ${name}`);
   await rename.getByLabel("Name").fill(renamed);
   await closeWith(rename, "Save");
-  const renamedRow = page.getByRole("row").filter({ hasText: renamed });
+  const renamedRow = rowWith(page, renamed);
   await expect(renamedRow).toBeVisible();
 
   // New types go last; moving it up puts it before the one above.
   await expect(renamedRow.getByRole("button", { name: `Move ${renamed} down` })).toBeDisabled();
-  await renamedRow.getByRole("button", { name: `Move ${renamed} up` }).click();
+  await press(renamedRow, `Move ${renamed} up`);
   await expect(renamedRow.getByRole("button", { name: `Move ${renamed} down` })).toBeEnabled();
 
   // The die form offers it, and the seeded types.
   await openRegister(page, "/tooling/dies", "Dies");
-  await page.getByRole("button", { name: "New die" }).click();
-  const form = page.getByRole("dialog", { name: "New die" });
+  const form = await openDialog(page, "New die", "New die");
   await form.getByLabel("Die type").click();
   await expect(page.getByRole("option", { name: '66" Rotary' })).toBeVisible();
   await expect(page.getByRole("option", { name: "Pioneer" })).toBeVisible();
@@ -74,14 +69,10 @@ test('die types: the die form offers 66" Rotary and Pioneer, and a type added, r
 
   // Retired, it is no longer offered.
   await page.goto("/setup/die-types");
-  await page
-    .getByRole("row")
-    .filter({ hasText: renamed })
-    .getByRole("button", { name: `Retire ${renamed}` })
-    .click();
-  await expect(page.getByRole("row").filter({ hasText: renamed })).toContainText("Retired");
+  await press(rowWith(page, renamed), `Retire ${renamed}`);
+  await expect(rowWith(page, renamed)).toContainText("Retired");
   await openRegister(page, "/tooling/dies", "Dies");
-  await page.getByRole("button", { name: "New die" }).click();
+  await press(page, "New die");
   await page.getByRole("dialog", { name: "New die" }).getByLabel("Die type").click();
   await expect(page.getByRole("option", { name: "Pioneer" })).toBeVisible();
   await expect(page.getByRole("option", { name: renamed })).toHaveCount(0);
@@ -108,12 +99,11 @@ test("a die keeps its CAD and PDF files, links to an item, and the item shows it
   try {
     await openRegister(page, "/tooling/dies", "Dies");
     await page.getByLabel("Search").fill(number);
-    const row = page.getByRole("row").filter({ hasText: number });
+    const row = rowWith(page, number);
     await expect(row).toContainText("Pioneer");
 
     // The paperclip opens its files, not the edit form.
-    await row.getByRole("button", { name: `Files for ${number}` }).click();
-    const dialog = page.getByRole("dialog", { name: `Die ${number}` });
+    const dialog = await openDialog(row, `Files for ${number}`, `Die ${number}`);
     await expect(page.getByRole("dialog", { name: `Edit ${number}` })).toHaveCount(0);
     await expect(dialog.getByText("No files yet")).toBeVisible();
     await dialog.getByLabel("Files to upload").setInputFiles([
@@ -129,7 +119,7 @@ test("a die keeps its CAD and PDF files, links to an item, and the item shows it
     // Link it to the item.
     await expect(dialog.getByText("No items name it yet.")).toBeVisible();
     await dialog.getByLabel("Link an item").fill(spec.specNo.toLowerCase());
-    await dialog.getByRole("button", { name: "Link item" }).click();
+    await press(dialog, "Link item");
     await expect(dialog.getByRole("link", { name: spec.specNo })).toBeVisible();
     await expect(dialog).toContainText(`ZZ Die Files ${code}`);
     await page.keyboard.press("Escape");
@@ -139,17 +129,15 @@ test("a die keeps its CAD and PDF files, links to an item, and the item shows it
     // The item's Documents tab shows the die's files.
     await page.goto(`/specs/${spec.specNo}`);
     await page.getByRole("tab", { name: "Documents", exact: true }).click();
-    const panel = page.locator("section").filter({
-      has: page.getByRole("heading", { name: `Die ${number} files` }),
-    });
+    const panel = panelNamed(page, `Die ${number} files`);
     await expect(panel.getByRole("list", { name: "Files" }).getByRole("listitem")).toHaveCount(2);
     await expect(panel).toContainText("ZZ die.dxf");
 
     // Unlinked, the item no longer names it.
     await openRegister(page, "/tooling/dies", "Dies");
     await page.getByLabel("Search").fill(number);
-    await row.getByRole("button", { name: `Files for ${number}` }).click();
-    await dialog.getByRole("button", { name: `Take ${number} off ${spec.specNo}` }).click();
+    await press(row, `Files for ${number}`);
+    await press(dialog, `Take ${number} off ${spec.specNo}`);
     await expect(dialog.getByText("No items name it yet.")).toBeVisible();
   } finally {
     await rpc.retireTooling({ id: die.id });

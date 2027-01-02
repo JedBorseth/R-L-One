@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { openMore, priceOf, pricePanel } from "./quotes-helpers.ts";
+import { holds, openMore, priceOf, pricePanel, saveQuote, typeIn } from "./quotes-helpers.ts";
+import { pickAction, press, shows } from "./screen.ts";
 
 /**
  * Laminated quotes (docs/quoting.md, "Laminated"): the outer's own inside size, the inner's own
@@ -9,13 +10,12 @@ import { openMore, priceOf, pricePanel } from "./quotes-helpers.ts";
  */
 
 async function save(page: Page) {
-  await page.getByRole("button", { name: /^Save\b/ }).click();
-  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
+  await saveQuote(page);
 }
 
 test("a laminated quote is priced by its blank size", async ({ page }) => {
   await page.goto("/quotes/new");
-  await page.getByRole("button", { name: /^Laminated/ }).click();
+  await press(page, /^Laminated/);
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
 
   // The outer has its own inside size, always shown.
@@ -61,7 +61,7 @@ test("a laminated quote is priced by its blank size", async ({ page }) => {
 
 test("a laminated quote's inner piece has its own size and sheet", async ({ page }) => {
   await page.goto("/quotes/new");
-  await page.getByRole("button", { name: /^Laminated/ }).click();
+  await press(page, /^Laminated/);
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
 
   const msf = page.getByRole("textbox", { name: "Your $/MSF" });
@@ -84,11 +84,8 @@ test("a laminated quote's inner piece has its own size and sheet", async ({ page
   await expect(inner.getByRole("button", { name: "Same as the outer" })).toHaveCount(0);
 
   // The outer is 12 × 10 × 8; the inner sleeve 11 × 9 × 7.
-  await inner.getByRole("textbox", { name: "Inside length" }).fill("11");
-  await inner.getByRole("textbox", { name: "Inside width" }).fill("9");
-  await inner.getByRole("textbox", { name: "Inside depth" }).fill("7");
-  await expect(inner.getByText("(its own size)")).toBeVisible();
-  await expect(inner.getByText(/Inside 11 × 9 × 7/)).toBeVisible();
+  await typeIn(inner, { "Inside length": "11", "Inside width": "9", "Inside depth": "7" });
+  await shows(inner, "(its own size)", /Inside 11 × 9 × 7/);
   // A sleeve's sheet is as wide as its height: each piece's sheet now differs.
   await expect(innerSheet).toContainText("Sheet 7 × ");
   await expect(innerSheet).not.toHaveText(innerBefore);
@@ -97,12 +94,11 @@ test("a laminated quote's inner piece has its own size and sheet", async ({ page
 
   await save(page);
   await page.reload();
-  await expect(inner.getByRole("textbox", { name: "Inside length" })).toHaveValue("11");
-  await expect(inner.getByRole("textbox", { name: "Inside depth" })).toHaveValue("7");
+  await holds(inner, { "Inside length": "11", "Inside depth": "7" });
   await expect(innerSheet).toContainText("Sheet 7 × ");
 
   // Back to the outer's size: the sheet and price it had.
-  await inner.getByRole("button", { name: "Same as the outer" }).click();
+  await press(inner, "Same as the outer");
   await expect(inner.getByText("(the outer's size until you change it)")).toBeVisible();
   await expect(innerSheet).toHaveText(innerBefore);
   await expect(selling).toHaveValue(same);
@@ -110,7 +106,7 @@ test("a laminated quote's inner piece has its own size and sheet", async ({ page
 
 test("a laminated quote is die cut, with outside work and parts in its price", async ({ page }) => {
   await page.goto("/quotes/new");
-  await page.getByRole("button", { name: /^Laminated/ }).click();
+  await press(page, /^Laminated/);
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
   const msf = page.getByRole("textbox", { name: "Your $/MSF" });
   await msf.nth(0).fill("500");
@@ -132,20 +128,14 @@ test("a laminated quote is die cut, with outside work and parts in its price", a
 
   // A part passed on at cost adds what it costs, to the cent.
   const extras = page.getByRole("region", { name: "Extras" });
-  await extras.getByRole("button", { name: "Add an extra" }).click();
-  await page.getByRole("menuitem", { name: "Bought-in part" }).click();
-  await extras.getByRole("textbox", { name: "Extra 1" }).fill("ZZ handle");
-  await extras.getByRole("textbox", { name: "ZZ handle cost" }).fill("0.25");
-  await extras
-    .getByRole("group", { name: "ZZ handle is priced" })
-    .getByRole("button", { name: "At cost" })
-    .click();
+  await pickAction(extras, "Add an extra", "Bought-in part");
+  await typeIn(extras, { "Extra 1": "ZZ handle", "ZZ handle cost": "0.25" });
+  await press(extras.getByRole("group", { name: "ZZ handle is priced" }), "At cost");
   await expect.poll(each).toBeCloseTo(cut + 0.25, 2);
 
   await save(page);
   await page.reload();
-  await expect(cutting.getByRole("textbox", { name: "New die (one-time)" })).toHaveValue("350");
-  await expect(cutting.getByRole("textbox", { name: "Number out on the die" })).toHaveValue("2");
+  await holds(cutting, { "New die (one-time)": "350", "Number out on the die": "2" });
   await expect(extras.getByRole("textbox", { name: "Extra 1" })).toHaveValue("ZZ handle");
 });
 
@@ -153,7 +143,7 @@ test("a laminated quote has hand holes, and its pallets counted for a price each
   page,
 }) => {
   await page.goto("/quotes/new");
-  await page.getByRole("button", { name: /^Laminated/ }).click();
+  await press(page, /^Laminated/);
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
   const handHoles = page.getByRole("checkbox", { name: "Handholes" });
   await handHoles.check();
@@ -180,7 +170,7 @@ test("a laminated quote is joined from two sheets, glued, cut two ways and price
   page,
 }) => {
   await page.goto("/quotes/new");
-  await page.getByRole("button", { name: /^Laminated/ }).click();
+  await press(page, /^Laminated/);
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
   const msf = page.getByRole("textbox", { name: "Your $/MSF" });
   await msf.nth(0).fill("500");
@@ -221,11 +211,11 @@ test("a laminated quote is joined from two sheets, glued, cut two ways and price
   // Large quantities run on a cutter and die of their own.
   const cutting = page.getByRole("region", { name: "Die cutting" });
   await cutting.getByRole("checkbox", { name: "Die cut after laminating" }).check();
-  await cutting.getByRole("button", { name: "Another process for larger quantities" }).click();
+  await press(cutting, "Another process for larger quantities");
   await cutting.getByRole("textbox", { name: "Process 1 from quantity" }).fill("2500");
 
   // By MSF it starts at the company's bands.
-  await pricePanel(page).getByRole("button", { name: "Sq ft" }).click();
+  await press(pricePanel(page), "Sq ft");
   await expect(priceOf(page, "100,000")).toHaveValue(/^\$\d/);
 
   await save(page);
@@ -240,7 +230,7 @@ test("a laminated quote is joined from two sheets, glued, cut two ways and price
 
 test("a custom laminated quote takes as many layers as the job needs", async ({ page }) => {
   await page.goto("/quotes/new");
-  await page.getByRole("button", { name: /^Custom laminated/ }).click();
+  await press(page, /^Custom laminated/);
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
 
   const layers = page.getByRole("region", { name: "Layers" });
@@ -252,7 +242,7 @@ test("a custom laminated quote takes as many layers as the job needs", async ({ 
   const three = await selling.inputValue();
 
   // A fourth layer adds its board, a laminator pass and a glue line.
-  await layers.getByRole("button", { name: "Add a layer" }).click();
+  await press(layers, "Add a layer");
   await expect(msf).toHaveCount(4);
   await msf.nth(3).fill("500");
   await expect(page.getByText(/3 passes/)).toBeVisible();
@@ -283,23 +273,20 @@ test("a laminated quote die cut 4 out shows its finished size, trim and sheet si
   page,
 }) => {
   await page.goto("/quotes/new");
-  await page.getByRole("button", { name: /^Laminated/ }).click();
+  await press(page, /^Laminated/);
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
   const msf = page.getByRole("textbox", { name: "Your $/MSF" });
   await msf.nth(0).fill("500");
   await msf.nth(1).fill("400");
   await page.getByRole("checkbox", { name: "Quote by the blank size" }).check();
   const outer = page.getByRole("region", { name: "Outer piece" });
-  await outer.getByRole("textbox", { name: "Blank width" }).fill("12");
-  await outer.getByRole("textbox", { name: "Blank length" }).fill("20");
+  await typeIn(outer, { "Blank width": "12", "Blank length": "20" });
 
   const cutting = page.getByRole("region", { name: "Die cutting" });
   await cutting.getByRole("checkbox", { name: "Die cut after laminating" }).check();
   await expect(cutting.getByRole("textbox", { name: "Sheet width" })).toHaveValue("13");
-  await cutting.getByRole("textbox", { name: "Number out across" }).fill("2");
-  await cutting.getByRole("textbox", { name: "Number out along" }).fill("2");
-  await expect(cutting.getByRole("textbox", { name: "Finished width" })).toHaveValue("24");
-  await expect(cutting.getByRole("textbox", { name: "Sheet length" })).toHaveValue("41");
+  await typeIn(cutting, { "Number out across": "2", "Number out along": "2" });
+  await holds(cutting, { "Finished width": "24", "Sheet length": "41" });
   // Both boards are bought at that size: 263 sheets for 1,000 at 5% spoilage.
   await expect(page.getByTestId("outer-sheet")).toContainText("Sheet 25 × 41 in, 4 up");
   await expect(page.getByTestId("inner-sheet")).toContainText("Sheet 25 × 41 in, 4 up");

@@ -1,4 +1,4 @@
-import { pageAs, TEST_EMAIL } from "./auth.ts";
+import { TEST_EMAIL } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import {
@@ -10,6 +10,7 @@ import {
   testCode,
 } from "./quotes-helpers.ts";
 import { closeWith, newTaxCode, priceAndApprove } from "./records.ts";
+import { openDialog, pickAction, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -78,16 +79,13 @@ test("a requote at today's costs shows the old price, and doesn't bill a paid di
   const salesOrderNo = await orderFrom(rpc, quote.quoteNo);
 
   await openQuote(page, quote);
-  await page.getByRole("button", { name: "Requote" }).click();
-  const dialog = page.getByRole("dialog", { name: `Requote ${quote.reference}` });
+  const dialog = await openDialog(page, "Requote", `Requote ${quote.reference}`);
   await dialog.getByRole("radio", { name: /Today's costs/ }).check();
   await expect(dialog).toContainText("The price typed at 500 is not kept");
-  await dialog.getByRole("button", { name: "Make new version" }).click();
+  await press(dialog, "Make new version");
   await expect(page).not.toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
 
-  await expect(page.getByText(/Tooling already paid on order/)).toContainText(
-    `order ${salesOrderNo}: cutting die`,
-  );
+  await says(page.getByText(/Tooling already paid on order/), `order ${salesOrderNo}: cutting die`);
   await expect(priceRow(page, "500")).toContainText(/was \$90\.000?, [\d.]+% less/);
 });
 
@@ -115,54 +113,47 @@ test("a requote started before the original was ordered doesn't bill the die aga
 
   // The new version, started before that, no longer charges for the die, and nor does its order.
   await openQuote(page, requote);
-  await expect(page.getByText(/Tooling already paid on order/)).toContainText(
-    `order ${first}: cutting die`,
-  );
+  await says(page.getByText(/Tooling already paid on order/), `order ${first}: cutting die`);
   const second = await orderFrom(rpc, requote.quoteNo);
   await page.goto(`/orders/${second}`);
-  await expect(page.getByRole("row").filter({ hasText: "ZZ early requote" }).first()).toBeVisible();
+  await expect(rowWith(page, "ZZ early requote").first()).toBeVisible();
   await expect(page.getByText("Cutting die")).toHaveCount(0);
 });
 
 test("an approver is told a margin can't be worked out, and approves that knowingly", async ({
-  browser,
   page,
   rpc,
+  pageAs,
 }) => {
   await approvalBy(rpc, 20);
-  const rep = await pageAs(browser, ["sales"]);
-  try {
-    const customer = await newCustomer(rpc);
-    // A box quoted before anybody has priced its board.
-    const quote = await newQuote(rpcOf(rep.request), {
-      quoteType: "slotted",
-      customerCode: customer.code,
-      title: "ZZ no board price",
-    });
-    await rpcOf(rep.request).submitQuote({ quoteNo: quote.quoteNo });
+  const rep = await pageAs(["sales"]);
 
-    await openQuote(page, quote);
-    const bar = page.getByRole("region", { name: "Approval" });
-    const missing = bar.getByRole("alert", { name: "Cost missing" });
-    await expect(missing).toContainText(
-      "The margin can't be worked out: the material has no price",
-    );
-    await expect(bar).not.toContainText("at or above");
-    await bar.getByRole("button", { name: "Approve", exact: true }).click();
-    await expect(missing).toContainText("Tick this to approve the quote without that cost.");
-    await expect(bar).toContainText("Waiting for approval");
-    await missing.getByRole("checkbox", { name: /Approve it anyway/ }).click();
-    await bar.getByRole("button", { name: "Approve", exact: true }).click();
-    await expect(bar).toContainText("Approved without knowing the margin");
-  } finally {
-    await rep.context().close();
-  }
+  const customer = await newCustomer(rpc);
+  // A box quoted before anybody has priced its board.
+  const quote = await newQuote(rpcOf(rep.request), {
+    quoteType: "slotted",
+    customerCode: customer.code,
+    title: "ZZ no board price",
+  });
+  await rpcOf(rep.request).submitQuote({ quoteNo: quote.quoteNo });
+
+  await openQuote(page, quote);
+  const bar = page.getByRole("region", { name: "Approval" });
+  const missing = bar.getByRole("alert", { name: "Cost missing" });
+  await says(missing, "The margin can't be worked out: the material has no price");
+  await expect(bar).not.toContainText("at or above");
+  await press(bar, "Approve", { exact: true });
+  await expect(missing).toContainText("Tick this to approve the quote without that cost.");
+  await expect(bar).toContainText("Waiting for approval");
+  await missing.getByRole("checkbox", { name: /Approve it anyway/ }).click();
+  await press(bar, "Approve", { exact: true });
+  await expect(bar).toContainText("Approved without knowing the margin");
 });
 
 test("a price cut on an order gives its reason, and waits for approval under the minimum margin", async ({
-  browser,
   page,
   rpc,
+  pageAs,
 }) => {
   await approvalBy(rpc, 0);
   const code = testCode();
@@ -172,59 +163,53 @@ test("a price cut on an order gives its reason, and waits for approval under the
   // Costs $1.00 and sells at $2.00.
   await priceAndApprove(rpc, specNo, [{ quantity: 500, totalCostPer1000: 1000, priceEach: 2 }]);
 
-  const rep = await pageAs(browser, ["sales"]);
-  try {
-    await rep.goto(`/orders/new?customer=${code}&spec=${specNo}`);
-    const line = rep.getByRole("region", { name: "Line 1", exact: true });
-    await line.getByLabel("Quantity", { exact: true }).fill("500", { timeout: 30_000 });
-    await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(10));
-    await expect(line.getByLabel("Price each")).toHaveValue("2");
-    await expect(line.getByLabel(/^Why the price is below/)).toHaveCount(0);
-    await line.getByLabel("Price each").fill("1.6");
-    const why = line.getByLabel(/^Why the price is below \$2\.00/);
-    await expect(why).toBeVisible();
-    await rep.getByRole("button", { name: "Enter order" }).click();
-    await expect(line.getByRole("alert")).toContainText("Say why the price is below");
-    await why.fill("ZZ matched a rival");
-    await rep.getByRole("button", { name: "Enter order" }).click();
-    const heading = rep.getByRole("heading", { level: 1, name: /Order \d+ entered/ });
-    await expect(heading).toBeVisible();
-    const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
+  const rep = await pageAs(["sales"]);
 
-    // The order says so, and so does the approver's bell.
-    await page.goto(`/orders/${orderNo}`);
-    const cuts = page.getByRole("list", { name: "Prices below the quoted ones" });
-    await expect(cuts).toContainText("ZZ matched a rival");
-    await page.getByRole("button", { name: /^Notifications/ }).click();
-    const news = page.getByRole("list", { name: "Notifications" });
-    await expect(news.getByRole("button").filter({ hasText: `Order ${orderNo}` })).toContainText(
-      "Price cut",
-    );
-    await page.keyboard.press("Escape");
+  await rep.goto(`/orders/new?customer=${code}&spec=${specNo}`);
+  const line = rep.getByRole("region", { name: "Line 1", exact: true });
+  await line.getByLabel("Quantity", { exact: true }).fill("500", { timeout: 30_000 });
+  await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(10));
+  await expect(line.getByLabel("Price each")).toHaveValue("2");
+  await expect(line.getByLabel(/^Why the price is below/)).toHaveCount(0);
+  await line.getByLabel("Price each").fill("1.6");
+  const why = line.getByLabel(/^Why the price is below \$2\.00/);
+  await expect(why).toBeVisible();
+  await press(rep, "Enter order");
+  await expect(line.getByRole("alert")).toContainText("Say why the price is below");
+  await why.fill("ZZ matched a rival");
+  await press(rep, "Enter order");
+  const heading = rep.getByRole("heading", { level: 1, name: /Order \d+ entered/ });
+  await expect(heading).toBeVisible();
+  const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
 
-    // Under the minimum margin, the line keeps its price until an approver agrees.
-    await approvalBy(rpc, 25);
-    await rep.goto(`/orders/${orderNo}`);
-    await rep.getByRole("button", { name: "Actions for line 1" }).click();
-    await rep.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
-    const amend = rep.getByRole("dialog", { name: "Amend line 1" });
-    await amend.getByRole("radio", { name: "Another price" }).check();
-    await amend.getByLabel("New price").fill("1.1");
-    await amend.getByLabel(/^Why the price is below/).fill("ZZ one-off clearance");
-    await closeWith(amend, "Save amendment");
-    const waiting = rep.getByTestId("price-change-notice");
-    await expect(waiting).toContainText("Line 1: price cut awaiting approval");
-    await expect(waiting.getByRole("button")).toHaveCount(0);
-    const priceNow = async () => (await rpc.getSalesOrder({ orderNo })).lines.map((l) => l.price);
-    expect(await priceNow()).toEqual([1.6]);
+  // The order says so, and so does the approver's bell.
+  await page.goto(`/orders/${orderNo}`);
+  const cuts = page.getByRole("list", { name: "Prices below the quoted ones" });
+  await expect(cuts).toContainText("ZZ matched a rival");
+  await press(page, /^Notifications/);
+  const news = page.getByRole("list", { name: "Notifications" });
+  await says(news.getByRole("button").filter({ hasText: `Order ${orderNo}` }), "Price cut");
+  await page.keyboard.press("Escape");
 
-    await page.reload();
-    const asked = page.getByTestId("price-change-notice");
-    await expect(asked).toContainText("ZZ one-off clearance");
-    await asked.getByRole("button", { name: "Approve price" }).click();
-    await expect(asked).toHaveCount(0);
-    expect(await priceNow()).toEqual([1.1]);
-  } finally {
-    await rep.context().close();
-  }
+  // Under the minimum margin, the line keeps its price until an approver agrees.
+  await approvalBy(rpc, 25);
+  await rep.goto(`/orders/${orderNo}`);
+  await pickAction(rep, "Actions for line 1", "Amend quantity, date or price…");
+  const amend = rep.getByRole("dialog", { name: "Amend line 1" });
+  await amend.getByRole("radio", { name: "Another price" }).check();
+  await amend.getByLabel("New price").fill("1.1");
+  await amend.getByLabel(/^Why the price is below/).fill("ZZ one-off clearance");
+  await closeWith(amend, "Save amendment");
+  const waiting = rep.getByTestId("price-change-notice");
+  await expect(waiting).toContainText("Line 1: price cut awaiting approval");
+  await expect(waiting.getByRole("button")).toHaveCount(0);
+  const priceNow = async () => (await rpc.getSalesOrder({ orderNo })).lines.map((l) => l.price);
+  expect(await priceNow()).toEqual([1.6]);
+
+  await page.reload();
+  const asked = page.getByTestId("price-change-notice");
+  await expect(asked).toContainText("ZZ one-off clearance");
+  await press(asked, "Approve price");
+  await expect(asked).toHaveCount(0);
+  expect(await priceNow()).toEqual([1.1]);
 });

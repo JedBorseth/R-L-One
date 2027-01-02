@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { newQuote, openQuote, testCode } from "./quotes-helpers.ts";
+import { fillIn, openDialog, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -15,23 +16,25 @@ test("records a quote request and starts the quote from it", async ({ page, rpc 
     if (!(await add.isVisible())) await page.getByRole("button", { name: "New request" }).click();
     await expect(add).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 30_000 });
-  await add.getByRole("button", { name: "Record request" }).click();
+  await press(add, "Record request");
   await expect(add.getByRole("alert")).toContainText("Say what is wanted");
-  await add.getByLabel("What is wanted").fill("ZZ gift mailer");
-  await add.getByLabel("Company").fill(company);
-  await add.getByLabel("Details").fill("ZZ 250 to start, printed inside");
-  await add.getByLabel("Length (in)").fill("12 1/2");
-  await add.getByLabel("Width (in)").fill('10"');
-  await add.getByLabel("Depth (in)").fill("8");
-  await add.getByLabel("First quantity").fill("250");
-  await add.getByLabel("Budget").fill("ZZ under a dollar");
-  await add.getByLabel("Price due by").fill("2020-01-06");
-  await add.getByRole("button", { name: "Record request" }).click();
+  await fillIn(add, {
+    "What is wanted": "ZZ gift mailer",
+    Company: company,
+    Details: "ZZ 250 to start, printed inside",
+    "Length (in)": "12 1/2",
+    "Width (in)": '10"',
+    "Depth (in)": "8",
+    "First quantity": "250",
+    Budget: "ZZ under a dollar",
+    "Price due by": "2020-01-06",
+  });
+  await press(add, "Record request");
   await expect(page).toHaveURL(/\/quote-requests\/\d+$/);
   const requestNo = page.url().split("/").pop()!;
   await expect(page.getByText("ZZ 250 to start, printed inside")).toBeVisible();
 
-  const row = page.getByRole("row").filter({ hasText: company });
+  const row = rowWith(page, company);
   await page.goto(`/quote-requests?late=true&search=${encodeURIComponent(company)}`);
   await expect(row).toContainText("(late)");
   await row.getByRole("link", { name: requestNo, exact: true }).click();
@@ -39,7 +42,7 @@ test("records a quote request and starts the quote from it", async ({ page, rpc 
 
   await page.getByRole("link", { name: "Start quote" }).click();
   await expect(page.getByLabel("Title: what is it?")).toHaveValue("ZZ gift mailer");
-  await page.getByRole("button", { name: /^Slotted boxes/ }).click();
+  await press(page, /^Slotted boxes/);
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
   const quoteNo = Number(page.url().split("/").pop());
   const started = await rpc.getQuote({ quoteNo });
@@ -50,10 +53,9 @@ test("records a quote request and starts the quote from it", async ({ page, rpc 
   // The request moves along by itself, and closes by hand.
   await page.goto(`/quote-requests/${requestNo}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Quoting");
-  await page.getByRole("button", { name: "Close request" }).click();
-  const close = page.getByRole("dialog", { name: `Close quote request ${requestNo}?` });
+  const close = await openDialog(page, "Close request", `Close quote request ${requestNo}?`);
   await close.getByLabel("Why").fill("ZZ went elsewhere");
-  await close.getByRole("button", { name: "Close request" }).click();
+  await press(close, "Close request");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Closed");
   await expect(page.getByRole("button", { name: "Open again" })).toBeVisible();
 });
@@ -88,13 +90,12 @@ test("puts a supplier's reply on the quote it was asked for", async ({ page, rpc
   await rpc.recordSupplierRequestReply({ requestNo, prices: [{ seq: 1, price: 91.25 }] });
 
   await page.goto(`/purchasing/supplier-requests/${requestNo}`);
-  await page.getByRole("button", { name: "Use these prices" }).click({ timeout: 30_000 });
-  const use = page.getByRole("dialog", { name: "Use these prices" });
+  const use = await openDialog(page, "Use these prices", "Use these prices", { timeout: 30_000 });
   await expect(use).toContainText("$91.25 per MSF");
   await expect(use.getByLabel("Quote number")).toHaveValue(String(quote.quoteNo));
   await expect(use).toContainText(quote.reference);
-  await use.getByRole("button", { name: "Use on the quote" }).click();
-  await page.getByRole("button", { name: "Use this board" }).click();
+  await press(use, "Use on the quote");
+  await press(page, "Use this board");
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
   await openQuote(page, quote);
   await expect(page.getByText("$91.25/MSF").first()).toBeVisible();
@@ -131,15 +132,12 @@ test("puts a whole reply on the quote: outside work and a die, with the drawing 
   });
   await expect(page.getByRole("article")).toContainText("zz-drawing.pdf");
 
-  await page.getByRole("button", { name: "Use these prices" }).click();
-  const use = page.getByRole("dialog", { name: "Use these prices" });
+  const use = await openDialog(page, "Use these prices", "Use these prices");
   const coating = use.getByRole("group", { name: "ZZ wax coating" });
   await coating.getByLabel("What it is for").selectOption({ label: "Outside work" });
   await expect(coating).toContainText(/\$0\.120* CAD a piece/);
-  await expect(use.getByRole("group", { name: "ZZ cutting die" })).toContainText(
-    "$450.00 CAD charged once",
-  );
-  await use.getByRole("button", { name: "Use on the quote" }).click();
+  await says(use.getByRole("group", { name: "ZZ cutting die" }), "$450.00 CAD charged once");
+  await press(use, "Use on the quote");
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
   const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   expect(inputs.priceExtras).toEqual([
@@ -192,7 +190,7 @@ test("puts a roll price per ton on a sheeter quote, by the stock's weight", asyn
   );
   await use.getByLabel("Weight").fill("110");
   await expect(use).toContainText("$49.50");
-  await use.getByRole("button", { name: "Use on the quote" }).click();
+  await press(use, "Use on the quote");
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
   const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   expect(inputs).toMatchObject({ costPerTon: 900, weightPerMSF: 110 });
@@ -220,10 +218,9 @@ test("puts each of a supplier's prices on its own quantity", async ({ page, rpc 
   });
 
   await page.goto(`/purchasing/supplier-requests/${requestNo}`);
-  await page.getByRole("button", { name: "Use these prices" }).click({ timeout: 30_000 });
-  const use = page.getByRole("dialog", { name: "Use these prices" });
+  const use = await openDialog(page, "Use these prices", "Use these prices", { timeout: 30_000 });
   await expect(use).toContainText(/\$0\.750* at 1,000, \$0\.60* at 5,000, CAD a piece/);
-  await use.getByRole("button", { name: "Use on the quote" }).click();
+  await press(use, "Use on the quote");
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
   const cost = (quantity: string) =>
     page.getByRole("textbox", { name: `ZZ plastic handle cost at ${quantity}`, exact: true });

@@ -4,6 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { contains, openDialog, pickAction, press, rowWith, says } from "./screen.ts";
 
 /**
  * The buyer's part of a job (docs/quote-to-invoice-gaps.md, section 3): change and cancel any
@@ -86,25 +87,20 @@ test("edits and cancels board PO lines, then cancels the whole PO", async ({ pag
   });
   await openPo(page, po.poNo);
 
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await pickAction(page, "Actions for line 1", "Edit");
   let dialog = page.getByRole("dialog", { name: "Edit line 1" });
   await dialog.getByLabel("Sheets").fill("80");
   await closeWith(dialog, "Save");
   await expect(lineRow(page, 1)).toContainText("/ 80");
 
-  await page.getByRole("button", { name: "Actions for line 2" }).click();
-  await page.getByRole("menuitem", { name: "Cancel line" }).click();
+  await pickAction(page, "Actions for line 2", "Cancel line");
   dialog = page.getByRole("dialog", { name: "Cancel line 2?" });
   await closeWith(dialog, "Cancel line");
-  await expect(page.getByRole("row").filter({ hasText: "Cancelled" })).toHaveCount(1);
+  await expect(rowWith(page, "Cancelled")).toHaveCount(1);
 
-  await page.getByRole("button", { name: "Cancel PO" }).click();
-  dialog = page.getByRole("dialog", { name: `Cancel PO ${po.poNo}?` });
+  dialog = await openDialog(page, "Cancel PO", `Cancel PO ${po.poNo}?`);
   await closeWith(dialog, "Cancel PO");
-  await expect(page.getByRole("heading", { name: new RegExp(`^PO ${po.poNo}`) })).toContainText(
-    "Cancelled",
-  );
+  await says(page.getByRole("heading", { name: new RegExp(`^PO ${po.poNo}`) }), "Cancelled");
   await expect(page.getByRole("button", { name: "Cancel PO" })).toBeHidden();
   await expect(page.getByRole("button", { name: "Mark as sent" })).toBeHidden();
 });
@@ -143,27 +139,23 @@ test("orders stock sheets on a board PO raised by hand", async ({ page, rpc }) =
 
   await page.goto("/purchasing");
   await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
-  await page.getByRole("button", { name: "New PO", exact: true }).click();
-  let dialog = page.getByRole("dialog", { name: "New purchase order" });
+  let dialog = await openDialog(page, "New PO", "New purchase order", { exact: true });
   await dialog.getByLabel("Type").click();
   await page.getByRole("option", { name: "Board (stock sheets)" }).click();
   await dialog.getByLabel("Supplier").click();
   await page.getByRole("option", { name: new RegExp(supplier.name) }).click();
-  await dialog.getByRole("button", { name: "Raise PO" }).click();
+  await press(dialog, "Raise PO");
   await expect(page).toHaveURL(/\/purchasing\/\d+$/);
 
-  await page.getByRole("button", { name: "Add line" }).click();
-  dialog = page.getByRole("dialog", { name: "Add line" });
+  dialog = await openDialog(page, "Add line", "Add line");
   await dialog.getByLabel("Board").fill(sheet.partNo);
   // Found by its part number, listed by its grade and its size in inches.
   const grade = sheet.partNo.replace(/-[\dx]+$/, "");
-  await dialog.getByRole("button", { name: new RegExp(`${grade}.* · 48 × 96 in`) }).click();
+  await press(dialog, new RegExp(`${grade}.* · 48 × 96 in`));
   await dialog.getByLabel("Sheets").fill("200");
   await closeWith(dialog, "Add line");
   // 200 sheets of 48" x 96" (32 ft²) is 6.4 MSF at the mill's $100.
-  await expect(lineRow(page, 1)).toContainText(grade);
-  await expect(lineRow(page, 1)).toContainText("48 × 96 in");
-  await expect(lineRow(page, 1)).toContainText("$640.00");
+  await says(lineRow(page, 1), grade, "48 × 96 in", "$640.00");
 });
 
 test("prints a PO, marks it sent and shows who raised it", async ({ page, rpc }) => {
@@ -176,32 +168,28 @@ test("prints a PO, marks it sent and shows who raised it", async ({ page, rpc })
     lines: [{ partId: sheet.id, quantity: 120 }],
   });
   await openPo(page, po.poNo);
-  await expect(page.getByRole("heading", { name: new RegExp(`^PO ${po.poNo}`) })).toContainText(
-    "Not sent",
-  );
+  await says(page.getByRole("heading", { name: new RegExp(`^PO ${po.poNo}`) }), "Not sent");
   await expect(page.getByText("Raised by")).toBeVisible();
 
   await page.getByRole("link", { name: "Print", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/purchasing/${po.poNo}/print$`));
   const { text } = await downloadPdf(page);
-  expect(text).toContain(`Please quote PO ${po.poNo} on`);
-  expect(text).toContain(supplier.name);
-  expect(text).toContain("120 sheets");
-  expect(text).toContain("ZZ deliver to dock 2");
+  contains(
+    text,
+    `Please quote PO ${po.poNo} on`,
+    supplier.name,
+    "120 sheets",
+    "ZZ deliver to dock 2",
+  );
 
-  await page.getByRole("button", { name: "Mark as sent" }).click();
-  const dialog = page.getByRole("dialog", { name: `Mark PO ${po.poNo} as sent` });
+  const dialog = await openDialog(page, "Mark as sent", `Mark PO ${po.poNo} as sent`);
   await dialog.getByLabel("To").fill("orders@zz.example");
   await closeWith(dialog, "Mark as sent");
   await expect(page.getByRole("button", { name: "Mark as sent again" })).toBeVisible();
 
   await openPo(page, po.poNo);
-  await expect(page.getByRole("heading", { name: new RegExp(`^PO ${po.poNo}`) })).toContainText(
-    "Sent",
-  );
-  await expect(page.getByRole("list", { name: "Sends" })).toContainText(
-    "Email to orders@zz.example",
-  );
+  await says(page.getByRole("heading", { name: new RegExp(`^PO ${po.poNo}`) }), "Sent");
+  await says(page.getByRole("list", { name: "Sends" }), "Email to orders@zz.example");
 });
 
 test("cancels a goods receipt booked by mistake", async ({ page, rpc }) => {
@@ -219,10 +207,9 @@ test("cancels a goods receipt booked by mistake", async ({ page, rpc }) => {
   await openPo(page, po.poNo);
   await expect(lineRow(page, 1)).toContainText("Complete");
 
-  await page.getByRole("button", { name: `Lines of GRN ${grn.grnNo}` }).click();
+  await press(page, `Lines of GRN ${grn.grnNo}`);
   await expect(page.getByTestId(`receipt-${grn.grnNo}-lines`)).toContainText("100");
-  await page.getByRole("button", { name: "Cancel receipt" }).click();
-  const dialog = page.getByRole("dialog", { name: `Cancel GRN ${grn.grnNo}?` });
+  const dialog = await openDialog(page, "Cancel receipt", `Cancel GRN ${grn.grnNo}?`);
   await dialog.getByLabel("Reason").fill("ZZ booked to the wrong PO");
   await closeWith(dialog, "Cancel receipt");
 
@@ -245,7 +232,7 @@ test("cancelling or amending an order line offers to change its board PO", async
     lines: [{ worksOrderNo: amended.woNo, supplierCode: supplier.code, quantity: 350 }],
   });
   await page.goto(`/orders/${amended.orderNo}`);
-  await page.getByRole("button", { name: "Actions for line 1" }).click({ timeout: 30_000 });
+  await press(page, "Actions for line 1", { timeout: 30_000 });
   await page.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
   let dialog = page.getByRole("dialog", { name: "Amend line 1" });
   await dialog.getByRole("textbox", { name: "Quantity", exact: true }).fill("1400");
@@ -265,14 +252,14 @@ test("cancelling or amending an order line offers to change its board PO", async
     lines: [{ worksOrderNo: cancelled.woNo, supplierCode: supplier.code, quantity: 350 }],
   });
   await page.goto(`/orders/${cancelled.orderNo}`);
-  await page.getByRole("button", { name: "Actions for line 1" }).click({ timeout: 30_000 });
+  await press(page, "Actions for line 1", { timeout: 30_000 });
   await page.getByRole("menuitem", { name: "Cancel line…" }).click();
   dialog = page.getByRole("dialog", { name: "Cancel line 1?" });
   const box = dialog.getByRole("checkbox", {
     name: new RegExp(`Also cancel board PO ${cancelPo!.poNo} line 1`),
   });
   await expect(box).toBeChecked();
-  await dialog.getByRole("button", { name: "Cancel line and PO lines" }).click();
+  await press(dialog, "Cancel line and PO lines");
   await expect(page.getByText("Line 1 cancelled", { exact: true })).toBeVisible();
   await expect(page.getByText(`Cancelled with it: PO ${cancelPo!.poNo} line 1.`)).toBeVisible();
   const afterCancel = await rpc.getPurchaseOrder({ poNo: cancelPo!.poNo });
@@ -284,13 +271,13 @@ test("cancelling or amending an order line offers to change its board PO", async
     lines: [{ worksOrderNo: kept.woNo, supplierCode: supplier.code, quantity: 350 }],
   });
   await page.goto(`/orders/${kept.orderNo}`);
-  await page.getByRole("button", { name: "Actions for line 1" }).click({ timeout: 30_000 });
+  await press(page, "Actions for line 1", { timeout: 30_000 });
   await page.getByRole("menuitem", { name: "Cancel line…" }).click();
   dialog = page.getByRole("dialog", { name: "Cancel line 1?" });
   await dialog
     .getByRole("checkbox", { name: new RegExp(`Also cancel board PO ${keptPo!.poNo} line 1`) })
     .uncheck();
-  await dialog.getByRole("button", { name: "Cancel line", exact: true }).click();
+  await press(dialog, "Cancel line", { exact: true });
   await expect(page.getByText("Line 1 cancelled", { exact: true })).toBeVisible();
   const afterKeep = await rpc.getPurchaseOrder({ poNo: keptPo!.poNo });
   expect(afterKeep.status).not.toBe("cancelled");
@@ -305,14 +292,13 @@ test("cancelling a job asks what to do with the board on order for it", async ({
   });
 
   await page.goto(`/production/${job.woNo}`);
-  await page.getByRole("button", { name: "More actions" }).click({ timeout: 30_000 });
+  await press(page, "More actions", { timeout: 30_000 });
   await page.getByRole("menuitem", { name: "Cancel job" }).click();
   const dialog = page.getByRole("dialog", { name: `Cancel job ${job.woNo}?` });
-  await dialog.getByRole("button", { name: "Cancel job", exact: true }).click();
+  await press(dialog, "Cancel job", { exact: true });
   // Nothing is cancelled until the board on order is decided.
   const onOrder = dialog.getByRole("alert");
-  await expect(onOrder).toContainText("Board is on order for this job");
-  await expect(onOrder).toContainText(`PO ${po!.poNo} line 1: 350 sheets`);
+  await says(onOrder, "Board is on order for this job", `PO ${po!.poNo} line 1: 350 sheets`);
   await closeWith(dialog, "Cancel job and board");
   await expect(page.getByText(`Job ${job.woNo} cancelled`)).toBeVisible();
   const after = await rpc.getPurchaseOrder({ poNo: po!.poNo });
@@ -351,19 +337,17 @@ test("splits bought-in goods over pallets as they are received", async ({ page, 
   test.setTimeout(90_000);
   const { poNo, orderNo } = await backToBack(rpc);
   await openPo(page, poNo);
-  await page.getByRole("button", { name: "Receive goods" }).click();
-  const dialog = page.getByRole("dialog", { name: "Receive goods" });
-  await dialog.getByRole("button", { name: "Receive all" }).click();
+  const dialog = await openDialog(page, "Receive goods", "Receive goods");
+  await press(dialog, "Receive all");
   await expect(dialog.getByLabel("Quantity received for line 1")).toHaveValue("250");
   // The line says which order line and customer it is bought for.
-  await expect(dialog).toContainText(`Order ${orderNo}/1`);
-  await expect(dialog).toContainText("ZZ Bought In");
+  await says(dialog, `Order ${orderNo}/1`, "ZZ Bought In");
 
   // The breakdown starts as the item's pallet quantity splits the line: 100 to a pallet.
   await expect(dialog.getByTestId("pallet-fill")).toHaveText(
     "Goes in as 2 pallets of 100 and 1 of 50",
   );
-  await dialog.getByRole("button", { name: "Change the pallets of line 1" }).click();
+  await press(dialog, "Change the pallets of line 1");
   const pallets = dialog.getByRole("group", { name: "Pallets for line 1" });
   await expect(pallets.getByLabel("No. pallets, line 1")).toHaveValue("2");
   await expect(pallets.getByLabel("Qty per pallet, line 1")).toHaveValue("100");
@@ -373,13 +357,10 @@ test("splits bought-in goods over pallets as they are received", async ({ page, 
   await pallets.getByLabel("Qty per pallet, line 1").fill("90");
   await expect(pallets.getByTestId("pallet-total")).toContainText("230 of 250");
   await expect(pallets.getByText("20 still to put on a pallet")).toBeVisible();
-  await dialog.getByRole("button", { name: "Book receipt" }).click();
-  await expect(dialog.getByRole("alert").filter({ hasText: "Line 1" })).toContainText(
-    "add up to 230, not 250",
-  );
+  await press(dialog, "Book receipt");
+  await says(dialog.getByRole("alert").filter({ hasText: "Line 1" }), "add up to 230, not 250");
   await pallets.getByLabel("Qty per pallet, line 2").fill("70");
-  await expect(pallets.getByTestId("pallet-total")).toContainText("3 pallets");
-  await expect(pallets.getByTestId("pallet-total")).toContainText("250 of 250");
+  await says(pallets.getByTestId("pallet-total"), "3 pallets", "250 of 250");
   await closeWith(dialog, "Book receipt");
   await expect(page.getByText(/^Goods received · GRN \d+$/)).toBeVisible();
 
@@ -419,9 +400,8 @@ test("receives board as one total, with no pallet breakdown", async ({ page, rpc
     lines: [{ partId: sheet.id, quantity: 40, dueOn: businessDaysFromToday(5) }],
   });
   await openPo(page, po.poNo);
-  await page.getByRole("button", { name: "Receive goods" }).click();
-  const dialog = page.getByRole("dialog", { name: "Receive goods" });
-  await dialog.getByRole("button", { name: "Receive all" }).click();
+  const dialog = await openDialog(page, "Receive goods", "Receive goods");
+  await press(dialog, "Receive all");
   await expect(dialog.getByLabel("Quantity received for line 1")).toHaveValue("40");
   await expect(dialog.getByRole("button", { name: /Split line \d+ into pallets/ })).toHaveCount(0);
 });
@@ -433,7 +413,7 @@ test("amending or cancelling a back-to-back line carries to its PO line", async 
 
   // Amend 250 to 400: the PO line is offered at 400, and changes in the same save.
   await page.goto(`/orders/${orderNo}`);
-  await page.getByRole("button", { name: "Actions for line 1" }).click({ timeout: 30_000 });
+  await press(page, "Actions for line 1", { timeout: 30_000 });
   await page.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
   let dialog = page.getByRole("dialog", { name: "Amend line 1" });
   await dialog.getByRole("textbox", { name: "Quantity", exact: true }).fill("400");
@@ -445,12 +425,10 @@ test("amending or cancelling a back-to-back line carries to its PO line", async 
   expect(amended.lines[0]!.quantity).toBe(400);
 
   // Cancel the line: the PO line goes with it, as the dialog says.
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
-  await page.getByRole("menuitem", { name: "Cancel line…" }).click();
+  await pickAction(page, "Actions for line 1", "Cancel line…");
   dialog = page.getByRole("dialog", { name: "Cancel line 1?" });
-  await expect(dialog).toContainText(`Bought in on ${label}`);
-  await expect(dialog).toContainText("cancelled with the line");
-  await dialog.getByRole("button", { name: "Cancel line and PO lines" }).click();
+  await says(dialog, `Bought in on ${label}`, "cancelled with the line");
+  await press(dialog, "Cancel line and PO lines");
   await expect(page.getByText("Line 1 cancelled", { exact: true })).toBeVisible();
   const cancelled = await rpc.getPurchaseOrder({ poNo });
   expect(cancelled.status).toBe("cancelled");

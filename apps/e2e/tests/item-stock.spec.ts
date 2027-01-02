@@ -1,5 +1,6 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { openDialog, press } from "./screen.ts";
 
 /**
  * The item page's Stock panel (the old system's stock and previous versions' stock on
@@ -43,23 +44,21 @@ test("shows an item's stock and brings it to a new version when that is approved
   await expect(versions).toContainText("500 in stock");
 
   // A new version starts with none: the stock stays on the version it was made to.
-  await page.getByRole("button", { name: "New version" }).click();
-  const raise = page.getByRole("dialog", { name: `New version of item ${specNo}` });
+  const raise = await openDialog(page, "New version", `New version of item ${specNo}`);
   await expect(raise).toContainText(`The 500 in stock stays on ${specNo}`);
   await raise.getByLabel("Reason").fill("ZZ new print");
-  await raise.getByRole("button", { name: "Raise version" }).click();
+  await press(raise, "Raise version");
   await expect(page.getByRole("heading", { name: next })).toBeVisible();
   await expect(stock.getByTestId("item-stock")).toHaveText("0");
   await expect(stock).toContainText(`Stock can move to ${next} once it is approved.`);
   await expect(stock.getByRole("button", { name: /Move the stock/ })).toHaveCount(0);
 
   // Approving it offers to bring the stock across.
-  await page.getByRole("button", { name: "Approve", exact: true }).click();
-  const approve = page.getByRole("dialog", { name: `Approve item ${next}?` });
+  const approve = await openDialog(page, "Approve", `Approve item ${next}?`, { exact: true });
   await approve
     .getByRole("checkbox", { name: `Move the 500 in stock on ${specNo} to ${next}` })
     .check();
-  await approve.getByRole("button", { name: /^Approve( anyway)?$/ }).click();
+  await press(approve, /^Approve( anyway)?$/);
   await expect(page.getByText(`Item ${next} is Approved`)).toBeVisible();
   await expect(stock.getByTestId("item-stock")).toHaveText("500");
 });
@@ -77,9 +76,9 @@ test("moves an older version's stock to the approved version from the Stock pane
     has: page.getByRole("heading", { name: "Stock", exact: true }),
   });
   await expect(stock.getByTestId("item-stock")).toHaveText("0");
-  await stock.getByRole("button", { name: `Move the stock of ${specNo} to ${next}` }).click();
+  await press(stock, `Move the stock of ${specNo} to ${next}`);
   const confirm = page.getByRole("alertdialog", { name: `Move 500 from ${specNo} to ${next}?` });
-  await confirm.getByRole("button", { name: "Move stock" }).click();
+  await press(confirm, "Move stock");
   await expect(page.getByText(`500 moved from ${specNo} to ${next}`)).toBeVisible();
   await expect(stock.getByTestId("item-stock")).toHaveText("500");
 });

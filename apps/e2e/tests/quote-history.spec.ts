@@ -1,6 +1,7 @@
 import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newCustomer, newQuote, openQuote, openQuoteTab } from "./quotes-helpers.ts";
+import { openDialog, press, says } from "./screen.ts";
 
 /** A price each: 3 decimals. */
 const roundUnit = (v: number) => Math.round((v + Number.EPSILON) * 1000) / 1000;
@@ -41,11 +42,12 @@ test("requotes a sent quote with the customer's price increase, and tags the ver
 
   await openQuote(page, quote);
   const banner = page.getByRole("note", { name: "Price increase since this quote" });
-  await expect(banner).toContainText("+10%");
-  await expect(banner).toContainText("the quote itself is unchanged");
-  await banner.getByRole("button", { name: "Requote with the increase" }).click();
-
-  const dialog = page.getByRole("dialog", { name: `Requote ${quote.reference}` });
+  await says(banner, "+10%", "the quote itself is unchanged");
+  const dialog = await openDialog(
+    banner,
+    "Requote with the increase",
+    `Requote ${quote.reference}`,
+  );
   await expect(dialog.getByRole("combobox", { name: "Why requote?" })).toHaveText("Price increase");
   await expect(
     dialog.getByRole("radio", { name: /The prices sent plus the price increase since \(\+10%\)/ }),
@@ -54,7 +56,7 @@ test("requotes a sent quote with the customer's price increase, and tags the ver
     dialog.getByRole("radio", { name: /^The prices sent\b(?! plus)/ }),
   ).not.toBeChecked();
   await expect(dialog.getByRole("radio", { name: /Today's costs/ })).not.toBeChecked();
-  await dialog.getByRole("button", { name: "Make new version" }).click();
+  await press(dialog, "Make new version");
   await expect(page).not.toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
 
   // The new version starts at the prices sent plus 10%, each rounded as a unit price.
@@ -73,12 +75,8 @@ test("requotes a sent quote with the customer's price increase, and tags the ver
   await openQuoteTab(page, "History");
   const versions = page.getByRole("list", { name: "Versions" }).getByRole("listitem");
   await expect(versions).toHaveCount(2);
-  await expect(versions.first()).toContainText("First quote");
-  await expect(versions.first()).toContainText("Quoted");
-  await expect(versions.first()).toContainText("Sent");
-  await expect(versions.first()).toContainText(`replaced by ${v2.reference}`);
-  await expect(versions.nth(1)).toContainText("Approved by customer");
-  await expect(versions.nth(1)).toContainText("Price increase");
+  await says(versions.first(), "First quote", "Quoted", "Sent", `replaced by ${v2.reference}`);
+  await says(versions.nth(1), "Approved by customer", "Price increase");
   await expect(versions.nth(1)).toHaveClass(/bg-success-soft/);
   // Replaced, so the banner is gone from the original.
   await expect(page.getByRole("note", { name: "Price increase since this quote" })).toHaveCount(0);

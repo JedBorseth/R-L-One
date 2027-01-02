@@ -1,12 +1,12 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { addCode, closeWith } from "./records.ts";
+import { fillIn, openDialog, openPage, pickAction, press, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /** Open the supplier list and wait for it to load (it renders only in the browser). */
 async function openSuppliers(page: Page) {
-  await page.goto("/suppliers");
-  await expect(page.getByRole("heading", { name: "Suppliers", level: 1 })).toBeVisible();
+  await openPage(page, "/suppliers", "Suppliers");
   await expect(page.getByPlaceholder("Search suppliers…")).toBeVisible();
 }
 
@@ -14,10 +14,11 @@ async function fillNewSupplier(page: Page, code: string, name: string) {
   await page.getByRole("button", { name: "New supplier" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New supplier" });
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel("Code", { exact: true }).fill(code);
-  await dialog.getByLabel("Name", { exact: true }).fill(name);
-  await dialog.getByLabel("Phone", { exact: true }).fill("555-0100");
-  await dialog.getByLabel("Email", { exact: true }).fill("orders@zz-test.example");
+  await fillIn(
+    dialog,
+    { Code: code, Name: name, Phone: "555-0100", Email: "orders@zz-test.example" },
+    { exact: true },
+  );
   return dialog;
 }
 
@@ -37,7 +38,7 @@ test("creates a supplier, opens it and edits it", async ({ page }) => {
   await openSuppliers(page);
 
   const dialog = await fillNewSupplier(page, code, "ZZ Playwright Board Mill");
-  await dialog.getByRole("button", { name: "Create supplier" }).click();
+  await press(dialog, "Create supplier");
 
   // Creating a supplier opens its page.
   await expect(page).toHaveURL(new RegExp(`/suppliers/${code}$`));
@@ -46,16 +47,18 @@ test("creates a supplier, opens it and edits it", async ({ page }) => {
   await expect(page.getByRole("tab", { name: /Purchase orders/ })).toBeVisible();
   await expect(page.getByText("No purchase orders")).toBeVisible();
 
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: "Edit supplier" });
+  const sheet = await openDialog(page, "Edit", "Edit supplier", { exact: true });
   // The whole supplier is in view on an office screen, first field to last, without scrolling.
   const size = page.viewportSize();
   await page.setViewportSize({ width: 1920, height: 1080 });
   await expect(sheet.getByLabel("Name", { exact: true })).toBeInViewport({ ratio: 1 });
   await expect(sheet.getByLabel("Notes", { exact: true })).toBeInViewport({ ratio: 1 });
   if (size) await page.setViewportSize(size);
-  await sheet.getByLabel("Name", { exact: true }).fill("ZZ Playwright Board Mill Ltd");
-  await sheet.getByLabel("Notes", { exact: true }).fill("Delivers Tuesdays");
+  await fillIn(
+    sheet,
+    { Name: "ZZ Playwright Board Mill Ltd", Notes: "Delivers Tuesdays" },
+    { exact: true },
+  );
   await closeWith(sheet, "Save changes");
   await expect(page.getByRole("heading", { name: "ZZ Playwright Board Mill Ltd" })).toBeVisible();
   await page.getByRole("tab", { name: "Notes, 1" }).click();
@@ -64,9 +67,7 @@ test("creates a supplier, opens it and edits it", async ({ page }) => {
   // Back on the list, search finds it.
   await openSuppliers(page);
   await page.getByPlaceholder("Search suppliers…").fill(code);
-  await expect(page.getByRole("row").filter({ hasText: code })).toContainText(
-    "ZZ Playwright Board Mill Ltd",
-  );
+  await says(rowWith(page, code), "ZZ Playwright Board Mill Ltd");
 });
 
 test("rejects a supplier code that is taken", async ({ page, rpc }) => {
@@ -75,10 +76,8 @@ test("rejects a supplier code that is taken", async ({ page, rpc }) => {
   await openSuppliers(page);
 
   const dialog = await fillNewSupplier(page, code, "ZZ Second Supplier");
-  await dialog.getByRole("button", { name: "Create supplier" }).click();
-  await expect(dialog.getByRole("alert")).toContainText(
-    `A supplier with code ${code} already exists`,
-  );
+  await press(dialog, "Create supplier");
+  await says(dialog.getByRole("alert"), `A supplier with code ${code} already exists`);
   await expect(dialog).toBeVisible();
 });
 
@@ -107,26 +106,22 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
 
   // Contacts: the first one added starts as the main contact.
   await page.getByRole("tab", { name: /Contacts/ }).click();
-  await page.getByRole("button", { name: "Add contact" }).click();
-  let dialog = page.getByRole("dialog", { name: "Add contact" });
-  await dialog.getByLabel("First name").fill("Robin");
-  await dialog.getByLabel("Last name").fill("Example");
-  await dialog.getByLabel("Fax").fill("555-0142");
-  await dialog.getByLabel("Contact code").fill("ZZRE1");
+  let dialog = await openDialog(page, "Add contact", "Add contact");
+  await fillIn(dialog, {
+    "First name": "Robin",
+    "Last name": "Example",
+    Fax: "555-0142",
+    "Contact code": "ZZRE1",
+  });
   await expect(dialog.getByLabel("Main contact")).toBeChecked();
   await closeWith(dialog, "Add contact");
-  const contactRow = (name: string) =>
-    page.getByRole("table", { name: "Contacts" }).getByRole("row").filter({ hasText: name });
+  const contactRow = (name: string) => rowWith(page.getByRole("table", { name: "Contacts" }), name);
   const robin = contactRow("Robin Example");
-  await expect(robin).toContainText("Main");
-  await expect(robin).toContainText("555-0142");
-  await expect(robin).toContainText("ZZRE1");
+  await says(robin, "Main", "555-0142", "ZZRE1");
 
   // A second contact marked main takes the mark.
-  await page.getByRole("button", { name: "Add contact" }).click();
-  dialog = page.getByRole("dialog", { name: "Add contact" });
-  await dialog.getByLabel("First name").fill("Sam");
-  await dialog.getByLabel("Last name").fill("Sample");
+  dialog = await openDialog(page, "Add contact", "Add contact");
+  await fillIn(dialog, { "First name": "Sam", "Last name": "Sample" });
   await dialog.getByLabel("Main contact").check();
   await closeWith(dialog, "Add contact");
   const sam = contactRow("Sam Sample");
@@ -134,55 +129,44 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   await expect(robin).not.toContainText("Main");
 
   // Edit, then delete.
-  await page.getByRole("button", { name: "Actions for Robin Example" }).click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await pickAction(page, "Actions for Robin Example", "Edit");
   dialog = page.getByRole("dialog", { name: "Edit contact" });
   await dialog.getByLabel("Job title").fill("Order desk");
   await dialog.getByLabel("Remittances").check();
   await closeWith(dialog, "Save");
-  await expect(robin).toContainText("Order desk");
-  await expect(robin).toContainText("Remittances");
-  await page.getByRole("button", { name: "Actions for Robin Example" }).click();
-  await page.getByRole("menuitem", { name: "Delete" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await says(robin, "Order desk", "Remittances");
+  await pickAction(page, "Actions for Robin Example", "Delete");
+  await press(page.getByRole("dialog"), "Delete");
   await expect(robin).toHaveCount(0);
 
   // Addresses: add, edit, delete.
   await page.getByRole("tab", { name: /Addresses/ }).click();
-  await page.getByRole("button", { name: "Add address" }).click();
-  dialog = page.getByRole("dialog", { name: "Add address" });
-  await dialog.getByLabel("Name", { exact: true }).fill("ZZ Collection yard");
-  await dialog.getByLabel("Address", { exact: true }).fill("1 Test Lane");
+  dialog = await openDialog(page, "Add address", "Add address");
+  await fillIn(dialog, { Name: "ZZ Collection yard", Address: "1 Test Lane" }, { exact: true });
   // A US state sets the country, which then shows under the address.
-  await dialog.getByLabel("City", { exact: true }).fill("ZZ Harbour");
-  await dialog.getByLabel("Province", { exact: true }).fill("wa");
+  await fillIn(dialog, { City: "ZZ Harbour", Province: "wa" }, { exact: true });
   await expect(dialog.getByLabel("Country", { exact: true })).toHaveValue("US");
   await closeWith(dialog, "Add address");
   await expect(page.getByText("ZZ Collection yard")).toBeVisible();
   await expect(page.locator("address").filter({ hasText: "ZZ Harbour WA" })).toContainText("US");
-  await page.getByRole("button", { name: "Actions for address 1 · ZZ Collection yard" }).click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await pickAction(page, "Actions for address 1 · ZZ Collection yard", "Edit");
   dialog = page.getByRole("dialog", { name: "Edit address" });
   await dialog.getByLabel("Name", { exact: true }).fill("ZZ Back gate");
   await closeWith(dialog, "Save");
   await expect(page.getByText("ZZ Back gate")).toBeVisible();
-  await page.getByRole("button", { name: "Actions for address 1 · ZZ Back gate" }).click();
-  await page.getByRole("menuitem", { name: "Delete" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await pickAction(page, "Actions for address 1 · ZZ Back gate", "Delete");
+  await press(page.getByRole("dialog"), "Delete");
   await expect(page.getByText("No order or collection addresses")).toBeVisible();
 
   // Buyer, home/import and default nominal on the edit sheet.
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: "Edit supplier" });
+  const sheet = await openDialog(page, "Edit", "Edit supplier", { exact: true });
   await sheet.getByLabel("Buyer").click();
   await page.getByRole("option", { name: new RegExp(`^${buyer}`) }).click();
   await sheet.getByLabel("Home or import").click();
   await page.getByRole("option", { name: "Import" }).click();
   await sheet.getByLabel("Default nominal code").fill("5000-ZZ");
   // Fax and country: in Canada and the US the country follows the state and must agree.
-  await sheet.getByLabel("Fax", { exact: true }).fill("555-0143");
-  await sheet.getByLabel("City", { exact: true }).fill("ZZ Mill Town");
-  await sheet.getByLabel("Province", { exact: true }).fill("OR");
+  await fillIn(sheet, { Fax: "555-0143", City: "ZZ Mill Town", Province: "OR" }, { exact: true });
   await expect(sheet.getByLabel("Country", { exact: true })).toHaveValue("US");
   await sheet.getByLabel("Country", { exact: true }).fill("CA");
   const mismatch = sheet.getByText("OR is a US state: the country is US");
@@ -197,10 +181,7 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   const details = page.locator("dl").first();
   await expect(details).toContainText("555-0143");
   await expect(page.locator("address").filter({ hasText: "ZZ Mill Town MI" })).toContainText("IT");
-  await expect(details).toContainText(buyer);
-  await expect(details).toContainText("Import");
-  await expect(details).toContainText("5000-ZZ");
-  await expect(details).toContainText("Sam Sample");
+  await says(details, buyer, "Import", "5000-ZZ", "Sam Sample");
 
   // The PO order book filters by the supplier's buyer.
   // Wide enough for the description, which a narrower screen may leave out to fit.

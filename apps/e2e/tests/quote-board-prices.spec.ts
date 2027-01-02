@@ -1,15 +1,17 @@
 import type { Page } from "@playwright/test";
-import { pageAs } from "./auth.ts";
 import { businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import {
+  isPressed,
   newCustomer,
   newQuote,
   openQuote,
   openQuoteTab,
   retirePriceBook,
+  saveQuote,
   testCode,
 } from "./quotes-helpers.ts";
+import { press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -153,16 +155,15 @@ test("shows every supplier's tiers and the break worth ordering, and Use picks a
   // Board and costing replaces the board picker's own comparison; the facts link to it.
   await expect(page.getByRole("combobox", { name: "Supplier" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Compare suppliers" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await press(page, "Compare", { exact: true });
   await expect(page).toHaveURL(/tab=costing/);
   await expect(panel(page)).toBeVisible();
 
   const breaks = panel(page).getByRole("region", { name: "Price breaks", exact: true });
-  await expect(breaks).toContainText(`1,000 boxes: ${int(order.sheets)} sheets`);
-  await expect(breaks).toContainText(
+  await says(
+    breaks,
+    `1,000 boxes: ${int(order.sheets)} sheets`,
     `${cheap.name}'s From break price starts at ${int(breakSheets)} sheets (+${int(extra)}): $200.00/MSF → $150.00/MSF`,
-  );
-  await expect(breaks).toContainText(
     `Order the extra ${int(extra)} ${extra === 1 ? "sheet" : "sheets"} and save`,
   );
   // A far-off tier is in the ladder, not the advice.
@@ -170,24 +171,13 @@ test("shows every supplier's tiers and the break worth ordering, and Use picks a
 
   const cheapLadder = supplier(page, cheap.name);
   await expect(cheapLadder).toContainText("Cheapest");
-  await expect(cheapLadder.getByRole("row").filter({ hasText: "Below break" })).toContainText(
-    "$200.00",
-  );
-  await expect(cheapLadder.getByRole("row").filter({ hasText: "Below break" })).toContainText(
-    "1,000",
-  );
-  await expect(cheapLadder.getByRole("row").filter({ hasText: "From break" })).toContainText(
-    "$150.00",
-  );
-  await expect(cheapLadder.getByRole("row").filter({ hasText: "Truckload" })).toContainText(
-    "$140.00",
-  );
+  await says(rowWith(cheapLadder, "Below break"), "$200.00", "1,000");
+  await says(rowWith(cheapLadder, "From break"), "$150.00");
+  await says(rowWith(cheapLadder, "Truckload"), "$140.00");
 
   const usdLadder = supplier(page, usd.name);
   await expect(usdLadder).toContainText("USD");
-  await expect(usdLadder.getByRole("row").filter({ hasText: "Any quantity" })).toContainText(
-    "US$250.00",
-  );
+  await says(rowWith(usdLadder, "Any quantity"), "US$250.00");
 
   const cannot = panel(page).getByRole("region", {
     name: "Suppliers that can't make it",
@@ -197,7 +187,7 @@ test("shows every supplier's tiers and the break worth ordering, and Use picks a
 
   // Use the dearer supplier: the board's supplier changes, and the cheap book's break is now
   // advice to switch back.
-  await usdLadder.getByRole("button", { name: `Use ${usd.name}` }).click();
+  await press(usdLadder, `Use ${usd.name}`);
   await expect(page.getByText("Unsaved changes")).toBeVisible();
   await expect(usdLadder).toContainText("In use");
   await openQuoteTab(page, "Quote");
@@ -209,8 +199,8 @@ test("shows every supplier's tiers and the break worth ordering, and Use picks a
 
 test("a sent quote shows the prices without Use, and staff without costs see no panel", async ({
   page,
-  browser,
   rpc,
+  pageAs,
 }) => {
   const customer = await newCustomer(rpc);
   const quote = await newQuote(rpc, {
@@ -233,22 +223,20 @@ test("a sent quote shows the prices without Use, and staff without costs see no 
   await openQuoteTab(page, "Board and costing");
   const ladder = supplier(page, only.name);
   await expect(ladder).toContainText("In use");
-  await expect(ladder.getByRole("row").filter({ hasText: "Every order" })).toContainText("$180.00");
-  await expect(
+  await expect(rowWith(ladder, "Every order")).toContainText("$180.00");
+  await says(
     panel(page).getByRole("region", { name: "Price breaks", exact: true }),
-  ).toContainText("No price break within");
+    "No price break within",
+  );
   await expect(panel(page).getByRole("button", { name: /^Use / })).toHaveCount(0);
 
   // Supplier prices are costs: sales (selling prices, no costs) don't get the panel.
-  const sales = await pageAs(browser, ["sales"]);
-  try {
-    await openQuote(sales, quote);
-    await openQuoteTab(sales, "Board and costing");
-    await expect(sales.getByRole("heading", { name: "Cost breakdown" })).toBeVisible();
-    await expect(panel(sales)).toHaveCount(0);
-  } finally {
-    await sales.context().close();
-  }
+  const sales = await pageAs(["sales"]);
+
+  await openQuote(sales, quote);
+  await openQuoteTab(sales, "Board and costing");
+  await expect(sales.getByRole("heading", { name: "Cost breakdown" })).toBeVisible();
+  await expect(panel(sales)).toHaveCount(0);
 });
 
 test("a laminated quote has a panel for each piece, and Use changes that piece's supplier only", async ({
@@ -271,10 +259,8 @@ test("a laminated quote has a panel for each piece, and Use changes that piece's
   await openQuoteTab(page, "Board and costing");
   const of = (name: string) => page.getByRole("region", { name, exact: true });
   const [outer, inner] = [of("Board prices: Outer piece"), of("Board prices: Inner piece")];
-  await expect(outer.getByRole("region", { name: only.name, exact: true })).toContainText(
-    "$180.00",
-  );
-  await inner.getByRole("button", { name: `Use ${only.name}` }).click();
+  await says(outer.getByRole("region", { name: only.name, exact: true }), "$180.00");
+  await press(inner, `Use ${only.name}`);
   await expect(inner.getByRole("region", { name: only.name, exact: true })).toContainText("In use");
   await expect(outer.getByRole("button", { name: `Use ${only.name}` })).toBeVisible();
 });
@@ -312,15 +298,14 @@ test("the supplier's insert charge is added when ticked, and stays on the saved 
   const tick = panel(page).getByRole("checkbox", { name: "Add the supplier's insert charge" });
   await expect(tick).not.toBeChecked();
   await expect(panel(page)).toContainText(`${only.name}: 5%, at least $500.00`);
-  const row = page.getByRole("row").filter({ hasText: "Supplier's insert charge" });
+  const row = rowWith(page, "Supplier's insert charge");
   await expect(row).toHaveCount(0);
 
   await tick.click();
   await expect(tick).toBeChecked();
   await expect(row).toContainText("$0.50");
 
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await saveQuote(page);
   await page.reload();
   await expect(tick).toBeChecked();
   await expect(row).toContainText("$0.50");
@@ -358,25 +343,23 @@ test("lists every supplier's upgrade options, and Add puts one on the quote", as
   const upgrades = panel(page).getByRole("region", { name: "Upgrades by supplier", exact: true });
   await expect(upgrades.getByRole("columnheader", { name: a.name })).toBeVisible();
   await expect(upgrades.getByRole("columnheader", { name: b.name })).toBeVisible();
-  const row = (text: string) => upgrades.getByRole("row").filter({ hasText: text });
-  await expect(row("Plain board")).toContainText("$200.00");
-  await expect(row("Plain board")).toContainText("US$250.00");
+  const row = (text: string) => rowWith(upgrades, text);
+  await says(row("Plain board"), "$200.00", "US$250.00");
   // White top at both: +$10.00 at the CAD book, US$8.00 (and its CAD figure) at the USD one.
-  await expect(row("White top")).toContainText("+$10.00");
-  await expect(row("White top")).toContainText("US$8.00");
+  await says(row("White top"), "+$10.00", "US$8.00");
   // WRA only at the first.
   const wra = row("Water-resistant adhesive (WRA)");
-  await expect(wra).toContainText("+$4.00");
-  await expect(wra).toContainText("not listed");
+  await says(wra, "+$4.00", "not listed");
 
   // Add WRA: it goes on the quote's board, and only the first supplier can still make it.
-  await wra.getByRole("button", { name: "Add Water-resistant adhesive (WRA)" }).click();
+  await press(wra, "Add Water-resistant adhesive (WRA)");
   await expect(page.getByText("Unsaved changes")).toBeVisible();
   await expect(wra).toContainText("On this quote");
   await expect(wra.getByRole("button", { name: /^Add / })).toHaveCount(0);
-  await expect(
+  await says(
     panel(page).getByRole("region", { name: "Suppliers that can't make it", exact: true }),
-  ).toContainText(b.name);
+    b.name,
+  );
   // The prices are still over the plain board, so the table keeps both suppliers.
   await expect(row("White top")).toContainText("US$8.00");
 });
@@ -431,11 +414,8 @@ test("the board picker's upgrade list starts with the common upgrades, in bold",
   // 35# white top makes the liner white, as a chip with its price.
   await list.getByRole("option", { name: "35# white top — +$10.00/MSF" }).click();
   const chosen = page.getByRole("list", { name: "Chosen upgrades" });
-  await expect(chosen).toContainText("35# white top");
-  await expect(chosen).toContainText("+$10.00/MSF");
-  await expect(
-    page.getByRole("group", { name: "Outside liner" }).getByRole("button", { name: "White" }),
-  ).toHaveAttribute("aria-pressed", "true");
+  await says(chosen, "35# white top", "+$10.00/MSF");
+  await isPressed(page.getByRole("group", { name: "Outside liner" }), "White");
 
   // By keyboard: open the list and take the first common upgrade.
   await upgrades.focus();
@@ -524,22 +504,14 @@ test("an upgrade priced per liner goes on one liner or both, and a white top lea
   await expect(liners.locator("option:checked")).toHaveText("One liner");
 
   await liners.selectOption({ label: "Both liners" });
-  await expect(line).toContainText("6.00 ZZ kraft 35K → 42K, both liners (2 × 3.00)");
-  await expect(line).toContainText("$206.00/MSF");
-  await expect(line).toContainText("42K-23M-42K");
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await says(line, "6.00 ZZ kraft 35K → 42K, both liners (2 × 3.00)", "$206.00/MSF", "42K-23M-42K");
+  await saveQuote(page);
   await page.reload();
   await expect(liners.locator("option:checked")).toHaveText("Both liners");
 
   // A white outside liner leaves one kraft liner: the upgrade comes down to it, and says so.
-  await page
-    .getByRole("group", { name: "Outside liner" })
-    .getByRole("button", { name: "White" })
-    .click();
-  await expect(page.getByTestId("liner-upgrades-lowered")).toContainText(
-    "is now on the inside liner only",
-  );
+  await press(page.getByRole("group", { name: "Outside liner" }), "White");
+  await says(page.getByTestId("liner-upgrades-lowered"), "is now on the inside liner only");
   await expect(page.getByRole("list", { name: "Chosen upgrades" })).toContainText("Inside liner");
   await expect(liners).toHaveCount(0);
   await expect(line).toContainText("$213.00/MSF");

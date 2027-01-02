@@ -1,7 +1,7 @@
-import { pageAs } from "./auth.ts";
 import { canSeedSql, sql } from "./db.ts";
 import { expect, test } from "./fixtures.ts";
 import { customerNamed } from "./records.ts";
+import { says } from "./screen.ts";
 
 /**
  * The item's quoted price history: rows the quote-letter importer writes straight into
@@ -10,8 +10,8 @@ import { customerNamed } from "./records.ts";
  */
 test("the item shows its quoted price history and the increases since", async ({
   page,
-  browser,
   rpc,
+  pageAs,
 }) => {
   test.skip(!canSeedSql, "seeds with SQL: local stack only");
   const code = await customerNamed(rpc, "ZZ Price History");
@@ -49,14 +49,15 @@ test("the item shows its quoted price history and the increases since", async ({
   // Newest first; a USD price shows its Canadian figure too.
   const rows = history.getByRole("row");
   await expect(rows).toHaveCount(4);
-  await expect(rows.nth(1)).toContainText(/\$9\.500 USD \(\$[\d.]+ CAD\) ea/);
-  await expect(rows.nth(1)).toContainText("+12%");
-  await expect(rows.nth(3)).toContainText("$13.115 ea");
-  await expect(rows.nth(3)).toContainText("ZZ quote letter.xlsx");
+  await says(rows.nth(1), /\$9\.500 USD \(\$[\d.]+ CAD\) ea/, "+12%");
+  await says(rows.nth(3), "$13.115 ea", "ZZ quote letter.xlsx");
   const note = history.getByRole("note", { name: "Last priced" });
-  await expect(note).toContainText("1 increase since (+5%)");
-  await expect(note).toContainText("$15.423 ea at 50");
-  await expect(note).toContainText(/\$9\.975 USD \(\$[\d.]+ CAD\) ea at 100/);
+  await says(
+    note,
+    "1 increase since (+5%)",
+    "$15.423 ea at 50",
+    /\$9\.975 USD \(\$[\d.]+ CAD\) ea at 100/,
+  );
 
   // An item never quoted has no section.
   await page.goto(`/specs/${bare.specNo}`);
@@ -64,17 +65,14 @@ test("the item shows its quoted price history and the increases since", async ({
   await expect(page.getByRole("heading", { name: "Price history" })).toHaveCount(0);
 
   // Staff who don't see prices get the dates and quantities only.
-  const shopfloor = await pageAs(browser, ["shopfloor"]);
-  try {
-    await shopfloor.goto(`/specs/${spec.specNo}`);
-    const theirs = shopfloor.locator("section", {
-      has: shopfloor.getByRole("heading", { name: "Price history" }),
-    });
-    await expect(theirs.getByRole("table", { name: "Price history" })).toBeVisible();
-    await expect(theirs.getByRole("columnheader", { name: "Price" })).toHaveCount(0);
-    await expect(theirs.getByText("$14.689")).toHaveCount(0);
-    await expect(theirs.getByRole("note", { name: "Last priced" })).not.toContainText("increase");
-  } finally {
-    await shopfloor.context().close();
-  }
+  const shopfloor = await pageAs(["shopfloor"]);
+
+  await shopfloor.goto(`/specs/${spec.specNo}`);
+  const theirs = shopfloor.locator("section", {
+    has: shopfloor.getByRole("heading", { name: "Price history" }),
+  });
+  await expect(theirs.getByRole("table", { name: "Price history" })).toBeVisible();
+  await expect(theirs.getByRole("columnheader", { name: "Price" })).toHaveCount(0);
+  await expect(theirs.getByText("$14.689")).toHaveCount(0);
+  await expect(theirs.getByRole("note", { name: "Last priced" })).not.toContainText("increase");
 });

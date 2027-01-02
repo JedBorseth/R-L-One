@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { between, downloadPdf as customerCopy } from "./pdf-text.ts";
-import { newCustomer, newQuote, openMore, openQuote, sendTick } from "./quotes-helpers.ts";
+import { newCustomer, newQuote, openMore, openQuote, sendTick, typeIn } from "./quotes-helpers.ts";
+import { choose, contains, press, says } from "./screen.ts";
 
 /** A price row of the copy's table: the quantity, then its price. */
 const priceRow = (quantity: number) => new RegExp(`(^| )${quantity.toLocaleString("en-CA")} \\$`);
@@ -48,43 +49,38 @@ test("the customer's copy carries bill to, ship to, refs, and the chosen breaks 
   await expect(page.getByRole("combobox", { name: "Ship to" })).toContainText("9 ZZ Dock Lane");
   const panel = await openMore(page, "Customer's copy");
   await panel.getByRole("textbox", { name: "Our ref (item #)" }).fill("ZZ200200.001");
-  await panel.getByRole("combobox", { name: "Join" }).click();
-  await page.getByRole("option", { name: "Stitched", exact: true }).click();
+  await choose(panel, "Join", "Stitched", { exact: true });
   await panel.getByRole("textbox", { name: "Printed" }).fill("2 colours");
-  await panel.getByRole("combobox", { name: "Price per" }).click();
-  await page.getByRole("option", { name: "per M (1,000)" }).click();
+  await choose(panel, "Price per", "per M (1,000)");
   await panel.getByRole("textbox", { name: "Attention" }).fill("ZZ Pat Buyer");
   // Customers send a PO: no approval line, so nothing to name on it (quote-pallet-charge.spec.ts).
   await expect(panel.getByRole("textbox", { name: "Approved by" })).toHaveCount(0);
   await sendTick(page, hidden!.quantity.toLocaleString("en-CA")).uncheck();
-  await panel
-    .getByRole("textbox", { name: "Note to the customer (top of the copy)" })
-    .fill("ZZ thanks for the chance to quote");
-  await panel.getByRole("textbox", { name: "Special instructions" }).fill("ZZ bundles of 25");
-  await page.getByRole("button", { name: "Save" }).click();
+  await typeIn(panel, {
+    "Note to the customer (top of the copy)": "ZZ thanks for the chance to quote",
+    "Special instructions": "ZZ bundles of 25",
+  });
+  await press(page, "Save");
   await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
 
-  await page.getByRole("button", { name: "Print" }).click();
+  await press(page, "Print");
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}/print$`));
   const { text } = await customerCopy(page);
   const billTo = between(text, "BILL TO", "SHIP TO");
-  expect(billTo).toContain("Attn: ZZ Pat Buyer");
-  expect(billTo).toContain(customer.name);
-  expect(billTo).toContain("1 ZZ Billing Road");
+  contains(billTo, "Attn: ZZ Pat Buyer", customer.name, "1 ZZ Billing Road");
   const shipTo = between(text, "SHIP TO", "Date");
-  expect(shipTo).toContain("ZZ Warehouse");
-  expect(shipTo).toContain("9 ZZ Dock Lane");
-  expect(text).toContain(`Quote # ${quote.reference}`);
-  expect(text).toContain(`Account number ${customer.code}`);
-  expect(text).toContain("Phone 555-0100");
+  contains(shipTo, "ZZ Warehouse", "9 ZZ Dock Lane");
+  contains(text, `Quote # ${quote.reference}`, `Account number ${customer.code}`, "Phone 555-0100");
   // No contact is picked, so the account's address, their accounts payable's, isn't printed.
   expect(text).not.toContain("zz.accounts@example.com");
-  expect(text).toContain("ZZ thanks for the chance to quote");
-
-  expect(text).toContain("ZZ200200.001");
-  expect(text).toContain("ZZ-PART-9");
-  expect(text).toContain("Stitched");
-  expect(text).toContain("2 colours");
+  contains(
+    text,
+    "ZZ thanks for the chance to quote",
+    "ZZ200200.001",
+    "ZZ-PART-9",
+    "Stitched",
+    "2 colours",
+  );
   // The hidden break is left off; the rest print per thousand.
   expect(text).not.toMatch(priceRow(hidden!.quantity));
   for (const b of shown) {
@@ -110,17 +106,15 @@ test("downloading a draft asks if it went to the customer, and marks it sent", a
     name: `Did quote ${quote.reference} go to the customer?`,
   });
   // Handed over: a name will do, no email address.
-  await ask.getByRole("combobox", { name: "How" }).click();
-  await page.getByRole("option", { name: "In person" }).click();
+  await choose(ask, "How", "In person");
   await ask.getByRole("textbox", { name: /^Sent to/ }).fill("ZZ Pat Buyer");
-  await ask.getByRole("button", { name: "Mark sent" }).click();
+  await press(ask, "Mark sent");
   await expect(ask).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Mark sent" })).toHaveCount(0);
 
   await page.goto(`/quotes/${quote.quoteNo}?tab=history`);
   const log = page.getByRole("list", { name: "Sent log" });
-  await expect(log).toContainText("ZZ Pat Buyer");
-  await expect(log).toContainText("In person");
+  await says(log, "ZZ Pat Buyer", "In person");
 });
 
 test("the copy's Printed column agrees with the description, and the size prints once", async ({

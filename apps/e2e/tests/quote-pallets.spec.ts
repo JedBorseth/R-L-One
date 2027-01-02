@@ -7,6 +7,7 @@ import {
   openQuote,
   openQuoteTab,
 } from "./quotes-helpers.ts";
+import { press, says } from "./screen.ts";
 
 // The test pins the boxes rate table's pallet and C-flute rows so it knows the numbers: it
 // holds the shared quoting settings lock (like quoting-rates.spec.ts) and puts the table back.
@@ -98,8 +99,7 @@ test("works out the boxes per pallet and per truck, in whole bundles, and a type
   await expect(sums).toHaveText(
     "Worked out: 4 per layer (2 × 2 turned) × 153 layers = 612 per pallet",
   );
-  await expect(card).toContainText("Ships knocked down 22 × 21 in");
-  await expect(card).toContainText("1 in over each side");
+  await says(card, "Ships knocked down 22 × 21 in", "1 in over each side");
   await expect(
     card.getByRole("img", {
       name: "Top view of one layer: 4 boxes (2 × 2 turned) on a 40 × 48 pallet",
@@ -120,15 +120,18 @@ test("works out the boxes per pallet and per truck, in whole bundles, and a type
 
   // A typed quantity wins: 300 a pallet is 9,000 a truck.
   await perPallet.fill("300");
-  await expect(card).toContainText("300 per pallet (typed)");
-  await expect(card).toContainText("Worked out: 4 per layer (2 × 2 turned) × 153 layers = 612");
+  await says(
+    card,
+    "300 per pallet (typed)",
+    "Worked out: 4 per layer (2 × 2 turned) × 153 layers = 612",
+  );
   await expect(perColumn).toHaveText([
     "1,000 boxes: 4 pallets, 0.11 truck",
     "5,000 boxes: 17 pallets, 0.56 truck",
   ]);
 
   // And back to the worked-out quantity.
-  await page.getByRole("button", { name: "Use the worked-out 612" }).click();
+  await press(page, "Use the worked-out 612");
   await expect(perPallet).toHaveValue("");
   await expect(card).toContainText("= 612 per pallet");
   await expect(card).not.toContainText("(typed)");
@@ -139,10 +142,11 @@ test("works out the boxes per pallet and per truck, in whole bundles, and a type
   const bundlesOf = page.getByRole("group", { name: "Bundles of" });
   await expect(bundle).toHaveValue("");
   await expect(bundle).toHaveAttribute("placeholder", "none");
-  await bundlesOf.getByRole("button", { name: "25", exact: true }).click();
+  await press(bundlesOf, "25", { exact: true });
   await expect(bundle).toHaveValue("25");
   await expect(conclusion.locator("..")).toHaveText("600 per pallet (24 bundles of 25)");
-  await expect(card).toContainText(
+  await says(
+    card,
     "4 per layer (2 × 2 turned) × 153 layers = 612, rounded down to 600 per pallet (24 bundles of 25)",
   );
   await expect(perPallet).toHaveAttribute("placeholder", "auto 600");
@@ -163,10 +167,10 @@ test("works out the boxes per pallet and per truck, in whole bundles, and a type
   await perPallet.fill("595");
   await expect(card).toContainText("595 per pallet (typed, 17 bundles of 35)");
   await expect(page.getByText(/not a whole number of bundles/)).toHaveCount(0);
-  await page.getByRole("button", { name: "Use the worked-out 595" }).click();
+  await press(page, "Use the worked-out 595");
 
   // No bundles: back to 612.
-  await bundlesOf.getByRole("button", { name: "None", exact: true }).click();
+  await press(bundlesOf, "None", { exact: true });
   await expect(bundle).toHaveValue("0");
   await expect(card).toContainText("= 612 per pallet");
   await expect(card).not.toContainText("bundles of");

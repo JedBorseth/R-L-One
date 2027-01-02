@@ -10,6 +10,7 @@ import {
   orderItem,
   priceAndApprove,
 } from "./records.ts";
+import { fillIn, openDialog, openPage, press, rowWith, says, shows } from "./screen.ts";
 
 /**
  * The tooling register (OrderlineBOX Forme List and Stereo List): adding, editing and retiring
@@ -32,8 +33,7 @@ test.afterEach(async ({ rpc }) => {
 });
 
 async function openRegister(page: Page, path: string, heading: string) {
-  await page.goto(path);
-  await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
+  await openPage(page, path, heading);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 }
 
@@ -42,48 +42,40 @@ test("adds a die, edits its location and condition, and retires it", async ({ pa
   added.push(number);
   await openRegister(page, "/tooling/dies", "Dies");
 
-  await page.getByRole("button", { name: "New die" }).click();
-  const create = page.getByRole("dialog", { name: "New die" });
+  const create = await openDialog(page, "New die", "New die");
   await create.getByLabel("Die number").fill(number);
   await create.getByLabel("Die type").click();
   await page.getByRole("option", { name: "Flatbed" }).click();
-  await create.getByLabel("Description").fill("ZZ e2e RSC die");
-  await create.getByLabel("Finished size width (in)").fill("60 1/2");
-  await create.getByLabel("Finished size length (in)").fill("40");
-  await create.getByLabel("Number up").fill("2");
-  await create.getByLabel("Location").fill("ZZ Shelf 3 B");
+  await fillIn(create, {
+    Description: "ZZ e2e RSC die",
+    "Finished size width (in)": "60 1/2",
+    "Finished size length (in)": "40",
+    "Number up": "2",
+    Location: "ZZ Shelf 3 B",
+  });
   await closeWith(create, "Add die");
 
   await page.getByLabel("Search").fill(number);
-  const row = page.getByRole("row").filter({ hasText: number });
-  await expect(row).toContainText("ZZ e2e RSC die");
-  await expect(row).toContainText("Flatbed");
-  await expect(row).toContainText("60.5″ × 40″");
-  await expect(row).toContainText("ZZ Shelf 3 B");
-  await expect(row).toContainText("Good");
+  const row = rowWith(page, number);
+  await says(row, "ZZ e2e RSC die", "Flatbed", "60.5″ × 40″", "ZZ Shelf 3 B", "Good");
 
-  await row.getByRole("button", { name: "Edit" }).click();
-  const edit = page.getByRole("dialog", { name: `Edit ${number}` });
+  const edit = await openDialog(row, "Edit", `Edit ${number}`);
   await expect(edit.getByLabel("Die number")).toHaveValue(number);
   await edit.getByLabel("Location").fill("ZZ Shelf 9 A");
   await edit.getByLabel("Condition", { exact: true }).click();
   await page.getByRole("option", { name: "Worn" }).click();
   await edit.getByLabel("Condition note").fill("ZZ nicks on the rule");
   await closeWith(edit, "Save");
-  await expect(row).toContainText("ZZ Shelf 9 A");
-  await expect(row).toContainText("Worn");
-  await expect(row).toContainText("ZZ nicks on the rule");
+  await says(row, "ZZ Shelf 9 A", "Worn", "ZZ nicks on the rule");
 
-  await row.getByRole("button", { name: "Retire" }).click();
-  const retire = page.getByRole("dialog", { name: `Retire ${number}` });
+  const retire = await openDialog(row, "Retire", `Retire ${number}`);
   await retire.getByLabel("Reason").fill("ZZ rule broken, scrapped");
   await closeWith(retire, "Retire die");
   await expect(row).toHaveCount(0);
   await expect(page.getByText("No dies match.")).toBeVisible();
 
   await page.getByLabel("Include retired").click();
-  await expect(row).toContainText("Retired");
-  await expect(row).toContainText("ZZ rule broken, scrapped");
+  await says(row, "Retired", "ZZ rule broken, scrapped");
   await expect(row.getByRole("button", { name: "Retire" })).toHaveCount(0);
 });
 
@@ -92,25 +84,22 @@ test("adds a printing plate with its colours and refuses a number in use", async
   added.push(number);
   await openRegister(page, "/tooling/plates", "Printing plates");
 
-  await page.getByRole("button", { name: "New printing plate" }).click();
-  const create = page.getByRole("dialog", { name: "New printing plate" });
-  await create.getByLabel("Plate number").fill(number);
-  await create.getByLabel("Colours").fill("Black, ZZ Red");
-  await create.getByLabel("Location").fill("ZZ Plate rack 2");
+  const create = await openDialog(page, "New printing plate", "New printing plate");
+  await fillIn(create, {
+    "Plate number": number,
+    Colours: "Black, ZZ Red",
+    Location: "ZZ Plate rack 2",
+  });
   await closeWith(create, "Add printing plate");
 
   await page.getByLabel("Search").fill(number);
-  const row = page.getByRole("row").filter({ hasText: number });
-  await expect(row).toContainText("Black, ZZ Red");
-  await expect(row).toContainText("ZZ Plate rack 2");
+  const row = rowWith(page, number);
+  await says(row, "Black, ZZ Red", "ZZ Plate rack 2");
 
-  await page.getByRole("button", { name: "New printing plate" }).click();
-  const again = page.getByRole("dialog", { name: "New printing plate" });
+  const again = await openDialog(page, "New printing plate", "New printing plate");
   await again.getByLabel("Plate number").fill(number.toLowerCase());
-  await again.getByRole("button", { name: "Add printing plate" }).click();
-  await expect(again.getByRole("alert")).toContainText(
-    `Printing plate ${number.toLowerCase()} already exists`,
-  );
+  await press(again, "Add printing plate");
+  await says(again.getByRole("alert"), `Printing plate ${number.toLowerCase()} already exists`);
 });
 
 test("a click anywhere on a plate's row, or Enter on it, opens it for editing", async ({
@@ -124,7 +113,7 @@ test("a click anywhere on a plate's row, or Enter on it, opens it for editing", 
   await page.getByLabel("Search").fill(number);
   // The search lands a moment after the typing, and the list it loads takes the focus away.
   await expect(page).toHaveURL(new RegExp(`q=${number}`));
-  const row = page.getByRole("row").filter({ hasText: number });
+  const row = rowWith(page, number);
   const edit = page.getByRole("dialog", { name: `Edit ${number}` });
 
   // Not only the Edit button at the far end: the location cell, mid-row.
@@ -141,7 +130,7 @@ test("a click anywhere on a plate's row, or Enter on it, opens it for editing", 
   await expect(edit).toBeHidden();
 
   // A button in the row still does only its own thing.
-  await row.getByRole("button", { name: "Retire" }).click();
+  await press(row, "Retire");
   await expect(page.getByRole("dialog", { name: `Retire ${number}` })).toBeVisible();
   await expect(edit).toHaveCount(0);
 });
@@ -163,7 +152,7 @@ test("shows the items using a die with their customer, and when a job last ran w
 
   await openRegister(page, "/tooling/dies", "Dies");
   await page.getByLabel("Search").fill(number);
-  const row = page.getByRole("row").filter({ hasText: number });
+  const row = rowWith(page, number);
   await expect(row.getByRole("link", { name: String(spec.specNo) })).toBeVisible();
   await expect(row).toContainText(`ZZ Tooling ${code}`);
   // Once the search has landed: the headings and the die.
@@ -224,7 +213,7 @@ test("finds a die by size, and leaves a new one off the not-used list", async ({
   await rpc.createTooling({ kind: "die", number, width16ths: 60.5 * 16, length16ths: 40 * 16 });
   await openRegister(page, "/tooling/dies", "Dies");
   await page.getByLabel("Search").fill(number);
-  const row = page.getByRole("row").filter({ hasText: number });
+  const row = rowWith(page, number);
   await expect(row).toBeVisible();
 
   const size = page.getByLabel("Size (in)");
@@ -240,10 +229,9 @@ test("finds a die by size, and leaves a new one off the not-used list", async ({
 
   // Added today, so not on the disposal list: what no job has run with for as long as we keep them.
   const { keepMonths } = await rpc.getToolingSettings();
-  await page.getByRole("button", { name: "Disposal list" }).click();
+  await press(page, "Disposal list");
   await expect(page).toHaveURL(new RegExp(`unused=${keepMonths}\\b`));
-  await expect(page.getByText(/^No job has run with these in /)).toBeVisible();
-  await expect(page.getByText("No dies match.")).toBeVisible();
+  await shows(page, /^No job has run with these in /, "No dies match.");
 });
 
 test("shows how long dies and plates are kept on Setup, and refuses a time out of range", async ({

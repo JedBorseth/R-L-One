@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
+import { chooseCustomer } from "./pickers.ts";
 import { stubPrint } from "./print-helpers.ts";
 import {
   acquireQuotingSettingsLock,
@@ -9,8 +10,10 @@ import {
   priceRow,
   sendButton,
   testCode,
+  typeIn,
 } from "./quotes-helpers.ts";
 import { addCode, closeWith, newTaxCode } from "./records.ts";
+import { contains, fillIn, openDialog, openPage, press, rowWith, says } from "./screen.ts";
 
 /** The once-only setup: machines, board on file, a tax code and an operator. */
 async function companySetup(rpc: Rpc) {
@@ -133,33 +136,33 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
   await test.step("new customer", async () => {
     await page.goto("/customers");
     await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
-    await page.getByRole("button", { name: "New customer" }).click();
-    const dialog = page.getByRole("dialog", { name: "New customer" });
-    await dialog.getByLabel("Code", { exact: true }).fill(code);
-    await dialog.getByLabel("Name", { exact: true }).fill(customerName);
+    const dialog = await openDialog(page, "New customer", "New customer");
+    await fillIn(dialog, { Code: code, Name: customerName }, { exact: true });
     await choose(page, dialog, "Tax code", setup.tax.label);
-    await dialog.getByRole("button", { name: "Add customer" }).click();
+    await press(dialog, "Add customer");
     await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
     await page.getByRole("tab", { name: "Details" }).click();
     await expect(page.getByRole("tabpanel", { name: "Details" })).toContainText(setup.tax.code);
 
     // The billing address the invoice is sent to.
-    await page.getByRole("button", { name: "Edit" }).click();
-    const sheet = page.getByRole("dialog", { name: new RegExp(`Edit ${customerName}`) });
-    await sheet.getByLabel("Street address", { exact: true }).fill("1 ZZ Billing Way");
-    await sheet.getByLabel("City", { exact: true }).fill("Zedton");
-    await sheet.getByLabel("Province / state", { exact: true }).fill("BC");
-    await sheet.getByLabel("Postcode", { exact: true }).fill("V0Z 0Z0");
+    const sheet = await openDialog(page, "Edit", new RegExp(`Edit ${customerName}`));
+    await fillIn(
+      sheet,
+      {
+        "Street address": "1 ZZ Billing Way",
+        City: "Zedton",
+        "Province / state": "BC",
+        Postcode: "V0Z 0Z0",
+      },
+      { exact: true },
+    );
     await closeWith(sheet, "Save");
 
     await page.getByRole("tab", { name: /Delivery addresses/ }).click();
     const panel = page.getByRole("tabpanel");
-    await panel.getByRole("button", { name: "Add address" }).click();
-    const address = page.getByRole("dialog", { name: "New delivery address" });
-    await address.getByLabel("Name", { exact: true }).fill("ZZ Chain Dock");
-    await address.getByLabel("Address", { exact: true }).fill("2 ZZ Dock Road");
-    await address.getByLabel("City").fill("Zedton");
-    await address.getByLabel("Province").fill("BC");
+    const address = await openDialog(panel, "Add address", "New delivery address");
+    await fillIn(address, { Name: "ZZ Chain Dock", Address: "2 ZZ Dock Road" }, { exact: true });
+    await fillIn(address, { City: "Zedton", Province: "BC" });
     await address.getByLabel("Default address").check();
     await closeWith(address, "Add address");
     await expect(panel.getByRole("region", { name: "Address 1" })).toContainText("ZZ Chain Dock");
@@ -169,26 +172,23 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
   let reference = "";
   await test.step("quote", async () => {
     await page.goto("/quotes/new");
-    await page.getByRole("combobox", { name: "Customer" }).click();
-    await page.getByPlaceholder("Search customer name or code…").fill(code);
-    await page.getByRole("option", { name: new RegExp(code) }).click();
-    await page.getByRole("button", { name: /^Slotted boxes/ }).click();
+    await chooseCustomer(page, code);
+    await press(page, /^Slotted boxes/);
     await expect(page).toHaveURL(/\/quotes\/\d+$/);
     const heading = page.getByRole("heading", { level: 1, name: /^Quote [A-Z]{2,5}\d{4,}$/ });
     await expect(heading).toBeVisible();
     reference = ((await heading.textContent()) ?? "").replace(/^Quote/, "").trim();
 
-    await page.getByRole("textbox", { name: "Title: what is it?" }).fill("ZZ chain carton");
-    await page.getByRole("textbox", { name: "Length" }).fill("16");
-    await page.getByRole("textbox", { name: "Width" }).fill("12");
-    await page.getByRole("textbox", { name: "Depth" }).fill("10");
+    await typeIn(page, {
+      "Title: what is it?": "ZZ chain carton",
+      Length: "16",
+      Width: "12",
+      Depth: "10",
+    });
     await page
       .getByRole("combobox", { name: "Supplier" })
       .selectOption({ label: setup.book.option });
-    await page
-      .getByRole("group", { name: "Flute" })
-      .getByRole("button", { name: "C", exact: true })
-      .click();
+    await press(page.getByRole("group", { name: "Flute" }), "C", { exact: true });
     await page.getByLabel("Grade", { exact: true }).selectOption({ value: setup.grade });
     await expect(page.getByRole("status").filter({ hasText: "$150.00/MSF" })).toBeVisible();
     // The 1,000 column at a price the rep settles on.
@@ -199,14 +199,14 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     const pallet = page.getByRole("combobox", { name: "Price per pallet" });
     await expect(pallet.locator("option:checked")).toContainText("40 × 48");
     await pallet.selectOption({ label: "No pallet charge" });
-    await page.getByRole("button", { name: "Save" }).click();
+    await press(page, "Save");
     await expect(page.getByText(`Quote ${reference} saved`)).toBeVisible();
 
     // An approver's own quote needs no approval (quotes-workflow.spec.ts covers one that does).
     await sendButton(page).click();
     const send = page.getByRole("dialog", { name: `Send quote ${reference}` });
     await send.getByRole("textbox", { name: "Sent to" }).fill("zz.buyer@example.com");
-    await send.getByRole("button", { name: "Mark sent" }).click();
+    await press(send, "Mark sent");
     await expect(page.getByText(`Quote ${reference} sent`)).toBeVisible();
   });
 
@@ -221,23 +221,22 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     try {
       restore = await routeRates(rpc, setup.printer, setup.gluer);
       await page.reload();
-      await page.getByRole("button", { name: "Convert to order" }).click();
-      const dialog = page.getByRole("dialog", { name: `Convert quote ${reference} to an order` });
-      await dialog.getByRole("button", { name: "Change", exact: true }).click();
-      await expect(dialog.getByRole("combobox", { name: "Board" })).toContainText(
-        `${setup.grade} C`,
+      const dialog = await openDialog(
+        page,
+        "Convert to order",
+        `Convert quote ${reference} to an order`,
       );
+      await press(dialog, "Change", { exact: true });
+      await says(dialog.getByRole("combobox", { name: "Board" }), `${setup.grade} C`);
       await expect(dialog.getByRole("alert")).toHaveCount(0);
-      await expect(dialog.getByRole("combobox", { name: "Delivery address" })).toContainText(
-        "ZZ Chain Dock",
-      );
+      await says(dialog.getByRole("combobox", { name: "Delivery address" }), "ZZ Chain Dock");
       await expect(
         dialog.getByRole("checkbox", { name: "Also raise a sales order" }),
       ).toBeChecked();
       await dialog.getByRole("textbox", { name: "Pallet quantity" }).fill("250");
-      await dialog.getByRole("button", { name: /^1,000 @/ }).click();
+      await press(dialog, /^1,000 @/);
       await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill(po);
-      await dialog.getByRole("button", { name: "Create order" }).click();
+      await press(dialog, "Create order");
       await expect(dialog).toHaveCount(0);
     } finally {
       await restore?.();
@@ -249,12 +248,13 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     const match = /item ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
     specNo = match?.[1] ?? "";
     orderNo = Number(match?.[2]);
-    await expect(
+    await says(
       page
         .getByRole("heading", { level: 1, name: `Quote ${reference}` })
         .locator("..")
         .locator(".."),
-    ).toContainText("Won");
+      "Won",
+    );
 
     await banner.getByRole("link", { name: specNo }).click();
     await expect(page).toHaveURL(new RegExp(`/specs/${specNo}$`));
@@ -265,10 +265,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     // Raised with its order, the spec is live: nothing waits on approval.
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Live");
 
-    await page.goto(`/orders/${orderNo}`);
-    await expect(
-      page.getByRole("heading", { level: 1, name: new RegExp(String(orderNo)) }),
-    ).toBeVisible();
+    await openPage(page, `/orders/${orderNo}`, new RegExp(String(orderNo)));
     // It leads back to its quote (whose number its item also has), and the order line to its job.
     await expect(
       page.locator("dl").getByRole("link", { name: reference, exact: true }),
@@ -290,7 +287,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     await expect(card).toContainText(setup.grade);
     if (laptop) await page.setViewportSize(laptop);
     await card.getByRole("checkbox", { name: `Order board for job ${woNo}` }).check();
-    await page.getByRole("button", { name: "Raise board PO" }).click();
+    await press(page, "Raise board PO");
     const raised = page.getByRole("status").filter({ hasText: "Raised:" });
     await expect(raised).toBeVisible();
     await raised.getByRole("link", { name: /^PO \d+$/ }).click();
@@ -304,18 +301,15 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     // The PO is a PDF: Print prints the PDF's frame, not the page (pdf-frame.tsx).
     const { text: poText } = await downloadPdf(page);
     // A board PO prints with its load-tag suffix: "Please quote PO 70048-Z1000T on …".
-    expect(poText).toContain(`Please quote PO ${poNo}`);
-    expect(poText).toContain(setup.mill.name);
+    contains(poText, `Please quote PO ${poNo}`, setup.mill.name);
     await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
-    await page.getByRole("button", { name: "Mark as sent" }).click();
-    const sent = page.getByRole("dialog", { name: `Mark PO ${poNo} as sent` });
+    const sent = await openDialog(page, "Mark as sent", `Mark PO ${poNo} as sent`);
     await sent.getByLabel("To").fill("orders@zz.example");
     await closeWith(sent, "Mark as sent");
 
     await page.goto(`/purchasing/${poNo}`);
-    await page.getByRole("button", { name: "Receive goods" }).click({ timeout: 30_000 });
-    const receive = page.getByRole("dialog", { name: "Receive goods" });
-    await receive.getByRole("button", { name: "Receive all" }).click();
+    const receive = await openDialog(page, "Receive goods", "Receive goods", { timeout: 30_000 });
+    await press(receive, "Receive all");
     await receive.getByLabel("Supplier advice note").fill(`ZZ-ADV-${code}`);
     await closeWith(receive, "Book receipt");
     await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
@@ -337,7 +331,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     await page.getByRole("button", { name: "Issue material" }).first().click();
     const issue = page.getByRole("dialog", { name: "Issue material" });
     await expect(issue.getByText("Held for this job").first()).toBeVisible();
-    await issue.getByRole("button", { name: "Issue", exact: true }).click();
+    await press(issue, "Issue", { exact: true });
     await expect(issue).toBeHidden();
 
     // Each step of the route, printer then gluer, books the whole run.
@@ -354,18 +348,18 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
         await expect(toStock).toHaveValue("1000");
         await toStock.fill("0");
       }
-      await book.getByRole("button", { name: "Book", exact: true }).click();
+      await press(book, "Book", { exact: true });
       await expect(book).toBeHidden();
     }
     const stock = page.getByRole("dialog", { name: "Book to stock" });
 
     // Not booked yet: the job waits on the list of jobs to book to stock.
     await page.goto(`/production?list=to-stock&q=${code}`);
-    const row = page.getByRole("row").filter({ hasText: String(woNo) });
+    const row = rowWith(page, String(woNo));
     await expect(row.locator('td[data-col="toBook"]')).toHaveText("1,000");
     await row.click();
     const waiting = page.getByRole("status").filter({ hasText: "made and not booked to stock" });
-    await waiting.getByRole("button", { name: "Book to stock" }).click();
+    await press(waiting, "Book to stock");
     await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("1000");
     // Four pallets of 250, as one line of the pallet breakdown.
     await expect(stock.getByRole("spinbutton", { name: "No. pallets, line 1" })).toHaveValue("4");
@@ -387,8 +381,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     const box = page.getByRole("checkbox", { name: new RegExp(`Select line ${orderNo}`) });
     await expect(box).toBeVisible();
     await box.check();
-    await page.getByRole("button", { name: "Create shipment…" }).click();
-    const dialog = page.getByRole("dialog", { name: "Create BOL" });
+    const dialog = await openDialog(page, "Create shipment…", "Create BOL");
     await expect(dialog.getByRole("spinbutton", { name: /Quantity to ship/ })).toHaveValue("1000");
     await dialog.getByRole("textbox", { name: "Carrier", exact: true }).fill("ZZ Haulage");
     await closeWith(dialog, "Ship and invoice");
@@ -399,18 +392,15 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     await page.goto(`/despatches/${despatchNo}`);
     await page.getByRole("link", { name: "Print BOL" }).click();
     const note = (await downloadPdf(page)).text;
-    expect(note).toContain("ZZ Chain Dock");
-    expect(note).toContain(po);
-    expect(note).toContain("1,000");
+    contains(note, "ZZ Chain Dock", po, "1,000");
 
     await page.goto(`/orders/${orderNo}`);
-    await expect(
+    await says(
       page.getByRole("heading", { level: 1, name: new RegExp(String(orderNo)) }),
-    ).toContainText("Complete");
-    await page.goto(`/production/${woNo}`);
-    await expect(page.getByRole("heading", { level: 1, name: `Job ${woNo}` })).toContainText(
       "Complete",
     );
+    await page.goto(`/production/${woNo}`);
+    await says(page.getByRole("heading", { level: 1, name: `Job ${woNo}` }), "Complete");
   });
 
   // 7. Invoices: the despatch's invoice waits to be issued; its customer, PO, tax and totals.
@@ -418,27 +408,19 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, rp
     await page.goto("/invoices");
     await expect(page.getByRole("table")).toBeVisible();
     await page.getByLabel("Search").fill(code);
-    const row = page.getByRole("row").filter({ hasText: code });
+    const row = rowWith(page, code);
     await expect(row).toHaveCount(1);
-    await expect(row).toContainText("To issue");
-    await expect(row).toContainText("$2,625.00");
+    await says(row, "To issue", "$2,625.00");
     await row.click();
     const sheet = page.getByRole("dialog");
-    await expect(sheet).toContainText(customerName);
-    await expect(sheet).toContainText(po);
-    await expect(sheet).toContainText("1 ZZ Billing Way");
-    await expect(sheet).toContainText("Zedton BC");
-    await expect(sheet).toContainText(setup.tax.code);
+    await says(sheet, customerName, po, "1 ZZ Billing Way", "Zedton BC", setup.tax.code);
     // 1,000 at $2.50, plus 5% tax.
-    await expect(sheet).toContainText("$2,500.00");
-    await expect(sheet).toContainText("$125.00");
-    await expect(sheet).toContainText("$2,625.00");
+    await says(sheet, "$2,500.00", "$125.00", "$2,625.00");
     await page.keyboard.press("Escape");
 
     await row.getByRole("checkbox", { name: /^Select invoice \d+$/ }).check();
     const bar = page.getByRole("toolbar", { name: "Selected invoices" });
-    await bar.getByRole("button", { name: /Issue/ }).click();
-    const confirm = page.getByRole("dialog");
+    const confirm = await openDialog(bar, /Issue/);
     await closeWith(confirm, "Issue");
     await expect(row).toContainText("Issued");
   });

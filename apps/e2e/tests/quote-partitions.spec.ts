@@ -3,13 +3,18 @@ import { downloadPdf } from "./pdf-text.ts";
 import {
   acquireQuotingSettingsLock,
   boardOnFile,
+  holds,
+  isPressed,
   newCustomer,
   newQuote,
   openMore,
   openQuote,
   openQuoteTab,
   priceOf,
+  saveQuote,
+  typeIn,
 } from "./quotes-helpers.ts";
+import { choose, contains, openDialog, press, says } from "./screen.ts";
 
 /**
  * Partition quotes (Trello cards 54, 56 and 58): the Partition line, whole partitions on one
@@ -106,9 +111,11 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
 
   // Ticking Metric converts the sizes, and unticking brings the same inches back.
   const sizes = async (length: string, width: string, height: string) => {
-    await expect(page.getByRole("textbox", { name: "Box inside length" })).toHaveValue(length);
-    await expect(page.getByRole("textbox", { name: "Box inside width" })).toHaveValue(width);
-    await expect(page.getByRole("textbox", { name: "Partition height" })).toHaveValue(height);
+    await holds(page, {
+      "Box inside length": length,
+      "Box inside width": width,
+      "Partition height": height,
+    });
   };
   await page.getByRole("checkbox", { name: "Metric (mm)" }).check();
   await sizes("304.8", "254", "254");
@@ -117,11 +124,9 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
 
   // Card 54: four rows of 2 long + 3 short pieces, 40 × 54, 4 up.
   const pieces = page.getByRole("group", { name: "Pieces", exact: true });
-  await expect(pieces.getByRole("button", { name: "Pieces together" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(page.getByText("Whole partitions:")).toContainText(
+  await isPressed(pieces, "Pieces together");
+  await says(
+    page.getByText("Whole partitions:"),
     "4 up on 40 × 54 · 4 rows of 2 long + 3 short, rows along the Length · no trim",
   );
   await expect(page.getByText("1,000 partitions ÷ 4 a sheet = 250 sheets")).toBeVisible();
@@ -132,13 +137,13 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
   await expect(perSheet).toHaveAttribute("placeholder", "auto 4");
   await perSheet.fill("2");
   await expect(page.getByText("Whole partitions:")).toContainText("2 up on 20 × 54");
-  await page.getByRole("button", { name: "Use the worked-out number" }).click();
+  await press(page, "Use the worked-out number");
   await expect(page.getByText("Whole partitions:")).toContainText("4 up on 40 × 54");
 
   // Pieces cut separately: a sheet for each piece (card 121).
-  await pieces.getByRole("button", { name: "Pieces separately" }).click();
+  await press(pieces, "Pieces separately");
   await expect(page.getByText(/^Long pieces 10 × 12:/)).toBeVisible();
-  await pieces.getByRole("button", { name: "Pieces together" }).click();
+  await press(pieces, "Pieces together");
 
   // Card 56: collapsed 10 × 16, five C-flute boards thick (0.78125 in). Bundles start at 15
   // (11.72 in, 4 layers in 48 in; 13 bundles a layer on the pallet with 2 in overhang), picked
@@ -223,22 +228,23 @@ test("asks before it keeps more partitions a sheet than the layout fits, and aga
   const save = page.getByRole("button", { name: /^Save\b/ });
   const question = page.getByRole("alertdialog", { name: "Is that right?" });
   await save.click();
-  await expect(question).toContainText(
-    "40 whole partitions a sheet is more than the layout fits, 3",
-  );
-  await question.getByRole("button", { name: "Go back and change it" }).click();
+  await says(question, "40 whole partitions a sheet is more than the layout fits, 3");
+  await press(question, "Go back and change it");
   await expect(perSheet).toHaveValue("40");
   await expect(question).toBeHidden();
   await expect(page.getByText("Couldn't save the quote")).toHaveCount(0);
   await save.click();
-  await question.getByRole("button", { name: "Yes, save it" }).click();
+  await press(question, "Yes, save it");
   await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
 
-  await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
-  await dialog.getByRole("button", { name: "Create order" }).click();
+  const dialog = await openDialog(
+    page,
+    "Convert to order",
+    `Convert quote ${quote.reference} to an order`,
+  );
+  await press(dialog, "Create order");
   await expect(question).toContainText("40 whole partitions a sheet");
-  await question.getByRole("button", { name: "Yes, save it" }).click();
+  await press(question, "Yes, save it");
   await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
 });
 
@@ -252,10 +258,8 @@ test("records what a partition is printed in", async ({ page, rpc }) => {
   await openQuote(page, quote);
   const print = page.getByRole("region", { name: "Ink colours" });
   await print.getByRole("combobox", { name: "Printed" }).selectOption({ label: "2 colours" });
-  await print.getByRole("textbox", { name: "Colour 1" }).fill("Black");
-  await print.getByRole("textbox", { name: "Colour 2" }).fill("ZZ red");
-  await page.getByRole("button", { name: /^Save\b/ }).click();
-  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
+  await typeIn(print, { "Colour 1": "Black", "Colour 2": "ZZ red" });
+  await saveQuote(page);
   await page.reload();
   await expect(print.getByRole("textbox", { name: "Colour 2" })).toHaveValue("ZZ red");
 });
@@ -275,16 +279,12 @@ test("prices a partition both ways, with air cells and a die on file", async ({ 
     .getByRole("combobox", { name: /die status$/i })
     .first()
     .selectOption("On file");
-  await page.getByRole("button", { name: /^Save\b/ }).click();
-  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
+  await saveQuote(page);
 
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const { text } = await downloadPdf(page);
   expect(text).toMatch(/air cells .* at the ends/);
-  expect(text).toContain("Assembled");
-  expect(text).toContain("Shipped unassembled");
-  expect(text).toContain("(on file)");
-  expect(text).toContain("No charge");
+  contains(text, "Assembled", "Shipped unassembled", "(on file)", "No charge");
 });
 
 test("sells a partition at its second price, on the copy and when converted", async ({
@@ -319,23 +319,24 @@ test("sells a partition at its second price, on the copy and when converted", as
   await expect(unassembled).not.toHaveText(calculated);
   const second = /\$[\d.]+/.exec((await unassembled.textContent()) ?? "")?.[0] ?? "no price";
   const copy = await openMore(page, "Customer's copy");
-  await copy.getByRole("combobox", { name: "Prices on the copy" }).click();
-  await page.getByRole("option", { name: "Shipped unassembled only" }).click();
-  await page.getByRole("button", { name: /^Save\b/ }).click();
-  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
+  await choose(copy, "Prices on the copy", "Shipped unassembled only");
+  await saveQuote(page);
 
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const { text } = await downloadPdf(page);
-  expect(text).toContain("knocked down");
-  expect(text).toContain(second);
+  contains(text, "knocked down", second);
   expect(text).not.toContain("Shipped unassembled");
 
   await openQuote(page, quote);
-  await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
-  await expect(
+  const dialog = await openDialog(
+    page,
+    "Convert to order",
+    `Convert quote ${quote.reference} to an order`,
+  );
+  await says(
     dialog.getByRole("combobox", { name: "Which price the customer took" }),
-  ).toContainText("Shipped unassembled");
+    "Shipped unassembled",
+  );
 });
 
 test("a metric partition's millimetres, hand holes and outside work reach the copy and the job sheet", async ({
@@ -367,20 +368,15 @@ test("a metric partition's millimetres, hand holes and outside work reach the co
   });
   await openQuote(page, quote);
   await page.getByRole("checkbox", { name: /^Handholes/ }).check();
-  await page.getByRole("button", { name: /^Save\b/ }).click();
-  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
+  await saveQuote(page);
 
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const copy = await downloadPdf(page);
-  expect(copy.text).toContain("400 × 300.5 × 250 mm");
-  expect(copy.text).toContain("15.75 × 11.83 × 9.84 in");
+  contains(copy.text, "400 × 300.5 × 250 mm", "15.75 × 11.83 × 9.84 in");
 
   const converted = await rpc.convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } });
   const order = await rpc.getSalesOrder({ orderNo: converted.salesOrderNo });
   await page.goto(`/production/${order.lines[0]?.worksOrderNo}/print`);
   const sheet = await downloadPdf(page);
-  expect(sheet.text).toContain("Hand holes");
-  expect(sheet.text).toContain("Full cut");
-  expect(sheet.text).toContain("400 × 300.5 × 250 mm");
-  expect(sheet.text).toContain("Outwork: ZZ wax coating");
+  contains(sheet.text, "Hand holes", "Full cut", "400 × 300.5 × 250 mm", "Outwork: ZZ wax coating");
 });

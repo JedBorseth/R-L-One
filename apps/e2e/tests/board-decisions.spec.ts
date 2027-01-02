@@ -1,10 +1,20 @@
 import type { Page } from "@playwright/test";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { downloadPdf, squashed } from "./pdf-text.ts";
+import { downloadPdf, prints, squashed } from "./pdf-text.ts";
 import { newStyle, stubPrint } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import {
+  contains,
+  openDialog,
+  openPage,
+  pickAction,
+  press,
+  rowLinking,
+  rowWith,
+  says,
+} from "./screen.ts";
 import { type Finding, finish, measureSizes } from "./sideways.ts";
 
 /**
@@ -99,23 +109,23 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   // The office sends the first job from its page, the second through the API.
   await page.goto(`/production/${stockJob}`);
   await expect(page.getByRole("heading", { name: `Job ${stockJob}` })).toBeVisible();
-  await page.getByRole("button", { name: "Send for board decision" }).click();
-  const send = page.getByRole("dialog", { name: `Send job ${stockJob} for a board decision?` });
+  const send = await openDialog(
+    page,
+    "Send for board decision",
+    `Send job ${stockJob} for a board decision?`,
+  );
   await send.getByLabel("Note for the decider (optional)").fill("Customer wants it Friday");
   await closeWith(send, "Send for decision");
   const onJob = decisionOnJob(page, stockJob);
-  await expect(onJob).toContainText("Waiting for a decision");
-  await expect(onJob).toContainText("Customer wants it Friday");
+  await says(onJob, "Waiting for a decision", "Customer wants it Friday");
   await expect(page.getByRole("button", { name: "Send for board decision" })).toHaveCount(0);
   await rpc.sendForBoardDecision({ woNo: orderJob });
 
   // The decider: stock sheets for the first job.
-  await page.goto("/board-decisions?view=decide");
-  await expect(page.getByRole("heading", { name: "Board decisions", level: 1 })).toBeVisible();
+  await openPage(page, "/board-decisions?view=decide", "Board decisions");
   const first = decisionRow(page, stockJob);
   await expect(first).toBeVisible();
-  await first.getByRole("button", { name: "Decide" }).click();
-  let decide = page.getByRole("dialog", { name: `Board for job ${stockJob}` });
+  let decide = await openDialog(first, "Decide", `Board for job ${stockJob}`);
   await decide.getByRole("radio", { name: "Use stock sheets" }).click();
   // The picker starts on the best sheet of the item's own board, with the % of it used.
   await expect(decide.getByRole("radio", { name: `Stock sheet ${stockPartNo}` })).toBeChecked();
@@ -135,8 +145,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
 
   // An order for the second, from the mill, with a few sheets over.
   const second = decisionRow(page, orderJob);
-  await second.getByRole("button", { name: "Decide" }).click();
-  decide = page.getByRole("dialog", { name: `Board for job ${orderJob}` });
+  decide = await openDialog(second, "Decide", `Board for job ${orderJob}`);
   await expect(decide.getByRole("radio", { name: "Order board" })).toBeChecked();
   await expect(decide.getByRole("combobox", { name: "Supplier" })).toContainText(mill.name);
   await expect(decide.getByLabel("Sheets", { exact: true })).toHaveValue("350");
@@ -147,7 +156,8 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   // The office processes both: the order raises the board PO.
   await page.goto("/board-decisions?view=process");
   const ordered = decisionRow(page, orderJob);
-  await expect(ordered.getByTestId(`decision-${orderJob}`)).toContainText(
+  await says(
+    ordered.getByTestId(`decision-${orderJob}`),
     `Order 360 sheets of 37.625 × 46 in, 2 up, from ${mill.name}`,
   );
   await expect(ordered).toContainText("Ten spare for set-up");
@@ -166,7 +176,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
       )
       .toBe(true);
   }
-  await ordered.getByRole("button", { name: "Raise board PO" }).click();
+  await press(ordered, "Raise board PO");
   await expect(
     page.getByText(new RegExp(`Board PO \\d+ raised for job ${orderJob}`)),
   ).toBeVisible();
@@ -174,12 +184,12 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
 
   // The stock decision prints the job sheet with the stock sheet on it.
   const fromStock = decisionRow(page, stockJob);
-  await expect(fromStock.getByTestId(`decision-${stockJob}`)).toContainText(
+  await says(
+    fromStock.getByTestId(`decision-${stockJob}`),
     `Stock sheets: 175 of 48 × 96 in, 4 up (${stockPartNo})`,
   );
-  await fromStock.getByRole("button", { name: "Process and print" }).click();
-  const process = page.getByRole("dialog", { name: `Process job ${stockJob}` });
-  await process.getByRole("button", { name: "Print docket without issuing" }).click();
+  const process = await openDialog(fromStock, "Process and print", `Process job ${stockJob}`);
+  await press(process, "Print docket without issuing");
   await expect(page).toHaveURL(new RegExp(`/production/${stockJob}/print$`));
   // The part code as Inter sets it: its "x" between figures prints as "×".
   const sheet = squashed((await downloadPdf(page)).text).replace(/×/g, "x");
@@ -191,9 +201,10 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   const history = decisionOnJob(page, orderJob);
   await expect(history).toContainText("Processed");
   await expect(history.getByRole("link", { name: /^PO \d+$/ })).toBeVisible();
-  await expect(
+  await says(
     history.getByRole("list", { name: `History of the board decision for job ${orderJob}` }),
-  ).toContainText("Sent for a decision");
+    "Sent for a decision",
+  );
 });
 
 test("keeps what too few stock sheets leave short on Board to order", async ({ page, rpc }) => {
@@ -201,10 +212,12 @@ test("keeps what too few stock sheets leave short on Board to order", async ({ p
   await stubPrint(page);
   const { stockPartNo, stockJob } = await twoJobsOnOneGrade(rpc);
   await page.goto("/board-to-order");
-  await page
-    .getByRole("button", { name: `Use stock board for job ${stockJob}` })
-    .click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog", { name: `Use stock board for job ${stockJob}` });
+  const dialog = await openDialog(
+    page,
+    `Use stock board for job ${stockJob}`,
+    `Use stock board for job ${stockJob}`,
+    { timeout: 30_000 },
+  );
   await expect(dialog.getByLabel("Sheets to use")).toHaveValue("175");
   await expect(dialog.getByTestId("stock-shortfall")).toHaveCount(0);
   await dialog.getByLabel("Sheets to use").fill("35");
@@ -214,14 +227,14 @@ test("keeps what too few stock sheets leave short on Board to order", async ({ p
   await closeWith(dialog, "Use stock sheets");
 
   // Still listed, for the 280 sheets of its own board that make the other 560.
-  await page.getByRole("button", { name: `Details for job ${stockJob}` }).click();
-  await expect(page.getByTestId(`stock-decided-${stockJob}`)).toContainText(
+  await press(page, `Details for job ${stockJob}`);
+  await says(
+    page.getByTestId(`stock-decided-${stockJob}`),
     `35 stock sheets of ${stockPartNo} are decided for this job and make 140.`,
   );
   await page.goto(`/production/${stockJob}/print`);
   const sheet = squashed((await downloadPdf(page)).text);
-  expect(sheet).toContain(squashed("Sheets needed 35 (4 out)"));
-  expect(sheet).toContain(squashed("And its own board 280 sheets of"));
+  prints(sheet, "Sheets needed 35 (4 out)", "And its own board 280 sheets of");
 });
 
 test("counts a partition's sheets from its pieces and shows the working", async ({ page, rpc }) => {
@@ -248,10 +261,12 @@ test("counts a partition's sheets from its pieces and shows the working", async 
   const working = "6 partitions a sheet (3 rows of 2 long + 4 short). 700 ÷ 6 = 117 sheets";
   await rpc.sendForBoardDecision({ woNo: orderJob });
   await page.goto("/board-decisions?view=decide");
-  await decisionRow(page, orderJob)
-    .getByRole("button", { name: "Decide" })
-    .click({ timeout: 30_000 });
-  const decide = page.getByRole("dialog", { name: `Board for job ${orderJob}` });
+  const decide = await openDialog(
+    decisionRow(page, orderJob),
+    "Decide",
+    `Board for job ${orderJob}`,
+    { timeout: 30_000 },
+  );
   await expect(decide.getByTestId("partition-working")).toHaveText(working);
   await expect(decide.getByLabel("Sheets", { exact: true })).toHaveValue("117");
   await page.goto(`/production/${orderJob}/print`);
@@ -263,8 +278,9 @@ test("counts a partition's sheets from its pieces and shows the working", async 
   const docket = squashed((await downloadPdf(page)).text);
   const [, rest] =
     /20sheetsmake\d+of700\.Theother\d+÷6=(\d+)sheetsofitsownboard/.exec(docket) ?? [];
-  expect(docket).toContain(`Anditsownboard${rest}sheets`);
-  expect(docket).toContain(
+  contains(
+    docket,
+    `Anditsownboard${rest}sheets`,
     `Toissue${21 + Number(rest)}(20fromstock+5%=21,and${rest}ofitsownboard)`,
   );
 });
@@ -277,8 +293,9 @@ test("issues a stock decision's board before its docket prints", async ({ page, 
 
   await page.goto("/board-decisions?view=process");
   const row = decisionRow(page, stockJob);
-  await row.getByRole("button", { name: "Process and print" }).click({ timeout: 30_000 });
-  const process = page.getByRole("dialog", { name: `Process job ${stockJob}` });
+  const process = await openDialog(row, "Process and print", `Process job ${stockJob}`, {
+    timeout: 30_000,
+  });
   // The 175 sheets the job needs and the usual 5%, from the one lot there is.
   const quantity = process.getByLabel("Sheets to issue");
   await expect(quantity).toHaveValue("184");
@@ -286,16 +303,15 @@ test("issues a stock decision's board before its docket prints", async ({ page, 
 
   // More than there is: it says so, and neither processes the decision nor opens the docket.
   await quantity.fill("501");
-  await process.getByRole("button", { name: "Issue board and print docket" }).click();
+  await press(process, "Issue board and print docket");
   await expect(process.getByRole("alert")).toBeVisible();
   await expect(page).toHaveURL(/\/board-decisions/);
 
   await quantity.fill("184");
-  await process.getByRole("button", { name: "Issue board and print docket" }).click();
+  await press(process, "Issue board and print docket");
   await expect(page).toHaveURL(new RegExp(`/production/${stockJob}/print$`));
   const docket = squashed((await downloadPdf(page)).text);
-  expect(docket).toContain(squashed("Sheets needed 175 (4 out)"));
-  expect(docket).toContain(squashed("Issued 184"));
+  prints(docket, "Sheets needed 175 (4 out)", "Issued 184");
 
   // The sheets are off stock.
   await page.goto(`/stock/${stockPartId}`);
@@ -314,14 +330,12 @@ test("a finished job keeps the stock sheets it was cut from", async ({ page, rpc
   await rpc.completeWorksOrder({ woNo: stockJob, reason: "ZZ all made" });
   await page.reload();
   await expect(page.getByRole("heading", { name: `Job ${stockJob}` })).toContainText("Complete");
-  await expect(board).toContainText("Processed");
-  await expect(board).toContainText(`Stock sheets: 175 of 48 × 96 in, 4 up (${stockPartNo})`);
+  await says(board, "Processed", `Stock sheets: 175 of 48 × 96 in, 4 up (${stockPartNo})`);
 
   // Its docket still says what was run.
   await page.goto(`/production/${stockJob}/print`);
   const docket = squashed((await downloadPdf(page)).text);
-  expect(docket).toContain(squashed("Sheets needed 175 (4 out)"));
-  expect(docket).toContain(squashed("Issued 175"));
+  prints(docket, "Sheets needed 175 (4 out)", "Issued 175");
 });
 
 test("shows stock sheets promised to another job, and orders the second component with the first", async ({
@@ -346,8 +360,11 @@ test("shows stock sheets promised to another job, and orders the second componen
 
   // 400 of the 500 sheets are the first job's: 100 are left for this one.
   await page.goto("/board-decisions?view=decide");
-  await decisionRow(page, orderJob).getByRole("button", { name: "Decide" }).click();
-  const decide = page.getByRole("dialog", { name: `Board for job ${orderJob}` });
+  const decide = await openDialog(
+    decisionRow(page, orderJob),
+    "Decide",
+    `Board for job ${orderJob}`,
+  );
   await decide.getByRole("radio", { name: "Use stock sheets" }).click();
   await expect(decide.getByRole("columnheader", { name: "Promised" })).toBeVisible();
   const sheet = decide.getByTestId(`stock-sheet-${stockPartNo}`);
@@ -356,8 +373,7 @@ test("shows stock sheets promised to another job, and orders the second componen
   // The insert is named, and ordered on the same PO unless the decider unticks it.
   await decide.getByRole("radio", { name: "Order board" }).click();
   const others = decide.getByRole("region", { name: "The job's other components" });
-  await expect(others).toContainText("Component 2: 117 sheets of 37.5 × 37.5 in");
-  await expect(others).toContainText(`117 to order from ${mill.name}`);
+  await says(others, "Component 2: 117 sheets of 37.5 × 37.5 in", `117 to order from ${mill.name}`);
   await expect(
     others.getByRole("checkbox", { name: "Order this too when the office processes it" }),
   ).toBeChecked();
@@ -365,17 +381,19 @@ test("shows stock sheets promised to another job, and orders the second componen
 
   await page.goto("/board-decisions?view=process");
   const ordered = decisionRow(page, orderJob);
-  await expect(ordered.getByTestId(`decision-${orderJob}`)).toContainText(
+  await says(
+    ordered.getByTestId(`decision-${orderJob}`),
     "its other components' board is ordered too",
   );
-  await ordered.getByRole("button", { name: "Raise board PO" }).click();
+  await press(ordered, "Raise board PO");
   await expect(ordered).toHaveCount(0);
   await page.goto(`/production/${orderJob}`);
-  await expect(
+  await says(
     decisionOnJob(page, orderJob).getByRole("list", {
       name: `History of the board decision for job ${orderJob}`,
     }),
-  ).toContainText(/Board PO (\d+) raised; component 2 on board PO \1/);
+    /Board PO (\d+) raised; component 2 on board PO \1/,
+  );
 });
 
 test("sends a job back with a question, the office answers it from the dashboard, and the decider sees it", async ({
@@ -397,17 +415,15 @@ test("sends a job back with a question, the office answers it from the dashboard
 
   // Whether the docket is printed, and the docket itself, without leaving the queue.
   await expect(card.getByTestId(`job-sheet-${orderJob}`)).toContainText("Not printed yet");
-  await card.getByRole("button", { name: "View job sheet" }).click();
-  const docket = page.getByRole("dialog", { name: `Job sheet ${orderJob}` });
+  const docket = await openDialog(card, "View job sheet", `Job sheet ${orderJob}`);
   await expect(docket).toContainText("Sheets needed");
-  await docket.getByRole("button", { name: "Close" }).click();
+  await press(docket, "Close");
   await expect(docket).toHaveCount(0);
 
   // Send back needs the question.
-  await card.getByRole("button", { name: `More for job ${orderJob}` }).click();
-  await page.getByRole("menuitem", { name: "Send back" }).click();
+  await pickAction(card, `More for job ${orderJob}`, "Send back");
   const back = page.getByRole("dialog", { name: `Send job ${orderJob} back to the office?` });
-  await back.getByRole("button", { name: "Send back" }).click();
+  await press(back, "Send back");
   await expect(back.getByRole("alert")).toHaveText("Enter the question or reason.");
   await back.getByLabel("Question or reason").fill(question);
   await closeWith(back, "Send back");
@@ -415,15 +431,13 @@ test("sends a job back with a question, the office answers it from the dashboard
 
   // The office's dashboard lists it with the question and the customer's due date.
   await page.goto("/?dashboard=sales");
-  const row = page
-    .getByRole("row")
-    .filter({ has: page.getByRole("link", { name: String(orderJob), exact: true }) });
-  await expect(row).toContainText(question);
-  await expect(row).toContainText(shownDate(due));
-  await row.getByRole("button", { name: `Answer job ${orderJob}` }).click();
-  const answer = page.getByRole("dialog", {
-    name: `Answer and send job ${orderJob} for a board decision again?`,
-  });
+  const row = rowLinking(page, orderJob);
+  await says(row, question, shownDate(due));
+  const answer = await openDialog(
+    row,
+    `Answer job ${orderJob}`,
+    `Answer and send job ${orderJob} for a board decision again?`,
+  );
   await expect(answer).toContainText(question);
   await answer.getByLabel("Answer (optional)").fill("Yes, 44 ECT is fine");
   await closeWith(answer, "Send again");
@@ -434,8 +448,7 @@ test("sends a job back with a question, the office answers it from the dashboard
   const thread = decisionRow(page, orderJob).getByRole("list", {
     name: `Questions and answers on the board decision for job ${orderJob}`,
   });
-  await expect(thread).toContainText(question);
-  await expect(thread).toContainText("Yes, 44 ECT is fine");
+  await says(thread, question, "Yes, 44 ECT is fine");
 });
 
 test("puts a second job's board on the supplier's open PO, and prints only the POs ticked", async ({
@@ -455,17 +468,17 @@ test("puts a second job's board on the supplier's open PO, and prints only the P
 
   await page.goto("/board-decisions?view=process");
   const row = decisionRow(page, secondJob);
-  await row.getByRole("button", { name: "Raise board PO" }).click({ timeout: 30_000 });
-  const ask = page.getByRole("dialog", { name: `Order board for job ${secondJob}` });
-  await ask.getByRole("button", { name: `Add to PO ${poNo}` }).click();
+  const ask = await openDialog(row, "Raise board PO", `Order board for job ${secondJob}`, {
+    timeout: 30_000,
+  });
+  await press(ask, `Add to PO ${poNo}`);
   await expect(page.getByText(`Job ${secondJob}'s board added to PO ${poNo}`)).toBeVisible();
   await expect(row).toHaveCount(0);
 
   // The one PO has both jobs, and can be ticked to print without the rest of the tab.
   await page.goto(`/purchasing/board-orders?tab=job&supplier=${mill.code}`);
-  const order = page.getByRole("row").filter({ hasText: String(poNo) });
-  await expect(order).toContainText(String(firstJob));
-  await expect(order).toContainText(String(secondJob));
+  const order = rowWith(page, String(poNo));
+  await says(order, String(firstJob), String(secondJob));
   await order.getByRole("checkbox", { name: `Select PO ${poNo}` }).check();
   await page.getByRole("link", { name: "Print selected (1)" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("1 order to print");
@@ -491,14 +504,14 @@ test("warns on the order of late board, and sets aside board of the wrong size u
   });
   const { orderNo } = await rpc.getWorksOrder({ woNo });
   await page.goto(`/orders/${orderNo}`);
-  await expect(page.getByTestId("board-after-due")).toContainText(
+  await says(
+    page.getByTestId("board-after-due"),
     `but the board for ${woNo} is expected ${shownDate(late)}`,
   );
 
   await page.goto(`/purchasing/${poNo}`);
-  await page.getByRole("button", { name: "Receive goods" }).click({ timeout: 30_000 });
-  const receive = page.getByRole("dialog", { name: "Receive goods" });
-  await receive.getByRole("button", { name: "Receive all" }).click();
+  const receive = await openDialog(page, "Receive goods", "Receive goods", { timeout: 30_000 });
+  await press(receive, "Receive all");
   await expect(receive).toContainText("350 sheets");
   await receive.getByLabel("Not what was ordered on line 1").fill("ZZ came 36 x 46");
   await closeWith(receive, "Book receipt");
@@ -512,8 +525,7 @@ test("warns on the order of late board, and sets aside board of the wrong size u
   await expect(issue).toContainText(`350 sheets on PO ${poNo} can't be issued`);
   await expect(issue.getByText(/350 (in stock|available)/)).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await notice.getByRole("button", { name: "Accept board" }).click();
-  const accept = page.getByRole("dialog", { name: "Accept" });
+  const accept = await openDialog(notice, "Accept board", "Accept");
   await closeWith(accept, "Accept board");
   await expect(notice).toHaveCount(0);
 });
@@ -538,8 +550,8 @@ test("shows a custom sheet jobs are short of the same on Board to order and Boar
   await page.goto("/board-to-order");
   const inventory = page.getByRole("table", { name: "Board inventory" });
   // Shortest first: a long list draws its first rows only, and other tests' board is in it.
-  await inventory.getByRole("button", { name: "Available" }).click({ timeout: 30_000 });
-  const needed = inventory.getByRole("row").filter({ hasText: customNo });
+  await press(inventory, "Available", { timeout: 30_000 });
+  const needed = rowWith(inventory, customNo);
   await expect(needed.getByRole("cell", { name: "700", exact: true })).toBeVisible();
   await expect(needed.getByRole("cell", { name: "-700", exact: true })).toBeVisible();
 
@@ -585,12 +597,12 @@ test("receives a whole delivery at once and issues its board to the jobs", async
   const findings: Array<Finding> = [];
   await measureSizes(page, "/goods-in/by-supplier (board for jobs)", findings);
   finish("receive-by-supplier", findings);
-  await page.getByRole("button", { name: "Receive all" }).click();
+  await press(page, "Receive all");
   for (const i of [0, 1]) await expect(quantities.nth(i)).toHaveValue("350");
   const issue = page.getByRole("checkbox", { name: "Issue the board to its job now" });
   await expect(issue).not.toBeChecked();
   await issue.click();
-  await page.getByRole("button", { name: "Book delivery" }).click();
+  await press(page, "Book delivery");
   await expect(page.getByText(/^700 sheets issued to jobs/)).toBeVisible();
   for (const woNo of jobs) {
     expect(await rpc.getWorksOrder({ woNo })).toMatchObject({ issuedQty: 350 });
@@ -604,9 +616,8 @@ test("issues a job's board to it as it is received, when asked", async ({ page, 
     lines: [{ worksOrderNo: woNo, component: 1, supplierCode: mill.code, quantity: 350 }],
   });
   await page.goto(`/purchasing/${po?.poNo}`);
-  await page.getByRole("button", { name: "Receive goods" }).click({ timeout: 30_000 });
-  const receive = page.getByRole("dialog", { name: "Receive goods" });
-  await receive.getByRole("button", { name: "Receive all" }).click();
+  const receive = await openDialog(page, "Receive goods", "Receive goods", { timeout: 30_000 });
+  await press(receive, "Receive all");
   // Nobody has asked for it yet, so it starts off.
   const issue = receive.getByRole("checkbox", { name: "Issue the board to its job now" });
   await expect(issue).not.toBeChecked();

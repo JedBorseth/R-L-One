@@ -5,6 +5,7 @@ import { downloadPdf } from "./pdf-text.ts";
 import { newStyle } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { choose, openDialog, openPage, pickAction, press, rowWith, says, shows } from "./screen.ts";
 import { showEveryColumn } from "./table-helpers.ts";
 
 // Wide enough for a line's price and due date to be on its row: a laptop puts them in its details.
@@ -83,9 +84,7 @@ const proposal = (page: Page, woNo: number, component?: Component) =>
 
 /** Opens a job's row to its details: the hints in full, and mill scores. */
 const openDetails = async (page: Page, woNo: number) => {
-  await proposal(page, woNo)
-    .getByRole("button", { name: `Details for job ${woNo}` })
-    .click();
+  await press(proposal(page, woNo), `Details for job ${woNo}`);
   return page.getByTestId(`proposal-${woNo}-detail`);
 };
 
@@ -96,8 +95,7 @@ test("proposes a job's board with hints and raises the PO the buyer confirms", a
   test.setTimeout(90_000);
   const { woNo, millA, millB } = await jobNeedingBoard(rpc);
 
-  await page.goto("/board-to-order");
-  await expect(page.getByRole("heading", { name: "Board to order", level: 1 })).toBeVisible();
+  await openPage(page, "/board-to-order", "Board to order");
   const line = proposal(page, woNo);
   await expect(line).toBeVisible();
   await showEveryColumn(page);
@@ -106,26 +104,23 @@ test("proposes a job's board with hints and raises the PO the buyer confirms", a
   await expect(page.getByTestId(`needs-${woNo}`)).toHaveText("350");
   await expect(line).toContainText("37.625 × 46 in");
   await expect(line.getByLabel(`Sheets for job ${woNo}`)).toHaveValue("350");
-  await expect(line.getByRole("combobox", { name: `Supplier for job ${woNo}` })).toContainText(
-    millA.name,
-  );
+  await says(line.getByRole("combobox", { name: `Supplier for job ${woNo}` }), millA.name);
   await expect(line.getByTestId(`value-${woNo}`)).toHaveText("$420.67");
 
   // The hints: the mill's 5 MSF minimum, a price break, a cheaper mill, the ±10% tolerance.
   await expect(page.getByTestId(`check-${woNo}`)).toContainText("Under minimum");
   const details = await openDetails(page, woNo);
   const hints = details.getByRole("list", { name: `Hints for job ${woNo}` });
-  await expect(hints).toContainText(`under ${millA.name}'s 5 MSF minimum`);
-  await expect(hints).toContainText("+67 sheets (417) reaches the next price break");
-  await expect(hints).toContainText(`${millB.name} is $21.04 cheaper`);
-  await expect(hints).toContainText("may ship ±10%: 315 to 385 sheets");
+  await says(
+    hints,
+    `under ${millA.name}'s 5 MSF minimum`,
+    "+67 sheets (417) reaches the next price break",
+    `${millB.name} is $21.04 cheaper`,
+    "may ship ±10%: 315 to 385 sheets",
+  );
 
   // Nothing is ordered until the buyer confirms: take the price break, tick, raise.
-  await hints
-    .getByRole("listitem")
-    .filter({ hasText: "price break" })
-    .getByRole("button", { name: "Order 417" })
-    .click();
+  await press(hints.getByRole("listitem").filter({ hasText: "price break" }), "Order 417");
   await expect(line.getByLabel(`Sheets for job ${woNo}`)).toHaveValue("417");
   await expect(line.getByTestId(`value-${woNo}`)).toHaveText("$400.96");
   await expect(hints).not.toContainText("minimum");
@@ -142,8 +137,7 @@ test("proposes a job's board with hints and raises the PO the buyer confirms", a
   await raised.getByRole("link", { name: /^PO \d+$/ }).click();
   await expect(page).toHaveURL(/\/purchasing\/\d+$/);
   await page.getByRole("tab", { name: "Notes, 1" }).click({ timeout: 30_000 });
-  await expect(page.getByText(`Board for job ${woNo}.`)).toBeVisible();
-  await expect(page.getByText(/the supplier may ship ±10%/)).toBeVisible();
+  await shows(page, `Board for job ${woNo}.`, /the supplier may ship ±10%/);
 });
 
 test("warns that a job's board is due after the job runs, before and after it is ordered", async ({
@@ -176,31 +170,24 @@ test("warns that a job's board is due after the job runs, before and after it is
   await expect(line).toContainText(`The job runs ${shownDate(runsOn)}, before this.`);
 
   await line.getByRole("checkbox", { name: `Order board for job ${woNo}` }).click();
-  await page.getByRole("button", { name: "Raise board PO" }).click();
+  await press(page, "Raise board PO");
   const raised = page.getByRole("status").filter({ hasText: "Raised:" });
   await raised.getByRole("link", { name: /^PO \d+$/ }).click({ timeout: 30_000 });
   await expect(page.getByRole("columnheader", { name: "Job runs" })).toBeVisible();
-  await expect(
-    page
-      .getByRole("row")
-      .filter({ hasText: String(woNo) })
-      .first(),
-  ).toContainText(`${shownDate(runsOn)}, before it is in`);
+  await says(rowWith(page, String(woNo)).first(), `${shownDate(runsOn)}, before it is in`);
 
   // The same while a date is typed: on the PO's line, on a line added to it, and for the delivery.
   const warning = `The job runs ${shownDate(runsOn)}, before this.`;
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await pickAction(page, "Actions for line 1", "Edit");
   const edit = page.getByRole("dialog", { name: "Edit line 1" });
   await expect(edit).toContainText(warning);
   await edit.getByLabel("Due", { exact: true }).fill(runsOn);
   await expect(edit).not.toContainText(warning);
   await edit.getByLabel("Due", { exact: true }).fill(late);
   await expect(edit).toContainText(warning);
-  await edit.getByRole("button", { name: "Cancel" }).click();
+  await press(edit, "Cancel");
 
-  await page.getByRole("button", { name: "Add line" }).click();
-  const add = page.getByRole("dialog", { name: "Add line" });
+  const add = await openDialog(page, "Add line", "Add line");
   await add.getByLabel("Due", { exact: true }).fill(late);
   await expect(add).not.toContainText(warning);
   await add.getByLabel("Job", { exact: true }).fill(String(woNo));
@@ -208,10 +195,12 @@ test("warns that a job's board is due after the job runs, before and after it is
 
   const poNo = new URL(page.url()).pathname.split("/").pop();
   await page.goto(`/expected-deliveries?supplier=${millA.code}`);
-  await page
-    .getByRole("button", { name: new RegExp(`^Change ETA of PO ${poNo}/1`) })
-    .click({ timeout: 30_000 });
-  const eta = page.getByRole("dialog", { name: `Change ETA: PO ${poNo}/1` });
+  const eta = await openDialog(
+    page,
+    new RegExp(`^Change ETA of PO ${poNo}/1`),
+    `Change ETA: PO ${poNo}/1`,
+    { timeout: 30_000 },
+  );
   await expect(eta).toContainText(warning);
   await eta.getByLabel("Expected on").fill(runsOn);
   await expect(eta).not.toContainText(warning);
@@ -275,7 +264,7 @@ test("holds free sheets of a job's own size for it instead of buying them again"
   await expect(await openDetails(page, woNo)).toContainText(
     "350 free sheets of this size are in stock",
   );
-  await line.getByRole("button", { name: `Hold free sheets for job ${woNo}` }).click();
+  await press(line, `Hold free sheets for job ${woNo}`);
   await expect(page.getByText(`350 sheets held for job ${woNo}`)).toBeVisible();
   await expect(proposal(page, woNo)).toHaveCount(0);
 });
@@ -304,7 +293,7 @@ test("orders a job's sheets with the item's mill scores or plain, and the PO pri
   await expect(details).toContainText('the PO says "No mill scores"');
   await line.getByRole("checkbox", { name: `Order board for job ${woNo}` }).click();
   await expect(page.getByText(`${millA.name}: 1 line`)).toBeVisible();
-  await page.getByRole("button", { name: "Raise board PO" }).click();
+  await press(page, "Raise board PO");
   const raised = page.getByRole("status").filter({ hasText: "Raised:" });
   await expect(raised).toBeVisible();
   await raised.getByRole("link", { name: /^PO \d+$/ }).click();
@@ -315,8 +304,7 @@ test("orders a job's sheets with the item's mill scores or plain, and the PO pri
   await expect(page.getByTestId("line-mill-scores-1")).toHaveText("No mill scores");
 
   // Still unprinted, so the line can go back to ordering with the scores.
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await pickAction(page, "Actions for line 1", "Edit");
   const dialog = page.getByRole("dialog", { name: "Edit line 1" });
   const tick = dialog.getByRole("checkbox", { name: `With mill scores (${scores})` });
   await expect(tick).not.toBeChecked();
@@ -357,14 +345,12 @@ test("proposes a second component's sheet as its own line and orders it", async 
   await expect(insert.getByRole("cell", { name: "37.5 × 37.5 in" })).toBeVisible();
   await expect(insert.getByRole("cell", { name: "6", exact: true })).toBeVisible(); // up
   await expect(insert.getByLabel(`Sheets for ${name}`, { exact: true })).toHaveValue("234");
-  await expect(insert.getByRole("combobox", { name: `Supplier for ${name}` })).toContainText(
-    millA.name,
-  );
+  await says(insert.getByRole("combobox", { name: `Supplier for ${name}` }), millA.name);
 
   // Raising the second component's line leaves the box's own sheet to order.
   await insert.getByRole("checkbox", { name: `Order board for ${name}`, exact: true }).click();
   await expect(page.getByText(`${millA.name}: 1 line`)).toBeVisible();
-  await page.getByRole("button", { name: "Raise board PO" }).click();
+  await press(page, "Raise board PO");
   await expect(page.getByRole("status").filter({ hasText: "Raised:" })).toBeVisible();
   await expect(proposal(page, woNo, 2)).toHaveCount(0);
   await expect(page.getByTestId(`needs-${woNo}`)).toHaveText("350");
@@ -398,18 +384,14 @@ test("proposes a laminated job's inner sleeve on its own grade", async ({ page, 
   await expect(sleeve).toBeVisible();
   await showEveryColumn(page);
   await expect(outer.getByTestId(`needs-${woNo}`)).toHaveText("350");
-  await expect(outer.getByRole("combobox", { name: `Supplier for job ${woNo}` })).toContainText(
-    millA.name,
-  );
+  await says(outer.getByRole("combobox", { name: `Supplier for job ${woNo}` }), millA.name);
   // One sleeve a box: 700 sheets, one up, of the sleeve's grade from its mill.
   await expect(sleeve).toContainText("Inner sleeve");
   await expect(sleeve.getByTestId(`needs-${woNo}-sleeve`)).toHaveText("700");
   await expect(sleeve).toContainText("× 46 in");
   await expect(sleeve.getByRole("cell", { name: "1", exact: true })).toBeVisible(); // up
   await expect(sleeve.getByLabel(`Sheets for ${name}`, { exact: true })).toHaveValue("700");
-  await expect(sleeve.getByRole("combobox", { name: `Supplier for ${name}` })).toContainText(
-    sleeveMill.name,
-  );
+  await says(sleeve.getByRole("combobox", { name: `Supplier for ${name}` }), sleeveMill.name);
 });
 
 test("keeps a supplier's board minimum and shipping tolerance", async ({ page, rpc }) => {
@@ -459,20 +441,20 @@ test("puts a job on stock board of another grade instead of ordering it", async 
   await page.goto("/board-to-order");
   const line = proposal(page, woNo);
   await expect(line).toBeVisible();
-  await line.getByRole("button", { name: `Use stock board for job ${woNo}` }).click();
-  const dialog = page.getByRole("dialog", { name: `Use stock board for job ${woNo}` });
+  const dialog = await openDialog(
+    line,
+    `Use stock board for job ${woNo}`,
+    `Use stock board for job ${woNo}`,
+  );
 
   // Every stock board is offered; the flute filter narrows it, and the sheet says it is not
   // the item's board.
-  await dialog.getByRole("combobox", { name: "Flute" }).click();
-  await page.getByRole("option", { name: `${flute} flute` }).click();
+  await choose(dialog, "Flute", `${flute} flute`);
   const row = dialog.getByTestId(`stock-sheet-${stockPartNo}`);
-  await expect(row).toContainText("4 up");
-  await expect(row).toContainText("67.4%");
-  await expect(row).toContainText("175");
-  await expect(row).toContainText("Not the item's board");
+  await says(row, "4 up", "67.4%", "175", "Not the item's board");
   await dialog.getByRole("radio", { name: `Stock sheet ${stockPartNo}` }).check();
-  await expect(dialog.getByTestId("chosen-stock-sheet")).toContainText(
+  await says(
+    dialog.getByTestId("chosen-stock-sheet"),
     `${otherGrade} · 50 × 100 in: 4 up, 67.4% of the sheet used, 175 sheets`,
   );
   await expect(dialog.getByLabel("Sheets to use")).toHaveValue("175");
@@ -483,7 +465,8 @@ test("puts a job on stock board of another grade instead of ordering it", async 
   await expect(proposal(page, woNo)).toHaveCount(0);
   await page.goto("/board-decisions?view=process");
   const decided = page.getByRole("row", { name: `Board decision for job ${woNo}` });
-  await expect(decided.getByTestId(`decision-${woNo}`)).toContainText(
+  await says(
+    decided.getByTestId(`decision-${woNo}`),
     `Stock sheets: 175 of 50 × 100 in, 4 up (${stockPartNo})`,
   );
   await expect(decided).toContainText("Use up the other flute");

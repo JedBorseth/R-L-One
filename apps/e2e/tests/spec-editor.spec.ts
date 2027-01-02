@@ -1,9 +1,9 @@
 import type { Page } from "@playwright/test";
-import { pageAs } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { fillIn, openDialog, pickAction, press, rowWith, says } from "./screen.ts";
 
 async function newCustomer(rpc: Rpc) {
   const code = testCode();
@@ -40,21 +40,22 @@ async function choose(page: Page, label: string, option: string | RegExp) {
 /** Fills the New spec dialog's description and size, and creates the spec. */
 async function createSpecInDialog(page: Page, description: string) {
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Description").fill(description);
-  await dialog.getByLabel("Length (in)").fill("18 5/16");
-  await dialog.getByLabel("Width (in)").fill("12 1/2");
-  await dialog.getByLabel("Depth (in)").fill("10 1/2");
-  await dialog.getByRole("button", { name: "Create item" }).click();
+  await fillIn(dialog, {
+    Description: description,
+    "Length (in)": "18 5/16",
+    "Width (in)": "12 1/2",
+    "Depth (in)": "10 1/2",
+  });
+  await press(dialog, "Create item");
   await expect(page).toHaveURL(/\/specs\/[A-Z]{2,5}\d+$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Pending");
 }
 
 async function setBreaks(page: Page, breaks: ReadonlyArray<readonly [string, string]>) {
-  await page.getByRole("button", { name: "Edit price breaks" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(page, "Edit price breaks");
   for (const [i, [quantity, price]] of breaks.entries()) {
     if ((await dialog.getByLabel(`Break ${i + 1} quantity`).count()) === 0) {
-      await dialog.getByRole("button", { name: "Add break" }).click();
+      await press(dialog, "Add break");
     }
     await dialog.getByLabel(`Break ${i + 1} quantity`).fill(quantity);
     await dialog.getByLabel(`Break ${i + 1} price`).fill(price);
@@ -64,8 +65,8 @@ async function setBreaks(page: Page, breaks: ReadonlyArray<readonly [string, str
 
 test("creates an item on screen, completes and approves it, and orders it", async ({
   page,
-  browser,
   rpc,
+  pageAs,
 }) => {
   test.setTimeout(120_000);
   const { code, name } = await newCustomer(rpc);
@@ -73,8 +74,7 @@ test("creates an item on screen, completes and approves it, and orders it", asyn
   const description = `ZZ editor carton ${code}`;
 
   await page.goto("/specs");
-  await page.getByRole("button", { name: "New item" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(page, "New item");
   await dialog.getByRole("combobox", { name: "Customer" }).click();
   await page.getByPlaceholder("Search customer name or code…").fill(code);
   await page.getByRole("option", { name }).click();
@@ -82,29 +82,29 @@ test("creates an item on screen, completes and approves it, and orders it", asyn
   const specNo = specNoOf(page);
 
   // A new spec lacks everything a job needs.
-  await expect(readiness(page)).toContainText("A price at every quantity break: missing");
-  await expect(readiness(page)).toContainText("Board: missing");
-  await expect(readiness(page)).toContainText("Route: missing");
-  await expect(readiness(page)).toContainText("Pallet quantity: missing");
+  await says(
+    readiness(page),
+    "A price at every quantity break: missing",
+    "Board: missing",
+    "Route: missing",
+    "Pallet quantity: missing",
+  );
 
   // Board and packing in the Edit window.
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await press(page, "Edit", { exact: true });
   // By name: a combobox's popover is a dialog too, and lingers while it animates closed.
   const sheet = page.getByRole("dialog", { name: `Edit item ${specNo}` });
   await choose(page, "Board from", "A mill");
   await sheet.getByLabel("Grade and supplier").click();
   await page.getByPlaceholder("Search grade or supplier…").fill(grade);
   await page.getByRole("option", { name: new RegExp(grade) }).click();
-  await sheet.getByLabel("Quantity per pallet").fill("250");
-  await sheet.getByLabel("Die number").fill("ZZ-DIE-1");
+  await fillIn(sheet, { "Quantity per pallet": "250", "Die number": "ZZ-DIE-1" });
   await closeWith(sheet, "Save");
-  await expect(readiness(page)).toContainText("Board: done");
-  await expect(readiness(page)).toContainText("Pallet quantity: done");
+  await says(readiness(page), "Board: done", "Pallet quantity: done");
 
   // A route of one machine from Setup.
-  await page.getByRole("button", { name: "Edit route" }).click();
-  const routeDialog = page.getByRole("dialog");
-  await routeDialog.getByRole("button", { name: "Add step" }).click();
+  const routeDialog = await openDialog(page, "Edit route");
+  await press(routeDialog, "Add step");
   await choose(page, "Step 1 machine", new RegExp(`^${machine}`));
   await closeWith(routeDialog, "Save route");
   await expect(readiness(page)).toContainText("Route: done");
@@ -114,29 +114,24 @@ test("creates an item on screen, completes and approves it, and orders it", asyn
     ["500", "1.25"],
     ["2000", "0.98"],
   ]);
-  await expect(page.getByRole("row").filter({ hasText: "2,000+" })).toContainText("$0.98");
-  await page.getByRole("button", { name: "Edit charges" }).click();
-  const charges = page.getByRole("dialog");
-  await charges.getByRole("button", { name: "Add charge" }).click();
-  await charges.getByLabel("Charge 1 description").fill("ZZ print plates");
-  await charges.getByLabel("Charge 1 price").fill("150");
+  await expect(rowWith(page, "2,000+")).toContainText("$0.98");
+  const charges = await openDialog(page, "Edit charges");
+  await press(charges, "Add charge");
+  await fillIn(charges, { "Charge 1 description": "ZZ print plates", "Charge 1 price": "150" });
   await closeWith(charges, "Save charges");
   await expect(page.getByText("Everything a job needs is on the item.")).toBeVisible();
 
   // Nothing missing: one click approves it.
-  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await press(page, "Approve", { exact: true });
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Approved");
   await expect(readiness(page)).toHaveCount(0);
   // Its route stays open to whoever plans production, and to nobody else.
   await expect(page.getByRole("button", { name: "Edit route" })).toBeVisible();
-  const quoting = await pageAs(browser, ["estimating"]);
-  try {
-    await quoting.goto(`/specs/${specNo}`);
-    await expect(quoting.getByRole("button", { name: "Edit price breaks" })).toBeVisible();
-    await expect(quoting.getByRole("button", { name: "Edit route" })).toHaveCount(0);
-  } finally {
-    await quoting.context().close();
-  }
+  const quoting = await pageAs(["estimating"]);
+
+  await quoting.goto(`/specs/${specNo}`);
+  await expect(quoting.getByRole("button", { name: "Edit price breaks" })).toBeVisible();
+  await expect(quoting.getByRole("button", { name: "Edit route" })).toHaveCount(0);
 
   const saved = await rpc.getSpec({ specNo });
   expect(saved).toMatchObject({ status: "approved", supplierMaterialId, palletQty: 250 });
@@ -152,16 +147,15 @@ test("creates an item on screen, completes and approves it, and orders it", asyn
     ["500", "1.25"],
     ["2000", "1.05"],
   ]);
-  await expect(page.getByRole("row").filter({ hasText: "2,000+" })).toContainText("$1.05");
+  await expect(rowWith(page, "2,000+")).toContainText("$1.05");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Approved");
 
   // It can be ordered now, at the new price.
   await page.getByRole("link", { name: "New order" }).click();
   const line = page.getByRole("region", { name: "Line 1", exact: true });
-  await line.getByLabel("Quantity", { exact: true }).fill("2000");
-  await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(15));
+  await fillIn(line, { Quantity: "2000", "Due date": businessDaysFromToday(15) }, { exact: true });
   await expect(line.getByLabel("Price each")).toHaveValue("1.05");
-  await page.getByRole("button", { name: "Enter order" }).click();
+  await press(page, "Enter order");
   await expect(page.getByRole("heading", { level: 1, name: /Order \d+ entered/ })).toBeVisible();
 });
 
@@ -177,26 +171,22 @@ test("raises a new version of an approved item and changes it", async ({ page, r
 
   await page.goto(`/specs/${specNo}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Approved");
-  await page.getByRole("button", { name: "New version" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(page, "New version");
   await dialog.getByLabel("Reason").fill("ZZ customer wants it deeper");
   await closeWith(dialog, "Raise version");
   const heading = page.getByRole("heading", { level: 1 });
-  await expect(heading).toContainText(`${specNo}.1`);
-  await expect(heading).toContainText("Pending");
+  await says(heading, `${specNo}.1`, "Pending");
 
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const sheet = page.getByRole("dialog");
+  const sheet = await openDialog(page, "Edit", undefined, { exact: true });
   await sheet.getByLabel("Depth (in)").fill("11");
   await closeWith(sheet, "Save");
   await expect(page.getByText("18.3125″ × 12.5″ × 11″")).toBeVisible();
   await setBreaks(page, [["1000", "1.65"]]);
 
-  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await press(page, "Approve", { exact: true });
   // No board, route or pallet quantity: approval warns first.
   const approve = page.getByRole("dialog");
-  await expect(approve).toContainText("Board.");
-  await expect(approve).toContainText("Route.");
+  await says(approve, "Board.", "Route.");
   await closeWith(approve, "Approve anyway");
   await expect(heading).toContainText("Approved");
 
@@ -227,38 +217,34 @@ test("edits an ordered item in place: packing at once, a new size with a reason"
   await page.goto(`/specs/${specNo}`);
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toContainText("Live");
-  await page.getByRole("button", { name: "Edit design" }).click();
-  const sheet = page.getByRole("dialog", { name: `Edit item ${specNo}` });
+  const sheet = await openDialog(page, "Edit design", `Edit item ${specNo}`);
   await sheet.getByLabel("Quantity per pallet").fill("300");
   const band = sheet.getByRole("region", { name: "Changing an ordered item" });
   await expect(band).toHaveCount(0);
-  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await press(sheet, "Save", { exact: true });
   await expect(sheet).toBeHidden();
   await expect(heading).toContainText("Live");
 
   // A new size says what it reaches and wants a reason.
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await press(page, "Edit", { exact: true });
   await sheet.getByLabel("Depth (in)").fill("11");
-  await expect(band).toContainText("you are changing its size");
-  await expect(band).toContainText(`Job ${woNo}, not started, follows the change`);
+  await says(band, "you are changing its size", `Job ${woNo}, not started, follows the change`);
   await expect(band.getByRole("button", { name: "Save as a new version" })).toBeVisible();
-  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await press(sheet, "Save", { exact: true });
   await expect(sheet.getByRole("alert")).toContainText("Give a reason for changing its size");
   await band.getByLabel("Reason").fill("ZZ deeper contents");
-  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await press(sheet, "Save", { exact: true });
   await expect(sheet).toBeHidden();
   await expect(page.getByText("18.3125″ × 12.5″ × 11″")).toBeVisible();
 
   // The prices were worked out for the old size, until someone says they still hold.
   const costing = page.getByRole("status", { name: "Costing out of date" });
   await expect(costing).toContainText("size changed since the costing");
-  await costing.getByRole("button", { name: "Still right" }).click();
+  await press(costing, "Still right");
   await expect(costing).toHaveCount(0);
 
   await page.getByRole("tab", { name: "History", exact: true }).click();
-  await expect(page.getByRole("list", { name: "Item history" })).toContainText(
-    "size: ZZ deeper contents",
-  );
+  await says(page.getByRole("list", { name: "Item history" }), "size: ZZ deeper contents");
   const saved = await rpc.getSpec({ specNo });
   expect(saved).toMatchObject({ versionNo: 1, status: "live", palletQty: 300, depth16ths: 176 });
 });
@@ -270,23 +256,23 @@ test("an item made on the customer's page cannot be approved without prices", as
   const { code } = await newCustomer(rpc);
   await page.goto(`/customers/${code}`);
   await page.getByRole("tab", { name: "Items" }).click();
-  await page.getByRole("button", { name: "New item" }).click();
+  await press(page, "New item");
   await createSpecInDialog(page, `ZZ customer carton ${code}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Pending");
 
-  await page.getByRole("button", { name: "Approve", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("It can't be approved until these are done");
-  await expect(dialog).toContainText("No price breaks yet. An item is approved at its prices.");
+  const dialog = await openDialog(page, "Approve", undefined, { exact: true });
+  await says(
+    dialog,
+    "It can't be approved until these are done",
+    "No price breaks yet. An item is approved at its prices.",
+  );
   await expect(dialog.getByRole("button", { name: "Approve anyway" })).toBeDisabled();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await press(dialog, "Cancel");
 
   // Lost: the status menu marks it dead, and it can be revived.
-  await page.getByRole("button", { name: "Change status" }).click();
-  await page.getByRole("menuitem", { name: "Mark dead (lost)" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Mark dead" }).click();
+  await pickAction(page, "Change status", "Mark dead (lost)");
+  await press(page.getByRole("dialog"), "Mark dead");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Dead");
-  await page.getByRole("button", { name: "Change status" }).click();
-  await page.getByRole("menuitem", { name: "Revive as pending" }).click();
+  await pickAction(page, "Change status", "Revive as pending");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Pending");
 });

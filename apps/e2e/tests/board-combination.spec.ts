@@ -3,6 +3,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { newCustomer, newQuote, openQuote, testCode } from "./quotes-helpers.ts";
 import { CARTON, closeWith, customerNamed, orderItem } from "./records.ts";
+import { fillIn, openDialog, openPage, press, rowWith, says, shows } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -70,22 +71,18 @@ test("a grade's combination prints on the item, its Board to order PO and the jo
   const grade = `ZZ ${testCode(8)} C`;
   // Wide enough for every column: a narrower list leaves out its reference columns.
   await page.setViewportSize({ width: 1920, height: 900 });
-  await page.goto("/setup/materials");
-  await expect(page.getByRole("heading", { name: "Board grades", level: 1 })).toBeVisible();
+  await openPage(page, "/setup/materials", "Board grades");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await page.getByRole("button", { name: "New board grade" }).click();
-  const create = page.getByRole("dialog", { name: "New board grade" });
+  const create = await openDialog(page, "New board grade", "New board grade");
   await create.getByLabel("Grade", { exact: true }).fill(grade);
   const combo = create.getByRole("group", { name: "Linerboard combination" });
   await combo.getByLabel("Outside liner weight").fill("42");
   await combo.getByLabel("Outside liner paper").selectOption("Kraft");
-  await combo.getByLabel("Medium weight").fill("26");
-  await combo.getByLabel("Medium flute").fill("c");
-  await combo.getByLabel("Inside liner weight").fill("42");
+  await fillIn(combo, { "Medium weight": "26", "Medium flute": "c", "Inside liner weight": "42" });
   await combo.getByLabel("Inside liner paper").selectOption("White");
   await closeWith(create, "Add grade");
   await page.getByLabel("Search").fill(grade);
-  const row = page.getByRole("row").filter({ hasText: grade });
+  const row = rowWith(page, grade);
   await expect(row).toContainText(GRADE_LINE);
   const [material] = await rpc.listMaterials({
     search: grade,
@@ -96,8 +93,7 @@ test("a grade's combination prints on the item, its Board to order PO and the jo
   // The item shows its grade's combination.
   const { mill, specNo } = await itemOnGrade(rpc, material.id);
   await page.goto(`/specs/${specNo}`);
-  await expect(page.getByText("Linerboard combination (from the board grade)")).toBeVisible();
-  await expect(page.getByText(GRADE_LINE)).toBeVisible();
+  await shows(page, "Linerboard combination (from the board grade)", GRADE_LINE);
 
   // Board to order raises the PO; the PO the mill gets prints the combination.
   const woNo = await jobFor(rpc, specNo);
@@ -105,7 +101,7 @@ test("a grade's combination prints on the item, its Board to order PO and the jo
   const card = page.getByTestId(`proposal-${woNo}`);
   await expect(card).toBeVisible();
   await card.getByRole("checkbox", { name: `Order board for job ${woNo}`, exact: true }).click();
-  await page.getByRole("button", { name: "Raise board PO" }).click();
+  await press(page, "Raise board PO");
   const raised = page.getByRole("status").filter({ hasText: "Raised:" });
   await expect(raised).toBeVisible();
   const link = raised.getByRole("link", { name: /^PO \d+$/ });
@@ -138,8 +134,7 @@ test("an item's own combination replaces its grade's on the item page", async ({
 
   // Edit item › Board: the item's own, as free text.
   await page.goto(`/specs/${specNo}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 30_000 });
-  const sheet = page.getByRole("dialog", { name: /^Edit item / });
+  const sheet = await openDialog(page, "Edit", /^Edit item /, { exact: true, timeout: 30_000 });
   const choice = sheet.getByRole("radiogroup", { name: "Linerboard combination" });
   await expect(choice.getByText(GRADE_LINE)).toBeVisible();
   await choice.getByRole("radio", { name: /This item's own/ }).click();
@@ -150,12 +145,10 @@ test("an item's own combination replaces its grade's on the item page", async ({
     await own.getByLabel(`${ply} weight`).fill("");
     await own.getByLabel(`${ply} paper`).selectOption("—");
   }
-  await own.getByLabel("Medium 1 flute").fill("");
-  await own.getByLabel("Combination notes").fill(OWN_LINE);
-  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await fillIn(own, { "Medium 1 flute": "", "Combination notes": OWN_LINE });
+  await press(sheet, "Save", { exact: true });
   await expect(sheet).toBeHidden();
-  await expect(page.getByText("Linerboard combination (this item's own)")).toBeVisible();
-  await expect(page.getByText(OWN_LINE)).toBeVisible();
+  await shows(page, "Linerboard combination (this item's own)", OWN_LINE);
 });
 
 test("a combination typed with a board that isn't listed stays on the quote", async ({
@@ -172,7 +165,7 @@ test("a combination typed with a board that isn't listed stays on the quote", as
   });
   await openQuote(page, quote);
 
-  await page.getByRole("button", { name: "+ Add a board that isn't listed" }).click();
+  await press(page, "+ Add a board that isn't listed");
   const dialog = page.getByRole("dialog", { name: "Add a board", exact: true });
   await dialog
     .getByRole("textbox", { name: "ECT" })
@@ -189,16 +182,15 @@ test("a combination typed with a board that isn't listed stays on the quote", as
   if (await everyone.isVisible()) await everyone.click();
   await dialog.getByRole("combobox", { name: "Supplier" }).selectOption(mill);
   await dialog.getByRole("textbox", { name: "Price per MSF" }).fill("238");
-  await dialog.getByRole("button", { name: /Linerboard combination/ }).click();
+  await press(dialog, /Linerboard combination/);
   const combo = dialog.getByRole("group", { name: "Linerboard combination" });
   await combo.getByLabel("Combination plies").selectOption("Double wall");
   await combo.getByLabel("Outside liner weight").fill("56");
   await combo.getByLabel("Outside liner paper").selectOption("Mottled white");
   await combo.getByLabel("Combination notes").fill("ZZ wax both sides");
-  await dialog.getByRole("button", { name: "Use this board" }).click();
+  await press(dialog, "Use this board");
   await expect(dialog).toHaveCount(0);
 
   const shown = page.getByTestId("quote-board-combination").first();
-  await expect(shown).toContainText("56 lb mottled white");
-  await expect(shown).toContainText("ZZ wax both sides");
+  await says(shown, "56 lb mottled white", "ZZ wax both sides");
 });

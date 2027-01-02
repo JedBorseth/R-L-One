@@ -2,6 +2,7 @@ import { canSeedSql, sql } from "./db.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { choose, openDialog, openPage, pickAction, press, rowWith, says } from "./screen.ts";
 
 /** A made-up customer's item, naming its die or not, and a proposal to buy one charged at 300. */
 async function dieToOrder(dieRef = "") {
@@ -38,16 +39,13 @@ test("raises a tooling PO for a die to order and receives it into the register",
   await rpc.createSupplier({ code: supplierCode, name: supplierName });
   const dieNumber = testCode(9);
 
-  await page.goto("/tooling/to-order");
-  await expect(page.getByRole("heading", { name: "Tooling to order", level: 1 })).toBeVisible();
-  const row = page.getByRole("row").filter({ hasText: specNo });
+  await openPage(page, "/tooling/to-order", "Tooling to order");
+  const row = rowWith(page, specNo);
   await expect(row).toContainText("New cutting die");
   await row.getByRole("checkbox", { name: `Pick New cutting die for ${specNo}` }).click();
-  await page.getByRole("button", { name: "Raise tooling PO (1)" }).click();
-  const raise = page.getByRole("dialog", { name: "Raise tooling PO" });
-  await raise.getByRole("combobox", { name: "Supplier" }).click();
-  await page.getByRole("option", { name: `${supplierName} (${supplierCode})` }).click();
-  await raise.getByRole("button", { name: "Raise PO" }).click();
+  const raise = await openDialog(page, "Raise tooling PO (1)", "Raise tooling PO");
+  await choose(raise, "Supplier", `${supplierName} (${supplierCode})`);
+  await press(raise, "Raise PO");
 
   await expect(page).toHaveURL(/\/purchasing\/\d+$/);
   const poNo = Number(new URL(page.url()).pathname.split("/").pop());
@@ -60,33 +58,29 @@ test("raises a tooling PO for a die to order and receives it into the register",
   await expect(line).toContainText(specNo);
 
   // The die maker's number and price go on the line before it is received.
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await pickAction(page, "Actions for line 1", "Edit");
   const edit = page.getByRole("dialog", { name: "Edit line 1" });
   await edit.getByLabel("Number", { exact: true }).fill(dieNumber);
   await edit.getByLabel(/^Price \(/).fill("250");
   await closeWith(edit, "Save");
   await expect(line).toContainText(dieNumber);
   const costs = page.getByRole("table", { name: "Cost vs charge" });
-  await expect(costs).toContainText("$250.00");
-  await expect(costs).toContainText("$300.00");
+  await says(costs, "$250.00", "$300.00");
 
-  await page.getByRole("button", { name: "Receive goods" }).click();
-  const receive = page.getByRole("dialog", { name: "Receive goods" });
-  await receive.getByRole("button", { name: "Receive all" }).click();
+  const receive = await openDialog(page, "Receive goods", "Receive goods");
+  await press(receive, "Receive all");
   // The receiver says where it goes and checks it against the CAD (Trello card 114).
   await receive.getByLabel("Shelf location").fill("ZZ Shelf 1");
-  await receive.getByRole("button", { name: "Line 1 matches the CAD" }).click();
+  await press(receive, "Line 1 matches the CAD");
   await closeWith(receive, "Book receipt");
   await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
 
   // The die is in the register, on its item, bought on the PO.
   // Wide enough for every column: a narrower list leaves out its PO and costs.
   await page.setViewportSize({ width: 2400, height: 900 });
-  await page.goto("/tooling/dies");
-  await expect(page.getByRole("heading", { name: "Dies", level: 1 })).toBeVisible();
+  await openPage(page, "/tooling/dies", "Dies");
   await page.getByLabel("Search").fill(dieNumber);
-  const die = page.getByRole("row").filter({ hasText: dieNumber });
+  const die = rowWith(page, dieNumber);
   await expect(die).toContainText(specNo);
   await expect(die.getByRole("link", { name: String(poNo), exact: true })).toBeVisible();
   await expect(die.getByRole("cell", { name: "$250.00", exact: true })).toBeVisible();
@@ -95,9 +89,9 @@ test("raises a tooling PO for a die to order and receives it into the register",
 
   // It has left Tooling to order and shows under On order with its PO.
   await page.goto("/tooling/to-order?state=ordered");
-  await expect(page.getByRole("row").filter({ hasText: specNo })).toContainText(String(poNo));
+  await expect(rowWith(page, specNo)).toContainText(String(poNo));
   await page.goto("/tooling/to-order");
-  await expect(page.getByRole("row").filter({ hasText: specNo })).toHaveCount(0);
+  await expect(rowWith(page, specNo)).toHaveCount(0);
 
   const tools = await rpc.listTooling({ search: dieNumber });
   for (const tool of tools) await rpc.retireTooling({ id: tool.id });
@@ -120,29 +114,28 @@ test("creates a PO from one row with its supplier on file, and opens a blank too
     lines: [{ quantity: 1, tooling: { kind: "die", specNos: [specNo] } }],
   });
 
-  await page.goto("/tooling/to-order");
-  await expect(page.getByRole("heading", { name: "Tooling to order", level: 1 })).toBeVisible();
+  await openPage(page, "/tooling/to-order", "Tooling to order");
   // The list renders in the browser only: once its row shows, the page is interactive.
-  const row = page.getByRole("row").filter({ hasText: specNo });
+  const row = rowWith(page, specNo);
   await expect(row).toContainText("New cutting die");
 
   // New tooling PO opens the new PO dialog with Tooling picked.
-  await page.getByRole("button", { name: "New tooling PO" }).click();
-  const blank = page.getByRole("dialog", { name: "New purchase order" });
+  const blank = await openDialog(page, "New tooling PO", "New purchase order");
   await expect(blank).toBeVisible();
   await expect(blank.getByLabel("Type")).toContainText("Tooling (steel dies and print plates)");
   await closeWith(blank, "Cancel");
 
-  await row.getByRole("button", { name: `Create PO for New cutting die for ${specNo}` }).click();
-  const raise = page.getByRole("dialog", { name: "Raise tooling PO" });
+  const raise = await openDialog(
+    row,
+    `Create PO for New cutting die for ${specNo}`,
+    "Raise tooling PO",
+  );
   await expect(raise.getByRole("combobox", { name: "Supplier" })).toContainText(supplierName);
   await expect(raise).toContainText(`Last bought from ${supplierName}`);
   // The die is named by its number, as on the list, beside its price.
-  await expect(raise.getByRole("row").filter({ hasText: specNo })).toContainText(
-    `New cutting die ${dieNumber}`,
-  );
+  await says(rowWith(raise, specNo), `New cutting die ${dieNumber}`);
   await raise.getByLabel(`Price for New cutting die for ${specNo}`).fill("275");
-  await raise.getByRole("button", { name: "Raise PO" }).click();
+  await press(raise, "Raise PO");
 
   await expect(page).toHaveURL(/\/purchasing\/\d+$/);
   const poNo = Number(new URL(page.url()).pathname.split("/").pop());

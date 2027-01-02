@@ -3,6 +3,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { addCode, CARTON, closeWith, customerNamed } from "./records.ts";
 import { fillScores, scoreField } from "./score-helpers.ts";
+import { fillIn, openDialog, press, says, shows } from "./screen.ts";
 
 async function newItem(rpc: Rpc) {
   const code = await customerNamed(rpc, "ZZ Item fields");
@@ -47,14 +48,12 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   const { code, specNo, classification } = await newItem(rpc);
 
   await page.goto(`/specs/${specNo}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const sheet = page.getByRole("dialog");
+  const sheet = await openDialog(page, "Edit", undefined, { exact: true });
   await choose(page, "Deliver to", `1 · ZZ Dock ${code}`);
   await choose(page, "Contact", `Zed ZZBuyer${code}`);
   await choose(page, "Classification", `${classification} · ZZ cartons`);
   await choose(page, "Selling price unit", "Per 1,000");
-  await sheet.getByLabel("Width trim (in)").fill("1");
-  await sheet.getByLabel("Length trim (in)").fill("1");
+  await fillIn(sheet, { "Width trim (in)": "1", "Length trim (in)": "1" });
   // A press sheet needs both sizes.
   await sheet.getByLabel("Sheet size width (in)").fill("48");
   await sheet.getByLabel("Custom sheet size").check();
@@ -64,15 +63,13 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   await choose(page, "Hand holes", "Slits");
   await sheet.getByLabel("Quantity per pallet").fill("300");
   await sheet.getByLabel("Fixed pallet quantity").check();
-  await sheet.getByLabel("Labels per pallet").fill("2");
-  await sheet.getByLabel("Straps").fill("4");
-  await sheet.getByLabel("Max pallet height (in)").fill("60");
+  await fillIn(sheet, { "Labels per pallet": "2", Straps: "4", "Max pallet height (in)": "60" });
   await sheet.getByLabel("Shrink wrap").check();
   await choose(page, "Shroud", "Base and top");
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await press(sheet, "Save");
   await expect(sheet.getByRole("alert")).toContainText("both a width and a length");
   await sheet.getByLabel("Sheet size length (in)").fill("66");
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await press(sheet, "Save");
   await expect(sheet.getByRole("alert")).toContainText("The mill scores add up to 23.625");
   await scoreField(sheet, "Mill scores", 3).fill("6 5/16");
   await closeWith(sheet, "Save");
@@ -86,11 +83,9 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   ).toBeVisible();
   await expect(page.getByText(classification, { exact: true })).toBeVisible();
   // The page shows every field the sheet set.
-  await expect(page.getByText(`1 · ZZ Dock ${code}`)).toBeVisible();
-  await expect(page.getByText(`Zed ZZBuyer${code}`)).toBeVisible();
+  await shows(page, `1 · ZZ Dock ${code}`, `Zed ZZBuyer${code}`);
   await expect(page.getByText("Per 1,000", { exact: true })).toBeVisible();
-  await expect(page.getByText("Width trim 1″ · length trim 1″")).toBeVisible();
-  await expect(page.getByText("Sheet size 48″ × 66″ (W × L) · custom size")).toBeVisible();
+  await shows(page, "Width trim 1″ · length trim 1″", "Sheet size 48″ × 66″ (W × L) · custom size");
   const saved = await rpc.getSpec({ specNo });
   expect(saved).toMatchObject({
     crossScores16ths: [26, 203, 296, 203, 294],
@@ -127,11 +122,9 @@ test("keeps a second component's blank and number out, and each component's scor
   });
 
   await page.goto(`/specs/${specNo}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const sheet = page.getByRole("dialog");
+  const sheet = await openDialog(page, "Edit", undefined, { exact: true });
   // The fields for components 2 and 3 come with the style.
-  await expect(sheet.getByText("Component 2 · Lid")).toBeVisible();
-  await expect(sheet.getByText("Component 3 · Pad")).toBeVisible();
+  await shows(sheet, "Component 2 · Lid", "Component 3 · Pad");
   const field = (label: string) => sheet.getByLabel(label, { exact: true });
   await field("Component 2 blank width (in)").fill("14");
   await field("Component 2 blank length (in)").fill("20");
@@ -139,14 +132,17 @@ test("keeps a second component's blank and number out, and each component's scor
   await fillScores(sheet, "Component 2 mill scores", ["2", "10", "2"]);
   await fillScores(sheet, "Component 2 cross scores", ["2", "16", "3"]);
   await fillScores(sheet, "Component 3 mill scores", ["1/2", "11", "1/2"]);
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await press(sheet, "Save");
   await expect(sheet.getByRole("alert")).toContainText("Component 2's cross scores add up to 21");
   await scoreField(sheet, "Component 2 cross scores", 3).fill("2");
   await closeWith(sheet, "Save");
 
-  await expect(page.getByText("Component 2 blank 20″ × 14″ · 2 out")).toBeVisible();
-  await expect(page.getByText(/^Component 2 cross scores 2 – 16 – 2″/)).toBeVisible();
-  await expect(page.getByText(/^Component 3 mill scores 0\.5 – 11 – 0\.5″/)).toBeVisible();
+  await shows(
+    page,
+    "Component 2 blank 20″ × 14″ · 2 out",
+    /^Component 2 cross scores 2 – 16 – 2″/,
+    /^Component 3 mill scores 0\.5 – 11 – 0\.5″/,
+  );
   const saved = await rpc.getSpec({ specNo });
   expect(saved).toMatchObject({
     numberOutDeckle2: 2,
@@ -161,18 +157,18 @@ test("charges an additional charge by quantity break", async ({ page, rpc }) => 
   const { specNo } = await newItem(rpc);
 
   await page.goto(`/specs/${specNo}`);
-  await page.getByRole("button", { name: "Edit charges" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Add charge" }).click();
-  await dialog.getByLabel("Charge 1 description").fill("ZZ packing");
-  await dialog.getByLabel("Charge 1 price").fill("0.08");
-  await dialog.getByLabel("Charge 1 at 500").fill("0.06");
-  await dialog.getByLabel("Charge 1 at 1,000").fill("0.05");
+  const dialog = await openDialog(page, "Edit charges");
+  await press(dialog, "Add charge");
+  await fillIn(dialog, {
+    "Charge 1 description": "ZZ packing",
+    "Charge 1 price": "0.08",
+    "Charge 1 at 500": "0.06",
+    "Charge 1 at 1,000": "0.05",
+  });
   await closeWith(dialog, "Save charges");
 
   const charges = page.locator("section").filter({ hasText: "Additional charges" });
-  await expect(charges).toContainText("ZZ packing");
-  await expect(charges).toContainText("500+ $0.06 · 1,000+ $0.05");
+  await says(charges, "ZZ packing", "500+ $0.06 · 1,000+ $0.05");
 });
 
 test("costs a kit's bought-in part per break from its minimum order and set-up", async ({
@@ -196,11 +192,11 @@ test("costs a kit's bought-in part per break from its minimum order and set-up",
   await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto(`/specs/${kit.specNo}`);
   const panel = page.locator("section").filter({ hasText: "Kit components" });
-  await panel.getByRole("button", { name: "Add components" }).click();
+  await press(panel, "Add components");
   // By name: a combobox's popover is a dialog too, and lingers while it animates closed.
   const dialog = page.getByRole("dialog", { name: "Kit components" });
-  await dialog.getByRole("button", { name: "Remove component 1" }).click();
-  await dialog.getByRole("button", { name: "Add bought-in part" }).click();
+  await press(dialog, "Remove component 1");
+  await press(dialog, "Add bought-in part");
   await page
     .getByPlaceholder(/Search/)
     .last()

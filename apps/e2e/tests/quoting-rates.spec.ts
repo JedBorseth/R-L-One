@@ -2,8 +2,9 @@ import type { Page } from "@playwright/test";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import { acquireQuotingSettingsLock } from "./quotes-helpers.ts";
+import { acquireQuotingSettingsLock, holds } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { openDialog, openPage, panelNamed, press, says } from "./screen.ts";
 
 // The quoting settings and rate tables are shared by every test and quote: the tests here
 // run one after another, hold the shared settings lock against parallel specs (like approval),
@@ -13,14 +14,12 @@ test.describe.configure({ mode: "serial" });
 const getSetup = (rpc: Rpc) => rpc.getQuotingSetup();
 
 async function openRates(page: Page) {
-  await page.goto("/setup/quoting-rates");
-  await expect(page.getByRole("heading", { name: "Quoting rates", level: 1 })).toBeVisible();
+  await openPage(page, "/setup/quoting-rates", "Quoting rates");
   await expect(page.getByRole("button", { name: "Save settings" })).toBeVisible();
 }
 
 /** The panel of one rate table, by its title. */
-const ratesPanel = (page: Page, title: RegExp) =>
-  page.locator("section").filter({ has: page.getByRole("heading", { name: title }) });
+const ratesPanel = (page: Page, title: RegExp) => panelNamed(page, title);
 
 let releaseLock: (() => void) | undefined;
 let restoreNearBreak: number | undefined;
@@ -84,11 +83,12 @@ test("warns that a named approver can't approve", async ({ page }) => {
   // Typed but never saved, so nobody else's quotes are affected.
   const email = "zz-never-signed-in@rlpackaging.ca";
   await page.getByRole("combobox", { name: "Approver email" }).fill(email);
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await press(page, "Add", { exact: true });
   await expect(page.getByRole("button", { name: `Remove ${email}` })).toBeVisible();
-  await expect(
+  await says(
     page.getByRole("alert").filter({ hasText: `${email} can't approve quotes` }),
-  ).toContainText("they haven't signed in to RL One");
+    "they haven't signed in to RL One",
+  );
 });
 
 test("sets a minimum order value per quantity break", async ({ page, rpc }) => {
@@ -102,7 +102,7 @@ test("sets a minimum order value per quantity break", async ({ page, rpc }) => {
   const minimum = page.getByRole("textbox", { name: "Minimum order value" });
   await expect(minimum).toHaveValue(String(before));
   await minimum.fill(String(next));
-  await page.getByRole("button", { name: "Save settings" }).click();
+  await press(page, "Save settings");
   await expect(page.getByText("Quoting settings saved")).toBeVisible();
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Minimum order value" })).toHaveValue(
@@ -127,7 +127,7 @@ test("edits a rate table, saves it, then resets it to the defaults", async ({ pa
 
   await handling.fill(next);
   await expect(boxes.getByText("Unsaved changes")).toBeVisible();
-  await boxes.getByRole("button", { name: "Save", exact: true }).click();
+  await press(boxes, "Save", { exact: true });
   await expect(page.getByText("rates saved").first()).toBeVisible();
   await expect(boxes.getByText("Unsaved changes")).toBeHidden();
   await expect(boxes.getByText("Starting figures", { exact: true })).toBeHidden();
@@ -137,11 +137,11 @@ test("edits a rate table, saves it, then resets it to the defaults", async ({ pa
   await expect(reloaded.getByRole("textbox", { name: "Handling $ (light)" })).toHaveValue(next);
 
   // Reset to defaults and save: the placeholders are back.
-  await reloaded.getByRole("button", { name: "Reset to defaults" }).click();
+  await press(reloaded, "Reset to defaults");
   await expect(reloaded.getByRole("textbox", { name: "Handling $ (light)" })).toHaveValue(
     placeholder,
   );
-  await reloaded.getByRole("button", { name: "Save", exact: true }).click();
+  await press(reloaded, "Save", { exact: true });
   await expect(reloaded.getByText("Starting figures", { exact: true })).toBeVisible();
   await expect(reloaded.getByRole("button", { name: "Reset to defaults" })).toBeDisabled();
   expect((await getSetup(rpc)).rates.boxes).toEqual({});
@@ -172,7 +172,7 @@ test("adds a flute to the allowances and picks a machine from Setup's list", asy
   await boxes
     .getByRole("combobox", { name: "Stripping: RL One machine" })
     .selectOption({ label: `${code} · ZZ stripper` });
-  await boxes.getByRole("button", { name: "Save", exact: true }).click();
+  await press(boxes, "Save", { exact: true });
   await expect(boxes.getByText("Unsaved changes")).toBeHidden();
 
   await page.reload();
@@ -205,13 +205,15 @@ test("a rate change waits for its date, and says whose margin it takes down", as
   await handling.fill(next);
 
   // What it would do, before anything is saved.
-  await boxes.getByRole("button", { name: "What it affects" }).click();
-  const affects = page.getByRole("dialog", { name: /^What the .*Slotted boxes.* rates affect$/ });
+  const affects = await openDialog(
+    boxes,
+    "What it affects",
+    /^What the .*Slotted boxes.* rates affect$/,
+  );
   await expect(affects).toContainText("open quotes at both rates", { timeout: 60_000 });
   await page.keyboard.press("Escape");
 
-  await boxes.getByRole("button", { name: "Save for a date…" }).click();
-  const dialog = page.getByRole("dialog", { name: /^Save the .* rates for a date$/ });
+  const dialog = await openDialog(boxes, "Save for a date…", /^Save the .* rates for a date$/);
   await dialog.getByLabel("Start on").fill(starts);
   await closeWith(dialog, "Save for this date");
 
@@ -219,10 +221,10 @@ test("a rate change waits for its date, and says whose margin it takes down", as
   await expect(handling).toHaveValue(now);
   const day = shownDate(starts);
   await expect(boxes.getByText(`1 change starts on ${day}`)).toBeVisible();
-  await boxes.getByRole("button", { name: `Open and edit the rates for ${day}` }).click();
+  await press(boxes, `Open and edit the rates for ${day}`);
   await expect(handling).toHaveValue(next);
   await expect(boxes.getByText(`Starts ${day}`)).toBeVisible();
-  await boxes.getByRole("button", { name: `Remove the rates for ${day}` }).click();
+  await press(boxes, `Remove the rates for ${day}`);
   await expect(boxes.getByRole("list", { name: "Rates waiting for their date" })).toBeHidden();
   await expect(handling).toHaveValue(now);
 });
@@ -249,12 +251,10 @@ test("the partition rates show the chipboard roll weight and price per ton", asy
   await openRates(page);
   const partitions = ratesPanel(page, /^Partitions/);
   // The made-up placeholders (100 lb/MSF, $800/ton) unless real rates were saved or imported.
-  await expect(partitions.getByRole("textbox", { name: "Chipboard weight" })).toHaveValue(
-    String(saved?.chipRoll?.lbPerMSF ?? 100),
-  );
-  await expect(partitions.getByRole("textbox", { name: "Chipboard price" })).toHaveValue(
-    String(saved?.chipRoll?.perTon ?? 800),
-  );
+  await holds(partitions, {
+    "Chipboard weight": String(saved?.chipRoll?.lbPerMSF ?? 100),
+    "Chipboard price": String(saved?.chipRoll?.perTon ?? 800),
+  });
   await expect(
     partitions.getByText(/bought off the roll by weight \(2,000 lb a ton\)/),
   ).toBeVisible();

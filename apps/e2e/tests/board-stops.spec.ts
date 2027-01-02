@@ -4,6 +4,7 @@ import { drop } from "./drag.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { fillIn, pickAction, press } from "./screen.ts";
 
 test.use({ viewport: { width: 1800, height: 1100 } });
 
@@ -84,17 +85,18 @@ test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for 
   const addStop = page.getByRole("dialog", { name: "Add a stop: Hold" });
   // A click before the page hydrates does nothing: try until the menu opens.
   await expect(async () => {
-    await hold.getByRole("button", { name: "Add stop: Hold" }).click();
+    await press(hold, "Add stop: Hold");
     await expect(page.getByRole("menuitem", { name: "Pick up or drop off…" })).toBeVisible({
       timeout: 2_000,
     });
   }).toPass({ timeout: 30_000 });
   await page.getByRole("menuitem", { name: "Pick up or drop off…" }).click();
   await expect(addStop).toBeVisible();
-  await addStop.getByLabel("What", { exact: true }).fill(what);
-  await addStop.getByLabel("Address", { exact: true }).fill("12 ZZ Road\nZZ Town");
-  await addStop.getByLabel("Ask for", { exact: true }).fill("ZZ Sam");
-  await addStop.getByLabel("Pallets", { exact: true }).fill("6");
+  await fillIn(
+    addStop,
+    { What: what, Address: "12 ZZ Road\nZZ Town", "Ask for": "ZZ Sam", Pallets: "6" },
+    { exact: true },
+  );
   await closeWith(addStop, "Add stop");
   const stopCard = (lane: Locator) => lane.getByRole("button", { name: `Pick up: ${what}` });
   await expect(stopCard(hold)).toBeVisible();
@@ -111,8 +113,7 @@ test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for 
   ]);
 
   // A PO for pickup on the same trip, found by its number.
-  await onTrip.getByRole("button", { name: `Add stop: ${dayText(day)}, ${label}` }).click();
-  await page.getByRole("menuitem", { name: "Pick up a PO…" }).click();
+  await pickAction(onTrip, `Add stop: ${dayText(day)}, ${label}`, "Pick up a PO…");
   const poDialog = page.getByRole("dialog", { name: `Pick up a PO: ${dayText(day)}, ${label}` });
   await poDialog.getByRole("textbox", { name: "PO number" }).fill(String(po.poNo));
   await poDialog.getByRole("checkbox", { name: `Pick up PO ${po.poNo}/1` }).check();
@@ -123,8 +124,7 @@ test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for 
 
   // The quick stop's menu marks it done.
   await stopCard(onTrip).hover();
-  await onTrip.getByRole("button", { name: `Actions: pick up ${what}` }).click();
-  await page.getByRole("menuitem", { name: "Mark done" }).click();
+  await pickAction(onTrip, `Actions: pick up ${what}`, "Mark done");
   await expect(onTrip.locator("[data-board-stop]").filter({ hasText: what })).toContainText("Done");
 
   // The Trips tab shows the trip's stops in its column.

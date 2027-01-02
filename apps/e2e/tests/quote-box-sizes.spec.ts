@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { newQuote, openQuote } from "./quotes-helpers.ts";
+import { newQuote, openQuote, typeIn } from "./quotes-helpers.ts";
 
 /** The converted size under an input, read without its screen-reader words ("12.3125"). */
 async function under(page: Page, words: string) {
@@ -28,8 +28,7 @@ test("a box shows its sizes the other way round, and the sheet with its mill sco
 
   // Typed as inside sizes: the outside ones show under them, bigger by the board.
   await length.fill("12");
-  await page.getByRole("textbox", { name: "Width" }).fill("9");
-  await page.getByRole("textbox", { name: "Depth" }).fill("13");
+  await typeIn(page, { Width: "9", Depth: "13" });
   await expect(sizesAre).toHaveValue("ID");
   const outsideLength = await under(page, "Outside length");
   expect(Number(outsideLength)).toBeGreaterThan(12);

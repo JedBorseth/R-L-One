@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
+import { fillIn, openDialog, panelNamed, press, rowWith } from "./screen.ts";
 
 const getSpec = (rpc: Rpc, specNo: string) => rpc.getSpec({ specNo });
 
@@ -32,8 +33,7 @@ async function newDie(rpc: Rpc, fields: Record<string, unknown> = {}) {
 
 async function openEdit(page: Page, specNo: string) {
   await page.goto(`/specs/${specNo}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 30_000 });
-  const sheet = page.getByRole("dialog");
+  const sheet = await openDialog(page, "Edit", undefined, { exact: true, timeout: 30_000 });
   await expect(sheet.getByLabel("Length (in)", { exact: true })).toBeVisible();
   return sheet;
 }
@@ -58,8 +58,7 @@ test("an item saved by a colleague while it is open keeps their change and mine"
   });
 
   // Both changed its price breaks: neither goes until somebody says which.
-  await page.getByRole("button", { name: "Edit price breaks" }).click();
-  const breaks = page.getByRole("dialog");
+  const breaks = await openDialog(page, "Edit price breaks");
   await breaks.getByLabel("Break 1 price").fill("2");
   await rpc.setSpecQtyBreaks({
     specNo,
@@ -70,11 +69,11 @@ test("an item saved by a colleague while it is open keeps their change and mine"
   });
   const notice = breaks.getByRole("alert").filter({ hasText: "Someone else saved this" });
   await expect(notice).toContainText("Price breaks: theirs is 500 at 1, 1000 at 0.5");
-  await breaks.getByRole("button", { name: "Save breaks" }).click();
+  await press(breaks, "Save breaks");
   await expect(breaks).toContainText("yours was not saved");
   expect((await getSpec(rpc, specNo)).qtyBreaks).toHaveLength(2);
   await expect(breaks.getByLabel("Break 1 price")).toHaveValue("2");
-  await notice.getByRole("button", { name: "Use theirs" }).click();
+  await press(notice, "Use theirs");
   await expect(breaks.getByLabel("Break 2 price")).toHaveValue("0.5");
 });
 
@@ -94,17 +93,15 @@ test("a laminated item's step still makes the sleeve after it moves, and its fig
   });
 
   await page.goto(`/specs/${specNo}`);
-  await page.getByRole("button", { name: "Edit route" }).click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Move step 2 up" }).click();
+  const dialog = await openDialog(page, "Edit route", undefined, { timeout: 30_000 });
+  await press(dialog, "Move step 2 up");
   const save = dialog.getByRole("button", { name: "Save route" });
 
   await dialog.getByLabel("Step 1 operators").fill("2.5");
   await save.click();
   // The box itself refuses half an operator, and nothing is saved around it.
   await expect(page.getByRole("alert").filter({ hasText: "Enter a whole number" })).toBeVisible();
-  await dialog.getByLabel("Step 1 operators").fill("2");
-  await dialog.getByLabel("Step 1 run speed").fill("0");
+  await fillIn(dialog, { "Step 1 operators": "2", "Step 1 run speed": "0" });
   await save.click();
   await expect(dialog).toContainText("the run speed is above 0");
   await dialog.getByLabel("Step 1 run speed").fill("900");
@@ -123,7 +120,7 @@ test("an item's description can't be emptied", async ({ page, rpc }) => {
   const { specNo } = await newItem(rpc);
   const sheet = await openEdit(page, specNo);
   await sheet.getByLabel("Description").fill(" ");
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await press(sheet, "Save");
   await expect(sheet).toContainText("Describe the product");
 });
 
@@ -145,7 +142,7 @@ test("an item's form stays open while it saves, so a refusal is seen", async ({ 
     await route.continue();
   });
   await sheet.getByLabel("Description").fill("ZZ carton, renamed");
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await press(sheet, "Save");
   await expect.poll(() => asked).toBe(true);
   // Someone else changes the design before the save arrives, so the save is refused.
   await rpc.updateSpecVersion({ specNo, altRef: "ZZ-THEIRS" });
@@ -238,19 +235,18 @@ test("a die retired while its form was open stays retired, and Needs repair asks
   const die = await newDie(rpc);
   await page.goto("/tooling/dies");
   await page.getByLabel("Search").fill(die.number);
-  const row = page.getByRole("row").filter({ hasText: die.number });
-  await row.getByRole("button", { name: "Edit" }).click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog", { name: `Edit ${die.number}` });
+  const row = rowWith(page, die.number);
+  const dialog = await openDialog(row, "Edit", `Edit ${die.number}`, { timeout: 30_000 });
   await dialog.getByLabel("Made by").fill("ZZ die maker");
 
-  await dialog.getByRole("button", { name: `${die.number} needs repair` }).click();
+  await press(dialog, `${die.number} needs repair`);
   const discard = page.getByRole("alertdialog");
   await expect(discard).toContainText("Discard changes?");
-  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await press(discard, "Keep editing");
   await expect(dialog.getByLabel("Made by")).toHaveValue("ZZ die maker");
 
   await rpc.retireTooling({ id: die.id, note: "ZZ rule broken" });
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await press(dialog, "Save");
   await expect(dialog.getByRole("alert")).toBeVisible();
   const { condition } = await rpc.getTooling({ id: die.id });
   expect(condition).toBe("retired");
@@ -259,9 +255,7 @@ test("a die retired while its form was open stays retired, and Needs repair asks
 test("an archived item offers no sample", async ({ page, rpc }) => {
   const { specNo } = await newItem(rpc);
   await page.goto(`/specs/${specNo}?tab=samples`);
-  const panel = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Samples", exact: true }),
-  });
+  const panel = panelNamed(page, "Samples", { exact: true });
   await expect(panel.getByRole("button", { name: "New sample" })).toBeVisible();
   await rpc.archiveSpec({ specNo, archived: true });
   await page.reload();

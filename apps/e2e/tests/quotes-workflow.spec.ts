@@ -11,8 +11,10 @@ import {
   pickStatus,
   sendButton,
   testCode,
+  typeIn,
 } from "./quotes-helpers.ts";
 import { addCode, newTaxCode } from "./records.ts";
+import { choose, openDialog, pickAction, press, rowWith, says } from "./screen.ts";
 
 interface Approval {
   readonly required: string;
@@ -36,17 +38,18 @@ test("sends a quote with a log, keeps it as sent, loses it and requotes it", asy
   // Mark sent records who it went to; the prices as sent are kept with the record.
   await sendButton(page).click();
   const send = page.getByRole("dialog", { name: `Send quote ${quote.reference}` });
-  await send.getByRole("textbox", { name: "Sent to" }).fill("zz.buyer@example.com");
-  await send.getByRole("textbox", { name: "Note (optional)" }).fill("ZZ emailed the PDF");
-  await send.getByRole("button", { name: "Mark sent" }).click();
+  await typeIn(send, {
+    "Sent to": "zz.buyer@example.com",
+    "Note (optional)": "ZZ emailed the PDF",
+  });
+  await press(send, "Mark sent");
   await expect(send).toHaveCount(0);
   await expect(page.getByText(`Quote ${quote.reference} sent`)).toBeVisible();
   await expect(header.getByText("Sent", { exact: true })).toBeVisible();
   await expect(sendButton(page)).toHaveCount(0);
   await openQuoteTab(page, "History");
   const log = page.getByRole("list", { name: "Sent log" });
-  await expect(log).toContainText("zz.buyer@example.com");
-  await expect(log).toContainText("ZZ emailed the PDF");
+  await says(log, "zz.buyer@example.com", "ZZ emailed the PDF");
 
   // Kept as the customer got it: the inputs lock, internal notes still save.
   await openQuoteTab(page, "Quote");
@@ -56,32 +59,29 @@ test("sends a quote with a log, keeps it as sent, loses it and requotes it", asy
   await page
     .getByRole("textbox", { name: "Internal notes (not shown to the customer)" })
     .fill("ZZ follow up Friday");
-  await page.getByRole("button", { name: "Save" }).click();
+  await press(page, "Save");
   await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
 
   await pickStatus(page, quote.reference, "Lost");
   const dialog = page.getByRole("dialog", { name: `Mark quote ${quote.reference} lost` });
-  await dialog.getByRole("combobox", { name: "Why did we lose it?" }).click();
-  await page.getByRole("option", { name: "ZZ Price" }).click();
+  await choose(dialog, "Why did we lose it?", "ZZ Price");
   await dialog.getByRole("textbox", { name: "Note (optional)" }).fill("ZZ went elsewhere");
-  await dialog.getByRole("button", { name: "Mark lost" }).click();
+  await press(dialog, "Mark lost");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(/This quote is lost \(ZZ Price: ZZ went elsewhere\)/)).toBeVisible();
   await openQuoteTab(page, "History");
   await expect(page.getByText("ZZ Price: ZZ went elsewhere", { exact: true })).toBeVisible();
 
   // Requoting makes the next version as a new draft; the lost one stays as it was.
-  await page.getByRole("button", { name: "Requote" }).click();
-  const requote = page.getByRole("dialog", { name: `Requote ${quote.reference}` });
+  const requote = await openDialog(page, "Requote", `Requote ${quote.reference}`);
   await requote.getByRole("radio", { name: /The prices sent/ }).check();
   await requote.getByRole("textbox", { name: "Detail (optional)" }).fill("ZZ came back");
-  await requote.getByRole("button", { name: "Make new version" }).click();
+  await press(requote, "Make new version");
   await expect(page).not.toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
   await expect(page.getByRole("textbox", { name: "Partition height" })).toBeEnabled();
   await openQuoteTab(page, "History");
   const versions = page.getByRole("list", { name: "Versions" });
-  await expect(versions).toContainText(quote.reference);
-  await expect(versions).toContainText("ZZ came back");
+  await says(versions, quote.reference, "ZZ came back");
 
   await versions.getByRole("link", { name: quote.reference }).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
@@ -99,13 +99,16 @@ test("converting a quote wins it and makes an item and a sales order", async ({ 
   });
   await openQuote(page, quote);
   // Converting is what wins the quote (there is no separate Won step).
-  await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
+  const dialog = await openDialog(
+    page,
+    "Convert to order",
+    `Convert quote ${quote.reference} to an order`,
+  );
   // It asks for the order's own details; what was quoted and approved is not asked for again.
   await expect(dialog.getByRole("button", { name: /^1,000 @/ })).toBeVisible();
   await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill("ZZ-PO-1");
-  await dialog.getByRole("button", { name: "Create order" }).click();
+  await press(dialog, "Create order");
   await expect(dialog).toHaveCount(0);
 
   const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
@@ -114,12 +117,13 @@ test("converting a quote wins it and makes an item and a sales order", async ({ 
   const specNo = match?.[1] ?? "";
   const orderNo = match?.[2] ?? "";
   expect(specNo).not.toBe("");
-  await expect(
+  await says(
     page
       .getByRole("heading", { level: 1, name: `Quote ${quote.reference}` })
       .locator("..")
       .locator(".."),
-  ).toContainText("Won");
+    "Won",
+  );
   await expect(page.getByRole("button", { name: "Convert to order" })).toHaveCount(0);
 
   await banner.getByRole("link", { name: orderNo }).click();
@@ -137,16 +141,15 @@ test("a second quote won on the same PO goes on the first one's order", async ({
   const converted = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
 
   await openQuote(page, first);
-  await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: /^Convert quote/ });
+  const dialog = await openDialog(page, "Convert to order", /^Convert quote/);
   await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill("ZZ-PO-BOTH");
-  await dialog.getByRole("button", { name: "Create order" }).click();
+  await press(dialog, "Create order");
   await expect(converted).toBeVisible();
   const orderNo = /order (\d+)/.exec((await converted.textContent()) ?? "")?.[1] ?? "";
   expect(orderNo).not.toBe("");
 
   await openQuote(page, second);
-  await page.getByRole("button", { name: "Convert to order" }).click();
+  await press(page, "Convert to order");
   await dialog.getByRole("combobox", { name: "Order", exact: true }).click();
   await page.getByRole("option", { name: new RegExp(`^${orderNo}`) }).click();
   // The order's PO fills in, and is not warned about as a duplicate of itself.
@@ -154,7 +157,7 @@ test("a second quote won on the same PO goes on the first one's order", async ({
     "ZZ-PO-BOTH",
   );
   await expect(dialog.getByText(/is already on order/)).toHaveCount(0);
-  await dialog.getByRole("button", { name: `Add to order ${orderNo}` }).click();
+  await press(dialog, `Add to order ${orderNo}`);
   await expect(converted).toContainText(`with order ${orderNo}.`);
 });
 
@@ -173,17 +176,19 @@ test("converting a prospect's quote converts the prospect before its first order
     title: "ZZ first order",
   });
   await openQuote(page, quote);
-  await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
+  const dialog = await openDialog(
+    page,
+    "Convert to order",
+    `Convert quote ${quote.reference} to an order`,
+  );
   await expect(dialog).toContainText(`${name} is a prospect.`);
   await expect(dialog.getByRole("button", { name: "Create order" })).toBeDisabled();
 
-  await dialog.getByRole("button", { name: "Convert to customer" }).click();
-  const account = page.getByRole("dialog", { name: "Convert to customer" });
+  const account = await openDialog(dialog, "Convert to customer", "Convert to customer");
   await account.getByLabel("Convert without them").check();
-  await account.getByRole("button", { name: "Convert", exact: true }).click();
+  await press(account, "Convert", { exact: true });
   await expect(account).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Create order" }).click();
+  await press(dialog, "Create order");
   await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
 });
 
@@ -254,41 +259,41 @@ test.describe("approval", () => {
       const height = authorPage.getByRole("textbox", { name: "Partition height" });
       await height.fill("20");
       await expect(authorPage.getByText("Unsaved changes")).toBeVisible();
-      await bar.getByRole("button", { name: "Submit for approval" }).click();
-      const dialog = authorPage.getByRole("dialog", {
-        name: `Submit quote ${quote.reference} for approval`,
-      });
+      const dialog = await openDialog(
+        bar,
+        "Submit for approval",
+        `Submit quote ${quote.reference} for approval`,
+      );
       await expect(authorPage.getByText("Unsaved changes")).toHaveCount(0);
       await expect(dialog).toContainText(/Goes to .+They're notified now/);
       await dialog.getByRole("textbox", { name: "Note to the approver" }).fill("ZZ rush");
-      await dialog.getByRole("button", { name: "Submit for approval" }).click();
+      await press(dialog, "Submit for approval");
       await expect(dialog).toHaveCount(0);
-      await expect(bar).toContainText("Waiting for approval");
-      await expect(bar).toContainText(/Waiting for .+ to approve it/);
-      await expect(bar).toContainText("ZZ rush");
+      await says(bar, "Waiting for approval", /Waiting for .+ to approve it/, "ZZ rush");
       await expect(height).toBeDisabled();
       await expect(height).toHaveValue("20");
 
       // Withdrawn: editable again.
-      await bar.getByRole("button", { name: "Withdraw" }).click();
+      await press(bar, "Withdraw");
       await expect(bar).toContainText("Withdrawn from approval");
       await expect(height).toBeEnabled();
-      await bar.getByRole("button", { name: "Submit for approval" }).click();
-      await dialog.getByRole("button", { name: "Submit for approval" }).click();
+      await press(bar, "Submit for approval");
+      await press(dialog, "Submit for approval");
       await expect(bar).toContainText("Waiting for approval");
 
       // The approver sees the margins and approves.
       await page.goto("/quotes?tab=approval");
-      await expect(page.getByRole("row").filter({ hasText: quote.reference })).toBeVisible();
+      await expect(rowWith(page, quote.reference)).toBeVisible();
       await openQuote(page, quote);
       const approverBar = page.getByRole("region", { name: "Approval" });
       await expect(approverBar.getByRole("columnheader", { name: "Margin" })).toBeVisible();
       await expect(approverBar).toContainText(/Why it needs approval: .+ Minimum margin: /);
       const news = page.getByRole("list", { name: "Notifications" });
-      await page.getByRole("button", { name: /^Notifications/ }).click();
-      await expect(
+      await press(page, /^Notifications/);
+      await says(
         news.getByRole("button").filter({ hasText: `Approval of Quote ${quote.reference}` }),
-      ).toContainText("submitted it for your approval");
+        "submitted it for your approval",
+      );
       await page.keyboard.press("Escape");
       await expect(news).toHaveCount(0);
       // One price may go no lower than the approver says.
@@ -297,9 +302,10 @@ test.describe("approval", () => {
         .getByRole("textbox", { name: /^Minimum price at/ })
         .first()
         .fill("0.01");
-      await approverBar.getByRole("button", { name: "Approve", exact: true }).click();
+      await press(approverBar, "Approve", { exact: true });
       await expect(approverBar).toContainText("Approved by");
-      await expect(approverBar.getByRole("list", { name: "Approval of each price" })).toContainText(
+      await says(
+        approverBar.getByRole("list", { name: "Approval of each price" }),
         "no lower than $0.01",
       );
       await expect(approverBar).not.toContainText("sends it back for approval");
@@ -317,20 +323,20 @@ test.describe("approval", () => {
       await rpcOf(author.request).submitQuote({ quoteNo: third.quoteNo, note: "ZZ third" });
       // Only this customer's two, whatever else waits.
       await page.goto(`/quotes?tab=approval&q=${customer.code}`);
-      const waiting = page.getByRole("row").filter({ hasText: second.reference });
+      const waiting = rowWith(page, second.reference);
       await waiting.getByRole("link").first().click();
       await expect(page).toHaveURL(new RegExp(`quote=${second.quoteNo}`));
       const drawer = page.getByRole("dialog", { name: `Quote ${second.reference}` });
       const drawerBar = drawer.getByRole("region", { name: "Approval" });
       await expect(drawerBar).toContainText("ZZ second");
       await expect(drawer.getByRole("link", { name: "Open full quote" })).toBeVisible();
-      await drawerBar.getByRole("button", { name: "Approve" }).click();
+      await press(drawerBar, "Approve");
       // Answering it opens the next one; the last one stays, and says who approved it.
       const next = page.getByRole("dialog", { name: `Quote ${third.reference}` });
       const nextBar = next.getByRole("region", { name: "Approval" });
       await expect(nextBar).toContainText("ZZ third");
       await expect(page).toHaveURL(new RegExp(`quote=${third.quoteNo}`));
-      await nextBar.getByRole("button", { name: "Approve" }).click();
+      await press(nextBar, "Approve");
       await expect(nextBar).toContainText("Approved by");
       await page.keyboard.press("Escape");
       await expect(next).toBeHidden();
@@ -347,15 +353,15 @@ test.describe("approval", () => {
       await expect(marginOf(uncostedPage, "1,000")).toHaveValue("no cost");
       const title = uncostedPage.getByRole("textbox", { name: "Title: what is it?" });
       await title.fill("ZZ no cost yet");
-      await uncostedPage.getByRole("button", { name: /^Save\b/ }).click();
+      await press(uncostedPage, /^Save\b/);
       await expect(uncostedPage.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
       await title.fill("ZZ still no cost");
-      await uncostedBar.getByRole("button", { name: "Submit for approval" }).click();
+      await press(uncostedBar, "Submit for approval");
       const uncostedDialog = uncostedPage.getByRole("dialog", {
         name: `Submit quote ${uncosted.reference} for approval`,
       });
       await expect(uncostedPage.getByText("Unsaved changes")).toHaveCount(0);
-      await uncostedDialog.getByRole("button", { name: "Submit for approval" }).click();
+      await press(uncostedDialog, "Submit for approval");
       await expect(uncostedBar).toContainText("Waiting for approval");
       await expect(marginOf(uncostedPage, "1,000")).toHaveValue("no cost");
       await uncostedPage.close();
@@ -367,40 +373,39 @@ test.describe("approval", () => {
       });
       await openQuote(page, own);
       await expect(sendButton(page)).toBeEnabled();
-      await page.getByRole("button", { name: "More actions" }).click();
-      await page.getByRole("menuitem", { name: "Submit for approval" }).click();
+      await pickAction(page, "More actions", "Submit for approval");
       const ownDialog = page.getByRole("dialog", {
         name: `Submit quote ${own.reference} for approval`,
       });
       await expect(ownDialog).toContainText("This quote needs no approval");
-      await ownDialog.getByRole("button", { name: "Submit for approval" }).click();
+      await press(ownDialog, "Submit for approval");
       await expect(approverBar).toContainText("Waiting for approval");
       await expect(sendButton(page)).toBeDisabled();
       await page.goto("/quotes?tab=approval");
-      await expect(page.getByRole("row").filter({ hasText: own.reference })).toBeVisible();
+      await expect(rowWith(page, own.reference)).toBeVisible();
 
       await authorPage.reload();
       await expect(bar).toContainText("Approved by");
-      await authorPage.getByRole("button", { name: /^Notifications/ }).click();
-      await expect(
+      await press(authorPage, /^Notifications/);
+      await says(
         authorPage
           .getByRole("list", { name: "Notifications" })
           .getByRole("button")
           .filter({ hasText: `Approval of Quote ${quote.reference}` }),
-      ).toContainText("Approved, with a minimum price at");
+        "Approved, with a minimum price at",
+      );
       await authorPage.keyboard.press("Escape");
       await expect(authorPage.getByRole("textbox", { name: "Partition height" })).toHaveValue("20");
       await sendButton(authorPage).click();
       const send = authorPage.getByRole("dialog", { name: `Send quote ${quote.reference}` });
       await send.getByRole("textbox", { name: "Sent to" }).fill("zz.buyer@example.com");
-      await send.getByRole("button", { name: "Mark sent" }).click();
+      await press(send, "Mark sent");
       await expect(authorPage.getByText(`Quote ${quote.reference} sent`)).toBeVisible();
 
       // An approval can be taken back.
       await openQuote(page, quote);
-      await approverBar.getByRole("button", { name: "Take back approval" }).click();
-      const back = page.getByRole("dialog", { name: /^Take back approval/ });
-      await back.getByRole("button", { name: "Take back approval" }).click();
+      const back = await openDialog(approverBar, "Take back approval", /^Take back approval/);
+      await press(back, "Take back approval");
       await expect(approverBar).toContainText("Waiting for approval");
     } finally {
       await author.close();

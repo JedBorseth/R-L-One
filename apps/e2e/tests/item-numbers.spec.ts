@@ -1,5 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { newCustomer, newQuote, openQuote } from "./quotes-helpers.ts";
+import { chooseCustomer } from "./pickers.ts";
+import { newCustomer, newQuote, openQuote, saveQuote } from "./quotes-helpers.ts";
+import { openDialog, press, rowWith, says } from "./screen.ts";
 
 /**
  * Letters no other customer uses, for `customer`. Other tests' customers take codes
@@ -29,8 +31,7 @@ test("a customer's letters start its quote and item numbers", async ({ page, rpc
   const code = await freeLetters(rpc, customer.code);
 
   await page.goto(`/customers/${customer.code}`);
-  await page.getByRole("button", { name: "Edit" }).click();
-  const sheet = page.getByRole("dialog", { name: new RegExp(`Edit ${customer.name}`) });
+  const sheet = await openDialog(page, "Edit", new RegExp(`Edit ${customer.name}`));
   const field = sheet.getByLabel("Item letters (2 to 5)");
 
   // Checked as typed: two to five letters, never XXX.
@@ -40,7 +41,7 @@ test("a customer's letters start its quote and item numbers", async ({ page, rpc
   await expect(sheet.getByText("XXX is kept for quotes with no customer")).toBeVisible();
   await field.fill(code.toLowerCase());
   await expect(field).toHaveValue(code);
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await press(sheet, "Save");
   await expect(sheet).toHaveCount(0);
   await expect(page.getByText("Customer saved")).toBeVisible();
 
@@ -55,16 +56,13 @@ test("a customer's letters start its quote and item numbers", async ({ page, rpc
 
   await page.goto("/quotes");
   await page.getByRole("textbox", { name: "Search" }).fill(quote.reference);
-  await expect(page.getByRole("row").filter({ hasText: quote.reference })).toContainText(
-    customer.name,
-  );
+  await says(rowWith(page, quote.reference), customer.name);
 
   // Another customer can't take letters that are on this customer's quotes.
   await page.goto(`/customers/${spare.code}`);
-  await page.getByRole("button", { name: "Edit" }).click();
-  const other = page.getByRole("dialog", { name: new RegExp(`Edit ${spare.name}`) });
+  const other = await openDialog(page, "Edit", new RegExp(`Edit ${spare.name}`));
   await other.getByLabel("Item letters (2 to 5)").fill(code);
-  await other.getByRole("button", { name: "Save" }).click();
+  await press(other, "Save");
   await expect(
     other.getByText(`${code} is already on ${customer.code}'s item numbers: pick other letters`),
   ).toBeVisible();
@@ -84,9 +82,12 @@ test("an item keeps its quote's number and gains a decimal for each version", as
   // pieces becomes a kit with an item per piece).
   await rpc.saveQuote({ quoteNo: quote.quoteNo, inputs: { cellType: "PAD" } });
   await openQuote(page, quote);
-  await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
-  await dialog.getByRole("button", { name: "Create order" }).click();
+  const dialog = await openDialog(
+    page,
+    "Convert to order",
+    `Convert quote ${quote.reference} to an order`,
+  );
+  await press(dialog, "Create order");
   await expect(dialog).toHaveCount(0);
 
   // The item is the quote's number, at its own address.
@@ -114,11 +115,8 @@ test("a quote with no customer is XXX until one is picked", async ({ page, rpc }
   expect(quote.reference).toMatch(/^XXX\d{4,}$/);
   await openQuote(page, quote);
 
-  await page.getByRole("combobox", { name: "Customer" }).click();
-  await page.getByPlaceholder("Search customer name or code…").fill(customer.code);
-  await page.getByRole("option", { name: new RegExp(customer.code) }).click();
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await chooseCustomer(page, customer.code);
+  await saveQuote(page);
 
   const code = await rpc.suggestItemPrefix({ code: customer.code });
   await expect(page.getByRole("heading", { level: 1, name: `Quote ${code}1000` })).toBeVisible();

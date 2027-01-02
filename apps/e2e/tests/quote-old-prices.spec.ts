@@ -8,8 +8,10 @@ import {
   priceOf,
   pricePanel,
   priceRow,
+  saveQuote,
   sendButton,
 } from "./quotes-helpers.ts";
+import { press, says } from "./screen.ts";
 
 /** A typed price never changes by itself, so the quote says when it is older than the job. */
 test("says a typed price is old once the size changes, and recalculates it when asked", async ({
@@ -37,31 +39,28 @@ test("says a typed price is old once the size changes, and recalculates it when 
   await expect(check).toContainText("still the old one: 1,000 at $9.00");
 
   // Said again after a save, and before it is sent.
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await saveQuote(page);
   await page.reload();
   await expect(check).toContainText("still the old one");
   await sendButton(page).click();
   const send = page.getByRole("dialog", { name: `Send quote ${quote.reference}` });
-  await expect(send.getByRole("note", { name: "Check the prices" })).toContainText(
-    "still the old one",
-  );
+  await says(send.getByRole("note", { name: "Check the prices" }), "still the old one");
   await page.keyboard.press("Escape");
   await expect(send).toHaveCount(0);
 
   // Kept, it is good for the quote as it is now; the next change makes it old again.
-  await check.getByRole("button", { name: "Keep the price" }).click();
+  await press(check, "Keep the price");
   await expect(row).not.toContainText("old, typed");
   await height.fill("22");
   await expect(row).toContainText("old, typed");
-  await check.getByRole("button", { name: "Recalculate it" }).click();
+  await press(check, "Recalculate it");
   await expect(price).not.toHaveValue(/^\$9\.00/);
   await expect(row).not.toContainText("typed");
 });
 
 test("says no cost, and a bigger quantity that costs more each", async ({ page }) => {
   await page.goto("/quotes/new");
-  await page.getByRole("button", { name: /^Custom \(free-form\)/ }).click();
+  await press(page, /^Custom \(free-form\)/);
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
   const check = pricePanel(page).getByRole("note", { name: "Check the prices" });
 
@@ -75,9 +74,7 @@ test("says no cost, and a bigger quantity that costs more each", async ({ page }
   await priceOf(page, "500").fill("5");
   await priceOf(page, "1,000").fill("6");
   await priceOf(page, "1,000").blur();
-  await expect(check).toContainText(
-    /A bigger quantity costs more each than a smaller one: .*1,000 at \$6\.00/,
-  );
+  await says(check, /A bigger quantity costs more each than a smaller one: .*1,000 at \$6\.00/);
 });
 
 test("saves a quote with no cost, and says which box stops a save", async ({ page, rpc }) => {
@@ -143,7 +140,7 @@ test("counts a box that can't be read as unsaved, and keeps it until it is put r
     await box.blur();
     await expect(unsaved).toBeVisible();
     await expect(save).toBeEnabled();
-    await page.getByRole("button", { name: "Discard", exact: true }).click();
+    await press(page, "Discard", { exact: true });
     await expect(box).toHaveValue(was);
     await expect(unsaved).toHaveCount(0);
     await expect(saved).toBeDisabled();
@@ -175,7 +172,7 @@ test("counts a box that can't be read as unsaved, and keeps it until it is put r
   const leave = page.getByRole("dialog", { name: "Leave without saving?" });
   await expect(leave).toContainText("can't be used");
   await expect(leave.getByRole("button", { name: "Save and leave" })).toHaveCount(0);
-  await leave.getByRole("button", { name: "Stay" }).click();
+  await press(leave, "Stay");
   await expect(leave).toHaveCount(0);
 
   await margin.fill("35");

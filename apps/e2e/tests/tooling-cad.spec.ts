@@ -3,6 +3,16 @@ import { canSeedSql, sql } from "./db.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import {
+  choose,
+  fillIn,
+  openDialog,
+  openPage,
+  panelNamed,
+  press,
+  rowWith,
+  says,
+} from "./screen.ts";
 
 const dxf = (revision: string) =>
   Buffer.from(`0\nSECTION\n999\nZZ die revision ${revision}\n0\nEOF\n`);
@@ -57,32 +67,32 @@ test("the item's approved CAD goes on the die PO, is sent with it and follows th
   await rpc.createSupplier({ code: supplierCode, name: supplierName });
   const dieNumber = testCode(9);
 
-  await page.goto("/tooling/to-order");
-  await expect(page.getByRole("heading", { name: "Tooling to order", level: 1 })).toBeVisible();
-  const row = page.getByRole("row").filter({ hasText: specNo });
+  await openPage(page, "/tooling/to-order", "Tooling to order");
+  const row = rowWith(page, specNo);
   await expect(row).toContainText("New cutting die");
 
   // The row's Files shows the item's CADs, the current one plain and the old one marked.
-  await row.getByRole("button", { name: `Files for New cutting die for ${specNo}` }).click();
-  const filesDialog = page.getByRole("dialog", { name: `Files for new cutting die for ${specNo}` });
+  const filesDialog = await openDialog(
+    row,
+    `Files for New cutting die for ${specNo}`,
+    `Files for new cutting die for ${specNo}`,
+  );
   const itemFiles = filesDialog.getByRole("list", { name: "Files" }).first();
-  await expect(itemFiles.getByRole("listitem").filter({ hasText: "rev B.dxf" })).toContainText(
-    "Current, approved",
-  );
-  await expect(itemFiles.getByRole("listitem").filter({ hasText: "rev A.dxf" })).toContainText(
-    "Old revision",
-  );
+  await says(itemFiles.getByRole("listitem").filter({ hasText: "rev B.dxf" }), "Current, approved");
+  await says(itemFiles.getByRole("listitem").filter({ hasText: "rev A.dxf" }), "Old revision");
   await page.keyboard.press("Escape");
   await expect(filesDialog).toBeHidden();
 
   // Raising the PO ticks the current CAD only.
-  await row.getByRole("button", { name: `Create PO for New cutting die for ${specNo}` }).click();
-  const raise = page.getByRole("dialog", { name: "Raise tooling PO" });
-  await raise.getByRole("combobox", { name: "Supplier" }).click();
-  await page.getByRole("option", { name: `${supplierName} (${supplierCode})` }).click();
+  const raise = await openDialog(
+    row,
+    `Create PO for New cutting die for ${specNo}`,
+    "Raise tooling PO",
+  );
+  await choose(raise, "Supplier", `${supplierName} (${supplierCode})`);
   await expect(raise.getByRole("checkbox", { name: "Send ZZ die rev B.dxf" })).toBeChecked();
   await expect(raise.getByRole("checkbox", { name: "Send ZZ die rev A.dxf" })).not.toBeChecked();
-  await raise.getByRole("button", { name: "Raise PO" }).click();
+  await press(raise, "Raise PO");
 
   await expect(page).toHaveURL(/\/purchasing\/\d+$/);
   const poNo = Number(new URL(page.url()).pathname.split("/").pop());
@@ -93,11 +103,8 @@ test("the item's approved CAD goes on the die PO, is sent with it and follows th
   const line = page
     .getByRole("row")
     .filter({ has: page.getByRole("button", { name: "Actions for line 1" }) });
-  await expect(line).toContainText("4 up");
-  await expect(line).toContainText("CAD rev B approved");
-  const forMaker = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Files for the maker" }),
-  });
+  await says(line, "4 up", "CAD rev B approved");
+  const forMaker = panelNamed(page, "Files for the maker");
   await expect(forMaker.getByRole("list", { name: "Files" })).toContainText("ZZ die rev B.dxf");
   await expect(forMaker.getByRole("list", { name: "Files" })).not.toContainText("rev A");
 
@@ -110,27 +117,24 @@ test("the item's approved CAD goes on the die PO, is sent with it and follows th
   await expect(page.getByTestId("po-send-files")).toContainText("CAD rev B, line 1");
 
   // A die can't be received without its number, shelf and the CAD check.
-  await page.getByRole("button", { name: "Receive goods" }).click();
-  const receive = page.getByRole("dialog", { name: "Receive goods" });
-  await receive.getByRole("button", { name: "Receive all" }).click();
-  await receive.getByRole("button", { name: "Book receipt" }).click();
+  const receive = await openDialog(page, "Receive goods", "Receive goods");
+  await press(receive, "Receive all");
+  await press(receive, "Book receipt");
   await expect(receive.getByRole("alert")).toContainText("enter the die number");
-  await receive.getByLabel("Die number").fill(dieNumber);
-  await receive.getByLabel("Shelf location").fill("ZZ Shelf 9");
-  await receive.getByRole("button", { name: "Line 1 matches the CAD" }).click();
+  await fillIn(receive, { "Die number": dieNumber, "Shelf location": "ZZ Shelf 9" });
+  await press(receive, "Line 1 matches the CAD");
   await closeWith(receive, "Book receipt");
 
   // The die record has its shelf, number up and the CAD, without retyping or uploading again.
-  await page.goto("/tooling/dies");
-  await expect(page.getByRole("heading", { name: "Dies", level: 1 })).toBeVisible();
+  await openPage(page, "/tooling/dies", "Dies");
   await page.getByLabel("Search").fill(dieNumber);
-  const die = page.getByRole("row").filter({ hasText: dieNumber });
+  const die = rowWith(page, dieNumber);
   await expect(die).toContainText("ZZ Shelf 9");
-  await die.getByRole("button", { name: `Files for ${dieNumber}` }).click();
-  const dieFiles = page.getByRole("dialog", { name: `Die ${dieNumber}` });
-  await expect(
+  const dieFiles = await openDialog(die, `Files for ${dieNumber}`, `Die ${dieNumber}`);
+  await says(
     dieFiles.getByRole("listitem").filter({ hasText: "ZZ die rev B.dxf" }),
-  ).toContainText("Current, approved");
+    "Current, approved",
+  );
   await page.keyboard.press("Escape");
 
   const tools = await rpc.listTooling({ search: dieNumber });

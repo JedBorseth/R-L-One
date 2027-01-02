@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { newQuote, openQuote } from "./quotes-helpers.ts";
+import { newQuote, openQuote, saveQuote } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { openDialog, press, says } from "./screen.ts";
 
 /** The sheet size the Box section shows ("Sheet 22.5625 × 44.25 in"), as [width, length]. */
 async function sheetSize(page: Page) {
@@ -22,25 +23,26 @@ test("the sheet size is locked until unlocked, saves as manual, and resets", asy
   const wider = String(Number(width) + 0.5);
 
   // Locked: the width and length are there to read, not to type over.
-  await page.getByRole("button", { name: "Edit scores…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Scores and sheet size" });
+  const dialog = await openDialog(page, "Edit scores…", "Scores and sheet size");
   const widthField = dialog.getByLabel("Blank width (in)", { exact: true });
   await expect(widthField).toHaveValue(width);
   await expect(widthField).toHaveAttribute("readonly", "");
   await expect(dialog.getByTestId("calc-Blank")).toContainText("Calculated");
 
   // Unlocked, a wider blank redraws to scale, and the mill scores no longer add up to it.
-  await dialog.getByRole("button", { name: "Change sheet size" }).click();
+  await press(dialog, "Change sheet size");
   await widthField.fill(wider);
   await expect(dialog.getByTestId("blank-drawing")).toHaveAttribute(
     "aria-label",
     new RegExp(`^Blank ${wider}″ by ${length}″`),
   );
-  await expect(dialog.getByTestId("scores-off-blank")).toContainText(
+  await says(
+    dialog.getByTestId("scores-off-blank"),
     `Mill scores total ${width}″, blank width is now ${wider}″`,
   );
   await expect(dialog.getByTestId("quote-mill-scores-total")).toContainText("0.5″ short");
-  await expect(dialog.getByTestId("calc-Blank")).toContainText(
+  await says(
+    dialog.getByTestId("calc-Blank"),
     `Manual sheet size, calculated ${width} × ${length}`,
   );
   await closeWith(dialog, "Save scores");
@@ -55,13 +57,12 @@ test("the sheet size is locked until unlocked, saves as manual, and resets", asy
   ).toBeVisible();
 
   // Kept on the quote.
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await saveQuote(page);
   await page.reload();
   expect(await sheetSize(page)).toEqual([wider, length]);
 
   // Reset to calculated: the blank follows the sizes again.
-  await page.getByRole("button", { name: "Reset to calculated" }).click();
+  await press(page, "Reset to calculated");
   await expect(page.getByTestId("manual-sheet-size")).toHaveCount(0);
   expect(await sheetSize(page)).toEqual([width, length]);
 });

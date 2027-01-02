@@ -1,8 +1,8 @@
-import { pageAs } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { fillIn, openDialog, pickAction, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -14,8 +14,8 @@ test.describe.configure({ timeout: 180_000 });
 
 test("changes ETAs one at a time and together, and keeps who changed them", async ({
   page,
-  browser,
   rpc,
+  pageAs,
 }) => {
   const supplierCode = testCode(10);
   await rpc.createSupplier({ code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
@@ -35,7 +35,7 @@ test("changes ETAs one at a time and together, and keeps who changed them", asyn
 
   await page.goto(url);
   await expect(page.getByRole("heading", { name: "Expected deliveries" })).toBeVisible();
-  const first = page.getByRole("row").filter({ hasText: "ZZ ink 1" });
+  const first = rowWith(page, "ZZ ink 1");
   await expect(first).toBeVisible();
   await expect(first).toContainText("Not confirmed");
 
@@ -43,7 +43,7 @@ test("changes ETAs one at a time and together, and keeps who changed them", asyn
   const later = businessDaysFromToday(5);
   const dialog = page.getByRole("dialog", { name: `Change ETA: PO ${po.poNo}/1` });
   await expect(async () => {
-    await page.getByRole("button", { name: new RegExp(`^Change ETA of PO ${po.poNo}/1`) }).click();
+    await press(page, new RegExp(`^Change ETA of PO ${po.poNo}/1`));
     await expect(dialog).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   await dialog.getByLabel("Expected on").fill(later);
@@ -51,30 +51,22 @@ test("changes ETAs one at a time and together, and keeps who changed them", asyn
   await dialog.getByLabel("Supplier confirmed this ETA").check();
   await dialog.getByLabel("Note").fill("ZZ supplier called");
   await closeWith(dialog, "Save ETA");
-  await expect(first).toContainText(`${shownDate(later)} PM`);
-  await expect(first).toContainText("Confirmed");
+  await says(first, `${shownDate(later)} PM`, "Confirmed");
 
   // Both lines together.
   const together = businessDaysFromToday(6);
   await page.getByRole("checkbox", { name: `Select PO ${po.poNo}/1` }).check();
   await page.getByRole("checkbox", { name: `Select PO ${po.poNo}/2` }).check();
-  await page.getByRole("button", { name: "Move selected (2)" }).click();
-  const move = page.getByRole("dialog", { name: "Move 2 lines" });
-  await move.getByLabel("Expected on").fill(together);
-  await move.getByLabel("Note").fill("ZZ truck rebooked");
+  const move = await openDialog(page, "Move selected (2)", "Move 2 lines");
+  await fillIn(move, { "Expected on": together, Note: "ZZ truck rebooked" });
   await closeWith(move, "Save ETA");
-  await expect(page.getByRole("row").filter({ hasText: "ZZ ink 2" })).toContainText(
-    shownDate(together),
-  );
+  await says(rowWith(page, "ZZ ink 2"), shownDate(together));
 
   // The history keeps each change, with its note.
-  await page.getByRole("button", { name: `More for PO ${po.poNo}/1` }).click();
-  await page.getByRole("menuitem", { name: /ETA history/ }).click();
+  await pickAction(page, `More for PO ${po.poNo}/1`, /ETA history/);
   const history = page.getByRole("dialog", { name: `ETA history: PO ${po.poNo}/1` });
   // The PO's due date is kept as it was.
-  await expect(history).toContainText(`Due ${shownDate(due)}`);
-  await expect(history).toContainText("ZZ supplier called");
-  await expect(history).toContainText("ZZ truck rebooked");
+  await says(history, `Due ${shownDate(due)}`, "ZZ supplier called", "ZZ truck rebooked");
   await page.keyboard.press("Escape");
 
   // The calendar shows the supplier's delivery on its day.
@@ -82,19 +74,16 @@ test("changes ETAs one at a time and together, and keeps who changed them", asyn
   await expect(page.locator(`[data-day="${together}"]`)).toContainText(supplierCode);
 
   // The shop floor sees it but can't change it.
-  const floor = await pageAs(browser, ["shopfloor"]);
-  try {
-    await floor.goto(url);
-    const row = floor.getByRole("row").filter({ hasText: "ZZ ink 1" });
-    await expect(row).toBeVisible();
-    await expect(row.getByRole("button", { name: /^Change ETA/ })).toHaveCount(0);
-    await expect(floor.getByRole("button", { name: /Move selected/ })).toHaveCount(0);
+  const floor = await pageAs(["shopfloor"]);
 
-    // The forklift view: today and tomorrow, full screen.
-    await floor.goto("/expected-deliveries/forklift");
-    await expect(floor.getByRole("heading", { name: "Deliveries coming in" })).toBeVisible();
-    await expect(floor.getByRole("region", { name: /^Today/ })).toBeVisible();
-  } finally {
-    await floor.context().close();
-  }
+  await floor.goto(url);
+  const row = rowWith(floor, "ZZ ink 1");
+  await expect(row).toBeVisible();
+  await expect(row.getByRole("button", { name: /^Change ETA/ })).toHaveCount(0);
+  await expect(floor.getByRole("button", { name: /Move selected/ })).toHaveCount(0);
+
+  // The forklift view: today and tomorrow, full screen.
+  await floor.goto("/expected-deliveries/forklift");
+  await expect(floor.getByRole("heading", { name: "Deliveries coming in" })).toBeVisible();
+  await expect(floor.getByRole("region", { name: /^Today/ })).toBeVisible();
 });

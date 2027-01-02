@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
-import { pageAs } from "./auth.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import {
   addCode,
@@ -11,6 +10,17 @@ import {
   priceAndApprove,
 } from "./records.ts";
 import { scan } from "./scanner.ts";
+import {
+  choose,
+  fillIn,
+  linksTo,
+  openDialog,
+  openPage,
+  panelNamed,
+  press,
+  rowWith,
+  says,
+} from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -75,7 +85,8 @@ test("saves every count typed while the last one is still saving, each on its ow
   for (const [i, { palletId }] of parts.entries()) await enterCount(page, `P${palletId}`, 101 + i);
 
   // The green box names what was saved, down to the last one typed.
-  await expect(page.getByRole("status").filter({ hasText: "Counted 111 ×" })).toContainText(
+  await says(
+    page.getByRole("status").filter({ hasText: "Counted 111 ×" }),
     `${parts.at(-1)?.partNo} at ${location}`,
   );
   await expect(page.getByText(/^Saving /)).toHaveCount(0);
@@ -89,8 +100,8 @@ test("saves every count typed while the last one is still saving, each on its ow
 
 test("asks before counting an item a second time, whoever counted it first", async ({
   page,
-  browser,
   rpc,
+  pageAs,
 }) => {
   const { id, parts, counts } = await openCount(rpc, [140, 140]);
   const [typed, both] = parts.map((part) => part.partNo) as [string, string];
@@ -102,27 +113,22 @@ test("asks before counting an item a second time, whoever counted it first", asy
   await expect(status.filter({ hasText: "Counted 140 ×" })).toBeVisible();
   await enterCount(page, typed, 104);
   const again = page.getByRole("region", { name: `${typed} at` });
-  await expect(again).toContainText("140 by");
-  await expect(again).toContainText("Your count of 104 is NOT saved yet.");
-  await again.getByRole("button", { name: "Replace 140 with 104" }).click();
+  await says(again, "140 by", "Your count of 104 is NOT saved yet.");
+  await press(again, "Replace 140 with 104");
   await expect(status.filter({ hasText: "Counted 104 ×" })).toContainText("Line total 104");
   await enterCount(page, typed, 6);
-  await again.getByRole("button", { name: "Add 6 more (another place)" }).click();
+  await press(again, "Add 6 more (another place)");
   await expect(status.filter({ hasText: "Counted 6 ×" })).toContainText("Line total 110");
 
   // Two people at the same moment: one is saved, and the other is asked.
-  const other = await pageAs(browser, ["warehouse"]);
-  try {
-    await openCountScreen(other, id);
-    await Promise.all([enterCount(page, both, 139), enterCount(other, both, 138)]);
-    const asked = (p: Page) => p.getByRole("region", { name: `${both} at` });
-    await expect
-      .poll(async () => (await asked(page).count()) + (await asked(other).count()))
-      .toBe(1);
-    expect(await counts()).toHaveLength(3);
-  } finally {
-    await other.context().close();
-  }
+  const other = await pageAs(["warehouse"]);
+
+  await openCountScreen(other, id);
+  await Promise.all([enterCount(page, both, 139), enterCount(other, both, 138)]);
+  const asked = (p: Page) => p.getByRole("region", { name: `${both} at` });
+  await expect.poll(async () => (await asked(page).count()) + (await asked(other).count())).toBe(1);
+  expect(await counts()).toHaveLength(3);
+
   await rpc.cancelStocktake({ id });
 });
 
@@ -155,8 +161,7 @@ test("shows a question and what was saved above a phone's keyboard, and takes no
     await route.continue();
   });
   await enterCount(page, first, 104);
-  await page.getByLabel("Part or pallet number").fill(next);
-  await page.getByLabel("Quantity counted").fill("1");
+  await fillIn(page, { "Part or pallet number": next, "Quantity counted": "1" });
   const again = page.getByRole("region", { name: `${first} at` });
   await inSight(page, again.getByText("Your count of 104 is NOT saved yet."));
   await inSight(page, again.getByRole("button", { name: "Replace 140 with 104" }));
@@ -168,7 +173,7 @@ test("shows a question and what was saved above a phone's keyboard, and takes no
   await expect(again.getByRole("alert")).toContainText("Answer this first");
   expect((await counts()).map((c) => c.quantity)).toEqual([140]);
 
-  await again.getByRole("button", { name: "Replace 140 with 104" }).click();
+  await press(again, "Replace 140 with 104");
   await expect(page.getByLabel("Part or pallet number")).toBeFocused();
   await expect(page.getByLabel("Part or pallet number")).toHaveValue("");
   await inSight(page, status.filter({ hasText: "Counted 104 ×" }));
@@ -216,7 +221,8 @@ test("counts once when the connection drops during a save, and says what it know
   expect(await counts()).toHaveLength(1);
 
   await context.setOffline(false);
-  await expect(page.getByRole("status").filter({ hasText: "Counted 19 ×" })).toContainText(
+  await says(
+    page.getByRole("status").filter({ hasText: "Counted 19 ×" }),
     `Before that: Counted 183 × ${first}`,
   );
   await expect(waiting).toHaveCount(0);
@@ -245,19 +251,16 @@ test("freezes a count list, counts by scan on the count screen and posts the var
     locationCode: location,
   });
 
-  await page.goto("/stock/stocktakes");
-  await expect(page.getByRole("heading", { name: "Stocktakes", level: 1 })).toBeVisible();
+  await openPage(page, "/stock/stocktakes", "Stocktakes");
   // The list renders in the browser only: once it has, the page is hydrated and clickable.
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await page.getByRole("button", { name: "New stocktake" }).click();
-  const dialog = page.getByRole("dialog", { name: "New stocktake" });
+  const dialog = await openDialog(page, "New stocktake", "New stocktake");
   await dialog.getByRole("radio", { name: "Material" }).click();
-  await dialog.getByRole("combobox", { name: "Location" }).click();
-  await page.getByRole("option", { name: new RegExp(location) }).click();
-  await dialog.getByRole("button", { name: "Freeze count list" }).click();
+  await choose(dialog, "Location", new RegExp(location));
+  await press(dialog, "Freeze count list");
 
   await expect(page.getByRole("heading", { name: /^Stocktake \d+/, level: 1 })).toBeVisible();
-  const row = page.getByRole("row").filter({ hasText: partNo });
+  const row = rowWith(page, partNo);
   await expect(row).toContainText("20");
   await expect(page.getByText("0 of 1")).toBeVisible();
 
@@ -272,7 +275,8 @@ test("freezes a count list, counts by scan on the count screen and posts the var
   await expect(quantity).toBeFocused();
   await quantity.fill("10");
   await quantity.press("Enter");
-  await expect(page.getByRole("status").filter({ hasText: "Counted 10" })).toContainText(
+  await says(
+    page.getByRole("status").filter({ hasText: "Counted 10" }),
     `${partNo} at ${location}`,
   );
   await expect(code).toBeFocused();
@@ -282,14 +286,9 @@ test("freezes a count list, counts by scan on the count screen and posts the var
   await quantity.fill("8");
   await quantity.press("Enter");
   // Its pallet is counted: is this the same stock, or the rest of it?
-  await page
-    .getByRole("region", { name: `${partNo} at` })
-    .getByRole("button", { name: "Add 8 more (another pallet)" })
-    .click();
-  await expect(page.getByRole("status").filter({ hasText: "Counted 8" })).toContainText(
-    "Line total 18",
-  );
-  await expect(page.getByRole("row").filter({ hasText: `P${pallet.id}` })).toBeVisible();
+  await press(page.getByRole("region", { name: `${partNo} at` }), "Add 8 more (another pallet)");
+  await says(page.getByRole("status").filter({ hasText: "Counted 8" }), "Line total 18");
+  await expect(rowWith(page, `P${pallet.id}`)).toBeVisible();
 
   // Back on the stocktake: the variance, then post it.
   await page
@@ -298,13 +297,9 @@ test("freezes a count list, counts by scan on the count screen and posts the var
     .click();
   await page.getByRole("radio", { name: "Variances" }).click();
   await expect(
-    page
-      .getByRole("row")
-      .filter({ hasText: partNo })
-      .filter({ has: page.getByRole("cell", { name: "-2", exact: true }) }),
+    rowWith(page, partNo).filter({ has: page.getByRole("cell", { name: "-2", exact: true }) }),
   ).toHaveCount(1);
-  await page.getByRole("button", { name: "Post adjustments" }).click();
-  const post = page.getByRole("dialog", { name: "Post adjustments" });
+  const post = await openDialog(page, "Post adjustments", "Post adjustments");
   await closeWith(post, /^Post 1 adjustments/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Posted");
 
@@ -312,11 +307,7 @@ test("freezes a count list, counts by scan on the count screen and posts the var
   const stocktakePath = new URL(page.url()).pathname;
   await page.goto("/stock/stocktakes");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await page
-    .getByRole("row")
-    .filter({ hasText: location })
-    .getByRole("cell", { name: location })
-    .click();
+  await rowWith(page, location).getByRole("cell", { name: location }).click();
   await expect(page).toHaveURL((url) => url.pathname === stocktakePath);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Posted");
 });
@@ -357,35 +348,37 @@ test("posts a line whose stock moved after it was counted only once it is ticked
   await expect(page.getByText(/Stock moved on 2 lines after they were counted/)).toBeVisible();
   await page.getByRole("radio", { name: "Moved" }).click();
   const sheet = page.getByRole("region", { name: "Count sheet 1", exact: true });
-  await expect(sheet.getByRole("row").filter({ hasText: shipped.partNo })).toBeVisible();
-  await expect(sheet.getByRole("row").filter({ hasText: still.partNo })).toHaveCount(0);
+  await expect(rowWith(sheet, shipped.partNo)).toBeVisible();
+  await expect(rowWith(sheet, still.partNo)).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Post adjustments" }).click();
-  const post = page.getByRole("dialog", { name: "Post adjustments" });
+  const post = await openDialog(page, "Post adjustments", "Post adjustments");
   const postButton = post.getByRole("button", { name: /^Post \d+ adjustments/ });
   await expect(post.getByRole("checkbox", { name: `${still.partNo} at` })).toHaveCount(0);
   const tick = post.getByRole("checkbox", { name: `${shipped.partNo} at ${location}` });
   // The warning about parts with no cost lists the part too, without its location.
-  await expect(
+  await says(
     post.getByRole("listitem").filter({ hasText: `${shipped.partNo} at ${location}` }),
-  ).toContainText("Stock went from 100 to 60 (-40)");
+    "Stock went from 100 to 60 (-40)",
+  );
   await expect(postButton).toBeDisabled();
   await tick.check();
   // Each line has its own.
   await expect(postButton).toBeDisabled();
-  await post.getByRole("button", { name: "Keep counting" }).click();
+  await press(post, "Keep counting");
 
   // The other was miscounted as well: its counts are a click on its Counted figure away.
-  await sheet.getByRole("button", { name: `counts of ${fixed.partNo}` }).click();
-  const lineCounts = page.getByRole("dialog", { name: `Counts of ${fixed.partNo}` });
-  await lineCounts.getByRole("button", { name: /^Change count of 300/ }).click();
-  const change = page.getByRole("dialog", { name: "Change count" });
+  const lineCounts = await openDialog(
+    sheet,
+    `counts of ${fixed.partNo}`,
+    `Counts of ${fixed.partNo}`,
+  );
+  const change = await openDialog(lineCounts, /^Change count of 300/, "Change count");
   await change.getByLabel("Quantity counted").fill("20");
   await closeWith(change, "Save count");
   await expect(lineCounts).toContainText("Counted 20 ");
   await page.keyboard.press("Escape");
 
-  await page.getByRole("button", { name: "Post adjustments" }).click();
+  await press(page, "Post adjustments");
   await post.getByRole("checkbox", { name: `${shipped.partNo} at ${location}` }).check();
   await post.getByRole("checkbox", { name: `${fixed.partNo} at ${location}` }).check();
   await postButton.click();
@@ -434,9 +427,9 @@ test("asks before deleting a count or cancelling the stocktake", async ({ page, 
 
   // Cancelling the stocktake asks too, and goes back to the list once it is done.
   await page.goto(`/stock/stocktakes/${take.id}`);
-  await page.getByRole("button", { name: "Cancel stocktake" }).click({ timeout: 30_000 });
+  await press(page, "Cancel stocktake", { timeout: 30_000 });
   const cancel = page.getByRole("alertdialog", { name: `Cancel stocktake ${take.id}?` });
-  await cancel.getByRole("button", { name: "Cancel stocktake" }).click();
+  await press(cancel, "Cancel stocktake");
   await expect(page.getByText(`Stocktake ${take.id} cancelled`)).toBeVisible();
   await expect(page).toHaveURL(/\/stock\/stocktakes$/);
 });
@@ -470,7 +463,7 @@ test("shows the customer's reference for finished stock on the count list", asyn
   await page.setViewportSize({ width: 1800, height: 1000 });
   await page.goto(`/stock/stocktakes/${take.id}`);
   await expect(page.getByRole("columnheader", { name: "Customer ref" })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: specNo })).toContainText(customerRef);
+  await expect(rowWith(page, specNo)).toContainText(customerRef);
 
   // The counter sees it too, once the part is scanned.
   await page.getByRole("link", { name: "Count", exact: true }).click();
@@ -481,7 +474,7 @@ test("shows the customer's reference for finished stock on the count list", asyn
 
   // The customer's own number is no part number, and finds the line all the same.
   await code.fill(customerRef);
-  await page.getByRole("button", { name: new RegExp(customerRef) }).click();
+  await press(page, new RegExp(customerRef));
   await expect(code).toHaveValue(new RegExp(specNo));
   await expect(page.getByLabel("Quantity counted")).toBeFocused();
 });
@@ -508,10 +501,8 @@ test("lists on a part's page the stocktakes it was counted on", async ({ page, r
   await rpc.postStocktake({ id: take.id });
 
   await page.goto(`/stock/${part.id}`);
-  const stocktakes = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Stocktakes", exact: true }),
-  });
-  const row = stocktakes.getByRole("row").filter({ hasText: location });
+  const stocktakes = panelNamed(page, "Stocktakes", { exact: true });
+  const row = rowWith(stocktakes, location);
   await expect(row).toBeVisible();
   await expect(row).toContainText("Posted");
   // Book and counted agree.
@@ -524,8 +515,8 @@ test("lists on a part's page the stocktakes it was counted on", async ({ page, r
 
 test("values the stock counted by line and by count sheet, for staff who see costs", async ({
   page,
-  browser,
   rpc,
+  pageAs,
 }) => {
   const location = testCode("V", 10);
   await addCode(rpc, "location", location, "ZZ e2e valued bay");
@@ -577,7 +568,7 @@ test("values the stock counted by line and by count sheet, for staff who see cos
   // Each count sheet is valued under its lines.
   const sheet = (n: number) => page.getByRole("region", { name: `Count sheet ${n}`, exact: true });
   await expect(sheet(1).getByRole("columnheader", { name: "Counted value" })).toBeVisible();
-  await expect(sheet(1).getByRole("row").filter({ hasText: countedNo })).toContainText("$45.00");
+  await expect(rowWith(sheet(1), countedNo)).toContainText("$45.00");
   await expect(sheet(1)).toContainText("Sheet value: book $50.00 · counted $45.00 · variance");
   // Nobody has counted sheet 2: its count has no value yet, which is not a value of zero.
   await expect(sheet(2)).toContainText("Sheet value: book $40.00 · counted — · variance $0.00");
@@ -585,13 +576,11 @@ test("values the stock counted by line and by count sheet, for staff who see cos
   // A filter hides lines, but a sheet's value still covers every line on it.
   await page.getByRole("radio", { name: "Variances" }).click();
   await expect(sheet(2)).toHaveCount(0);
-  await expect(sheet(1)).toContainText(
-    "Sheet value (every line on the sheet): book $50.00 · counted $45.00",
-  );
+  await says(sheet(1), "Sheet value (every line on the sheet): book $50.00 · counted $45.00");
 
   // The CSV carries each line's counted value, empty where nothing is counted.
   const saved = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export CSV" }).click();
+  await press(page, "Export CSV");
   const csv = await readFile((await (await saved).path()) ?? "", "utf8");
   const [header, ...rows] = csv
     .replace(/^\uFEFF/, "")
@@ -605,18 +594,13 @@ test("values the stock counted by line and by count sheet, for staff who see cos
   expect(countedValueOf(missedNo)).toBe("");
 
   // Values are costs: staff without them see the count list and no values.
-  const viewer = await pageAs(browser, ["readonly"]);
-  try {
-    await viewer.goto(`/stock/stocktakes/${take.id}`);
-    await expect(viewer.getByRole("region", { name: "Count sheet 1", exact: true })).toContainText(
-      countedNo,
-    );
-    await expect(viewer.getByText("Counted value", { exact: true })).toHaveCount(0);
-    await expect(viewer.getByText(/Sheet value/)).toHaveCount(0);
-    await expect(viewer.getByText("$45.00")).toHaveCount(0);
-  } finally {
-    await viewer.context().close();
-  }
+  const viewer = await pageAs(["readonly"]);
+
+  await viewer.goto(`/stock/stocktakes/${take.id}`);
+  await says(viewer.getByRole("region", { name: "Count sheet 1", exact: true }), countedNo);
+  await expect(viewer.getByText("Counted value", { exact: true })).toHaveCount(0);
+  await expect(viewer.getByText(/Sheet value/)).toHaveCount(0);
+  await expect(viewer.getByText("$45.00")).toHaveCount(0);
 });
 
 test("leaves nothing of a refused count behind, and asks about the wrong location and a second count", async ({
@@ -686,17 +670,17 @@ test("leaves nothing of a refused count behind, and asks about the wrong locatio
   await quantity.press("Enter");
   const again = page.getByRole("region", { name: /is already counted/ });
   await expect(again).toContainText("Your count of 1,190 is NOT saved yet");
-  await again.getByRole("button", { name: "Replace 0 with 1,190" }).click();
+  await press(again, "Replace 0 with 1,190");
   await expect(saved.filter({ hasText: "Counted 1,190" })).toContainText("Line total 1,190");
 
   // A part counted with the other location chosen: it asks, and counts it where the books have it.
-  await page.getByRole("button", { name: first, exact: true }).click();
+  await press(page, first, { exact: true });
   await code.fill(partNo(b.partId));
   await code.press("Enter");
   await quantity.pressSequentially("7");
   await quantity.press("Enter");
   const where = page.getByRole("region", { name: /^Where did you count 7/ });
-  await where.getByRole("button", { name: new RegExp(`^${second} · book 200`) }).click();
+  await press(where, new RegExp(`^${second} · book 200`));
   await expect(saved.filter({ hasText: "Counted 7" })).toContainText(`at ${second}`);
   const after = await rpc.getStocktake({ id: take.id });
   expect(after.lineCount).toBe(2);
@@ -727,24 +711,19 @@ test("says which open count is in the way of a new one, and counts the rest with
 
   await page.goto("/stock/stocktakes");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await page.getByRole("button", { name: "New stocktake" }).click();
-  const dialog = page.getByRole("dialog", { name: "New stocktake" });
-  await dialog.getByRole("combobox", { name: "Location" }).click();
-  await page.getByRole("option", { name: new RegExp(location) }).click();
-  await dialog.getByRole("button", { name: "Freeze count list" }).click();
+  const dialog = await openDialog(page, "New stocktake", "New stocktake");
+  await choose(dialog, "Location", new RegExp(location));
+  await press(dialog, "Freeze count list");
   const blocked = dialog.getByRole("alert");
   await expect(blocked).toContainText("has 1 of the 2 lines");
-  await expect(blocked.getByRole("link", { name: `Stocktake ${old.id}` })).toHaveAttribute(
-    "href",
-    `/stock/stocktakes/${old.id}`,
-  );
-  await blocked.getByRole("button", { name: "Freeze the other 1 line" }).click();
+  await linksTo(blocked, `Stocktake ${old.id}`, `/stock/stocktakes/${old.id}`);
+  await press(blocked, "Freeze the other 1 line");
   await expect(page.getByRole("heading", { name: /^Stocktake \d+/, level: 1 })).toBeVisible();
   await expect(page.getByText("0 of 1")).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: added })).toBeVisible();
+  await expect(rowWith(page, added)).toBeVisible();
   // Nobody has given it a cost, which the count says before it is posted at $0.00.
   await page.setViewportSize({ width: 1800, height: 1000 });
-  await expect(page.getByRole("row").filter({ hasText: added })).toContainText("No cost");
+  await expect(rowWith(page, added)).toContainText("No cost");
   for (const id of [Number(/(\d+)$/.exec(new URL(page.url()).pathname)?.[1]), old.id]) {
     await rpc.cancelStocktake({ id });
   }
@@ -769,14 +748,13 @@ test("imports the count list it exports", async ({ page, rpc }) => {
   const take = await rpc.createStocktake({ scope: "material", locationCode: location });
   await page.goto(`/stock/stocktakes/${take.id}`);
   const saved = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export CSV" }).click({ timeout: 30_000 });
+  await press(page, "Export CSV", { timeout: 30_000 });
   const csv = await readFile((await (await saved).path()) ?? "", "utf8");
   // Counted is the first empty cell after Unit, Book and Now.
   const filled = csv.replace("EAC,20,20,,", "EAC,20,20,18,");
   expect(filled).not.toBe(csv);
 
-  await page.getByRole("button", { name: "Import counts" }).click();
-  const dialog = page.getByRole("dialog", { name: "Import counts" });
+  const dialog = await openDialog(page, "Import counts", "Import counts");
   await dialog.getByLabel("Count file").setInputFiles({
     name: "counted.csv",
     mimeType: "text/csv",
@@ -787,7 +765,7 @@ test("imports the count list it exports", async ({ page, rpc }) => {
   await expect(page.getByText("1 of 1", { exact: true })).toBeVisible();
 
   // The same file again adds nothing: the line is counted.
-  await page.getByRole("button", { name: "Import counts" }).click();
+  await press(page, "Import counts");
   await dialog.getByLabel("Counts", { exact: true }).fill(filled);
   await expect(dialog.getByText("0 of 1 row read.")).toBeVisible();
   await expect(dialog.getByRole("alert")).toContainText("Already counted");

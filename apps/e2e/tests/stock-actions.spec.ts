@@ -9,6 +9,7 @@ import {
   orderItem,
   priceAndApprove,
 } from "./records.ts";
+import { choose, fillIn, openDialog, openPage, press, rowWith, says, shows } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 // Wide enough for every column of the tables: a narrower screen leaves some out to fit.
@@ -76,33 +77,31 @@ const detail = (page: Page, term: string) =>
     .locator("dd");
 
 async function openStock(page: Page) {
-  await page.goto("/stock");
-  await expect(page.getByRole("heading", { name: "Inventory", level: 1 })).toBeVisible();
+  await openPage(page, "/stock", "Inventory");
   await expect(page.getByPlaceholder("Search parts…")).toBeVisible();
 }
 
 async function openPart(page: Page, id: number, partNo: string) {
-  await page.goto(`/stock/${id}`);
-  await expect(page.getByRole("heading", { name: partNo, level: 1 })).toBeVisible();
+  await openPage(page, `/stock/${id}`, partNo);
 }
 
 test("adds a stocked item and a board size", async ({ page, rpc }) => {
   const partNo = testPartNo();
   await openStock(page);
 
-  await page.getByRole("button", { name: "New part" }).click();
-  const form = page.getByRole("dialog", { name: "New part" });
+  const form = await openDialog(page, "New part", "New part");
   await expect(form.getByRole("radio", { name: "Other item" })).toHaveAttribute("data-state", "on");
-  await form.getByLabel("Part no.").fill(partNo);
-  await form.getByLabel("Description").fill("ZZ e2e strapping");
-  await form.getByLabel("Minimum stock").fill("25");
+  await fillIn(form, {
+    "Part no.": partNo,
+    Description: "ZZ e2e strapping",
+    "Minimum stock": "25",
+  });
   await closeWith(form, "Add part");
   await expect(page.getByText(`Added ${partNo}`)).toBeVisible();
 
   // The new part opens in its sheet.
   const sheet = page.getByRole("dialog", { name: partNo });
-  await expect(sheet.getByText("ZZ e2e strapping")).toBeVisible();
-  await expect(sheet.getByText("No pallets on hand")).toBeVisible();
+  await shows(sheet, "ZZ e2e strapping", "No pallets on hand");
   const created = await rpc.listParts({ search: partNo });
   expect(created.map((p) => p.minStock)).toEqual([25]);
   for (const p of created) partsToRetire.push(p.id);
@@ -117,12 +116,10 @@ test("adds a stocked item and a board size", async ({ page, rpc }) => {
   const decimal = (s: number) => String(Number((s / 16).toFixed(4)));
   const boardPartNo = `${grade}-${decimal(deckle)}x${decimal(chop)}`;
 
-  await page.getByRole("button", { name: "New part" }).click();
+  await press(page, "New part");
   await form.getByRole("radio", { name: "Board" }).click();
-  await form.getByRole("combobox", { name: "Grade" }).click();
-  await page.getByRole("option", { name: new RegExp(`^${grade}`) }).click();
-  await form.getByLabel("Width (in)").fill(inchText(deckle));
-  await form.getByLabel("Length (in)").fill(inchText(chop));
+  await choose(form, "Grade", new RegExp(`^${grade}`));
+  await fillIn(form, { "Width (in)": inchText(deckle), "Length (in)": inchText(chop) });
   await expect(form.getByLabel("Stock sheet")).toBeChecked();
   await closeWith(form, "Add part");
   await expect(page.getByText(`Added ${boardPartNo}`)).toBeVisible();
@@ -135,17 +132,16 @@ test("edits a part's description and stock levels", async ({ page, rpc }) => {
   const { id, partNo } = await newPart(rpc);
   await openPart(page, id, partNo);
 
-  await page.getByRole("button", { name: "Edit part" }).click();
-  const form = page.getByRole("dialog", { name: "Edit part" });
+  const form = await openDialog(page, "Edit part", "Edit part");
   await expect(form.getByLabel("Description")).toHaveValue("ZZ e2e stocked item");
-  await form.getByLabel("Description").fill("ZZ e2e stocked item, renamed");
-  await form.getByLabel("Unit cost").fill("2.5");
-  await form.getByLabel("Minimum stock").fill("40");
-  await form.getByLabel("Re-order level").fill("60");
+  await fillIn(form, {
+    Description: "ZZ e2e stocked item, renamed",
+    "Unit cost": "2.5",
+    "Minimum stock": "40",
+    "Re-order level": "60",
+  });
   await closeWith(form, "Save part");
-  await expect(page.getByText(`Saved ${partNo}`)).toBeVisible();
-
-  await expect(page.getByText("ZZ e2e stocked item, renamed")).toBeVisible();
+  await shows(page, `Saved ${partNo}`, "ZZ e2e stocked item, renamed");
   await expect(detail(page, "Minimum")).toHaveText("40");
   await expect(detail(page, "Re-order level")).toHaveText("60");
   await expect(detail(page, "Sheet cost")).toContainText("2.50");
@@ -156,11 +152,8 @@ test("transfers free stock to another part", async ({ page, rpc }) => {
   const to = await newPart(rpc);
   await openPart(page, from.id, from.partNo);
 
-  await page.getByRole("button", { name: "Transfer" }).click();
-  const form = page.getByRole("dialog", { name: "Transfer stock" });
-  await expect(form.getByRole("combobox", { name: "From pallet" })).toContainText(
-    `#${from.palletId}`,
-  );
+  const form = await openDialog(page, "Transfer", "Transfer stock");
+  await says(form.getByRole("combobox", { name: "From pallet" }), `#${from.palletId}`);
   await form.getByLabel("Quantity").fill("8");
   await form.getByRole("combobox", { name: "To part" }).click();
   await page.getByPlaceholder("Search part no. or description…").fill(to.partNo);
@@ -176,12 +169,12 @@ test("transfers free stock to another part", async ({ page, rpc }) => {
 
   // More than the pallet holds is refused with the figures.
   await openPart(page, from.id, from.partNo);
-  await page.getByRole("button", { name: "Transfer" }).click();
+  await press(page, "Transfer");
   await form.getByLabel("Quantity").fill("50");
   await form.getByRole("combobox", { name: "To part" }).click();
   await page.getByPlaceholder("Search part no. or description…").fill(to.partNo);
   await page.getByRole("option", { name: new RegExp(to.partNo) }).click();
-  await form.getByRole("button", { name: "Transfer" }).click();
+  await press(form, "Transfer");
   await expect(form.getByRole("alert")).toContainText("50 asked for, 12 available");
 });
 
@@ -191,16 +184,18 @@ test("moves a whole pallet to another location from the part's page", async ({ p
   await addCode(rpc, "location", bay, "ZZ e2e bay");
 
   await openPart(page, part.id, part.partNo);
-  await page.getByRole("button", { name: `Move pallet ${part.palletId}` }).click();
-  const form = page.getByRole("dialog", { name: `Move pallet #${part.palletId}` });
+  const form = await openDialog(
+    page,
+    `Move pallet ${part.palletId}`,
+    `Move pallet #${part.palletId}`,
+  );
   await expect(form).toContainText("now at WHSE");
   await form.getByPlaceholder("Location code or name").fill(bay);
   await closeWith(form, bay);
   const row = page.getByRole("row").filter({
     has: page.getByRole("button", { name: `Move pallet ${part.palletId}` }),
   });
-  await expect(row).toContainText(bay);
-  await expect(row).toContainText("30");
+  await says(row, bay, "30");
 });
 
 test("allocates a pallet to a job and frees it", async ({ page, rpc }) => {
@@ -209,12 +204,11 @@ test("allocates a pallet to a job and frees it", async ({ page, rpc }) => {
 
   await openStock(page);
   await page.getByPlaceholder("Search parts…").fill(part.partNo);
-  await page.getByRole("row").filter({ hasText: part.partNo }).click();
+  await rowWith(page, part.partNo).click();
   const sheet = page.getByRole("dialog", { name: part.partNo });
   await expect(sheet.getByRole("cell", { name: "30", exact: true })).toBeVisible();
 
-  await sheet.getByRole("button", { name: "Allocate" }).click();
-  const form = page.getByRole("dialog", { name: "Allocate pallet" });
+  const form = await openDialog(sheet, "Allocate", "Allocate pallet");
   await expect(form.getByRole("combobox", { name: "Pallet" })).toContainText(`#${part.palletId}`);
   await form.getByRole("combobox", { name: "Job" }).click();
   await page.getByPlaceholder("Search job no., part or customer…").fill(String(woNo));
@@ -225,7 +219,7 @@ test("allocates a pallet to a job and frees it", async ({ page, rpc }) => {
 
   // An allocated pallet can't be transferred, and freeing it returns it to free stock.
   await expect(sheet.getByRole("button", { name: "Transfer" })).toBeDisabled();
-  await sheet.getByRole("button", { name: "Allocate" }).click();
+  await press(sheet, "Allocate");
   await expect(form.getByText(`is allocated to job ${woNo}`)).toBeVisible();
   await closeWith(form, "Free pallet");
   await expect(page.getByText(`Pallet #${part.palletId} is free stock again`)).toBeVisible();
@@ -237,23 +231,23 @@ test("adjusts stock on the part's own page, reached from its sheet", async ({ pa
 
   await openStock(page);
   await page.getByPlaceholder("Search parts…").fill(part.partNo);
-  await page.getByRole("row").filter({ hasText: part.partNo }).click();
+  await rowWith(page, part.partNo).click();
   const sheet = page.getByRole("dialog", { name: part.partNo });
   await sheet.getByRole("link", { name: "Open full page" }).click({ timeout: 30_000 });
   await expect(page).toHaveURL(new RegExp(`/stock/${part.id}$`));
   await expect(page.getByRole("heading", { name: part.partNo, level: 1 })).toBeVisible();
 
   // Adjust Pallet Stock: a new quantity for the pallet and two new pallets, with one reason.
-  await page.getByRole("button", { name: "Adjust stock" }).click();
-  const form = page.getByRole("dialog", { name: "Adjust pallet stock" });
+  const form = await openDialog(page, "Adjust stock", "Adjust pallet stock");
   await form.getByLabel(`New quantity for pallet ${part.palletId}`).fill("3");
-  await form.getByLabel("Pallets", { exact: true }).fill("2");
-  await form.getByLabel("Quantity on each", { exact: true }).fill("4");
-  await form.getByLabel("Reference", { exact: true }).fill("ZZ E2E BAY");
-  await form.getByLabel("Reason", { exact: true }).fill("ZZ e2e found more");
+  await fillIn(
+    form,
+    { Pallets: "2", "Quantity on each": "4", Reference: "ZZ E2E BAY", Reason: "ZZ e2e found more" },
+    { exact: true },
+  );
   // It happened yesterday, and is keyed today.
   await form.getByLabel("Date", { exact: true }).fill(businessDaysFromToday(-1));
-  await form.getByRole("button", { name: "Save adjustment" }).click();
+  await press(form, "Save adjustment");
   await expect(form.getByRole("alert")).toContainText("confirm adjusting shared stock");
   await form.getByLabel("Confirm shared stock adjustment").check();
   await closeWith(form, "Save adjustment");
@@ -263,7 +257,7 @@ test("adjusts stock on the part's own page, reached from its sheet", async ({ pa
   expect(after.physical).toBe(11);
   // The new pallets count from yesterday; the old one, first stocked today, can't change before.
   await page.goto(`/stock/movements?part=${part.id}&to=${businessDaysFromToday(-1)}`);
-  await expect(page.getByRole("row").filter({ hasText: "ZZ e2e found more" })).toHaveCount(2);
+  await expect(rowWith(page, "ZZ e2e found more")).toHaveCount(2);
 });
 
 /**
@@ -292,13 +286,18 @@ test("a new pallet of a finished part takes the item's cost unless one is typed"
 
   // Adjust Pallet Stock on the part's page, with no cost typed.
   await openPart(page, part.id, part.partNo);
-  await page.getByRole("button", { name: "Adjust stock" }).click();
-  const pallets = page.getByRole("dialog", { name: "Adjust pallet stock" });
+  const pallets = await openDialog(page, "Adjust stock", "Adjust pallet stock");
   await expect(pallets.getByLabel("Cost per unit")).toHaveAttribute("placeholder", "Item's cost");
-  await pallets.getByLabel("Pallets", { exact: true }).fill("1");
-  await pallets.getByLabel("Quantity on each", { exact: true }).fill("40");
-  await pallets.getByLabel("Reference", { exact: true }).fill("ZZ E2E SHELF");
-  await pallets.getByLabel("Reason", { exact: true }).fill("ZZ e2e turned up in a count");
+  await fillIn(
+    pallets,
+    {
+      Pallets: "1",
+      "Quantity on each": "40",
+      Reference: "ZZ E2E SHELF",
+      Reason: "ZZ e2e turned up in a count",
+    },
+    { exact: true },
+  );
   await closeWith(pallets, "Save adjustment");
   // 40 is fewer than the item's smallest break, so the pallet takes that break's 1.20 each.
   const shelf = page
@@ -309,13 +308,12 @@ test("a new pallet of a finished part takes the item's cost unless one is typed"
   // The one-pallet adjustment has the cost too, and a typed cost wins.
   await openStock(page);
   await page.getByPlaceholder("Search parts…").fill(part.partNo);
-  await page.getByRole("row").filter({ hasText: part.partNo }).click();
+  await rowWith(page, part.partNo).click();
   const sheet = page.getByRole("dialog", { name: part.partNo });
-  await sheet.getByRole("button", { name: "Adjust stock" }).click({ timeout: 30_000 });
+  await press(sheet, "Adjust stock", { timeout: 30_000 });
   const one = page.getByRole("dialog", { name: "Adjust stock", exact: true });
   await expect(one.getByLabel("Cost per unit")).toHaveAttribute("placeholder", "Item's cost");
-  await one.getByLabel("Quantity").fill("10");
-  await one.getByLabel("Cost per unit").fill("0.75");
+  await fillIn(one, { Quantity: "10", "Cost per unit": "0.75" });
   await one.getByLabel("Reason", { exact: true }).fill("ZZ e2e costed by hand");
   await closeWith(one, "Save adjustment");
   await expect(page.getByText(`Added 10 × ${part.partNo}`)).toBeVisible();
@@ -346,11 +344,12 @@ test("a new pallet takes the pallet type chosen on either Adjust stock form", as
 
   // Adjust Pallet Stock on the part's page: the pallets it adds are of the type chosen.
   await openPart(page, part.id, part.partNo);
-  await page.getByRole("button", { name: "Adjust stock" }).click();
-  const pallets = page.getByRole("dialog", { name: "Adjust pallet stock" });
-  await pallets.getByLabel("Pallets", { exact: true }).fill("1");
-  await pallets.getByLabel("Quantity on each", { exact: true }).fill("6");
-  await pallets.getByLabel("Reference", { exact: true }).fill("ZZ E2E TYPED");
+  const pallets = await openDialog(page, "Adjust stock", "Adjust pallet stock");
+  await fillIn(
+    pallets,
+    { Pallets: "1", "Quantity on each": "6", Reference: "ZZ E2E TYPED" },
+    { exact: true },
+  );
   await pallets.getByRole("combobox", { name: "Pallet type", exact: true }).click();
   await typeOption.click();
   await pallets.getByLabel("Reason", { exact: true }).fill("ZZ e2e found on a typed pallet");
@@ -361,7 +360,7 @@ test("a new pallet takes the pallet type chosen on either Adjust stock form", as
     .getByRole("row")
     .filter({ has: page.getByRole("cell", { name: "ZZ E2E TYPED" }) });
   await expect(typed.getByRole("cell", { name: palletType, exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Adjust stock" }).click();
+  await press(page, "Adjust stock");
   await expect(pallets.getByRole("columnheader", { name: "Type", exact: true })).toBeVisible();
   await expect(pallets.getByRole("cell", { name: palletType, exact: true })).toHaveCount(1);
   await closeWith(pallets, "Cancel");
@@ -369,9 +368,9 @@ test("a new pallet takes the pallet type chosen on either Adjust stock form", as
   // The one-pallet adjustment asks for the type of a new pallet too.
   await openStock(page);
   await page.getByPlaceholder("Search parts…").fill(part.partNo);
-  await page.getByRole("row").filter({ hasText: part.partNo }).click();
+  await rowWith(page, part.partNo).click();
   const sheet = page.getByRole("dialog", { name: part.partNo });
-  await sheet.getByRole("button", { name: "Adjust stock" }).click({ timeout: 30_000 });
+  await press(sheet, "Adjust stock", { timeout: 30_000 });
   const one = page.getByRole("dialog", { name: "Adjust stock", exact: true });
   await one.getByLabel("Quantity").fill("9");
   await one.getByRole("combobox", { name: "Pallet type", exact: true }).click();

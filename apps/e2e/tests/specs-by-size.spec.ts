@@ -1,7 +1,8 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newStyle } from "./print-helpers.ts";
-import { newQuote, openQuote } from "./quotes-helpers.ts";
+import { newQuote, openQuote, typeIn } from "./quotes-helpers.ts";
 import { customerNamed } from "./records.ts";
+import { choose, linksTo, openPage, rowWith, says, shows } from "./screen.ts";
 
 async function newItem(
   rpc: Rpc,
@@ -30,10 +31,12 @@ test("finds items within an inch of a size unless told otherwise, closest first"
   const near = await newItem(rpc, code, `ZZ near ${code}`, [8, 6.75, 3]);
   const exact = await newItem(rpc, code, `ZZ exact ${code}`, [8, 6, 3]);
 
-  await page.goto("/specs/by-size");
-  await expect(page.getByRole("heading", { name: "Search items by size", level: 1 })).toBeVisible();
-  await expect(page.getByText("Enter a length, width and depth to search.")).toBeVisible();
-  await expect(page.getByText("Left blank, the tolerance is 1 inch")).toBeVisible();
+  await openPage(page, "/specs/by-size", "Search items by size");
+  await shows(
+    page,
+    "Enter a length, width and depth to search.",
+    "Left blank, the tolerance is 1 inch",
+  );
 
   // The search lives in the URL. The matches load in the browser only: once they show, React
   // has hydrated and the fields respond to typing.
@@ -43,11 +46,9 @@ test("finds items within an inch of a size unless told otherwise, closest first"
   await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(code);
 
   const table = page.getByRole("table");
-  const row = (item: { specNo: string }) => table.getByRole("row").filter({ hasText: item.specNo });
+  const row = (item: { specNo: string }) => rowWith(table, item.specNo);
   await expect(row(exact)).toContainText(`ZZ exact ${code}`);
-  await expect(row(near)).toContainText(`ZZ near ${code}`);
-  await expect(row(near)).toContainText("8 × 6.75 × 3");
-  await expect(row(near)).toContainText('0.75"');
+  await says(row(near), `ZZ near ${code}`, "8 × 6.75 × 3", '0.75"');
   // 2" wider: past the default of 1".
   await expect(row(far)).toHaveCount(0);
   await expect(table.getByRole("row").nth(1)).toContainText(exact.specNo);
@@ -92,7 +93,7 @@ test("takes decimals or fractions, and shows the style and the board in their ow
   const query = new URLSearchParams({ l: "18.3125", w: "12.5", d: "10 1/2", customer: code });
   await page.goto(`/specs/by-size?${query.toString()}&tol=0`);
   const table = page.getByRole("table");
-  const row = table.getByRole("row").filter({ hasText: item.specNo });
+  const row = rowWith(table, item.specNo);
   await expect(row).toBeVisible();
   await expect(row.getByRole("cell").nth(5)).toHaveText(style.styleNo);
   // The flute, then the grade without repeating it.
@@ -127,7 +128,7 @@ test("lists an item's alternate reference, stock and date, and finds quotes not 
   await page.goto(`/specs/by-size?${query.toString()}`);
 
   const items = page.getByRole("region", { name: "Items", exact: true });
-  const itemRow = items.getByRole("row").filter({ hasText: item.specNo });
+  const itemRow = rowWith(items, item.specNo);
   await expect(itemRow).toBeVisible();
   await expect(items.getByRole("columnheader", { name: "Alt ref" })).toBeVisible();
   await expect(items.getByRole("columnheader", { name: "Stock" })).toBeVisible();
@@ -137,14 +138,12 @@ test("lists an item's alternate reference, stock and date, and finds quotes not 
   // The quotes, closest first, each a link to its quote.
   const quotes = page.getByRole("region", { name: "Quotes not yet made into items" });
   const rows = quotes.getByRole("row");
-  await expect(rows.nth(1)).toContainText(same.reference);
-  await expect(rows.nth(1)).toContainText(`ZZ same ${code}`);
+  await says(rows.nth(1), same.reference, `ZZ same ${code}`);
   // What the quote worked out, beside its title: the style and the size.
   await expect(rows.nth(1)).toContainText("RSC 14 × 9 × 5");
   await expect(rows.nth(1).getByRole("cell").nth(7)).toHaveText("14 × 9 × 5");
   await expect(rows.nth(1)).toContainText("Draft");
-  await expect(rows.nth(2)).toContainText(close.reference);
-  await expect(rows.nth(2)).toContainText('0.5"');
+  await says(rows.nth(2), close.reference, '0.5"');
   await expect(quotes.getByText(far.reference)).toHaveCount(0);
 
   await quotes.getByRole("link", { name: same.reference }).click();
@@ -172,10 +171,9 @@ test("narrows to one style, and the quote editor names items of the size being q
 
   const [l, w, d] = dims.map(String) as [string, string, string];
   await page.goto(`/specs/by-size?${new URLSearchParams({ l, w, d, customer: code }).toString()}`);
-  const row = (item: { specNo: string }) => page.getByRole("row").filter({ hasText: item.specNo });
+  const row = (item: { specNo: string }) => rowWith(page, item.specNo);
   await expect(row(plain)).toBeVisible();
-  await page.getByRole("combobox", { name: "Style" }).click();
-  await page.getByRole("option", { name: new RegExp(style.styleNo) }).click();
+  await choose(page, "Style", new RegExp(style.styleNo));
   await expect(row(plain)).toHaveCount(0);
   await expect(row(styled)).toBeVisible();
 
@@ -186,15 +184,9 @@ test("narrows to one style, and the quote editor names items of the size being q
   });
   await openQuote(page, quote);
   const hint = page.getByRole("region", { name: "Same size items" });
-  await page.getByRole("textbox", { name: "Length" }).fill(l);
-  await page.getByRole("textbox", { name: "Width" }).fill(w);
-  await page.getByRole("textbox", { name: "Depth" }).fill(d);
-  await expect(hint).toContainText(styled.specNo);
-  await expect(hint).toContainText(plain.specNo);
-  await expect(hint.getByRole("link", { name: "See same size items" })).toHaveAttribute(
-    "href",
-    /by-size/,
-  );
+  await typeIn(page, { Length: l, Width: w, Depth: d });
+  await says(hint, styled.specNo, plain.specNo);
+  await linksTo(hint, "See same size items", /by-size/);
 });
 
 test("a size no item has leads from the items search to sizes close to it", async ({
@@ -206,5 +198,5 @@ test("a size no item has leads from the items search to sizes close to it", asyn
   await page.goto(`/specs?q=${encodeURIComponent("71 x 53 x 37.0625")}`);
   await page.getByRole("link", { name: "Look for sizes close to it" }).click({ timeout: 30_000 });
   await expect(page.getByLabel("Depth")).toHaveValue("37.0625");
-  await expect(page.getByRole("row").filter({ hasText: near.specNo })).toBeVisible();
+  await expect(rowWith(page, near.specNo)).toBeVisible();
 });

@@ -3,6 +3,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { cellUnder } from "./long-table.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { openPage, press, says } from "./screen.ts";
 
 /**
  * Board stock (OrderlineBOX `PCKm007` with the minimum stock rule): stock sheet sizes on their
@@ -50,16 +51,12 @@ test("shows a stock sheet below its minimum and raises the board PO for it", asy
   const { grade, mill, partId } = await sheetBelowMinimum(rpc);
   const size = "48 × 80.5 in";
 
-  await page.goto(`/stock/board?q=${encodeURIComponent(grade)}`);
-  await expect(page.getByRole("heading", { name: "Board inventory", level: 1 })).toBeVisible();
+  await openPage(page, `/stock/board?q=${encodeURIComponent(grade)}`, "Board inventory");
   const row = page.getByTestId(`board-${partId}`);
   await expect(row).toBeVisible();
 
   // The size in inches with its grade's test, its figures and the minimum it is short of.
-  await expect(row).toContainText(grade);
-  await expect(row).toContainText("32 ECT");
-  await expect(row).toContainText(size);
-  await expect(row).toContainText("Below min");
+  await says(row, grade, "32 ECT", size, "Below min");
   await expect(await cellUnder(page, "Board inventory", row, "Available")).toHaveText("30");
   await expect(await cellUnder(page, "Board inventory", row, "Min")).toHaveText("100");
 
@@ -67,13 +64,11 @@ test("shows a stock sheet below its minimum and raises the board PO for it", asy
   await row.getByRole("checkbox", { name: `Order ${grade} ${size}` }).check();
   const reorder = page.getByRole("table", { name: "Sizes to order" });
   await expect(reorder.getByLabel(`Sheets of ${grade} ${size}`)).toHaveValue("70");
-  await expect(
-    reorder.getByRole("combobox", { name: `Supplier for ${grade} ${size}` }),
-  ).toContainText(mill.name);
+  await says(reorder.getByRole("combobox", { name: `Supplier for ${grade} ${size}` }), mill.name);
   // 70 sheets of 26.833 ft² = 1.878 MSF at $90.
   await expect(reorder).toContainText("$169.05");
 
-  await page.getByRole("button", { name: "Raise board PO" }).click();
+  await press(page, "Raise board PO");
   const raised = page.getByRole("status").filter({ hasText: "Raised:" });
   await expect(raised).toContainText(mill.name);
   await expect(raised.getByRole("link", { name: /^PO \d+$/ })).toBeVisible();
@@ -117,7 +112,7 @@ test("a job that needs more stock sheets than there are is on the list to buy, a
   await row.getByRole("checkbox").check();
   const sheets = page.getByLabel(new RegExp(`^Sheets of ${grade}`));
   await expect(sheets).toHaveValue("170");
-  await page.getByRole("button", { name: "Raise board PO" }).click();
+  await press(page, "Raise board PO");
   await expect(page.getByRole("status").filter({ hasText: "Raised:" })).toContainText(mill.name);
   // Covered by what is on order, it is off the list.
   await expect(row).toHaveCount(0);
@@ -151,7 +146,7 @@ test("shows only the sizes with sheets on hand", async ({ page, rpc }) => {
   await expect(lines.first()).toHaveAttribute("data-testid", `board-${partId}`);
 
   const saved = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download CSV" }).click();
+  await press(page, "Download CSV");
   const file = await saved;
   expect(file.suggestedFilename()).toMatch(/^board-inventory-\d{4}-\d{2}-\d{2}\.csv$/);
   const csv = await readFile((await file.path()) ?? "", "utf8");

@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { newCustomer, newQuote, openQuote, openQuoteTab, testCode } from "./quotes-helpers.ts";
+import { openDialog, press } from "./screen.ts";
 
 /**
  * Pads cut from a roll (docs/quoting.md, "Pads from a roll"): the roll width and trim worked out,
@@ -27,7 +28,7 @@ test("quotes a pad off a roll, sheeted then die cut, and converts it onto its ro
   });
 
   await openQuote(page, quote);
-  await page.getByRole("button", { name: "Roll stock", exact: true }).click();
+  await press(page, "Roll stock", { exact: true });
   const material = page.getByRole("textbox", { name: "Material", exact: true });
   await expect(material).toHaveValue(/\S/);
   await material.fill(grade);
@@ -45,20 +46,23 @@ test("quotes a pad off a roll, sheeted then die cut, and converts it onto its ro
   // Four 12 in pads fill a 48 in roll.
   await expect(page.getByText(/^4 across a 48" roll, cut every 11" · 0" trim/)).toBeVisible();
 
-  await page.getByRole("button", { name: "Die cut", exact: true }).click();
+  await press(page, "Die cut", { exact: true });
   const out = page.getByLabel("Number out", { exact: true });
   await out.fill("6");
   await out.press("Tab");
   await expect(page.getByText(/^6 out \(\d × \d\) on 48 × /)).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Die cutter" })).toBeVisible();
-  await page.getByRole("button", { name: "Save" }).click();
+  await press(page, "Save");
   await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
 
-  await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
-  await dialog.getByRole("button", { name: "Change", exact: true }).click();
+  const dialog = await openDialog(
+    page,
+    "Convert to order",
+    `Convert quote ${quote.reference} to an order`,
+  );
+  await press(dialog, "Change", { exact: true });
   await expect(dialog.getByText(`Roll grade ${grade} is not on the board list yet`)).toBeVisible();
-  await dialog.getByRole("button", { name: "Create order" }).click();
+  await press(dialog, "Create order");
   await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
 
   // The rolls to buy, on the grade the item took.

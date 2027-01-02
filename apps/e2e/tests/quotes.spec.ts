@@ -1,6 +1,9 @@
 import { expect, test } from "./fixtures.ts";
+import { chooseCustomer } from "./pickers.ts";
 import {
   breakQuantities,
+  holds,
+  isPressed,
   marginOf,
   newCustomer,
   newPriceBook,
@@ -13,8 +16,10 @@ import {
   quoteNoOf,
   referenceOf,
   retirePriceBook,
+  saveQuote,
   testCode,
 } from "./quotes-helpers.ts";
+import { openDialog, openPage, pickAction, press, rowWith, says } from "./screen.ts";
 
 const booksToRetire: Array<string> = [];
 
@@ -30,14 +35,11 @@ test("lists quotes by tab and search", async ({ page, rpc }) => {
   const title = `ZZ list ${testCode()}`;
   const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code, title });
 
-  await page.goto("/quotes");
-  await expect(page.getByRole("heading", { name: "Quotes", level: 1 })).toBeVisible();
+  await openPage(page, "/quotes", "Quotes");
   await page.getByRole("textbox", { name: "Search" }).fill(title);
-  const row = page.getByRole("row").filter({ hasText: quote.reference });
+  const row = rowWith(page, quote.reference);
   await expect(row).toBeVisible();
-  await expect(row).toContainText(customer.name);
-  await expect(row).toContainText("Partitions");
-  await expect(row).toContainText("Draft");
+  await says(row, customer.name, "Partitions", "Draft");
 
   await page.getByRole("tab", { name: "Drafts" }).click();
   await expect(page).toHaveURL(/tab=draft/);
@@ -56,11 +58,9 @@ test("prices a slotted box live as it is edited, and saves it", async ({ page, r
   booksToRetire.push(book.code);
 
   await page.goto("/quotes/new");
-  await page.getByRole("combobox", { name: "Customer" }).click();
-  await page.getByPlaceholder("Search customer name or code…").fill(customer.code);
-  await page.getByRole("option", { name: new RegExp(customer.code) }).click();
+  await chooseCustomer(page, customer.code);
   await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(customer.name);
-  await page.getByRole("button", { name: /^Slotted boxes/ }).click();
+  await press(page, /^Slotted boxes/);
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
   const reference = await referenceOf(page);
   // The customer's letters, not XXX: the customer was picked first.
@@ -88,12 +88,12 @@ test("prices a slotted box live as it is edited, and saves it", async ({ page, r
 
   // Quantities: add one, remove the first.
   expect(await breakQuantities(page)).toEqual(["500", "1,000", "2,500", "5,000"]);
-  await page.getByRole("button", { name: "Add a quantity" }).click();
+  await press(page, "Add a quantity");
   await expect
     .poll(() => breakQuantities(page))
     .toEqual(["500", "1,000", "2,500", "5,000", "10,000"]);
   await expect(priceOf(page, "10,000")).toHaveValue(/^\$\d/);
-  await page.getByRole("button", { name: "Remove 500", exact: true }).click();
+  await press(page, "Remove 500", { exact: true });
   await expect.poll(() => breakQuantities(page)).toEqual(["1,000", "2,500", "5,000", "10,000"]);
   await expect(priceOf(page, "500")).toHaveCount(0);
 
@@ -109,7 +109,7 @@ test("prices a slotted box live as it is edited, and saves it", async ({ page, r
   const row = priceRow(page, "1,000");
   await price.fill("3.5");
   await expect(row).toContainText("$3,500.00");
-  await page.getByRole("button", { name: "Use the calculated price for 1,000" }).click();
+  await press(page, "Use the calculated price for 1,000");
   await price.blur();
   await expect(price).toHaveValue(calculated);
   await expect(row).not.toContainText("$3,500.00");
@@ -135,8 +135,7 @@ test("prices a slotted box live as it is edited, and saves it", async ({ page, r
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
 
   await page.reload();
-  await expect(page.getByRole("textbox", { name: "Length" })).toHaveValue("20");
-  await expect(page.getByRole("textbox", { name: "Title: what is it?" })).toHaveValue("ZZ shipper");
+  await holds(page, { Length: "20", "Title: what is it?": "ZZ shipper" });
   await expect(page.getByRole("checkbox", { name: /^AOpack/ })).toBeChecked();
   await expect(page.getByRole("combobox", { name: "Supplier" })).toHaveValue(book.code);
   await expect(priceOf(page, "1,000")).toHaveValue("$3.250");
@@ -154,7 +153,7 @@ test("prices a slotted box live as it is edited, and saves it", async ({ page, r
   await expect(page.getByRole("textbox", { name: "Length" })).toHaveValue("24.3125");
   await all.fill("30");
   await expect(row2500).toContainText("set at 30%");
-  await page.getByRole("button", { name: "Discard" }).click();
+  await press(page, "Discard");
   await expect(page.getByRole("textbox", { name: "Length" })).toHaveValue("20");
   await expect(row2500).toContainText("set at 40%");
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
@@ -167,38 +166,27 @@ test("a pad quote starts on a custom sheet, and switches to its custom sheet alt
   const book = await newPriceBook(rpc);
   booksToRetire.push(book.code);
   await page.goto("/quotes/new");
-  await page.getByRole("button", { name: /^Pads/ }).click();
+  await press(page, /^Pads/);
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
   await page.getByRole("combobox", { name: "Supplier" }).selectOption({ label: book.option });
 
   // New pads start on a custom sheet; picking Stock sheet offers the stock sheets on hand.
   const cutFrom = page.getByRole("group", { name: "Sheet to cut from" });
   await expect(cutFrom.getByRole("button")).toHaveText(["Custom sheet", "Stock sheet", "By hand"]);
-  await cutFrom.getByRole("button", { name: "Stock sheet" }).click();
-  const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
-  await dialog.getByRole("button", { name: "Type a size instead" }).click();
+  const dialog = await openDialog(cutFrom, "Stock sheet", "Choose a stock sheet");
+  await press(dialog, "Type a size instead");
   await expect(dialog).toHaveCount(0);
-  await expect(cutFrom.getByRole("button", { name: "Stock sheet" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await isPressed(cutFrom, "Stock sheet");
   const alternative = page.getByRole("listitem").filter({ hasText: /no trim/ });
   await expect(alternative).toBeVisible();
-  await alternative.getByRole("button", { name: "Use" }).click();
-  await expect(cutFrom.getByRole("button", { name: "Custom sheet" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await press(alternative, "Use");
+  await isPressed(cutFrom, "Custom sheet");
   // The stock sheet is now the alternative.
   await expect(page.getByRole("listitem").filter({ hasText: /^Stock \d/ })).toBeVisible();
 
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await saveQuote(page);
   await page.reload();
-  await expect(cutFrom.getByRole("button", { name: "Custom sheet" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await isPressed(cutFrom, "Custom sheet");
 });
 
 test("a die cut quote says its finished size, trim and sheet size, several out", async ({
@@ -208,7 +196,7 @@ test("a die cut quote says its finished size, trim and sheet size, several out",
   const book = await newPriceBook(rpc);
   booksToRetire.push(book.code);
   await page.goto("/quotes/new");
-  await page.getByRole("button", { name: /^Die cut/ }).click();
+  await press(page, /^Die cut/);
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
   await page.getByRole("combobox", { name: "Supplier" }).selectOption({ label: book.option });
 
@@ -246,8 +234,7 @@ test("a die cut quote says its finished size, trim and sheet size, several out",
   await size("Sheet length").fill("41.5");
   await expect(size("Trim length")).toHaveValue("1.5");
 
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await saveQuote(page);
   await page.reload();
   await expect(size("Number out across")).toHaveValue("2");
   await expect(size("Sheet width")).toHaveValue("24.5");
@@ -256,7 +243,7 @@ test("a die cut quote says its finished size, trim and sheet size, several out",
 
 test("prices a partition and a custom quote", async ({ page }) => {
   await page.goto("/quotes/new");
-  await page.getByRole("button", { name: /^Partitions/ }).click();
+  await press(page, /^Partitions/);
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
   const selling = priceOf(page, "1,000");
   await expect(selling).toHaveValue(/^\$\d/);
@@ -265,7 +252,7 @@ test("prices a partition and a custom quote", async ({ page }) => {
   await expect(selling).not.toHaveValue(partition);
 
   await page.goto("/quotes/new");
-  await page.getByRole("button", { name: /^Custom \(free-form\)/ }).click();
+  await press(page, /^Custom \(free-form\)/);
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
   const total = priceOf(page, "1,000");
   await expect(page.getByText("enter the sheet size, or type a $/sheet")).toBeVisible();
@@ -280,7 +267,7 @@ test("duplicates a quote", async ({ page, rpc }) => {
   const title = `ZZ copy ${testCode()}`;
   const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code, title });
   await openQuote(page, quote);
-  await page.getByRole("button", { name: "More actions" }).click();
+  await press(page, "More actions");
   await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
   await expect(page.getByText(/^Copied to quote [A-Z]{2,5}\d{4,}$/)).toBeVisible();
   await expect(page).not.toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
@@ -312,14 +299,11 @@ test("a duplicate for another customer keeps the box and leaves the first one's 
   await openQuote(page, quote);
   const yourRef = page.getByRole("textbox", { name: "Customer's name for it" });
   await expect(yourRef).toHaveValue("ZZ-THEIR-REF");
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Duplicate for another customer" }).click();
+  await pickAction(page, "More actions", "Duplicate for another customer");
   const dialog = page.getByRole("dialog", { name: /for another customer$/ });
   const make = dialog.getByRole("button", { name: "Duplicate" });
   await expect(make).toBeDisabled();
-  await dialog.getByRole("combobox", { name: "Customer" }).click();
-  await page.getByPlaceholder("Search customer name or code…").fill(other.code);
-  await page.getByRole("option", { name: new RegExp(other.code) }).click();
+  await chooseCustomer(dialog, other.code);
   await make.click();
   await expect(page).not.toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
   await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(other.name);
@@ -338,7 +322,7 @@ test("a new quote asks before what was typed is left behind", async ({ page }) =
     .getByRole("link", { name: "Suppliers", exact: true });
   await away.click();
   const leaving = page.getByRole("dialog", { name: "Leave without saving?" });
-  await leaving.getByRole("button", { name: "Stay" }).click();
+  await press(leaving, "Stay");
   await expect(title).toHaveValue("ZZ not started");
   // With nothing typed there is nothing to ask about.
   await title.fill("");
@@ -353,7 +337,7 @@ test("the requirements page starts from the template and keeps what is typed", a
   const quote = await newQuote(rpc, { quoteType: "partition" });
   await openQuote(page, quote);
   const requirements = await openQuoteTab(page, "Customer requirements");
-  await requirements.getByRole("button", { name: "Customer requirements template" }).click();
+  await press(requirements, "Customer requirements template");
   await expect(requirements.getByRole("textbox", { name: "Heading 3" }).nth(1)).toHaveValue(
     "Product use",
   );
@@ -364,8 +348,7 @@ test("the requirements page starts from the template and keeps what is typed", a
     name: "Notes for the customer (on the quote)",
   });
   await note.fill("ZZ ships flat");
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await saveQuote(page);
 
   await page.reload();
   // The tab is in the address, so a reload comes back to it.
@@ -385,7 +368,7 @@ test("asks before leaving unsaved changes, and can save on the way out", async (
   await page.getByRole("textbox", { name: "Title: what is it?" }).fill("ZZ leaving");
   await page.getByRole("link", { name: "All quotes" }).click();
   const dialog = page.getByRole("dialog", { name: "Leave without saving?" });
-  await dialog.getByRole("button", { name: "Save and leave" }).click();
+  await press(dialog, "Save and leave");
   await expect(page).toHaveURL(/\/quotes$/);
   await openQuote(page, quote);
   await expect(page.getByRole("textbox", { name: "Title: what is it?" })).toHaveValue("ZZ leaving");
@@ -394,12 +377,11 @@ test("asks before leaving unsaved changes, and can save on the way out", async (
 test("deletes a draft that was never sent", async ({ page, rpc }) => {
   const quote = await newQuote(rpc, { quoteType: "partition" });
   await openQuote(page, quote);
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Delete draft" }).click();
-  await page
-    .getByRole("dialog", { name: `Delete quote ${quote.reference}?` })
-    .getByRole("button", { name: "Delete quote" })
-    .click();
+  await pickAction(page, "More actions", "Delete draft");
+  await press(
+    page.getByRole("dialog", { name: `Delete quote ${quote.reference}?` }),
+    "Delete quote",
+  );
   await expect(page).toHaveURL(/\/quotes$/);
   await page.goto(`/quotes/${quote.quoteNo}`);
   await expect(page.getByText(`Quote ${quote.quoteNo} was not found`)).toBeVisible();

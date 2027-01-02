@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { addCode, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { contains, fillIn, openDialog, pickAction, press, rowWith, says, shows } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /** Opens "New PO" on the purchase orders page and raises the header. */
@@ -18,8 +19,7 @@ async function raisePo(
   await page.goto("/purchasing");
   // The list renders in the browser only: once it shows, the page is interactive.
   await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
-  await page.getByRole("button", { name: "New PO", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "New purchase order" });
+  const dialog = await openDialog(page, "New PO", "New purchase order", { exact: true });
   await expect(dialog).toBeVisible();
   if (options.type) {
     await dialog.getByLabel("Type").click();
@@ -30,7 +30,7 @@ async function raisePo(
   if (options.rate) await dialog.getByLabel(/Exchange rate/).fill(options.rate);
   if (options.salesOrder) await dialog.getByLabel("Sales order").fill(options.salesOrder);
   if (options.orderDate) await dialog.getByLabel("Order date").fill(options.orderDate);
-  await dialog.getByRole("button", { name: "Raise PO" }).click();
+  await press(dialog, "Raise PO");
   await expect(page).toHaveURL(/\/purchasing\/\d+$/);
   await expect(page.getByRole("heading", { name: /^PO \d+/ })).toBeVisible();
 }
@@ -46,13 +46,10 @@ test("raises a sundry PO on screen, codes its lines and prices them locally", as
 
   // Keyed after the event: the PO carries the day the order was placed.
   await raisePo(page, { supplierName: name, rate: "1.25", orderDate: "2026-11-02" });
-  await expect(page.getByText("1.25 CAD per USD")).toBeVisible();
-  await expect(page.getByText("Ordered 11/02/26")).toBeVisible();
+  await shows(page, "1.25 CAD per USD", "Ordered 11/02/26");
 
-  await page.getByRole("button", { name: "Add line" }).click();
-  let dialog = page.getByRole("dialog", { name: "Add line" });
-  await dialog.getByLabel("Description").fill("ZZ safety gloves");
-  await dialog.getByLabel("Quantity").fill("10");
+  let dialog = await openDialog(page, "Add line", "Add line");
+  await fillIn(dialog, { Description: "ZZ safety gloves", Quantity: "10" });
   // Its two boxes are linked at the PO's rate: typing in either fills in the other.
   const price = dialog.getByLabel(/^Price/);
   const inCad = dialog.getByLabel("The same price in C$");
@@ -69,22 +66,16 @@ test("raises a sundry PO on screen, codes its lines and prices them locally", as
     .getByRole("row")
     .filter({ hasText: "ZZ safety gloves", hasNotText: "Ask supplier to send the rest" });
   // The nominal defaults to the supplier's default nominal code.
-  await expect(row).toContainText("PROD / — / 5100-ZZ");
-  await expect(row).toContainText("$40.00 USD ($50.00 CAD)");
+  await says(row, "PROD / — / 5100-ZZ", "$40.00 USD ($50.00 CAD)");
 
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await pickAction(page, "Actions for line 1", "Edit");
   dialog = page.getByRole("dialog", { name: "Edit line 1" });
-  await dialog.getByLabel("Quantity").fill("1,200");
-  await dialog.getByLabel("Cost centre").fill("CC9");
+  await fillIn(dialog, { Quantity: "1,200", "Cost centre": "CC9" });
   await closeWith(dialog, "Save");
-  await expect(row).toContainText("/ 1,200");
-  await expect(row).toContainText("PROD / CC9 / 5100-ZZ");
-  await expect(row).toContainText("$6,000.00 CAD");
+  await says(row, "/ 1,200", "PROD / CC9 / 5100-ZZ", "$6,000.00 CAD");
 
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
-  await page.getByRole("menuitem", { name: "Complete" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Complete line" }).click();
+  await pickAction(page, "Actions for line 1", "Complete");
+  await press(page.getByRole("dialog"), "Complete line");
   await expect(row).toContainText("Complete");
 });
 
@@ -114,26 +105,22 @@ test("ties a sundry PO to the sales order it is bought for", async ({ page, rpc 
   await expect(page.getByText("Sales order", { exact: true })).toBeVisible();
   await expect(orderLink.first()).toBeVisible();
 
-  await page.getByRole("button", { name: "Add line" }).click();
-  const line = page.getByRole("dialog", { name: "Add line" });
-  await line.getByLabel("Description").fill("ZZ corner protectors");
-  await line.getByLabel("Quantity").fill("20");
+  const line = await openDialog(page, "Add line", "Add line");
+  await fillIn(line, { Description: "ZZ corner protectors", Quantity: "20" });
   await line.getByLabel(/^Price/).fill("1.5");
   await closeWith(line, "Add line");
 
   // The order lists what was bought for it.
   await page.goto(`/orders/${order.orderNo}`);
   const bought = page.getByTestId("order-purchase-lines");
-  await expect(bought).toContainText(`PO ${poNo}`);
-  await expect(bought).toContainText("ZZ corner protectors");
+  await says(bought, `PO ${poNo}`, "ZZ corner protectors");
 
   // Edit checks the order exists, and blank takes the PO off it.
   await page.goto(`/purchasing/${poNo}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 30_000 });
-  const edit = page.getByRole("dialog", { name: `Edit PO ${poNo}` });
+  const edit = await openDialog(page, "Edit", `Edit PO ${poNo}`, { exact: true, timeout: 30_000 });
   await expect(edit.getByLabel("Sales order")).toHaveValue(String(order.orderNo));
   await edit.getByLabel("Sales order").fill("999999999");
-  await edit.getByRole("button", { name: "Save" }).click();
+  await press(edit, "Save");
   await expect(edit.getByRole("alert")).toContainText("999999999 was not found");
   await edit.getByLabel("Sales order").fill("");
   await closeWith(edit, "Save");
@@ -161,26 +148,25 @@ test("puts standard notes on a new PO and an existing one, and prints them", asy
   try {
     await page.goto("/purchasing");
     await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
-    await page.getByRole("button", { name: "New PO", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "New purchase order" });
+    const dialog = await openDialog(page, "New PO", "New purchase order", { exact: true });
     await dialog.getByLabel("Supplier").click();
     await page.getByRole("option", { name: new RegExp(name) }).click();
     // A standard note goes after what is already typed, on its own line.
     await dialog.getByLabel("Notes").fill("ZZ typed first");
-    await dialog.getByRole("button", { name: "Add standard note" }).click();
-    await page.getByRole("menuitem", { name: new RegExp(pallets) }).click();
+    await pickAction(dialog, "Add standard note", new RegExp(pallets));
     await expect(dialog.getByLabel("Notes")).toHaveValue(
       "ZZ typed first\nZZ deliver on 48 x 40 pallets\nZZ call before delivery",
     );
-    await dialog.getByRole("button", { name: "Raise PO" }).click();
+    await press(dialog, "Raise PO");
     await expect(page).toHaveURL(/\/purchasing\/\d+$/);
     const poNo = Number(page.url().split("/").pop());
 
     // Another, on the PO once raised.
-    await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 30_000 });
-    const edit = page.getByRole("dialog", { name: `Edit PO ${poNo}` });
-    await edit.getByRole("button", { name: "Add standard note" }).click();
-    await page.getByRole("menuitem", { name: new RegExp(partials) }).click();
+    const edit = await openDialog(page, "Edit", `Edit PO ${poNo}`, {
+      exact: true,
+      timeout: 30_000,
+    });
+    await pickAction(edit, "Add standard note", new RegExp(partials));
     await expect(edit.getByLabel("Notes")).toHaveValue(
       /ZZ call before delivery\nZZ no partial shipments$/,
     );
@@ -189,9 +175,12 @@ test("puts standard notes on a new PO and an existing one, and prints them", asy
     // The PO keeps the text, and prints it.
     await page.goto(`/purchasing/${poNo}/print`);
     const document = (await downloadPdf(page)).text;
-    expect(document).toContain("ZZ typed first");
-    expect(document).toContain("ZZ deliver on 48 x 40 pallets");
-    expect(document).toContain("ZZ no partial shipments");
+    contains(
+      document,
+      "ZZ typed first",
+      "ZZ deliver on 48 x 40 pallets",
+      "ZZ no partial shipments",
+    );
   } finally {
     // Codes are never deleted: retire these, so other tests' menus do not fill with them.
     for (const code of [pallets, partials]) {
@@ -227,21 +216,18 @@ test("prices a bought-in product for a supplier and orders it on a stocked-produ
   // A price on file for the product, entered on the supplier's page.
   await page.goto(`/suppliers/${supplier}`);
   await page.getByRole("tab", { name: "Product prices" }).click({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Add price" }).click();
-  let dialog = page.getByRole("dialog", { name: "Add product price" });
+  let dialog = await openDialog(page, "Add price", "Add product price");
   await dialog.getByLabel("Product").fill(partNo);
-  await dialog.getByRole("button", { name: new RegExp(partNo.replace(".", "\\.")) }).click();
+  await press(dialog, new RegExp(partNo.replace(".", "\\.")));
   await dialog.getByLabel(/^Price/).fill("0.85");
-  await dialog.getByLabel("Pack size").fill("25");
-  await dialog.getByLabel("Supplier ref").fill("ZZ-TRAY-1");
+  await fillIn(dialog, { "Pack size": "25", "Supplier ref": "ZZ-TRAY-1" });
   await closeWith(dialog, "Save price");
   await expect(page.getByRole("cell", { name: "ZZ-TRAY-1", exact: true })).toBeVisible();
 
   await raisePo(page, { type: /^Stocked products/, supplierName: name });
-  await page.getByRole("button", { name: "Add line" }).click();
-  dialog = page.getByRole("dialog", { name: "Add line" });
+  dialog = await openDialog(page, "Add line", "Add line");
   await dialog.getByLabel("Product").fill(partNo);
-  await dialog.getByRole("button", { name: new RegExp(partNo.replace(".", "\\.")) }).click();
+  await press(dialog, new RegExp(partNo.replace(".", "\\.")));
   // Price, pack size and ref come from the price on file.
   await expect(dialog.getByLabel(/^Price/)).toHaveValue("0.85");
   await expect(dialog.getByLabel("Pack size")).toHaveValue("25");
@@ -250,8 +236,6 @@ test("prices a bought-in product for a supplier and orders it on a stocked-produ
   await closeWith(dialog, "Add line");
   // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
   await page.setViewportSize({ width: 2200, height: 900 });
-  const row = page.getByRole("row").filter({ hasText: partNo });
-  await expect(row).toContainText("ZZ-TRAY-1");
-  await expect(row).toContainText("Packs of 25");
-  await expect(row).toContainText("$850.00");
+  const row = rowWith(page, partNo);
+  await says(row, "ZZ-TRAY-1", "Packs of 25", "$850.00");
 });

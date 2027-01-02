@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { fillIn, openDialog, panelNamed, press, rowWith, says } from "./screen.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
 test.use({ viewport: { width: 1920, height: 900 } });
@@ -14,14 +15,10 @@ test.use({ viewport: { width: 1920, height: 900 } });
 
 /** Picks an option in a shadcn select found by its label. */
 async function choose(page: Page, label: string | RegExp, option: string | RegExp) {
-  await page.getByRole("combobox", { name: label }).click();
-  await page.getByRole("option", { name: option }).click();
+  await choose(page, label, option);
 }
 
-const section = (page: Page, heading: string) =>
-  page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: heading, exact: true }) });
+const section = (page: Page, heading: string) => panelNamed(page, heading, { exact: true });
 
 test("sets up a roll grade, orders a full truck and shows the rolls in stock", async ({
   page,
@@ -40,29 +37,34 @@ test("sets up a roll grade, orders a full truck and shows the rolls in stock", a
   // The button is server-rendered: a click before React hydrates does nothing, so retry.
   const dialog = page.getByRole("dialog", { name: "New roll grade" });
   await expect(async () => {
-    await page.getByRole("button", { name: "New roll grade" }).click();
+    await press(page, "New roll grade");
     await expect(dialog).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
-  await dialog.getByLabel("Code").fill(grade);
-  await dialog.getByLabel("Basis weight (lb per 1,000 sq ft)").fill("125");
-  await dialog.getByLabel("Caliper (pt)").fill("18");
+  await fillIn(dialog, {
+    Code: grade,
+    "Basis weight (lb per 1,000 sq ft)": "125",
+    "Caliper (pt)": "18",
+  });
   await choose(page, "Supplier", `${supplierName} (${supplierCode})`);
-  await dialog.getByRole("button", { name: "Add width" }).click();
-  await dialog.getByLabel("Width 1 (in)").fill("36");
-  await dialog.getByLabel("Width 1 min on hand (rolls)").fill("1");
-  await dialog.getByLabel("Width 1 full roll (lb)").fill("2000");
-  await dialog.getByRole("button", { name: "Add width" }).click();
-  await dialog.getByLabel("Width 2 (in)").fill("42");
-  await dialog.getByLabel("Width 2 min on hand (rolls)").fill("0");
-  await dialog.getByLabel("Width 2 full roll (lb)").fill("2400");
+  await press(dialog, "Add width");
+  await fillIn(dialog, {
+    "Width 1 (in)": "36",
+    "Width 1 min on hand (rolls)": "1",
+    "Width 1 full roll (lb)": "2000",
+  });
+  await press(dialog, "Add width");
+  await fillIn(dialog, {
+    "Width 2 (in)": "42",
+    "Width 2 min on hand (rolls)": "0",
+    "Width 2 full roll (lb)": "2400",
+  });
   await closeWith(dialog, "Add grade");
-  const gradeRow = section(page, "Roll grades").getByRole("row").filter({ hasText: grade });
-  await expect(gradeRow).toContainText('36" (min 1, 2,000 lb a roll)');
-  await expect(gradeRow).toContainText("Either way");
+  const gradeRow = rowWith(section(page, "Roll grades"), grade);
+  await says(gradeRow, '36" (min 1, 2,000 lb a roll)', "Either way");
 
   // A truck is 22 rolls until the supplier's rule says otherwise.
   const rules = section(page, "Truck rules per supplier");
-  const ruleRow = rules.getByRole("row").filter({ hasText: supplierName });
+  const ruleRow = rowWith(rules, supplierName);
   await expect(ruleRow).toContainText("22 (default)");
   await ruleRow.click();
   const ruleDialog = page.getByRole("dialog", { name: `Roll truck: ${supplierName}` });
@@ -79,7 +81,7 @@ test("sets up a roll grade, orders a full truck and shows the rolls in stock", a
   await truck.getByLabel(`Rolls of ${grade} 42"`).fill("3");
   await expect(page.getByTestId(`truck-rolls-${supplierCode}`)).toHaveText("5 rolls");
   await truck.getByLabel("Price per ton").fill("900");
-  await truck.getByRole("button", { name: "Raise roll PO" }).click();
+  await press(truck, "Raise roll PO");
 
   await expect(page).toHaveURL(/\/purchasing\/\d+$/);
   const poNo = Number(page.url().split("/").pop());
@@ -99,16 +101,14 @@ test("sets up a roll grade, orders a full truck and shows the rolls in stock", a
   // Roll stock: the roll and its width in tons, linear feet and square feet.
   await page.goto("/stock/rolls");
   const byWidth = section(page, "By grade and width");
-  const width42 = byWidth.getByRole("row").filter({ hasText: grade }).filter({ hasText: '42"' });
+  const width42 = rowWith(byWidth, grade).filter({ hasText: '42"' });
   // 2,350 lb at 125 lb/MSF: 18,800 sq ft, ÷ 3.5 ft = 5,371 lin ft.
-  await expect(width42).toContainText("1.175 t");
-  await expect(width42).toContainText("5,371 lin ft");
-  const roll = section(page, "Rolls on hand").getByRole("row").filter({ hasText: grade });
+  await says(width42, "1.175 t", "5,371 lin ft");
+  const roll = rowWith(section(page, "Rolls on hand"), grade);
   await expect(roll).toContainText("1.175 t");
 
   // Using it on a job is booked in linear feet: 100 ft of a 42" roll is 43.75 lb.
-  await roll.getByRole("button", { name: /Use roll \d+ on a job/ }).click();
-  const use = page.getByRole("dialog", { name: "Use roll on a job" });
+  const use = await openDialog(roll, /Use roll \d+ on a job/, "Use roll on a job");
   await use.getByLabel("Linear feet used").fill("100");
   await expect(use.getByTestId("use-roll-weight")).toHaveText(
     "Takes 44 lb (0.022 t) off the roll.",

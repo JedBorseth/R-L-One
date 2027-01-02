@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { choose, fillIn, openDialog, openPage, rowWith } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 // The stock list loads several RPCs; a cold dev server can take a while.
@@ -63,8 +64,7 @@ async function overrun(rpc: Rpc) {
 }
 
 async function openStock(page: Page, query = "") {
-  await page.goto(`/stock${query}`);
-  await expect(page.getByRole("heading", { name: "Inventory", level: 1 })).toBeVisible();
+  await openPage(page, `/stock${query}`, "Inventory");
   await expect(page.getByPlaceholder("Search parts…")).toBeVisible();
 }
 
@@ -73,7 +73,7 @@ const tab = (page: Page, name: string) => page.getByRole("tab", { name: new RegE
 /** The list's row of a part, searched for. */
 async function findRow(page: Page, partNo: string) {
   await page.getByPlaceholder("Search parts…").fill(partNo);
-  return page.getByRole("row").filter({ hasText: partNo });
+  return rowWith(page, partNo);
 }
 
 /** What the list has on hand in a part's row, found by the column's heading. */
@@ -82,7 +82,7 @@ async function onHand(page: Page, partNo: string) {
   const headings = await table.getByRole("columnheader").allTextContents();
   const column = headings.findIndex((h) => h.trim() === "On hand");
   expect(column).toBeGreaterThan(-1);
-  return table.getByRole("row").filter({ hasText: partNo }).getByRole("cell").nth(column);
+  return rowWith(table, partNo).getByRole("cell").nth(column);
 }
 
 test("splits stock into the stock team's tabs, each a link", async ({ page, rpc }) => {
@@ -96,12 +96,12 @@ test("splits stock into the stock team's tabs, each a link", async ({ page, rpc 
   await tab(page, "Stock sheets").click();
   await expect(page).toHaveURL(/type=stockSheets/);
   await expect(await findRow(page, grade)).toHaveCount(1);
-  await expect(page.getByRole("row").filter({ hasText: sheet })).toContainText("Stock sheets");
+  await expect(rowWith(page, sheet)).toContainText("Stock sheets");
   await tab(page, "Custom sheets").click();
   await expect(page).toHaveURL(/type=customSheets/);
   // The search stays as the tab changes.
-  await expect(page.getByRole("row").filter({ hasText: custom })).toHaveCount(1);
-  await expect(page.getByRole("row").filter({ hasText: sheet })).toHaveCount(0);
+  await expect(rowWith(page, custom)).toHaveCount(1);
+  await expect(rowWith(page, sheet)).toHaveCount(0);
 
   // A job's leftovers sent to stock are overrun; the order's own 100 stay with the customer's
   // product.
@@ -111,7 +111,7 @@ test("splits stock into the stock team's tabs, each a link", async ({ page, rpc 
   await expect(await onHand(page, finished)).toHaveText("100");
   await tab(page, "Overrun").click();
   await expect(page).toHaveURL(/type=overrun/);
-  const over = page.getByRole("row").filter({ hasText: finished });
+  const over = rowWith(page, finished);
   await expect(over).toHaveCount(1);
   await expect(await onHand(page, finished)).toHaveText("30");
   await over.click();
@@ -120,13 +120,10 @@ test("splits stock into the stock team's tabs, each a link", async ({ page, rpc 
   await page.keyboard.press("Escape");
 
   // Trim is board offcuts, added like a sheet size and listed under Trim.
-  await page.getByRole("button", { name: "New part" }).click();
-  const form = page.getByRole("dialog", { name: "New part" });
+  const form = await openDialog(page, "New part", "New part");
   await form.getByRole("radio", { name: "Trim (offcut)" }).click();
-  await form.getByRole("combobox", { name: "Grade" }).click();
-  await page.getByRole("option", { name: new RegExp(`^${grade}`) }).click();
-  await form.getByLabel("Width (in)").fill("24");
-  await form.getByLabel("Length (in)").fill("30");
+  await choose(form, "Grade", new RegExp(`^${grade}`));
+  await fillIn(form, { "Width (in)": "24", "Length (in)": "30" });
   await expect(form.getByLabel("Stock sheet")).toHaveCount(0);
   await closeWith(form, "Add part");
   const trimNo = `TRIM ${grade}-24x30`;

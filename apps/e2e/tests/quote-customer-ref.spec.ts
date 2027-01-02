@@ -1,7 +1,8 @@
 import { openCommandMenu } from "./command-menu.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newCustomer, quoteNoOf, referenceOf, testCode } from "./quotes-helpers.ts";
+import { newCustomer, quoteNoOf, referenceOf, testCode, typeIn } from "./quotes-helpers.ts";
+import { press, rowWith } from "./screen.ts";
 
 test("a rep gives the customer's name for the item on a new quote, then finds and prints it", async ({
   page,
@@ -12,9 +13,8 @@ test("a rep gives the customer's name for the item on a new quote, then finds an
 
   await page.goto(`/quotes/new?customer=${customer.code}`);
   await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(customer.name);
-  await page.getByRole("textbox", { name: "Title: what is it?" }).fill("ZZ shipper");
-  await page.getByRole("textbox", { name: "Customer's name for it" }).fill(ref);
-  await page.getByRole("button", { name: /^Slotted boxes/ }).click();
+  await typeIn(page, { "Title: what is it?": "ZZ shipper", "Customer's name for it": ref });
+  await press(page, /^Slotted boxes/);
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
   const reference = await referenceOf(page);
   const quoteNo = quoteNoOf(page);
@@ -29,7 +29,7 @@ test("a rep gives the customer's name for the item on a new quote, then finds an
   await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto("/quotes");
   await page.getByPlaceholder(/^Search quote/).fill(ref.toLowerCase());
-  const row = page.getByRole("row").filter({ hasText: reference });
+  const row = rowWith(page, reference);
   await expect(page.getByRole("columnheader", { name: "Customer ref" })).toBeVisible();
   await expect(row.getByRole("cell", { name: ref, exact: true })).toBeVisible();
 

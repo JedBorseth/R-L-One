@@ -1,6 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith, priceAndApprove } from "./records.ts";
+import { fillIn, openDialog, panelNamed, press, rowWith, says } from "./screen.ts";
 
 /** A customer with one item sold per 1,000, pending, with `price` per 1,000 from 5,000 up. */
 async function newItemPerThousand(rpc: Rpc, price?: number) {
@@ -33,21 +34,17 @@ const newDraft = (rpc: Rpc, customers: ReadonlyArray<{ readonly code: string }>,
 test("a price per 1,000 is kept to the cent", async ({ page, rpc }) => {
   const { specNo } = await newItemPerThousand(rpc);
   await page.goto(`/specs/${specNo}`);
-  const panel = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Price breaks" }) });
-  await panel.getByRole("button", { name: "Edit" }).click();
-  const dialog = page.getByRole("dialog", { name: "Price breaks" });
-  await dialog.getByRole("button", { name: "Add break" }).click();
-  await dialog.getByLabel("Break 1 quantity").fill("10000");
-  await dialog.getByLabel("Break 1 price").fill("45.67");
+  const panel = panelNamed(page, "Price breaks");
+  const dialog = await openDialog(panel, "Edit", "Price breaks");
+  await press(dialog, "Add break");
+  await fillIn(dialog, { "Break 1 quantity": "10000", "Break 1 price": "45.67" });
   await closeWith(dialog, "Save breaks");
-  await expect(panel.getByRole("row").filter({ hasText: "10,000+" })).toContainText("$45.67");
+  await expect(rowWith(panel, "10,000+")).toContainText("$45.67");
 
   // Opened again, it is the price that was typed.
-  await panel.getByRole("button", { name: "Edit" }).click();
+  await press(panel, "Edit");
   await expect(dialog.getByLabel("Break 1 price")).toHaveValue("45.67");
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await press(dialog, "Cancel");
 });
 
 test("a price below cost is asked about before it is saved and before approval", async ({
@@ -56,29 +53,26 @@ test("a price below cost is asked about before it is saved and before approval",
 }) => {
   const { specNo } = await newItemPerThousand(rpc);
   await page.goto(`/specs/${specNo}`);
-  const panel = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Price breaks" }) });
-  await panel.getByRole("button", { name: "Edit" }).click();
-  const dialog = page.getByRole("dialog", { name: "Price breaks" });
-  await dialog.getByRole("button", { name: "Add break" }).click();
-  await dialog.getByLabel("Break 1 quantity").fill("500");
-  await dialog.getByLabel("Break 1 cost per 1,000").fill("3100");
-  await dialog.getByLabel("Break 1 price").fill("2250");
+  const panel = panelNamed(page, "Price breaks");
+  const dialog = await openDialog(panel, "Edit", "Price breaks");
+  await press(dialog, "Add break");
+  await fillIn(dialog, {
+    "Break 1 quantity": "500",
+    "Break 1 cost per 1,000": "3100",
+    "Break 1 price": "2250",
+  });
   const save = dialog.getByRole("button", { name: "Save breaks" });
   await save.click();
   const ask = page.getByRole("alertdialog", { name: "Sell below cost?" });
   await expect(ask).toContainText("500 sells at $2.250 each and costs $3.100.");
-  await ask.getByRole("button", { name: "Change the price" }).click();
+  await press(ask, "Change the price");
   await expect(dialog.getByLabel("Break 1 price")).toHaveValue("2250");
   await save.click();
-  await ask.getByRole("button", { name: "Save below cost" }).click();
+  await press(ask, "Save below cost");
   await expect(dialog).toBeHidden();
 
-  await page.getByRole("button", { name: "Approve", exact: true }).click();
-  const approve = page.getByRole("dialog", { name: /^Approve item/ });
-  await expect(approve).toContainText("A price below its cost");
-  await expect(approve).toContainText("500 sells at $2.250 each and costs $3.100.");
+  const approve = await openDialog(page, "Approve", /^Approve item/, { exact: true });
+  await says(approve, "A price below its cost", "500 sells at $2.250 each and costs $3.100.");
   await closeWith(approve, "Approve anyway");
 });
 
@@ -114,11 +108,11 @@ test("a draft increase someone else changed is not saved over, and leaving one a
     .first()
     .click();
   const leave = page.getByRole("dialog", { name: "Leave without saving?" });
-  await leave.getByRole("button", { name: "Stay" }).click();
+  await press(leave, "Stay");
   await expect(page.getByLabel("Notes")).toHaveValue("ZZ tell Ann");
 
   // Discard shows theirs, and the note goes on top of it.
-  await page.getByRole("button", { name: "Discard" }).click();
+  await press(page, "Discard");
   await expect(defaultPct).toHaveValue("8");
   await page.getByLabel("Notes").fill("ZZ tell Ann");
   await save.click();

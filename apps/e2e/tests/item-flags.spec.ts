@@ -1,5 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
+import { isPressed } from "./quotes-helpers.ts";
+import { openDialog, press } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -22,11 +24,10 @@ test("adds a flag, gives it to an item and a type, and shows it wherever the ite
     await expect(page.getByRole("heading", { name: "Item flags" })).toBeVisible();
     // The shop's Trello labels are there from the start.
     await expect(page.getByRole("button", { name: "Edit Partition" })).toBeVisible();
-    await page.getByRole("button", { name: "New flag" }).click();
-    const dialog = page.getByRole("dialog", { name: "New flag" });
+    const dialog = await openDialog(page, "New flag", "New flag");
     await dialog.getByLabel("Name").fill(name);
-    await dialog.getByRole("button", { name: "Teal" }).click();
-    await dialog.getByRole("button", { name: "Add flag" }).click();
+    await press(dialog, "Teal");
+    await press(dialog, "Add flag");
     await expect(page.getByText(`${name} added`)).toBeVisible();
     await expect(page.getByRole("button", { name: `Edit ${name}` })).toBeVisible();
 
@@ -40,10 +41,10 @@ test("adds a flag, gives it to an item and a type, and shows it wherever the ite
 
     // On the item's page: add it as one of the item's own flags.
     await page.goto(`/specs/${specNo}`);
-    await page.getByRole("button", { name: "Flags", exact: true }).click();
+    await press(page, "Flags", { exact: true });
     const own = page.getByRole("group", { name: "This item's own flags" });
-    await own.getByRole("button", { name }).click();
-    await expect(own.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
+    await press(own, name);
+    await isPressed(own, name);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("img", { name }).first()).toBeVisible();
 

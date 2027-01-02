@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { openDialog, openPage, press, rowWith, says } from "./screen.ts";
 
 /**
  * Dies needing repair (Trello card 105): a die flagged Needs repair on Tooling › Dies warns on
@@ -30,19 +31,15 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
   const { order, line } = await orderItem(rpc, spec.specNo, 1000, { price: 1.5, dueIn: 10 });
 
   // Flag it on Tooling › Dies.
-  await page.goto("/tooling/dies");
-  await expect(page.getByRole("heading", { name: "Dies", level: 1 })).toBeVisible();
+  await openPage(page, "/tooling/dies", "Dies");
   await page.getByLabel("Search").fill(dieNumber);
-  const row = page.getByRole("row").filter({ hasText: dieNumber });
+  const row = rowWith(page, dieNumber);
   // Needs repair is in the die's Edit dialog, so the list keeps its width.
-  await row.getByRole("button", { name: "Edit" }).click({ timeout: 30_000 });
-  await page.getByRole("button", { name: `${dieNumber} needs repair` }).click();
-  const flag = page.getByRole("dialog", { name: `Die ${dieNumber} needs repair` });
+  await press(row, "Edit", { timeout: 30_000 });
+  const flag = await openDialog(page, `${dieNumber} needs repair`, `Die ${dieNumber} needs repair`);
   await flag.getByLabel("What needs repairing").fill("Rule broken on the back panel");
   await closeWith(flag, "Flag for repair");
-  await expect(row.getByTestId("tooling-needs-repair")).toContainText(
-    "Rule broken on the back panel",
-  );
+  await says(row.getByTestId("tooling-needs-repair"), "Rule broken on the back panel");
   await expect(row.getByRole("button", { name: `${dieNumber} repaired` })).toBeVisible();
   await page.getByRole("checkbox", { name: "Needs repair" }).click();
   await expect(page).toHaveURL(/repair=true/);
@@ -67,23 +64,21 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
     .getByRole("link", { name: /^Tooling to repair: [1-9]/ })
     .click({ timeout: 30_000 });
   await expect(page).toHaveURL(/\/tooling\/to-order\?state=repairs/);
-  const repair = page.getByRole("row").filter({ hasText: dieNumber });
-  await expect(repair).toContainText("Rule broken on the back panel");
-  await expect(repair).toContainText(String(order.orderNo));
+  const repair = rowWith(page, dieNumber);
+  await says(repair, "Rule broken on the back panel", String(order.orderNo));
   await expect(
     repair.getByRole("button", { name: `Create repair PO for Die ${dieNumber}` }),
   ).toBeVisible();
 
   // Repaired clears it.
-  await repair.getByRole("button", { name: `${dieNumber} repaired` }).click();
-  const done = page.getByRole("dialog", { name: `Die ${dieNumber} repaired?` });
+  const done = await openDialog(repair, `${dieNumber} repaired`, `Die ${dieNumber} repaired?`);
   await done.getByLabel("What was done").fill("Rule replaced in-house");
   await closeWith(done, "Repaired");
-  await expect(page.getByRole("row").filter({ hasText: dieNumber })).toHaveCount(0);
+  await expect(rowWith(page, dieNumber)).toHaveCount(0);
 
   await page.goto("/tooling/dies");
   await page.getByLabel("Search").fill(dieNumber);
-  const after = page.getByRole("row").filter({ hasText: dieNumber });
+  const after = rowWith(page, dieNumber);
   await expect(after).toContainText("Good");
   await expect(after.getByTestId("tooling-needs-repair")).toHaveCount(0);
   await expect(after.getByRole("button", { name: `${dieNumber} repaired` })).toHaveCount(0);

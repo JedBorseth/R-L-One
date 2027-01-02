@@ -3,6 +3,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
 import { CARTON, orderItem, priceAndApprove } from "./records.ts";
+import { contains, pickAction, press, says } from "./screen.ts";
 
 /**
  * Item codes on board POs (Trello card 120): board bought for a customer's order goes to the
@@ -76,8 +77,7 @@ test("prints a customer order's board PO with the item code, and stock sheets wi
   // whose item it is.
   await page.goto(`/purchasing/${job.poNo}/print`);
   const doc = (await downloadPdf(page)).text;
-  expect(doc).toContain(`PO no. for load tag: ${ref}`);
-  expect(doc).toContain(`Please quote PO ${ref} on`);
+  contains(doc, `PO no. for load tag: ${ref}`, `Please quote PO ${ref} on`);
   expect(doc).not.toContain(specNo);
   expect(doc).not.toContain(customerName);
 
@@ -125,15 +125,12 @@ test("asks for the item when a customer order's board line has none, and takes i
   const prompt = page.getByRole("status", { name: "Item to link" });
   await expect(prompt).toContainText("Line 2 has no item");
 
-  await page.getByRole("button", { name: "Actions for line 2" }).click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await pickAction(page, "Actions for line 2", "Edit");
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Job", { exact: true }).fill(String(woNo));
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await press(dialog, "Save");
   await expect(page.getByText("Line 2 saved")).toBeVisible();
 
   await expect(prompt).toHaveCount(0);
-  await expect(page.getByTestId("line-supplier-po-2")).toContainText(
-    `${po.poNo}-${codeOf(specNo)}`,
-  );
+  await says(page.getByTestId("line-supplier-po-2"), `${po.poNo}-${codeOf(specNo)}`);
 });

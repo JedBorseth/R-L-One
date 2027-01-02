@@ -1,6 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { openDialog, press, says } from "./screen.ts";
 
 /**
  * Board stock's stock sheet re-order (Trello card 66): the quantity typed as sheets or MSF, the
@@ -57,14 +58,14 @@ test("orders a stock sheet by MSF or sheets, with its price and a standard order
   await expect(standard).toHaveText("—");
 
   // The standard order, through the size's gear: 5 MSF is 186.3 sheets, so 187.
-  await row.getByRole("button", { name: `Settings for ${label}`, exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Re-order settings" });
+  const dialog = await openDialog(row, `Settings for ${label}`, "Re-order settings", {
+    exact: true,
+  });
   await dialog.getByLabel("Standard order MSF").fill("5");
   await expect(dialog.getByLabel("Sheets", { exact: true })).toHaveValue("187");
   // 187 sheets = 5.018 MSF, in the mill's $90 break.
   const stdPrice = dialog.getByTestId("standard-order-price");
-  await expect(stdPrice).toContainText("$90.00 / MSF");
-  await expect(stdPrice).toContainText("$451.60");
+  await says(stdPrice, "$90.00 / MSF", "$451.60");
   await dialog.getByLabel("Supplier", { exact: true }).click();
   await page.getByRole("option", { name: mill.name, exact: true }).click();
   await closeWith(dialog, "Save");
@@ -83,17 +84,14 @@ test("orders a stock sheet by MSF or sheets, with its price and a standard order
   const msf = size.getByLabel(`MSF of ${label}`);
   await expect(sheets).toHaveValue("187");
   await expect(msf).toHaveValue("5.018");
-  await expect(size.getByRole("combobox", { name: `Supplier for ${label}` })).toContainText(
-    mill.name,
-  );
+  await says(size.getByRole("combobox", { name: `Supplier for ${label}` }), mill.name);
   const price = details.getByTestId("sheet-price");
   await expect(price).toContainText("$90.00 / MSF");
 
   // Typed as MSF: 2 MSF is 74.5 sheets, so 75, at $100/MSF ($2.68 a sheet) = $201.25.
   await msf.fill("2");
   await expect(sheets).toHaveValue("75");
-  await expect(price).toContainText("$100.00 / MSF · $2.68 / sheet");
-  await expect(price).toContainText("$201.25");
+  await says(price, "$100.00 / MSF · $2.68 / sheet", "$201.25");
   // Typed as sheets: the MSF follows.
   await sheets.fill("100");
   await expect(msf).toHaveValue("2.683");
@@ -111,7 +109,8 @@ test("says when a supplier has no price on file for a stock sheet", async ({ pag
   const size = page.getByTestId(`reorder-${partId}`);
   const details = page.getByTestId(`reorder-${partId}-detail`);
   await expect(details.getByTestId("sheet-price")).toHaveText("No price on file");
-  await expect(details.getByRole("list", { name: `Notes on ${label}` })).toContainText(
+  await says(
+    details.getByRole("list", { name: `Notes on ${label}` }),
     "has no price on file for this grade",
   );
   // A price typed over it prices the line.
@@ -120,11 +119,10 @@ test("says when a supplier has no price on file for a stock sheet", async ({ pag
 
   // Once a PO has been raised at it, the next order starts from the last price paid.
   await size.getByLabel(`Sheets of ${label}`).fill("40");
-  await page.getByRole("button", { name: "Raise board PO" }).click();
+  await press(page, "Raise board PO");
   await expect(page.getByRole("status").filter({ hasText: "Raised:" })).toBeVisible();
   await row.getByRole("checkbox", { name: `Order ${label}` }).check();
-  await expect(details.getByTestId("sheet-price")).toContainText("$120.00 / MSF");
-  await expect(details.getByTestId("sheet-price")).toContainText("Last price paid");
+  await says(details.getByTestId("sheet-price"), "$120.00 / MSF", "Last price paid");
   await size.getByLabel(`Price per MSF for ${label}`).fill("125");
   await expect(details.getByTestId("sheet-price")).toContainText("$125.00 / MSF");
   await expect(details.getByTestId("sheet-price")).not.toContainText("Last price paid");

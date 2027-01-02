@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { newCustomer, newQuote, openQuote, openQuoteTab, sendButton } from "./quotes-helpers.ts";
+import { press, says } from "./screen.ts";
 
 // The browser tests run without the mail keys (docs/email.md), as `alchemy dev` does: the email
 // path is all there, but nothing goes out and nothing is recorded on the quote.
@@ -30,8 +31,7 @@ test("emails a quote from orders@, and says so when email isn't set up here", as
 
   await send.getByRole("tab", { name: "Email from orders@" }).click();
   await expect(send.getByRole("button", { name: "Copy quote text" })).toHaveCount(0);
-  await expect(send).toContainText("It goes from orders@rlpackaging.ca");
-  await expect(send).toContainText("replies come to you");
+  await says(send, "It goes from orders@rlpackaging.ca", "replies come to you");
   // No contact is picked: the customer's own email is often accounts payable, so it is not used.
   const to = send.getByRole("textbox", { name: "To", exact: true });
   await expect(to).toHaveValue("");
@@ -48,21 +48,19 @@ test("emails a quote from orders@, and says so when email isn't set up here", as
   await message.fill(`${await message.inputValue()}\n\nZZ thanks for asking`);
   // The customer's copy goes too, as the PDF the print page shows.
   await expect(send).toContainText("The customer's copy goes with it as a PDF.");
-  await send.getByRole("button", { name: "Send email" }).click();
+  await press(send, "Send email");
 
   // The browser makes the PDF first; the server takes it (a PDF, under the cap) and then sends.
   const notSent = send.getByRole("alert");
-  await expect(notSent).toContainText("Not sent: email isn't set up here");
-  await expect(notSent).toContainText("Nothing was recorded on the quote");
-  await send.getByRole("button", { name: "Cancel" }).click();
+  await says(notSent, "Not sent: email isn't set up here", "Nothing was recorded on the quote");
+  await press(send, "Cancel");
   await expect(send).toHaveCount(0);
 
   // Still a draft, still to send; the attempt is in the sent log.
   await expect(sendButton(page)).toBeVisible();
   await openQuoteTab(page, "History");
   const log = page.getByRole("list", { name: "Sent log" });
-  await expect(log).toContainText("Email not sent: zz.buyer@example.com");
-  await expect(log).toContainText("Not sent: email isn't set up here");
+  await says(log, "Email not sent: zz.buyer@example.com", "Not sent: email isn't set up here");
 
   const read = await rpc.getQuote({ quoteNo: quote.quoteNo });
   expect(read.status).toBe("draft");

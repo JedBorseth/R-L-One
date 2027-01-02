@@ -13,6 +13,7 @@ import {
   testCode,
 } from "./quotes-helpers.ts";
 import { addCode } from "./records.ts";
+import { fillIn, openDialog, panelNamed, press, rowWith, says } from "./screen.ts";
 
 /**
  * Which ink colours a quote prints (docs/quoting.md, "Ink colours"): named one by one on the
@@ -23,7 +24,7 @@ const colours = (page: Page) => page.getByRole("list", { name: "Print colours" }
 const add = (page: Page) => page.getByRole("button", { name: "Add a colour" });
 
 async function save(page: Page, quote: QuoteRef) {
-  await page.getByRole("button", { name: /^Save\b/ }).click();
+  await press(page, /^Save\b/);
   await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
 }
 
@@ -70,8 +71,7 @@ test("colours are named on the quote, and print on the customer's copy and the i
     await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
 
     await expect(page.locator(`datalist option[value="${ink}"]`)).toHaveCount(1);
-    await page.getByLabel("Colour 1", { exact: true }).fill("Black");
-    await page.getByLabel("Colour 2", { exact: true }).fill("PMS 186 red");
+    await fillIn(page, { "Colour 1": "Black", "Colour 2": "PMS 186 red" }, { exact: true });
     await page.getByLabel("Ink for colour 2").selectOption("custom");
     // Where each swatch's colour came from is said, never only shown.
     await expect(page.getByLabel("Swatch for colour 2: red, from the name")).toBeAttached();
@@ -93,7 +93,7 @@ test("colours are named on the quote, and print on the customer's copy and the i
     for (let n = 4; n <= 6; n++) await add(page).click();
     await expect(add(page)).toBeDisabled();
     for (let n = 6; n >= 4; n--) {
-      await page.getByRole("button", { name: `Remove colour ${n}`, exact: true }).click();
+      await press(page, `Remove colour ${n}`, { exact: true });
     }
     await expect(list.getByRole("listitem")).toHaveCount(3);
     await save(page, quote);
@@ -115,14 +115,15 @@ test("colours are named on the quote, and print on the customer's copy and the i
     expect(text).not.toMatch(/\bcustom\b/i);
 
     await openQuote(page, quote);
-    await page.getByRole("button", { name: "Convert to order" }).click();
-    const dialog = page.getByRole("dialog", {
-      name: `Convert quote ${quote.reference} to an order`,
-    });
-    await dialog.getByRole("button", { name: "Change", exact: true }).click();
+    const dialog = await openDialog(
+      page,
+      "Convert to order",
+      `Convert quote ${quote.reference} to an order`,
+    );
+    await press(dialog, "Change", { exact: true });
     await expect(dialog.getByText(`Printed ${named}.`)).toBeVisible();
     await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill("ZZ-PO-INK");
-    await dialog.getByRole("button", { name: "Create order" }).click();
+    await press(dialog, "Create order");
     const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
     await expect(banner).toBeVisible();
     const [, specNo] = /item (\S+) with order (\d+)/.exec((await banner.textContent()) ?? "") ?? [];
@@ -164,36 +165,33 @@ test("a custom ink adds the set-up from Quoting rates, as a line of the costs", 
       },
     });
     await openQuote(page, quote);
-    const row = page.getByRole("row").filter({ hasText: "Custom ink set-up" });
+    const row = rowWith(page, "Custom ink set-up");
     await page.getByLabel("Colour 1", { exact: true }).fill("ZZ 300");
     await page.getByLabel("Ink for colour 1").selectOption("custom");
     // With no charge set the row says only that it is a custom ink, and the costs have no line.
     await expect(colours(page).getByText("Custom ink", { exact: true })).toBeVisible();
     await openQuoteTab(page, "Board and costing");
-    await expect(page.getByRole("row").filter({ hasText: "Set-up charge" })).toBeVisible();
+    await expect(rowWith(page, "Set-up charge")).toBeVisible();
     await expect(row).toHaveCount(0);
     await save(page, quote);
 
     await page.goto("/setup/quoting-rates");
-    const panel = page
-      .locator("section")
-      .filter({ has: page.getByRole("heading", { name: /Slotted boxes/ }) });
+    const panel = panelNamed(page, /Slotted boxes/);
     const rate = panel.getByRole("textbox", { name: "Custom ink set-up, each" });
     await expect(rate).toHaveValue("0");
     await rate.fill("60");
-    await panel.getByRole("button", { name: "Save", exact: true }).click();
+    await press(panel, "Save", { exact: true });
     await expect(page.getByText("rates saved").first()).toBeVisible();
 
     await openQuote(page, quote);
     await expect(colours(page)).toContainText("$60.00 ink set-up");
     // $60 over 1,000 boxes.
     await openQuoteTab(page, "Board and costing");
-    await expect(row).toContainText("1 × $60.00");
-    await expect(row).toContainText("$0.06");
+    await says(row, "1 × $60.00", "$0.06");
     await openQuoteTab(page, "Quote");
     await page.getByLabel("Ink for colour 1").selectOption("stock");
     await openQuoteTab(page, "Board and costing");
-    await expect(page.getByRole("row").filter({ hasText: "Set-up charge" })).toBeVisible();
+    await expect(rowWith(page, "Set-up charge")).toBeVisible();
     await expect(row).toHaveCount(0);
   } finally {
     await rpc.setQuotingRates({

@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { pageAs } from "./auth.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
+import { openDialog, press, rowWith, says } from "./screen.ts";
 
 /**
  * The "To order" page (Trello card 117): one sidebar entry whose tabs are the screens that
@@ -135,26 +136,28 @@ test("POs not sent lists every kind of PO until it is printed or marked as sent"
 
   await page.goto(`/to-order/not-sent?q=${supplier.code}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("POs not sent");
-  const row = (poNo: number) => page.getByRole("row").filter({ hasText: String(poNo) });
-  await expect(row(board.poNo)).toContainText("Stock sheets");
-  await expect(row(board.poNo)).toContainText(supplier.name);
+  const row = (poNo: number) => rowWith(page, String(poNo));
+  await says(row(board.poNo), "Stock sheets", supplier.name);
   await expect(row(sundry.poNo)).toContainText("Sundry");
 
   // By what it buys.
   const kinds = page.getByRole("group", { name: "What it buys" });
-  await kinds.getByRole("button", { name: /^Sundry/ }).click();
+  await press(kinds, /^Sundry/);
   await expect(page).toHaveURL(/kind=sundry/);
   await expect(row(board.poNo)).toHaveCount(0);
   await expect(row(sundry.poNo)).toBeVisible();
-  await kinds.getByRole("button", { name: /^All/ }).click();
+  await press(kinds, /^All/);
   await expect(row(board.poNo)).toBeVisible();
 
   // Marked as sent, it leaves the list.
-  await page.getByRole("button", { name: `Mark PO ${sundry.poNo} as sent` }).click();
-  const dialog = page.getByRole("dialog", { name: `Mark PO ${sundry.poNo} as sent` });
+  const dialog = await openDialog(
+    page,
+    `Mark PO ${sundry.poNo} as sent`,
+    `Mark PO ${sundry.poNo} as sent`,
+  );
   // The tape has no price, and would go to the supplier at $0.00: it says so, as the PO's page does.
   await expect(dialog).toContainText("line 1 has no price");
-  await dialog.getByRole("button", { name: "Mark as sent" }).click();
+  await press(dialog, "Mark as sent");
   await expect(page.getByText(`PO ${sundry.poNo} marked as sent`)).toBeVisible();
   await expect(row(sundry.poNo)).toHaveCount(0);
 
@@ -182,9 +185,8 @@ test("marks the POs ticked as sent together, and prints them together", async ({
   await tick(second.poNo).check();
   await expect(page.getByRole("link", { name: "Print ticked (2)" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Mark 2 as sent" }).click();
-  const dialog = page.getByRole("dialog", { name: "Mark 2 POs as sent" });
-  await dialog.getByRole("button", { name: "Mark as sent" }).click();
+  const dialog = await openDialog(page, "Mark 2 as sent", "Mark 2 POs as sent");
+  await press(dialog, "Mark as sent");
   await expect(page.getByText("2 POs marked as sent")).toBeVisible();
   await expect(tick(first.poNo)).toHaveCount(0);
   await expect(tick(second.poNo)).toHaveCount(0);

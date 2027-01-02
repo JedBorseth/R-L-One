@@ -2,6 +2,7 @@ import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { boardOnFile, newCustomer, newQuote, retirePriceBook, testCode } from "./quotes-helpers.ts";
 import { closeWith, priceAndApprove } from "./records.ts";
+import { fillIn, openDialog, openPage, panelNamed, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -33,12 +34,11 @@ test("new board prices wait for their date, and show whose margin they take down
   await expect(price).toHaveValue("150");
   await price.fill("300");
   await page.getByLabel("Effective date").fill(starts);
-  await page
-    .getByRole("status")
-    .filter({ hasText: "Unsaved changes" })
-    .getByRole("button", { name: "Save prices" })
-    .click();
-  const save = page.getByRole("dialog", { name: /^Save ZZ Convert/ });
+  const save = await openDialog(
+    page.getByRole("status").filter({ hasText: "Unsaved changes" }),
+    "Save prices",
+    /^Save ZZ Convert/,
+  );
   await expect(save).toContainText(`These prices wait until ${shownDate(starts)}`);
   await save.getByLabel("Reason").fill("ZZ mill letter");
   await closeWith(save, "Save prices");
@@ -46,25 +46,20 @@ test("new board prices wait for their date, and show whose margin they take down
   // Quotes still price from today's list; the new one is listed under it.
   await expect(price).toHaveValue("150");
   const waiting = page.getByRole("table", { name: "Prices waiting for their date" });
-  const row = waiting.getByRole("row").filter({ hasText: "ZZ mill letter" });
+  const row = rowWith(waiting, "ZZ mill letter");
   await expect(row).toContainText(shownDate(starts));
-  await row.getByRole("button", { name: "Open and edit" }).click();
+  await press(row, "Open and edit");
   await expect(price).toHaveValue("300");
 
   // Twice the price of board: the quote's margin falls.
   await page.getByRole("tab", { name: "Margins" }).click();
   const affected = page.getByRole("table", { name: "Affected by this price change" });
   await page.getByRole("textbox", { name: "Margin under" }).fill("99");
-  await expect(affected.getByRole("row").filter({ hasText: customer.name })).toContainText(
-    `Quote ${quote.reference}`,
-  );
+  await says(rowWith(affected, customer.name), `Quote ${quote.reference}`);
 
-  await page.getByRole("button", { name: "Show current prices" }).click();
-  await row.getByRole("button", { name: "Remove" }).click();
-  await page
-    .getByRole("dialog", { name: /^Remove the prices for/ })
-    .getByRole("button", { name: "Remove" })
-    .click();
+  await press(page, "Show current prices");
+  await press(row, "Remove");
+  await press(page.getByRole("dialog", { name: /^Remove the prices for/ }), "Remove");
   await expect(waiting).toBeHidden();
 });
 
@@ -79,21 +74,20 @@ test("a supplier price change dated ahead waits, and can be cancelled", async ({
   });
   await page.goto(`/setup/supplier-prices?supplier=${code}`);
   await page.getByLabel("%", { exact: true }).fill("10");
-  await page.getByRole("button", { name: "Preview" }).click();
+  await press(page, "Preview");
   await expect(page.getByText(`1 grade of ZZ Board Mill ${code} will change.`)).toBeVisible();
-  await page.getByLabel("Reason").fill("ZZ supplier letter");
-  await page.getByLabel("Starts on").fill(businessDaysFromToday(20));
-  await page.getByRole("button", { name: "Set change" }).click();
+  await fillIn(page, { Reason: "ZZ supplier letter", "Starts on": businessDaysFromToday(20) });
+  await press(page, "Set change");
   await expect(page.getByText(`The change for ZZ Board Mill ${code} waits for`)).toBeVisible();
 
   const [now] = await rpc.listSupplierMaterials({ supplierCode: code });
   expect(now?.bands.map((b) => b.pricePerMsf)).toEqual([100]);
-  const change = page
-    .getByRole("table", { name: "Changes", exact: true })
-    .getByRole("row")
-    .filter({ hasText: `ZZ Board Mill ${code}` });
+  const change = rowWith(
+    page.getByRole("table", { name: "Changes", exact: true }),
+    `ZZ Board Mill ${code}`,
+  );
   await expect(change).toContainText("(waiting)");
-  await change.getByRole("button", { name: "Cancel" }).click();
+  await press(change, "Cancel");
   await expect(change).toHaveCount(0);
 });
 
@@ -120,23 +114,18 @@ test("a customer increase leaves out the items picked", async ({ page, rpc }) =>
     defaultPct: 10,
     customers: [{ customerCode: customer.code, pct: 10, reason: "" }],
   });
-  await page.goto(`/price-increases/${id}`);
-  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
-  const raised = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Impact by customer" }) })
-    .getByRole("row")
-    .filter({ hasText: customer.code })
+  await openPage(page, `/price-increases/${id}`, name);
+  const raised = rowWith(panelNamed(page, "Impact by customer"), customer.code)
     .getByRole("cell")
     .last();
   await expect(raised).toHaveText("2");
 
-  await page.getByRole("button", { name: "Add to Items left out" }).click();
+  await press(page, "Add to Items left out");
   await page.getByPlaceholder("Item number, reference or description…").fill(left);
   await page.getByRole("option", { name: new RegExp(left) }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("group", { name: "Items left out" })).toContainText(left);
-  await page.getByRole("button", { name: "Save draft" }).click();
+  await press(page, "Save draft");
   await expect(raised).toHaveText("1");
   await rpc.deletePriceIncrease({ id });
 });

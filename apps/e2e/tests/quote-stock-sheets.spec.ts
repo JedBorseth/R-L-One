@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { newQuote, openQuote, openQuoteTab, testCode } from "./quotes-helpers.ts";
+import { isPressed, newQuote, openQuote, openQuoteTab, testCode } from "./quotes-helpers.ts";
+import { openDialog, press, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -87,17 +88,13 @@ test("pads: lists matching stock sheets least trim first, and Use cuts from one"
   await openQuoteTab(page, "Board and costing");
 
   await expect(card(page)).toContainText("87 ECT C flute kraft");
-  await expect(row(page, exact)).toContainText("40 × 60");
-  await expect(row(page, exact)).toContainText("120 on hand");
-  await expect(row(page, exact)).toContainText("8 up");
-  await expect(row(page, exact)).toContainText("trim 0.0%");
-  await expect(row(page, big)).toContainText("12 up");
-  await expect(row(page, big)).toContainText("trim 21.9%");
+  await says(row(page, exact), "40 × 60", "120 on hand", "8 up", "trim 0.0%");
+  await says(row(page, big), "12 up", "trim 21.9%");
   // Least trim first.
   const items = card(page).getByRole("listitem");
   await expect(items.first()).toHaveAttribute("data-testid", `stock-sheet-${exact}`);
 
-  await row(page, exact).getByRole("button", { name: "Use 40 × 60" }).click();
+  await press(row(page, exact), "Use 40 × 60");
   await openQuoteTab(page, "Quote");
   await expect(page.getByLabel("Stock sheet W")).toHaveValue("40");
   await expect(page.getByLabel("Stock sheet L")).toHaveValue("60");
@@ -123,38 +120,29 @@ test("pads: picking Stock sheet opens the stock sheets with the board used, to c
 
   // New pads start on a custom sheet.
   const cutFrom = page.getByRole("group", { name: "Sheet to cut from" });
-  await expect(cutFrom.getByRole("button", { name: "Custom sheet" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await isPressed(cutFrom, "Custom sheet");
 
-  await cutFrom.getByRole("button", { name: "Stock sheet" }).click();
-  const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
+  const dialog = await openDialog(cutFrom, "Stock sheet", "Choose a stock sheet");
   await expect(dialog).toContainText("86 ECT C flute kraft");
   const pick = (partNo: string) => sheetIn(dialog, partNo);
   // 10 × 30 pads: 8 up on 40 × 60 uses all of it; 12 up on 48 × 96 uses 78.1%.
-  await expect(pick(exact)).toContainText("8 up");
-  await expect(pick(exact)).toContainText("100.0% board used");
-  await expect(pick(big)).toContainText("12 up");
-  await expect(pick(big)).toContainText("78.1% board used");
+  await says(pick(exact), "8 up", "100.0% board used");
+  await says(pick(big), "12 up", "78.1% board used");
   await expect(dialog.getByRole("listitem").first()).toHaveAttribute(
     "data-testid",
     `stock-sheet-${exact}`,
   );
 
-  await pick(exact).getByRole("button", { name: "Use 40 × 60" }).click();
+  await press(pick(exact), "Use 40 × 60");
   await expect(dialog).toHaveCount(0);
-  await expect(cutFrom.getByRole("button", { name: "Stock sheet" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await isPressed(cutFrom, "Stock sheet");
   await expect(page.getByLabel("Stock sheet W")).toHaveValue("40");
   await expect(page.getByLabel("Stock sheet L")).toHaveValue("60");
 
   // Choose from stock opens it again; closing it keeps the sheet.
-  await page.getByRole("button", { name: "Choose from stock…" }).click();
+  await press(page, "Choose from stock…");
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Type a size instead" }).click();
+  await press(dialog, "Type a size instead");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel("Stock sheet W")).toHaveValue("40");
 });
@@ -180,7 +168,7 @@ test("slotted boxes: Use orders the stock sheet at its number up; upgrades get a
 
   await expect(card(page)).toContainText("Stock sheets are plain board: this quote has upgrades.");
   await expect(row(page, sheet)).toContainText("48 × 96");
-  await row(page, sheet).getByRole("button", { name: "Use 48 × 96" }).click();
+  await press(row(page, sheet), "Use 48 × 96");
   await openQuoteTab(page, "Quote");
   await expect(page.getByRole("combobox", { name: "Order as" })).toHaveValue("stock");
   await expect(page.getByLabel("Sheet width")).toHaveValue("48");
@@ -207,7 +195,7 @@ test("slotted boxes: Order as a stock sheet opens the stock sheets to choose one
   await orderAs.selectOption({ label: "A stock sheet" });
   const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
   await expect(sheetIn(dialog, sheet)).toContainText(/\d+ up · trim [\d.]+% · [\d.]+% board used/);
-  await dialog.getByRole("button", { name: "Use 48 × 96" }).click();
+  await press(dialog, "Use 48 × 96");
   await expect(dialog).toHaveCount(0);
   await expect(orderAs).toHaveValue("stock");
   await expect(page.getByLabel("Sheet width")).toHaveValue("48");
@@ -247,12 +235,11 @@ test("custom quotes: a board line is cut from a stock sheet", async ({ page, rpc
   });
   await openQuote(page, quote);
 
-  await page.getByRole("button", { name: "Choose from stock…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
+  const dialog = await openDialog(page, "Choose from stock…", "Choose a stock sheet");
   await expect(sheetIn(dialog, sheet)).toContainText("60 on hand");
   // Turned it would give 5, with the flutes round the box.
   await expect(sheetIn(dialog, sheet)).toContainText("4 up");
-  await dialog.getByRole("button", { name: "Use 48 × 96" }).click();
+  await press(dialog, "Use 48 × 96");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel("Sheet width")).toHaveValue("48");
   await expect(page.getByLabel("Sheet length")).toHaveValue("96");
@@ -280,28 +267,25 @@ test("corrugated partitions: long and short pieces, and Use sets the stock sheet
   await openQuoteTab(page, "Board and costing");
 
   await expect(row(page, sheet)).toContainText(/Long \d+ up · Short \d+ up · trim/);
-  await row(page, sheet).getByRole("button", { name: "Use 40 × 60" }).click();
+  await press(row(page, sheet), "Use 40 × 60");
   await openQuoteTab(page, "Quote");
   await expect(page.getByLabel("Stock sheet width")).toHaveValue("40");
   await expect(page.getByLabel("Stock sheet length")).toHaveValue("60");
 
   // Picking Stock sheet on the quote opens the same sheets in a popup.
   const cutFrom = page.getByRole("group", { name: "Cut from" });
-  await cutFrom.getByRole("button", { name: "Custom sheet" }).click();
-  await cutFrom.getByRole("button", { name: "Stock sheet" }).click();
-  const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
-  await expect(sheetIn(dialog, sheet)).toContainText(
+  await press(cutFrom, "Custom sheet");
+  const dialog = await openDialog(cutFrom, "Stock sheet", "Choose a stock sheet");
+  await says(
+    sheetIn(dialog, sheet),
     /Long \d+ up · Short \d+ up · trim [\d.]+% · [\d.]+% board used/,
   );
-  await dialog.getByRole("button", { name: "Use 40 × 60" }).click();
+  await press(dialog, "Use 40 × 60");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel("Stock sheet width")).toHaveValue("40");
 
   // Chipboard comes off the roll: no card.
-  await page
-    .getByRole("group", { name: "Material" })
-    .getByRole("button", { name: "40pt chipboard" })
-    .click();
+  await press(page.getByRole("group", { name: "Material" }), "40pt chipboard");
   await openQuoteTab(page, "Board and costing");
   await expect(page.getByRole("heading", { name: "Cost breakdown" })).toBeVisible();
   await expect(card(page)).toHaveCount(0);
@@ -328,15 +312,18 @@ test("laminated: a piece can be cut from a stock sheet, its blank ordered until 
 
   const inner = page.getByRole("region", { name: "Inner piece" });
   await expect(inner.getByText("Cut from stock sheet")).toHaveCount(0);
-  await inner.getByRole("button", { name: "Cut from a stock sheet, Inner piece" }).click();
-  const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
+  const dialog = await openDialog(
+    inner,
+    "Cut from a stock sheet, Inner piece",
+    "Choose a stock sheet",
+  );
   await expect(sheetIn(dialog, sheet)).toContainText(/\d+ up/);
-  await dialog.getByRole("button", { name: "Use 48 × 96" }).click();
+  await press(dialog, "Use 48 × 96");
   await expect(dialog).toHaveCount(0);
   await expect(inner.getByText(/Cut from stock sheet 48 × 96, \d+ up · trim/)).toBeVisible();
   await expect(inner.getByTestId("inner-sheet")).toContainText("Sheet 48 × 96 in");
 
-  await inner.getByRole("button", { name: "Order the blank instead, Inner piece" }).click();
+  await press(inner, "Order the blank instead, Inner piece");
   await expect(inner.getByText("Cut from stock sheet")).toHaveCount(0);
   await expect(inner.getByTestId("inner-sheet")).not.toContainText("48 × 96");
 });
@@ -363,12 +350,10 @@ test("hex: a pad is cut from a hex stock sheet and priced at what the sheet cost
   await hex.getByLabel("Hex thickness").selectOption({ label: '7.5"' });
   await expect(hex).toContainText("choose the stock sheet it is cut from");
 
-  await hex.getByRole("button", { name: "Choose a hex sheet…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
+  const dialog = await openDialog(hex, "Choose a hex sheet…", "Choose a stock sheet");
   const listed = sheetIn(dialog, sheet);
-  await expect(listed).toContainText("12 up");
-  await expect(listed).toContainText("$16.00 a sheet");
-  await listed.getByRole("button", { name: "Use 48 × 96" }).click();
+  await says(listed, "12 up", "$16.00 a sheet");
+  await press(listed, "Use 48 × 96");
   await expect(dialog).toHaveCount(0);
 
   await expect(hex).toContainText(`$500.00/MSF · stock sheet cost, ${sheet}`);
@@ -377,9 +362,9 @@ test("hex: a pad is cut from a hex stock sheet and priced at what the sheet cost
   await expect(page.getByLabel("Your $/MSF")).toHaveCount(0);
 
   // Another way: no sheet's cost, a typed price.
-  await hex.getByRole("button", { name: "Type a price instead" }).click();
+  await press(hex, "Type a price instead");
   await expect(page.getByLabel("Your $/MSF")).toBeVisible();
-  await hex.getByRole("button", { name: "Use corrugated board" }).click();
+  await press(hex, "Use corrugated board");
   await expect(hex).toHaveCount(0);
   await expect(pickHex).toBeVisible();
 });

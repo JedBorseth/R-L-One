@@ -2,6 +2,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { loseFirstAnswer } from "./lost-answer.ts";
 import { boardOnFile, newCustomer, testCode } from "./quotes-helpers.ts";
 import { orderItem, priceAndApprove } from "./records.ts";
+import { openDialog, press, says } from "./screen.ts";
 
 /**
  * "Rebuild from quote" on the item page: an old item is quoted again from what it has, and the
@@ -61,15 +62,16 @@ test("rebuilds an old item from a quote of it, on the same item number", async (
     await oldDieCut(rpc);
 
   await page.goto(`/specs/${specNo}`);
-  await page.getByRole("button", { name: "Rebuild from quote" }).click({ timeout: 15_000 });
-  const start = page.getByRole("dialog", { name: `Rebuild item ${specNo}` });
+  const start = await openDialog(page, "Rebuild from quote", `Rebuild item ${specNo}`, {
+    timeout: 15_000,
+  });
   await expect(start.getByRole("combobox", { name: "Quote it as" })).toHaveText("Die cut");
   // Which version is right is asked, as a later one waits for approval.
   await expect(start).toContainText(`${pending} is a later version nobody has approved`);
   await expect(start.getByRole("button", { name: "Start the quote" })).toBeDisabled();
   await start.getByRole("radio", { name: `${specNo}, live` }).check();
   await start.getByRole("checkbox", { name: `Discard ${pending}: mark it dead` }).check();
-  await start.getByRole("button", { name: "Start the quote" }).click();
+  await press(start, "Start the quote");
 
   // The quote says whose item it is, and what to check.
   await page.waitForURL(/\/quotes\/\d+/);
@@ -81,13 +83,12 @@ test("rebuilds an old item from a quote of it, on the same item number", async (
 
   // What applying it would change is said here, old → new. The old step can stay on the route.
   const changes = notice.getByRole("region", { name: "Would change on the item" });
-  await expect(changes).toContainText(`${machine} step: `);
-  await expect(changes).toContainText("→ none");
+  await says(changes, `${machine} step: `, "→ none");
   const keep = `Keep ${specNo}'s ${machine} step`;
-  await changes.getByRole("button", { name: keep }).click();
+  await press(changes, keep);
   await expect(changes).toContainText(/Kept as on .* step/);
   await expect(changes.getByRole("button", { name: keep })).toHaveCount(0);
-  await changes.getByRole("button", { name: /^Use the quote's instead/ }).click();
+  await press(changes, /^Use the quote's instead/);
   await expect(changes.getByRole("button", { name: keep })).toBeVisible();
 
   // The item page goes on with it rather than starting another.
@@ -95,18 +96,18 @@ test("rebuilds an old item from a quote of it, on the same item number", async (
   await page.getByRole("link", { name: /^Continue rebuild/ }).click({ timeout: 15_000 });
   await expect(page).toHaveURL(quoteUrl);
 
-  await page.getByRole("button", { name: `Apply to item ${specNo}` }).click({ timeout: 15_000 });
-  const apply = page.getByRole("dialog");
+  const apply = await openDialog(page, `Apply to item ${specNo}`, undefined, { timeout: 15_000 });
   const table = apply.getByRole("region", { name: "Old against new" });
   await expect(table).toContainText(`${next} (new)`);
   // It keeps the item's board, and says that is not the mill the quote was priced on.
   await expect(apply.getByRole("combobox", { name: "Board" })).toContainText(boughtFrom);
-  await expect(apply.getByRole("note", { name: "Not the board priced" })).toContainText(
+  await says(
+    apply.getByRole("note", { name: "Not the board priced" }),
     `priced on ${pricedOn}, and this buys from ${boughtFrom}`,
   );
   // The old step a die cut quote does not have is named, and what stays is a tick away.
   await expect(table).toContainText(`${machine} step`);
-  await table.getByRole("button", { name: keep }).click();
+  await press(table, keep);
   await expect(table).toContainText(/Kept as on .* step/);
   await expect(table.getByRole("row", { name: /^Die number/ })).toHaveCount(0);
   await table.getByRole("checkbox", { name: /stay the same/ }).check();
@@ -115,9 +116,10 @@ test("rebuilds an old item from a quote of it, on the same item number", async (
   await expect(table.getByRole("row", { name: /^Price each/ })).toContainText("$15.00");
 
   // What it sells at is beside what it now costs; well above, nothing needs agreeing to.
-  await expect(
+  await says(
     apply.getByRole("table", { name: "Prices against the new cost" }).getByRole("row").nth(1),
-  ).toContainText("1,000");
+    "1,000",
+  );
   await expect(apply.getByRole("note", { name: "Below cost" })).toHaveCount(0);
 
   // The stock is asked about before it can be applied.
@@ -139,11 +141,14 @@ test("rebuilds an old item from a quote of it, on the same item number", async (
   // Its order is still there, on the old version until somebody switches it. The last one to go
   // takes the list with it, and what the switch did is still said.
   await expect(page.getByText("Open orders still on an older version")).toBeVisible();
-  await page.getByTestId("outdated-lines").getByRole("button", { name: "Switch" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Change item" }).click();
-  const switched = page.getByRole("dialog", { name: `Line 1 is now for ${next}` });
+  await press(page.getByTestId("outdated-lines"), "Switch");
+  const switched = await openDialog(
+    page.getByRole("dialog"),
+    "Change item",
+    `Line 1 is now for ${next}`,
+  );
   await expect(switched).toContainText("Its job moved with it.");
-  await switched.getByRole("button", { name: "Done" }).click();
+  await press(switched, "Done");
   await expect(page.getByText("Open orders still on an older version")).toHaveCount(0);
 });
 
@@ -176,13 +181,13 @@ test("an old slotted box whose style is keyed by hand stays that style", async (
     await priceAndApprove(rpc, specNo, [{ quantity: 1000, priceEach: 0.05 }]);
 
     await page.goto(`/specs/${specNo}`);
-    await page.getByRole("button", { name: "Rebuild from quote" }).click({ timeout: 15_000 });
-    const start = page.getByRole("dialog", { name: `Rebuild item ${specNo}` });
+    const start = await openDialog(page, "Rebuild from quote", `Rebuild item ${specNo}`, {
+      timeout: 15_000,
+    });
     await expect(start.getByRole("combobox", { name: "Quote it as" })).toHaveText("Slotted boxes");
-    await start.getByRole("button", { name: "Start the quote" }).click();
+    await press(start, "Start the quote");
     await page.waitForURL(/\/quotes\/\d+/);
-    await page.getByRole("button", { name: `Apply to item ${specNo}` }).click({ timeout: 15_000 });
-    const apply = page.getByRole("dialog");
+    const apply = await openDialog(page, `Apply to item ${specNo}`, undefined, { timeout: 15_000 });
     await expect(apply.getByRole("combobox", { name: "Style" })).toHaveText(/^0201 · /);
     const submit = apply.getByRole("button", { name: `Apply to item ${specNo}` });
     // Its old price is below what it now costs: both are said, and agreed to, before it applies.

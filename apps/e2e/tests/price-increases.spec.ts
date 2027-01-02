@@ -3,6 +3,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { retirePriceBook, testCode } from "./quotes-helpers.ts";
 import { closeWith, priceAndApprove } from "./records.ts";
+import { contains, openDialog, openPage, panelNamed, press, rowWith, says } from "./screen.ts";
 
 const booksToRetire: Array<string> = [];
 const increasesToUndo: Array<number> = [];
@@ -72,8 +73,7 @@ async function newCustomerWithSpec(rpc: Rpc, accountType: "customer" | "prospect
 }
 
 async function openIncreases(page: Page) {
-  await page.goto("/price-increases");
-  await expect(page.getByRole("heading", { name: "Price increases", level: 1 })).toBeVisible();
+  await openPage(page, "/price-increases", "Price increases");
   await expect(page.getByPlaceholder("Search increases…")).toBeVisible();
 }
 
@@ -91,23 +91,21 @@ test("a supplier increase raises a price book and undo puts it back", async ({ p
   const book = await newBook(rpc);
   await openIncreases(page);
 
-  await page.getByRole("button", { name: "Supplier increase" }).click();
-  const dialog = page.getByRole("dialog", { name: "New supplier increase" });
+  const dialog = await openDialog(page, "Supplier increase", "New supplier increase");
   await dialog.getByLabel("Price book").selectOption(book.code);
   await dialog.getByRole("textbox", { name: "Increase", exact: true }).fill("8");
   await expect(dialog.getByLabel("Name", { exact: true })).toHaveAttribute(
     "placeholder",
     `${book.name} 8%`,
   );
-  await dialog.getByRole("button", { name: "Create draft" }).click();
+  await press(dialog, "Create draft");
   await expect(page).toHaveURL(/\/price-increases\/\d+$/);
   const url = page.url();
   increasesToUndo.push(Number(url.split("/").pop()));
   await expect(page.getByRole("heading", { name: `${book.name} 8%`, level: 1 })).toBeVisible();
   await expect(page.getByText("Draft", { exact: true }).first()).toBeVisible();
 
-  await page.getByRole("button", { name: "Apply increase" }).click();
-  const apply = page.getByRole("dialog", { name: `Apply "${book.name} 8%"?` });
+  const apply = await openDialog(page, "Apply increase", `Apply "${book.name} 8%"?`);
   await expect(apply).toContainText("Set-up charges stay as they are.");
   await closeWith(apply, "Apply increase");
   await expect(page.getByText("Price increase applied")).toBeVisible();
@@ -116,13 +114,13 @@ test("a supplier increase raises a price book and undo puts it back", async ({ p
   // The book's prices went up 8%, and its history kept the old version.
   await expectBookPrices(page, book.code, "108", "10.8");
   await page.getByRole("tab", { name: "History", exact: true }).click();
-  await expect(page.getByRole("tabpanel", { name: "History", exact: true })).toContainText(
+  await says(
+    page.getByRole("tabpanel", { name: "History", exact: true }),
     `Price increase: ${book.name} 8%`,
   );
 
   await page.goto(url);
-  await page.getByRole("button", { name: "Undo" }).click();
-  const undo = page.getByRole("dialog", { name: `Undo "${book.name} 8%"?` });
+  const undo = await openDialog(page, "Undo", `Undo "${book.name} 8%"?`);
   await closeWith(undo, "Undo increase");
   await expect(page.getByRole("button", { name: "Apply increase" })).toBeVisible();
 
@@ -151,16 +149,13 @@ test("board prices shows a supplier increase applied after navigating in the app
   await expect(history.getByText("No earlier versions")).toBeVisible();
   // From the sidebar, where Price increases is in the Pricing sub-group.
   const nav = page.getByRole("navigation", { name: "Main" });
-  await nav.getByRole("button", { name: "Pricing", exact: true }).click();
+  await press(nav, "Pricing", { exact: true });
   await nav.getByRole("link", { name: "Price increases" }).click();
   await page.getByPlaceholder("Search increases…").fill(`ZZ ${book.code} 5%`);
-  await page
-    .getByRole("row")
-    .filter({ hasText: `ZZ ${book.code} 5%` })
-    .click();
+  await rowWith(page, `ZZ ${book.code} 5%`).click();
   await expect(page).toHaveURL(new RegExp(`/price-increases/${increase.id}$`));
-  await page.getByRole("button", { name: "Apply increase" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Apply increase" }).click();
+  await press(page, "Apply increase");
+  await press(page.getByRole("dialog"), "Apply increase");
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
   await page.goBack();
   await page.goBack();
@@ -184,18 +179,18 @@ test("a customer increase raises a customer's item prices, prints letters, and u
   const dialog = page.getByRole("dialog", { name: "New customer increase" });
   await dialog.getByLabel("Name", { exact: true }).fill(name);
   await dialog.getByRole("textbox", { name: "Default increase" }).fill("10");
-  await dialog.getByRole("button", { name: "Create draft" }).click();
+  await press(dialog, "Create draft");
   await expect(page).toHaveURL(/\/price-increases\/\d+$/);
   const url = page.url();
   increasesToUndo.push(Number(url.split("/").pop()));
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 
   // Add the customer, then give them a different % — a reason is required.
-  await page.getByRole("button", { name: "Add customer" }).click();
+  await press(page, "Add customer");
   await page.getByPlaceholder("Search customer name or code…").fill(customer.code);
   await page.getByRole("option", { name: new RegExp(customer.code) }).click();
   await page.keyboard.press("Escape");
-  const row = page.getByRole("row").filter({ hasText: customer.code });
+  const row = rowWith(page, customer.code);
   await expect(row).toBeVisible();
   await row.getByRole("textbox", { name: `Increase for ${customer.name}` }).fill("12");
   await expect(page.getByText("1 customer needs a reason")).toBeVisible();
@@ -207,10 +202,8 @@ test("a customer increase raises a customer's item prices, prints letters, and u
   await expect(page.getByText("Draft saved")).toBeVisible();
 
   // The impact check covers the customer and their approved spec.
-  const impact = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Impact by customer" }) });
-  const impactRow = impact.getByRole("row").filter({ hasText: customer.code });
+  const impact = panelNamed(page, "Impact by customer");
+  const impactRow = rowWith(impact, customer.code);
   await expect(impactRow).toContainText("12%");
   await expect(impactRow.getByRole("cell").last()).toHaveText("1");
   await expect(page.getByText("Board cost increase", { exact: true })).toBeVisible();
@@ -220,9 +213,12 @@ test("a customer increase raises a customer's item prices, prints letters, and u
   await page.getByRole("link", { name: "Letters" }).click();
   await expect(page).toHaveURL(/\/price-increases\/\d+\/letters$/);
   const letter = (await downloadPdf(page)).text;
-  expect(letter).toContain(customer.name);
-  expect(letter).toContain("prices on your items will increase by 12%");
-  expect(letter).toContain("DRAFT: NOT APPROVED YET");
+  contains(
+    letter,
+    customer.name,
+    "prices on your items will increase by 12%",
+    "DRAFT: NOT APPROVED YET",
+  );
   // The 500 break: its price before and after.
   expect(letter).toMatch(/ 500 \$2\.00\d* (each|lot) \$2\.24\d* (each|lot)/);
   expect(letter).toMatch(/ 2,000 \$1\.50\d* (each|lot) \$1\.68\d* (each|lot)/);
@@ -231,34 +227,29 @@ test("a customer increase raises a customer's item prices, prints letters, and u
   await page.getByRole("link", { name: "Price increase", exact: true }).click();
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 
-  await page.getByRole("button", { name: "Approve increase" }).click();
-  const apply = page.getByRole("dialog", { name: `Approve "${name}"?` });
-  await expect(apply).toContainText("(1 items)");
-  await expect(apply).toContainText("what ships before then bills the old prices");
+  const apply = await openDialog(page, "Approve increase", `Approve "${name}"?`);
+  await says(apply, "(1 items)", "what ships before then bills the old prices");
   await closeWith(apply, "Approve increase");
   await expect(page.getByText(/Price increase approved; it takes effect/)).toBeVisible();
 
   await page.goto(`${url}/letters`);
-  await page.getByRole("button", { name: "Email letter" }).click({ timeout: 30_000 });
-  const email = page.getByRole("dialog", { name: `Email ${customer.name}` });
+  const email = await openDialog(page, "Email letter", `Email ${customer.name}`, {
+    timeout: 30_000,
+  });
   await expect(email.getByRole("textbox", { name: "Subject" })).toHaveValue(
     /^Price adjustment effective /,
   );
   await email.getByRole("textbox", { name: "To", exact: true }).fill("zz.letters@example.com");
   await expect(email.locator("iframe")).toBeVisible();
-  await email.getByRole("button", { name: "Send email" }).click();
+  await press(email, "Send email");
   await expect(email.getByRole("alert")).toContainText("Not sent: email isn't set up here");
-  await email.getByRole("button", { name: "Cancel" }).click();
+  await press(email, "Cancel");
 
   // The item shows today's prices until the increase starts, and the new ones 12% up with it.
   await page.goto(`/specs/${customer.specNo}`);
   const breaks = page.getByRole("table").filter({ hasText: "Price each" });
-  await expect(breaks.getByRole("row").filter({ hasText: "500+" })).toContainText(
-    /\$2\.00\d*\s*\$2\.24\d* from/,
-  );
-  await expect(breaks.getByRole("row").filter({ hasText: "2,000+" })).toContainText(
-    /\$1\.50\d*\s*\$1\.68\d* from/,
-  );
+  await says(rowWith(breaks, "500+"), /\$2\.00\d*\s*\$2\.24\d* from/);
+  await says(rowWith(breaks, "2,000+"), /\$1\.50\d*\s*\$1\.68\d* from/);
 
   // An order line due after that says what it will bill.
   await page.goto(`/orders/new?customer=${customer.code}&spec=${customer.specNo}`);
@@ -272,8 +263,7 @@ test("a customer increase raises a customer's item prices, prints letters, and u
 
   // Undo returns it to a draft.
   await page.goto(url);
-  await page.getByRole("button", { name: "Undo" }).click();
-  const undo = page.getByRole("dialog", { name: `Undo "${name}"?` });
+  const undo = await openDialog(page, "Undo", `Undo "${name}"?`);
   await closeWith(undo, "Undo increase");
   await expect(page.getByRole("button", { name: "Approve increase" })).toBeVisible();
 });
@@ -305,14 +295,11 @@ test("an approved increase prices new orders, and a line can be rolled back to t
   // The increase lists the order at its new price; roll it back as an exception.
   await page.goto(`/price-increases/${increase.id}`);
   await expect(page.getByText("In effect", { exact: true })).toBeVisible();
-  const panel = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Orders at the new prices" }) });
+  const panel = panelNamed(page, "Orders at the new prices");
   await panel
     .getByRole("checkbox", { name: `Select order ${order.orderNo} line ${line.lineNo}` })
     .click();
-  await panel.getByRole("button", { name: "Roll back (1)" }).click();
-  const dialog = page.getByRole("dialog", { name: "Roll back to the old price?" });
+  const dialog = await openDialog(panel, "Roll back (1)", "Roll back to the old price?");
   await expect(dialog).toContainText("$2.200 ea → $2.000 ea");
   const confirm = dialog.getByRole("button", { name: "Roll back", exact: true });
   await expect(confirm).toBeDisabled();
@@ -326,7 +313,7 @@ test("an approved increase prices new orders, and a line can be rolled back to t
 
   // The order shows the line at the old price, marked rolled back.
   await page.goto(`/orders/${order.orderNo}`);
-  const row = page.getByRole("row").filter({ hasText: customer.specNo });
+  const row = rowWith(page, customer.specNo);
   await expect(row).toContainText("$2.00");
   await row.getByRole("button", { name: "Rolled back" }).hover();
   await expect(page.getByRole("tooltip")).toContainText("ZZ long-standing order");
@@ -391,9 +378,7 @@ test("open orders entered before an increase are raised from its list, or kept a
   await expect(notice).toContainText(`${increase.name} is in effect, and 3 lines on open orders`);
   await notice.getByRole("link", { name: increase.name }).click();
 
-  const panel = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Open orders to raise" }) });
+  const panel = panelNamed(page, "Open orders to raise");
   const tick = (orderNo: number) =>
     panel.getByRole("checkbox", { name: `Select order ${orderNo} line 1` });
   await expect(tick(raised)).toBeChecked();
@@ -401,8 +386,7 @@ test("open orders entered before an increase are raised from its list, or kept a
   await expect(tick(typed)).not.toBeChecked();
 
   await tick(raised).click();
-  await panel.getByRole("button", { name: "Keep the old price (1)" }).click();
-  const keep = page.getByRole("dialog", { name: "Keep the old price?" });
+  const keep = await openDialog(panel, "Keep the old price (1)", "Keep the old price?");
   const confirm = keep.getByRole("button", { name: "Keep the old price" });
   await expect(confirm).toBeDisabled();
   await keep.getByLabel("Reason").fill("ZZ agreed blanket price");
@@ -410,16 +394,13 @@ test("open orders entered before an increase are raised from its list, or kept a
   await expect(keep).toBeHidden();
   await expect(tick(kept)).toHaveCount(0);
 
-  await panel.getByRole("button", { name: "Raise prices (1)" }).click();
-  await page
-    .getByRole("alertdialog", { name: "Raise 1 line?" })
-    .getByRole("button", { name: "Raise prices" })
-    .click();
+  await press(panel, "Raise prices (1)");
+  await press(page.getByRole("alertdialog", { name: "Raise 1 line?" }), "Raise prices");
   await expect(tick(raised)).toHaveCount(0);
   await expect(tick(typed)).toBeVisible();
 
   await page.goto(`/orders/${raised}`);
-  const line = page.getByRole("row").filter({ hasText: customer.specNo });
+  const line = rowWith(page, customer.specNo);
   await expect(line).toContainText("$2.20");
   await page.goto(`/orders/${kept}`);
   await expect(line).toContainText("$2.00");
@@ -449,19 +430,18 @@ test("a past increase recorded only shows on a reorder with the last order's pri
   await dialog.getByRole("textbox", { name: "Default increase" }).fill("5");
   await dialog.getByRole("checkbox", { name: "Already in the prices (record only)" }).click();
   await expect(dialog).toContainText("no price changes and no letters");
-  await dialog.getByRole("button", { name: "Create draft" }).click();
+  await press(dialog, "Create draft");
   await expect(page).toHaveURL(/\/price-increases\/\d+$/);
   increasesToUndo.push(Number(page.url().split("/").pop()));
-  await page.getByRole("button", { name: "Add customer" }).click();
+  await press(page, "Add customer");
   await page.getByPlaceholder("Search customer name or code…").fill(customer.code);
   await page.getByRole("option", { name: new RegExp(customer.code) }).click();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Save draft" }).click();
+  await press(page, "Save draft");
   await expect(page.getByText("Draft saved")).toBeVisible();
   await expect(page.getByRole("link", { name: "Letters" })).toBeHidden();
 
-  await page.getByRole("button", { name: "Record increase" }).click();
-  const record = page.getByRole("dialog", { name: `Record "${name}"?` });
+  const record = await openDialog(page, "Record increase", `Record "${name}"?`);
   await expect(record).toContainText("No price changes and no letters.");
   await closeWith(record, "Record increase");
   await expect(page.getByText("Increase recorded", { exact: true })).toBeVisible();
@@ -470,12 +450,11 @@ test("a past increase recorded only shows on a reorder with the last order's pri
   // The item keeps its prices and shows the last order with the increase since.
   await page.goto(`/specs/${customer.specNo}`);
   const breaks = page.getByRole("table").filter({ hasText: "Price each" });
-  await expect(breaks.getByRole("row").filter({ hasText: "500+" })).toContainText("$2.00");
+  await expect(rowWith(breaks, "500+")).toContainText("$2.00");
   const last = page.getByRole("note", { name: "Last order" });
   await expect(last).toContainText("Last ordered");
   await expect(last.getByRole("link", { name: String(order.orderNo) })).toBeVisible();
-  await expect(last).toContainText(`${name} +5%`);
-  await expect(last).toContainText("$2.10");
+  await says(last, `${name} +5%`, "$2.10");
 
   // A reorder shows the same, and takes the last price plus the increase in one click.
   await page.goto(`/orders/new?customer=${customer.code}&spec=${customer.specNo}`);
@@ -483,9 +462,8 @@ test("a past increase recorded only shows on a reorder with the last order's pri
   await line.getByLabel("Quantity", { exact: true }).fill("2000");
   await expect(line.getByLabel("Price each")).toHaveValue("1.5");
   const note = line.getByRole("note", { name: "Last order" });
-  await expect(note).toContainText(`on order ${order.orderNo}`);
-  await expect(note).toContainText(`${name} +5%`);
-  await note.getByRole("button", { name: /^Use \$2\.10/ }).click();
+  await says(note, `on order ${order.orderNo}`, `${name} +5%`);
+  await press(note, /^Use \$2\.10/);
   await expect(line.getByLabel("Price each")).toHaveValue("2.1");
 });
 
@@ -494,11 +472,10 @@ test("an item's breaks carry a minimum order value", async ({ page, rpc }) => {
   await page.goto(`/specs/${customer.specNo}`);
   const breaks = page.getByRole("table").filter({ hasText: "Min. order" });
   await expect(breaks).toBeVisible();
-  await page.getByRole("button", { name: "Minimums" }).click();
-  const dialog = page.getByRole("dialog", { name: "Minimum order values" });
+  const dialog = await openDialog(page, "Minimums", "Minimum order values");
   await dialog.getByRole("textbox", { name: "Minimum order value at 500" }).fill("1200");
   await closeWith(dialog, "Save");
-  await expect(breaks.getByRole("row").filter({ hasText: "500+" })).toContainText("$1,200.00");
+  await expect(rowWith(breaks, "500+")).toContainText("$1,200.00");
 });
 
 test("a supplier increase raises only the grades picked, rounded up to the dollar", async ({
@@ -544,15 +521,14 @@ test("a supplier increase raises only the grades picked, rounded up to the dolla
   booksToRetire.push(code);
   await openIncreases(page);
 
-  await page.getByRole("button", { name: "Supplier increase" }).click();
-  const dialog = page.getByRole("dialog", { name: "New supplier increase" });
+  const dialog = await openDialog(page, "Supplier increase", "New supplier increase");
   await dialog.getByLabel("Price book").selectOption(code);
   await dialog.getByRole("textbox", { name: "Increase", exact: true }).fill("5");
   await dialog.getByLabel("Rounding").selectOption("up");
   await dialog.getByRole("checkbox", { name: "ZZ 32 ECT" }).check();
   await expect(dialog.getByText("1 of 2")).toBeVisible();
   await expect(dialog.getByRole("checkbox", { name: "Also raise set-up charges" })).toBeDisabled();
-  await dialog.getByRole("button", { name: "Create draft" }).click();
+  await press(dialog, "Create draft");
   await expect(page).toHaveURL(/\/price-increases\/\d+$/);
   const url = page.url();
   increasesToUndo.push(Number(url.split("/").pop()));
@@ -560,17 +536,13 @@ test("a supplier increase raises only the grades picked, rounded up to the dolla
   // The page names the grade and the rounding, and previews the new price: 100.20 × 1.05
   // = 105.21, up to 106.
   await expect(page.getByText("Up to the next dollar")).toBeVisible();
-  const grades = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Grade prices" }) });
-  const gradeRow = grades.getByRole("row").filter({ hasText: "ZZ 32 ECT" });
+  const grades = panelNamed(page, "Grade prices");
+  const gradeRow = rowWith(grades, "ZZ 32 ECT");
   await expect(gradeRow).toContainText("100.20 → 106.00");
-  await expect(grades.getByRole("row").filter({ hasText: "ZZ 44 ECT" })).toHaveCount(0);
+  await expect(rowWith(grades, "ZZ 44 ECT")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Apply increase" }).click();
-  const apply = page.getByRole("dialog", { name: `Apply "${name} 5%"?` });
-  await expect(apply).toContainText("The prices of 1 grade");
-  await expect(apply).toContainText("rounded up to the next dollar");
+  const apply = await openDialog(page, "Apply increase", `Apply "${name} 5%"?`);
+  await says(apply, "The prices of 1 grade", "rounded up to the next dollar");
   await closeWith(apply, "Apply increase");
 
   // Only the picked grade moved; the other grade and the adder kept their prices.
@@ -594,34 +566,31 @@ test("a customer increase can include prospects and be limited to live items", a
     customers: [],
   });
   increasesToUndo.push(increase.id);
-  await page.goto(`/price-increases/${increase.id}`);
-  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await openPage(page, `/price-increases/${increase.id}`, name);
 
   // Prospects are left out of the picker until the increase includes them.
-  await page.getByRole("button", { name: "Add customer" }).click();
+  await press(page, "Add customer");
   await page.getByPlaceholder("Search customer name or code…").fill(prospect.code);
   await expect(page.getByText("No customers match.")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("checkbox", { name: "Include prospects" }).check();
-  await page.getByRole("button", { name: "Add customer" }).click();
+  await press(page, "Add customer");
   await page.getByPlaceholder("Search customer name or code…").fill(prospect.code);
   await page.getByRole("option", { name: new RegExp(prospect.code) }).click();
   await page.keyboard.press("Escape");
-  const row = page.getByRole("row").filter({ hasText: prospect.code });
+  const row = rowWith(page, prospect.code);
   await expect(row).toContainText("Prospect");
 
   // Live items only: the prospect's approved item is not raised.
   await page.getByLabel("Item status").selectOption("live");
   await expect(page.getByText("Limited to: live only")).toBeVisible();
-  await page.getByRole("button", { name: "Save draft" }).click();
+  await press(page, "Save draft");
   await expect(page.getByText("Draft saved")).toBeVisible();
-  const impact = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Impact by customer" }) });
-  const impactRow = impact.getByRole("row").filter({ hasText: prospect.code });
+  const impact = panelNamed(page, "Impact by customer");
+  const impactRow = rowWith(impact, prospect.code);
   await expect(impactRow.getByRole("cell").last()).toHaveText("0");
 
   await page.getByLabel("Item status").selectOption("current");
-  await page.getByRole("button", { name: "Save draft" }).click();
+  await press(page, "Save draft");
   await expect(impactRow.getByRole("cell").last()).toHaveText("1");
 });

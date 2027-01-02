@@ -3,6 +3,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { cellUnder } from "./long-table.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { openDialog, press, rowWith, says } from "./screen.ts";
 
 /**
  * Re-ordering stock sheets with MSF, price breaks and a quantity suggested from usage, on Board
@@ -93,22 +94,20 @@ test("re-orders a stock sheet with its usage, price breaks and the supplier's mi
   await expect(size.getByLabel(`MSF of ${label}`)).toHaveValue("1.878");
   await expect(details.getByTestId("sheet-price")).toContainText("$100.00 / MSF");
   const summary = details.getByLabel(`Summary of ${grade}`);
-  await expect(summary).toContainText("Held for jobs");
-  await expect(summary).toContainText("Weeks of cover");
-  await expect(summary).toContainText("1 of 2 · $100.00 / MSF");
-  await expect(summary).toContainText("Last ordered");
+  await says(summary, "Held for jobs", "Weeks of cover", "1 of 2 · $100.00 / MSF", "Last ordered");
   const notes = details.getByRole("list", { name: `Notes on ${label}` });
-  await expect(notes).toContainText(
-    "reaches the next price break: saves $10.00 / MSF ($18.78 on this order)",
-  );
+  await says(notes, "reaches the next price break: saves $10.00 / MSF ($18.78 on this order)");
   // The PO is under the mill's 5 MSF minimum.
   const pos = page.getByRole("list", { name: "Board POs" });
-  await expect(pos).toContainText(`${mill.name}: 1 line, 1.88 MSF in all`);
-  await expect(pos).toContainText("under");
-  await expect(pos).toContainText("$40.00 set-up / small-order premium");
+  await says(
+    pos,
+    `${mill.name}: 1 line, 1.88 MSF in all`,
+    "under",
+    "$40.00 set-up / small-order premium",
+  );
 
   // One click orders up to the next break: 5,000 ft² is 186.3 sheets, so 187.
-  await page.getByRole("button", { name: `Order to next break for ${label}: 187 sheets` }).click();
+  await press(page, `Order to next break for ${label}: 187 sheets`);
   await expect(sheets).toHaveValue("187");
   await expect(summary).toContainText("2 of 2 · $90.00 / MSF");
   await expect(pos).toContainText("5.02 MSF in all");
@@ -116,14 +115,11 @@ test("re-orders a stock sheet with its usage, price breaks and the supplier's mi
 
   // The quantity suggested from usage, beside the next break.
   const suggested = await sheetsOf(page, new RegExp(`^Use suggested for ${escapeRegExp(label)}`));
-  await page
-    .getByRole("button", { name: new RegExp(`^Use suggested for ${escapeRegExp(label)}`) })
-    .click();
+  await press(page, new RegExp(`^Use suggested for ${escapeRegExp(label)}`));
   await expect(sheets).toHaveValue(String(suggested));
 
   // A bundle of 50: the suggestion rounds up to whole bundles.
-  await page.getByRole("button", { name: `Re-order settings for ${label}` }).click();
-  const dialog = page.getByRole("dialog", { name: "Re-order settings" });
+  const dialog = await openDialog(page, `Re-order settings for ${label}`, "Re-order settings");
   await expect(dialog).toContainText("From usage: minimum");
   await dialog.getByLabel("Sheets per bundle").fill("50");
   await closeWith(dialog, "Save");
@@ -135,13 +131,11 @@ test("re-orders a stock sheet with its usage, price breaks and the supplier's mi
     .toBe(0);
 
   // Back to the re-order level (under the break whatever the usage suggested), then up to it.
-  await page
-    .getByRole("button", { name: new RegExp(`^Use re-order level for ${escapeRegExp(label)}`) })
-    .click();
+  await press(page, new RegExp(`^Use re-order level for ${escapeRegExp(label)}`));
   await expect(summary).toContainText("1 of 2 · $100.00 / MSF");
-  await page.getByRole("button", { name: /^Order to next break for/ }).click();
+  await press(page, /^Order to next break for/);
   await expect(summary).toContainText("2 of 2 · $90.00 / MSF");
-  await page.getByRole("button", { name: "Raise board PO" }).click();
+  await press(page, "Raise board PO");
   const raised = page.getByRole("status").filter({ hasText: "Raised:" });
   await expect(raised).toContainText(mill.name);
 });
@@ -153,8 +147,7 @@ test("reviews a stock sheet line added to a board PO by hand", async ({ page, rp
 
   await page.goto(`/purchasing/${po.poNo}`);
   await expect(page.getByRole("heading", { name: /^PO \d+/ })).toBeVisible();
-  await page.getByRole("button", { name: "Add line" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add line" });
+  const dialog = await openDialog(page, "Add line", "Add line");
   await dialog.getByPlaceholder("Search size, part number or grade").fill(`${grade} 48 x 80.5`);
   // Enter takes the only match, and goes on to the sheets.
   const match = dialog.getByRole("button", { name: `${grade} · 48 × 80.5 in` });
@@ -171,15 +164,11 @@ test("reviews a stock sheet line added to a board PO by hand", async ({ page, rp
   await dialog.getByLabel("Sheets", { exact: true }).fill("70");
 
   const review = dialog.getByTestId("stock-sheet-review");
-  await expect(review).toContainText("1.88 MSF at $100.00 / MSF · price tier 1 of 2");
-  await expect(review).toContainText("Use / week");
-  await expect(review).toContainText("under");
-  await review
-    .getByRole("button", { name: `Order to next break for ${grade}: 187 sheets` })
-    .click();
+  await says(review, "1.88 MSF at $100.00 / MSF · price tier 1 of 2", "Use / week", "under");
+  await press(review, `Order to next break for ${grade}: 187 sheets`);
   await expect(dialog.getByLabel("Sheets", { exact: true })).toHaveValue("187");
   await expect(review).toContainText("price tier 2 of 2");
 
   await closeWith(dialog, "Add line");
-  await expect(page.getByRole("row").filter({ hasText: grade })).toContainText("187");
+  await expect(rowWith(page, grade)).toContainText("187");
 });

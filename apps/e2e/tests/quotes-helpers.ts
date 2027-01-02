@@ -2,9 +2,11 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
 import type { Rpc } from "./fixtures.ts";
+import { customerNamed } from "./records.ts";
+import { press } from "./screen.ts";
 import { testCode as newCode } from "./test-codes.ts";
 
 /** Helpers for the quoting browser tests (quotes*.spec.ts). Made-up ZZ data only. */
@@ -12,12 +14,14 @@ import { testCode as newCode } from "./test-codes.ts";
 /** A made-up code (tests only use codes starting with ZZ), `ZZ` + `length - 2` characters. */
 export const testCode = (length = 8) => newCode("", length);
 
-/** A made-up customer; returns its code and name. */
-export async function newCustomer(rpc: Rpc) {
-  const code = testCode();
-  const name = `ZZ Quotes ${code}`;
-  await rpc.createCustomer({ code, name });
-  return { code, name };
+/** A made-up customer called `label` and its code; returns its code and name. */
+export async function newCustomer(
+  rpc: Rpc,
+  label = "ZZ Quotes",
+  more: Parameters<typeof customerNamed>[2] = {},
+) {
+  const code = await customerNamed(rpc, label, more);
+  return { code, name: `${label} ${code}` };
 }
 
 /**
@@ -286,3 +290,38 @@ export async function pickStatus(page: Page, reference: string, change: string) 
 
 /** The header's button that records a send ("Send 4 prices"). */
 export const sendButton = (page: Page) => page.getByRole("button", { name: /^Send \d+ prices?$/ });
+
+/** Saves the quote on screen, and waits until nothing is left to save. */
+export async function saveQuote(page: Page) {
+  await press(page, /^Save\b/);
+  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
+}
+
+/** Types into the text boxes with these names, in this order. */
+export async function typeIn(
+  scope: Page | Locator,
+  boxes: Readonly<Record<string, string>>,
+  { exact = false } = {},
+) {
+  for (const [name, value] of Object.entries(boxes)) {
+    await scope.getByRole("textbox", { name, exact }).fill(value);
+  }
+}
+
+/** What the text boxes with these names hold. */
+export async function holds(
+  scope: Page | Locator,
+  boxes: Readonly<Record<string, string | RegExp>>,
+  { exact = false } = {},
+) {
+  for (const [name, value] of Object.entries(boxes)) {
+    await expect(scope.getByRole("textbox", { name, exact })).toHaveValue(value);
+  }
+}
+
+/** The choice that is picked in a row of buttons. */
+export const isPressed = (scope: Page | Locator, button: string | RegExp, { exact = false } = {}) =>
+  expect(scope.getByRole("button", { name: button, exact })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );

@@ -10,6 +10,7 @@ import {
   pickStatus,
   testCode,
 } from "./quotes-helpers.ts";
+import { choose, openDialog, press, rowWith } from "./screen.ts";
 
 // Each makes its own quotes first, and priced ones take three calls each.
 test.describe.configure({ timeout: 60_000 });
@@ -116,10 +117,10 @@ test("Show all prices opens every quote, and Back returns to them open", async (
 
   await page.goto(`/quotes?q=${encodeURIComponent(tag)}`);
   await expect(count(page)).toHaveText("2 quotes");
-  await page.getByRole("button", { name: "Show all prices" }).click();
+  await press(page, "Show all prices");
   await expect(subRows(page)).toHaveCount(3);
   // One can be closed on its own while the rest stay open.
-  await page.getByRole("button", { name: `All prices for ${a.reference}` }).click();
+  await press(page, `All prices for ${a.reference}`);
   await expect(subRows(page)).toHaveCount(2);
 
   await page.reload();
@@ -128,7 +129,7 @@ test("Show all prices opens every quote, and Back returns to them open", async (
   await expect(page).toHaveURL(new RegExp(`/quotes/${a.quoteNo}$`));
   await page.goBack();
   await expect(subRows(page)).toHaveCount(3);
-  await page.getByRole("button", { name: "Hide all prices" }).click();
+  await press(page, "Hide all prices");
   await expect(subRows(page)).toHaveCount(0);
 });
 
@@ -149,8 +150,8 @@ test.describe("low margins", () => {
 
   test("a margin under the minimum at any quantity is flagged on the closed row", async ({
     page,
-    browser,
     rpc,
+    pageAs,
   }) => {
     test.setTimeout(120_000);
     release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
@@ -175,24 +176,21 @@ test.describe("low margins", () => {
     await expect(row).toContainText("Low margin at 10,000");
     await expect(rowOf(page, sound.reference)).not.toContainText("Low margin");
     // Opened, the price itself is there to see.
-    await row.getByRole("button", { name: `All prices for ${weak.reference}` }).click();
+    await press(row, `All prices for ${weak.reference}`);
     await expect(row).not.toContainText("Low margin");
     await expect(subRows(page).last()).toContainText("20.0%");
 
     // Read-only staff don't see margins: no column, no flag, but the quantities all the same.
-    const blind = await pageAs(browser, ["readonly"]);
-    try {
-      await blind.goto(`/quotes?q=${encodeURIComponent(tag)}&prices=all&sort=-margin`);
-      await expect(subRows(blind)).toHaveCount(3);
-      await expect(blind.getByRole("columnheader", { name: "Min qty" })).toBeVisible();
-      await expect(blind.getByRole("columnheader", { name: "Margin" })).toHaveCount(0);
-      await expect(blind.getByText(/Low margin/)).toHaveCount(0);
-      await blind.getByRole("button", { name: "Hide all quantities" }).click();
-      await expect(subRows(blind)).toHaveCount(0);
-      await expect(blind.getByText(/Low margin/)).toHaveCount(0);
-    } finally {
-      await blind.context().close();
-    }
+    const blind = await pageAs(["readonly"]);
+
+    await blind.goto(`/quotes?q=${encodeURIComponent(tag)}&prices=all&sort=-margin`);
+    await expect(subRows(blind)).toHaveCount(3);
+    await expect(blind.getByRole("columnheader", { name: "Min qty" })).toBeVisible();
+    await expect(blind.getByRole("columnheader", { name: "Margin" })).toHaveCount(0);
+    await expect(blind.getByText(/Low margin/)).toHaveCount(0);
+    await press(blind, "Hide all quantities");
+    await expect(subRows(blind)).toHaveCount(0);
+    await expect(blind.getByText(/Low margin/)).toHaveCount(0);
   });
 });
 
@@ -221,7 +219,7 @@ test("Mine narrows a tab, and quotes for different customers are marked lost tog
 
   await page.goto(`/quotes?tab=sent&q=${encodeURIComponent(tag)}`);
   await expect(count(page)).toHaveText("3 quotes");
-  await page.getByRole("button", { name: "Mine", exact: true }).click();
+  await press(page, "Mine", { exact: true });
   await expect(count(page)).toHaveText("2 quotes");
   await expect(rowOf(page, theirs.reference)).toHaveCount(0);
   await expect(page).toHaveURL(/tab=sent/);
@@ -231,14 +229,13 @@ test("Mine narrows a tab, and quotes for different customers are marked lost tog
       .getByRole("checkbox", { name: `Pick quote ${q.reference} to print together` })
       .check();
   }
-  await page
-    .getByRole("region", { name: "Print together" })
-    .getByRole("button", { name: "Mark lost" })
-    .click();
-  const lost = page.getByRole("dialog", { name: "Mark 2 quotes lost" });
-  await lost.getByRole("combobox", { name: "Why did we lose it?" }).click();
-  await page.getByRole("option", { name: "Lead time", exact: true }).click();
-  await lost.getByRole("button", { name: "Mark lost" }).click();
+  const lost = await openDialog(
+    page.getByRole("region", { name: "Print together" }),
+    "Mark lost",
+    "Mark 2 quotes lost",
+  );
+  await choose(lost, "Why did we lose it?", "Lead time", { exact: true });
+  await press(lost, "Mark lost");
   await expect(lost).toHaveCount(0);
   await expect(rowOf(page, a.reference)).toHaveCount(0);
   await page.getByRole("tab", { name: "Lost" }).click();
@@ -279,7 +276,7 @@ test("the list has no cap: it loads as you scroll, and search, sort and export c
 
   // The file holds every quote, with each of its prices in columns of its own.
   const saved = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export CSV" }).click();
+  await press(page, "Export CSV");
   const csv = await readFile((await (await saved).path()) ?? "", "utf8");
   const lines = csv.replace(/^﻿/, "").trimEnd().split("\r\n");
   expect(lines).toHaveLength(COUNT + 1);
@@ -309,7 +306,7 @@ test("the list has no cap: it loads as you scroll, and search, sort and export c
 
   // So does its customer's filter, which names every customer with a quote.
   await page.goto("/quotes");
-  await page.getByRole("button", { name: "Filter by Customer" }).click();
+  await press(page, "Filter by Customer");
   await page.getByPlaceholder("Customer", { exact: true }).fill(customer.name);
   await page.getByRole("option", { name: customer.name }).click();
   await page.keyboard.press("Escape");
@@ -338,7 +335,7 @@ test("a customer typed into the filter before the customers have loaded is still
   });
 
   await page.goto("/quotes");
-  await page.getByRole("button", { name: "Filter by Customer" }).click();
+  await press(page, "Filter by Customer");
   await page.getByPlaceholder("Customer", { exact: true }).fill(customer.name);
   // Nothing to choose from yet: the choices really were held.
   await expect(page.getByText("No results.", { exact: true })).toBeVisible();
@@ -356,7 +353,7 @@ test("goes back and forth between the quotes opened last", async ({ page, rpc })
 
   await openQuote(page, first);
   await openQuote(page, second);
-  await page.getByRole("button", { name: "Recent quotes" }).click();
+  await press(page, "Recent quotes");
   const recent = page.getByRole("menuitem").filter({ hasText: first.reference });
   await expect(recent).toContainText("ZZ first");
   // The quote on screen isn't offered.
@@ -366,7 +363,7 @@ test("goes back and forth between the quotes opened last", async ({ page, rpc })
     page.getByRole("heading", { level: 1, name: `Quote ${first.reference}` }),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "Recent quotes" }).click();
+  await press(page, "Recent quotes");
   await expect(page.getByRole("menuitem").filter({ hasText: "ZZ second" })).toBeVisible();
 });
 
@@ -377,16 +374,15 @@ test("a quote's status is changed from its row, without opening it", async ({ pa
   await rpc.sendQuote({ quoteNo: quote.quoteNo, method: "phone", recipients: [] });
   const list = `/quotes?q=${encodeURIComponent(title)}`;
   await page.goto(list);
-  const row = page.getByRole("row").filter({ hasText: quote.reference });
+  const row = rowWith(page, quote.reference);
   const status = (label: string) =>
     row.getByRole("button", { name: `Status of quote ${quote.reference}: ${label}.` });
   await expect(status("Sent")).toBeVisible();
 
   await pickStatus(page, quote.reference, "Lost");
   const lost = page.getByRole("dialog", { name: `Mark quote ${quote.reference} lost` });
-  await lost.getByRole("combobox", { name: "Why did we lose it?" }).click();
-  await page.getByRole("option", { name: "Lead time", exact: true }).click();
-  await lost.getByRole("button", { name: "Mark lost" }).click();
+  await choose(lost, "Why did we lose it?", "Lead time", { exact: true });
+  await press(lost, "Mark lost");
   await expect(lost).toHaveCount(0);
   await expect(status("Lost")).toBeVisible();
 
@@ -398,7 +394,7 @@ test("a quote's status is changed from its row, without opening it", async ({ pa
   const convert = page.getByRole("dialog", {
     name: `Convert quote ${quote.reference} to an order`,
   });
-  await convert.getByRole("button", { name: "Create order" }).click();
+  await press(convert, "Create order");
   await expect(convert).toHaveCount(0);
   await expect(status("Won")).toBeVisible();
   // None of it opened the quote.
@@ -436,7 +432,7 @@ test("shows when each quote was dated, between two days, and finds a size howeve
   await page.getByLabel("Dated to").fill("2020-01-31");
   await expect(page.getByText("No quotes match")).toBeVisible();
   await expect(page).toHaveURL(/to=2020-01-31/);
-  await page.getByRole("button", { name: "Clear the dates" }).click();
+  await press(page, "Clear the dates");
   await expect(rowOf(page, quote.reference)).toBeVisible();
   await page.getByLabel("Dated from").fill("2020-01-31");
   await expect(rowOf(page, quote.reference)).toBeVisible();

@@ -7,6 +7,7 @@ import {
   priceOf,
   testCode,
 } from "./quotes-helpers.ts";
+import { openDialog, pickAction, press, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -57,14 +58,16 @@ test("a tray moves to Trays from its page, and says what it leaves behind", asyn
   const customer = await newCustomer(rpc);
   const quote = await customTray(rpc, customer.code, `ZZ tray ${testCode()}`);
   await openQuote(page, quote);
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Change quote type" }).click();
+  await pickAction(page, "More actions", "Change quote type");
   const dialog = page.getByRole("dialog", { name: `Change the type of quote ${quote.reference}` });
   const change = dialog.getByRole("listitem", { name: quote.reference });
-  await expect(change).toContainText("→ Trays");
-  await expect(change).toContainText("Tooling RL absorbs: ZZ jig, $60.00");
-  await expect(change).toContainText("Typed prices stay: 500 at $3.217, 1,000 at $2.85");
-  await dialog.getByRole("button", { name: "Change type" }).click();
+  await says(
+    change,
+    "→ Trays",
+    "Tooling RL absorbs: ZZ jig, $60.00",
+    "Typed prices stay: 500 at $3.217, 1,000 at $2.85",
+  );
+  await press(dialog, "Change type");
   await expect(page.getByText(`Quote ${quote.reference} is now under Trays`)).toBeVisible();
   await expect(dialog).toHaveCount(0);
 
@@ -73,7 +76,7 @@ test("a tray moves to Trays from its page, and says what it leaves behind", asyn
   // Machines most trays don't run on are a press away.
   const guillotine = page.getByRole("checkbox", { name: /^Guillotine/ });
   await expect(guillotine).toHaveCount(0);
-  await page.getByRole("button", { name: "More machines" }).click();
+  await press(page, "More machines");
   await expect(guillotine).toBeVisible();
   await expect(priceOf(page, "500")).toHaveValue(/^\$?3\.217$/);
   await expect(priceOf(page, "1,000")).toHaveValue(/^\$?2\.850?$/);
@@ -95,11 +98,10 @@ test("several Custom trays are found under Trays and moved together from the lis
       .getByRole("checkbox", { name: `Pick quote ${q.reference} to print together` })
       .check({ timeout: 30_000 });
   }
-  await page.getByRole("button", { name: "Change type" }).click();
-  const dialog = page.getByRole("dialog", { name: "Change the type of 2 quotes" });
+  const dialog = await openDialog(page, "Change type", "Change the type of 2 quotes");
   await expect(dialog.getByRole("listitem", { name: a.reference })).toContainText("→ Trays");
   await expect(dialog.getByRole("listitem", { name: b.reference })).toContainText("→ Trays");
-  await dialog.getByRole("button", { name: "Change 2 quotes" }).click();
+  await press(dialog, "Change 2 quotes");
   await expect(page.getByText("2 quotes moved to their type")).toBeVisible();
 
   for (const q of [a, b]) {

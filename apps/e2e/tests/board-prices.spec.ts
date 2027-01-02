@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { newPriceBook, retirePriceBook, testCode } from "./quotes-helpers.ts";
+import { newPriceBook, retirePriceBook, testCode, typeIn } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { fillIn, openDialog, openPage, panelNamed, press, rowWith, says } from "./screen.ts";
 
 const booksToRetire: Array<string> = [];
 
@@ -16,8 +17,11 @@ test.afterEach(async ({ rpc }) => {
 const testGrade = () => `ECT${700 + Math.floor(Math.random() * 280)}`;
 
 async function openBoardPrices(page: Page, code?: string) {
-  await page.goto(code ? `/setup/board-prices?book=${code}` : "/setup/board-prices");
-  await expect(page.getByRole("heading", { name: "Board prices", level: 1 })).toBeVisible();
+  await openPage(
+    page,
+    code ? `/setup/board-prices?book=${code}` : "/setup/board-prices",
+    "Board prices",
+  );
   // The books render in the browser only: wait for them (or the empty state) before using the page.
   await expect(
     page.getByRole("heading", { name: "Price check" }).or(page.getByText("No price books yet")),
@@ -25,8 +29,7 @@ async function openBoardPrices(page: Page, code?: string) {
 }
 
 /** The Price check panel's board picker. */
-const priceCheck = (page: Page) =>
-  page.locator("section").filter({ has: page.getByRole("heading", { name: "Price check" }) });
+const priceCheck = (page: Page) => panelNamed(page, "Price check");
 
 test("creates a book, edits and pastes prices, restores a version and deactivates it", async ({
   page,
@@ -41,37 +44,31 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   await openBoardPrices(page);
 
   // A new book: one tier for every order size.
-  await page.getByRole("button", { name: "New book" }).click();
-  const create = page.getByRole("dialog", { name: "New price book" });
-  await create.getByLabel("Code").fill(code);
-  await create.getByLabel("Supplier name").fill(name);
+  const create = await openDialog(page, "New book", "New price book");
+  await fillIn(create, { Code: code, "Supplier name": name });
   await closeWith(create, "Create book");
   await expect(page).toHaveURL(new RegExp(`book=${code}`));
   await expect(page.getByLabel("Supplier name")).toHaveValue(name);
   await expect(page.getByText("No grades yet.")).toBeVisible();
 
   // Add a grade, price it in the grid.
-  await page.getByRole("button", { name: "Add grade", exact: true }).click();
-  const addGrade = page.getByRole("dialog", { name: `Add grade to ${name}` });
+  const addGrade = await openDialog(page, "Add grade", `Add grade to ${name}`, { exact: true });
   await addGrade.getByLabel("Grade", { exact: true }).selectOption("_custom");
-  await addGrade.getByLabel("Grade code").fill(grade);
-  await addGrade.getByLabel("Name as on the price list").fill(gradeName);
+  await fillIn(addGrade, { "Grade code": grade, "Name as on the price list": gradeName });
   await closeWith(addGrade, "Add grade");
   const price = page.getByRole("textbox", { name: `${gradeName} All orders` });
   await price.fill("100");
 
   // And an adder.
   await page.getByRole("tab", { name: /Adders/ }).click();
-  await page.getByRole("button", { name: "Add adder" }).click();
-  await page.getByRole("textbox", { name: "Adder label" }).fill("ZZ wax coat");
-  await page.getByRole("textbox", { name: "ZZ wax coat per MSF" }).fill("7.5");
+  await press(page, "Add adder");
+  await typeIn(page, { "Adder label": "ZZ wax coat", "ZZ wax coat per MSF": "7.5" });
   await expect(page.getByRole("tab", { name: "Adders (1)" })).toBeVisible();
 
   // Save with a reason.
   const unsaved = page.getByRole("status").filter({ hasText: "Unsaved changes" });
   await expect(unsaved).toBeVisible();
-  await unsaved.getByRole("button", { name: "Save prices" }).click();
-  const save = page.getByRole("dialog", { name: `Save ${name}` });
+  const save = await openDialog(unsaved, "Save prices", `Save ${name}`);
   await save.getByLabel("Reason").fill("ZZ first prices");
   await closeWith(save, "Save prices");
   await expect(unsaved).toBeHidden();
@@ -80,23 +77,21 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   const check = priceCheck(page);
   await check.getByLabel("Grade", { exact: true }).selectOption(grade);
   const line = check.getByRole("status");
-  await expect(line).toContainText(name);
-  await expect(line).toContainText("$100.00/MSF");
+  await says(line, name, "$100.00/MSF");
 
   // Paste a new grid from Excel (tab-separated, with a header row).
-  await page.getByRole("button", { name: "Paste new prices" }).click();
-  const paste = page.getByRole("dialog", { name: `Paste new prices — ${name}` });
+  const paste = await openDialog(page, "Paste new prices", `Paste new prices — ${name}`);
   await paste.getByLabel("Paste from Excel").fill(`Grade\tAll orders\n${gradeName}\t$112.50`);
   await expect(paste).toContainText("1 price change");
-  await expect(paste.getByRole("row").filter({ hasText: gradeName })).toContainText("+12.5%");
+  await expect(rowWith(paste, gradeName)).toContainText("+12.5%");
   await closeWith(paste, "Apply and save");
   await page.getByRole("tab", { name: "Base prices" }).click();
   await expect(price).toHaveValue("112.5");
   await expect(line).toContainText("$112.50/MSF");
 
   // Supplier compare lists the book at its new price.
-  await check.getByRole("button", { name: "Compare suppliers" }).click();
-  const compareRow = check.getByRole("row").filter({ hasText: name });
+  await press(check, "Compare suppliers");
+  const compareRow = rowWith(check, name);
   await expect(compareRow).toContainText("$112.50");
   await expect(compareRow.getByRole("button", { name: `Use ${name}` })).toBeVisible();
 
@@ -106,8 +101,7 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   await expect(versions).toHaveCount(2);
   await expect(versions.first()).toContainText("Pasted new prices: 1 price changed");
   await expect(versions.nth(1)).toContainText("ZZ first prices");
-  await versions.first().getByRole("button", { name: "Restore" }).click();
-  const restore = page.getByRole("dialog", { name: /Restore version/ });
+  const restore = await openDialog(versions.first(), "Restore", /Restore version/);
   await closeWith(restore, "Restore this version");
   await expect(versions).toHaveCount(3);
   await expect(versions.first()).toContainText("Before restoring version");
@@ -116,14 +110,11 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   await expect(price).toHaveValue("100");
 
   // Deactivate: the book leaves the picker, so nothing prices the grade any more.
-  await page.getByRole("button", { name: "Deactivate" }).click();
-  const deactivate = page.getByRole("dialog", { name: `Deactivate ${name}?` });
+  const deactivate = await openDialog(page, "Deactivate", `Deactivate ${name}?`);
   await expect(deactivate.getByLabel("Reason")).toHaveValue("Deactivated");
   await closeWith(deactivate, "Deactivate");
   await expect(page.getByRole("button", { name: "Activate" })).toBeVisible();
-  await expect(
-    page.getByRole("table", { name: "Price books" }).getByRole("row").filter({ hasText: code }),
-  ).toContainText("Inactive");
+  await says(rowWith(page.getByRole("table", { name: "Price books" }), code), "Inactive");
   // With other active books the grade shows as not listed; with none (a fresh database) the
   // picker has no books to price from at all.
   await expect(
@@ -135,8 +126,7 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   ).toHaveCount(1);
 
   // The reason the dialog offers follows the book's state (Activate now).
-  await page.getByRole("button", { name: "Activate" }).click();
-  const activate = page.getByRole("dialog", { name: `Activate ${name}?` });
+  const activate = await openDialog(page, "Activate", `Activate ${name}?`);
   await expect(activate.getByLabel("Reason")).toHaveValue("Activated");
   await closeWith(activate, "Cancel");
 });
@@ -145,10 +135,8 @@ test("refuses a book code that is taken", async ({ page, rpc }) => {
   const existing = await newPriceBook(rpc);
   booksToRetire.push(existing.code);
   await openBoardPrices(page, existing.code);
-  await page.getByRole("button", { name: "New book" }).click();
-  const create = page.getByRole("dialog", { name: "New price book" });
-  await create.getByLabel("Code").fill(existing.code);
-  await create.getByLabel("Supplier name").fill("ZZ duplicate");
+  const create = await openDialog(page, "New book", "New price book");
+  await fillIn(create, { Code: existing.code, "Supplier name": "ZZ duplicate" });
   await expect(create.getByText("A book already has this code.")).toBeVisible();
   await expect(create.getByRole("button", { name: "Create book" })).toBeDisabled();
 });
@@ -160,14 +148,15 @@ test("keeps a grade's sheet limits on the book (Adjust Material Prices)", async 
 
   await page.getByRole("tab", { name: "Sheet limits" }).click();
   const limits = page.getByRole("tabpanel", { name: "Sheet limits" });
-  await limits.getByRole("textbox", { name: "ZZ 32 Min width (in)" }).fill("20");
-  await limits.getByRole("textbox", { name: "ZZ 32 Min length (in)" }).fill("30.5");
-  await limits.getByRole("textbox", { name: "ZZ 32 Max scores" }).fill("4");
-  await limits.getByRole("textbox", { name: "ZZ 32 Min score gap (in)" }).fill("1.25");
+  await typeIn(limits, {
+    "ZZ 32 Min width (in)": "20",
+    "ZZ 32 Min length (in)": "30.5",
+    "ZZ 32 Max scores": "4",
+    "ZZ 32 Min score gap (in)": "1.25",
+  });
 
   const unsaved = page.getByRole("status").filter({ hasText: "Unsaved changes" });
-  await unsaved.getByRole("button", { name: "Save prices" }).click();
-  const save = page.getByRole("dialog", { name: /^Save / });
+  const save = await openDialog(unsaved, "Save prices", /^Save /);
   await save.getByLabel("Reason").fill("ZZ sheet limits");
   await closeWith(save, "Save prices");
   await expect(unsaved).toBeHidden();
@@ -198,10 +187,10 @@ test("keeps a grade's sheet limits on the book (Adjust Material Prices)", async 
   await expect(deckle).toBeFocused();
   await expect(deckle).toHaveValue("abc");
   await expect(stopped).toHaveCount(0, { timeout: 10_000 });
-  await unsaved.getByRole("button", { name: "Save prices" }).click();
+  await press(unsaved, "Save prices");
   await expect(stopped).toBeVisible();
   await expect(save).toBeHidden();
-  await unsaved.getByRole("button", { name: "Discard" }).click();
+  await press(unsaved, "Discard");
   await expect(deckle).toHaveValue("20");
   await expect(unsaved).toBeHidden();
 

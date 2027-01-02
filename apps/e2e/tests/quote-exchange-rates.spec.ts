@@ -10,6 +10,7 @@ import {
   retirePriceBook,
   testCode,
 } from "./quotes-helpers.ts";
+import { press } from "./screen.ts";
 
 test.describe.configure({ mode: "serial", timeout: 90_000 });
 
@@ -116,7 +117,7 @@ test("a quote prices at its own exchange rates and keeps them when Setup's chang
   await expect(price).not.toHaveValue(shownAtSetup);
   await selling.fill("1.5");
   await expect(rates.getByText("Changed from Setup's 1.25", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /^Save/ }).click();
+  await press(page, /^Save/);
   await expect(page.getByRole("button", { name: "Saved" })).toBeVisible();
 
   const own = await rpc.getQuote({ quoteNo: quote.quoteNo });
@@ -145,7 +146,7 @@ test("a quote prices at its own exchange rates and keeps them when Setup's chang
 
   // Back on the quote, Use Setup's takes Setup's rate again.
   await openQuote(page, quote);
-  await rates.getByRole("button", { name: "Use Setup's US$ selling divisor" }).click();
+  await press(rates, "Use Setup's US$ selling divisor");
   await expect(selling).toHaveValue("1.3");
   await expect(rates.getByText("Changed from Setup's 1.3", { exact: true })).toHaveCount(0);
 });

@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { acquireQuotingSettingsLock, newCustomer, newQuote, testCode } from "./quotes-helpers.ts";
+import { contains, press } from "./screen.ts";
 
 /** Two quotes for one made-up customer and one for another, their titles sharing `tag`. */
 async function quotesForTwoCustomers(rpc: Rpc) {
@@ -73,8 +74,7 @@ test("prints a customer's open quotes together from the customer record", async 
   await page.getByRole("link", { name: "Print 2 quotes together" }).click();
   await expect(page).toHaveURL(/\/quotes\/print\?nos=/);
   const pages = await copyPages(page);
-  expect(pages.join(" ")).toContain(a1.reference);
-  expect(pages.join(" ")).toContain(a2.reference);
+  contains(pages.join(" "), a1.reference, a2.reference);
 });
 
 test("a quote's copy offers the customer's other quotes", async ({ page, rpc }) => {
@@ -132,7 +132,7 @@ test.describe("quote terms", () => {
     await page
       .getByRole("textbox", { name: "Closing (printed above the terms)" })
       .fill("ZZ questions line.\nZZ sign-off,\nZZ Made-up Person");
-    await page.getByRole("button", { name: "Save settings" }).click();
+    await press(page, "Save settings");
     await expect(page.getByText("Quoting settings saved")).toBeVisible();
 
     await page.goto(`/quotes/${quote.quoteNo}/print`);
@@ -143,7 +143,6 @@ test.describe("quote terms", () => {
     );
     const termsBlock = text.slice(text.indexOf(lines[0] ?? ""));
     expect(termsBlock).toMatch(/ZZ second made-up term\. 1\. ZZ a numbered made-up term\./);
-    expect(termsBlock).toContain("ZZ closing paragraph of the terms.");
-    expect(termsBlock).toContain("Prices are valid until");
+    contains(termsBlock, "ZZ closing paragraph of the terms.", "Prices are valid until");
   });
 });
