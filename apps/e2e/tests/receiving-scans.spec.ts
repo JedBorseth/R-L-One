@@ -21,8 +21,11 @@ test.describe.configure({ timeout: 120_000 });
 async function dueToday(
   rpc: Rpc,
   type: "sundry" | "board",
-  line: Partial<Parameters<Rpc["createPurchaseOrder"]>[0]["lines"][number]> & {
+  line: {
     readonly quantity: number;
+    readonly partId?: number;
+    readonly description?: string;
+    readonly unitCode?: string;
   },
   gradeId?: number,
 ) {
