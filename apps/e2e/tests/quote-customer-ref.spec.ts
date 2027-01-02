@@ -1,7 +1,7 @@
 import { openCommandMenu } from "./command-menu.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newCustomer, quoteNoOf, referenceOf, testCode, typeIn } from "./quotes-helpers.ts";
+import { holds, newCustomer, quoteNoOf, referenceOf, testCode, typeIn } from "./quotes-helpers.ts";
 import { press, rowWith } from "./screen.ts";
 
 test("a rep gives the customer's name for the item on a new quote, then finds and prints it", async ({
@@ -12,7 +12,8 @@ test("a rep gives the customer's name for the item on a new quote, then finds an
   const ref = `ZZBOX-${testCode(6).slice(2)}`;
 
   await page.goto(`/quotes/new?customer=${customer.code}`);
-  await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(customer.name);
+  const picked = page.getByRole("combobox", { name: "Customer" });
+  await expect(picked).toContainText(customer.name);
   await typeIn(page, { "Title: what is it?": "ZZ shipper", "Customer's name for it": ref });
   await press(page, /^Slotted boxes/);
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
@@ -20,9 +21,8 @@ test("a rep gives the customer's name for the item on a new quote, then finds an
   const quoteNo = quoteNoOf(page);
 
   // Beside the customer in the quote's Job section.
-  await expect(page.getByRole("textbox", { name: "Customer's name for it" })).toHaveValue(ref);
-  await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(customer.name);
-  await expect(page.getByRole("textbox", { name: "Title: what is it?" })).toHaveValue("ZZ shipper");
+  await holds(page, { "Title: what is it?": "ZZ shipper", "Customer's name for it": ref });
+  await expect(picked).toContainText(customer.name);
 
   // The quotes list shows it in its own column and finds the quote by it.
   // Wide enough for every column: a narrower screen leaves Customer ref out first.

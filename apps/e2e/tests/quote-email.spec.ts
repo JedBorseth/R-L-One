@@ -1,10 +1,12 @@
 import { expect, test } from "./fixtures.ts";
 import {
+  customerQuote,
+  hasNo,
   newCustomer,
-  newQuote,
   openQuote,
   openQuoteTab,
   openSend,
+  sees,
   sendButton,
 } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
@@ -16,11 +18,8 @@ test("emails a quote from orders@, and says so when email isn't set up here", as
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  await rpc.updateCustomer({ code: customer.code, email: "zz.office@example.com" });
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
+  const { quote } = await customerQuote(rpc, "partition", {
+    customer: await newCustomer(rpc, "ZZ Quotes", { email: "zz.office@example.com" }),
     inputs: { oneTimeCharges: [{ label: "ZZ cutting die", amount: 450 }] },
   });
   await openQuote(page, quote);
@@ -31,10 +30,10 @@ test("emails a quote from orders@, and says so when email isn't set up here", as
     "aria-selected",
     "true",
   );
-  await expect(send.getByRole("button", { name: "Copy quote text" })).toBeVisible();
+  await sees(send, "button", "Copy quote text");
 
   await send.getByRole("tab", { name: "Email from orders@" }).click();
-  await expect(send.getByRole("button", { name: "Copy quote text" })).toHaveCount(0);
+  await hasNo(send, "button", "Copy quote text");
   await says(send, "It goes from orders@rlpackaging.ca", "replies come to you");
   // No contact is picked: the customer's own email is often accounts payable, so it is not used.
   const to = send.getByRole("textbox", { name: "To", exact: true });
@@ -66,8 +65,7 @@ test("emails a quote from orders@, and says so when email isn't set up here", as
   await says(log, "Email not sent: zz.buyer@example.com", "Not sent: email isn't set up here");
 
   const read = await rpc.getQuote({ quoteNo: quote.quoteNo });
-  expect(read.status).toBe("draft");
-  expect(read.sends).toEqual([]);
+  expect(read).toMatchObject({ status: "draft", sends: [] });
   expect(read.emails).toEqual([
     expect.objectContaining({
       outcome: "logged",

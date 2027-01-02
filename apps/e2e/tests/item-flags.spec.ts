@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
-import { isPressed } from "./quotes-helpers.ts";
-import { openDialog, press } from "./screen.ts";
+import { isPressed, sees } from "./quotes-helpers.ts";
+import { openDialog, openPage, press } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -20,10 +20,9 @@ test("adds a flag, gives it to an item and a type, and shows it wherever the ite
 
   try {
     // Setup > Item flags: a new flag in a colour another flag may already have.
-    await page.goto("/setup/item-flags");
-    await expect(page.getByRole("heading", { name: "Item flags" })).toBeVisible();
+    await openPage(page, "/setup/item-flags", "Item flags");
     // The shop's Trello labels are there from the start.
-    await expect(page.getByRole("button", { name: "Edit Partition" })).toBeVisible();
+    await sees(page, "button", "Edit Partition");
     const dialog = await openDialog(page, "New flag", "New flag");
     await dialog.getByLabel("Name").fill(name);
     await press(dialog, "Teal");
@@ -46,15 +45,14 @@ test("adds a flag, gives it to an item and a type, and shows it wherever the ite
     await press(own, name);
     await isPressed(own, name);
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("img", { name }).first()).toBeVisible();
+    const flag = page.getByRole("img", { name }).first();
+    await expect(flag).toBeVisible();
 
-    // Its order line, its job and the jobs list show it too.
-    await page.goto(`/orders/${orderNo}`);
-    await expect(page.getByRole("img", { name }).first()).toBeVisible();
-    await page.goto(`/production/${woNo}`);
-    await expect(page.getByRole("img", { name }).first()).toBeVisible();
-    await page.goto(`/specs?q=${specNo}`);
-    await expect(page.getByRole("img", { name }).first()).toBeVisible();
+    // Its order line, its job and the items list show it too.
+    for (const path of [`/orders/${orderNo}`, `/production/${woNo}`, `/specs?q=${specNo}`]) {
+      await page.goto(path);
+      await expect(flag).toBeVisible();
+    }
   } finally {
     const setup = await rpc.listItemFlags();
     const mine = setup.flags.find((f) => f.name === name);

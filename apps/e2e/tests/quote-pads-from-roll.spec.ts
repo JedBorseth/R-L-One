@@ -1,13 +1,7 @@
+import { newSupplier } from "./buying-records.ts";
 import { expect, test } from "./fixtures.ts";
-import {
-  newCustomer,
-  newQuote,
-  openConvert,
-  openQuote,
-  openQuoteTab,
-  testCode,
-} from "./quotes-helpers.ts";
-import { press } from "./screen.ts";
+import { customerQuote, openConvert, openQuote, openQuoteTab, testCode } from "./quotes-helpers.ts";
+import { press, shows } from "./screen.ts";
 
 /**
  * Pads cut from a roll (docs/quoting.md, "Pads from a roll"): the roll width and trim worked out,
@@ -18,21 +12,15 @@ test("quotes a pad off a roll, sheeted then die cut, and converts it onto its ro
   rpc,
 }) => {
   test.setTimeout(90_000);
-  const customer = await newCustomer(rpc);
-  const supplier = testCode(10);
-  await rpc.createSupplier({ code: supplier, name: `ZZ Rolls ${supplier}` });
+  const supplier = await newSupplier(rpc, "ZZ Rolls");
   const grade = `${testCode(10)} 40PT CHIP`;
   await rpc.upsertRollGrade({
     code: grade,
     lbPerMsf: 110,
-    supplierCode: supplier,
+    supplierCode: supplier.code,
     widths: [{ widthIn: 48, minRolls: 1, rollLbs: 2000 }],
   });
-  const quote = await newQuote(rpc, {
-    quoteType: "pad",
-    customerCode: customer.code,
-    title: "ZZ chipboard pads",
-  });
+  const { quote } = await customerQuote(rpc, "pad", { title: "ZZ chipboard pads" });
 
   await openQuote(page, quote);
   await press(page, "Roll stock", { exact: true });
@@ -60,7 +48,7 @@ test("quotes a pad off a roll, sheeted then die cut, and converts it onto its ro
   await expect(page.getByText(/^6 out \(\d × \d\) on 48 × /)).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Die cutter" })).toBeVisible();
   await press(page, "Save");
-  await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
+  await shows(page, `Quote ${quote.reference} saved`);
 
   const dialog = await openConvert(page, quote);
   await press(dialog, "Change", { exact: true });

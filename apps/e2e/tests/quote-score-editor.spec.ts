@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { newQuote, openQuote, saveQuote } from "./quotes-helpers.ts";
+import { holds, newQuote, openQuote, saveQuote } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
 import { scoreField } from "./score-helpers.ts";
 import { openDialog, press } from "./screen.ts";
@@ -28,25 +28,25 @@ test("scores set in the quote's score editor show in the mill scores line and ar
   const dialog = await openDialog(page, "Edit scores…", "Scores");
   await expect(dialog.getByTestId("blank-drawing")).toBeVisible();
   await expect(scoreField(dialog, "Mill scores", 2)).toHaveValue(middle);
-  await expect(dialog.getByTestId("quote-mill-scores-total")).toContainText("adds up");
+  const total = dialog.getByTestId("quote-mill-scores-total");
+  await expect(total).toContainText("adds up");
 
   // Add a score: 2″ over, until the depth score gives the 2″ back.
   await press(dialog, "Add score to Mill scores");
   await scoreField(dialog, "Mill scores", 4).fill("2");
-  await expect(dialog.getByTestId("quote-mill-scores-total")).toContainText("2″ over");
+  await expect(total).toContainText("2″ over");
   const shorter = String(Number(middle) - 2);
   await scoreField(dialog, "Mill scores", 2).fill(shorter);
-  await expect(dialog.getByTestId("quote-mill-scores-total")).toContainText("adds up");
+  await expect(total).toContainText("adds up");
   await dialog.getByLabel(/^Line 2 at /).check();
   await dialog.getByLabel("Score notes").fill("ZZ crush the depth scores");
   await closeWith(dialog, "Save scores");
 
   // The mill scores line shows them, set by hand, and the notes are in the form.
   expect(await millScores(page)).toEqual([first, shorter, last, "2"]);
-  await expect(page.getByText("Set by hand", { exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Score notes" })).toHaveValue(
-    "ZZ crush the depth scores",
-  );
+  const byHand = page.getByText("Set by hand", { exact: true });
+  await expect(byHand).toBeVisible();
+  await holds(page, { "Score notes": "ZZ crush the depth scores" });
 
   // Kept on the quote.
   await saveQuote(page);
@@ -66,7 +66,7 @@ test("scores set in the quote's score editor show in the mill scores line and ar
 
   // Back to the worked-out scores: they follow the sizes again.
   await press(page, "Use worked-out scores");
-  await expect(page.getByText("Set by hand", { exact: true })).toHaveCount(0);
+  await expect(byHand).toHaveCount(0);
   const again = await millScores(page);
   expect(again).toHaveLength(3);
   expect(Number(again[1])).toBe(Number(middle) + 1);

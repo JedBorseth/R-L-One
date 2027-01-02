@@ -581,3 +581,19 @@ export async function typeBoard(
 
 /** An edge crush test no real board has, so only the test's own board is it. */
 export const oddEct = () => 120 + Math.floor(Math.random() * 80);
+
+/**
+ * Gives a customer letters for its item numbers that no other has: `start` and three more. Other
+ * tests' customers take letters suggested from "ZZ Quotes ...", so these leave out Z (and X).
+ */
+export async function claimLetters(rpc: Rpc, customerCode: string, start = "") {
+  const letter = () => "ABCDEFGHIJKLMNOPQRSTUVWY"[Math.floor(Math.random() * 24)];
+  for (let i = 0; i < 50; i++) {
+    const letters = `${start}${letter()}${letter()}${letter()}`;
+    try {
+      await rpc.updateCustomer({ code: customerCode, itemPrefix: letters });
+      return letters;
+    } catch {}
+  }
+  throw new Error("No free item letters found");
+}

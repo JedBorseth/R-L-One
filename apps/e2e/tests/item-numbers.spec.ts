@@ -1,6 +1,7 @@
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { expect, test } from "./fixtures.ts";
 import { chooseCustomer } from "./pickers.ts";
 import {
+  claimLetters,
   customerQuote,
   newCustomer,
   newQuote,
@@ -12,32 +13,12 @@ import {
 import { closeWith } from "./records.ts";
 import { openDialog, press, rowWith, says, shows } from "./screen.ts";
 
-/**
- * Letters no other customer uses, for `customer`. Other tests' customers take codes
- * suggested from "ZZ Quotes ...", which start with Z, so random letters that don't are
- * claimed through the API (proving it is free) and given back for the test to type.
- */
-const freeLetters = async (rpc: Rpc, customer: string) => {
-  for (let i = 0; i < 50; i++) {
-    const code = Array.from(
-      { length: 3 },
-      () => "ABCDEFGHIJKLMNOPQRSTUVWY"[Math.floor(Math.random() * 24)],
-    ).join("");
-    try {
-      await rpc.updateCustomer({ code: customer, itemPrefix: code });
-    } catch {
-      continue;
-    }
-    await rpc.updateCustomer({ code: customer, itemPrefix: null });
-    return code;
-  }
-  throw new Error("No free item letters found");
-};
-
 test("a customer's letters start its quote and item numbers", async ({ page, rpc }) => {
   const customer = await newCustomer(rpc);
   const spare = await newCustomer(rpc);
-  const code = await freeLetters(rpc, customer.code);
+  // Claimed through the API, which proves they are free, and given back for the test to type.
+  const code = await claimLetters(rpc, customer.code);
+  await rpc.updateCustomer({ code: customer.code, itemPrefix: null });
 
   await page.goto(`/customers/${customer.code}`);
   const sheet = await openDialog(page, "Edit", new RegExp(`Edit ${customer.name}`));

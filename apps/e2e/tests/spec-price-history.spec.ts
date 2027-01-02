@@ -1,7 +1,7 @@
 import { canSeedSql, sql } from "./db.ts";
 import { expect, test } from "./fixtures.ts";
 import { customerNamed } from "./records.ts";
-import { says } from "./screen.ts";
+import { panelNamed, says } from "./screen.ts";
 
 /**
  * The item's quoted price history: rows the quote-letter importer writes straight into
@@ -42,18 +42,15 @@ test("the item shows its quoted price history and the increases since", async ({
   );
 
   await page.goto(`/specs/${spec.specNo}`);
-  const history = page.locator("section", {
-    has: page.getByRole("heading", { name: "Price history" }),
-  });
+  const history = panelNamed(page, "Price history");
   await expect(history.getByRole("table", { name: "Price history" })).toBeVisible();
   // Newest first; a USD price shows its Canadian figure too.
   const rows = history.getByRole("row");
   await expect(rows).toHaveCount(4);
   await says(rows.nth(1), /\$9\.500 USD \(\$[\d.]+ CAD\) ea/, "+12%");
   await says(rows.nth(3), "$13.115 ea", "ZZ quote letter.xlsx");
-  const note = history.getByRole("note", { name: "Last priced" });
   await says(
-    note,
+    history.getByRole("note", { name: "Last priced" }),
     "1 increase since (+5%)",
     "$15.423 ea at 50",
     /\$9\.975 USD \(\$[\d.]+ CAD\) ea at 100/,
@@ -66,11 +63,8 @@ test("the item shows its quoted price history and the increases since", async ({
 
   // Staff who don't see prices get the dates and quantities only.
   const shopfloor = await pageAs(["shopfloor"]);
-
   await shopfloor.goto(`/specs/${spec.specNo}`);
-  const theirs = shopfloor.locator("section", {
-    has: shopfloor.getByRole("heading", { name: "Price history" }),
-  });
+  const theirs = panelNamed(shopfloor, "Price history");
   await expect(theirs.getByRole("table", { name: "Price history" })).toBeVisible();
   await expect(theirs.getByRole("columnheader", { name: "Price" })).toHaveCount(0);
   await expect(theirs.getByText("$14.689")).toHaveCount(0);

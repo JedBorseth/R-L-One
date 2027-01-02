@@ -1,41 +1,18 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { newCustomer } from "./quotes-helpers.ts";
-import { closeWith } from "./records.ts";
+import { claimLetters, newCustomer } from "./quotes-helpers.ts";
+import { CARTON, closeWith } from "./records.ts";
 import { openDialog, press, says } from "./screen.ts";
 
-/** Five letters no customer uses yet ("ZZ" and three more), given to `customer`. */
-const claimLetters = async (rpc: Rpc, customer: string) => {
-  for (let i = 0; i < 50; i++) {
-    const letters = `ZZ${Array.from(
-      { length: 3 },
-      () => "ABCDEFGHIJKLMNOPQRSTUVWY"[Math.floor(Math.random() * 24)],
-    ).join("")}`;
-    try {
-      await rpc.updateCustomer({ code: customer, itemPrefix: letters });
-      return letters;
-    } catch {}
-  }
-  throw new Error("No free item letters found");
-};
-
-const newSpec = (rpc: Rpc, customerCode: string) =>
-  rpc
-    .createSpec({
-      customerCode,
-      description: `ZZ renumber ${customerCode}`,
-      length16ths: 192,
-      width16ths: 160,
-      depth16ths: 128,
-    })
-    .then((spec) => spec.specNo);
+const newSpec = async (rpc: Rpc, customerCode: string) =>
+  (await rpc.createSpec({ customerCode, description: "ZZ renumber item", ...CARTON })).specNo;
 
 test("renumbers an item after its customer's letters change", async ({ page, rpc }) => {
   const customer = await newCustomer(rpc);
-  const before = await claimLetters(rpc, customer.code);
+  const before = await claimLetters(rpc, customer.code, "ZZ");
   const specNo = await newSpec(rpc, customer.code);
   expect(specNo).toBe(`${before}1000`);
   // The customer's letters change; the item keeps its number until it is renumbered.
-  const after = await claimLetters(rpc, customer.code);
+  const after = await claimLetters(rpc, customer.code, "ZZ");
 
   await page.goto(`/specs/${specNo}`);
   const dialog = await openDialog(page, "Renumber", `Renumber item ${specNo}`);

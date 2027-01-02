@@ -51,8 +51,8 @@ test("a box shows its sizes the other way round, and the sheet with its mill sco
   // Typed as outside sizes: the same box, with its inside sizes under them.
   await sizesAre.selectOption("OD");
   await expect(length).toHaveValue(outsideLength);
-  await expect(page.getByText("Inside length 12", { exact: true })).toBeVisible();
-  await expect(page.getByText("Inside width 9", { exact: true })).toBeVisible();
-  await expect(page.getByText("Inside depth 13", { exact: true })).toBeVisible();
+  for (const inside of ["Inside length 12", "Inside width 9", "Inside depth 13"]) {
+    await expect(page.getByText(inside, { exact: true })).toBeVisible();
+  }
   await expect(sheet).toContainText(`Sheet ${m?.[1]} × ${m?.[2]} in`);
 });
