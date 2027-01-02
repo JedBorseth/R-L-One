@@ -20,7 +20,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { date, formatDate, inches, qty, size, text } from "@/lib/format";
-import { pagedQuery } from "@/lib/paged-list";
+import { type PagedPayload, pagedQuery } from "@/lib/paged-list";
 import { boolean, searchParams, string } from "@/lib/search-params";
 import { stylesAtom } from "@/rpc/estimating";
 
@@ -321,7 +321,7 @@ function BySizePage() {
   );
 }
 
-type SizeQuery = Parameters<typeof pagedQuery<"pageQuotesBySize">>[1];
+type SizeQuery = PagedPayload<"pageQuotesBySize">;
 
 function Matches({
   size,

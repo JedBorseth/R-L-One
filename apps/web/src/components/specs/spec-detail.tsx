@@ -395,7 +395,7 @@ export function QtyBreaks({ spec }: { readonly spec: SpecDetail }) {
       className: plain,
     },
     showPrices && {
-      head: `Price ${priceUnitCode === "THO" ? "/ 1,000" : "each"}`,
+      head: priceUnitCode === "THO" ? "Price / 1,000" : "Price each",
       cell: (b: SpecQtyBreak) => <BreakPrice of={b} priceUnitCode={priceUnitCode} />,
       className: "font-medium",
     },
